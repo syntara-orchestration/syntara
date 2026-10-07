@@ -1037,7 +1037,7 @@ describe('Workflows Component', () => {
         expect(screen.getByText('Delete workflow?')).toBeInTheDocument()
         expect(
           screen.getByText(
-            /will be deleted and any in-progress runs will stop immediately\. Its run history will also be permanently deleted\. This action cannot be undone/
+            /and its run history will be permanently deleted\. This action cannot be undone\. Deletion cannot proceed while runs are in progress\. Wait for active runs to complete or cancel them first\./
           )
         ).toBeInTheDocument()
       })

@@ -269,7 +269,7 @@ describe('BuilderContent - Delete Workflow', () => {
       expect(screen.getByText('Delete workflow?')).toBeInTheDocument()
       expect(
         screen.getByText(
-          /will be deleted and any in-progress runs will stop immediately\. Its run history will also be permanently deleted\. This action cannot be undone\./
+          /and its run history will be permanently deleted\. This action cannot be undone\. Deletion cannot proceed while runs are in progress\. Wait for active runs to complete or cancel them first\./
         )
       ).toBeInTheDocument()
     })
@@ -303,7 +303,7 @@ describe('BuilderContent - Delete Workflow', () => {
     await screen.findByText('Delete workflow?')
     await user.click(
       screen.getByRole('checkbox', {
-        name: /I understand this workflow will be deleted and any in-progress runs will stop immediately\. I also understand its run history will be permanently deleted/,
+        name: /I understand this workflow and its run history will be permanently deleted\. I must wait for active runs to complete or cancel them before deleting the workflow/,
       })
     )
     await user.click(screen.getByRole('button', { name: 'Delete workflow' }))
@@ -349,7 +349,7 @@ describe('BuilderContent - Delete Workflow', () => {
     await screen.findByText('Delete workflow?')
     await user.click(
       screen.getByRole('checkbox', {
-        name: /I understand this workflow will be deleted and any in-progress runs will stop immediately\. I also understand its run history will be permanently deleted/,
+        name: /I understand this workflow and its run history will be permanently deleted\. I must wait for active runs to complete or cancel them before deleting the workflow/,
       })
     )
     await user.click(screen.getByRole('button', { name: 'Delete workflow' }))
