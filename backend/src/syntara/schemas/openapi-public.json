@@ -44614,7 +44614,8 @@
         "enum": [
           "mcp_server",
           "llm_provider",
-          "ansible_automation_platform"
+          "ansible_automation_platform",
+          "kafka"
         ],
         "title": "IntegrationType",
         "description": "Type of external integration."
@@ -44835,6 +44836,9 @@
               },
               {
                 "$ref": "#/components/schemas/AAPConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/KafkaConfiguration"
               }
             ],
             "title": "Configuration",
@@ -44843,6 +44847,7 @@
               "propertyName": "integration_type",
               "mapping": {
                 "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
+                "kafka": "#/components/schemas/KafkaConfiguration",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
                 "mcp_server": "#/components/schemas/MCPServerConfigurationInput"
               }
@@ -45066,12 +45071,16 @@
                   },
                   {
                     "$ref": "#/components/schemas/AAPConfiguration"
+                  },
+                  {
+                    "$ref": "#/components/schemas/KafkaConfiguration"
                   }
                 ],
                 "discriminator": {
                   "propertyName": "integration_type",
                   "mapping": {
                     "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
+                    "kafka": "#/components/schemas/KafkaConfiguration",
                     "llm_provider": "#/components/schemas/LLMProviderConfiguration",
                     "mcp_server": "#/components/schemas/MCPServerConfigurationInput"
                   }
@@ -45154,7 +45163,8 @@
               "mapping": {
                 "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
-                "ansible_automation_platform": "#/components/schemas/AAPConfiguration"
+                "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
+                "kafka": "#/components/schemas/KafkaConfiguration"
               }
             },
             "oneOf": [
@@ -45166,6 +45176,9 @@
               },
               {
                 "$ref": "#/components/schemas/AAPConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/KafkaConfiguration"
               }
             ],
             "title": "Configuration"
@@ -45307,6 +45320,9 @@
               },
               {
                 "$ref": "#/components/schemas/AAPConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/KafkaConfiguration"
               }
             ],
             "title": "Configuration",
@@ -45315,6 +45331,7 @@
               "propertyName": "integration_type",
               "mapping": {
                 "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
+                "kafka": "#/components/schemas/KafkaConfiguration",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
                 "mcp_server": "#/components/schemas/MCPServerConfigurationInput"
               }
@@ -45604,6 +45621,72 @@
           "base_url"
         ],
         "title": "AAPConfiguration",
+        "type": "object"
+      },
+      "KafkaSaslMechanism": {
+        "type": "string",
+        "title": "KafkaSaslMechanism",
+        "description": "SASL mechanism used with the Kafka-connection username and password.\n\nCloud brokers such as Aiven use SCRAM-SHA-256. PLAIN remains available\nfor clusters that authenticate that way.",
+        "enum": [
+          "PLAIN",
+          "SCRAM-SHA-256",
+          "SCRAM-SHA-512"
+        ]
+      },
+      "KafkaConfiguration": {
+        "description": "Configuration for a Kafka cluster integration.\n\nBroker addresses live here. The username and password stay on the\nlinked Kafka-connection credential.",
+        "additionalProperties": false,
+        "properties": {
+          "integration_type": {
+            "type": "string",
+            "const": "kafka",
+            "default": "kafka",
+            "title": "Integration Type"
+          },
+          "bootstrap_servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "title": "Bootstrap Servers",
+            "description": "Kafka bootstrap servers as host:port (or [ipv6]:port) values."
+          },
+          "sasl_mechanism": {
+            "$ref": "#/components/schemas/KafkaSaslMechanism",
+            "description": "SASL mechanism for the username and password on the linked credential.",
+            "default": "SCRAM-SHA-256"
+          },
+          "allow_http": {
+            "type": "boolean",
+            "title": "Allow Http",
+            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "default": false
+          },
+          "insecure_skip_tls_verify": {
+            "type": "boolean",
+            "title": "Insecure Skip Tls Verify",
+            "description": "Disable TLS certificate verification for connections to this integration.",
+            "default": false
+          },
+          "ca_certificate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ca Certificate",
+            "description": "PEM-encoded CA certificate to trust for this integration's TLS connections."
+          }
+        },
+        "required": [
+          "bootstrap_servers"
+        ],
+        "title": "KafkaConfiguration",
         "type": "object"
       },
       "DiscoveredLLMModel": {
