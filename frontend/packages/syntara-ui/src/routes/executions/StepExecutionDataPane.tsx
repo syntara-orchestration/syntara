@@ -11,10 +11,9 @@ import {
   Tooltip,
 } from '@patternfly/react-core'
 import { RhUiCompressArrowsIcon, RhUiExpandArrowsIcon } from '@patternfly/react-icons'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 
 import { SynCodeBlock } from '../../components/details/SynCodeBlock'
-import { highlightTextLines } from '../../utils/highlightText'
 import { InputSchemaView } from '../builder/panels/views/InputSchemaView'
 import { InputTableView } from '../builder/panels/views/InputTableView'
 import { ViewToggle, type PanelView } from '../builder/panels/ViewToggle'
@@ -45,6 +44,7 @@ const PANE_LAYOUT_ACTION_LABELS = {
 type StepExecutionDataPaneProps = {
   title: string
   stepId: string
+  executionId: string
   data: Record<string, unknown> | null
   view: PanelView
   onViewChange: (view: PanelView) => void
@@ -61,6 +61,7 @@ type StepExecutionDataPaneProps = {
 export function StepExecutionDataPane({
   title,
   stepId,
+  executionId,
   data,
   view,
   onViewChange,
@@ -76,25 +77,30 @@ export function StepExecutionDataPane({
   const [searchTerm, setSearchTerm] = useState('')
   const [layoutTooltipOpen, setLayoutTooltipOpen] = useState(false)
   const [layoutTooltipContent, setLayoutTooltipContent] = useState('')
-  const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const jsonText = useMemo(() => (data ? JSON.stringify(data, null, 2) : ''), [data])
 
-  const highlightedJson = useMemo(() => {
-    if (!jsonText) return undefined
-    return highlightTextLines(jsonText, searchTerm)
-  }, [jsonText, searchTerm])
+  const scrollContainerRef = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (!container) return
 
-  useEffect(() => {
-    if (searchTerm && scrollContainerRef.current) {
-      requestAnimationFrame(() => {
-        const firstMark = scrollContainerRef.current?.querySelector('mark')
+      const scrollToFirstMark = () => {
+        const firstMark = container.querySelector('mark:not([role="presentation"])')
         if (firstMark && typeof firstMark.scrollIntoView === 'function') {
           firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' })
         }
+      }
+      const observer = new MutationObserver(() => {
+        if (searchTerm) requestAnimationFrame(scrollToFirstMark)
       })
-    }
-  }, [searchTerm, view, highlightedJson])
+
+      observer.observe(container, { childList: true, characterData: true, subtree: true })
+      if (searchTerm) requestAnimationFrame(scrollToFirstMark)
+
+      return () => observer.disconnect()
+    },
+    [searchTerm]
+  )
 
   function renderContent() {
     if (!data) {
@@ -108,8 +114,16 @@ export function StepExecutionDataPane({
       case 'json':
         return (
           <div style={isErrorState ? { color: 'var(--pf-t--global--color--status--danger--default)' } : undefined}>
-            <SynCodeBlock enableCopy enableExpand expandTitle={`${title} JSON`} noMaxHeight copyContent={jsonText}>
-              {highlightedJson ?? jsonText}
+            <SynCodeBlock
+              enableCopy
+              enableExpand
+              expandTitle={`${title} JSON`}
+              noMaxHeight
+              language="json"
+              highlightKey={`${executionId}:${stepId}`}
+              searchTerm={searchTerm}
+            >
+              {jsonText}
             </SynCodeBlock>
           </div>
         )
