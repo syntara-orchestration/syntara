@@ -1,6 +1,7 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { axe } from 'vitest-axe'
 
 import { CredentialTypeSelect, ProjectSelect } from './CredentialFormSelects'
 
@@ -60,6 +61,11 @@ describe('CredentialFormSelects', () => {
       id: `type-${i + 1}`,
       name: `Credential Type ${i + 1}`,
     }))
+    const kafkaType = {
+      id: 'type-kafka',
+      name: 'Kafka',
+      description: 'SASL username and password for connector validation and listener runtime',
+    }
 
     it('opens a menu with many credential type options', async () => {
       const user = userEvent.setup()
@@ -94,6 +100,28 @@ describe('CredentialFormSelects', () => {
       await user.click(screen.getByRole('button', { name: 'Credential type' }))
       const listbox = screen.getByRole('listbox', { name: 'Credential type options' })
       expect(listbox).toHaveTextContent('Authenticate with a bearer token.')
+    })
+
+    it('describes Kafka as the SASL login for validation and listener runtime', async () => {
+      const user = userEvent.setup()
+      render(<CredentialTypeSelect types={[kafkaType]} selectedTypeId="" onSelect={vi.fn()} />)
+
+      await user.click(screen.getByRole('button', { name: 'Credential type' }))
+
+      const listbox = screen.getByRole('listbox', { name: 'Credential type options' })
+      expect(within(listbox).getByRole('option', { name: /^Kafka\b/ })).toHaveTextContent(
+        'SASL username and password for connector validation and listener runtime'
+      )
+    })
+
+    it('has no accessibility violations with the Kafka option visible', async () => {
+      const user = userEvent.setup()
+      const { baseElement } = render(<CredentialTypeSelect types={[kafkaType]} selectedTypeId="" onSelect={vi.fn()} />)
+
+      await user.click(screen.getByRole('button', { name: 'Credential type' }))
+
+      expect(screen.getByRole('listbox', { name: 'Credential type options' })).toBeInTheDocument()
+      expect(await axe(baseElement)).toHaveNoViolations()
     })
   })
 })
