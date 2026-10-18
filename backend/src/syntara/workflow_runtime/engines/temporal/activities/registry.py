@@ -31,6 +31,7 @@ from syntara.workflow_runtime.engines.temporal.activities.credential_resolution_
     resolve_workflow_credentials,
 )
 from syntara.workflow_runtime.engines.temporal.activities.eda_trigger import eda_trigger
+from syntara.workflow_runtime.engines.temporal.activities.event_subscribe_trigger import event_subscribe_trigger
 from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
 from syntara.workflow_runtime.engines.temporal.activities.integration_resolution_activity import (
     resolve_workflow_integration,
@@ -81,6 +82,7 @@ _TEMPORAL_ACTIVITIES: list[Callable[..., Any]] = [
     condition,
     converge,
     eda_trigger,
+    event_subscribe_trigger,
     switch,
     execute_http_request_activity,
     execute_internal_activity,

@@ -76,6 +76,7 @@ from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
 # Each entry must have a corresponding @activity.defn with a matching name.
 ALLOWED_TRIGGER_TYPES: set[str] = {
     ActivityName.EDA_TRIGGER,
+    ActivityName.EVENT_SUBSCRIBE_TRIGGER,
     ActivityName.MANUAL_TRIGGER,
     ActivityName.SCHEDULED_TRIGGER,
     ActivityName.WEBHOOK_TRIGGER,
