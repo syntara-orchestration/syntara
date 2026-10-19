@@ -120,7 +120,9 @@ export function buildExpressionModeActivity(
  *
  * When no ID is provided but a job template name is, the ID is left undefined
  * so the backend can resolve the template by name (e.g. after import or when the
- * name is not in the loaded AAP list).
+ * name is not in the loaded AAP list). This also covers reopening a node that was
+ * previously saved in input-variables mode (which does not persist an ID) and
+ * saving again with the toggle off, without the user re-picking the template.
  *
  * @param jobTemplateId - The ID to validate
  * @param jobTemplateName - Template name used when no ID is available
