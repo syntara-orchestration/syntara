@@ -4,6 +4,7 @@ import type { BuilderState } from './builderReducer'
 export function getInitialBuilderState(): BuilderState {
   return {
     confirmDialogOpen: false,
+    forceRunConfirmation: false,
     deleteDialogOpen: false,
     unsavedStepEditorDialogOpen: false,
     detailsOpen: false,
