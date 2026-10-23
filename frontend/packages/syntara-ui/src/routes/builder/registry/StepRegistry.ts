@@ -12,6 +12,7 @@ export type BaseStepFormProps<TData = unknown> = {
   submitButtonText?: string
   onHeaderContentChange?: (content: ReactNode | null) => void
   projectId?: string
+  workflowId?: string | null
 }
 
 export type StepSubtypeDefinition<TFormData = unknown> = {

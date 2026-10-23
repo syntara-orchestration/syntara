@@ -53,6 +53,9 @@ export function getCanvasStepIconDescriptor(
     if (triggerType === TriggerTypeEnum.EDA_TRIGGER) {
       return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
     }
+    if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+      return { icon: stepMetadata.kafkaTrigger.icon, id: RegistryStepId.TRIGGER_KAFKA }
+    }
     return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
   }
 

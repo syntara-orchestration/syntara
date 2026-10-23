@@ -92,6 +92,7 @@ const ADD_PANEL_TRIGGER_IDS: ReadonlySet<string> = new Set([
   RegistryStepId.TRIGGER_SCHEDULED,
   RegistryStepId.TRIGGER_WEBHOOK,
   RegistryStepId.TRIGGER_EDA,
+  RegistryStepId.TRIGGER_KAFKA,
 ])
 
 const ADD_PANEL_LOGIC_IDS: ReadonlySet<string> = new Set([

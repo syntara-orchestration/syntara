@@ -1,4 +1,4 @@
-import { RhUiCalendarIcon, RhUiLanguageIcon, RhUiPlayIcon } from '@patternfly/react-icons'
+import { RhUiCalendarIcon, RhUiLanguageIcon, RhUiPlayIcon, RhUiPlugFillIcon } from '@patternfly/react-icons'
 import { type ScheduleType, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@syntara/contracts'
 
 import EdaIcon from '../../../../assets/eda.svg?react'
@@ -12,8 +12,8 @@ import {
 } from '../../../../stores/useWorkflowStore'
 import { parseJsonSchema } from '../../../../utils/jsonSafeParse'
 import { normalizeWebhookPath } from '../../../../utils/webhookPath'
-import { TriggerStepForm } from '../../step-forms/TriggerStepForm'
-import type { TriggerFormData } from '../../stepFormTypes'
+import { buildKafkaSubscribeTrigger } from '../../step-forms/kafkaSubscribeMapping'
+import { TriggerStepForm, type TriggerFormData } from '../../step-forms/TriggerStepForm'
 import { buildNamedTrigger } from '../../utils/stepCreationHelpers'
 import { getDefaultStepBaseName } from '../../utils/stepNaming'
 import { createCustomStep } from '../helpers/stepTemplates'
@@ -31,10 +31,30 @@ export default function registerTriggerStep() {
         icon: RhUiPlayIcon,
         category: 'trigger',
         description: 'Start workflow execution with manual, scheduled, or event triggers',
-        keywords: ['start', 'begin', 'manual', 'schedule', 'event', 'webhook', 'api', 'http', 'eda'],
+        keywords: [
+          'start',
+          'begin',
+          'manual',
+          'schedule',
+          'event',
+          'webhook',
+          'api',
+          'http',
+          'eda',
+          'kafka',
+          'subscribe',
+        ],
         order: 100,
         selectionTitle: 'Select a trigger step type',
         subtypes: [
+          {
+            id: RegistryStepId.TRIGGER_KAFKA,
+            label: 'Kafka Subscribe',
+            icon: RhUiPlugFillIcon,
+            description: 'Start a workflow when a Kafka message arrives.',
+            formTitle: 'Configure Kafka Subscribe',
+            initialData: { triggerType: TriggerTypeEnum.EVENT_SUBSCRIBE },
+          },
           {
             id: RegistryStepId.TRIGGER_MANUAL,
             label: 'Manual trigger',
@@ -74,6 +94,9 @@ export default function registerTriggerStep() {
         try {
           const baseName = getDefaultStepBaseName({ stepTypeId: RegistryStepId.TRIGGER, label: 'Trigger' })
           const { trigger } = buildNamedTrigger(baseName, data.name, (triggerId, name) => {
+            if (data.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+              return buildKafkaSubscribeTrigger(triggerId, name, data)
+            }
             if (data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER) {
               const inputSchema = parseJsonSchema(data.inputSchema)
               return createManualTrigger(triggerId, undefined, name, inputSchema)

@@ -39,6 +39,9 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
   } else if (isWebhook) {
     metadata = stepMetadata.webhookTrigger
     iconId = 'trigger-webhook'
+  } else if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+    metadata = stepMetadata.kafkaTrigger
+    iconId = 'trigger-kafka'
   } else if (isEda) {
     metadata = stepMetadata.edaTrigger
     iconId = 'trigger-eda'
@@ -83,6 +86,8 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
     triggerTypeLabel = 'Scheduled trigger'
   } else if (isWebhook) {
     triggerTypeLabel = 'Webhook trigger'
+  } else if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+    triggerTypeLabel = 'Kafka Subscribe'
   } else if (isEda) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
   }
