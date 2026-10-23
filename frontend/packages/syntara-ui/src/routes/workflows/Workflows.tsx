@@ -34,6 +34,7 @@ import { useWorkflowsPageToolbar } from './useWorkflowsPageToolbar'
 import { useWorkflowsQuery } from './useWorkflowsQuery'
 import { WorkflowDialogs } from './WorkflowDialogs'
 import { transformIsEnabledFilter, workflowFilterDefinitions } from './workflowFilterDefinitions'
+import { WorkflowNavigationWebMcpTools } from './WorkflowNavigationWebMcpTools'
 import type { WorkflowRowActionCallbacks } from './workflowRowActions'
 import { WorkflowsListView } from './WorkflowsListView'
 import { workflowDefaultSort, workflowTableColumns } from './workflowTableColumns'
@@ -152,6 +153,7 @@ export default function Workflows() {
     resourceProject: selectedProjectId ?? undefined,
     createOnly: true,
   })
+  const canCreateWorkflow = permissions.canCreate && !selectedProject?.is_builtin
   const { projectPermissions, projectEditDialog, projectDeleteDialog, projectActionCallbacks } =
     useWorkflowProjectControls(projects, selectedProjectId)
   // All-projects view hides built-in workflows in the UI. Filter them out in the
@@ -261,6 +263,7 @@ export default function Workflows() {
   const isInitialWorkflowsLoad = workflowsQuery.isLoading
   return (
     <>
+      <WorkflowNavigationWebMcpTools canCreate={canCreateWorkflow} />
       <SynPage>
         <SynPageTitle segments={['Workflows']} />
         <SynPageHeader
