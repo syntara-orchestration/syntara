@@ -8,7 +8,7 @@ from sqlmodel import col, select
 
 from syntara.core.exceptions import SafeValueError
 from syntara.core.services import BaseService
-from syntara.credentials.lib.kafka_connection import KafkaSecurityProtocol, resolve_listener_kafka_login
+from syntara.credentials.lib.kafka_connection import resolve_listener_kafka_login
 from syntara.eventstreams.adapters.kafka_initial_position import (
     KafkaPartitionInitialPosition,
     KafkaPartitionInitialPositionRead,
@@ -223,6 +223,6 @@ class EventSubscriptionInspectionService(BaseService):
             self.session,
             self.secret_service,
             runtime_credential_id=parameters.credential_id,
-            security_protocol=KafkaSecurityProtocol.SASL_SSL,
+            security_protocol=integration.configuration.security_protocol,
         )
         return await test_kafka_connection(integration.configuration, credential or {}, parameters.topic)
