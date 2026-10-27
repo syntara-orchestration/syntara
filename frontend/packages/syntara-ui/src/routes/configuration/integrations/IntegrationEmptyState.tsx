@@ -4,8 +4,8 @@ import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoD
 export function IntegrationEmptyState({ canCreate = true }: Readonly<{ canCreate?: boolean }>) {
   return (
     <SynEmptyStateNoData
-      title="No integrations yet"
-      description="Configure integrations to connect external tools and services for use in workflows."
+      title="No integrations in this view"
+      description="Select Kafka in the Integration type filter to view Kafka connections, or configure a new integration."
       buttonText={canCreate ? 'Configure integration' : undefined}
       linkTo={canCreate ? AppRoute.Configuration.Integrations.Configure : undefined}
     />

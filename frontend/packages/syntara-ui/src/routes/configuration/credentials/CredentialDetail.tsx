@@ -57,6 +57,7 @@ const CREDENTIAL_TAB_PANEL_LABELS: Readonly<Record<CredentialTab, string>> = {
 type CredentialDetailTabContextValue = {
   credential: Credential
   credentialId: string
+  isKafkaCredential: boolean
   credentialTypeDisplayText: string
   hasDescription: boolean
   credInputs: Record<string, unknown>
@@ -103,8 +104,8 @@ export function CredentialWorkflowsTabRoute() {
 }
 
 export function CredentialIntegrationsTabRoute() {
-  const { credentialId } = useCredentialDetailTabContext()
-  return <CredentialIntegrationsTab credentialId={credentialId} />
+  const { credentialId, isKafkaCredential } = useCredentialDetailTabContext()
+  return <CredentialIntegrationsTab credentialId={credentialId} isKafkaCredential={isKafkaCredential} />
 }
 
 function getTypeDisplayText(typeName: string | undefined, typeLoadError: boolean): string {
@@ -295,6 +296,7 @@ export default function CredentialDetail() {
   }, [credType])
 
   const credInputs = useMemo(() => credential?.inputs ?? {}, [credential?.inputs])
+  const isKafkaCredential = credType?.name === 'Kafka'
   const credentialTypeDisplayText = getTypeDisplayText(credType?.name, typeLoadError)
   const hasDescription = Boolean(credential?.description?.trim())
   const tabContextValue = useMemo<CredentialDetailTabContextValue | null>(
@@ -303,13 +305,14 @@ export default function CredentialDetail() {
         ? {
             credential,
             credentialId: credential.id,
+            isKafkaCredential,
             credentialTypeDisplayText,
             hasDescription,
             credInputs,
             typeFields,
           }
         : null,
-    [credential, credentialTypeDisplayText, hasDescription, credInputs, typeFields]
+    [credential, isKafkaCredential, credentialTypeDisplayText, hasDescription, credInputs, typeFields]
   )
 
   // Mutations
