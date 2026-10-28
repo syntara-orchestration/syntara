@@ -23,7 +23,7 @@ from syntara.eventstreams.core.envelope import (
     WorkflowEventEnvelope,
 )
 from syntara.eventstreams.core.results import EventDecodeFailure, EventFailureCode
-from syntara.workflows.json_schema_validation import NO_REF_REGISTRY, validate_json_schema_definition
+from syntara.workflow_core.validation import NO_REF_REGISTRY, validate_json_schema_definition
 
 _MEDIA_TYPE_ATOM = r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+"
 _PARAMETER = (
