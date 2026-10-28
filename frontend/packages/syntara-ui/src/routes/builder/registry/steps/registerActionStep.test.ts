@@ -145,7 +145,7 @@ describe('registerActionStep', () => {
       onError
     )
 
-    expect(mockAddActivity).toHaveBeenCalled()
+    expect(mockAddActivity).toHaveBeenCalledWith(expect.objectContaining({ type: ActivityTypeEnum.HTTP_REQUEST }))
     expect(onSuccess).toHaveBeenCalledWith(expect.any(String))
     expect(onError).not.toHaveBeenCalled()
   })
