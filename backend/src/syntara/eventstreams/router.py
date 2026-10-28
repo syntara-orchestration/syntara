@@ -130,6 +130,7 @@ async def retire_event_subscription(
 
 
 def get_inspection_service(
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
     evaluator: Annotated[AuthzEvaluator, Depends(get_authz_evaluator)],
