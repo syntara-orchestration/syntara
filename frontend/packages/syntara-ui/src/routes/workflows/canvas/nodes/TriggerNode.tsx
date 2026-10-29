@@ -87,7 +87,7 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
   } else if (isWebhook) {
     triggerTypeLabel = 'Webhook trigger'
   } else if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
-    triggerTypeLabel = 'Kafka Subscribe'
+    triggerTypeLabel = 'Kafka Subscribe trigger'
   } else if (isEda) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
   }
@@ -134,6 +134,7 @@ function TriggerStepDetails(
   const isScheduledTrigger = props.triggerKind === TriggerTypeEnum.SCHEDULED
   const isWebhookTrigger = props.triggerKind === TriggerTypeEnum.WEBHOOK_TRIGGER
   const isEdaTrigger = props.triggerKind === TriggerTypeEnum.EDA_TRIGGER
+  const isKafkaTrigger = props.triggerKind === TriggerTypeEnum.EVENT_SUBSCRIBE
   const normalizedDetails = props.triggerDetails ?? null
 
   let triggerTypeLabel = 'Manual trigger'
@@ -141,6 +142,8 @@ function TriggerStepDetails(
     triggerTypeLabel = 'Scheduled trigger'
   } else if (isWebhookTrigger) {
     triggerTypeLabel = 'Webhook trigger'
+  } else if (isKafkaTrigger) {
+    triggerTypeLabel = 'Kafka Subscribe trigger'
   } else if (isEdaTrigger) {
     triggerTypeLabel = 'Event-Driven Ansible trigger'
   }

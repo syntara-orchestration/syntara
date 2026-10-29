@@ -49,7 +49,7 @@ export default function registerTriggerStep() {
         subtypes: [
           {
             id: RegistryStepId.TRIGGER_KAFKA,
-            label: 'Kafka Subscribe',
+            label: 'Kafka Subscribe trigger',
             icon: RhUiPlugFillIcon,
             description: 'Start a workflow when a Kafka message arrives.',
             formTitle: 'Configure Kafka Subscribe',
