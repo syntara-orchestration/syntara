@@ -128,7 +128,7 @@ CI accepts the override when the PR has the `breaking-change-approved` label. Au
 
 The detection gate is coupled to the policy's label name by three locks: `openapi-breaking-changes.yml` passes `override-label: breaking-change-approved` explicitly to the shared ansible/actions workflow instead of relying on its default; the comment poster (`post-oasdiff-breaking-changes.ts`) fails if the detection results ever report a different label; and `TestOpenapiBreakingChangesWorkflow::test_pins_override_label_to_policy` asserts the workflow input. Changing the label name requires updating all of these together, along with the approval-label authorization workflow.
 
-GitHub has no native per-label permission; the shared authorization workflow enforces who may change this label. The contributor handbook for this process is in the [backend contributor guide](../../../docs/backend-contributing.md#breaking-change-override-process).
+GitHub has no native per-label permission; the shared authorization workflow enforces who may change this label. The contributor handbook for this process is in the [backend contributor guide](../../backend-contributing.md#breaking-change-override-process).
 
 ## CI Checks
 
