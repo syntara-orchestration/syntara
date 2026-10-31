@@ -29,6 +29,7 @@ from syntara.workflow_core.models import (
     SwitchNodeParameters,
     WaitNodeParameters,
 )
+from syntara.workflow_runtime.engines.models.kafka_publish import KafkaPublishParameters
 
 
 class NodePosition(SQLModel):
@@ -75,6 +76,14 @@ class HTTPRequestNode(WorkflowNodeBase):
 
     type: Literal["http_request"]
     parameters: APIExecutorParameters
+    settings: NodeSettingsFull | None = None
+
+
+class KafkaPublishNode(WorkflowNodeBase):
+    """Publish one JSON record using a step-selected Kafka connection."""
+
+    type: Literal["kafka_publish"]
+    parameters: KafkaPublishParameters
     settings: NodeSettingsFull | None = None
 
 
@@ -146,6 +155,7 @@ _AllNodeTypes = (
     AAPJobTemplateNode
     | AAPWorkflowJobTemplateNode
     | HTTPRequestNode
+    | KafkaPublishNode
     | AgenticNode
     | ScriptNode
     | ApprovalNode

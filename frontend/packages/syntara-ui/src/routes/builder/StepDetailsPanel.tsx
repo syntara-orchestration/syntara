@@ -76,6 +76,7 @@ function getAddModeFormId(
   const simpleFormMap: Record<string, string> = {
     [RegistryStepId.TRIGGER]: 'trigger-step-form',
     [RegistryStepId.ACTION]: 'action-step-form',
+    [ExecutorTypeEnum.KAFKA_PUBLISH]: 'kafka-publish-step-form',
     [RegistryStepId.AGENT]: 'ai-agent-step-form',
     [RegistryStepId.APPROVAL]: 'approval-step-form',
   }
@@ -108,6 +109,7 @@ function getAddModeFormId(
 /** Get formId for TASK nodes by checking executor type */
 function getTaskFormId(taskData: TaskActivity): string {
   const executor = taskData.type
+  if (executor === ExecutorTypeEnum.KAFKA_PUBLISH) return 'kafka-publish-step-form'
 
   // Check if it's an AAP job template task
   if (executor === ExecutorTypeEnum.AAP_JOB_TEMPLATE) {
