@@ -24,9 +24,8 @@ PARAMETERS: dict[str, Any] = {
 def dispatch(monkeypatch: pytest.MonkeyPatch) -> tuple[OrchestratorWorkflow, AsyncMock]:
     """Isolate scheduling while retaining real validation, encoding and settings."""
     engine = OrchestratorWorkflow()
+    engine._initialize_state("execution")
     engine._project_id = "project"
-    engine._runtime_settings = {}
-    engine._secret_values = set()
     monkeypatch.setattr(workflow, "now", lambda: datetime(2026, 1, 1, tzinfo=UTC))
     call = AsyncMock()
     monkeypatch.setattr(workflow, "execute_activity", call)
@@ -76,4 +75,16 @@ async def test_stored_destination_template_cannot_bypass_validation(
             node, {**PARAMETERS, "topic": "resolved-topic", "payload": None, "headers": []}, 30
         )
     assert error.value.type == "kafka_invalid_message"
+    call.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_missing_template_reference_fails_safely_before_preparation(
+    dispatch: tuple[OrchestratorWorkflow, AsyncMock],
+) -> None:
+    engine, call = dispatch
+    with pytest.raises(ApplicationError) as error:
+        await engine._dispatch_kafka_publish(ActivityNode("publish", "kafka_publish", PARAMETERS), None, 30)
+    assert error.value.type == "kafka_invalid_message"
+    assert error.value.details[0]["output"]["delivery_status"] == "not_sent"
     call.assert_not_awaited()
