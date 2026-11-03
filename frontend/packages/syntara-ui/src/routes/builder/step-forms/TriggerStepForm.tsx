@@ -461,6 +461,7 @@ function TriggerStepFormContent(props: TriggerStepFormProps) {
   const form = useSynForm({
     schema,
     defaultValues,
+    mode: defaultValues.triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE ? 'onBlur' : undefined,
   })
 
   const {
