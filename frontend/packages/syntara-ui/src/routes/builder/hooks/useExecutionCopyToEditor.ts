@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch } from 'react'
+import { useCallback, useEffect, useRef, type Dispatch } from 'react'
 
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { BuilderAction } from '../builderReducer'
@@ -60,7 +60,7 @@ export function useExecutionCopyToEditor({
   dispatch,
   markDirty,
   showSuccess,
-}: UseExecutionCopyToEditorOptions): void {
+}: UseExecutionCopyToEditorOptions): () => void | (() => void) {
   const contentReplacedForExecutionRef = useRef<string | null>(null)
   const appliedExecutionIdRef = useRef<string | null>(null)
   const latchedExecutionCopyRef = useRef<ExecutionCopyData | undefined>(undefined)
@@ -79,14 +79,28 @@ export function useExecutionCopyToEditor({
     latchedExecutionCopyRef.current = undefined
   }, [executionCopy, mostRecentExecutionId])
 
-  useEffect(() => {
+  const applyExecutionCopy = useCallback(() => {
     const copy = executionCopy ?? latchedExecutionCopyRef.current
     if (!copy || !currentWorkflow || !isWorkflowInitialized) return
 
     const executionAlreadyInReducer = mostRecentExecutionId === copy.executionId
     const panelAlreadyOpen = executionAlreadyInReducer && mostRecentRunPanelOpen
+    const scheduleCleanup = () => {
+      if (!panelAlreadyOpen || appliedExecutionIdRef.current !== copy.executionId) return
+      const timer = window.setTimeout(() => {
+        const url = new URL(window.location.href)
+        if (!url.searchParams.has('fromExecution') && !url.searchParams.has('linkExecution')) return
+        url.searchParams.delete('fromExecution')
+        url.searchParams.delete('linkExecution')
+        window.history.replaceState({}, '', url.pathname + url.search)
+        window.setTimeout(() => {
+          latchedExecutionCopyRef.current = undefined
+        }, 500)
+      }, URL_CLEANUP_DELAY_MS)
+      return () => window.clearTimeout(timer)
+    }
     if (appliedExecutionIdRef.current === copy.executionId && panelAlreadyOpen) {
-      return
+      return scheduleCleanup()
     }
 
     const workflowAtApply = useWorkflowStore.getState().currentWorkflow
@@ -106,7 +120,7 @@ export function useExecutionCopyToEditor({
       showSuccess,
     })
 
-    if (panelAlreadyOpen && contentAlreadyReplaced) return
+    if (panelAlreadyOpen && contentAlreadyReplaced) return scheduleCleanup()
 
     dispatch({
       type: 'SET_MOST_RECENT_EXECUTION',
@@ -115,6 +129,7 @@ export function useExecutionCopyToEditor({
         copiedRunActivityIds,
       },
     })
+    return scheduleCleanup()
   }, [
     executionCopy,
     currentWorkflow,
@@ -126,24 +141,5 @@ export function useExecutionCopyToEditor({
     showSuccess,
   ])
 
-  useEffect(() => {
-    const copy = executionCopy ?? latchedExecutionCopyRef.current
-    // isWorkflowInitialized is a dep so this re-runs on the same commit that applies the copy.
-    // Pinning the run panel earlier must not start cleanup before that apply.
-    if (!copy) return
-    if (!isWorkflowInitialized || appliedExecutionIdRef.current !== copy.executionId) return
-    if (mostRecentExecutionId !== copy.executionId || !mostRecentRunPanelOpen) return
-
-    const timer = window.setTimeout(() => {
-      const url = new URL(window.location.href)
-      if (!url.searchParams.has('fromExecution') && !url.searchParams.has('linkExecution')) return
-      url.searchParams.delete('fromExecution')
-      url.searchParams.delete('linkExecution')
-      window.history.replaceState({}, '', url.pathname + url.search)
-      window.setTimeout(() => {
-        latchedExecutionCopyRef.current = undefined
-      }, 500)
-    }, URL_CLEANUP_DELAY_MS)
-    return () => window.clearTimeout(timer)
-  }, [executionCopy, isWorkflowInitialized, mostRecentExecutionId, mostRecentRunPanelOpen])
+  return applyExecutionCopy
 }
