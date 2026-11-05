@@ -1,4 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react'
+import { useEffect } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
@@ -18,6 +19,11 @@ vi.mock('../utils/parseImportedDefinition', () => ({
     nodePositions: {},
   })),
 }))
+
+function useAutoExecutionCopyToEditor(options: Parameters<typeof useExecutionCopyToEditor>[0]) {
+  const apply = useExecutionCopyToEditor(options)
+  useEffect(() => apply(), [apply])
+}
 
 function buildOptions(overrides: Partial<Parameters<typeof useExecutionCopyToEditor>[0]> = {}) {
   return {
@@ -54,7 +60,7 @@ describe('useExecutionCopyToEditor', () => {
 
   it('does nothing when executionCopy is undefined', () => {
     const opts = buildOptions()
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     expect(opts.dispatch).not.toHaveBeenCalled()
     expect(opts.showSuccess).not.toHaveBeenCalled()
   })
@@ -62,26 +68,26 @@ describe('useExecutionCopyToEditor', () => {
   it('does nothing when currentWorkflow is null', () => {
     useWorkflowStore.getState().setWorkflow(null)
     const opts = buildOptions({ executionCopy: buildExecutionCopy() })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     expect(opts.dispatch).not.toHaveBeenCalled()
   })
 
   it('does nothing until workflow initialization completes', () => {
     const opts = buildOptions({ executionCopy: buildExecutionCopy(), isWorkflowInitialized: false })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     expect(opts.dispatch).not.toHaveBeenCalled()
   })
 
   it('calls replaceWorkflowContent with parsed definition', async () => {
     const replaceSpy = vi.spyOn(useWorkflowStore.getState(), 'replaceWorkflowContent')
     const opts = buildOptions({ executionCopy: buildExecutionCopy() })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     await waitFor(() => expect(replaceSpy).toHaveBeenCalledOnce())
   })
 
   it('dispatches SET_WORKFLOW_NAME from parsed definition', async () => {
     const opts = buildOptions({ executionCopy: buildExecutionCopy() })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     await waitFor(() =>
       expect(opts.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_WORKFLOW_NAME' }) as unknown)
     )
@@ -89,7 +95,7 @@ describe('useExecutionCopyToEditor', () => {
 
   it('dispatches SET_MOST_RECENT_EXECUTION with execution ID and copied activity allowlist', async () => {
     const opts = buildOptions({ executionCopy: buildExecutionCopy({ executionId: 'exec-abc' }) })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     await waitFor(() =>
       expect(opts.dispatch).toHaveBeenCalledWith({
         type: 'SET_MOST_RECENT_EXECUTION',
@@ -103,13 +109,13 @@ describe('useExecutionCopyToEditor', () => {
 
   it('calls markDirty', async () => {
     const opts = buildOptions({ executionCopy: buildExecutionCopy() })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     await waitFor(() => expect(opts.markDirty).toHaveBeenCalledOnce())
   })
 
   it('shows success toast', async () => {
     const opts = buildOptions({ executionCopy: buildExecutionCopy() })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     await waitFor(() =>
       expect(opts.showSuccess).toHaveBeenCalledWith({
         title: 'Run copied to editor',
@@ -129,7 +135,7 @@ describe('useExecutionCopyToEditor', () => {
       mostRecentExecutionId: 'exec-123',
       mostRecentRunPanelOpen: true,
     })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     await waitFor(
       () => {
         expect(
@@ -142,7 +148,7 @@ describe('useExecutionCopyToEditor', () => {
 
   it('applies only once even on re-render', async () => {
     const opts = buildOptions({ executionCopy: buildExecutionCopy({ executionId: 'exec-once' }) })
-    const { rerender } = renderHook((p) => useExecutionCopyToEditor(p), {
+    const { rerender } = renderHook((p) => useAutoExecutionCopyToEditor(p), {
       initialProps: opts,
     })
     await waitFor(() => expect(opts.showSuccess).toHaveBeenCalledOnce())
@@ -158,7 +164,7 @@ describe('useExecutionCopyToEditor', () => {
       mostRecentExecutionId: 'exec-stale-pin',
       mostRecentRunPanelOpen: true,
     })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     await waitFor(() => expect(replaceSpy).toHaveBeenCalledOnce())
   })
 
@@ -171,7 +177,7 @@ describe('useExecutionCopyToEditor', () => {
       mostRecentExecutionId: 'exec-panel',
       mostRecentRunPanelOpen: false,
     })
-    renderHook(() => useExecutionCopyToEditor(opts))
+    renderHook(() => useAutoExecutionCopyToEditor(opts))
     await waitFor(() =>
       expect(dispatch).toHaveBeenCalledWith({
         type: 'SET_MOST_RECENT_EXECUTION',
@@ -186,7 +192,7 @@ describe('useExecutionCopyToEditor', () => {
     const dispatch = vi.fn()
     const showSuccess = vi.fn()
     const executionCopy = buildExecutionCopy({ executionId: 'exec-panel' })
-    const { rerender } = renderHook((p) => useExecutionCopyToEditor(p), {
+    const { rerender } = renderHook((p) => useAutoExecutionCopyToEditor(p), {
       initialProps: buildOptions({
         dispatch,
         showSuccess,
@@ -223,7 +229,7 @@ describe('useExecutionCopyToEditor', () => {
     })
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {})
     const executionCopy = buildExecutionCopy({ executionId: 'exec-url' })
-    const { rerender } = renderHook((props) => useExecutionCopyToEditor(props), {
+    const { rerender } = renderHook((props) => useAutoExecutionCopyToEditor(props), {
       initialProps: buildOptions({
         executionCopy,
         isWorkflowInitialized: false,
@@ -251,7 +257,7 @@ describe('useExecutionCopyToEditor', () => {
   it('re-dispatches run panel state when INIT cleared execution id after a replace copy', async () => {
     const dispatch = vi.fn()
     const executionCopy = buildExecutionCopy({ executionId: 'exec-retry' })
-    const { rerender } = renderHook((p) => useExecutionCopyToEditor(p), {
+    const { rerender } = renderHook((p) => useAutoExecutionCopyToEditor(p), {
       initialProps: buildOptions({ dispatch, executionCopy, mostRecentExecutionId: null }),
     })
     await waitFor(() =>
@@ -277,14 +283,14 @@ describe('useExecutionCopyToEditor', () => {
     it('skips content replacement when preserveWorkflow is true', () => {
       const replaceSpy = vi.spyOn(useWorkflowStore.getState(), 'replaceWorkflowContent')
       const opts = buildOptions({ executionCopy: buildExecutionCopy({ preserveWorkflow: true }) })
-      renderHook(() => useExecutionCopyToEditor(opts))
+      renderHook(() => useAutoExecutionCopyToEditor(opts))
       expect(replaceSpy).not.toHaveBeenCalled()
     })
 
     it('does not overwrite workflow name when preserveWorkflow is true', () => {
       const dispatch = vi.fn()
       const opts = buildOptions({ dispatch, executionCopy: buildExecutionCopy({ preserveWorkflow: true }) })
-      renderHook(() => useExecutionCopyToEditor(opts))
+      renderHook(() => useAutoExecutionCopyToEditor(opts))
       expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_WORKFLOW_NAME' }) as unknown)
     })
 
@@ -299,7 +305,7 @@ describe('useExecutionCopyToEditor', () => {
       const opts = buildOptions({
         executionCopy: buildExecutionCopy({ executionId: 'exec-fork', preserveWorkflow: true }),
       })
-      renderHook(() => useExecutionCopyToEditor(opts))
+      renderHook(() => useAutoExecutionCopyToEditor(opts))
       await waitFor(() =>
         expect(opts.dispatch).toHaveBeenCalledWith({
           type: 'SET_MOST_RECENT_EXECUTION',
@@ -313,7 +319,7 @@ describe('useExecutionCopyToEditor', () => {
 
     it('does not mark dirty or show toast when preserveWorkflow is true', () => {
       const opts = buildOptions({ executionCopy: buildExecutionCopy({ preserveWorkflow: true }) })
-      renderHook(() => useExecutionCopyToEditor(opts))
+      renderHook(() => useAutoExecutionCopyToEditor(opts))
       expect(opts.markDirty).not.toHaveBeenCalled()
       expect(opts.showSuccess).not.toHaveBeenCalled()
     })
