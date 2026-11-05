@@ -55,6 +55,7 @@ export type RunWorkflowSectionProps = Readonly<{
   /** Blocking errors from the builder banner when store count is stale. */
   bannerBlockingValidationErrorCount?: number
   dispatch: Dispatch<BuilderAction>
+  onRequestWorkflowRun?: (triggerIndex?: number) => void
   builderPermissions: BuilderPermissions
   isStepEditorOpen?: boolean
 }>
@@ -98,6 +99,7 @@ export function RunWorkflowSection({
   validationErrorCount,
   bannerBlockingValidationErrorCount = 0,
   dispatch,
+  onRequestWorkflowRun,
   builderPermissions,
   isStepEditorOpen,
 }: RunWorkflowSectionProps) {
@@ -155,8 +157,12 @@ export function RunWorkflowSection({
           onSelect={(option) => {
             const index = triggers?.findIndex((trigger) => trigger.id === option.id) ?? -1
             if (index < 0) return
-            dispatch({ type: 'SET_SELECTED_TRIGGER', payload: index })
-            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: true })
+            if (onRequestWorkflowRun) {
+              onRequestWorkflowRun(index)
+            } else {
+              dispatch({ type: 'SET_SELECTED_TRIGGER', payload: index })
+              dispatch({ type: 'SET_CONFIRM_DIALOG', payload: true })
+            }
             setIsRunDropdownOpen(false)
           }}
         />
@@ -169,7 +175,17 @@ export function RunWorkflowSection({
       variant="plain"
       isAriaDisabled={isRunDisabled}
       className={isRunDisabled ? styles.runActionDisabled : undefined}
-      onClick={!isRunDisabled ? () => dispatch({ type: 'SET_CONFIRM_DIALOG', payload: true }) : undefined}
+      onClick={
+        !isRunDisabled
+          ? () => {
+              if (onRequestWorkflowRun) {
+                onRequestWorkflowRun()
+              } else {
+                dispatch({ type: 'SET_CONFIRM_DIALOG', payload: true })
+              }
+            }
+          : undefined
+      }
       icon={
         <Icon isInline>
           <RhUiPlayIcon />

@@ -1,10 +1,11 @@
 import { useReactFlow } from '@xyflow/react'
-import { useCallback, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 import {
   useWorkflowStore,
   selectCurrentWorkflow,
   selectWorkflowVersion,
+  selectPositionUndoVersion,
   selectEdges,
   selectTriggers,
   selectActivities,
@@ -16,15 +17,28 @@ import { ActiveExecutionContext } from './ActiveExecutionContext'
 import { BuilderFlowCanvas } from './BuilderFlowCanvas'
 import { useBuilderFlowExecutionContext } from './hooks/useBuilderFlowExecutionContext'
 import { useBuilderFlowGraph } from './hooks/useBuilderFlowGraph'
+import { useBuilderFlowProjection } from './hooks/useBuilderFlowProjection'
+import { useBuilderFlowReconciliation } from './hooks/useBuilderFlowReconciliation'
 import { useBuilderFlowSideEffects } from './hooks/useBuilderFlowSideEffects'
 import { useCanvasInteractions } from './hooks/useCanvasInteractions'
 import { useConnectionHandlers } from './hooks/useConnectionHandlers'
-import { usePositionEventHandlers } from './hooks/usePositionEventHandlers'
+import { restoreNodePositions, usePositionEventHandlers } from './hooks/usePositionEventHandlers'
 import { useWorkflowGraphInit } from './hooks/useWorkflowGraphInit'
 import { useWorkflowInitialization } from './hooks/useWorkflowInitialization'
 import type { BuilderFlowProps } from './types'
 
 const EMPTY_RETRY_PREVIEW_POINT_IDS: readonly string[] = []
+
+function clearBuilderFlowUndoHistory() {
+  const temporal = useWorkflowStore.temporal.getState()
+  if (useWorkflowStore.getState()._preserveHistoryOnLayout) {
+    useWorkflowStore.setState({ _preserveHistoryOnLayout: false })
+  } else {
+    temporal.pause()
+    temporal.clear()
+  }
+  setTimeout(() => temporal.resume(), 200)
+}
 
 export function BuilderFlow(props: BuilderFlowProps) {
   const {
@@ -50,6 +64,7 @@ export function BuilderFlow(props: BuilderFlowProps) {
   } = props
 
   const workflowVersion = useWorkflowStore(selectWorkflowVersion)
+  const positionUndoVersion = useWorkflowStore(selectPositionUndoVersion)
   const currentWorkflow = useWorkflowStore(selectCurrentWorkflow)
   const storedEdges = useWorkflowStore(selectEdges)
   const triggers = useWorkflowStore(selectTriggers)
@@ -73,13 +88,7 @@ export function BuilderFlow(props: BuilderFlowProps) {
     triggers,
     activities,
     storedEdges,
-    executionStatus: effectiveExecutionStatus,
-    activityStates,
-    onAddNodeFromEdge,
     workflowVersion,
-    preResolvedNodes,
-    skipInferenceActivityIds: copiedRunActivityIds,
-    replayBaselineAt,
   })
 
   const { nodes, edges, setNodes, setEdges, isDeletingRef } = useWorkflowGraphInit({
@@ -100,6 +109,15 @@ export function BuilderFlow(props: BuilderFlowProps) {
     () => nodes.filter((node) => retryPreviewBaseIds.has(node.id)).map((node) => node.id),
     [nodes, retryPreviewBaseIds]
   )
+  const positionUndoVersionRef = useRef(positionUndoVersion)
+
+  useEffect(() => {
+    if (positionUndoVersion === positionUndoVersionRef.current) return
+    positionUndoVersionRef.current = positionUndoVersion
+    const positions = useWorkflowStore.getState().nodePositions
+    if (Object.keys(positions).length === 0) return
+    setNodes((previousNodes) => restoreNodePositions(previousNodes, positions, currentWorkflow?.triggers ?? []))
+  }, [positionUndoVersion, currentWorkflow?.triggers, setNodes])
 
   const { onNodeDragStart, onNodeDrag, onNodeDragStop, onLayout } = usePositionEventHandlers(
     nodes,
@@ -108,21 +126,11 @@ export function BuilderFlow(props: BuilderFlowProps) {
     setEdges
   )
 
-  const clearUndoHistory = useCallback(() => {
-    const temporal = useWorkflowStore.temporal.getState()
-    if (useWorkflowStore.getState()._preserveHistoryOnLayout) {
-      useWorkflowStore.setState({ _preserveHistoryOnLayout: false })
-    } else {
-      temporal.pause()
-      temporal.clear()
-    }
-    setTimeout(() => temporal.resume(), 200)
-  }, [])
   const { isInitialized } = useWorkflowInitialization({
     nodes,
     workflowVersion,
     onLayout,
-    onAfterInitialLayout: clearUndoHistory,
+    onAfterInitialLayout: clearBuilderFlowUndoHistory,
   })
 
   const { fitView, screenToFlowPosition } = reactFlowInstance
@@ -133,9 +141,32 @@ export function BuilderFlow(props: BuilderFlowProps) {
     panelOpen,
     fitView,
     isInitialized,
-    selectedActivityId,
     setNodes,
     setEdges,
+  })
+
+  const projectedGraph = useBuilderFlowProjection({
+    nodes,
+    edges,
+    isInitialized,
+    selectedActivityId,
+    activeEdgeId,
+    activeEdgeButtonNodeId,
+    activeEdgeButtonHandle,
+    onAddNodeFromEdge,
+    pendingEdge,
+    buttonEdgeExecutionStatus,
+    isReadOnly,
+    effectiveExecutionStatus,
+    isExecutionDetailView: isExecutionView,
+    currentWorkflow,
+    activityStates,
+    storedEdges,
+    triggers: triggers ?? [],
+    preResolvedNodes,
+    copiedRunActivityIds,
+    replayBaselineAt,
+    validationErrors,
   })
 
   const { onConnect, onConnectStart, onConnectEnd } = useConnectionHandlers({
@@ -148,39 +179,31 @@ export function BuilderFlow(props: BuilderFlowProps) {
     screenToFlowPosition,
   })
 
+  const newlyAddedNodeIdsRef = useBuilderFlowReconciliation({
+    initialNodes,
+    initialEdges,
+    isInitialized,
+    setNodes,
+    setEdges,
+    edges,
+    isActiveExecution,
+    workflowVersion,
+  })
+
   const { onNodesDelete } = useBuilderFlowSideEffects({
     graph: {
       nodes,
       edges,
-      initialNodes,
-      initialEdges,
       setNodes,
       setEdges,
+      newlyAddedNodeIdsRef,
       isDeletingRef,
     },
     workflow: {
-      workflowVersion,
-      currentWorkflow,
       storedEdges,
       isInitialized,
-      isReadOnly,
-    },
-    execution: {
-      isActiveExecution,
-      isExecutionView,
-      effectiveExecutionStatus,
-      activityStates,
-      preResolvedNodes,
-      copiedRunActivityIds,
-      replayBaselineAt,
-      validationErrors,
-      buttonEdgeExecutionStatus,
     },
     panel: {
-      pendingEdge,
-      activeEdgeButtonNodeId,
-      activeEdgeButtonHandle,
-      activeEdgeId,
       newNodeDesiredPosition,
       onClearDesiredPosition,
     },
@@ -203,9 +226,9 @@ export function BuilderFlow(props: BuilderFlowProps) {
         readOnlyProp={readOnlyProp}
         effectiveExecutionStatus={effectiveExecutionStatus}
         isReadOnly={isReadOnly}
-        nodes={nodes}
         retryPreviewNodeIds={retryPreviewNodeIds}
-        edges={edges}
+        nodes={projectedGraph.nodes}
+        edges={projectedGraph.edges}
         onNodesChange={onNodesChange}
         onNodeDragStart={isReadOnly ? undefined : onNodeDragStart}
         onNodeDrag={isReadOnly ? undefined : onNodeDrag}
