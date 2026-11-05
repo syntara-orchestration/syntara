@@ -67,7 +67,6 @@ from syntara.workflows.models.execution import (
     RetryKind,
 )
 from syntara.workflows.models.workflow import Workflow
-from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.retry_validation import RetryValidation, validate_retry_from_failure
 
@@ -164,9 +163,7 @@ class ExecutionsConvertResourceMixin(ConvertResourceMixin):
 
         if self.include and len(self.include) > 0:
             if ExecutionInclude.WORKFLOW_DEFINITION in self.include:
-                result.workflow_definition = WorkflowDefinition.model_construct(
-                    **resource.workflow_version.workflow_definition
-                )
+                result.workflow_definition = resource.workflow_version.workflow_definition
 
             # Only include activities if explicitly requested
             if ExecutionInclude.ACTIVITIES in self.include:
