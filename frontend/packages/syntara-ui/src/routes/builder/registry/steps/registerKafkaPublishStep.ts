@@ -1,6 +1,7 @@
-import { RhUiPlugFillIcon } from '@patternfly/react-icons'
 import { ActivityTypeEnum } from '@syntara/contracts'
 
+import KafkaIcon from '../../../../assets/kafka.svg?react'
+import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import { buildKafkaPublishParameters, type KafkaPublishFormData } from '../../step-forms/kafkaPublishFormSchema'
 import { KafkaPublishStepForm } from '../../step-forms/KafkaPublishStepForm'
@@ -11,11 +12,12 @@ export default function registerKafkaPublishStep() {
   StepRegistry.register<KafkaPublishFormData>({
     id: ActivityTypeEnum.KAFKA_PUBLISH,
     label: 'Kafka Publish',
-    icon: RhUiPlugFillIcon,
+    icon: KafkaIcon,
     category: 'action',
-    description: 'Publish a JSON message to a Kafka topic.',
+    parentId: RegistryStepId.ACTION,
+    description: 'Publish a structured message to a Kafka topic.',
     keywords: ['kafka', 'publish', 'message', 'json'],
-    order: 35,
+    order: 0,
     formComponent: KafkaPublishStepForm,
     enabled: true,
     onSubmit: (data, onSuccess, onError) => {

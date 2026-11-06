@@ -57,6 +57,7 @@ export function renderStepIcon(
 
   const isAapIcon = AAP_STEP_IDS.has(nodeId as (typeof RegistryStepId)[keyof typeof RegistryStepId])
   const isEdaIcon = nodeId === RegistryStepId.TRIGGER_EDA
+  const isKafkaIcon = nodeId === RegistryStepId.ACTION_KAFKA
   const isCustomIcon = isAapIcon || isEdaIcon
   const shouldRotateIcon = nodeId === RegistryStepId.LOGIC_CONDITION || nodeId === RegistryStepId.LOGIC_CONVERGE
   const { size, iconSize, customIconScale, customIconOffsetY } = getVariantConfig(nodeId)[variant]
@@ -64,7 +65,8 @@ export function renderStepIcon(
   const iconStyle: CSSProperties = {
     ...(shouldRotateIcon && { transform: 'rotate(90deg)' }),
     ...(color &&
-      !isCustomIcon && {
+      !isCustomIcon &&
+      !isKafkaIcon && {
         color,
         // Override PatternFly Icon's inner content color so the SVG (fill: currentColor) picks it up
         ['--pf-v6-c-icon__content--Color' as string]: color,

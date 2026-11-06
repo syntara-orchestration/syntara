@@ -88,17 +88,28 @@ export function AddStepPanel(props: AddStepPanelProps) {
   // because triggers cannot be connection targets
   const stepTypes = useMemo(() => {
     const allSteps = StepRegistry.getAll()
+    const groupedSteps = allSteps
+      .filter((step) => !step.parentId)
+      .map((step) => ({
+        ...step,
+        subtypes: [
+          ...(step.subtypes ?? []),
+          ...allSteps
+            .filter((child) => child.parentId === step.id)
+            .map(({ id, label, icon, description, order }) => ({ id, label, icon, description, order })),
+        ],
+      }))
     if (props.hasNoWorkflowSteps) {
-      return allSteps.filter((step) => step.category === 'trigger')
+      return groupedSteps.filter((step) => step.category === 'trigger')
     }
     if (props.sourceNodeId || props.replacementNodeId) {
-      return allSteps.filter((step) => step.category !== 'trigger')
+      return groupedSteps.filter((step) => step.category !== 'trigger')
     }
-    return allSteps
+    return groupedSteps
   }, [props.replacementNodeId, props.hasNoWorkflowSteps, props.sourceNodeId])
 
   const handleStepClick = (stepTypeId: string) => {
-    const stepDefinition = StepRegistry.get(stepTypeId)
+    const stepDefinition = stepTypes.find((step) => step.id === stepTypeId)
     if (stepDefinition?.subtypes?.length) {
       setSelectedStepType(stepTypeId)
       return
@@ -109,7 +120,7 @@ export function AddStepPanel(props: AddStepPanelProps) {
 
   // Selected step type definition (may show subtype list)
   const enforcedSelectedStepType = props.hasNoWorkflowSteps ? 'trigger' : selectedStepType
-  const selectedStep = enforcedSelectedStepType ? StepRegistry.get(enforcedSelectedStepType) : null
+  const selectedStep = stepTypes.find((step) => step.id === enforcedSelectedStepType)
   const isShowingSubtypeList = !!selectedStep?.subtypes?.length
 
   const panelTitle =
@@ -156,7 +167,12 @@ export function AddStepPanel(props: AddStepPanelProps) {
                   .sort((a, b) => (a.subtype.order ?? a.index) - (b.subtype.order ?? b.index))
                   .map(({ subtype }) => subtype)}
                 onSelect={(subtypeId) => {
-                  props.onSelectStep(selectedStep.id, subtypeId)
+                  const registeredChild = StepRegistry.get(subtypeId)
+                  if (registeredChild?.parentId === selectedStep.id) {
+                    props.onSelectStep(registeredChild.id, null)
+                  } else {
+                    props.onSelectStep(selectedStep.id, subtypeId)
+                  }
                   setSelectedStepType(null)
                 }}
               />

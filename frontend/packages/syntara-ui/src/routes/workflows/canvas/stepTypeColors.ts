@@ -108,6 +108,7 @@ const ADD_PANEL_ACTION_IDS: ReadonlySet<string> = new Set([
   RegistryStepId.ACTION,
   RegistryStepId.ACTION_SCRIPT,
   RegistryStepId.ACTION_API,
+  RegistryStepId.ACTION_KAFKA,
 ])
 
 /**
