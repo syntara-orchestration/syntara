@@ -29,7 +29,7 @@ import { useMutationErrorHandler } from '../../../hooks/useMutationErrorHandler'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 import { accessClient } from '../../access/accessClient'
-import { getProjectDetailPath } from '../accessManagementPaths'
+import { getProjectDetailDestination } from '../accessManagementPaths'
 import { DetailPageShell } from '../DetailPageShell'
 import { RoleAssignmentsPanel } from '../RoleAssignmentsPanel'
 import { RolePrincipalType } from '../RoleAssignmentTypes'
@@ -43,7 +43,7 @@ import { useServiceAccountPermissions } from './useServiceAccountPermissions'
 /** Renders the owning-project detail: project link when the name is known, the raw ID when it is not, or Global. */
 function renderOwningProject(serviceAccount: ServiceAccountRead): ReactNode {
   if (serviceAccount.project_id && serviceAccount.project_name) {
-    return <SynLink to={getProjectDetailPath(serviceAccount.project_id)}>{serviceAccount.project_name}</SynLink>
+    return <SynLink to={getProjectDetailDestination(serviceAccount.project_id)}>{serviceAccount.project_name}</SynLink>
   }
   if (serviceAccount.project_id) {
     return <Truncate content={serviceAccount.project_id} />
