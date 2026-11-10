@@ -2,14 +2,26 @@ import { Button } from '@patternfly/react-core'
 import { Link as TanStackLink } from '@tanstack/react-router'
 import type { ComponentProps, ReactNode, Ref } from 'react'
 
+import type { AccessManagementDetailDestination } from '../app/typedRouteDestinations'
+
 type ButtonOnClick = ComponentProps<typeof Button>['onClick']
 type ButtonIcon = ComponentProps<typeof Button>['icon']
 type ButtonVariant = ComponentProps<typeof Button>['variant']
 
-type RouterLinkProps = React.AnchorHTMLAttributes<HTMLAnchorElement>
+type RouterLinkProps = React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+  routeOptions?: AccessManagementDetailDestination
+}
 
-/** Bridge PatternFly Button `href` to TanStack Router `to` for client-side navigation. */
-export function TanStackRouterButtonLink({ href, children, ...rest }: RouterLinkProps) {
+/** Bridge PatternFly Button hrefs and typed route options to TanStack Router. */
+export function TanStackRouterButtonLink({ href, routeOptions, children, ...rest }: RouterLinkProps) {
+  if (routeOptions) {
+    return (
+      <TanStackLink {...routeOptions} {...rest}>
+        {children}
+      </TanStackLink>
+    )
+  }
+
   return (
     <TanStackLink to={href ?? '/'} {...(rest as Omit<ComponentProps<typeof TanStackLink>, 'to' | 'children'>)}>
       {children}
@@ -18,8 +30,8 @@ export function TanStackRouterButtonLink({ href, children, ...rest }: RouterLink
 }
 
 type SynLinkProps = {
-  /** Route path to navigate to on click. */
-  to: string
+  /** Route path or typed Access Management detail destination. */
+  to: string | AccessManagementDetailDestination
   children: ReactNode
   variant?: ButtonVariant
   icon?: ButtonIcon
@@ -33,6 +45,8 @@ type SynLinkProps = {
  * link and supports button variants for prominent navigation actions.
  */
 export function SynLink({ to, children, variant = 'link', icon, className, onClick, ref }: Readonly<SynLinkProps>) {
+  const linkTarget = typeof to === 'string' ? { href: to } : { href: to.to, routeOptions: to }
+
   return (
     <Button
       ref={ref}
@@ -40,7 +54,7 @@ export function SynLink({ to, children, variant = 'link', icon, className, onCli
       isInline={variant === 'link'}
       icon={icon}
       component={TanStackRouterButtonLink}
-      href={to}
+      {...linkTarget}
       className={className}
       onClick={onClick}
     >
