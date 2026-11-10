@@ -3,7 +3,7 @@ import { createLink } from '@tanstack/react-router'
 import type { LinkComponentProps } from '@tanstack/react-router'
 import type { AnchorHTMLAttributes, ComponentProps, HTMLAttributes, ReactNode, Ref } from 'react'
 
-import type { AccessManagementDetailDestination } from '../app/typedRouteDestinations'
+import type { AccessManagementDetailDestination } from '../app/typed-route-destinations'
 
 type ButtonIcon = ComponentProps<typeof Button>['icon']
 type ButtonVariant = ComponentProps<typeof Button>['variant']
