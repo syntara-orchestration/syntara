@@ -66,6 +66,9 @@ type VersionHistoryPanelProps = Readonly<{
   selectedVersion?: number | null
   canEdit?: boolean
   editTooltip?: string
+  canCreate?: boolean
+  createTooltip?: string
+  projectId?: string
   publishedVersionName?: string | null
   paginationFooterProps?: PaginationFooterProps
   qolLayout?: boolean
@@ -75,6 +78,17 @@ const STATUS_FILTER_OPTIONS: { label: string; value: string }[] = [
   { label: 'Published', value: 'published' },
   { label: 'Previously published', value: 'previously_published' },
 ]
+
+function groupVersionsByDate(versions: WorkflowVersion[]): VersionGroup[] {
+  const map = new Map<string, WorkflowVersion[]>()
+  for (const version of versions) {
+    const label = version.created_at ? getDateGroupLabel(version.created_at) : 'Unknown'
+    if (!map.has(label)) map.set(label, [])
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- safe: the key was just inserted above
+    map.get(label)!.push(version)
+  }
+  return Array.from(map.entries()).map(([label, items]) => ({ label, items }))
+}
 
 export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
   const {
@@ -94,6 +108,9 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
     selectedVersion,
     canEdit = true,
     editTooltip,
+    canCreate = canEdit,
+    createTooltip,
+    projectId,
     publishedVersionName,
     paginationFooterProps,
     qolLayout = false,
@@ -101,7 +118,6 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
 
   const groups = useMemo(() => groupVersionsByDate(versions), [versions])
   const [openKebabVersionId, setOpenKebabVersionId] = useState<string | null>(null)
-
   const selectedRef = useRef<HTMLSpanElement>(null)
   const scrollToSelected = useCallback(() => {
     const li = selectedRef.current?.closest('li')
@@ -149,6 +165,9 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
                   hasRunHistory={executedVersionNumbers.has(version.version)}
                   onEdit={() => onEditVersion(version)}
                   onDuplicate={() => onDuplicateVersion(version)}
+                  canCreate={canCreate}
+                  createTooltip={createTooltip}
+                  projectId={projectId}
                   isSelected={isActive}
                   isKebabOpen={openKebabVersionId === version.id}
                   onKebabToggle={() => setOpenKebabVersionId(nextOpenKebabVersionId(openKebabVersionId, version.id))}

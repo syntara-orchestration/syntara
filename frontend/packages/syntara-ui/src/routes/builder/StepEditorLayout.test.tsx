@@ -8,6 +8,7 @@ import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
 
 import type { AdjacentSteps } from './panels/hooks/useAdjacentSteps'
 import { StepEditorLayout } from './StepEditorLayout'
+import { StepFormReadOnlyContext } from './VersionViewContext'
 
 function renderWithProviders(ui: ReactElement) {
   const view = render(<FeatureFlagsProvider>{ui}</FeatureFlagsProvider>)
@@ -667,5 +668,15 @@ describe('StepEditorLayout', () => {
       expect(screen.queryByRole('link', { name: /Documentation/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Documentation/i })).not.toBeInTheDocument()
     })
+  })
+  it('explains blocked step types in the step editor', () => {
+    const reason = 'Script (no-scripts, project payments).'
+    render(
+      <StepFormReadOnlyContext.Provider value={reason}>
+        <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} readOnly />
+      </StepFormReadOnlyContext.Provider>
+    )
+    expect(screen.getByText(reason)).toBeInTheDocument()
+    expect(screen.queryByText(/viewing a previous version/)).not.toBeInTheDocument()
   })
 })

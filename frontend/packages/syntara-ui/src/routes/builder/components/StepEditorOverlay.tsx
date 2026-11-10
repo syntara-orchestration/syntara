@@ -33,6 +33,7 @@ type StepEditorOverlayProps = {
   validationErrors?: ValidationError[]
   onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
   canEdit?: boolean
+  readOnly?: boolean
 }
 
 export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEditorOverlayProps) {
@@ -58,9 +59,11 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     validationErrors,
     onFormDefinitionCommitted,
     canEdit = true,
+    readOnly = false,
   } = props
+  const isReadOnly = readOnly || isVersionView
 
-  const isPanelReadOnly = isVersionView || !canEdit
+  const isPanelReadOnly = isReadOnly || !canEdit
   let readOnlyReason: 'version' | 'permission' | undefined
   if (isVersionView) {
     readOnlyReason = 'version'
