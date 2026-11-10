@@ -64,7 +64,7 @@ describe('CredentialFormSelects', () => {
     const kafkaType = {
       id: 'type-kafka',
       name: 'Kafka',
-      description: 'SASL username and password for connector validation and listener runtime',
+      description: 'Kafka connection credential; SASL_SSL requires a username and password',
     }
 
     it('opens a menu with many credential type options', async () => {
@@ -102,7 +102,7 @@ describe('CredentialFormSelects', () => {
       expect(listbox).toHaveTextContent('Authenticate with a bearer token.')
     })
 
-    it('describes Kafka as the SASL login for validation and listener runtime', async () => {
+    it('describes the connection modes that need Kafka login fields', async () => {
       const user = userEvent.setup()
       render(<CredentialTypeSelect types={[kafkaType]} selectedTypeId="" onSelect={vi.fn()} />)
 
@@ -110,7 +110,7 @@ describe('CredentialFormSelects', () => {
 
       const listbox = screen.getByRole('listbox', { name: 'Credential type options' })
       expect(within(listbox).getByRole('option', { name: /^Kafka\b/ })).toHaveTextContent(
-        'SASL username and password for connector validation and listener runtime'
+        'Kafka connection credential; SASL_SSL requires a username and password'
       )
     })
 
