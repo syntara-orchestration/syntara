@@ -13,6 +13,7 @@ import { ExecutionTimeRange } from '../../components/table/ExecutionTimestamp'
 import type { ActivityState, ActivityStatus } from '../workflows/execution/types'
 
 import styles from './CompactActivityList.module.css'
+import { ActivityRunningLongWarning } from './components/RunningLongWarning'
 import type { ActivityOrderItem } from './ExecutionActivityTable'
 import { ActivityStatusLabel } from './ExecutionStatus'
 import { getActivityStatusDisplayLabel } from './executionStatusConstants'
@@ -65,7 +66,7 @@ export function CompactActivityList({
       className={styles.list}
       {...selectionProps}
     >
-      {activityOrder.map(({ id, name, type }) => {
+      {activityOrder.map(({ id, name, type, expectedDuration }) => {
         const state = activityStates.get(id)
         const retryMarkers = getRetryActivityMarkers(state, replayBaselineAt, type)
         const hasTimeRange = Boolean(state?.startedAt)
@@ -92,6 +93,7 @@ export function CompactActivityList({
                           retainedFailure={retryMarkers.retainedFailure}
                           triggerInputReused={retryMarkers.triggerInputReused}
                         />
+                        <ActivityRunningLongWarning state={state} nodeType={type} expectedDuration={expectedDuration} />
                       </div>
                       {hasTimeRange && (
                         <Content component={ContentVariants.small} className={styles.subtleText}>

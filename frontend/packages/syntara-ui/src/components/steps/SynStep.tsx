@@ -1,9 +1,11 @@
 import { Icon, Label, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiHistoryIcon, RhUiWarningFillIcon } from '@patternfly/react-icons'
+import type { TaskActivity } from '@syntara/contracts'
 import type { NodeProps } from '@xyflow/react'
 import React, { useEffect, useMemo, useState } from 'react'
 
 import { ExecutionStatusBadge } from '../../routes/builder/components/ExecutionStatusBadge'
+import { RunningLongWarning } from '../../routes/builder/components/RunningLongWarning'
 import { useSemanticZoom } from '../../routes/workflows/canvas/nodes/hooks/useSemanticZoom'
 import type { StepMenuAction } from '../../routes/workflows/canvas/nodes/hooks/useStepMenuActions'
 import { SEMANTIC_ZOOM_TILE_HANDLE_TOP_PX } from '../../routes/workflows/canvas/semanticZoom'
@@ -122,6 +124,20 @@ function StepBottomBadge({
         </StackItem>
       )}
     </Stack>
+  )
+}
+
+function StepRunningLongWarning({ state, node }: Readonly<{ state: ExecutionState; node: TaskActivity }>) {
+  return (
+    <div className={stepStyles.runningLongWarning}>
+      <RunningLongWarning
+        status={state.status}
+        startedAt={state.started_at}
+        completedAt={state.completed_at}
+        nodeType={node.type}
+        expectedDuration={node.settings?.expected_duration}
+      />
+    </div>
   )
 }
 
@@ -344,6 +360,9 @@ export function SynStep(props: {
             retainedFailure={props.executionState?.retainedFailure ?? false}
             triggerInputReused={props.executionState?.triggerInputReused ?? false}
           />
+        )}
+        {!isSemanticZoom && props.executionState && (
+          <StepRunningLongWarning state={props.executionState} node={props.nodeProps.data as TaskActivity} />
         )}
       </div>
     </SynStepExpandedContext.Provider>

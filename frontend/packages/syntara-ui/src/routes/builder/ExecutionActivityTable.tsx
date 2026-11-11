@@ -10,6 +10,7 @@ import { extractAAPJobUrl, isAAPNodeType } from '../../utils/aapJobUrl'
 import { formatElapsedTime } from '../../utils/dateUtils'
 import type { ActivityState } from '../workflows/execution/types'
 
+import { ActivityRunningLongWarning } from './components/RunningLongWarning'
 import { ActivityStatusLabel } from './ExecutionStatus'
 import { ACTIVITY_STATUS } from './utils/executionState/executionHelpers'
 import { getRetryActivityMarkers } from './utils/replayedNodes'
@@ -34,6 +35,7 @@ export type ActivityOrderItem = {
   id: string
   name?: string
   type?: string
+  expectedDuration?: number
 }
 
 type ExecutionActivityTableProps = {
@@ -114,6 +116,7 @@ function ActivityRow({
   isSelected,
   hasAAPColumn,
   replayBaselineAt,
+  expectedDuration,
 }: Readonly<{
   id: string
   name?: string
@@ -125,6 +128,7 @@ function ActivityRow({
   isSelected?: boolean
   hasAAPColumn: boolean
   replayBaselineAt?: string | null
+  expectedDuration?: number
 }>) {
   const elapsedMs = computeActivityDurationMs(state, now) ?? undefined
   const displayName = name ?? id
@@ -151,6 +155,7 @@ function ActivityRow({
             retainedFailure={retainedFailure}
             triggerInputReused={triggerInputReused}
           />
+          <ActivityRunningLongWarning state={state} nodeType={type} expectedDuration={expectedDuration} />
         </Td>
         {hasAAPColumn && <Td dataLabel="AAP Job">{jobUrl ? <AAPJobLink url={jobUrl} /> : null}</Td>}
       </Tr>
@@ -187,12 +192,13 @@ export function ExecutionActivityTable({
         </Tr>
       </Thead>
       <Tbody>
-        {activityOrder.map(({ id, name, type }) => (
+        {activityOrder.map(({ id, name, type, expectedDuration }) => (
           <ActivityRow
             key={id}
             id={id}
             name={name}
             type={type}
+            expectedDuration={expectedDuration}
             state={activityStates.get(id)}
             now={now}
             executionError={executionError}

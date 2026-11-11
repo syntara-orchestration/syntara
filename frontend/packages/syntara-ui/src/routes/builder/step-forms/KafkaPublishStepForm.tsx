@@ -1,16 +1,17 @@
-import { HelperText, HelperTextItem, Stack, StackItem } from '@patternfly/react-core'
+import { Stack, StackItem } from '@patternfly/react-core'
 import { use, useEffect, useMemo, type ReactNode } from 'react'
 
 import { SynForm } from '../../../components/forms/SynForm'
-import { SynTextAreaField } from '../../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../../components/forms/SynTextField'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/useStepEditorAutoSubmit'
 import { useIsVersionView } from '../VersionViewContext'
 
 import { KafkaPublishConnectionFields } from './KafkaPublishConnectionFields'
+import { KafkaPublishDeliveryAlert } from './KafkaPublishDeliveryAlert'
 import { kafkaPublishFormSchema, type KafkaPublishFormData } from './kafkaPublishFormSchema'
 import { KafkaPublishMessageFields } from './KafkaPublishMessageFields'
+import { KafkaPublishPayloadField } from './KafkaPublishPayloadField'
 import { ActivityNameField } from './shared/ActivityNameField'
 import { StepFormContainer } from './shared/StepFormContainer'
 import { StepFormTabsLayout } from './shared/StepFormTabsLayout'
@@ -23,21 +24,13 @@ type KafkaPublishStepFormProps = {
   projectId?: string
 }
 
-function DeliveryGuidance() {
-  return (
-    <HelperText>
-      <HelperTextItem>
-        Kafka acknowledgment confirms broker receipt. Retries and reruns can publish another copy. Timeout or
-        cancellation may leave delivery unconfirmed.
-      </HelperTextItem>
-    </HelperText>
-  )
-}
-
 function KafkaPublishFields({ projectId }: Readonly<{ projectId?: string }>) {
   const readOnly = useIsVersionView()
   return (
     <Stack hasGutter>
+      <StackItem>
+        <KafkaPublishDeliveryAlert />
+      </StackItem>
       <StackItem>
         <KafkaPublishConnectionFields projectId={projectId} />
       </StackItem>
@@ -48,27 +41,14 @@ function KafkaPublishFields({ projectId }: Readonly<{ projectId?: string }>) {
           fieldId="publish-topic"
           isRequired
           isDisabled={readOnly}
-          hint="An existing topic. The destination is fixed for this workflow version."
+          hint="Enter an existing Kafka topic name. Expressions are not supported."
         />
       </StackItem>
       <StackItem>
-        <SynTextAreaField
-          name="payload"
-          label="JSON payload"
-          fieldId="publish-payload"
-          rows={6}
-          isRequired
-          isDisabled={readOnly}
-          hint={
-            'JSON value or ${trigger.payload} (declare trigger inputs). Quote strings. null is JSON null, not a tombstone. Arrays are one record. Templates can appear inside JSON.'
-          }
-        />
+        <KafkaPublishPayloadField />
       </StackItem>
       <StackItem>
         <KafkaPublishMessageFields />
-      </StackItem>
-      <StackItem>
-        <DeliveryGuidance />
       </StackItem>
     </Stack>
   )
@@ -95,7 +75,7 @@ export function KafkaPublishStepForm(props: Readonly<KafkaPublishStepFormProps>)
     },
   })
   const autoSubmitRef = use(StepEditorAutoSubmitContext)
-  useRegisterAutoSubmit(autoSubmitRef, form, props.onSubmit)
+  useRegisterAutoSubmit(autoSubmitRef, form, props.onSubmit, { allowIncomplete: true })
   const header = useMemo(
     () => (
       <ActivityNameField<KafkaPublishFormData>
@@ -112,20 +92,14 @@ export function KafkaPublishStepForm(props: Readonly<KafkaPublishStepFormProps>)
     return () => onHeaderContentChange?.(null)
   }, [header, onHeaderContentChange])
   return (
-    <StepFormContainer formId="kafka-publish-step-form" onSubmit={form.handleSubmit(props.onSubmit)}>
+    <StepFormContainer
+      formId="kafka-publish-step-form"
+      onSubmit={form.handleSubmit(props.onSubmit, () => props.onSubmit(form.getValues()))}
+    >
       <SynForm form={form}>
         <StepFormTabsLayout
           parametersContent={<KafkaPublishFields projectId={props.projectId} />}
-          settingsContent={
-            <Stack hasGutter>
-              <StackItem>
-                <StepSettingsForm />
-              </StackItem>
-              <StackItem>
-                <DeliveryGuidance />
-              </StackItem>
-            </Stack>
-          }
+          settingsContent={<StepSettingsForm />}
         />
       </SynForm>
     </StepFormContainer>

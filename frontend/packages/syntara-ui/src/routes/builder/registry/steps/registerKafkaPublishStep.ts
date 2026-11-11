@@ -3,7 +3,7 @@ import { ActivityTypeEnum } from '@syntara/contracts'
 import KafkaIcon from '../../../../assets/kafka.svg?react'
 import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
-import { buildKafkaPublishParameters, type KafkaPublishFormData } from '../../step-forms/kafkaPublishFormSchema'
+import { buildKafkaPublishDraft, type KafkaPublishFormData } from '../../step-forms/kafkaPublishFormSchema'
 import { KafkaPublishStepForm } from '../../step-forms/KafkaPublishStepForm'
 import { buildNamedActivity } from '../../utils/stepCreationHelpers'
 import { StepRegistry } from '../StepRegistry'
@@ -26,7 +26,7 @@ export default function registerKafkaPublishStep() {
           id,
           name,
           type: ActivityTypeEnum.KAFKA_PUBLISH,
-          parameters: buildKafkaPublishParameters(data),
+          ...buildKafkaPublishDraft(data),
           settings: data.settings,
         }))
         useWorkflowStore.getState().addActivity(activity)
