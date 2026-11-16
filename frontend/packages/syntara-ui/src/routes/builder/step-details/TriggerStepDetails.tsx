@@ -5,7 +5,7 @@ import {
   TriggerTypeEnum,
   WEBHOOK_TRIGGER_TYPES,
 } from '@syntara/contracts'
-import { useMemo, type ReactNode } from 'react'
+import { use, useMemo, type ReactNode } from 'react'
 
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStoreActions } from '../../../stores/useWorkflowStore'
@@ -15,6 +15,7 @@ import { isValidWebhookPath, normalizeWebhookPath } from '../../../utils/webhook
 import { buildKafkaSubscribeTrigger, kafkaSubscribeFormDefaults } from '../step-forms/kafkaSubscribeMapping'
 import type { TriggerFormData } from '../step-forms/TriggerStepForm'
 import { TriggerStepForm } from '../step-forms/TriggerStepForm'
+import { WorkflowValidationContext } from '../WorkflowValidationContext'
 
 /**
  * Deep equality check for triggers to prevent marking workflow dirty when no changes are made.
@@ -215,6 +216,7 @@ export function TriggerStepDetails({
   onHeaderContentChange,
 }: TriggerStepDetailsProps) {
   const { showError } = useAlerts()
+  const validation = use(WorkflowValidationContext)
   // Use action accessor - component won't re-render when store state changes
   const { updateTrigger } = useWorkflowStoreActions()
 
@@ -295,12 +297,14 @@ export function TriggerStepDetails({
   }
 
   return (
-    <TriggerStepForm
-      workflowId={workflowId}
-      projectId={projectId}
-      initialData={initialData}
-      onSubmit={handleSubmit}
-      onHeaderContentChange={onHeaderContentChange}
-    />
+    <WorkflowValidationContext value={{ errors: validation.errors, nodeId: trigger.id }}>
+      <TriggerStepForm
+        workflowId={workflowId}
+        projectId={projectId}
+        initialData={initialData}
+        onSubmit={handleSubmit}
+        onHeaderContentChange={onHeaderContentChange}
+      />
+    </WorkflowValidationContext>
   )
 }

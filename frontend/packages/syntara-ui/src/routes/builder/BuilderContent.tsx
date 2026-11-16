@@ -66,6 +66,7 @@ import { buildWorkflowDefinition, transformStepParameters } from './utils/workfl
 import { ValidationBanner } from './ValidationBanner'
 import { VersionInfoCard } from './VersionInfoCard'
 import { VersionViewProvider } from './VersionViewProvider'
+import { WorkflowValidationContext } from './WorkflowValidationContext'
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 /* eslint-disable max-lines */
@@ -806,26 +807,28 @@ function BuilderContentBody(props: BuilderContentProps) {
                     }}
                   />
 
-                  <StepEditorAutoSubmitContext.Provider value={autoSubmitRef}>
-                    <StepEditorOverlay
-                      isOpen={isStepEditorOpen}
-                      mode={stepEditorMode}
-                      selectedNode={selectedNode}
-                      stepTypeId={stepEditorStepTypeId}
-                      stepSubtypeId={stepEditorStepSubtypeId}
-                      sourceNodeId={sourceNodeId}
-                      replacementNodeId={replacementNodeId}
-                      executionId={mostRecentExecutionId}
-                      workflowId={workflowId}
-                      onConnect={handleConnectFromPanel}
-                      onClose={handleCloseStepEditor}
-                      onNavigateToStep={handleNavigateToStep}
-                      onAddStep={handleAddStepFromPanel}
-                      projectId={builderProjectId}
-                      workflowMetadata={workflowMetadata}
-                      onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
-                    />
-                  </StepEditorAutoSubmitContext.Provider>
+                  <WorkflowValidationContext value={{ errors: state.validationErrors }}>
+                    <StepEditorAutoSubmitContext.Provider value={autoSubmitRef}>
+                      <StepEditorOverlay
+                        isOpen={isStepEditorOpen}
+                        mode={stepEditorMode}
+                        selectedNode={selectedNode}
+                        stepTypeId={stepEditorStepTypeId}
+                        stepSubtypeId={stepEditorStepSubtypeId}
+                        sourceNodeId={sourceNodeId}
+                        replacementNodeId={replacementNodeId}
+                        executionId={mostRecentExecutionId}
+                        workflowId={workflowId}
+                        onConnect={handleConnectFromPanel}
+                        onClose={handleCloseStepEditor}
+                        onNavigateToStep={handleNavigateToStep}
+                        onAddStep={handleAddStepFromPanel}
+                        projectId={builderProjectId}
+                        workflowMetadata={workflowMetadata}
+                        onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
+                      />
+                    </StepEditorAutoSubmitContext.Provider>
+                  </WorkflowValidationContext>
                 </Flex>
               </StackItem>
             </SynReactFlowViewportGuard>
