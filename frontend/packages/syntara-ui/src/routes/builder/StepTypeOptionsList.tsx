@@ -89,4 +89,3 @@ export function StepTypeOptionsList(props: StepTypeOptionsListProps) {
                           {stepType.label}
                         </Title>
                       </FlexItem>
-                      </FlexItem>
