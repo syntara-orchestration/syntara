@@ -345,6 +345,8 @@ __all__ = (
     "SignalResponse",
     "StaticOption",
     "StaticOptions",
+    "StepTypeBlockedBy",
+    "StepTypePermissionRead",
     "SubResourceRoleAssignmentCreate",
     "SwitchCase",
     "SwitchNode",
