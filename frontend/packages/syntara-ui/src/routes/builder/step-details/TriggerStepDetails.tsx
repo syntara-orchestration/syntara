@@ -299,6 +299,7 @@ export function TriggerStepDetails({
   return (
     <WorkflowValidationContext value={{ errors: validation.errors, nodeId: trigger.id }}>
       <TriggerStepForm
+        kafkaTriggerId={trigger.type === TriggerTypeEnum.EVENT_SUBSCRIBE ? trigger.id : undefined}
         workflowId={workflowId}
         projectId={projectId}
         initialData={initialData}
