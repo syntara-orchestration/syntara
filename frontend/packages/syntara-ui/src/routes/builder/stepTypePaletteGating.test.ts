@@ -39,22 +39,9 @@ const allKinds = registry(
   kind({ kind: 'scheduled_trigger', category: 'trigger' })
 )
 
-const projectDeny = {
+const scriptDeny = {
   kind: 'script_bash',
   label: 'Script',
-  reason: 'explicit_deny',
-  policy: 'no-scripts-in-payments',
-  scope: 'project',
-  project: 'payments',
-} as const
-
-const globalDeny = {
-  kind: 'script_bash',
-  label: 'Script',
-  reason: 'explicit_deny',
-  policy: 'no-scripts-anywhere',
-  scope: 'any',
-  project: null,
 } as const
 
 describe('gatePaletteEntry', () => {
@@ -67,12 +54,12 @@ describe('gatePaletteEntry', () => {
   })
 
   it('marks a kind the caller may not write as blocked but visible', () => {
-    const kinds = registry(kind({ kind: 'script_bash', can_write: false, blocked_by: projectDeny }))
+    const kinds = registry(kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }))
 
     expect(gatePaletteEntry({ id: RegistryStepId.ACTION_SCRIPT_BASH }, kinds)).toEqual({
       kind: 'script_bash',
       isBlocked: true,
-      blockedBy: projectDeny,
+      blockedBy: scriptDeny,
     })
   })
 
@@ -92,8 +79,8 @@ describe('gatePaletteEntry', () => {
 
   it('disables a container entry only when every subtype is blocked', () => {
     const kinds = registry(
-      kind({ kind: 'script_bash', can_write: false, blocked_by: projectDeny }),
-      kind({ kind: 'http_request', can_write: false, blocked_by: globalDeny })
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'http_request', can_write: false, blocked_by: scriptDeny })
     )
 
     expect(
@@ -134,7 +121,7 @@ describe('gatePaletteEntries', () => {
   it('keeps every entry visible and preserves display order', () => {
     const kinds = registry(
       kind({ kind: 'script_bash' }),
-      kind({ kind: 'http_request', can_write: false, blocked_by: globalDeny }),
+      kind({ kind: 'http_request', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'agentic' })
     )
 
@@ -145,9 +132,9 @@ describe('gatePaletteEntries', () => {
     ])
   })
 
-  it('attaches a tooltip naming the policy and scope to blocked entries', () => {
+  it('attaches the permission-denied tooltip to blocked entries', () => {
     const kinds = registry(
-      kind({ kind: 'script_bash', can_write: false, blocked_by: projectDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -156,7 +143,7 @@ describe('gatePaletteEntries', () => {
 
     expect(gated[0]).toMatchObject({
       isDisabled: true,
-      disabledTooltip: 'Blocked by no-scripts-in-payments (project payments)',
+      disabledTooltip: "You don't have permission to write Script steps.",
     })
     expect(gated[1].isDisabled).toBeUndefined()
   })
@@ -189,7 +176,7 @@ describe('gatePaletteEntries', () => {
 
 describe('filterRestrictedEntries', () => {
   const gated = [
-    { id: 'script', isDisabled: true, disabledTooltip: 'Blocked by p (all projects)' },
+    { id: 'script_bash', isDisabled: true, disabledTooltip: 'Blocked by p (all projects)' },
     { id: 'http_request' },
     { id: 'agentic', isDisabled: true, disabledTooltip: 'Blocked by p (all projects)' },
   ]
@@ -204,50 +191,20 @@ describe('filterRestrictedEntries', () => {
   it('keeps restricted entries in display order when revealed', () => {
     const { entries, restrictedCount } = filterRestrictedEntries(gated, true)
 
-    expect(entries.map((entry) => entry.id)).toEqual(['script', 'http_request', 'agentic'])
+    expect(entries.map((entry) => entry.id)).toEqual(['script_bash', 'http_request', 'agentic'])
     expect(restrictedCount).toBe(2)
   })
 
   it('reports no restricted entries when nothing is blocked', () => {
-    expect(filterRestrictedEntries([{ id: 'script' }], false)).toEqual({
-      entries: [{ id: 'script' }],
+    expect(filterRestrictedEntries([{ id: 'script_bash' }], false)).toEqual({
+      entries: [{ id: 'script_bash' }],
       restrictedCount: 0,
     })
   })
 })
 
 describe('stepTypeBlockedTooltip', () => {
-  it('names the policy and project scope of an explicit deny', () => {
-    expect(stepTypeBlockedTooltip(projectDeny)).toBe('Blocked by no-scripts-in-payments (project payments)')
-  })
-
-  it('names the policy and global scope of an explicit deny', () => {
-    expect(stepTypeBlockedTooltip(globalDeny)).toBe('Blocked by no-scripts-anywhere (all projects)')
-  })
-
-  it('explains a missing allow instead of naming a denying policy', () => {
-    expect(
-      stepTypeBlockedTooltip({
-        kind: 'script_bash',
-        label: 'Script',
-        reason: 'no_matching_allow',
-        policy: null,
-        scope: null,
-        project: 'payments',
-      })
-    ).toBe('No policy grants write permission for Script in project payments')
-  })
-
-  it('omits the project when the evaluated project is unknown', () => {
-    expect(
-      stepTypeBlockedTooltip({
-        kind: 'script_bash',
-        label: 'Script',
-        reason: 'no_matching_allow',
-        policy: null,
-        scope: null,
-        project: null,
-      })
-    ).toBe('No policy grants write permission for Script')
+  it('names the step type only, never the policy or scope (AC-3.g, R11)', () => {
+    expect(stepTypeBlockedTooltip(scriptDeny)).toBe("You don't have permission to write Script steps.")
   })
 })
