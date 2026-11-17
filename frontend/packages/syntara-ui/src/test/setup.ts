@@ -33,17 +33,21 @@ export const mockUseSearch = vi.fn(() => ({}))
 
 export function MockLink({
   to,
+  search,
   children,
   className,
   style,
   ...rest
 }: {
   to: string
+  search?: Record<string, string>
   children: React.ReactNode
   className?: string
   style?: React.CSSProperties
 }) {
-  return React.createElement('a', { href: String(to), className, style, ...rest }, children)
+  const query = search && typeof search === 'object' ? new URLSearchParams(search).toString() : ''
+  const href = query ? `${to}?${query}` : String(to)
+  return React.createElement('a', { href, className, style, ...rest }, children)
 }
 
 export const routerTestState = {
