@@ -277,7 +277,7 @@ describe('Workflows Component', () => {
       // Import workflow (secondary) must precede Create workflow (primary) in the DOM
       expect(importButton.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(createButton).toHaveClass('pf-m-primary')
-      expect(createButton).toHaveAttribute('href', '/workflow-builder/new')
+      expect(createButton).toHaveAttribute('href', '/workflow-builder/new?projectId=proj-default')
     })
 
     it('renders workflows in the table', async () => {
@@ -1325,7 +1325,7 @@ describe('Workflows Component', () => {
 
       render(<Workflows />, { wrapper })
 
-      expect(screen.getByRole('link', { name: 'Create workflow' })).toHaveAttribute('href', '/workflow-builder/new')
+      expect(screen.getByRole('link', { name: 'Create workflow' })).toHaveAttribute('href', '/workflow-builder/new?projectId=proj-default')
     })
 
     it('shows EmptyStateFilter when active filters return no results', () => {
