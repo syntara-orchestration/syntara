@@ -20,13 +20,19 @@ database.
 """
 
 import importlib
+import sys
 from collections.abc import Iterator
 
 from fastapi import APIRouter
 
 from syntara.authz.dependencies import get_authz_evaluator as real_get_authz_evaluator
-from tests.integration.conftest import ROUTER_MODULES_IMPORTED_AT_COLLECTION
-from tests.integration.helpers.router_modules import ROUTER_MODULES
+from tests.helpers.router_modules import ROUTER_MODULES
+
+# Captured when pytest imports this module during collection, which happens after
+# the integration conftest ran its import loop but before any fixture can mutate a
+# module. Unlike a snapshot the conftest derives from the same loop, this measures
+# the outcome the poisoning depends on: are the routers loaded before fixtures run?
+MISSING_AT_COLLECTION: tuple[str, ...] = tuple(name for name in ROUTER_MODULES if name not in sys.modules)
 
 
 def _iter_dependant_calls(dependant: object) -> Iterator[object]:
@@ -100,18 +106,18 @@ def test_routers_bind_real_get_authz_evaluator() -> None:
 
 
 def test_router_modules_were_imported_at_collection_time() -> None:
-    """Every router module must already be imported when the integration conftest loads.
+    """Every router module must already be imported when this module is imported.
 
-    The collection-time loop in tests/integration/conftest.py is the primary
-    guard against incident 2: if a router is first imported later, during
-    lifespan startup under a live patch, its Depends(...) captures the patch.
-    This test reads the snapshot the conftest takes immediately after that
-    loop, so removing or moving the loop fails here and names the modules it
-    no longer imports at collection time.
+    A router first imported later, during lifespan startup under a live patch,
+    captures that patch in Depends(...) permanently, so later tests' overrides
+    keyed on the real function never match. The import loop in
+    tests/integration/conftest.py prevents that; this test measures the outcome
+    from a snapshot this module takes during collection, so it fails when a
+    router is missing at collection time regardless of how the loop is
+    implemented or moved.
     """
-    missing = sorted(set(ROUTER_MODULES) - ROUTER_MODULES_IMPORTED_AT_COLLECTION)
-    assert not missing, (
+    assert not MISSING_AT_COLLECTION, (
         "router modules were not imported at collection time; the import loop in "
         "tests/integration/conftest.py must run before any fixture or monkeypatch: "
-        f"{missing}"
+        f"{list(MISSING_AT_COLLECTION)}"
     )

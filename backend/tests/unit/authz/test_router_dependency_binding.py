@@ -11,7 +11,7 @@ the real function object) never match: credential list visibility then
 resolves through regopy with no policies and returns empty lists.
 
 The primary guard is in ``tests/integration/conftest.py``, which imports every
-module in ``tests.integration.helpers.router_modules.ROUTER_MODULES`` at
+module in ``tests.helpers.router_modules.ROUTER_MODULES`` at
 collection time, before any fixture or monkeypatch can run. The outcome check
 (every ``Depends(get_authz_evaluator)`` captured by the routers references the
 real function) lives in
@@ -27,7 +27,7 @@ keeps ``ROUTER_MODULES`` exhaustive and the identifier scan honest.
 import ast
 from pathlib import Path
 
-from tests.integration.helpers.router_modules import ROUTER_MODULES
+from tests.helpers.router_modules import ROUTER_MODULES
 
 
 def _references_identifier(tree: ast.AST, name: str) -> bool:
@@ -106,7 +106,7 @@ def test_router_modules_tuple_is_exhaustive() -> None:
     assert non_router_hits == {"syntara.authz.dependencies"}, (
         "Modules other than syntara.authz.dependencies (the definition site) now "
         "reference get_authz_evaluator without being listed in ROUTER_MODULES; "
-        "update tests/integration/helpers/router_modules.py to match. Only modules "
+        "update tests/helpers/router_modules.py to match. Only modules "
         "that bind the bare name need the per-module patch; modules that reach the "
         "function through syntara.authz.dependencies only need the early import. "
         f"binding the name: {sorted(binders)}; referencing it only: {sorted(reference_only)}"
@@ -114,7 +114,7 @@ def test_router_modules_tuple_is_exhaustive() -> None:
     missing = set(ROUTER_MODULES) - derived
     assert not missing, (
         "ROUTER_MODULES lists modules that no longer reference get_authz_evaluator; "
-        f"remove them from tests/integration/helpers/router_modules.py: {sorted(missing)}"
+        f"remove them from tests/helpers/router_modules.py: {sorted(missing)}"
     )
 
 

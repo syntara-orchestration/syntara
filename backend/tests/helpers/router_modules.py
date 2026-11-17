@@ -2,8 +2,9 @@
 
 The integration conftest imports these modules at collection time (before any
 fixture or monkeypatch can run) so their Depends(...) captures always bind the
-real function; the router-binding regression test imports the same tuple to
-verify every module in it. Keep this list in sync with the routers that use
+real function; the router-binding regression tests import the same tuple to
+verify every module in it. It lives under tests/helpers because both the unit
+and integration trees use it. Keep this list in sync with the routers that use
 get_authz_evaluator, directly or via Depends.
 """
 

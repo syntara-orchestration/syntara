@@ -214,6 +214,7 @@ def verify_test_structure(repo_root: Path) -> tuple[bool, list[str], list[str]]:
         "websocket",
         "workflow",
         "scripts",
+        "lifespan",
     }
 
     # These source domains are allowed to have no tests

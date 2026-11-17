@@ -22,21 +22,31 @@ def _enable_script_nodes() -> Generator[None, None, None]:
 @pytest.fixture
 def override_get_db(
     test_db_session: AsyncSession, session_app: FastAPI
-) -> Callable[[], AsyncGenerator[AsyncSession, None]]:
+) -> Generator[Callable[[], AsyncGenerator[AsyncSession, None]], None, None]:
     """Create a get_db override that yields the test database session.
 
     Mirrors the app.dependency_overrides[get_db] pattern used elsewhere
     in the test suite. Sets the override on the FastAPI app and returns
     the callable for direct injection into services that accept a
-    session_factory parameter.
+    session_factory parameter. The entry is restored at teardown: a test
+    that uses this fixture without base_client would otherwise leave it
+    behind for the rest of the pytest-xdist worker.
     """
 
     async def _override() -> AsyncGenerator[AsyncSession, None]:
         yield test_db_session
 
+    had_prior = get_db in session_app.dependency_overrides
+    prior = session_app.dependency_overrides.get(get_db)
     session_app.dependency_overrides[get_db] = _override
-
-    return _override
+    try:
+        yield _override
+    finally:
+        if had_prior:
+            assert prior is not None
+            session_app.dependency_overrides[get_db] = prior
+        else:
+            session_app.dependency_overrides.pop(get_db, None)
 
 
 @pytest.fixture

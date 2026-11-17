@@ -6,7 +6,8 @@ rather than as part of ``tests/integration``. That keeps the session-scoped
 process-global workers with a live app. The helper still restores the app
 singleton's own state (``app.state``, routes, interceptors) and the logging
 configuration, because the tests in that file boot the lifespan several times
-in one process. A live worker is treated as a caller error and skipped.
+in one process. A live worker on entry is treated as a caller error and fails
+the entry, because skipping it would hide the leak.
 """
 
 import asyncio
@@ -17,7 +18,6 @@ from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -46,8 +46,8 @@ UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
 # Single source of truth for the database bindings enter_test_lifespan and the
 # session_app fixture must patch. Both previously hand-maintained identical lists;
-# a target added to one but not the other silently reintroduced the PR #921 leak
-# class, so they share these tuples through patched_test_db below.
+# a target added to one but not the other silently reintroduced the stale-factory
+# worker leak, so they share these tuples through patched_test_db below.
 ENGINE_TARGETS: tuple[str, ...] = (
     "syntara.core.database.session.engine",
     "syntara.api.main.engine",
@@ -98,31 +98,43 @@ def task_live_on_running_loop(task: asyncio.Task[None] | None) -> bool:
     return task is not None and not task.done() and task.get_loop() is asyncio.get_running_loop()
 
 
-def _singleton_worker_running() -> bool:
-    """Return whether any process-wide worker is live.
+def fail_if_singleton_workers_running() -> None:
+    """Fail when a process-wide worker is already live.
 
-    The lru_cache getters are inspected only when already populated, so this
-    does not create a worker bound to the real database.
+    The lifecycle suite runs in its own pytest process, so a worker live on entry
+    means an earlier entry leaked one. Skipping here would turn that into a green
+    run with skips and hide the leak, so the entry fails and names the workers.
     """
-    for getter in (get_outbox_worker, get_multipart_cleanup_worker, get_schedule_reconciliation_worker):
+    running = running_singleton_worker_labels()
+    assert not running, (
+        "a process-wide worker is already running on entry; an earlier lifespan entry "
+        f"leaked it and this entry cannot restart it safely: {running}"
+    )
+
+
+def running_singleton_worker_labels() -> list[str]:
+    """Return the process-wide workers whose task is not finished.
+
+    Call this while the loop that owns the workers is still open. After
+    pytest-asyncio's session runner closes the loop every task is already
+    done, so a liveness check made later can never fail and would report a
+    clean session no matter what leaked.
+    """
+    labels: list[str] = []
+    for label, getter in (
+        ("outbox", get_outbox_worker),
+        ("multipart cleanup", get_multipart_cleanup_worker),
+        ("schedule reconciliation", get_schedule_reconciliation_worker),
+    ):
         if getter.cache_info().currsize == 0:
             continue
         task = getter()._task
         if task is not None and not task.done():
-            return True
+            labels.append(label)
     monitoring_task = get_connection_lifecycle_manager()._monitoring_task
-    return monitoring_task is not None and not monitoring_task.done()
-
-
-def skip_if_singleton_workers_running() -> None:
-    """Skip when a process-wide worker is already live.
-
-    The lifecycle suite is meant to run without a live ``session_app``; if a
-    worker survived an earlier test, the helper cannot restart it safely and
-    would leave it stopped for the rest of the process.
-    """
-    if _singleton_worker_running():
-        pytest.skip("a process-wide worker is already running; run the lifecycle suite in isolation")
+    if monitoring_task is not None and not monitoring_task.done():
+        labels.append("websocket connection monitoring")
+    return labels
 
 
 def _restore_leaked_state_attrs(prior_state: dict[str, Any]) -> None:
@@ -216,14 +228,14 @@ async def enter_test_lifespan(test_db_engine: AsyncEngine) -> AsyncGenerator[Non
 
     Every entry expects the process-wide singleton workers to be stopped and
     restarts nothing: the lifecycle suite runs in its own process, so a worker
-    should never be live on entry, and the guard below skips if one is rather
+    should never be live on entry, and the guard below fails if one is rather
     than stranding it for the rest of the process.
 
     Args:
         test_db_engine: Test database engine with migrations applied
 
     """
-    skip_if_singleton_workers_running()
+    fail_if_singleton_workers_running()
 
     test_session_factory = async_sessionmaker(test_db_engine, class_=AsyncSession, expire_on_commit=False)
 

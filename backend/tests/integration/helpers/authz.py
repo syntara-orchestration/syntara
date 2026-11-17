@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from syntara.authz.dependencies import get_authz_evaluator
-from tests.integration.helpers.router_modules import ROUTER_MODULES
+from tests.helpers.router_modules import ROUTER_MODULES
 
 
 def install_authz_evaluator_mock(monkeypatch: pytest.MonkeyPatch, evaluator: AsyncMock) -> None:

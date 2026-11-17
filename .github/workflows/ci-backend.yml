@@ -561,6 +561,7 @@ jobs:
             backend/.coverage
             backend/htmlcov-integration/
             backend/pytest-results-integration.xml
+            backend/pytest-results-lifespan.xml
           retention-days: 30
           include-hidden-files: true
 

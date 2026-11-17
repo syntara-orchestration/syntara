@@ -36,8 +36,8 @@ from tests.integration.helpers.lifespan import (
     SESSION_FACTORY_TARGETS,
     UVICORN_LOGGERS,
     enter_test_lifespan,
+    fail_if_singleton_workers_running,
     patched_test_db,
-    skip_if_singleton_workers_running,
     stop_leftover_audit_subsystems,
     stop_leftover_workers,
     task_live_on_running_loop,
@@ -134,7 +134,7 @@ async def test_lifespan_restores_prior_app_state_attrs(test_db_engine: AsyncEngi
     asserted inside a single lifespan entry each, rather than one entry per
     attribute per phase, to keep the number of full lifespan boots at two.
 
-    The test itself must honor the same contract: enter_test_lifespan skips
+    The test itself must honor the same contract: enter_test_lifespan fails
     when a process-wide worker is already live, because it cannot revive one
     it did not start.
     """
@@ -337,7 +337,7 @@ async def test_lifespan_clears_singleton_caches_it_populated(test_db_engine: Asy
 
     The lifespan startup populates the process-wide lru_cache getters; the
     cached workers are then bound to this test's patched session factory and
-    outlive the test with a disposed engine (the PR #921 leak class). The
+    outlive the test with a disposed engine (the stale-factory worker leak). The
     helper must clear them so the next entry rebuilds against the restored
     module attributes.
     """
@@ -391,7 +391,7 @@ async def test_stop_leftover_workers_stops_failed_startup_workers(test_db_engine
     exercises this reclaim path (triggering a real mid-startup failure is not
     practical), so it is pinned directly here.
     """
-    skip_if_singleton_workers_running()
+    fail_if_singleton_workers_running()
     multipart_was_cached = get_multipart_cleanup_worker.cache_info().currsize > 0
     schedule_was_cached = get_schedule_reconciliation_worker.cache_info().currsize > 0
     ws_manager, multipart_worker, schedule_worker, started_ws, started_multipart, started_schedule = (
@@ -524,7 +524,7 @@ def test_db_factory_targets_match_import_time_bindings() -> None:
     them. Two directions are pinned here: a target whose module no longer
     binds at import is stale, and the workers the lifespan starts must be
     covered: the lru_cache singletons keep their cached worker for the rest of
-    the worker (the PR #921 leak class), and the per-call cleanup workers read
+    the worker (the stale-factory worker leak), and the per-call cleanup workers read
     the module attribute every run, so both need their module patched.
 
     Many modules outside the lifespan's reach also bind AsyncSessionLocal at

@@ -59,6 +59,7 @@ async def session_app(
     from tests.integration.helpers.lifespan import (
         clear_singleton_caches_stopping_live_workers,
         patched_test_db,
+        running_singleton_worker_labels,
     )
 
     mock_evaluator = AsyncMock()
@@ -112,6 +113,18 @@ async def session_app(
 
             root.removeHandler(fh)
             fh.close()
+
+        # A worker that survived the lifespan shutdown keeps a task bound to this
+        # session's database factories and leaks into every later test in the
+        # xdist worker. The check runs here, while the session event loop is
+        # still open; a session-scoped finalizer would run after pytest-asyncio
+        # closed the loop, where every task is already done.
+        leftover_workers = running_singleton_worker_labels()
+        assert not leftover_workers, (
+            "process-wide workers outlived the session app's lifespan shutdown in this "
+            f"pytest-xdist worker: {leftover_workers}. They stay bound to this session's "
+            "database factories and leak into later tests."
+        )
 
 
 @pytest_asyncio.fixture
