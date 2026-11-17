@@ -202,7 +202,12 @@ describe('ProjectWorkflowsTab', () => {
     expect(screen.getByText('No workflows yet')).toBeInTheDocument()
     expect(screen.getByText('Create your first workflow to get started.')).toBeInTheDocument()
     expect(screen.queryByText('No results found')).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Create workflow' })).toHaveAttribute('href', '/workflow-builder/new')
+
+    await user.click(screen.getByRole('button', { name: 'Create workflow' }))
+    expect(routerTestState.navigate).toHaveBeenCalledWith({
+      to: '/workflow-builder/new',
+      search: { projectId: 'proj-1' },
+    })
   })
 
   it('hides the create action when the user cannot create workflows', () => {
