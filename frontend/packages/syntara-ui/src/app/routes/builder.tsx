@@ -25,11 +25,18 @@ const builderStepRoute = createRoute({
   path: 'steps/$stepId',
   validateSearch: builderEditSearch,
 })
+/** `projectId` pre-fills the project picker shown before the builder opens (R18). */
+const builderNewSearch = z
+  .object({
+    projectId: z.string().min(1).optional(),
+  })
+  .catch({})
 
 export const builderRoutes = [
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/workflow-builder/new',
+    validateSearch: builderNewSearch,
     component: makeRouteComponent(<BuilderNew />),
   }),
   builderEditRoute.addChildren([builderStepRoute]),

@@ -1271,7 +1271,7 @@ describe('Workflows Component', () => {
 
       render(<Workflows />, { wrapper })
 
-      expect(screen.getByRole('link', { name: 'Create workflow' })).toHaveAttribute('href', '/workflow-builder/new')
+      expect(screen.getByRole('link', { name: 'Create workflow' })).toHaveAttribute('href', '/workflow-builder/new?projectId=proj-default')
     })
 
     it('shows EmptyStateFilter when active filters return no results', () => {

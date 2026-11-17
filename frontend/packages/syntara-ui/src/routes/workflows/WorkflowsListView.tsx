@@ -27,6 +27,7 @@ export type WorkflowsListViewProps = Readonly<{
   onFilterChange: (filters: FilterConfig[]) => void
   onClearAllFilters: () => void
   createWorkflowTo?: string
+  createWorkflowSearch?: Record<string, string>
   footer?: TableFooterProps
   getSortParams: (columnField: string) => ThProps['sort']
   isAllProjects: boolean
@@ -52,6 +53,7 @@ export function WorkflowsListView({
   onFilterChange,
   onClearAllFilters,
   createWorkflowTo,
+  createWorkflowSearch,
   footer,
   getSortParams,
   isAllProjects,
@@ -83,7 +85,7 @@ export function WorkflowsListView({
           title="No workflows yet"
           description="Create your first workflow to get started."
           buttonText="Create workflow"
-          linkTo={createWorkflowTo}
+          {...(createWorkflowTo ? { linkTo: createWorkflowTo, linkSearch: createWorkflowSearch } : {})}
         />
       }
       toolbar={

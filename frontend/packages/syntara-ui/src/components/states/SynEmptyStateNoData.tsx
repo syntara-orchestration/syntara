@@ -28,12 +28,12 @@ type SynEmptyStateNoDataBaseProps = {
 
 export type SynEmptyStateNoDataProps =
   /** Use a route link when the CTA navigates to another page. */
-  | (SynEmptyStateNoDataBaseProps & { linkTo: string; addData?: never })
+  | (SynEmptyStateNoDataBaseProps & { linkTo: string; linkSearch?: Record<string, string>; addData?: never })
   /** Use an action callback for in-page actions such as opening a modal. */
-  | (SynEmptyStateNoDataBaseProps & { linkTo?: never; addData?: () => void })
+  | (SynEmptyStateNoDataBaseProps & { linkTo?: never; linkSearch?: never; addData?: () => void })
 
 export function SynEmptyStateNoData(props: SynEmptyStateNoDataProps) {
-  const { title, description, buttonText, imageSrc, imageAlt, linkTo, addData, secondaryActions } = props
+  const { title, description, buttonText, imageSrc, imageAlt, linkTo, linkSearch, addData, secondaryActions } = props
 
   const defaultTitle = 'No data available'
   const defaultDescription = 'There is no data to display at this time.'
@@ -49,7 +49,7 @@ export function SynEmptyStateNoData(props: SynEmptyStateNoDataProps) {
         <EmptyStateFooter>
           <EmptyStateActions>
             {linkTo ? (
-              <SynLink to={linkTo} variant="primary" icon={<RhUiAddIcon />}>
+              <SynLink to={linkTo} search={linkSearch} variant="primary" icon={<RhUiAddIcon />}>
                 {buttonText ?? defaultButtonText}
               </SynLink>
             ) : (

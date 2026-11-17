@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { useCursorPagination, useCursorReset } from '../../../hooks/useCursorPagination'
-import { detachPromise } from '../../../utils/detachPromise'
 import { useWorkflowPermissions } from '../../workflows/useWorkflowPermissions'
 import { useWorkflowsQuery } from '../../workflows/useWorkflowsQuery'
 import { transformIsEnabledFilter, workflowFilterDefinitions } from '../../workflows/workflowFilterDefinitions'
@@ -69,6 +68,7 @@ export function ProjectWorkflowsTab({ projectId, isBuiltin = false }: Readonly<P
       onFilterChange={handleFilterChange}
       onClearAllFilters={handleClearAllFilters}
       createWorkflowTo={canCreate ? AppRoute.WorkflowBuilder.New : undefined}
+      createWorkflowSearch={{ projectId }}
       footer={getFooterProps(workflowsQuery.data)}
       getSortParams={getSortParams}
       isAllProjects={false}

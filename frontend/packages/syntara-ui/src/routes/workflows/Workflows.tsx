@@ -47,6 +47,7 @@ type WorkflowsPageToolbarProps = {
   showWorkflowActions: boolean
   showImportWorkflow: boolean
   onImportClick: () => void
+  createWorkflowSearch?: Record<string, string>
 }
 
 type WorkflowsRowActionDeps = {
@@ -97,6 +98,7 @@ function WorkflowsPageToolbar({
   showWorkflowActions,
   showImportWorkflow,
   onImportClick,
+  createWorkflowSearch,
 }: WorkflowsPageToolbarProps) {
   return (
     <>
@@ -110,7 +112,7 @@ function WorkflowsPageToolbar({
       {showWorkflowActions && (
         <DisabledWithTooltip isDisabled={!canCreate} content={createTooltip}>
           {canCreate ? (
-            <SynLink to={AppRoute.WorkflowBuilder.New} variant="primary" icon={<RhUiAddIcon />}>
+            <SynLink to={AppRoute.WorkflowBuilder.New} search={createWorkflowSearch} variant="primary" icon={<RhUiAddIcon />}>
               Create workflow
             </SynLink>
           ) : (
@@ -139,6 +141,8 @@ export default function Workflows() {
     ProjectSelector,
     refetchProjects,
   } = useProjectSelector()
+  const createProjectId = selectedProject?.is_builtin ? undefined : (selectedProject?.id ?? stableProjectId)
+  const createWorkflowSearch = createProjectId ? { projectId: createProjectId } : undefined
   const projectsForGrouping = useProjectsForGrouping(projects, isAllProjects)
   const projectsById = useMemo(() => new Map(projectsForGrouping.map((p) => [p.id, p])), [projectsForGrouping])
   // UUID — same as builder `resourceProject` so useCanI cache keys stay aligned.
@@ -268,6 +272,7 @@ export default function Workflows() {
                 showWorkflowActions={showWorkflowActions}
                 showImportWorkflow={showImportWorkflow}
                 onImportClick={() => setImportDialogOpen(true)}
+                createWorkflowSearch={createWorkflowSearch}
               />
             ) : undefined
           }
@@ -288,6 +293,7 @@ export default function Workflows() {
               createWorkflowTo={
                 permissions.canCreate && !selectedProject?.is_builtin ? AppRoute.WorkflowBuilder.New : undefined
               }
+              createWorkflowSearch={createWorkflowSearch}
               footer={getFooterProps(workflowsQuery.data)}
               getSortParams={getSortParams}
               isAllProjects={isAllProjects}
