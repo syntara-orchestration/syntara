@@ -57,6 +57,7 @@ import { StepEditorAutoSubmitContext, useStepEditorAutoSubmitRef } from './hooks
 import { useStepPanelNavigation } from './hooks/useStepPanelNavigation'
 import { useUndoRedoKeyboard } from './hooks/useUndoRedoKeyboard'
 import { useWorkflowMetadata } from './hooks/useWorkflowMetadata'
+import { KafkaGroupConflictDialog } from './KafkaGroupConflictDialog'
 import { SaveBeforeViewDialog } from './SaveBeforeViewDialog'
 import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
@@ -315,7 +316,13 @@ function BuilderContentBody(props: BuilderContentProps) {
     dispatch,
   })
 
-  const { publish: onPublish, isPublishing } = usePublishWorkflow({
+  const {
+    publish: onPublish,
+    isPublishing,
+    groupConflicts,
+    confirmGroups,
+    cancelGroups,
+  } = usePublishWorkflow({
     workflowId,
     currentVersion: loadedVersion ?? currentVersion,
     workflowName,
@@ -636,6 +643,12 @@ function BuilderContentBody(props: BuilderContentProps) {
           <SynPage>
             <SynReactFlowViewportGuard>
               <StackItem>
+                <KafkaGroupConflictDialog
+                  conflicts={groupConflicts}
+                  isPending={isPublishing}
+                  onConfirm={confirmGroups}
+                  onCancel={cancelGroups}
+                />
                 <BuilderWorkflowPageHeader
                   workflowName={workflowName}
                   workflowDescription={workflowDescription}
