@@ -5,13 +5,18 @@
 # ruff: noqa: SLF001
 
 from typing import Any
+from uuid import UUID
 
 import structlog
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio.client import WorkflowHandle
 
+from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
-from syntara.workflows.models.activity_execution import ActivityExecution
+from syntara.workflows.audit.kafka_publish import KafkaPublishAcknowledgedEvent
+from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
 
 logger = structlog.stdlib.get_logger(__name__)
@@ -64,6 +69,7 @@ class ActivityExecutionSynchronizer:
 
                 updated_activities: list[tuple[ActivityExecution, dict[str, Any]]] = []
                 new_iteration_activities: list[ActivityExecution] = []
+                reused_activity_ids: set[UUID] = set()
 
                 for scheduled_event_id in metadata.pending_sync_event_ids:
                     activity_data = metadata.pending_activity_updates.get(scheduled_event_id)
@@ -76,6 +82,8 @@ class ActivityExecutionSynchronizer:
                     if update_result is not None:
                         activity, old_values, is_new = update_result
                         updated_activities.append((activity, old_values))
+                        if activity_data.get("_is_retry_node_replay"):
+                            reused_activity_ids.add(activity.id)
                         if is_new:
                             new_iteration_activities.append(activity)
 
@@ -85,6 +93,9 @@ class ActivityExecutionSynchronizer:
                 execution = exec_result.one_or_none()
                 if execution:
                     execution.last_processed_event_id = metadata.last_processed_event_id
+                    self._audit_kafka_publish_acknowledgements(
+                        session, execution, updated_activities, reused_activity_ids
+                    )
 
                 new_execution_status, approval_pending_changed = self.host._update_execution_flags(
                     execution, updated_activities, list(existing_activities.values())
@@ -114,3 +125,29 @@ class ActivityExecutionSynchronizer:
                     "Error syncing activities to database for execution", execution_id=metadata.execution_id
                 )
                 raise
+
+    @staticmethod
+    def _audit_kafka_publish_acknowledgements(
+        session: AsyncSession,
+        execution: Execution,
+        updated_activities: list[tuple[ActivityExecution, dict[str, Any]]],
+        reused_activity_ids: set[UUID],
+    ) -> None:
+        """Stage the audit event with the completed activity's database update."""
+        for activity, old_values in updated_activities:
+            if (
+                activity.node_type == NodeType.KAFKA_PUBLISH
+                and activity.status == ActivityStatus.COMPLETED
+                and old_values["status"] != ActivityStatus.COMPLETED
+                and activity.id not in reused_activity_ids
+            ):
+                AuditEventDispatcher.dispatch(
+                    KafkaPublishAcknowledgedEvent(
+                        workflow_id=execution.workflow_id,
+                        execution_id=execution.id,
+                        activity_execution_id=activity.id,
+                        activity_id=activity.activity_name,
+                        execution_principal_id=execution.created_by,
+                    ),
+                    session=session.sync_session,
+                )
