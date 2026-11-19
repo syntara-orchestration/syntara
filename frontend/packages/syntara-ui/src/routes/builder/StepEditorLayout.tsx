@@ -139,7 +139,6 @@ type StepEditorLayoutProps = {
   workflowMetadata?: WorkflowMetadata
   tabBarAction?: ReactNode
   readOnly?: boolean
-  isViewingVersion?: boolean
   mode?: 'add' | 'edit'
   panelHeadingText?: string
   onRegisterResetView?: (resetView: (() => void) | null) => void
@@ -166,12 +165,11 @@ export function StepEditorLayout({
   workflowMetadata,
   tabBarAction,
   readOnly,
-  isViewingVersion = false,
   mode = 'edit',
   panelHeadingText,
   onRegisterResetView,
 }: StepEditorLayoutProps) {
-  const readOnlyReason = useStepFormReadOnlyReason(isViewingVersion, readOnly)
+  const readOnlyReason = useStepFormReadOnlyReason(readOnly)
   const { inputData, outputData } = useStepExecutionData(nodeId ?? '', executionId, workflowId)
   const headingId = useId()
   const closeAriaLabel = resolveCloseAriaLabel(mode, readOnly)
