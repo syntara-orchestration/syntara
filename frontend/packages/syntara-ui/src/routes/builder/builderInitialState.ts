@@ -26,7 +26,7 @@ export function getInitialBuilderState(): BuilderState {
     mostRecentExecutionId: null,
     copiedRunActivityIds: null,
     mostRecentRunPanelOpen: false,
-    selectedTriggerIndex: 0,
+    runSelection: null,
     workflowName: '',
     workflowDescription: '',
     validationErrors: [],

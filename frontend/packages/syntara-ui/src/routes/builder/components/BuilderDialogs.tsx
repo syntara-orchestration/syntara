@@ -1,11 +1,12 @@
 import { Checkbox, Content, Stack, StackItem } from '@patternfly/react-core'
-import { useMemo, useEffect, useRef, useState, type Dispatch } from 'react'
+import { useEffect, useRef, useState, type Dispatch } from 'react'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
 import type { DialogState } from '../../../hooks/useDialogState'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { selectActivities, selectTriggers } from '../../../stores/workflowStoreSelectors'
+import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import {
   formTriggerRequiresInputCollection,
   type FormTriggerPresentation,
@@ -56,6 +57,8 @@ type BuilderDialogsProps = Readonly<{
   formTrigger?: FormTriggerPresentation
   canRun: boolean
   runTooltip: string
+  runWorkflow?: WorkflowDefinition | null
+  runReadOnly?: boolean
   pendingImport: PendingImportData | null
   setPendingImport: (data: PendingImportData | null) => void
   importDeps: Omit<
@@ -64,6 +67,7 @@ type BuilderDialogsProps = Readonly<{
   >
   runStepDialog: DialogState<RunStepDialogData>
   runStepTriggerNodeId?: string
+  runStepTriggerInputSchema?: Record<string, unknown>
   onRunStepExecutionCreated?: (executionId: string, options: RunStepExecutionCreatedOptions) => void
   pinnedMockData?: Record<string, Record<string, unknown>>
   conflictDialogProps?: {
@@ -145,6 +149,11 @@ function useRunConfirmState({
   }
 }
 
+function workflowNeedsRunInput(workflow: WorkflowDefinition | null | undefined) {
+  const triggerNodeIds = workflow?.triggers?.map((trigger) => trigger.id) ?? []
+  return activitiesReferenceTrigger(workflow?.workflow.activities ?? [], triggerNodeIds)
+}
+
 export function BuilderDialogs({
   workflowName,
   workflowId,
@@ -160,11 +169,14 @@ export function BuilderDialogs({
   formTrigger,
   canRun,
   runTooltip,
+  runWorkflow,
+  runReadOnly,
   pendingImport,
   setPendingImport,
   importDeps,
   runStepDialog,
   runStepTriggerNodeId,
+  runStepTriggerInputSchema,
   onRunStepExecutionCreated,
   pinnedMockData,
   conflictDialogProps,
@@ -181,10 +193,11 @@ export function BuilderDialogs({
   const triggers = useWorkflowStore(selectTriggers)
   const triggerNodeIds = useMemo(() => (triggers ?? []).map((t) => t.id).filter(Boolean), [triggers])
   const showFormTriggerDialog = formTriggerRequiresInputCollection(formTrigger)
+  const willSaveChanges = isDirty && !runReadOnly
   const showJsonInputDialog =
     !showFormTriggerDialog &&
     (hasNonEmptyInputSchema(triggerInputSchema) || activitiesReferenceTrigger(activities ?? [], triggerNodeIds))
-  const showInputDialog = showFormTriggerDialog || showJsonInputDialog
+  const showInputDialog = showFormTriggerDialog || showJsonInputDialog || workflowNeedsRunInput(runWorkflow)
   const { showConfirmStep, showInputStep, doNotShowAgain, setDoNotShowAgain, closeAll, handleConfirmRun } =
     useRunConfirmState({
       confirmDialogOpen,
@@ -201,7 +214,7 @@ export function BuilderDialogs({
         onClose={closeAll}
         onConfirm={handleConfirmRun}
         title="Run workflow?"
-        confirmLabel={isDirty ? 'Save and run' : 'Run now'}
+        confirmLabel={willSaveChanges ? 'Save and run' : 'Run now'}
         aria-labelledby="run-workflow-modal-title"
         aria-describedby="run-workflow-modal-description"
       >
@@ -209,7 +222,7 @@ export function BuilderDialogs({
           <StackItem>
             <Content component="p">
               You are about to manually run the workflow <strong>{workflowName}</strong>.
-              {isDirty
+              {willSaveChanges
                 ? ' Unsaved changes will be saved before the workflow starts, bypassing its normal trigger conditions.'
                 : ` This action will immediately start the workflow from ${triggerName}, bypassing its normal trigger conditions.`}
             </Content>
@@ -256,7 +269,7 @@ export function BuilderDialogs({
         workflowId={workflowId ?? ''}
         predecessors={runStepDialog.item?.predecessors}
         pinnedMockData={pinnedMockData}
-        triggerInputSchema={triggerInputSchema}
+        triggerInputSchema={runStepTriggerInputSchema}
         triggerNodeId={runStepTriggerNodeId}
       />
       <ImportConfirmationDialog
