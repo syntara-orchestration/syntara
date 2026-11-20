@@ -118,6 +118,10 @@ class CompletionCommandHandler:
             )
             return True
         node_type = NodeType(resolution.node.type)
+        if node_type is NodeType.AGENTIC:
+            # InvocationExecutor persists the agent result before signaling its
+            # Temporal activity, so an EP completion must not race that finalization.
+            return True
         plugin = await get_execution_plane_plugin_by_node_type(context.session, node_type)
         if plugin is None:
             return False
