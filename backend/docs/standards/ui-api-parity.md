@@ -35,11 +35,11 @@ All clients apply `authMiddleware` from `client.tsx`, which handles token inject
 | Mechanism | Scope | Behavior |
 |-----------|-------|----------|
 | ESLint rule `@ansible/no-unapproved-http-client` | `frontend/packages/syntara-ui/` | Blocks direct `fetch()`, `XMLHttpRequest`, and unapproved HTTP-client imports at lint time |
-| Syntara ESLint supplements | `frontend/packages/syntara-ui/` | Blocks aliases or callbacks of global `fetch` and requires an explanation for HTTP-client rule suppressions |
+| Syntara ESLint supplements | `frontend/packages/syntara-ui/` | Blocks aliases or callbacks of global `fetch`; warns when rule-disable directives lack explanations |
 | ESLint rule override | ESLint config | Allows `XMLHttpRequest` in `useFileUploadWithProgress.ts` for upload progress while keeping other HTTP-client checks active |
 | Inline `eslint-disable-next-line` | Per-call | Document why the direct call is needed after `--` (e.g., `-- pre-auth call before token middleware`) |
 
-**Rule source:** `frontend/packages/syntara-ui/eslint.config.js` (`@ansible/no-unapproved-http-client`, `syntara/no-fetch-aliases`, `syntara/require-http-client-disable-reason`)
+**Rule source:** `frontend/packages/syntara-ui/eslint.config.js` (`@ansible/no-unapproved-http-client`, `syntara/no-fetch-aliases`, `@eslint-community/eslint-comments/require-description`)
 
 ## Contract Generation
 
@@ -123,7 +123,7 @@ Multiple layers detect when contracts fall out of sync with the backend spec:
 
 | Rule | Enforced By | Exception |
 |------|-------------|-----------|
-<| Use typed API clients only | ESLint `@ansible/no-unapproved-http-client` and `syntara/no-fetch-aliases` | `eslint-disable-next-line` with justification |
+| Use typed API clients only | ESLint `@ansible/no-unapproved-http-client` and `syntara/no-fetch-aliases` | `eslint-disable-next-line` with justification |
 | Regenerate contracts when spec changes | `Check Contract Drift` CI workflow (regenerates and diffs) | None needed — type-neutral spec changes pass automatically |
 | Breaking changes blocked in place | Pre-commit + `openapi-breaking-changes` CI job | `breaking-change-approved` label (privileged), or route to a new major version at a new path |
 | Every spec change updates `info.version` | Pre-commit + `openapi-breaking-changes` CI job | N/A — a version update is always required |
