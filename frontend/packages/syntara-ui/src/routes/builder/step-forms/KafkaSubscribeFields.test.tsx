@@ -382,11 +382,16 @@ describe('Kafka Subscribe form', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('discloses saved-progress precedence and explains the next publish', async () => {
+  it('explains subscribe behavior in one expandable info alert', async () => {
     const user = userEvent.setup()
     renderKafka()
-    expect(screen.getByText(/Configuration changes apply on the next publish/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Message delivery behavior' }))
+    expect(screen.getByRole('heading', { name: /Kafka Subscribe behavior/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Message delivery behavior' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Publishing activates the subscription/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /info alert details/i }))
+    const activationHelp = screen.getByText(/Publishing activates the subscription/)
+    expect(activationHelp).toHaveTextContent(/changes apply on the next publish/)
+    expect(activationHelp).toHaveTextContent(/workflow identity and message offsets are handled automatically/)
 
     const deliveryHelp = screen.getByText(/Consumer settings control initial reading positions and offset-gap recovery/)
     expect(deliveryHelp).toHaveTextContent(
@@ -411,7 +416,7 @@ describe('Kafka Subscribe form', () => {
         },
       })
     )
-    expect(screen.getByText(/platform supplies the workflow execution identity automatically/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Kafka Subscribe behavior/ })).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: /service account|execution account/i })).not.toBeInTheDocument()
     expect(screen.queryByText(/Integration validation:/)).not.toBeInTheDocument()
   })
