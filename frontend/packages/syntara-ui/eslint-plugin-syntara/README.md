@@ -6,10 +6,6 @@ Shared checks for API paths, documentation URLs, nested component definitions, H
 
 ## Rules
 
-### `no-fetch-aliases`
-
-Disallows storing or passing the global `fetch` function, which would bypass the shared HTTP-client check. Direct `fetch()` calls are reported by `@ansible/no-unapproved-http-client`.
-
 ### `require-http-client-disable-reason`
 
 Requires an explanation after `--` when suppressing `@ansible/no-unapproved-http-client`.
