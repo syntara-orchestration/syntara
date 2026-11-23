@@ -243,7 +243,7 @@ placeholder IDs. Backend advisory saves retain these drafts with readiness
 findings; preflight, publish and runtime validation still require the complete
 contract. Supplied references must remain literal, visible, enabled and usable;
 an unavailable Integration or incompatible saved credential blocks form submission
-and runtime preflight until corrected or cleared.
+and runtime preflight until corrected.
 
 After selecting an Integration, the compact runtime credential row shows a
 warning and **Set up connection** until a credential is selected. The picker opens
@@ -253,9 +253,9 @@ to **Change**. Changing the Integration clears the credential. A runtime credent
 is still required. Published versions show a read-only credential summary; this
 does not imply verified broker access.
 
-The Integration and runtime credential selectors support search and clearing.
-Credential creation is available when permitted. Loading supporting credential
-types is not displayed as an empty result. Selector and bootstrap-server errors
+The Integration and runtime credential dropdowns use the same controls as Kafka
+Publish. Loading supporting credential types is not displayed as an empty result.
+Selector and bootstrap-server errors
 are programmatically associated with their controls. The builder does not display
 a persistent Integration health line. Read-only credential summaries use AAP-style
 warning and check icons for missing and configured credentials; configured does
