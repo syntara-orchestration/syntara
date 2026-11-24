@@ -67,6 +67,7 @@ async def test_can_i_reports_exact_effective_statement(
 ) -> None:
     db = test_db_session
     project = Project(name="payments", labels={})
+    projects = [project]
     db.add(project)
     await db.commit()
     await _assign_policy(db, test_user, "allow-all-step-types", [_statement("allow")])
@@ -83,30 +84,32 @@ async def test_can_i_reports_exact_effective_statement(
         await db.flush()
         db.add(RoleAssignment(principal_id=test_user.id, role_name=role.name, project_id=other.id))
         await db.commit()
+        projects.append(other)
     await _assign_policy(
         db, test_user, "z-second-deny", [_statement("deny", kind="script_bash")], project.id if project_scoped else None
     )
 
-    for context in (project.name, str(project.id)):
-        response = await auth_client.post(
-            "/api/v1/authz/can_i",
-            json={
-                "action": "write",
-                "resource_type": "step_type",
-                "resource_labels": {"kind": "script_bash"},
-                "resource_project": context,
-            },
-        )
-        assert response.status_code == 200, response.text
-        assert response.json() == {
-            "allowed": False,
-            "denied": True,
-            "matched_policy": "",
-            "denial_reason": "policy_deny",
-            "denied_by": "a-mixed-policy",
-            "denied_scope": "project" if project_scoped else "any",
-            "denied_project": "payments" if project_scoped else "",
-        }
+    for target in projects:
+        for context in (target.name, str(target.id)):
+            response = await auth_client.post(
+                "/api/v1/authz/can_i",
+                json={
+                    "action": "write",
+                    "resource_type": "step_type",
+                    "resource_labels": {"kind": "script_bash"},
+                    "resource_project": context,
+                },
+            )
+            assert response.status_code == 200, response.text
+            assert response.json() == {
+                "allowed": False,
+                "denied": True,
+                "matched_policy": "",
+                "denial_reason": "policy_deny",
+                "denied_by": "a-mixed-policy",
+                "denied_scope": "project" if project_scoped else "any",
+                "denied_project": target.name if project_scoped else "",
+            }
     for kind, context in (("http_request", "payments"), ("script_bash", "unassigned-project")):
         response = await auth_client.post(
             "/api/v1/authz/can_i",
@@ -205,8 +208,8 @@ async def test_who_can_excludes_explicit_and_implicit_denials_without_default_al
     implicit = await user_factory(username="step-no-allow", email="step-no-allow@example.com")
     for user in (allowed, denied):
         await _assign_policy(db, user, f"allow-{user.username}", [_statement("allow")])
-    await _assign_policy(db, denied, "deny-script-no-default", [_statement("deny", kind="script")])
-    for kind in ("script", "http_request"):
+    await _assign_policy(db, denied, "deny-script-no-default", [_statement("deny", kind="script_bash")])
+    for kind in ("script_bash", "http_request"):
         usernames: list[str] = []
         cursor = None
         while True:
@@ -223,11 +226,11 @@ async def test_who_can_excludes_explicit_and_implicit_denials_without_default_al
             assert response.status_code == 200, response.text
             data = response.json()
             usernames.extend(user["username"] for user in data["resources"])
-            assert data["total"] == (1 if kind == "script" else 2)
+            assert data["total"] == (1 if kind == "script_bash" else 2)
             cursor = data.get("next")
             if not cursor:
                 break
-        assert set(usernames) == ({allowed.username} if kind == "script" else {allowed.username, denied.username})
+        assert set(usernames) == ({allowed.username} if kind == "script_bash" else {allowed.username, denied.username})
         assert implicit.username not in usernames
 
 
@@ -275,7 +278,7 @@ async def test_missing_allow_is_reported_by_can_i(auth_client: AsyncClient) -> N
         json={
             "action": "write",
             "resource_type": "step_type",
-            "resource_labels": {"kind": "script"},
+            "resource_labels": {"kind": "script_bash"},
             "resource_project": "payments",
         },
     )
