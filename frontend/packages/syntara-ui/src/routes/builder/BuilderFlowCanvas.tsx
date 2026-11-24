@@ -19,7 +19,7 @@ import {
   useStore,
   useUpdateNodeInternals,
 } from '@xyflow/react'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { SynConfirmationDialog } from '../../components/dialogs/SynConfirmationDialog'
 import { SynLabel } from '../../components/labels/SynLabel'
@@ -164,6 +164,17 @@ export function BuilderFlowCanvas({
     closeDeleteDialog()
   }
   const isMultiDelete = (pendingDeletion?.nodeCount ?? 0) > 1
+  const pendingDeletionRef = useRef<PendingNodeDeletion | null>(null)
+
+  useEffect(() => {
+    pendingDeletionRef.current = pendingDeletion
+  }, [pendingDeletion])
+
+  useEffect(() => {
+    return () => {
+      pendingDeletionRef.current?.resolve(false)
+    }
+  }, [])
   const retryPreviewCanvasStates = useMemo(
     () =>
       getRetryPreviewCanvasStates(
