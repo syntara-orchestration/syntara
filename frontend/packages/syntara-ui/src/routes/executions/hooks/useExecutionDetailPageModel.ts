@@ -112,7 +112,7 @@ export function useExecutionDetailPageModel() {
   const copyToEditorDialog = useDialogState<void>()
   const isCancellable = isExecutionCancellable(execution?.status)
 
-  const { forkAsNewWorkflow, isForkLoading } = useForkWorkflow({
+  const { forkAsNewWorkflow, isForkLoading, blockedFork, confirmBlockedFork, cancelBlockedFork } = useForkWorkflow({
     workflowDefinition: execution?.workflow_definition,
     workflowName: workflow?.name ?? 'Workflow',
     projectId: execution?.project_id,
@@ -152,6 +152,9 @@ export function useExecutionDetailPageModel() {
     toggleHistoryCard: panelState.toggleHistoryCard,
     forkAsNewWorkflow,
     isForkLoading,
+    blockedFork,
+    confirmBlockedFork,
+    cancelBlockedFork,
     selectedNodeId,
     selectedNodeName,
     hasOpenExecutionSidePanel: panelState.hasOpenExecutionSidePanel,
