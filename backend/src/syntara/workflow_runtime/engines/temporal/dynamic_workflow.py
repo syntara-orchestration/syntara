@@ -2333,9 +2333,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 or resolved.topic != saved_parameters.topic
             ):
                 fail_publish("kafka_invalid_message")
-            compile_publish_message(resolved)
+            cloudevents = (
+                {"id": str(workflow.uuid4()), "time": workflow.now().isoformat().replace("+00:00", "Z")}
+                if resolved.cloudevents_mode
+                else None
+            )
+            compile_publish_message(resolved, cloudevents=cloudevents)
             remaining = _publish_remaining_budget(deadline)
             prepare_args = [parameters, self._project_id, min(timeout_seconds, remaining), deadline.isoformat()]
+            prepare_args.extend([cloudevents] if cloudevents is not None else [])
             if temporal_argument_size(prepare_args) > TEMPORAL_PAYLOAD_MAX_BYTES:
                 fail_publish("kafka_arguments_too_large")
             async with asyncio.timeout(remaining):
