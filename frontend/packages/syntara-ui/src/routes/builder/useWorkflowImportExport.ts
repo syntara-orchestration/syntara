@@ -29,6 +29,12 @@ type UseWorkflowImportExportOptions = Readonly<{
   onPendingImport: (data: PendingImportData) => void
   /** Flush open step editor into the store before manual Verify (same as silent verify on load). */
   beforeVerify?: () => Promise<boolean>
+  /**
+   * Refuse applying an import to an unsaved workflow's canvas when it would
+   * introduce a step type the caller may not author. Returns the refusal
+   * message, or null to allow the import.
+   */
+  getImportRefusal?: (data: PendingImportData) => string | null
   canEdit?: boolean
 }>
 
@@ -66,6 +72,7 @@ export function useWorkflowImportExport({
   workflowDescription,
   onPendingImport,
   beforeVerify,
+  getImportRefusal,
   canEdit = true,
 }: UseWorkflowImportExportOptions) {
   const importFileRef = useRef<HTMLInputElement>(null)
@@ -98,6 +105,11 @@ export function useWorkflowImportExport({
           const pendingData: PendingImportData = { workflowDef, edges, nodePositions, name, description }
 
           if (isNew) {
+            const refusal = getImportRefusal?.(pendingData) ?? null
+            if (refusal) {
+              showError({ title: 'Cannot import into this workflow', description: refusal })
+              return
+            }
             applyImportToCanvas(pendingData, dispatch, markDirty, showError)
           } else {
             onPendingImport(pendingData)
@@ -109,7 +121,7 @@ export function useWorkflowImportExport({
 
       event.target.value = ''
     },
-    [dispatch, markDirty, showError, isNew, onPendingImport, canEdit]
+    [dispatch, markDirty, showError, isNew, onPendingImport, getImportRefusal, canEdit]
   )
 
   const handleExport = useCallback(() => {
