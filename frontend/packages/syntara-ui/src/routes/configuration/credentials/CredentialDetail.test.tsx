@@ -15,7 +15,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { credentialsClient } from '../../../client'
+import { credentialsClient, integrationsClient } from '../../../client'
 import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { accessFetchClient } from '../../access/accessClient'
 
@@ -570,6 +570,25 @@ describe('CredentialDetail', () => {
     await user.click(await screen.findByRole('tab', { name: /Workflows/ }))
 
     expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ to: '/configuration/credentials/1/workflows' }))
+  })
+
+  it('looks up linked Kafka integrations for a mutual TLS client identity', async () => {
+    const user = userEvent.setup()
+    const integrationsPath = '/configuration/credentials/1/integrations'
+    vi.mocked(credentialsClient.useQuery).mockImplementation(
+      mockQuery(mockCredential, { ...mockCredentialType, name: 'mTLS Client Identity' })
+    )
+    render(<CredentialDetail />, { wrapper })
+
+    await user.click(await screen.findByRole('tab', { name: /Integrations/ }))
+    expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ to: integrationsPath }))
+    await act(async () => {
+      await credentialDetailTestRouter.navigate({ to: integrationsPath })
+    })
+
+    expect(integrationsClient.useQuery).toHaveBeenCalledWith('get', '/kafka_integrations', {
+      params: { query: { management_credential_id: mockCredential.id } },
+    })
   })
 
   it('calls patch mutation to enable credential', async () => {
