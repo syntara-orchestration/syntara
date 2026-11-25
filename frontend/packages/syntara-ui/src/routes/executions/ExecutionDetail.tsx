@@ -20,6 +20,7 @@ import type { ActivityState } from '../workflows/execution/types'
 import { useExecutionStore, useExecutionWithLiveStatus } from '../workflows/stores/useExecutionStore'
 
 import { ApprovalSidePanel } from './ApprovalSidePanel'
+import { BlockedForkDialog } from './BlockedForkDialog'
 import { ExecutionDetailErrorStates } from './components/ExecutionDetailErrorStates'
 import { CopyToEditorDialog } from './CopyToEditorDialog'
 import { isExecutionCancellable } from './executionCancellable'
@@ -166,11 +167,23 @@ export default function ExecutionDetail() {
   })
   const isCancellable = isExecutionCancellable(execution?.status)
 
-  const { forkAsNewWorkflow, isForkLoading } = useForkWorkflow({
+  const { forkAsNewWorkflow, isForkLoading, blockedFork, confirmBlockedFork, cancelBlockedFork } = useForkWorkflow({
     workflowDefinition: execution?.workflow_definition,
     workflowName: workflow?.name ?? 'Workflow',
     projectId: execution?.project_id,
   })
+
+  const openForkedWorkflow = (id: string | undefined) => {
+    if (!id || !executionId) return
+    copyToEditorDialog.close()
+    detachPromise(
+      navigate({
+        to: '/workflow-builder/$workflowId',
+        params: { workflowId: id },
+        search: { linkExecution: executionId },
+      })
+    )
+  }
 
   const toggleHistoryCard = () => {
     const willOpen = !historyCardOpen
@@ -200,18 +213,7 @@ export default function ExecutionDetail() {
     }
   }
 
-  const forkExecution = async () => {
-    const id = await forkAsNewWorkflow()
-    if (!id || !executionId) return
-    copyToEditorDialog.close()
-    detachPromise(
-      navigate({
-        to: '/workflow-builder/$workflowId',
-        params: { workflowId: id },
-        search: { linkExecution: executionId },
-      })
-    )
-  }
+  const forkExecution = async () => openForkedWorkflow(await forkAsNewWorkflow())
 
   if (shouldShowFallbackState(executionId, executionQuery)) {
     return (
@@ -300,11 +302,17 @@ export default function ExecutionDetail() {
       </SynReactFlowViewportGuard>
 
       <CopyToEditorDialog
-        isOpen={copyToEditorDialog.isOpen}
+        isOpen={copyToEditorDialog.isOpen && !blockedFork}
         onClose={copyToEditorDialog.close}
         onReplace={replaceExecution}
         onFork={forkExecution}
         isForkLoading={isForkLoading}
+      />
+      <BlockedForkDialog
+        blockedFork={blockedFork}
+        onConfirm={() => detachPromise(confirmBlockedFork().then(openForkedWorkflow))}
+        onCancel={cancelBlockedFork}
+        isLoading={isForkLoading}
       />
     </SynPage>
   )
