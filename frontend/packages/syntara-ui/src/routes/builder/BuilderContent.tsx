@@ -13,6 +13,7 @@ import { useBuilderSession } from './builderSession'
 import { BuilderWorkflowPageHeader } from './BuilderWorkflowPageHeader'
 import { BuilderWorkspace } from './BuilderWorkspace'
 import { useBuilderWorkspace } from './builderWorkspaceState'
+import { BlockedRunCopyDialog } from './components/BlockedRunCopyDialog'
 import { BuilderDialogs } from './components/BuilderDialogs'
 import { UnsavedStepEditorDialog } from './components/UnsavedStepEditorDialog'
 import { useBuilderDialogProps } from './hooks/useBuilderDialogProps'
@@ -171,6 +172,11 @@ export function BuilderContent(props: BuilderContentProps) {
                 canRun={builderPermissions.canRun}
                 runTooltip={builderPermissions.tooltips.run}
                 conflictDialogProps={authoring.conflictDialogProps}
+              />
+              <BlockedRunCopyDialog
+                blockedRunCopy={session.executionCopyToEditor.blockedRunCopy}
+                onConfirm={session.executionCopyToEditor.confirmBlockedRunCopy}
+                onCancel={session.executionCopyToEditor.cancelBlockedRunCopy}
               />
               <UnsavedStepEditorDialog
                 isOpen={state.unsavedStepEditorDialogOpen}
