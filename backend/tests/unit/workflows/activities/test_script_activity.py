@@ -20,6 +20,7 @@ from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPU
 
 ACTIVITY_INFO_PATH = "syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity.activity.info"
 EXECUTION_ID = "00000000-0000-0000-0000-000000000010"
+NODE_ID = "unit-activity"
 WORK_ITEM_ID = uuid5(UUID(EXECUTION_ID), "unit-activity")
 EXECUTION_TARGET_ID = UUID("00000000-0000-0000-0000-000000000030")
 
@@ -141,7 +142,7 @@ class TestScriptActivityValidation:
     async def test_invalid_config_is_non_retryable(self, input_config: dict[str, str]) -> None:
         """Invalid script fields fail before AO contacts the remote service."""
         with pytest.raises(ApplicationError) as exc_info:
-            await activity_module.execute_bash_script_activity(input_config, None, EXECUTION_ID)
+            await activity_module.execute_bash_script_activity(input_config, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
         assert _FakeEPClient.submissions == []
@@ -149,7 +150,7 @@ class TestScriptActivityValidation:
     @pytest.mark.asyncio
     async def test_invalid_execution_id_is_non_retryable(self) -> None:
         with pytest.raises(ApplicationError) as exc_info:
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, "invalid")
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, "invalid", NODE_ID)
         assert exc_info.value.type == "ConfigError"
         assert _FakeEPClient.submissions == []
 
@@ -169,7 +170,7 @@ class TestScriptActivityValidation:
             ),
         ):
             with pytest.raises(ApplicationError) as exc_info:
-                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
 
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
@@ -187,7 +188,7 @@ class TestScriptActivityDispatch:
             {"id": "00000000-0000-0000-0000-000000000002", "status": "completed", "result": expected}
         ]
 
-        result = await activity_module.execute_bash_script_activity({"code": "echo ok"}, None, EXECUTION_ID)
+        result = await activity_module.execute_bash_script_activity({"code": "echo ok"}, None, EXECUTION_ID, NODE_ID)
 
         assert result == expected
         assert len(_FakeEPClient.submissions) == 1
@@ -205,6 +206,7 @@ class TestScriptActivityDispatch:
             },
             None,
             EXECUTION_ID,
+            NODE_ID,
         )
 
         payload = _FakeEPClient.submissions[0].command.payload
@@ -220,7 +222,7 @@ class TestScriptActivityDispatch:
         _FakeEPClient.responses = [{"status": "completed", "result": {}} for _ in range(2)]
         for attempt in (1, 2):
             mock_activity_context.return_value.attempt = attempt
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
 
         assert [UUID(str(message.command.payload["work_item_id"])) for message in _FakeEPClient.submissions] == [
             WORK_ITEM_ID,
@@ -245,6 +247,7 @@ class TestScriptActivityDispatch:
             },
             None,
             EXECUTION_ID,
+            NODE_ID,
         )
 
         assert len(_FakeEPClient.submissions) == 1
@@ -349,7 +352,7 @@ class TestScriptActivityDispatch:
             ),
         ):
             await activity_module.execute_bash_script_activity(
-                {"code": ":", "credential_id": credential_ref}, None, EXECUTION_ID
+                {"code": ":", "credential_id": credential_ref}, None, EXECUTION_ID, NODE_ID
             )
 
         invocation = _FakeEPClient.submissions[0].command.payload["invocation"]
@@ -366,7 +369,9 @@ class TestScriptActivityDispatch:
     async def test_pending_response_is_accepted_for_async_completion(self) -> None:
         _FakeEPClient.responses = [{"id": "00000000-0000-0000-0000-000000000002", "status": "pending", "result": None}]
         with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity({"code": "sleep 1"}, None, EXECUTION_ID)
+            result = await activity_module.execute_bash_script_activity(
+                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
+            )
         assert result == {}
         complete_async.assert_called_once()
 
@@ -380,7 +385,9 @@ class TestScriptActivityDispatch:
         monkeypatch.setattr(activity_module, "WorkItemStatus", ExtendedWorkItemStatus)
         _FakeEPClient.responses = [{"id": str(WORK_ITEM_ID), "status": "queued", "result": None}]
         with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity({"code": "sleep 1"}, None, EXECUTION_ID)
+            result = await activity_module.execute_bash_script_activity(
+                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
+            )
 
         assert result == {}
         complete_async.assert_called_once()
@@ -401,7 +408,9 @@ class TestScriptActivityDispatch:
             }
         ]
         with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity({"code": "sleep 1"}, None, EXECUTION_ID)
+            result = await activity_module.execute_bash_script_activity(
+                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
+            )
         assert result == {}
         complete_async.assert_called_once()
 
@@ -409,7 +418,7 @@ class TestScriptActivityDispatch:
     async def test_rejected_request_is_non_retryable(self) -> None:
         _FakeEPClient.responses = [ExecutionPlaneRejectedError("request rejected")]
         with pytest.raises(ApplicationError) as exc_info:
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ExecutionPlaneRejected"
         assert exc_info.value.non_retryable is True
 
@@ -420,7 +429,7 @@ class TestScriptActivityDispatch:
             {"id": "00000000-0000-0000-0000-000000000002", "status": "completed", "result": {}},
         ]
         with patch.object(asyncio, "sleep", new_callable=AsyncMock):
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert len(_FakeEPClient.submissions) == 2
         assert _FakeEPClient.submissions[1] == _FakeEPClient.submissions[0]
 
@@ -431,7 +440,7 @@ async def test_conflict_recovers_existing_work_instead_of_failing_activity():
     conflict.status_code = 409
     expected = {"output": {"stdout": "recovered"}}
     _FakeEPClient.responses = [conflict, {"id": str(WORK_ITEM_ID), "status": "completed", "result": expected}]
-    result = await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+    result = await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
     assert result == expected
     assert len(_FakeEPClient.submissions) == 1
     assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
