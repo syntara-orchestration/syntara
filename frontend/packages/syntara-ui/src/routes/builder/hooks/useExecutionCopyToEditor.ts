@@ -29,8 +29,15 @@ type UseExecutionCopyToEditorOptions = {
   showError: (alert: Alert) => void
 }
 
-/** The copy is waiting for the user to accept leaving out the step types they may not write. */
-export type BlockedRunCopy = { labels: string[] }
+/**
+ * The copy is waiting for the user to accept leaving out the step types they
+ * may not write. `losesAllTriggers` is true when the run has triggers and every
+ * one of them is of a blocked type, so the partial copy would have none.
+ */
+export type BlockedRunCopy = { labels: string[]; losesAllTriggers: boolean }
+
+/** The steps a partial copy left out, for the success toast. */
+type RunCopyOmission = BlockedRunCopy
 
 export type ExecutionCopyToEditor = {
   blockedRunCopy: BlockedRunCopy | null
@@ -54,28 +61,14 @@ function clearExecutionParams() {
   window.history.replaceState({}, '', url.pathname + url.search)
 }
 
-function copyRunToEditor(
-  executionId: string,
-  { workflowDef, edges, nodePositions }: CanvasDefinition,
-  omittedLabels: string[],
-  { dispatch, markDirty, showSuccess }: Pick<UseExecutionCopyToEditorOptions, 'dispatch' | 'markDirty' | 'showSuccess'>
-) {
-  useWorkflowStore.getState().replaceWorkflowContent(workflowDef, edges, nodePositions)
+/** Whether the definition has triggers and removing `blockedKinds` would remove all of them. */
+function losesAllTriggers(workflowDef: CanvasDefinition['workflowDef'], blockedKinds: ReadonlySet<string>): boolean {
+  const triggers = workflowDef.triggers ?? []
+  return triggers.length > 0 && triggers.every(({ type }) => (type ? blockedKinds.has(type) : false))
+}
 
-  if (workflowDef.name && typeof workflowDef.name === 'string') {
-    dispatch({ type: 'SET_WORKFLOW_NAME', payload: workflowDef.name })
-  }
-  if (workflowDef.description && typeof workflowDef.description === 'string') {
-    dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: workflowDef.description })
-  }
-  markDirty()
-  const description = 'The run has been loaded into the editor with pinned runtime data.'
-  showSuccess({
-    title: 'Run copied to editor',
-    description: omittedLabels.length
-      ? `${description} Steps of these types were left out: ${omittedLabels.join(', ')}.`
-      : description,
-  })
+function copySuccessDescription(omission: RunCopyOmission | null): string {
+  showSuccess({ title: 'Run copied to editor', description: copySuccessDescription(omission) })
   return { executionId, copiedRunActivityIds: collectCopiedRunActivityIds(workflowDef) }
 }
 
@@ -133,7 +126,7 @@ export function useExecutionCopyToEditor({
     if (!isWorkflowInitialized || !currentWorkflow) return
 
     const appliedCopy = appliedCopyRef.current
-    if (appliedCopy && (executionCopy || mostRecentExecutionId)) {
+    if (appliedCopy && executionCopy) {
       if (mostRecentExecutionId !== appliedCopy.executionId || !mostRecentRunPanelOpen) {
         dispatch({ type: 'SET_MOST_RECENT_EXECUTION', payload: appliedCopy })
       }
@@ -157,7 +150,7 @@ export function useExecutionCopyToEditor({
       clearExecutionParams()
     } else if (decision === 'copy-all') {
       hasAppliedRef.current = true
-      pinAppliedCopy(copyRunToEditor(executionCopy.executionId, parsed, [], { dispatch, markDirty, showSuccess }))
+      pinAppliedCopy(copyRunToEditor(executionCopy.executionId, parsed, null, { dispatch, markDirty, showSuccess }))
     }
   }, [
     executionCopy,
@@ -187,18 +180,25 @@ export function useExecutionCopyToEditor({
   }, [executionCopy, isWorkflowInitialized, mostRecentExecutionId, mostRecentRunPanelOpen, decision])
 
   const isPromptOpen = canDecide && verdictsReady && blocked.length > 0
-  const labels = useMemo(() => blocked.map((stepType) => stepType.label), [blocked])
+  const omission = useMemo<RunCopyOmission | null>(() => {
+    if (!parsed || blocked.length === 0) return null
+    const blockedKinds = new Set(blocked.map((stepType) => stepType.kind))
+    return {
+      labels: blocked.map((stepType) => stepType.label),
+      losesAllTriggers: losesAllTriggers(parsed.workflowDef, blockedKinds),
+    }
+  }, [parsed, blocked])
 
   const confirmBlockedRunCopy = useCallback(() => {
-    if (!executionCopy || !parsed || hasAppliedRef.current) return
+    if (!executionCopy || !parsed || !omission || hasAppliedRef.current) return
     hasAppliedRef.current = true
     setDecision('resolved')
     const filtered = withoutStepTypes(
       parsed,
       blocked.map((stepType) => stepType.kind)
     )
-    pinAppliedCopy(copyRunToEditor(executionCopy.executionId, filtered, labels, { dispatch, markDirty, showSuccess }))
-  }, [executionCopy, parsed, blocked, labels, dispatch, markDirty, showSuccess, pinAppliedCopy])
+    pinAppliedCopy(copyRunToEditor(executionCopy.executionId, filtered, omission, { dispatch, markDirty, showSuccess }))
+  }, [executionCopy, parsed, blocked, omission, dispatch, markDirty, showSuccess, pinAppliedCopy])
 
   const cancelBlockedRunCopy = useCallback(() => {
     if (hasAppliedRef.current) return
@@ -207,7 +207,7 @@ export function useExecutionCopyToEditor({
     clearExecutionParams()
   }, [])
 
-  const blockedRunCopy = useMemo(() => (isPromptOpen ? { labels } : null), [isPromptOpen, labels])
+  const blockedRunCopy = isPromptOpen ? omission : null
 
   return { blockedRunCopy, confirmBlockedRunCopy, cancelBlockedRunCopy }
 }
