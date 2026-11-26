@@ -99,14 +99,15 @@ describe('TriggerStepDetails Component', () => {
         integration_id: integrationId,
         credential_id: credentialId,
         topic: 'orders',
+        filter: null,
         start: { offset_gap_policy: 'fail' },
         group_id: 'orders-reader',
       },
     }
 
-    it('preserves hidden consumption settings when saving a new name', async () => {
+    it('preserves saved consumption settings when saving a new name', async () => {
       const user = userEvent.setup()
-      vi.spyOn(TriggerNodeFormModule, 'TriggerNodeForm').mockImplementation(({ onSubmit }) => (
+      vi.spyOn(TriggerStepFormModule, 'TriggerStepForm').mockImplementation(({ onSubmit }) => (
         <button
           type="button"
           onClick={() =>
@@ -122,7 +123,7 @@ describe('TriggerStepDetails Component', () => {
           Save trigger
         </button>
       ))
-      render(<TriggerNodeDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
+      render(<TriggerStepDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
 
       await user.click(screen.getByRole('button', { name: 'Save trigger' }))
 
@@ -135,7 +136,7 @@ describe('TriggerStepDetails Component', () => {
       { integrationId: '33333333-3333-4333-8333-333333333333', topic: 'orders' },
     ])('clears the saved group when submitting source %j', async (source) => {
       const user = userEvent.setup()
-      vi.spyOn(TriggerNodeFormModule, 'TriggerNodeForm').mockImplementation(({ onSubmit }) => (
+      vi.spyOn(TriggerStepFormModule, 'TriggerStepForm').mockImplementation(({ onSubmit }) => (
         <button
           type="button"
           onClick={() =>
@@ -150,7 +151,7 @@ describe('TriggerStepDetails Component', () => {
           Save trigger
         </button>
       ))
-      render(<TriggerNodeDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
+      render(<TriggerStepDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
 
       await user.click(screen.getByRole('button', { name: 'Save trigger' }))
 
@@ -166,9 +167,9 @@ describe('TriggerStepDetails Component', () => {
       expect(mockOnClose).toHaveBeenCalledOnce()
     })
 
-    it('does not mark an unchanged trigger with hidden settings as changed', async () => {
+    it('does not mark an unchanged trigger with saved settings as changed', async () => {
       const user = userEvent.setup()
-      render(<TriggerNodeDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
+      render(<TriggerStepDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
 
       await user.click(screen.getByRole('button', { name: 'Add step' }))
 
