@@ -4,7 +4,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -18,21 +18,33 @@ from syntara.eventstreams.adapters.kafka_initial_position import PositionResult,
 from syntara.eventstreams.adapters.kafka_initial_position_service import KafkaInitialPositionService
 from syntara.eventstreams.adapters.kafka_record_runner import KafkaRecordRunner
 from syntara.eventstreams.core import runtime as runtime_module
+from syntara.eventstreams.core.filter_input import EventFilterInput, FilterPayload, FilterTextValue
+from syntara.eventstreams.core.handler import RetryDelivery, SchedulingFailureCode
 from syntara.eventstreams.core.placement import PlacementAuthority
+from syntara.eventstreams.core.preparation import PreparedExecution
+from syntara.eventstreams.core.processing import SkippedRecord
 from syntara.eventstreams.core.runtime import (
+    PendingInspections,
     RunnerStatus,
     RuntimeFailureCode,
     RuntimeRevision,
     RuntimeState,
     SubscriptionRuntimeError,
 )
+from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
 from syntara.eventstreams.services import subscription_supervisor as module
 from syntara.eventstreams.services.admission_service import EventAdmissionService
 from syntara.eventstreams.services.execution_preparation_service import EventExecutionPreparationService
 from syntara.eventstreams.services.record_processing_service import EventRecordProcessingService
+from syntara.eventstreams.services.subscription_reader import EventSubscriptionReader
 from syntara.eventstreams.services.subscription_supervisor import SubscriptionSupervisor
+from syntara.filtering import evaluator
+from syntara.filtering.models.result import FilterOutcome
 from tests.helpers.eventstream_runtime import IsolatedSubscriptionRunner, confirmed_placement
 from tests.unit.eventstreams.test_connection_provider import connection_context
+from tests.unit.eventstreams.test_filtered_record_processing import filtered_context
+from tests.unit.eventstreams.test_record_processing_service import terminal
+from tests.unit.eventstreams.test_subscription_snapshot import _source, _subscription
 
 
 @pytest_asyncio.fixture
@@ -87,6 +99,72 @@ async def test_repeated_and_overlapping_snapshots_keep_one_runner(harness):
     status = context.supervisor.status
     assert status.state == RuntimeState.ACTIVE
     assert status.desired_revision == status.applied_revision == RuntimeRevision.from_snapshot(context.snapshot)
+
+
+async def test_compiled_cel_filter_survives_subscription_reload(harness, monkeypatch):
+    old_expression = 'input.key.text == "incoming" && input.payload.value.labels.env == "prod"'
+    new_expression = old_expression.replace('"prod"', '"stage"')
+    subscription = _subscription(id=harness.snapshot.subscription_id, filter={"expression": old_expression})
+    source = _source(subscription)
+    source.deployment_id = harness.snapshot.deployment_id
+    session_factory = MagicMock()
+    session = session_factory.return_value.__aenter__.return_value
+    session.exec = AsyncMock(return_value=MagicMock())
+    session.exec.return_value.all.return_value = [(subscription, source)]
+    reader = EventSubscriptionReader(session_factory, deployment_id=source.deployment_id)
+    compile_expression = Mock(wraps=evaluator.compile_expression)
+    monkeypatch.setattr(evaluator, "compile_expression", compile_expression)
+
+    (snapshot,) = await reader.read()
+    compile_expression.assert_not_called()
+    await harness.supervisor.apply(snapshot)
+    old_runner = harness.runners[0]
+    old_filter = old_runner.snapshot.prepared_filter
+    assert old_filter is not None
+
+    record = EventFilterInput(
+        key=FilterTextValue.from_bytes(b"other"), headers={}, metadata={}, payload=FilterPayload(state="not_decoded")
+    )
+    assert old_filter.precheck(record).outcome == FilterOutcome.NO_MATCH
+    record.key = FilterTextValue.from_bytes(b"incoming")
+    assert old_filter.precheck(record).outcome == FilterOutcome.MATCH
+
+    for payload, outcome in [
+        ({"labels": {"env": "prod"}}, FilterOutcome.MATCH),
+        ({"labels": {}}, FilterOutcome.NO_MATCH),
+        ({"labels": {"env": "stage"}}, FilterOutcome.NO_MATCH),
+        ({"labels": {"env": "prod"}}, FilterOutcome.MATCH),
+    ]:
+        record.payload = FilterPayload(state="decoded", value=payload)
+        assert old_filter.evaluate(record).outcome == outcome
+        (reloaded,) = await reader.read()
+        await harness.supervisor.apply(reloaded)
+
+    harness.factory.assert_awaited_once()
+    compile_expression.assert_called_once_with(old_expression)
+
+    subscription.configuration_revision += 1
+    subscription.filter = {"expression": new_expression}
+    (replacement,) = await reader.read()
+    old_runner.drain_release = asyncio.Event()
+    change = asyncio.create_task(harness.supervisor.apply(replacement))
+    try:
+        await asyncio.wait_for(old_runner.drain_entered.wait(), timeout=1)
+        assert old_runner.snapshot.prepared_filter is old_filter
+        assert old_filter.evaluate(record).outcome == FilterOutcome.MATCH
+        compile_expression.assert_called_once_with(old_expression)
+    finally:
+        old_runner.drain_release.set()
+        await change
+
+    assert old_runner.stopped
+    new_filter = harness.runners[1].snapshot.prepared_filter
+    assert new_filter is not None
+    assert new_filter is not old_filter
+    assert new_filter.evaluate(record).outcome == FilterOutcome.NO_MATCH
+    record.payload = FilterPayload(state="decoded", value={"labels": {"env": "stage"}})
+    assert new_filter.evaluate(record).outcome == FilterOutcome.MATCH
+    assert [call.args[0] for call in compile_expression.call_args_list] == [old_expression, new_expression]
 
 
 async def test_applied_revision_does_not_hide_runner_initialization(harness, monkeypatch):
@@ -157,10 +235,12 @@ async def test_revision_replacement_exposes_desire_while_old_runner_drains(harne
 
 async def test_publication_change_without_revision_increment_replaces_runner(harness):
     await harness.supervisor.apply(harness.snapshot)
+    harness.runners[0].inspections = {0: PendingInspections({5})}
     replacement = harness.snapshot.model_copy(update={"published_version_id": uuid4()})
     await harness.supervisor.apply(replacement)
     assert len(harness.runners) == 2
     assert harness.runners[0].stopped
+    assert not harness.runners[1].inspections
     assert harness.supervisor.status.applied_revision.published_version_id == replacement.published_version_id
     assert replacement.configuration_revision == harness.snapshot.configuration_revision
 
@@ -268,7 +348,77 @@ async def test_supervisor_resume_delegates_to_managed_runner_initialization(harn
         await supervisor.stop()
 
 
-@pytest.mark.parametrize(("reason", "permanent"), [("recovery_gap", False), ("activity_log_unavailable", True)])
+async def test_republish_waits_for_parked_execution_before_starting_a_false_filter(monkeypatch):
+    context, processing, admission, record, _logs = filtered_context(monkeypatch, {"expression": "true"})
+    prepared = await context.prepare()
+    assert isinstance(prepared, PreparedExecution)
+    settings = get_settings().model_copy(update={"event_drain_timeout_seconds": 0.05, "event_fetch_timeout_ms": 1})
+    monkeypatch.setattr(module, "get_settings", lambda: settings)
+    monkeypatch.setattr(runner_module, "get_settings", lambda: settings)
+    runners = []
+
+    async def spawn(binding) -> KafkaRecordRunner:
+        client = MagicMock(spec=KafkaPartitionConsumer)
+        client.topic, client.group_id = binding.configuration.topic, binding.configuration.group_id
+        client.epoch, client.assignment = 7, frozenset({2})
+        client.fetch.return_value = {}
+        positions = MagicMock(spec=KafkaInitialPositionService)
+        positions.initialize.side_effect = lambda request: PositionResult(
+            status=PositionStatus.READY, next_offset=0, assignment_epoch=request.assignment_epoch
+        )
+        runner = KafkaRecordRunner(
+            binding, client, MagicMock(), context.service, admission, processing=processing, positions=positions
+        )
+
+        async def start() -> None:
+            await runner.on_partitions_assigned(client.assignment, client.epoch)
+
+        client.start.side_effect = start
+        runners.append(runner)
+        return runner
+
+    factory = AsyncMock(side_effect=spawn)
+    supervisor = SubscriptionSupervisor(
+        context.snapshot.subscription_id, factory, placement=confirmed_placement(context.snapshot)
+    )
+    revised = SubscriptionSnapshot.model_validate(
+        {
+            **context.snapshot.model_dump(mode="json"),
+            "configuration_revision": context.snapshot.configuration_revision + 1,
+            "filter": {"expression": "false"},
+        }
+    )
+    admission.recover_accepted.return_value = RetryDelivery(
+        error_code=SchedulingFailureCode.STORAGE_UNAVAILABLE, next_attempt_at=datetime.now(UTC), circuit_open=False
+    )
+    try:
+        await supervisor.apply(context.snapshot)
+        runners[0]._partitions[2].handoff = prepared
+        status = await supervisor.apply(revised)
+        assert status.state == RuntimeState.DRAINING
+        assert status.reason == "stop_incomplete"
+        factory.assert_awaited_once()
+        assert runners[0]._handoffs[prepared.identity.digest].prepared == prepared
+
+        # Confirmation must precede replacement, even though the new filter
+        # would skip this record without looking up the accepted run.
+        admission.recover_accepted.return_value = terminal(prepared.identity)
+        status = await supervisor.retry()
+        assert status.applied_revision == RuntimeRevision.from_snapshot(revised)
+        assert factory.await_count == 2
+        assert runners[0]._stopped
+        assert not runners[0]._handoffs
+        recovered = admission.recover_accepted.await_count
+        result = await processing.process(revised, prepared.identity, record)
+        assert isinstance(result, SkippedRecord)
+        assert admission.recover_accepted.await_count == recovered
+        admission.schedule.assert_not_awaited()
+    finally:
+        admission.recover_accepted.return_value = terminal(prepared.identity)
+        await supervisor.stop()
+
+
+@pytest.mark.parametrize(("reason", "permanent"), [("recovery_gap", False), ("content_inspection_required", True)])
 async def test_runner_holds_remain_blocked_without_restart_or_implicit_recovery(harness, reason, permanent):
     await harness.supervisor.apply(harness.snapshot)
     runner = harness.runners[0]
@@ -375,6 +525,8 @@ async def test_connection_change_replaces_consumer_without_changing_source(harne
     harness.supervisor._connection_revision = reader
     await harness.supervisor.apply(harness.snapshot)
     old = harness.runners[0]
+    saved = {0: PendingInspections({5}, matches={7: datetime.now(UTC)}), 1: PendingInspections({2, 3, 8})}
+    old.inspections = saved
     old.drain_release = asyncio.Event()
     reader.return_value = "connection-2"
     replacing = asyncio.create_task(harness.supervisor.apply(harness.snapshot))
@@ -386,6 +538,7 @@ async def test_connection_change_replaces_consumer_without_changing_source(harne
     assert result.state == RuntimeState.ACTIVE
     assert old.stopped
     assert len(harness.runners) == 2
+    assert harness.runners[1].inspections == saved
     assert all(runner.snapshot == harness.snapshot for runner in harness.runners)
     assert harness.runners[1].snapshot.configuration.group_id == old.snapshot.configuration.group_id
     assert harness.supervisor._runner_connection_revision == "connection-2"
@@ -431,7 +584,7 @@ async def test_connection_refresh_preserves_permanent_content_error(harness):
     harness.supervisor._connection_revision = reader
     await harness.supervisor.apply(harness.snapshot)
     harness.runners[0].observation = RunnerStatus(
-        state=RuntimeState.BLOCKED, reason="activity_log_unavailable", permanent_content_error=True
+        state=RuntimeState.BLOCKED, reason="content_inspection_required", permanent_content_error=True
     )
     reader.return_value = "connection-2"
     status = await harness.supervisor.apply(harness.snapshot)
@@ -1035,7 +1188,7 @@ async def test_revision_change_revalidates_uncommitted_content_with_a_new_runner
     await harness.supervisor.apply(harness.snapshot)
     runner = harness.runners[0]
     runner.observation = RunnerStatus(
-        state=RuntimeState.BLOCKED, reason="activity_log_unavailable", permanent_content_error=True
+        state=RuntimeState.BLOCKED, reason="content_inspection_required", permanent_content_error=True
     )
     changed = harness.snapshot.model_copy(
         update={"configuration_revision": harness.snapshot.configuration_revision + 1}
