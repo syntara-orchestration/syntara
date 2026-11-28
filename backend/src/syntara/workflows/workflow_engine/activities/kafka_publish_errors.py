@@ -33,6 +33,11 @@ _ERROR_MESSAGES = {
 }
 
 
+def known_publish_error_code(value: object) -> str | None:
+    """Return the code only when it belongs to the platform's Publish diagnostics."""
+    return value if isinstance(value, str) and value in _ERROR_MESSAGES else None
+
+
 def publish_failure(code: str, *, uncertain: bool = False, retryable: bool = False) -> ApplicationError:
     """Expose a stable category without broker text, message data, or secrets."""
     status = "unconfirmed" if uncertain else "not_sent"

@@ -1137,6 +1137,39 @@ class TestOtelEventSourceDiscriminator:
 class TestCrudOutboxSanitization:
     """CRUD outbox records are sanitized before OTEL emit (trigger path is unsanitized)."""
 
+    @pytest.mark.parametrize(
+        ("model_name", "safe_field", "sensitive_field"),
+        [
+            ("EventSubscription", "configuration_revision", "filter"),
+            ("EventSubscriptionSource", "generation", "configuration"),
+            ("WorkflowVersion", "version", "workflow_definition"),
+            ("Execution", "status", "input_data"),
+            ("ActivityExecution", "status", "output_data"),
+        ],
+    )
+    def test_crud_export_limits_older_kafka_capable_rows_to_metadata(
+        self, model_name: str, safe_field: str, sensitive_field: str
+    ) -> None:
+        event = _make_event(
+            source_component="database.trigger",
+            structured_data=AuditContextData(
+                data_type="crud_operation",
+                model_name=model_name,
+                resource_data={safe_field: "safe", sensitive_field: {"value": "private"}},
+                changes={safe_field: {"old": "old", "new": "safe"}, sensitive_field: {"new": "private"}},
+            ),
+        )
+        record = AuditOutboxRecord(
+            event_source=AuditEventSource.CRUD_EVENT, event_payload=event.model_dump(mode="json")
+        )
+
+        with patch("syntara.audit.outbox.worker._build_otel_log_record") as build:
+            _handle_crud_audit_records([record])
+
+        data = build.call_args.args[0].structured_data.model_dump()
+        assert data["resource_data"] == {safe_field: "safe"}
+        assert data["changes"] == {safe_field: {"old": "old", "new": "safe"}}
+
     def test_crud_outbox_redacts_nested_password_hash_changes(self) -> None:
         """AAP-83644: worker sanitize redacts password_hash old/new on real CRUD shape."""
         event = _make_event(

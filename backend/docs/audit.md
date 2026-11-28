@@ -340,6 +340,8 @@ sequenceDiagram
 
 The automatic CRUD audit trail is implemented using **PostgreSQL triggers** that fire on INSERT/UPDATE/DELETE operations and write directly to the `audit_outbox` table.
 
+Subscription, subscription source, workflow version, execution, and activity execution CRUD events use explicit field allowlists. These records retain identifiers and state changes while excluding workflow definitions, execution data, activity I/O, and subscription configuration. The audit seeder applies the allowlists at capture, and the outbox worker applies them again to older queued events before export.
+
 **Architecture Components:**
 
 1. **AuditTableMetadata Table**
