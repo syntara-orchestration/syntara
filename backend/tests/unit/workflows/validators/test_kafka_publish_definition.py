@@ -1,5 +1,6 @@
 """The API validator accepts Publish without weakening other node schemas."""
 
+import base64
 from typing import Any
 
 import pytest
@@ -123,15 +124,25 @@ def test_invalid_message_bytes_and_header_limits_gate_execution(field: str, valu
     )
 
 
-@pytest.mark.parametrize("template", [False, True])
-def test_cloud_events_api_and_runtime_contracts_accept_complete_configuration(*, template: bool) -> None:
-    definition = _definition(
+def _cloud_events_definition(patch: dict[str, Any]) -> dict[str, Any]:
+    return _definition(
         {
             "integration_id": "11111111-1111-4111-8111-111111111111",
             "credential_id": "22222222-2222-4222-8222-222222222222",
             "topic": "outcomes",
             "payload": None,
             "cloudevents_mode": True,
+            "ce_type": "com.example.completed",
+            "ce_source": "/workflows/orders",
+            **patch,
+        }
+    )
+
+
+@pytest.mark.parametrize("template", [False, True])
+def test_cloud_events_api_and_runtime_contracts_accept_complete_configuration(*, template: bool) -> None:
+    definition = _cloud_events_definition(
+        {
             "ce_type": "${trigger.event_type}" if template else "com.example.completed",
             "ce_source": "${trigger.source}" if template else "/workflows/orders",
         }
@@ -145,31 +156,122 @@ def test_cloud_events_api_and_runtime_contracts_accept_complete_configuration(*,
 
 
 @pytest.mark.parametrize(
-    "patch",
+    ("patch", "field", "message"),
     [
-        {"ce_type": None},
-        {"ce_source": None},
-        {"ce_type": ""},
-        {"ce_source": "not a URI"},
-        {"headers": [{"name": "CE_ID", "value": {"encoding": "utf-8", "value": "overridden"}}]},
-        {"headers": [{"name": "x", "value": None}] * 123},
+        ({"ce_type": None}, "ce_type", "Enter a non-empty CloudEvents event type without control characters"),
+        ({"ce_source": None}, "ce_source", "Enter a CloudEvents event source URI-reference or template"),
+        ({"ce_type": ""}, "ce_type", "Enter a non-empty CloudEvents event type or template"),
+        (
+            {"ce_type": "sensitive-event\n"},
+            "ce_type",
+            "Enter a non-empty CloudEvents event type without control characters",
+        ),
+        (
+            {"ce_source": "not a URI sensitive-source"},
+            "ce_source",
+            "Enter a CloudEvents event source URI-reference or template",
+        ),
+        (
+            {
+                "headers": [
+                    {"name": "correlation-id", "value": None},
+                    {"name": "CE_ID", "value": {"encoding": "utf-8", "value": "sensitive-override"}},
+                ]
+            },
+            "headers.1.name",
+            "This header is managed automatically in CloudEvents mode",
+        ),
+        (
+            {"headers": [{"name": "x", "value": None}] * 123},
+            "headers",
+            "Use ordered headers or a full-value template; the 128-entry limit includes generated CloudEvents headers",
+        ),
+        (
+            {"cloudevents_mode": False},
+            "cloudevents_mode",
+            "Enable CloudEvents mode to configure event type and source",
+        ),
     ],
 )
-def test_cloud_events_invalid_configuration_blocks_run_and_publish(patch: dict[str, Any]) -> None:
-    definition = _definition(
+def test_cloud_events_invalid_configuration_blocks_run_and_publish_with_field_findings(
+    patch: dict[str, Any], field: str, message: str
+) -> None:
+    result = WorkflowValidator().collect_findings(_cloud_events_definition(patch))
+
+    assert not result.is_valid
+    assert any(
+        finding.node_id == "publish" and finding.field_path == f"parameters.{field}" and finding.message == message
+        for finding in result.findings
+    )
+    assert not any(finding.node_id == "publish" and finding.field_path == "parameters" for finding in result.findings)
+    assert "sensitive-" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "base64"])
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        ("ce_dataschema", "/schemas/order", "Enter an absolute URI for the CloudEvents data schema"),
+        ("ce_dataschema", "", "Enter an absolute URI for the CloudEvents data schema"),
+        ("ce_subject", "", "Enter a non-empty CloudEvents subject"),
+        (
+            "ce_subject",
+            "sensitive-value\n",
+            "CloudEvents attributes require valid UTF-8 text without control characters",
+        ),
+    ],
+)
+def test_standard_cloud_event_attributes_report_safe_header_value_findings(
+    encoding: str, name: str, text: str, message: str
+) -> None:
+    value = base64.b64encode(text.encode()).decode() if encoding == "base64" else text
+    definition = _cloud_events_definition(
         {
-            "integration_id": "11111111-1111-4111-8111-111111111111",
-            "credential_id": "22222222-2222-4222-8222-222222222222",
-            "topic": "outcomes",
-            "payload": None,
-            "cloudevents_mode": True,
-            "ce_type": "com.example.completed",
-            "ce_source": "/workflows/orders",
-            **patch,
+            "headers": [
+                {"name": "correlation-id", "value": None},
+                {"name": name, "value": {"encoding": encoding, "value": value}},
+            ]
         }
     )
 
     result = WorkflowValidator().collect_findings(definition)
 
     assert not result.is_valid
-    assert any(finding.node_id == "publish" for finding in result.findings)
+    assert any(
+        finding.node_id == "publish"
+        and finding.field_path == "parameters.headers.1.value"
+        and finding.message == message
+        for finding in result.findings
+    )
+    assert "sensitive-" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "base64"])
+@pytest.mark.parametrize("name", ["ce_subject", "ce_dataschema"])
+def test_standard_cloud_event_header_expressions_defer_validation(encoding: str, name: str) -> None:
+    definition = _cloud_events_definition(
+        {"headers": [{"name": name, "value": {"encoding": encoding, "value": "${trigger.attribute}"}}]}
+    )
+
+    WorkflowValidator().validate_workflow_definition(definition)
+
+
+def test_cloud_event_findings_identify_each_invalid_standard_attribute() -> None:
+    definition = _cloud_events_definition(
+        {
+            "ce_source": "not a URI sensitive-source",
+            "headers": [
+                {"name": "ce_subject", "value": {"encoding": "utf-8", "value": ""}},
+                {"name": "ce_dataschema", "value": {"encoding": "utf-8", "value": "/schemas/sensitive-schema"}},
+            ],
+        }
+    )
+
+    result = WorkflowValidator().collect_findings(definition)
+
+    assert {(finding.field_path, finding.message) for finding in result.findings if finding.node_id == "publish"} == {
+        ("parameters.ce_source", "Enter a CloudEvents event source URI-reference or template"),
+        ("parameters.headers.0.value", "Enter a non-empty CloudEvents subject"),
+        ("parameters.headers.1.value", "Enter an absolute URI for the CloudEvents data schema"),
+    }
+    assert "sensitive-" not in result.model_dump_json()

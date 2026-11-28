@@ -43,3 +43,8 @@ export function isUriReference(value: string): boolean {
   if (!scheme && (rest.split('/')[0] ?? '').includes(':')) return false
   return pathPattern.test(rest)
 }
+
+/** An absolute URI must include a scheme as well as valid URI-reference syntax. */
+export function isAbsoluteUri(value: string): boolean {
+  return schemePattern.test(value) && isUriReference(value)
+}

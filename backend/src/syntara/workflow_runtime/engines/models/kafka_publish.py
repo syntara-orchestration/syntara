@@ -16,6 +16,7 @@ from sqlmodel import SQLModel
 
 from syntara.workflow_runtime.engines.models.kafka_cloudevents import (
     KafkaPublishCloudEventContext,
+    cloudevents_validation_error,
     validate_publish_cloudevents,
 )
 
@@ -83,8 +84,8 @@ class KafkaPublishParameters(SQLModel):
         if self.cloudevents_mode:
             validate_publish_cloudevents(self.ce_type, self.ce_source, self.headers, allow_templates=True)
         elif self.ce_type is not None or self.ce_source is not None:
-            msg = "CloudEvents attributes require CloudEvents mode"
-            raise ValueError(msg)
+            msg = "Enable CloudEvents mode to configure event type and source"
+            raise cloudevents_validation_error(("cloudevents_mode",), msg)
         return self
 
     @field_validator("integration_id", "credential_id")

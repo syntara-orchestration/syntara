@@ -42,7 +42,7 @@ function KafkaPublishFields({ projectId }: Readonly<{ projectId?: string }>) {
       <StackItem>
         <SynTextField
           name="topic"
-          label="Topic"
+          label="Target topic"
           placeholder="orders"
           fieldId="publish-topic"
           isRequired

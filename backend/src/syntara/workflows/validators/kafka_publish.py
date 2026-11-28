@@ -9,7 +9,10 @@ from pydantic import StrictStr, ValidationError, field_validator
 from sqlmodel import SQLModel
 
 from syntara.core.exceptions import SafeValueError
-from syntara.workflow_runtime.engines.models.kafka_cloudevents import KAFKA_CLOUDEVENTS_HEADER_COUNT
+from syntara.workflow_runtime.engines.models.kafka_cloudevents import (
+    KAFKA_CLOUDEVENTS_ERROR_TYPE,
+    KAFKA_CLOUDEVENTS_HEADER_COUNT,
+)
 from syntara.workflow_runtime.engines.models.kafka_publish import KAFKA_PUBLISH_MAX_HEADERS, KafkaPublishParameters
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 
@@ -95,7 +98,11 @@ def _parameter_issues(node: dict[str, Any]) -> list[tuple[str, str]]:
         return [
             (
                 ".".join(str(part) for part in error["loc"]),
-                _FIELD_MESSAGES.get(str(error["loc"][0]) if error["loc"] else "", "Invalid Kafka Publish parameters"),
+                error["msg"]
+                if error["type"] == KAFKA_CLOUDEVENTS_ERROR_TYPE
+                else _FIELD_MESSAGES.get(
+                    str(error["loc"][0]) if error["loc"] else "", "Invalid Kafka Publish parameters"
+                ),
             )
             for error in exc.errors(include_input=False, include_context=False)
         ]

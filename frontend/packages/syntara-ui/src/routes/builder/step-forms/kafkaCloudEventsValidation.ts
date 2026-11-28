@@ -1,4 +1,4 @@
-import { isUriReference } from '../../../utils/uriReference'
+import { isAbsoluteUri, isUriReference } from '../../../utils/uriReference'
 
 const managedHeaders = new Set(['ce_type', 'ce_source', 'ce_specversion', 'ce_id', 'ce_time', 'content-type'])
 const reservedHeaders = new Set(['ce_data', 'ce_datacontenttype', 'ce_extensions'])
@@ -48,7 +48,13 @@ export function cloudEventsHeaderIssue(header: HeaderInput, names: Set<string>):
   if (templateExpression.test(header.value)) return undefined
   try {
     const value = attributeValue(header)
-    if (isCloudEventsText(value)) return undefined
+    if (isCloudEventsText(value)) {
+      if (name === 'ce_dataschema' && !isAbsoluteUri(value))
+        return { field: 'value', message: 'Enter an absolute URI for the CloudEvents data schema' }
+      if (name === 'ce_subject' && value.length === 0)
+        return { field: 'value', message: 'Enter a non-empty CloudEvents subject' }
+      return undefined
+    }
   } catch {
     return { field: 'value', message: 'CloudEvents attributes require valid UTF-8 text without control characters' }
   }

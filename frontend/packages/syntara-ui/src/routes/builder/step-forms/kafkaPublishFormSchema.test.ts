@@ -130,6 +130,49 @@ describe('Kafka Publish CloudEvents configuration', () => {
     expect(result.success).toBe(true)
   })
 
+  describe.each(['utf-8', 'base64'] as const)('standard CloudEvents attributes encoded as %s', (encoding) => {
+    it.each([
+      ['ce_dataschema', '/schemas/order', 'Enter an absolute URI for the CloudEvents data schema'],
+      ['ce_dataschema', '', 'Enter an absolute URI for the CloudEvents data schema'],
+      ['ce_dataschema', 'https://example.com/bad%escape', 'Enter an absolute URI for the CloudEvents data schema'],
+      ['ce_subject', '', 'Enter a non-empty CloudEvents subject'],
+    ])('reports %s with value %s at the header value', (name, text, message) => {
+      const result = kafkaPublishFormSchema.safeParse({
+        ...cloudEvents,
+        headers: [
+          { name: 'correlation-id', encoding: 'utf-8', value: 'request-123' },
+          { name, encoding, value: encoding === 'base64' ? btoa(text) : text },
+        ],
+      })
+
+      expect(result.success).toBe(false)
+      if (!result.success)
+        expect(result.error.issues).toContainEqual(expect.objectContaining({ path: ['headers', 1, 'value'], message }))
+    })
+
+    it.each([
+      ['ce_dataschema', 'https://example.com/schemas/order#schema'],
+      ['ce_dataschema', 'urn:syntara:schema:order'],
+      ['ce_subject', 'order-123'],
+    ])('accepts %s with value %s', (name, text) => {
+      expect(
+        kafkaPublishFormSchema.safeParse({
+          ...cloudEvents,
+          headers: [{ name, encoding, value: encoding === 'base64' ? btoa(text) : text }],
+        }).success
+      ).toBe(true)
+    })
+
+    it.each(['ce_dataschema', 'ce_subject'])('defers validation of expressions for %s', (name) => {
+      expect(
+        kafkaPublishFormSchema.safeParse({
+          ...cloudEvents,
+          headers: [{ name, encoding, value: '${trigger.attribute}' }],
+        }).success
+      ).toBe(true)
+    })
+  })
+
   it('rejects duplicate CloudEvents attributes', () => {
     const entry = { name: 'ce_tenant', encoding: 'utf-8', value: 'value' }
     const result = kafkaPublishFormSchema.safeParse({ ...cloudEvents, headers: [entry, entry] })
