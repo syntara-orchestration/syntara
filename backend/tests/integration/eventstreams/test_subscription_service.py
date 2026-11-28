@@ -19,6 +19,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.audit.outbox.models import AuditOutboxRecord
+from syntara.audit.seed import seed_audit_metadata
 from syntara.authz.models import Project
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
@@ -182,6 +183,7 @@ async def test_subscription_transitions_stage_audit_events_in_publication_transa
 ) -> None:
     monkeypatch.setattr(AuditEventDispatcher, "_registry", {})
     AuditEventDispatcher.register({EventSubscriptionStateChangedEvent: EventSubscriptionStateChangedHandler()})
+    await seed_audit_metadata(test_db_session)
     service = EventSubscriptionService(test_db_session, test_user)
     version = await _make_version(
         test_db_session,
@@ -217,6 +219,17 @@ async def test_subscription_transitions_stage_audit_events_in_publication_transa
         data = payload["structured_data"]
         assert data["subscription_id"] == str(created.created[0].subscription_id)
         assert {"topic", "configuration", "runtime_credential_id"}.isdisjoint(data)
+
+    crud = await test_db_session.exec(
+        select(AuditOutboxRecord).where(
+            col(AuditOutboxRecord.event_payload)["event_action"].as_string() == "eventsubscription_create",
+            col(AuditOutboxRecord.event_payload)["structured_data"]["resource_id"].as_string()
+            == str(created.created[0].subscription_id),
+        )
+    )
+    resource_data = crud.one().event_payload["structured_data"]["resource_data"]
+    assert resource_data["workflow_id"] == str(workflow.id)
+    assert {"filter", "input_schema", "runtime_credential_id"}.isdisjoint(resource_data)
 
 
 async def test_publish_creates_subscription_and_source(

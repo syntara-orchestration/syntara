@@ -28,6 +28,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import DatabaseError, IntegrityError
 from sqlmodel import select
 
+from syntara.audit.crud_fields import select_crud_metadata
 from syntara.audit.logging import AUDIT_LOGGER_NAME
 from syntara.audit.models.audit_event import AuditEvent
 from syntara.audit.outbox.adaptive import AdaptiveOutboxStateMachine
@@ -87,7 +88,7 @@ def _handle_crud_audit_records(records: list[AuditOutboxRecord]) -> list[Readabl
 
             # CRUD events were not sanitized by the DB trigger.
             # Sanitize them and enforce payload limits before exporting.
-            audit_event.structured_data = sanitizer.sanitize(audit_event.structured_data)
+            audit_event.structured_data = sanitizer.sanitize(select_crud_metadata(audit_event.structured_data))
             audit_event.structured_data = enforce_payload_limit(audit_event.structured_data, DEFAULT_MAX_PAYLOAD_BYTES)
 
             logger.debug("Converted AuditOutboxRecord record.", event_action=audit_event.event_action)

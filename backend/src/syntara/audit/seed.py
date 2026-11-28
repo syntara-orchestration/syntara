@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import structlog
 from sqlalchemy import text
 
+from syntara.audit.crud_fields import CRUD_METADATA_FIELDS
 from syntara.core.config.base import get_settings
 from syntara.core.database.migrations.models import ALL_MODELS
 from syntara.core.models.base.base_resource import AuditLevel, BaseResource
@@ -116,11 +117,13 @@ async def seed_audit_metadata(session: AsyncSession) -> None:
         # Extract metadata
         table_name = model_cls.__tablename__
         model_name = model_cls.__name__
-        audit_level_str = audit_level.value
-
         # Build auditable_fields list for META mode
+        protected_fields = CRUD_METADATA_FIELDS.get(model_name)
         auditable_fields: list[str] | None = None
-        if audit_level == AuditLevel.META:
+        if protected_fields is not None:
+            audit_level = AuditLevel.META
+            auditable_fields = list(protected_fields)
+        elif audit_level == AuditLevel.META:
             base_fields = ["id", "created_at", "updated_at", "labels"]
             model_fields = list(getattr(model_cls, "__auditable_fields__", []))
             auditable_fields = base_fields + model_fields
@@ -134,7 +137,7 @@ async def seed_audit_metadata(session: AsyncSession) -> None:
             params={
                 "table_name": table_name,
                 "model_name": model_name,
-                "audit_level": audit_level_str,
+                "audit_level": audit_level.value,
                 "auditable_fields": auditable_fields,
             },
         )
@@ -142,7 +145,7 @@ async def seed_audit_metadata(session: AsyncSession) -> None:
             "audit.setup.insert_metadata",
             table=table_name,
             model=model_name,
-            audit_level=audit_level_str,
+            audit_level=audit_level.value,
         )
 
         auditable_count += 1

@@ -4,7 +4,9 @@ from datetime import UTC, datetime
 
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.eventstreams.adapters.record_identity import record_matches_source
+from syntara.eventstreams.audit.subscription_firing import EventSubscriptionFiredEvent
 from syntara.eventstreams.core.deduplication import (
     DeliveryIdentity,
     DeliveryState,
@@ -19,8 +21,8 @@ from syntara.eventstreams.core.scheduling_metadata import (
     SCHEDULING_STATE_KEY,
 )
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.execution import Execution
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 
 class EventExecutionStore:
@@ -155,4 +157,17 @@ class EventExecutionStore:
             },
         }
         await self.session.flush()
-        return self._terminal(identity, execution)
+        terminal = self._terminal(identity, execution)
+        AuditEventDispatcher.dispatch(
+            EventSubscriptionFiredEvent(
+                workflow_id=identity.workflow_id,
+                subscription_id=identity.subscription_id,
+                execution_id=execution.id,
+                temporal_run_id=acceptance.temporal_run_id,
+                execution_principal_id=binding.execution_principal_id,
+                workflow_version_id=binding.workflow_version_id,
+                configuration_revision=binding.configuration_revision,
+            ),
+            session=self.session.sync_session,
+        )
+        return terminal

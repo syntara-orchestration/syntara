@@ -17,7 +17,9 @@ from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
     loop_iteration_path,
     strip_loop_iteration_suffixes,
 )
+from syntara.workflows.audit.kafka_publish import is_terminal_kafka_publish, stage_kafka_publish_outcome
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
+from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_version import WorkflowVersion
 
 logger = structlog.stdlib.get_logger(__name__)
@@ -328,6 +330,35 @@ class ActivityNodeSyncMixin:
                 if input_data is not None:
                     failed_node_inputs.setdefault(base_node_id, input_data)
 
+            publish_outputs: dict[str, dict[str, object]] = {}
+            for node_id in failed_node_map:
+                base_node_id = node_id.split(_COMPOSITE_ITER_SEP, maxsplit=1)[0]
+                if metadata.activity_definitions_map.get(base_node_id, {}).get("type") != NodeType.KAFKA_PUBLISH:
+                    continue
+                occurrence_id = (fallback_occurrence_ids or {}).get(base_node_id)
+                if (
+                    occurrence_id
+                    and strip_loop_iteration_suffixes(occurrence_id) == base_node_id
+                    and loop_iteration_path(occurrence_id)
+                ):
+                    output_id = occurrence_id
+                elif node_id == base_node_id and base_node_id not in metadata.loop_body_activity_ids:
+                    output_id = base_node_id
+                else:
+                    # A base-node query could return output from a different loop iteration.
+                    continue
+                try:
+                    output = await handle.query("get_activity_output", output_id)
+                except Exception:  # noqa: BLE001
+                    logger.warning(
+                        "Could not query output for failed Kafka publish",
+                        activity_id=output_id,
+                        execution_id=metadata.execution_id,
+                        exc_info=True,
+                    )
+                    continue
+                if isinstance(output, dict):
+                    publish_outputs[output_id] = output
             await self._sync_nodes_to_terminal_status(
                 metadata,
                 node_ids=list(failed_node_map.keys()),
@@ -335,6 +366,7 @@ class ActivityNodeSyncMixin:
                 error_map=failed_node_map,
                 input_data_map=failed_node_inputs,
                 occurrence_id_map=fallback_occurrence_ids,
+                publish_outputs=publish_outputs,
             )
         except Exception:
             logger.exception(
@@ -435,6 +467,7 @@ class ActivityNodeSyncMixin:
         error_map: dict[str, str] | None = None,
         input_data_map: dict[str, dict[str, Any]] | None = None,
         occurrence_id_map: dict[str, str] | None = None,
+        publish_outputs: dict[str, dict[str, object]] | None = None,
     ) -> None:
         """Update ActivityExecution records to a terminal status and publish patches.
 
@@ -455,6 +488,7 @@ class ActivityNodeSyncMixin:
             occurrence_id_map: Optional mapping of failed canvas node IDs to their
                 exact Temporal activity IDs, used to persist loop failures that
                 occurred before that iteration scheduled an activity.
+            publish_outputs: Final Publish outputs keyed by their exact activity IDs.
 
         """
         if not node_ids:
@@ -535,6 +569,31 @@ class ActivityNodeSyncMixin:
 
             if not updated_activities and not new_iteration_activities:
                 return
+
+            publish_outcomes = [
+                activity
+                for activity, old_values in updated_activities
+                if old_values["status"] not in TERMINAL_ACTIVITY_STATUSES and is_terminal_kafka_publish(activity)
+            ]
+            publish_outcomes.extend(
+                activity for activity in new_iteration_activities if is_terminal_kafka_publish(activity)
+            )
+            if publish_outcomes:
+                execution_context = (
+                    await session.exec(
+                        select(Execution.workflow_id, Execution.created_by).where(Execution.id == execution_id)
+                    )
+                ).one_or_none()
+                if execution_context is not None:
+                    workflow_id, execution_principal_id = execution_context
+                    for activity in publish_outcomes:
+                        stage_kafka_publish_outcome(
+                            session,
+                            activity,
+                            workflow_id=workflow_id,
+                            execution_principal_id=execution_principal_id,
+                            output=(publish_outputs or {}).get(activity.temporal_activity_id or activity.activity_name),
+                        )
 
             await session.commit()
 
