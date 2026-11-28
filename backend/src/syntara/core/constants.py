@@ -74,6 +74,7 @@ class EventStreamLimits:
     DEFAULT_MAX_HEADERS = 128
     HEADER_JSON_OVERHEAD_BYTES = len('{"name":"","value_base64":""}')
     COMMITTED_POSITION_TIMEOUT_SECONDS = 5
+    OFFSET_COMMIT_TIMEOUT_SECONDS = 5
 
 
 class EventRunnerDefaults:
@@ -110,6 +111,7 @@ class EventWorkerDefaults:
     FINALIZATION_CONCURRENCY = 8
     HINT_TIMEOUT_SECONDS = 1
     HINT_CHANNEL = "syntara:eventstreams:subscription_changes"
+    SHUTDOWN_CLEANUP_ALLOWANCE_SECONDS = PLACEMENT_TIMEOUT_SECONDS + HINT_TIMEOUT_SECONDS
 
 
 class EventSchedulingDefaults:
