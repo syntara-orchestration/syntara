@@ -219,7 +219,9 @@ describe('Kafka Publish prototype message controls', () => {
       await user.click(availableAddHeader)
       expect(screen.getByRole('textbox', { name: `Header ${limit} name` })).toHaveFocus()
       expect(screen.queryByRole('textbox', { name: `Header ${limit + 1} name` })).not.toBeInTheDocument()
-    }
+    },
+    // Full 122/128-header forms need extra time for rendering and keyboard checks under CI coverage.
+    15_000
   )
 
   it('allows expanding read-only headers while preventing edits and drops', async () => {
