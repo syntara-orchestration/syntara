@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isUriReference } from './uriReference'
+import { isAbsoluteUri, isUriReference } from './uriReference'
 
 describe('URI-reference validation', () => {
   it.each([
@@ -44,4 +44,20 @@ describe('URI-reference validation', () => {
   ])('rejects the invalid reference %s', (value) => {
     expect(isUriReference(value)).toBe(false)
   })
+})
+
+describe('Absolute URI validation', () => {
+  it.each(['https://example.com/schemas/order#schema', 'urn:syntara:schema:order', 'mailto:events@example.com'])(
+    'accepts %s',
+    (value) => {
+      expect(isAbsoluteUri(value)).toBe(true)
+    }
+  )
+
+  it.each(['', '/schemas/order', '//example.com/schema', '#schema', 'https://example.com/bad%escape', 'not a URI'])(
+    'rejects %s',
+    (value) => {
+      expect(isAbsoluteUri(value)).toBe(false)
+    }
+  )
 })

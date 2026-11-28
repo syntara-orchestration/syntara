@@ -168,6 +168,7 @@ export function KafkaPublishMessageFields() {
   const source = useWatch({ control, name: 'headers_mode' })
   const cloudeventsMode = useWatch({ control, name: 'cloudevents_mode' })
   const maxHeaders = KAFKA_MAX_HEADERS - (cloudeventsMode ? KAFKA_CLOUDEVENTS_HEADER_COUNT : 0)
+  const headerLimitReached = fields.length >= maxHeaders
   const readOnly = useIsVersionView()
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const pendingFocusRef = useRef<HTMLElement | null>(null)
@@ -315,18 +316,31 @@ export function KafkaPublishMessageFields() {
               )}
               {!readOnly && (
                 <StackItem>
-                  <Button
-                    ref={addButtonRef}
-                    type="button"
-                    variant="link"
-                    icon={<RhUiAddIcon />}
-                    isDisabled={fields.length >= maxHeaders}
-                    onClick={() =>
-                      append({ name: '', encoding: 'utf-8', value: '' }, { focusName: `headers.${fields.length}.name` })
+                  <DisabledWithTooltip
+                    isDisabled={headerLimitReached}
+                    content={
+                      cloudeventsMode
+                        ? `CloudEvents adds six headers, so you can add up to ${maxHeaders} custom headers.`
+                        : `You can add up to ${maxHeaders} custom headers.`
                     }
                   >
-                    Add header
-                  </Button>
+                    <Button
+                      ref={addButtonRef}
+                      type="button"
+                      variant="link"
+                      icon={<RhUiAddIcon />}
+                      isAriaDisabled={headerLimitReached}
+                      onClick={() => {
+                        if (headerLimitReached) return
+                        append(
+                          { name: '', encoding: 'utf-8', value: '' },
+                          { focusName: `headers.${fields.length}.name` }
+                        )
+                      }}
+                    >
+                      Add header
+                    </Button>
+                  </DisabledWithTooltip>
                 </StackItem>
               )}
             </Stack>

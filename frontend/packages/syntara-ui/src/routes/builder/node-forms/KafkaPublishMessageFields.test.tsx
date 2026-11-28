@@ -189,6 +189,39 @@ describe('Kafka Publish prototype message controls', () => {
     expect(screen.queryByRole('group', { name: /Header \d/ })).not.toBeInTheDocument()
   })
 
+  it.each([
+    [false, 128, 'You can add up to 128 custom headers.'],
+    [true, 122, 'CloudEvents adds six headers, so you can add up to 122 custom headers.'],
+  ] as const)(
+    'explains the header limit and prevents activation (CloudEvents=%s)',
+    async (cloudeventsMode, limit, message) => {
+      const { user } = setup({
+        cloudevents_mode: cloudeventsMode,
+        ce_type: 'com.example.completed',
+        ce_source: '/workflows/orders',
+        headers: Array.from({ length: limit }, () => ({ name: 'same', encoding: 'null', value: '' })),
+      })
+      const addHeader = screen.getByRole('button', { name: 'Add header' })
+      expect(addHeader).toHaveAttribute('aria-disabled', 'true')
+      expect(addHeader).not.toBeDisabled()
+
+      screen.getByRole('button', { name: 'Save' }).focus()
+      await user.tab({ shift: true })
+      expect(addHeader).toHaveFocus()
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(message)
+      await user.click(addHeader)
+      await user.keyboard('{Enter}[Space]')
+      expect(screen.queryByRole('textbox', { name: `Header ${limit + 1} name` })).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: `Remove header ${limit}` }))
+      const availableAddHeader = screen.getByRole('button', { name: 'Add header' })
+      expect(availableAddHeader).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(availableAddHeader)
+      expect(screen.getByRole('textbox', { name: `Header ${limit} name` })).toHaveFocus()
+      expect(screen.queryByRole('textbox', { name: `Header ${limit + 1} name` })).not.toBeInTheDocument()
+    }
+  )
+
   it('allows expanding read-only headers while preventing edits and drops', async () => {
     const { user } = setup({ key: { encoding: 'utf-8', value: 'saved' } }, true)
     expect(screen.getByRole('textbox', { name: 'Message key value' })).toBeDisabled()
