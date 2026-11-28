@@ -1,4 +1,4 @@
-"""Real persisted subscriptions with local CEL skips and no execution/audit writes."""
+"""Verify that local CEL skips add no execution or audit records."""
 
 import asyncio
 from datetime import UTC, datetime
@@ -9,6 +9,7 @@ from sqlmodel import select
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.audit.outbox.models import AuditOutboxRecord
+from syntara.audit.registration import discover_and_register_all_handlers
 from syntara.core.constants import EventStreamLimits
 from syntara.eventstreams.adapters.kafka_consumer import KafkaPartitionConsumer
 from syntara.eventstreams.adapters.kafka_initial_position_service import KafkaInitialPositionService
@@ -28,6 +29,13 @@ from tests.integration.eventstreams.conftest import DeliveryContext
 
 pytestmark = pytest.mark.integration
 preparation_context = test_execution_preparation.preparation_context
+
+
+@pytest.fixture
+def _register_audit_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Audit fixture publication even when this test runs in isolation."""
+    monkeypatch.setattr(AuditEventDispatcher, "_registry", {})
+    discover_and_register_all_handlers()
 
 
 async def processing(
@@ -63,6 +71,7 @@ async def processing(
     return service, preparation, admission, event
 
 
+@pytest.mark.usefixtures("_register_audit_handlers")
 @pytest.mark.parametrize(
     ("expression", "value", "outcome", "code"),
     [
@@ -78,23 +87,31 @@ async def processing(
         ),
     ],
 )
-async def test_cel_skips_leave_no_execution_or_audit_rows(
+async def test_cel_skips_add_no_execution_or_audit_rows(
     preparation_context, monkeypatch, expression, value, outcome, code
 ) -> None:
     context = preparation_context
     service, preparation, admission, event = await processing(context, expression)
+    audit_ids = select(AuditOutboxRecord.id)
+    async with context.session_factory() as session:
+        audit_ids_before = set((await session.exec(audit_ids)).all())
+    assert audit_ids_before, "Subscription publication should leave an audit row"
+
     sessions = Mock(side_effect=AssertionError("Local filter outcomes must not open a database session"))
     service._sessions = sessions
     log = Mock()
     monkeypatch.setattr(module, "logger", log)
+    audit = Mock(wraps=AuditEventDispatcher.dispatch)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", audit)
     result = await service.process(context.snapshot, context.identity(), event.model_copy(update={"value": value}))
     assert isinstance(result, SkippedRecord)
     assert result.outcome == outcome
     assert result.error_code == code
     async with context.session_factory() as session:
         assert await session.get(Execution, context.identity().execution_id) is None
-        assert not (await session.exec(select(AuditOutboxRecord))).all()
+        assert set((await session.exec(audit_ids)).all()) == audit_ids_before
     sessions.assert_not_called()
+    audit.assert_not_called()
     admission.lookup_execution.assert_not_awaited()
     admission.recover_accepted.assert_not_awaited()
     preparation.prepare_delivery.assert_not_awaited()
