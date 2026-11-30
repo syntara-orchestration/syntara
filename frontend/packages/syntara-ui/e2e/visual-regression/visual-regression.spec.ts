@@ -7,7 +7,6 @@
  *   3. Playwright compares each screenshot pixel-by-pixel and fails on diff.
  */
 import { test, expect, toAppUrl } from '../fixtures'
-import { APP_TITLE } from '../helpers/appTitle'
 import { addStepPanel, openNewWorkflowBuilder } from '../helpers/workflows'
 
 // Allow 0.01 (1%) pixel diff to tolerate sub-pixel text rendering / anti-aliasing noise

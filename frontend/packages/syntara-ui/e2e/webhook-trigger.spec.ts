@@ -24,7 +24,6 @@ import {
   deleteWorkflow,
   fillCodeEditor,
   openNewWorkflowBuilder,
-  selectProjectIfRequired,
   expectCanvasStepTitleVisible,
 } from './helpers/workflows'
 import { createServiceAccountViaApi, deleteServiceAccountViaApi, ensureProject } from './utils/api'
