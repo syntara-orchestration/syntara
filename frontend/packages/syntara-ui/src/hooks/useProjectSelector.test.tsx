@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { RefObject } from 'react'
 import type React from 'react'
@@ -524,11 +524,45 @@ describe('useProjectSelector', () => {
       expect(screen.getByText(projectSelectorUx.togglePrefixLabel)).toBeInTheDocument()
     })
 
-    it('renders the menu inside the selector when isMenuInline is true, so a modal keeps it reachable', async () => {
+    it('renders the menu in the element menuAppendTo returns, so a modal keeps it reachable', async () => {
       const user = userEvent.setup()
-      const { container } = renderSelector({ isMenuInline: true })
-      await user.click(screen.getByDisplayValue('All projects'))
-      expect(within(container).getAllByRole('option', { name: 'Create project' })).toHaveLength(1)
+      const menuContainer = document.createElement('div')
+      document.body.appendChild(menuContainer)
+      try {
+        renderSelector({ menuAppendTo: () => menuContainer })
+        await user.click(screen.getByDisplayValue('All projects'))
+        expect(within(menuContainer).getAllByRole('option', { name: 'Create project' })).toHaveLength(1)
+      } finally {
+        menuContainer.remove()
+      }
+    })
+
+    it('closeMenu closes the open menu and returns focus to the Project input', async () => {
+      const user = userEvent.setup()
+      let closeMenu: () => void = () => {}
+      let isMenuOpen = false
+      function SelectorHost() {
+        const selector = useProjectSelector()
+        closeMenu = selector.closeMenu
+        isMenuOpen = selector.isMenuOpen
+        return (
+          <>
+            {selector.ProjectSelector}
+            <button type="button">elsewhere</button>
+          </>
+        )
+      }
+      render(<SelectorHost />, { wrapper })
+      await user.click(screen.getByRole('combobox', { name: 'Project' }))
+      expect(await screen.findByRole('option', { name: 'Create project' })).toBeInTheDocument()
+      expect(isMenuOpen).toBe(true)
+      screen.getByRole('button', { name: 'elsewhere' }).focus()
+
+      act(() => closeMenu())
+
+      await waitFor(() => expect(screen.queryByRole('option', { name: 'Create project' })).not.toBeInTheDocument())
+      expect(isMenuOpen).toBe(false)
+      expect(screen.getByRole('combobox', { name: 'Project' })).toHaveFocus()
     })
 
     it('hides the Project: prefix when showTogglePrefix is false', () => {
@@ -684,8 +718,93 @@ describe('useProjectSelector', () => {
 
   // ── Pagination reset (selection vs View more) ─────────────────────────
 
+  describe('keyboard', () => {
+    const projectInput = () => screen.getByRole('combobox', { name: 'Project' })
+
+    it('connects the combobox to its listboxes and exposes the open state', async () => {
+      const user = userEvent.setup()
+      renderSelector()
+      expect(projectInput()).toHaveAttribute('aria-expanded', 'false')
+
+      await user.click(projectInput())
+
+      expect(projectInput()).toHaveAttribute('aria-expanded', 'true')
+      const controlled = projectInput().getAttribute('aria-controls')?.split(' ') ?? []
+      const listboxIds = screen.getAllByRole('listbox').map((listbox) => listbox.id)
+      expect(controlled).toEqual(listboxIds)
+      expect(controlled).toHaveLength(2)
+    })
+
+    it('highlights options with the arrow keys and names the highlighted one', async () => {
+      const user = userEvent.setup()
+      renderSelector({ requireProject: true })
+      await user.click(projectInput())
+      expect(projectInput()).not.toHaveAttribute('aria-activedescendant')
+
+      await user.keyboard('{ArrowDown}{ArrowDown}')
+      const beta = screen.getByRole('option', { name: /Beta/ })
+      expect(projectInput()).toHaveAttribute('aria-activedescendant', beta.id)
+
+      await user.keyboard('{ArrowUp}')
+      const alpha = screen.getByRole('option', { name: /Alpha/ })
+      expect(projectInput()).toHaveAttribute('aria-activedescendant', alpha.id)
+      // Focus stays in the textbox so typing keeps filtering.
+      expect(projectInput()).toHaveFocus()
+    })
+
+    it('selects the highlighted project with Enter after typing part of its name', async () => {
+      const user = userEvent.setup()
+      renderSelector({ requireProject: true })
+      await user.click(projectInput())
+      await user.type(projectInput(), 'Be')
+
+      await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+
+      expect(mockSetSelectedProjectId).toHaveBeenCalledWith('proj-2', 'Beta')
+      await waitFor(() => expect(screen.queryByRole('option', { name: 'Create project' })).not.toBeInTheDocument())
+    })
+
+    it('opens the menu with Arrow Down and highlights the first option', async () => {
+      const user = userEvent.setup()
+      renderSelector({ requireProject: true })
+      projectInput().focus()
+
+      await user.keyboard('{ArrowDown}')
+
+      const alpha = await screen.findByRole('option', { name: /Alpha/ })
+      expect(projectInput()).toHaveAttribute('aria-activedescendant', alpha.id)
+    })
+
+    it('opens Create project with Enter when Arrow Up wraps to it', async () => {
+      const user = userEvent.setup()
+      renderSelector({ requireProject: true })
+      await user.click(projectInput())
+
+      await user.keyboard('{ArrowUp}{Enter}')
+
+      expect(await screen.findByRole('dialog', { name: /Create project/i })).toBeInTheDocument()
+    })
+
+    it('loads more projects with Enter on View more and keeps the menu open', async () => {
+      mockQueryResponse = {
+        data: makePaginatedData(sampleProjects, 'cursor-page-2'),
+        isPending: false,
+        isFetching: false,
+      }
+      Object.assign(mockQueryResponse, { refetch: mockRefetch, error: null })
+      const user = userEvent.setup()
+      renderSelector({ requireProject: true })
+      await user.click(projectInput())
+
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
+
+      expect(mockSetSelectedProjectId).not.toHaveBeenCalled()
+      expect(screen.getByRole('option', { name: 'Create project' })).toBeVisible()
+    })
+  })
+
   describe('pagination reset behavior', () => {
-    const typeaheadInput = () => screen.getByRole('textbox', { name: 'Project' })
+    const typeaheadInput = () => screen.getByRole('combobox', { name: 'Project' })
 
     it('clears typeahead filter when selecting a project', async () => {
       const user = userEvent.setup()
