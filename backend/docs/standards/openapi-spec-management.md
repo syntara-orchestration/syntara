@@ -118,15 +118,16 @@ The only override for an in-place breaking change is the privileged `breaking-ch
 
 ### Privileged approval label (enforcement)
 
-CI accepts the override when the PR has the `breaking-change-approved` label, but who may **apply** it is enforced by the **Breaking Change Label Guard** workflow (`.github/workflows/breaking-change-label-guard.yml`):
+CI accepts the override when the PR has the `breaking-change-approved` label, but who may **apply** it is verified in three places, all keyed on the actor who applied it — read from the PR's own timeline, never from PR-controlled input:
 
 1. Create the label named exactly `breaking-change-approved`.
-2. When the label is added, the guard verifies the actor who added it is an active member of the `syntara-leads` team. If not, it **fails the check, removes the label, and posts a PR comment** explaining why.
-3. Team-membership lookups require a `read:org`-scoped token. Provision the `SYNTARA_LEADS_READ_TOKEN` secret (a fine-grained PAT or GitHub App token with organization **Members: read**). If it is missing, the guard **fails closed by failing the workflow run itself** (a configuration error); it does not remove the label or post a comment in that case, so making it a required status check (see #5) is what actually blocks the merge.
-4. After a lead applies the label to a failed PR, the OpenAPI Breaking Changes workflow re-runs on `labeled` / `unlabeled`. Re-run **(Backend) Check OpenAPI Breaking Changes** if that required check still shows the pre-label failure.
-5. Make **Breaking Change Label Guard** a required status check so an unauthorized label cannot merge during the window before the OpenAPI job re-runs.
+2. **Immediate feedback — Breaking Change Label Guard.** A read-only trigger (`.github/workflows/breaking-change-label-detect.yml`, `pull_request: labeled`) fires the privileged finisher (`.github/workflows/breaking-change-label-guard.yml`, `workflow_run`). When the label is added, the finisher verifies the actor is an active member of the `syntara-leads` team. If not, it **fails the check, removes the label, and posts a PR comment** explaining why.
+3. **Merge-blocking authority — (Backend) Check OpenAPI Breaking Changes.** The job that consumes the label (`.github/workflows/ci-backend.yml`, `check-openapi-breaking`) independently verifies, whenever the label is present, that the labeler is an active `syntara-leads` member, and **fails the required job** otherwise. This is the primary merge-blocking control: a label present without a verified labeler blocks the merge even if the guard workflow is bypassed.
+4. **Scheduled reconciliation — Breaking Change Label Sweep.** Because `pull_request`/`workflow_run` workflows run from PR-derived files an author could edit, `.github/workflows/breaking-change-label-sweep.yml` runs on a schedule from the **default branch** (which no PR can edit) and re-verifies every open PR carrying the label, removing it from any applied by a non-member. This is the un-suppressible backstop; removing the label re-triggers the OpenAPI gate via `unlabeled`.
+5. Team-membership lookups require a `read:org`-scoped token. Provision the `SYNTARA_LEADS_READ_TOKEN` secret (a fine-grained PAT or GitHub App token with organization **Members: read**). The guard, the gate, and the sweep all **fail closed** if it is missing.
+6. After a lead applies the label to a failed PR, the OpenAPI Breaking Changes workflow re-runs on `labeled` / `unlabeled`. Re-run **(Backend) Check OpenAPI Breaking Changes** if that required check still shows the pre-label failure.
 
-GitHub has no native per-label permission; the label guard is the enforcement point. The contributor handbook for this process is in the [backend contributor guide](../../backend-contributing.md#breaking-change-override-process).
+GitHub has no native per-label permission. The **Breaking Change Label Guard** is not itself a required check (it only runs when the label is applied); the merge-blocking enforcement is the authority verification inside the required **(Backend) Check OpenAPI Breaking Changes** job. The contributor handbook for this process is in the [backend contributor guide](../../backend-contributing.md#breaking-change-override-process).
 
 ## CI Checks
 

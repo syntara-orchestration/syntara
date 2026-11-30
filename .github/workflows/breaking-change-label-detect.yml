@@ -1,0 +1,36 @@
+---
+# Detect application of the privileged `breaking-change-approved` label.
+#
+# This is the read-only trigger half of the Breaking Change Label Guard. It runs
+# on the `labeled` event with a read-only token and NO secrets, so it is safe for
+# PRs from forks. Its only job is to fire the privileged "Breaking Change Label
+# Guard" `workflow_run` finisher; it produces no artifact and hands the finisher
+# nothing it could tamper with. The finisher re-derives the PR, head SHA, and the
+# actor who applied the label entirely from the API in the base-repo context.
+#
+# This split replaces an earlier single `pull_request_target` workflow. GitHub
+# blocks `pull_request_target` by default on public repositories from 2026-12-02;
+# `workflow_run` cannot trigger on `labeled` events directly, so the reaction is
+# split into this trigger plus a finisher.
+#
+# SECURITY: no secrets, read-only token, no code checkout, no output consumed by
+# the finisher. Because this workflow runs on `pull_request`, a fork controls
+# this file — so it must never be trusted for anything. Keep it secret-free and
+# free of artifacts.
+name: Breaking Change Label Detect
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    # Only fire when the privileged label is the one that was added.
+    if: github.event.label.name == 'breaking-change-approved'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Note label added
+        run: echo "The breaking-change-approved label was added; the privileged guard finisher will verify authority via the API."
