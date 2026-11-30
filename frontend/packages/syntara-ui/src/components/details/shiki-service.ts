@@ -4,6 +4,7 @@ import type * as monacoEditorCore from 'monaco-editor-core'
 import { createHighlighterCore } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 
+import { createMonacoSetTheme } from './shiki-monaco-theme'
 import { SHIKI_THEME_DARK, SHIKI_THEME_LIGHT } from './shiki-theme'
 import type { ShikiThemeName } from './shiki-theme'
 
@@ -104,7 +105,14 @@ export function setupMonacoShiki(monaco: Monaco, themeName: ShikiThemeName): Pro
   const setup = Promise.all([preloadShiki('bash'), preloadShiki('json'), preloadShiki('python')])
     .then(async () => {
       const initializedHighlighter = await getHighlighter()
+      const originalSetTheme = monaco.editor.setTheme.bind(monaco.editor)
       shikiToMonaco(initializedHighlighter, monaco)
+      const shikiSetTheme = monaco.editor.setTheme.bind(monaco.editor)
+      monaco.editor.setTheme = createMonacoSetTheme(
+        shikiSetTheme,
+        originalSetTheme,
+        initializedHighlighter.getLoadedThemes()
+      )
 
       const lightTheme = textmateThemeToMonacoTheme(initializedHighlighter.getTheme(SHIKI_THEME_LIGHT))
       monaco.editor.defineTheme(SHIKI_THEME_LIGHT, { ...lightTheme, base: 'hc-light', inherit: true })
