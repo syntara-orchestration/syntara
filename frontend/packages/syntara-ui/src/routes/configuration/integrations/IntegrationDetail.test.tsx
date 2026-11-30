@@ -495,10 +495,7 @@ describe('IntegrationDetail', () => {
 
       const editLink = screen.getByRole('link', { name: 'Edit integration' })
       expect(editLink).toHaveClass('pf-m-primary')
-      expect(editLink).toHaveAttribute(
-        'href',
-        '/configuration/integrations/int-1/edit'
-      )
+      expect(editLink).toHaveAttribute('href', '/configuration/integrations/int-1/edit')
     })
 
     it('shows kebab menu', () => {

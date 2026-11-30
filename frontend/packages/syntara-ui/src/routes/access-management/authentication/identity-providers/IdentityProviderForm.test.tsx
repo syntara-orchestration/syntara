@@ -131,10 +131,7 @@ describe('IdentityProviderForm', () => {
 
       const cancel = screen.getByRole('link', { name: 'Cancel' })
       expect(cancel).toHaveClass('pf-m-link')
-      expect(cancel).toHaveAttribute(
-        'href',
-        '/system-administration/authentication'
-      )
+      expect(cancel).toHaveAttribute('href', '/system-administration/authentication')
 
       await user.click(screen.getByRole('button', { name: 'Claim mapping' }))
 
