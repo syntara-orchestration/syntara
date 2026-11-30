@@ -21,7 +21,6 @@ if TYPE_CHECKING:
     from .identity_providers import IdentityProvidersApi
     from .integrations import IntegrationsApi
     from .internal_metrics import InternalMetricsApi
-    from .node_kinds import NodeKindsApi
     from .policies import PoliciesApi
     from .projects import ProjectsApi
     from .role_assignments import RoleAssignmentsApi
@@ -29,6 +28,7 @@ if TYPE_CHECKING:
     from .service_account_credentials import ServiceAccountCredentialsApi
     from .service_accounts import ServiceAccountsApi
     from .settings import SettingsApi
+    from .step_types import StepTypesApi
     from .tools import ToolsApi
     from .users import UsersApi
     from .users_directory import UsersDirectoryApi
@@ -181,12 +181,6 @@ class SyntaraApiRegistry:
         return ExecutionsApi(client=self._client)
 
     @cached_property
-    def node_kinds(self) -> NodeKindsApi:
-        from .node_kinds import NodeKindsApi
-
-        return NodeKindsApi(client=self._client)
-
-    @cached_property
     def workflows(self) -> WorkflowsApi:
         from .workflows import WorkflowsApi
 
@@ -197,3 +191,9 @@ class SyntaraApiRegistry:
         from .webhooks import WebhooksApi
 
         return WebhooksApi(client=self._client)
+
+    @cached_property
+    def step_types(self) -> StepTypesApi:
+        from .step_types import StepTypesApi
+
+        return StepTypesApi(client=self._client)

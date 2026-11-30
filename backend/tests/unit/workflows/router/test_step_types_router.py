@@ -17,8 +17,8 @@ from pydantic_core import PydanticUndefined
 from syntara.authz.engine import AuthzRequest, AuthzResult
 from syntara.authz.exceptions import ProjectNotFoundError
 from syntara.core.syntara_router import _NoPermissionSentinel
-from syntara.workflows import node_kinds_router as module
-from syntara.workflows.node_kinds_router import StepTypePermissionRead
+from syntara.workflows import step_types_router as module
+from syntara.workflows.step_types_router import StepTypePermissionRead
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -67,28 +67,28 @@ class TestRouteWiring:
     """Route metadata and access control are declared as the standard requires."""
 
     def test_prefix_is_top_level(self) -> None:
-        """The prefix is /node_kinds, not /workflows/node_kinds, to avoid shadowing."""
-        assert module.router.prefix == "/node_kinds"
+        """The prefix is /step_types, not /workflows/step_types, to avoid shadowing."""
+        assert module.router.prefix == "/step_types"
 
     def test_list_route_is_authenticated_only(self) -> None:
-        route = _route("GET", "/node_kinds")
+        route = _route("GET", "/step_types")
         assert any(isinstance(dep, _NoPermissionSentinel) for dep in _dependency_instances(route))
-        assert route.operation_id == "list_node_kinds"
+        assert route.operation_id == "list_step_types"
 
     def test_no_kill_switch_write_route(self) -> None:
         """The 1750-era PUT /{kind}/enabled kill switch is not ported (P6)."""
         paths = [route.path for route in module.router.routes if isinstance(route, APIRoute)]
-        assert paths == ["/node_kinds"]
+        assert paths == ["/step_types"]
 
     def test_project_id_is_a_required_query_parameter(self) -> None:
-        route = _route("GET", "/node_kinds")
+        route = _route("GET", "/step_types")
         params = {param.alias: param for param in route.dependant.query_params}
         assert "project_id" in params
         assert params["project_id"].default is PydanticUndefined
 
 
-class TestListNodeKinds:
-    """GET /node_kinds reports the registry plus the caller's own verdicts."""
+class TestListStepTypes:
+    """GET /step_types reports the registry plus the caller's own verdicts."""
 
     async def _call(self, results: dict[str, AuthzResult]) -> list[StepTypePermissionRead]:
         user = _user()
@@ -109,7 +109,7 @@ class TestListNodeKinds:
             patch.object(module, "resolve_user_groups", fake_groups),
             patch.object(module, "_project_name", AsyncMock(return_value="payments")),
         ):
-            entries = await module.list_node_kinds(uuid4(), AsyncMock(), user, MagicMock())
+            entries = await module.list_step_types(uuid4(), AsyncMock(), user, MagicMock())
         return [StepTypePermissionRead.model_validate(entry) for entry in entries]
 
     async def test_policies_and_groups_resolve_once_for_every_kind(self) -> None:
@@ -131,7 +131,7 @@ class TestListNodeKinds:
             patch.object(module, "resolve_user_groups", fake_groups),
             patch.object(module, "_project_name", AsyncMock(return_value="payments")),
         ):
-            await module.list_node_kinds(uuid4(), AsyncMock(), user, MagicMock())
+            await module.list_step_types(uuid4(), AsyncMock(), user, MagicMock())
 
         assert resolve_calls == [module.ACTION_FILTER, "groups"]
 
@@ -172,4 +172,4 @@ class TestListNodeKinds:
     async def test_unknown_project_is_rejected(self) -> None:
         with patch.object(module, "_project_name", AsyncMock(side_effect=ProjectNotFoundError("nope"))):
             with pytest.raises(ProjectNotFoundError):
-                await module.list_node_kinds(uuid4(), AsyncMock(), _user(), MagicMock())
+                await module.list_step_types(uuid4(), AsyncMock(), _user(), MagicMock())

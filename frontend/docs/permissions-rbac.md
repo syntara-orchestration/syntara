@@ -217,8 +217,8 @@ the message from the response's structured `blocked_step_types`. Rejected workfl
 same frontend formatter as permission checks. Other deletion failures and malformed denials keep
 their existing error handling; the frontend does not parse backend error text.
 
-The add-step panel gets every step type's verdict in one `GET /node_kinds` call
-(`useNodeKindsQuery(projectId)`), and `routes/builder/stepTypePaletteGating.ts` applies it: blocked
+The add-step panel gets every step type's verdict in one `GET /step_types` call
+(`useStepTypesQuery(projectId)`), and `routes/builder/stepTypePaletteGating.ts` applies it: blocked
 types are hidden unless **Show restricted steps** is on, and every entry is disabled when no project
 is selected or the request fails. Adding, duplicating and pasting blocked types on the canvas are
 refused the same way (`stepTypeCanvasGuards.ts`).
