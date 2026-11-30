@@ -118,11 +118,79 @@ test.describe('Workflows - Create New Workflow', () => {
 
     // The menu's last entry sits below the dialog's bottom edge, so it is only fully
     // in view when the dialog does not cut the menu off.
-    const createOption = dialog.getByRole('option', { name: 'Create project' })
+    const createOption = app.getByRole('option', { name: 'Create project' })
     await expect(createOption).toBeInViewport({ ratio: 1 })
     const dialogBottom = await dialog.evaluate((element) => element.getBoundingClientRect().bottom)
     const optionTop = await createOption.evaluate((element) => element.getBoundingClientRect().top)
     expect(optionTop).toBeGreaterThan(dialogBottom)
+  })
+
+  test('project field in the new-workflow dialog can be reached in a short window', async ({ app }) => {
+    // 1280 x 1024 at 400% zoom: the dialog is taller than the window, so its body scrolls.
+    await app.setViewportSize({ width: 320, height: 256 })
+    await app.goto(toAppUrl('/workflow-builder/new'))
+    const dialog = selectProjectDialog(app)
+    await expect(dialog).toBeVisible()
+
+    const projectInput = dialog.getByLabel('Project', { exact: true })
+    await projectInput.focus()
+    await projectInput.scrollIntoViewIfNeeded()
+    await expect(projectInput).toBeInViewport({ ratio: 1 })
+  })
+
+  test('Create project keeps its full height while the project list scrolls', async ({ app }) => {
+    // More projects than the menu can show in a short window, so the project list scrolls.
+    const prefix = buildUniqueName('e2e-proj-scroll')
+    const resources = Array.from({ length: 12 }, (_, index) => ({
+      id: randomUUID(),
+      name: `${prefix}-${index + 1}`,
+      is_builtin: false,
+    }))
+    await app.route(
+      (url) => url.pathname.endsWith('/api/v1/projects'),
+      (route) => route.fulfill({ json: { resources, next: null } })
+    )
+    await app.setViewportSize({ width: 1280, height: 500 })
+
+    await app.goto(toAppUrl('/workflow-builder/new'))
+    const dialog = selectProjectDialog(app)
+    await expect(dialog).toBeVisible()
+    await dialog.getByLabel('Project', { exact: true }).click()
+
+    const createOption = app.getByRole('option', { name: 'Create project' })
+    await expect(createOption).toBeInViewport({ ratio: 1 })
+    // The row's own list must not be shorter than the row, or the row scrolls in place.
+    const createList = await createOption.evaluate((element) => {
+      const list = element.closest('ul')
+      return { scrollHeight: list?.scrollHeight ?? 0, clientHeight: list?.clientHeight ?? -1 }
+    })
+    expect(createList.scrollHeight).toBeLessThanOrEqual(createList.clientHeight)
+    // The project list is the part that scrolls.
+    const projectList = await app.getByRole('option', { name: `${prefix}-1`, exact: true }).evaluate((element) => {
+      let list = element.closest('ul')
+      while (list && list.scrollHeight <= list.clientHeight) list = list.parentElement?.closest('ul') ?? null
+      return list !== null
+    })
+    expect(projectList).toBe(true)
+  })
+
+  test('Escape closes the project menu before the new-workflow dialog', async ({ app }) => {
+    await app.goto(toAppUrl('/workflow-builder/new'))
+    const dialog = selectProjectDialog(app)
+    await expect(dialog).toBeVisible()
+    const projectInput = dialog.getByLabel('Project', { exact: true })
+    await projectInput.click()
+    const createOption = app.getByRole('option', { name: 'Create project' })
+    await expect(createOption).toBeVisible()
+
+    await app.keyboard.press('Escape')
+    await expect(createOption).toBeHidden()
+    await expect(dialog).toBeVisible()
+    await expect(projectInput).toBeFocused()
+
+    await app.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(app).toHaveURL(/\/workflows(?:[?#]|$)/)
   })
 
   test('workflow name can be customized before saving', async ({ app }) => {
