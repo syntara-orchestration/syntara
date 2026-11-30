@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { RefObject } from 'react'
 import type React from 'react'
@@ -524,11 +524,45 @@ describe('useProjectSelector', () => {
       expect(screen.getByText(projectSelectorUx.togglePrefixLabel)).toBeInTheDocument()
     })
 
-    it('renders the menu inside the selector when isMenuInline is true, so a modal keeps it reachable', async () => {
+    it('renders the menu in the element menuAppendTo returns, so a modal keeps it reachable', async () => {
       const user = userEvent.setup()
-      const { container } = renderSelector({ isMenuInline: true })
-      await user.click(screen.getByDisplayValue('All projects'))
-      expect(within(container).getAllByRole('option', { name: 'Create project' })).toHaveLength(1)
+      const menuContainer = document.createElement('div')
+      document.body.appendChild(menuContainer)
+      try {
+        renderSelector({ menuAppendTo: () => menuContainer })
+        await user.click(screen.getByDisplayValue('All projects'))
+        expect(within(menuContainer).getAllByRole('option', { name: 'Create project' })).toHaveLength(1)
+      } finally {
+        menuContainer.remove()
+      }
+    })
+
+    it('closeMenu closes the open menu and returns focus to the Project input', async () => {
+      const user = userEvent.setup()
+      let closeMenu: () => void = () => {}
+      let isMenuOpen = false
+      function SelectorHost() {
+        const selector = useProjectSelector()
+        closeMenu = selector.closeMenu
+        isMenuOpen = selector.isMenuOpen
+        return (
+          <>
+            {selector.ProjectSelector}
+            <button type="button">elsewhere</button>
+          </>
+        )
+      }
+      render(<SelectorHost />, { wrapper })
+      await user.click(screen.getByRole('textbox', { name: 'Project' }))
+      expect(await screen.findByRole('option', { name: 'Create project' })).toBeInTheDocument()
+      expect(isMenuOpen).toBe(true)
+      screen.getByRole('button', { name: 'elsewhere' }).focus()
+
+      act(() => closeMenu())
+
+      await waitFor(() => expect(screen.queryByRole('option', { name: 'Create project' })).not.toBeInTheDocument())
+      expect(isMenuOpen).toBe(false)
+      expect(screen.getByRole('textbox', { name: 'Project' })).toHaveFocus()
     })
 
     it('hides the Project: prefix when showTogglePrefix is false', () => {
