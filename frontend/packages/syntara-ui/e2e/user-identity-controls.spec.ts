@@ -62,13 +62,10 @@ test.describe('User Detail — Identity Controls (UI-24)', () => {
 
     await app.goto(toAppUrl(`${ACCESS_URL}/${NON_BUILTIN_USER_ID}/identities`))
 
-    const kebabButton = app.getByRole('button', { name: 'Identity actions' })
-    await expect(kebabButton).toBeVisible({ timeout: 15_000 })
-
     // Status column shows "Not connected" for the unlinked provider
     await expect(app.getByText('Not connected')).toBeVisible()
 
-    await expect(kebabButton).not.toBeAttached()
+    await expect(app.getByRole('button', { name: 'Identity actions' })).not.toBeAttached()
     await expect(app.getByRole('button', { name: 'Transfer identity' })).not.toBeAttached()
   })
 })
