@@ -10,9 +10,8 @@ import {
   StackItem,
   Title,
 } from '@patternfly/react-core'
-import type { CSSProperties } from 'react'
-
 import { RhUiLockIcon } from '@patternfly/react-icons'
+import type { CSSProperties } from 'react'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynPanel } from '../../components/layout/SynPanel'
@@ -91,7 +90,6 @@ export function StepTypeOptionsList(props: StepTypeOptionsListProps) {
                         <Title headingLevel="h3" size="md">
                           {stepType.label}
                         </Title>
-                      </FlexItem>
                       </FlexItem>
                       {stepType.id === RegistryStepId.ACTION_SCRIPT && (
                         <FlexItem>
