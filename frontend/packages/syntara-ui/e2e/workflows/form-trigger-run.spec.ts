@@ -238,10 +238,11 @@ test.describe('Form trigger — run from workflows list', { tag: '@pr-check' }, 
         })
       })
 
-      await app.getByRole('tab', { name: 'Details' }).click()
-      await expect(app.getByRole('tab', { name: 'Details', selected: true })).toBeVisible({ timeout: 15_000 })
-      const activityList = app.getByRole('grid', { name: 'Activity list' })
-      await activityList.getByRole('row').filter({ hasText: created.triggerName }).click()
+      const detailsLink = app.getByRole('link', { name: 'Details' })
+      await detailsLink.click()
+      await expect(detailsLink).toHaveAttribute('aria-current', 'page')
+      const activityList = app.getByRole('list', { name: 'Activity list' })
+      await activityList.getByRole('listitem').filter({ hasText: created.triggerName }).click()
 
       const orderedFieldsPattern = /"deployment_name"[\s\S]*"environment"[\s\S]*"id"/
       const parameterJson = app
@@ -252,7 +253,7 @@ test.describe('Form trigger — run from workflows list', { tag: '@pr-check' }, 
       await expect(parameterJson).toHaveText(orderedFieldsPattern)
       await expect(outputJson).toHaveText(orderedFieldsPattern)
     } finally {
-      if (activityDetailsRoute) {
+      if (activityDetailsRoute && !app.isClosed()) {
         await app.unroute(activityDetailsRoute)
       }
       await disposeFormTriggerWorkflow(app, created.workflowId)
