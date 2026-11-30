@@ -14,7 +14,7 @@ vi.mock('@xyflow/react', async () => {
 })
 
 import { ExecutionViewContext } from '../../../../builder/ExecutionViewContext'
-import { VersionViewContext } from '../../../../builder/VersionViewContext'
+import { VersionViewContext, VersionViewPendingContext } from '../../../../builder/VersionViewContext'
 
 import { StandardStepHeader } from './StandardStepHeader'
 
@@ -243,6 +243,20 @@ describe('StandardStepHeader', () => {
 
     await user.click(screen.getByRole('button', { name: 'View Test Step' }))
     expect(onViewDetails).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Edit Test Step' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /step actions menu/i })).not.toBeInTheDocument()
+  })
+
+  it('offers no View button while the previous version is still loading', () => {
+    render(
+      <VersionViewContext.Provider value={true}>
+        <VersionViewPendingContext.Provider value={true}>
+          <StandardStepHeader title="Test Step" subtitle="Task" menuActions={builderMenuActions()} />
+        </VersionViewPendingContext.Provider>
+      </VersionViewContext.Provider>
+    )
+
+    expect(screen.queryByRole('button', { name: 'View Test Step' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit Test Step' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /step actions menu/i })).not.toBeInTheDocument()
   })
