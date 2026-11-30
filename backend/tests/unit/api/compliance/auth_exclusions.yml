@@ -139,7 +139,7 @@ authenticated:
     justification: Proxy to Controller; Controller enforces RBAC
 
   - method: GET
-    path: /api/v1/node_kinds
+    path: /api/v1/step_types
     justification: Read-only step-type registry; verdicts scoped to the caller via inline authorize()
 
   # -- workflows: stateless validation --
