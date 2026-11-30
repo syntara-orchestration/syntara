@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { executionRefetchInterval } from './executionPolling'
+import { executionRefetchInterval, executionsListRefetchInterval } from './executionPolling'
 
 describe('executionRefetchInterval', () => {
   it('returns 3000 when status is undefined', () => {
@@ -29,5 +29,39 @@ describe('executionRefetchInterval', () => {
 
   it('returns false when status is cancelled', () => {
     expect(executionRefetchInterval({ state: { data: { status: 'cancelled' } } })).toBe(false)
+  })
+})
+
+describe('executionsListRefetchInterval', () => {
+  it('returns 30000 before the list has loaded', () => {
+    expect(executionsListRefetchInterval({ state: { data: undefined } })).toBe(30_000)
+  })
+
+  it('returns 30000 when the list is empty', () => {
+    expect(executionsListRefetchInterval({ state: { data: { resources: [] } } })).toBe(30_000)
+  })
+
+  it('returns 3000 when a run is pending', () => {
+    expect(
+      executionsListRefetchInterval({
+        state: { data: { resources: [{ status: 'completed' }, { status: 'pending' }] } },
+      })
+    ).toBe(3000)
+  })
+
+  it('returns 3000 when a run is running', () => {
+    expect(executionsListRefetchInterval({ state: { data: { resources: [{ status: 'running' }] } } })).toBe(3000)
+  })
+
+  it('returns 30000 when no run is pending or running', () => {
+    expect(
+      executionsListRefetchInterval({
+        state: {
+          data: {
+            resources: [{ status: 'completed' }, { status: 'paused' }, { status: 'failed' }, { status: 'cancelled' }],
+          },
+        },
+      })
+    ).toBe(30_000)
   })
 })

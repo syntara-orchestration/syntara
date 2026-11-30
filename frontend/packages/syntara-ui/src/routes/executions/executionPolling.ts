@@ -13,3 +13,18 @@ export function executionRefetchInterval(query: { state: { data?: { status?: str
   }
   return false
 }
+
+/**
+ * Poll the runs list every 3s while any run on it is pending or running, as the
+ * run detail page does, and every 30s otherwise, so runs started elsewhere and
+ * paused runs that resume still show up without a reload.
+ */
+export function executionsListRefetchInterval(query: {
+  state: { data?: { resources?: ReadonlyArray<{ status?: string | null }> } }
+}): number {
+  const resources = query.state.data?.resources ?? []
+  const hasActiveRun = resources.some(
+    ({ status }) => status === ExecutionStatusEnum.PENDING || status === ExecutionStatusEnum.RUNNING
+  )
+  return hasActiveRun ? 3000 : 30_000
+}

@@ -34,6 +34,7 @@ import {
   getExecutionVersionFilterFromExecutions,
   transformExecutionStatusFilter,
 } from './executionFilters'
+import { executionsListRefetchInterval } from './executionPolling'
 import { getExecutionsListLoadErrorMessage } from './executionsListLoadErrors'
 import { FlatExecutionsTableBody, GroupedExecutionsTableBody } from './ExecutionsTableBody'
 import { executionDefaultSort, executionTableColumns } from './executionTableColumns'
@@ -121,11 +122,16 @@ export default function Executions() {
     transformFilters: transformExecutionStatusFilter,
   })
 
-  const executionsQuery = executionsClient.useQuery('get', '/executions', {
-    params: {
-      query: queryParams,
+  const executionsQuery = executionsClient.useQuery(
+    'get',
+    '/executions',
+    {
+      params: {
+        query: queryParams,
+      },
     },
-  })
+    { refetchInterval: executionsListRefetchInterval }
+  )
 
   const executions = useMemo(() => (executionsQuery.data?.resources ?? []) as Execution[], [executionsQuery.data])
 

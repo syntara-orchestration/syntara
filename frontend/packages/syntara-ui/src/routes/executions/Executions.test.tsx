@@ -409,15 +409,20 @@ describe('Executions Component', () => {
     render(<Executions />, { wrapper: TestWrapper })
 
     // Verify executionsClient.useQuery was called with correct params
-    expect(mockUseQuery).toHaveBeenCalledWith('get', '/executions', {
-      params: {
-        query: expect.objectContaining({
-          workflow_id: 'workflow-1',
-          limit: 20,
-          include_total: true,
-        }) as unknown,
+    expect(mockUseQuery).toHaveBeenCalledWith(
+      'get',
+      '/executions',
+      {
+        params: {
+          query: expect.objectContaining({
+            workflow_id: 'workflow-1',
+            limit: 20,
+            include_total: true,
+          }) as unknown,
+        },
       },
-    })
+      expect.anything()
+    )
 
     // Title is always "Workflow Runs" regardless of filters
     expect(screen.getByText('Workflow Runs')).toBeInTheDocument()
@@ -481,6 +486,31 @@ describe('Executions Component', () => {
     )
   })
 
+  describe('Automatic refresh', () => {
+    type ListRefetchInterval = (query: { state: { data?: { resources?: { status?: string }[] } } }) => number | false
+
+    const getListRefetchInterval = (): ListRefetchInterval | undefined => {
+      const listCall = vi.mocked(executionsClient.useQuery).mock.calls.find((call) => call[1] === '/executions')
+      const queryOptions = listCall?.[3] as { refetchInterval?: ListRefetchInterval } | undefined
+      return queryOptions?.refetchInterval
+    }
+
+    it('refreshes the list on its own so new and finished runs show without a reload', () => {
+      mockExecutionsQuery(mockExecutions)
+
+      render(<Executions />, { wrapper: TestWrapper })
+
+      const refetchInterval = getListRefetchInterval()
+      expect(refetchInterval).toBeTypeOf('function')
+      expect(
+        refetchInterval?.({ state: { data: { resources: [{ status: 'running' }, { status: 'completed' }] } } })
+      ).toBe(3000)
+      expect(
+        refetchInterval?.({ state: { data: { resources: [{ status: 'completed' }, { status: 'paused' }] } } })
+      ).toBe(30_000)
+    })
+  })
+
   describe('API sorting', () => {
     it('defaults query sort to -created_at', () => {
       mockExecutionsQuery(mockExecutions)
@@ -496,7 +526,8 @@ describe('Executions Component', () => {
               sort: '-created_at',
             }) as unknown,
           }) as unknown,
-        }) as unknown
+        }) as unknown,
+        expect.anything()
       )
     })
 
@@ -716,13 +747,18 @@ describe('Executions Component', () => {
       render(<Executions />, { wrapper: TestWrapper })
 
       // Verify API was called with workflow_id filter
-      expect(mockUseQuery).toHaveBeenCalledWith('get', '/executions', {
-        params: {
-          query: expect.objectContaining({
-            workflow_id: 'workflow-1',
-          }) as unknown,
+      expect(mockUseQuery).toHaveBeenCalledWith(
+        'get',
+        '/executions',
+        {
+          params: {
+            query: expect.objectContaining({
+              workflow_id: 'workflow-1',
+            }) as unknown,
+          },
         },
-      })
+        expect.anything()
+      )
 
       // Title is always "Workflow Runs"
       expect(screen.getByText('Workflow Runs')).toBeInTheDocument()
@@ -1049,7 +1085,8 @@ describe('Executions Component', () => {
               include_total: true,
             }) as unknown,
           },
-        }) as unknown
+        }) as unknown,
+        expect.anything()
       )
     })
   })
