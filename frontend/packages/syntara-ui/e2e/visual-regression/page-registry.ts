@@ -932,7 +932,7 @@ export const pages: PageEntry[] = [
     },
     setup: async (page) => {
       // Pick a project so the modal's Project dropdown is pre-populated
-      await page.getByRole('textbox', { name: 'Project' }).click()
+      await page.getByRole('combobox', { name: 'Project' }).click()
       await page.getByRole('option', { name: 'default' }).click()
       await page.getByRole('button', { name: /create credential/i }).click()
       const dialog = page.getByRole('dialog')
