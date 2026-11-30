@@ -26,6 +26,7 @@ from syntara.execution_plane.commands.errors import (
     CommandResourceNotFoundError,
     CommandResourceStateError,
 )
+from syntara.execution_plane.commands.partial_result import PartialResult
 from syntara.execution_plane.commands.registry import build_ao_registry
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,  # noqa: TC001 — FastAPI resolves dependency annotations
@@ -33,6 +34,7 @@ from syntara.workflow_runtime.engines.temporal.services.temporal_execution_servi
 from syntara.workflows.executions_router import get_temporal_execution_service
 
 if TYPE_CHECKING:
+    from execution_plane_client.commands.base import CommandPayload
     from execution_plane_client.handlers import HandlingResult
 
 router = SyntaraRouter(prefix="/api/execution_plane/v1", tags=["Execution Plane"])
@@ -41,6 +43,7 @@ registry = build_ao_registry()
 
 _COMMAND_ACTIONS = {
     "work.execute.completed": "complete",
+    "work.execute.partial_result": "partial-result",
     "credential.resolve.cluster": "resolve-credential-cluster",
     "credential.resolve.workload": "resolve-credential-workload",
 }
@@ -101,8 +104,23 @@ async def receive_execution_plane_command(
     temporal_service: Annotated[TemporalExecutionService | None, Depends(get_temporal_execution_service)],
 ) -> TransportReceipt:
     """Authenticate one command, dispatch it through the registry, and return its result."""
+    if (
+        message.command.command_type == PartialResult.command_type
+        and message.command.command_revision != PartialResult.command_revision
+    ):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid command")
+
     try:
-        payload = catalog.validate(message)
+        payload: CommandPayload
+        if message.command.command_type == PartialResult.command_type:
+            try:
+                payload = PartialResult.model_validate(message.command.payload)
+            except TypeError:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid command"
+                ) from None
+        else:
+            payload = catalog.validate(message)
         handler = registry.get(message.command.command_type, message.command.command_revision)
         await _authorize_execution_plane_command(request, session, message)
         handled = await handler.handle(message, payload, AOCommandContext(session, temporal_service))
