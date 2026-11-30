@@ -21,6 +21,37 @@ type UseExecutionCopyToEditorOptions = {
   showSuccess: (alert: { title: string; description?: string }) => void
 }
 
+export const URL_CLEANUP_DELAY_MS = 2_000
+
+function applyExecutionCopyContent(options: {
+  copy: ExecutionCopyData
+  workflowAtApply: Parameters<typeof collectCopiedRunActivityIds>[0]
+  contentAlreadyReplaced: boolean
+  dispatch: Dispatch<BuilderAction>
+  markDirty: () => void
+  showSuccess: (alert: { title: string; description?: string }) => void
+}): string[] {
+  const { copy, workflowAtApply, contentAlreadyReplaced, dispatch, markDirty, showSuccess } = options
+  if (copy.preserveWorkflow || contentAlreadyReplaced) {
+    return collectCopiedRunActivityIds(workflowAtApply)
+  }
+
+  const { workflowDef, edges, nodePositions } = parseImportedDefinition(copy.workflowDefinition)
+  useWorkflowStore.getState().replaceWorkflowContent(workflowDef, edges, nodePositions)
+  if (typeof workflowDef.name === 'string' && workflowDef.name) {
+    dispatch({ type: 'SET_WORKFLOW_NAME', payload: workflowDef.name })
+  }
+  if (typeof workflowDef.description === 'string' && workflowDef.description) {
+    dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: workflowDef.description })
+  }
+  markDirty()
+  showSuccess({
+    title: 'Run copied to editor',
+    description: 'The run has been loaded into the editor with pinned runtime data.',
+  })
+  return collectCopiedRunActivityIds(workflowDef)
+}
+
 export function useExecutionCopyToEditor({
   executionCopy,
   isWorkflowInitialized,
@@ -31,6 +62,7 @@ export function useExecutionCopyToEditor({
   showSuccess,
 }: UseExecutionCopyToEditorOptions): void {
   const contentReplacedForExecutionRef = useRef<string | null>(null)
+  const appliedExecutionIdRef = useRef<string | null>(null)
   const latchedExecutionCopyRef = useRef<ExecutionCopyData | undefined>(undefined)
   const currentWorkflow = useWorkflowStore((s) => s.currentWorkflow)
 
@@ -40,75 +72,49 @@ export function useExecutionCopyToEditor({
     }
   }, [executionCopy])
 
-  const reducerSynced =
-    !!executionCopy && mostRecentExecutionId != null && mostRecentExecutionId === executionCopy.executionId
-
   useEffect(() => {
     if (executionCopy || mostRecentExecutionId) return
     contentReplacedForExecutionRef.current = null
+    appliedExecutionIdRef.current = null
     latchedExecutionCopyRef.current = undefined
   }, [executionCopy, mostRecentExecutionId])
 
   useEffect(() => {
     const copy = executionCopy ?? latchedExecutionCopyRef.current
     if (!copy || !currentWorkflow || !isWorkflowInitialized) return
-    const contentAlreadyApplied = contentReplacedForExecutionRef.current === copy.executionId
-    if (mostRecentExecutionId === copy.executionId && mostRecentRunPanelOpen && contentAlreadyApplied) {
+
+    const executionAlreadyInReducer = mostRecentExecutionId === copy.executionId
+    const panelAlreadyOpen = executionAlreadyInReducer && mostRecentRunPanelOpen
+    if (appliedExecutionIdRef.current === copy.executionId && panelAlreadyOpen) {
       return
     }
 
-    const timer = window.setTimeout(() => {
-      const workflowAtApply = useWorkflowStore.getState().currentWorkflow
-      if (!workflowAtApply) return
+    const workflowAtApply = useWorkflowStore.getState().currentWorkflow
+    if (!workflowAtApply) return
 
-      let copiedRunActivityIds: string[] | undefined
-      const contentAlreadyReplaced = contentReplacedForExecutionRef.current === copy.executionId
-      const executionAlreadyInReducer = mostRecentExecutionId === copy.executionId
+    const contentAlreadyReplaced = contentReplacedForExecutionRef.current === copy.executionId
+    if (!copy.preserveWorkflow && !contentAlreadyReplaced) {
+      contentReplacedForExecutionRef.current = copy.executionId
+    }
+    appliedExecutionIdRef.current = copy.executionId
+    const copiedRunActivityIds = applyExecutionCopyContent({
+      copy,
+      workflowAtApply,
+      contentAlreadyReplaced,
+      dispatch,
+      markDirty,
+      showSuccess,
+    })
 
-      if (executionAlreadyInReducer && !mostRecentRunPanelOpen) {
-        copiedRunActivityIds = collectCopiedRunActivityIds(workflowAtApply)
-        dispatch({
-          type: 'SET_MOST_RECENT_EXECUTION',
-          payload: {
-            executionId: copy.executionId,
-            copiedRunActivityIds,
-          },
-        })
-        return
-      }
+    if (panelAlreadyOpen && contentAlreadyReplaced) return
 
-      if (!copy.preserveWorkflow && !contentAlreadyReplaced) {
-        const { workflowDef, edges, nodePositions } = parseImportedDefinition(copy.workflowDefinition)
-        useWorkflowStore.getState().replaceWorkflowContent(workflowDef, edges, nodePositions)
-        copiedRunActivityIds = collectCopiedRunActivityIds(workflowDef)
-        contentReplacedForExecutionRef.current = copy.executionId
-
-        if (workflowDef.name && typeof workflowDef.name === 'string') {
-          dispatch({ type: 'SET_WORKFLOW_NAME', payload: workflowDef.name })
-        }
-        if (workflowDef.description && typeof workflowDef.description === 'string') {
-          dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: workflowDef.description })
-        }
-        markDirty()
-        showSuccess({
-          title: 'Run copied to editor',
-          description: 'The run has been loaded into the editor with pinned runtime data.',
-        })
-      } else if (copy.preserveWorkflow) {
-        copiedRunActivityIds = collectCopiedRunActivityIds(workflowAtApply)
-      } else {
-        copiedRunActivityIds = collectCopiedRunActivityIds(workflowAtApply)
-      }
-
-      dispatch({
-        type: 'SET_MOST_RECENT_EXECUTION',
-        payload: {
-          executionId: copy.executionId,
-          copiedRunActivityIds,
-        },
-      })
-    }, 0)
-    return () => window.clearTimeout(timer)
+    dispatch({
+      type: 'SET_MOST_RECENT_EXECUTION',
+      payload: {
+        executionId: copy.executionId,
+        copiedRunActivityIds,
+      },
+    })
   }, [
     executionCopy,
     currentWorkflow,
@@ -121,7 +127,13 @@ export function useExecutionCopyToEditor({
   ])
 
   useEffect(() => {
-    if (!reducerSynced) return
+    const copy = executionCopy ?? latchedExecutionCopyRef.current
+    // isWorkflowInitialized is a dep so this re-runs on the same commit that applies the copy.
+    // Pinning the run panel earlier must not start cleanup before that apply.
+    if (!copy) return
+    if (!isWorkflowInitialized || appliedExecutionIdRef.current !== copy.executionId) return
+    if (mostRecentExecutionId !== copy.executionId || !mostRecentRunPanelOpen) return
+
     const timer = window.setTimeout(() => {
       const url = new URL(window.location.href)
       if (!url.searchParams.has('fromExecution') && !url.searchParams.has('linkExecution')) return
@@ -131,7 +143,7 @@ export function useExecutionCopyToEditor({
       window.setTimeout(() => {
         latchedExecutionCopyRef.current = undefined
       }, 500)
-    }, 2_000)
+    }, URL_CLEANUP_DELAY_MS)
     return () => window.clearTimeout(timer)
-  }, [reducerSynced])
+  }, [executionCopy, isWorkflowInitialized, mostRecentExecutionId, mostRecentRunPanelOpen])
 }

@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 
 import type { ExecutionCopyData } from './useExecutionCopyToEditor'
-import { useExecutionCopyToEditor } from './useExecutionCopyToEditor'
+import { URL_CLEANUP_DELAY_MS, useExecutionCopyToEditor } from './useExecutionCopyToEditor'
 
 vi.mock('../utils/parseImportedDefinition', () => ({
   parseImportedDefinition: vi.fn((def: Record<string, unknown>) => ({
@@ -162,7 +162,7 @@ describe('useExecutionCopyToEditor', () => {
     await waitFor(() => expect(replaceSpy).toHaveBeenCalledOnce())
   })
 
-  it('reopens the run panel when execution id matches but the panel was closed', async () => {
+  it('copies and opens the run panel when the execution id is pinned but the panel is closed', async () => {
     const dispatch = vi.fn()
     const executionCopy = buildExecutionCopy({ executionId: 'exec-panel' })
     const opts = buildOptions({
@@ -179,7 +179,73 @@ describe('useExecutionCopyToEditor', () => {
         payload: expect.objectContaining({ executionId: 'exec-panel' }),
       })
     )
-    expect(opts.showSuccess).not.toHaveBeenCalled()
+    expect(opts.showSuccess).toHaveBeenCalledOnce()
+  })
+
+  it('reopens the run panel without copying again after content was applied', async () => {
+    const dispatch = vi.fn()
+    const showSuccess = vi.fn()
+    const executionCopy = buildExecutionCopy({ executionId: 'exec-panel' })
+    const { rerender } = renderHook((p) => useExecutionCopyToEditor(p), {
+      initialProps: buildOptions({
+        dispatch,
+        showSuccess,
+        executionCopy,
+        mostRecentExecutionId: null,
+        mostRecentRunPanelOpen: false,
+      }),
+    })
+    await waitFor(() => expect(showSuccess).toHaveBeenCalledOnce())
+    dispatch.mockClear()
+    rerender(
+      buildOptions({
+        dispatch,
+        showSuccess,
+        executionCopy,
+        mostRecentExecutionId: 'exec-panel',
+        mostRecentRunPanelOpen: false,
+      })
+    )
+    await waitFor(() =>
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'SET_MOST_RECENT_EXECUTION',
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- vitest asymmetric matcher
+        payload: expect.objectContaining({ executionId: 'exec-panel' }),
+      })
+    )
+    expect(showSuccess).toHaveBeenCalledOnce()
+  })
+
+  it('keeps fromExecution until the copy has been applied', async () => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: new URL('https://localhost/workflow-builder/wf-1?fromExecution=exec-url'),
+    })
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {})
+    const executionCopy = buildExecutionCopy({ executionId: 'exec-url' })
+    const { rerender } = renderHook((props) => useExecutionCopyToEditor(props), {
+      initialProps: buildOptions({
+        executionCopy,
+        isWorkflowInitialized: false,
+        mostRecentExecutionId: 'exec-url',
+        mostRecentRunPanelOpen: true,
+      }),
+    })
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, URL_CLEANUP_DELAY_MS + 300)
+    })
+    expect(replaceStateSpy).not.toHaveBeenCalled()
+
+    rerender(
+      buildOptions({
+        executionCopy,
+        isWorkflowInitialized: true,
+        mostRecentExecutionId: 'exec-url',
+        mostRecentRunPanelOpen: true,
+      })
+    )
+    await waitFor(() => expect(replaceStateSpy).toHaveBeenCalled(), { timeout: URL_CLEANUP_DELAY_MS + 1_500 })
   })
 
   it('re-dispatches run panel state when INIT cleared execution id after a replace copy', async () => {

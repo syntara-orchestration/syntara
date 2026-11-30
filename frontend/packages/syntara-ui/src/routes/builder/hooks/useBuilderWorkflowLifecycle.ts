@@ -55,6 +55,7 @@ export function useBuilderWorkflowLifecycle(options: {
   const queryClient = useQueryClient()
 
   const hasLoadedRef = useRef(false)
+  const loadGenerationRef = useRef(0)
   const prevWorkflowIdRef = useRef(workflowId)
   const hasInitedNewWorkflowRef = useRef(false)
   const hasAppliedDefaultNameRef = useRef(false)
@@ -98,10 +99,15 @@ export function useBuilderWorkflowLifecycle(options: {
       })
     } else if (workflow?.version?.workflow_definition && !hasLoadedRef.current && workflow.id === workflowId) {
       const { flattenedWorkflow, generatedEdges, nodePositions, initPayload } = processExistingWorkflow(workflow)
+      const generation = ++loadGenerationRef.current
+      const copyPending = pendingExecutionCopy
 
       queueMicrotask(() => {
+        // A newer workflow snapshot superseded this load. Drop the stale task so it cannot
+        // INIT_WORKFLOW after copy navigation and clear the run panel.
+        if (generation !== loadGenerationRef.current || hasLoadedRef.current) return
         loadWorkflowWithEdges(flattenedWorkflow, generatedEdges, nodePositions, workflow.project_id ?? null)
-        if (pendingExecutionCopy) {
+        if (copyPending) {
           // Fresh reducer on copy navigation — metadata only; INIT_WORKFLOW clears pinned run state.
           dispatch({ type: 'SET_WORKFLOW_NAME', payload: initPayload.name })
           dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: initPayload.description })
