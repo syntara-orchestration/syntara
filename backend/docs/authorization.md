@@ -431,6 +431,21 @@ Startup installation of built-in workflows writes models directly and is exempt.
 The default `step_type:write:any` policy and `step-author` role are built-in.
 Both seed paths maintain a protected global assignment to the authenticated
 group. Restrict step types with explicit deny policies on custom roles.
+Revoking the built-in assignment, or modifying the built-in role or policy,
+returns HTTP 403 `BUILTIN_PROTECTED`.
+
+To lift a deny, revoke the role assignment that carries it
+(`DELETE /role_assignments/{id}`) or remove the policy from the role. This
+works for an admin blocked by the deny, because denies can't target role,
+policy or role-assignment actions.
+
+#### Adding a New Step Type
+
+1. Add the value to `NodeType` in `src/syntara/workflow_core/models.py`. Workflow writes then check it, the `step-author` allow covers it, and it gets its two built-in deny policies.
+2. Add its label to `NODE_KIND_DISPLAY_LABELS` in `src/syntara/workflows/node_kinds.py`, and add triggers and control-flow steps to `TRIGGER_KINDS` or `FLOW_CONTROL_KINDS` in `node_kinds_router.py`.
+3. Use the `NodeType` value as the add-step palette entry `id`, so the frontend can gate it.
+
+`tests/unit/workflows/test_node_kinds.py` fails if a grantable type has no label.
 
 ## Query Endpoints
 
@@ -442,6 +457,7 @@ The `/authz` router provides introspection endpoints:
 | `/authz/who_can` | POST | List users who can perform an action (requires `authz:query`) |
 | `/authz/what_can_i` | POST | List all permissions for the current user |
 | `/authz/resource_actions` | GET | List all available resource types and their valid actions |
+| `/node_kinds?project_id=` | GET | List step types with the current user's `step_type:write` verdict in a project |
 
 `GET /authz/resource_actions` returns the full catalog of resource types and actions as a map. It requires authentication but no specific permission, and involves no database query — the data is static.
 
