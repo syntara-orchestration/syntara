@@ -73,7 +73,7 @@ export interface paths {
     }
     /**
      * List available resource types and actions
-     * @description Returns the catalog of all resource types and the actions that can be performed on each.
+     * @description Returns the catalog of all resource types and the actions that can be performed on each. Built from route dependency introspection, built-in policies, and explicit non-routed pairs such as step_type:write.
      */
     get: operations['get_resource_actions']
     put?: never
@@ -190,6 +190,18 @@ export interface components {
        * @description Name of the deny policy (empty if allowed)
        */
       denied_by: string
+      /**
+       * Denied Scope
+       * @description Scope of the denying policy statement
+       * @default
+       */
+      denied_scope?: string
+      /**
+       * Denied Project
+       * @description Project of the denying statement or missing grant
+       * @default
+       */
+      denied_project?: string
     }
     /**
      * WhoCanRequest

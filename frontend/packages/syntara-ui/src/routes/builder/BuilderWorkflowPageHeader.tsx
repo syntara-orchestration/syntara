@@ -8,6 +8,7 @@ import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { WorkflowPublishStatusBadge } from '../../components/WorkflowPublishStatusBadge'
 import { useDialogState } from '../../hooks/useDialogState'
+import { detachPromise } from '../../utils/detachPromise'
 import { useDocLink } from '../../utils/docs/useDocLink'
 import { CancelExecutionButton } from '../executions/CancelExecutionButton'
 import { isExecutionCancellable } from '../executions/executionCancellable'
@@ -50,6 +51,7 @@ type BuilderToolbarContentProps = Readonly<{
   onUnpublish: () => void
   onDuplicate: () => void
   onPendingImport: (data: PendingImportData) => void
+  getImportRefusal?: (data: PendingImportData) => string | null
   triggers?: { id: string; name?: string }[]
   isBuiltin: boolean
   isAddStepPanelOpen: boolean
@@ -61,6 +63,8 @@ type BuilderToolbarContentProps = Readonly<{
   versionHistoryOpen?: boolean
   onExitVersionView?: () => void
   onRestoreVersion?: () => void
+  isRestoreDisabled?: boolean
+  restoreTooltip?: string
   onToggleVersionHistory?: () => void
   isStepEditorOpen?: boolean
 }>
@@ -100,6 +104,7 @@ function BuilderToolbarContent({
   onUnpublish,
   onDuplicate,
   onPendingImport,
+  getImportRefusal,
   triggers,
   isAddStepPanelOpen,
   hasNoWorkflowSteps,
@@ -110,6 +115,8 @@ function BuilderToolbarContent({
   versionHistoryOpen,
   onExitVersionView,
   onRestoreVersion,
+  isRestoreDisabled = false,
+  restoreTooltip,
   onToggleVersionHistory,
   isStepEditorOpen,
 }: BuilderToolbarContentProps) {
@@ -117,11 +124,18 @@ function BuilderToolbarContent({
     return (
       <>
         {onRestoreVersion && (
-          <DisabledWithTooltip isDisabled={!builderPermissions.canEdit} content={builderPermissions.tooltips.edit}>
+          <DisabledWithTooltip
+            isDisabled={!builderPermissions.canEdit || isRestoreDisabled}
+            content={
+              isRestoreDisabled
+                ? (restoreTooltip ?? builderPermissions.tooltips.edit)
+                : builderPermissions.tooltips.edit
+            }
+          >
             <Button
               variant="secondary"
-              onClick={onRestoreVersion}
-              isAriaDisabled={!builderPermissions.canEdit}
+              onClick={builderPermissions.canEdit && !isRestoreDisabled ? onRestoreVersion : undefined}
+              isAriaDisabled={!builderPermissions.canEdit || isRestoreDisabled}
               icon={
                 <Icon isInline>
                   <RhUiUndoIcon />
@@ -199,6 +213,7 @@ function BuilderToolbarContent({
       onUnpublish={onUnpublish}
       onDuplicate={onDuplicate}
       onPendingImport={onPendingImport}
+      getImportRefusal={getImportRefusal}
       triggers={triggers}
       isAddStepPanelOpen={isAddStepPanelOpen}
       hasNoWorkflowSteps={hasNoWorkflowSteps}
@@ -251,6 +266,7 @@ function BuilderEditorTitleSlot({
             value={workflowName}
             isDisabled={!builderPermissions.canEdit}
             onChange={(_event, value) => {
+              if (!builderPermissions.canEdit) return
               dispatch({ type: 'SET_WORKFLOW_NAME', payload: value })
               markDirty()
             }}
@@ -264,6 +280,7 @@ function BuilderEditorTitleSlot({
             name={workflowName}
             description={workflowDescription}
             onApply={(name, description) => {
+              if (!builderPermissions.canEdit) return
               const nameChanged = name !== workflowName
               const descriptionChanged = description !== workflowDescription
               if (nameChanged) dispatch({ type: 'SET_WORKFLOW_NAME', payload: name })
@@ -332,7 +349,10 @@ export type BuilderWorkflowPageHeaderProps = Readonly<{
   viewedVersionStatus?: string | null
   onExitVersionView?: () => void
   onRestoreVersion?: () => void
+  isRestoreDisabled?: boolean
+  restoreTooltip?: string
   onPendingImport: (data: PendingImportData) => void
+  getImportRefusal?: (data: PendingImportData) => string | null
   isStepEditorOpen?: boolean
 }>
 
@@ -381,11 +401,15 @@ export function BuilderWorkflowPageHeader({
   viewedVersionStatus,
   onExitVersionView,
   onRestoreVersion,
+  isRestoreDisabled,
+  restoreTooltip,
   onPendingImport,
+  getImportRefusal,
   isStepEditorOpen,
 }: BuilderWorkflowPageHeaderProps) {
   const builderDocLink = useDocLink('builder')
   const publishDialog = useDialogState<true>()
+  const retryStepTypePermissions = builderPermissions.retryStepTypePermissions
 
   const toolbar = (
     <BuilderToolbarContent
@@ -417,6 +441,7 @@ export function BuilderWorkflowPageHeader({
       onUnpublish={onUnpublish}
       onDuplicate={onDuplicate}
       onPendingImport={onPendingImport}
+      getImportRefusal={getImportRefusal}
       triggers={triggers}
       isAddStepPanelOpen={isAddStepPanelOpen}
       hasNoWorkflowSteps={hasNoWorkflowSteps}
@@ -427,6 +452,8 @@ export function BuilderWorkflowPageHeader({
       versionHistoryOpen={versionHistoryOpen}
       onExitVersionView={onExitVersionView}
       onRestoreVersion={onRestoreVersion}
+      isRestoreDisabled={isRestoreDisabled}
+      restoreTooltip={restoreTooltip}
       onToggleVersionHistory={handleToggleVersionHistory}
       isStepEditorOpen={isStepEditorOpen}
     />
@@ -479,6 +506,12 @@ export function BuilderWorkflowPageHeader({
         isOpen={publishDialog.isOpen}
         isPublishing={isPublishing}
         onClose={publishDialog.close}
+        canPublish={builderPermissions.canEdit}
+        editTooltip={builderPermissions.tooltips.publish}
+        permissionCheckError={builderPermissions.stepTypePermissionError}
+        permissionCheckLoading={builderPermissions.stepTypePermissionLoading}
+        blockedStepTypes={builderPermissions.blockedStepTypes}
+        onRetryPermissionCheck={retryStepTypePermissions ? () => detachPromise(retryStepTypePermissions()) : undefined}
         onPublish={(publishName, description) => {
           onPublish(publishName, description, publishDialog.close)
         }}
