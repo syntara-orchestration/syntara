@@ -16,8 +16,7 @@ import {
   Tooltip,
 } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiCloseIcon } from '@patternfly/react-icons'
-import { useRef } from 'react'
-import type { CSSProperties, Dispatch, MouseEvent, ReactNode, SetStateAction } from 'react'
+import type { CSSProperties, Dispatch, MouseEvent, ReactNode, RefObject, SetStateAction } from 'react'
 
 import { SynSelect } from '../components/SynSelect'
 import type { ProjectRead } from '../routes/access/types'
@@ -182,8 +181,18 @@ export type ProjectSelectorDropdownProps = {
   onProjectSelect?: (project: ProjectRead | null) => void
   /** When false, hides the "Project:" prefix inside the toggle (e.g. when a form label already names the field). */
   showTogglePrefix: boolean
-  /** When true, renders the menu inside the selector instead of on `document.body` (needed inside a modal). */
-  isMenuInline: boolean
+  /** Where the menu is attached instead of `document.body` (inside a modal: the modal's focus trap). */
+  menuAppendTo?: () => HTMLElement
+  /** The typeahead input, so the caller can return focus to it. */
+  inputRef: RefObject<HTMLInputElement | null>
+  /**
+   * When the dropdown closes, `TextInputGroupMain` value switches from `filterValue`
+   * to `toggleLabel` (the selected project name). This programmatic value change can
+   * fire `onChange`, which would call `updateFilter` and reset pagination — dropping
+   * View-more pages and triggering the stale-selection guard. This ref suppresses that
+   * single spurious `onChange` so only genuine user input reaches `updateFilter`.
+   */
+  suppressFilterUpdateOnCloseRef: RefObject<boolean>
 }
 
 export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownProps>): ReactNode {
@@ -218,17 +227,10 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
     setSelectedProjectId,
     onProjectSelect,
     showTogglePrefix,
-    isMenuInline,
+    menuAppendTo,
+    inputRef,
+    suppressFilterUpdateOnCloseRef,
   } = props
-
-  /**
-   * When the dropdown closes, `TextInputGroupMain` value switches from `filterValue`
-   * to `toggleLabel` (the selected project name). This programmatic value change can
-   * fire `onChange`, which would call `updateFilter` and reset pagination — dropping
-   * View-more pages and triggering the stale-selection guard. This ref suppresses that
-   * single spurious `onChange` so only genuine user input reaches `updateFilter`.
-   */
-  const suppressFilterUpdateOnCloseRef = useRef(false)
 
   return (
     <>
@@ -236,6 +238,9 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
         isOpen={isOpen}
         variant="typeahead"
         shouldFocusFirstItemOnOpen={false}
+        // Only the project list scrolls (it has its own maximum height). A scrollable menu would
+        // also shrink the "Create project" row below its height and make it scroll in place.
+        isScrollable={false}
         onOpenChange={(open) => {
           if (!open) suppressFilterUpdateOnCloseRef.current = true
           setIsOpen(open)
@@ -245,7 +250,7 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
           minWidth: PROJECT_SELECTOR_WIDTH,
           maxWidth: PROJECT_SELECTOR_WIDTH,
           // A modal hides everything outside it from assistive technology, including a body-attached menu.
-          ...(isMenuInline ? { appendTo: 'inline' as const } : {}),
+          ...(menuAppendTo ? { appendTo: menuAppendTo } : {}),
         }}
         onSelect={handleSelect}
         onActionClick={handleFavoriteAction}
@@ -282,6 +287,7 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
                 <TextInputGroupMain
                   value={isOpen ? filterValue : toggleLabel}
                   aria-label="Project"
+                  innerRef={inputRef}
                   aria-invalid={menuToggleStatus === 'danger'}
                   onChange={(_e, val) =>
                     handleTypeaheadChange({

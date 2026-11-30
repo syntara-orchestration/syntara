@@ -35,8 +35,12 @@ type SelectorState = {
   selectedProjectId: string | null
 }
 const selectorState: SelectorState = { selectedProject: null, selectedProjectId: null }
+const menuState = { isMenuOpen: false }
+const closeMenu = vi.fn()
 const useProjectSelectorMock = vi.fn<(options: Record<string, unknown>) => unknown>(() => ({
   ...selectorState,
+  ...menuState,
+  closeMenu,
   ProjectSelector: <input aria-label="Project" placeholder="Select a project" />,
 }))
 vi.mock('../../hooks/useProjectSelector', () => ({
@@ -76,6 +80,7 @@ describe('BuilderNew', () => {
     delete searchState.projectId
     onlyProject.id = undefined
     selectProject(null)
+    menuState.isMenuOpen = false
   })
 
   it('sets the browser tab title', () => {
@@ -98,8 +103,17 @@ describe('BuilderNew', () => {
       clearSelectionOnMount: true,
       initialProjectId: undefined,
       showTogglePrefix: false,
-      isMenuInline: true,
     })
+  })
+
+  it('attaches the project menu to the dialog focus trap, outside the dialog box', () => {
+    render(<BuilderNew />)
+    const menuAppendTo = lastSelectorOptions()?.menuAppendTo as () => HTMLElement
+    const container = menuAppendTo()
+    const dialog = screen.getByRole('dialog', { name: 'Select a project' })
+    expect(container).not.toBe(document.body)
+    expect(container).not.toBe(dialog)
+    expect(container).toContainElement(dialog)
   })
 
   it('pre-fills the project from ?projectId', () => {
@@ -153,6 +167,23 @@ describe('BuilderNew', () => {
     const user = userEvent.setup()
     render(<BuilderNew />)
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(navigate).toHaveBeenCalledWith({ to: '/workflows' })
+  })
+
+  it('closes the open project menu on Escape and keeps the dialog', async () => {
+    const user = userEvent.setup()
+    menuState.isMenuOpen = true
+    render(<BuilderNew />)
+    await user.keyboard('{Escape}')
+    expect(closeMenu).toHaveBeenCalledTimes(1)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('goes back to the workflows list on Escape when the project menu is closed', async () => {
+    const user = userEvent.setup()
+    render(<BuilderNew />)
+    await user.keyboard('{Escape}')
+    expect(closeMenu).not.toHaveBeenCalled()
     expect(navigate).toHaveBeenCalledWith({ to: '/workflows' })
   })
 
