@@ -41,8 +41,13 @@ These defaults are candidates, not measured throughput guarantees:
 | `event_fetch_timeout_ms` | `100` |
 | `event_drain_timeout_seconds` | `20` |
 
-`APP_EVENTSTREAM_ENABLED` remains the explicit opt-in switch for launching the
-worker. It is an activation control, separate from worker tuning.
+`APP_EVENTSTREAM_ENABLED=true` is required to launch the worker, including when
+using the Compose `eventstream` profile. With the opt-in disabled, the process
+exits successfully. This activation control is separate from worker tuning.
+
+Local Compose uses `restart: on-failure`: nonzero exits restart automatically;
+clean exits and manual stops remain stopped. A failed health check alone does
+not trigger this process-exit policy.
 
 Queue and processing bounds apply per worker or consumer as documented in
 settings. Inline limits include keys, duplicate headers and encoded arguments.
@@ -63,45 +68,6 @@ database migrations. The operator does not inject worker-tuning environment valu
 There are no event delivery-retention, terminal-cache, cache-epoch or Temporal
 history-retention override settings. Temporal namespace retention and normal
 Execution retention still bound duplicate protection.
-
-## Diagnosing local startup
-
-An `event_worker_disabled` message followed by exit code 0 means the explicit
-opt-in is off; it is not a crash. Selecting the Compose `eventstream` profile
-makes the service available, but does not set `APP_EVENTSTREAM_ENABLED=true`.
-
-For a one-off local start with the other services, run from the repository root:
-
-```bash
-APP_EVENTSTREAM_ENABLED=true make services-up
-```
-
-To retain the choice across Compose recreation, put
-`APP_EVENTSTREAM_ENABLED=true` in the ignored repository-root `.env`. Compose
-loads that file when invoked from either the root or the backend Makefile.
-The application default and committed Compose fallback remain disabled.
-
-The local consumer uses `restart: on-failure`: a nonzero process exit triggers
-a restart, while clean exits (including disabled mode) and explicit container
-stops remain stopped. The profile still controls whether the service is started.
-A failed health check alone does not trigger this process-exit restart policy.
-
-For a native worker started from the backend, use:
-
-```bash
-APP_EVENTSTREAM_ENABLED=true make -C backend eventstream-consumer-run
-```
-
-A running worker with no published Kafka subscriptions is expected to remain
-idle. Check both process probes and the live, non-draining database membership;
-readiness does not establish broker connectivity or prove record delivery.
-
-The shared Settings CORS warning can also appear in this headless process when
-it has no HTTP CORS origins configured. It does not stop the consumer and does
-not describe the separately configured API server. Verify the API's allowed
-frontend origins separately; do not disable HTTPS or weaken the global CORS
-validation to silence a worker warning. Shared WebSocket initialization messages
-are informational startup logs, not evidence of a failed Kafka connection.
 
 ## Dependencies, networking and lifecycle
 
