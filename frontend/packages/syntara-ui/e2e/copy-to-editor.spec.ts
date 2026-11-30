@@ -61,12 +61,11 @@ async function confirmCopyToEditorInBuilder(app: Page) {
   const replaceButton = app.getByRole('dialog').getByRole('button', { name: 'Replace current workflow' })
   await replaceButton.click()
   await expect(app).toHaveURL(/\/workflow-builder\//, { timeout: 30_000 })
+  // Success toast auto-dismisses after 8s. Assert it before slower canvas and panel checks.
+  await expect(app.getByText('Run copied to editor')).toBeVisible({ timeout: 60_000 })
   await waitForUIReady(app)
   await expect(app.locator('.react-flow')).toBeVisible({ timeout: 30_000 })
-  await expect(app.getByText('Run copied to editor')).toBeVisible({ timeout: 60_000 })
-  await expect(async () => {
-    await expect(app.getByRole('heading', { name: /run details/i })).toBeVisible()
-  }).toPass({ timeout: 120_000, intervals: [2_000] })
+  await expect(app.getByRole('heading', { name: /run details/i })).toBeVisible({ timeout: 120_000 })
 }
 
 test.describe('Copy Run to Editor', () => {
@@ -137,7 +136,6 @@ test.describe('Copy Run to Editor', () => {
 
       await expect(app.getByRole('button', { name: 'Copy to editor' })).toBeVisible({ timeout: 15_000 })
       await confirmCopyToEditorInBuilder(app)
-      await expect(app.getByText('Run copied to editor')).toBeVisible({ timeout: 30_000 })
       await expect(app.getByPlaceholder('Workflow name')).toHaveValue(workflowName, { timeout: 30_000 })
     } finally {
       await deleteWorkflow(app, workflowName)
