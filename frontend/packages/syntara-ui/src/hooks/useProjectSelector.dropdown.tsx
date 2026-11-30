@@ -30,6 +30,7 @@ import {
   PROJECT_SELECTOR_WIDTH,
   projectSelectorUx,
 } from './projectSelectorUtils'
+import { projectMenuOptionId, useProjectMenuKeyboard, type ProjectMenuOptionGroup } from './useProjectMenuKeyboard'
 import { ALL_PROJECTS_VALUE, CREATE_PROJECT_VALUE, VIEW_MORE_VALUE } from './useProjectSelector.constants'
 
 /**
@@ -45,7 +46,20 @@ const descriptionStyle: CSSProperties = {
   maxWidth: '100%',
 }
 
-function renderProjectOption(p: ProjectRead, reactKeyPrefix: string, favoriteProjectIdSet: Set<string>) {
+/** Gives each option its DOM id and marks the one the arrow keys highlighted. */
+type OptionFocus = { idPrefix: string; focusedOptionId: string | undefined }
+
+function optionFocusProps({ idPrefix, focusedOptionId }: OptionFocus, group: ProjectMenuOptionGroup, value: string) {
+  const id = projectMenuOptionId(idPrefix, group, value)
+  return { id, isFocused: id === focusedOptionId }
+}
+
+function renderProjectOption(
+  p: ProjectRead,
+  reactKeyPrefix: 'fav' | 'proj',
+  favoriteProjectIdSet: Set<string>,
+  focus: OptionFocus
+) {
   const projectId = p.id ?? ''
   const trimmedDescription = p.description?.trim() || undefined
   const description = trimmedDescription ? (
@@ -57,6 +71,7 @@ function renderProjectOption(p: ProjectRead, reactKeyPrefix: string, favoritePro
     <SelectOption
       key={`${reactKeyPrefix}-${projectId}`}
       value={projectId}
+      {...optionFocusProps(focus, reactKeyPrefix, projectId)}
       description={description}
       isFavorited={projectId !== '' && favoriteProjectIdSet.has(projectId)}
     >
@@ -72,6 +87,7 @@ type ProjectGroupsArgs = {
   hasMore: boolean
   isLoadingMore: boolean
   loadMore: () => void
+  focus: OptionFocus
 }
 
 function renderProjectGroups({
@@ -81,6 +97,7 @@ function renderProjectGroups({
   hasMore,
   isLoadingMore,
   loadMore,
+  focus,
 }: ProjectGroupsArgs) {
   const hasFavorites = favoriteProjectsOrdered.length > 0
   const hasProjects = projects.length > 0 || hasMore
@@ -88,17 +105,18 @@ function renderProjectGroups({
     <>
       {hasFavorites && (
         <SelectGroup key="group-favorites" label={projectSelectorUx.favoritesGroupLabel} labelHeadingLevel="h2">
-          {favoriteProjectsOrdered.map((p) => renderProjectOption(p, 'fav', favoriteProjectIdSet))}
+          {favoriteProjectsOrdered.map((p) => renderProjectOption(p, 'fav', favoriteProjectIdSet, focus))}
         </SelectGroup>
       )}
       {hasFavorites && hasProjects && <Divider key="divider-favorites-projects" />}
       {hasProjects && (
         <SelectGroup key="group-projects" label={projectSelectorUx.projectsGroupLabel} labelHeadingLevel="h2">
-          {projects.map((p) => renderProjectOption(p, 'proj', favoriteProjectIdSet))}
+          {projects.map((p) => renderProjectOption(p, 'proj', favoriteProjectIdSet, focus))}
           {hasMore && (
             <SelectOption
               key={VIEW_MORE_VALUE}
               value={VIEW_MORE_VALUE}
+              {...optionFocusProps(focus, 'more', VIEW_MORE_VALUE)}
               isLoadButton={!isLoadingMore}
               isLoading={isLoadingMore}
               onClick={loadMore}
@@ -232,6 +250,24 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
     suppressFilterUpdateOnCloseRef,
   } = props
 
+  const keyboard = useProjectMenuKeyboard({
+    isOpen,
+    isDisabled,
+    requireProject,
+    noResults,
+    favoriteProjectsOrdered,
+    projects,
+    hasMore,
+    isLoadingMore,
+    onOpen: () => {
+      suppressFilterUpdateOnCloseRef.current = false
+      setIsOpen(true)
+    },
+    onSelect: (value) => handleSelect(undefined, value),
+    onLoadMore: loadMore,
+  })
+  const { listboxId, actionsListboxId, activeOptionId, openMenu, optionFocus: focus } = keyboard
+
   return (
     <>
       <SynSelect
@@ -265,7 +301,7 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
             <MenuToggle
               ref={toggleRef}
               variant="typeahead"
-              onClick={() => setIsOpen(!isOpen)}
+              onClick={() => (isOpen ? setIsOpen(false) : openMenu())}
               isExpanded={isOpen}
               isDisabled={isDisabled}
               status={menuToggleStatus}
@@ -289,7 +325,13 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
                   aria-label="Project"
                   innerRef={inputRef}
                   aria-invalid={menuToggleStatus === 'danger'}
-                  onChange={(_e, val) =>
+                  role="combobox"
+                  isExpanded={isOpen}
+                  aria-controls={`${listboxId} ${actionsListboxId}`}
+                  {...(activeOptionId ? { 'aria-activedescendant': activeOptionId } : {})}
+                  onKeyDown={keyboard.handleKeyDown}
+                  onChange={(_e, val) => {
+                    keyboard.clearHighlight()
                     handleTypeaheadChange({
                       val,
                       suppressRef: suppressFilterUpdateOnCloseRef,
@@ -297,12 +339,9 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
                       updateFilter,
                       setIsOpen,
                     })
-                  }
+                  }}
                   onClick={() => {
-                    if (!isOpen) {
-                      suppressFilterUpdateOnCloseRef.current = false
-                      setIsOpen(true)
-                    }
+                    if (!isOpen) openMenu()
                   }}
                   placeholder={toggleLabel}
                   autoComplete="off"
@@ -313,12 +352,17 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
           </Tooltip>
         )}
       >
-        <SelectList style={{ maxHeight: PROJECT_SELECTOR_LIST_MAX_HEIGHT, overflow: 'auto' }}>
+        <SelectList
+          id={listboxId}
+          aria-label={projectSelectorUx.projectsGroupLabel}
+          style={{ maxHeight: PROJECT_SELECTOR_LIST_MAX_HEIGHT, overflow: 'auto' }}
+        >
           {!requireProject && (
             <>
               <SelectOption
                 key={ALL_PROJECTS_VALUE}
                 value={ALL_PROJECTS_VALUE}
+                {...optionFocusProps(focus, 'all', ALL_PROJECTS_VALUE)}
                 description={projectSelectorUx.allProjectsOptionDescription}
               >
                 {projectSelectorUx.allProjectsOptionLabel}
@@ -335,11 +379,17 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
             hasMore,
             isLoadingMore,
             loadMore,
+            focus,
           })}
         </SelectList>
         <Divider key="divider-create" />
-        <SelectList>
-          <SelectOption key={CREATE_PROJECT_VALUE} value={CREATE_PROJECT_VALUE} icon={<RhUiAddIcon />}>
+        <SelectList id={actionsListboxId} aria-label="Project actions">
+          <SelectOption
+            key={CREATE_PROJECT_VALUE}
+            value={CREATE_PROJECT_VALUE}
+            {...optionFocusProps(focus, 'create', CREATE_PROJECT_VALUE)}
+            icon={<RhUiAddIcon />}
+          >
             Create project
           </SelectOption>
         </SelectList>

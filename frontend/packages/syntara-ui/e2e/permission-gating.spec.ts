@@ -692,7 +692,7 @@ test.describe('Permission gating — Project actions', () => {
 
       // Navigate to All projects view as viewer
       await viewerApp.goto(toAppUrl('/workflows'))
-      const projectSelector = viewerApp.getByRole('textbox', { name: 'Project' })
+      const projectSelector = viewerApp.getByRole('combobox', { name: 'Project' })
       await projectSelector.click()
       await viewerApp.getByRole('option', { name: 'All projects' }).click()
 
@@ -758,7 +758,7 @@ test.describe('Permission gating — Project actions', () => {
 
       // Navigate to All projects view as auditor
       await auditorApp.goto(toAppUrl('/workflows'))
-      const projectSelector = auditorApp.getByRole('textbox', { name: 'Project' })
+      const projectSelector = auditorApp.getByRole('combobox', { name: 'Project' })
       await projectSelector.click()
       await auditorApp.getByRole('option', { name: 'All projects' }).click()
 
@@ -825,7 +825,7 @@ test.describe('Permission gating — Project actions', () => {
       // Viewer lacks project update/delete — header project kebab must stay hidden even when
       // a project is selected (mock API lists all projects; real backend may hide options).
       await viewerApp.goto(toAppUrl('/workflows'))
-      const projectSelector = viewerApp.getByTestId('page-header').getByRole('textbox', { name: 'Project' })
+      const projectSelector = viewerApp.getByTestId('page-header').getByRole('combobox', { name: 'Project' })
       await projectSelector.click()
       await projectSelector.fill(projectName)
       const projectOption = viewerApp.getByRole('option', { name: projectName })
