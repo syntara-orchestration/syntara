@@ -27,6 +27,7 @@ from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activ
     fetch_workflow_runtime_settings,
 )
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflows.models.execution import Execution
 
 _expire_calls: list[tuple[str, str | None]] = []
 _TEST_WORKFLOW_METADATA = {"workflow_context": {"workflow": {"project_id": str(uuid4())}}}
@@ -173,10 +174,10 @@ edges:
 
 @activity.defn(name=ActivityName.SCRIPT_PYTHON)
 async def _test_script_activity(
-    resolved_parameters: dict[str, Any],
-    outputs: dict[str, str] | None = None,
-    project_id: str | None = None,
-    **kwargs: object,
+    input_config: dict[str, Any],
+    output_config: dict[str, str] | None,
+    execution_id: str,
+    canvas_node_id: str,
 ) -> dict[str, Any]:
     return {"output": {"status": "completed"}}
 
@@ -228,7 +229,17 @@ edges:
 class TestApprovalTimeoutIntegration:
     """Integration tests for approval node timeout triggering expiry."""
 
-    async def test_approval_timeout_triggers_expire_activity(self, temporal_env: WorkflowEnvironment) -> None:
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_create_approval_workflow_yaml(decision_window=1)],
+        indirect=True,
+    )
+    async def test_approval_timeout_triggers_expire_activity(
+        self,
+        temporal_env: WorkflowEnvironment,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, Any],
+    ) -> None:
         """When approval times out, expire activity is called with correct args."""
         task_queue = "approval-timeout-queue"
         _expire_calls.clear()
@@ -254,10 +265,9 @@ class TestApprovalTimeoutIntegration:
                 task_queue=task_queue,
             )
 
-            workflow_def = _create_approval_workflow_yaml(decision_window=1)
-
             result = await execution_service.start_workflow(
-                workflow_def=workflow_def,
+                workflow_def=test_workflow_definition,
+                execution_id=str(test_execution.id),
                 workflow_name="approval-timeout-test",
                 trigger_node_id="trigger_manual",
                 workflow_metadata=_TEST_WORKFLOW_METADATA,
@@ -274,9 +284,20 @@ class TestApprovalTimeoutIntegration:
             assert node_id_called == "approval_node"
             assert execution_id_called is not None
 
-    @pytest.mark.parametrize("fallback_decision", ["reject", "approve"])
+    @pytest.mark.parametrize(
+        ("fallback_decision", "test_workflow_definition"),
+        [
+            ("reject", _create_approval_cof_workflow_yaml(decision_window=1, fallback_decision="reject")),
+            ("approve", _create_approval_cof_workflow_yaml(decision_window=1, fallback_decision="approve")),
+        ],
+        indirect=["test_workflow_definition"],
+    )
     async def test_approval_timeout_with_cof_routes_via_fallback(
-        self, temporal_env: WorkflowEnvironment, fallback_decision: str
+        self,
+        temporal_env: WorkflowEnvironment,
+        test_execution: Execution,
+        fallback_decision: str,
+        test_workflow_definition: dict[str, Any],
     ) -> None:
         """When approval times out with continue_on_failure, workflow continues via fallback port."""
         task_queue = f"approval-cof-{fallback_decision}-queue"
@@ -303,13 +324,9 @@ class TestApprovalTimeoutIntegration:
                 task_queue=task_queue,
             )
 
-            workflow_def = _create_approval_cof_workflow_yaml(
-                decision_window=1,
-                fallback_decision=fallback_decision,
-            )
-
             result = await execution_service.start_workflow(
-                workflow_def=workflow_def,
+                workflow_def=test_workflow_definition,
+                execution_id=str(test_execution.id),
                 workflow_name=f"approval-cof-{fallback_decision}-test",
                 trigger_node_id="trigger_manual",
                 workflow_metadata=_TEST_WORKFLOW_METADATA,
@@ -326,8 +343,16 @@ class TestApprovalTimeoutIntegration:
             assert len(_expire_calls) == 1
             assert _expire_calls[0][1] == "approval_node"
 
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_create_multi_approval_workflow_yaml()],
+        indirect=True,
+    )
     async def test_other_pending_approval_expired_on_workflow_completion(
-        self, temporal_env: WorkflowEnvironment
+        self,
+        temporal_env: WorkflowEnvironment,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, Any],
     ) -> None:
         """A second approval branch left pending is expired once the workflow completes.
 
@@ -384,10 +409,9 @@ class TestApprovalTimeoutIntegration:
                     task_queue=task_queue,
                 )
 
-                workflow_def = _create_multi_approval_workflow_yaml()
-
                 result = await execution_service.start_workflow(
-                    workflow_def=workflow_def,
+                    workflow_def=test_workflow_definition,
+                    execution_id=str(test_execution.id),
                     workflow_name="multi-approval-completion-test",
                     trigger_node_id="trigger_manual",
                     workflow_metadata=_TEST_WORKFLOW_METADATA,

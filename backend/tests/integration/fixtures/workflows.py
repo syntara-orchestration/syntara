@@ -14,14 +14,27 @@ from syntara.workflows.models.execution import Execution, ExecutionStatus
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
 
 if TYPE_CHECKING:
+    import pytest
     from sqlmodel.ext.asyncio.session import AsyncSession
 
     from syntara.core.models import User
 
 
 @pytest_asyncio.fixture
-async def test_workflow_definition() -> dict[str, Any]:
-    """Create a test V2 workflow definition."""
+async def test_workflow_definition(request: pytest.FixtureRequest) -> dict[str, Any]:
+    """Return the test's V2 workflow definition, or the default when unset."""
+    # Some integration tests provide definitions containing only the fields the
+    # workflow engine needs to start, omitting the `name` required by
+    # `WorkflowDefinition`. Persisting that definition unchanged causes schema
+    # validation to reject the workflow when the runtime looks up a node by
+    # `canvas_node_id`.
+    #
+    # Normalize the definition here so the persisted workflow version and the
+    # workflow started by the test remain identical and valid.
+    if hasattr(request, "param"):
+        definition = dict(request.param)
+        definition.setdefault("name", "test-workflow")
+        return definition
     return {
         "schema_version": "2.0.0",
         "name": "test-workflow",
