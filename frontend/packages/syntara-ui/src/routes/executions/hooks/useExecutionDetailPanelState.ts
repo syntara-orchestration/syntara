@@ -1,6 +1,6 @@
 import type { ExecutionsAPI } from '@syntara/contracts'
 import type { NavigateFn } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 
 import type { WorkflowDefShape } from '../../builder/useActivityNameMap'
 
@@ -9,6 +9,7 @@ import { useExecutionApprovalPanel } from './useExecutionApprovalPanel'
 import { useExecutionDetailInteractions } from './useExecutionDetailInteractions'
 import { useExecutionFormPromptPanel } from './useExecutionFormPromptPanel'
 import type { useExecutionStepClick } from './useExecutionStepClick'
+import { useRetryFromFailurePanel } from './useRetryFromFailurePanel'
 
 type Execution = ExecutionsAPI.components['schemas']['ExecutionRead']
 type NodeClick = ReturnType<typeof useExecutionStepClick>
@@ -42,6 +43,18 @@ export function useExecutionDetailPanelState({
     workflowDefinition,
     navigate,
   })
+  const closeApprovalPanel = approval.close
+  const closeFormPromptPanel = formPromptPanel.close
+  const closeExistingExecutionPanels = useCallback(() => {
+    closeApprovalPanel()
+    closeFormPromptPanel()
+  }, [closeApprovalPanel, closeFormPromptPanel])
+  const retryPanel = useRetryFromFailurePanel({
+    navigate,
+    executionId: executionId ?? '',
+    historyCardOpen,
+    closeOtherPanels: closeExistingExecutionPanels,
+  })
 
   const approvalNavigation = useApprovalNavigation(
     nodeClick.currentIndex,
@@ -61,6 +74,7 @@ export function useExecutionDetailPanelState({
     nodeClick,
     approval,
     formPromptPanel,
+    retryPanel,
     workflowDefinition: workflowDefinitionForInteractions,
   })
 
@@ -75,6 +89,7 @@ export function useExecutionDetailPanelState({
   return {
     approval,
     formPromptPanel,
+    retryPanel,
     approvalNavigation,
     formPromptNavigation,
     hasOpenExecutionSidePanel,

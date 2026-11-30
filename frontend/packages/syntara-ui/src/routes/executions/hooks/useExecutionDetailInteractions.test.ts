@@ -33,6 +33,13 @@ const formPromptPanel = {
   dismiss: vi.fn(),
 }
 
+const retryPanel = {
+  isOpen: false,
+  open: vi.fn(),
+  close: vi.fn(),
+  closeWithoutFocus: vi.fn(),
+}
+
 const nodeClick = {
   handleNodeClick: mockHandleNodeClick,
   selectNode: mockSelectNode,
@@ -48,6 +55,7 @@ function renderInteractions(historyCardOpen = false) {
       nodeClick,
       approval: approvalPanel,
       formPromptPanel: formPromptPanel,
+      retryPanel,
     })
   )
 }
@@ -121,6 +129,7 @@ describe('useExecutionDetailInteractions', () => {
         } as never,
         approval: approvalPanel,
         formPromptPanel: formPromptPanel,
+        retryPanel,
         workflowDefinition: {
           workflow: { activities: [{ id: 'node-1', type: 'form_prompt', name: 'Step one' }] },
         },
@@ -152,6 +161,7 @@ describe('useExecutionDetailInteractions', () => {
         } as never,
         approval: approvalPanel,
         formPromptPanel: formPromptPanel,
+        retryPanel,
         workflowDefinition: {
           workflow: { activities: [{ id: 'node-1', type: 'form_prompt', name: 'Step one' }] },
         },

@@ -14,10 +14,12 @@ import { isWaitingApprovalNode } from './useExecutionApprovals'
 import type { useExecutionFormPromptPanel } from './useExecutionFormPromptPanel'
 import { isFormPromptNode, isWaitingFormPromptNode } from './useExecutionFormPrompts'
 import type { useExecutionStepClick } from './useExecutionStepClick'
+import type { useRetryFromFailurePanel } from './useRetryFromFailurePanel'
 
 type NodeClick = ReturnType<typeof useExecutionStepClick>
 type ApprovalPanel = ReturnType<typeof useExecutionApprovalPanel>
 type FormPromptPanel = ReturnType<typeof useExecutionFormPromptPanel>
+type RetryPanel = ReturnType<typeof useRetryFromFailurePanel>
 
 export function useExecutionDetailInteractions({
   executionId,
@@ -26,6 +28,7 @@ export function useExecutionDetailInteractions({
   nodeClick,
   approval,
   formPromptPanel,
+  retryPanel,
   workflowDefinition,
 }: Readonly<{
   executionId: string
@@ -34,6 +37,7 @@ export function useExecutionDetailInteractions({
   nodeClick: NodeClick
   approval: ApprovalPanel
   formPromptPanel: FormPromptPanel
+  retryPanel: RetryPanel
   workflowDefinition?: WorkflowDefShape
 }>) {
   const { handleNodeClick, selectNode, handleActivityRowClick } = nodeClick
@@ -44,14 +48,16 @@ export function useExecutionDetailInteractions({
       if (isWaitingFormPromptNode(node)) {
         formPromptPanel.open()
         approval.close()
+        retryPanel.closeWithoutFocus()
       } else if (isFormPromptNode(node)) {
         formPromptPanel.close()
       } else if (isWaitingApprovalNode(node)) {
         approval.open()
         formPromptPanel.close()
+        retryPanel.closeWithoutFocus()
       }
     },
-    [handleNodeClick, formPromptPanel, approval]
+    [handleNodeClick, formPromptPanel, approval, retryPanel]
   )
 
   const onActivityRowSelect = useCallback(
@@ -64,6 +70,7 @@ export function useExecutionDetailInteractions({
           handleActivityRowClick(lookupKey)
           formPromptPanel.open()
           approval.close()
+          retryPanel.closeWithoutFocus()
         } else {
           formPromptPanel.close()
         }
@@ -71,7 +78,7 @@ export function useExecutionDetailInteractions({
       }
       formPromptPanel.close()
     },
-    [formPromptPanel, selectNode, handleActivityRowClick, workflowDefinition, approval]
+    [formPromptPanel, selectNode, handleActivityRowClick, workflowDefinition, approval, retryPanel]
   )
 
   const toggleHistoryCard = useCallback(() => {
@@ -79,6 +86,7 @@ export function useExecutionDetailInteractions({
     if (willOpen) {
       approval.close()
       formPromptPanel.close()
+      retryPanel.closeWithoutFocus()
     }
     detachPromise(
       navigate({
@@ -87,7 +95,7 @@ export function useExecutionDetailInteractions({
         search: (prev: Record<string, unknown>) => ({ ...prev, history: willOpen ? 'open' : 'closed' }),
       })
     )
-  }, [approval, executionId, formPromptPanel, historyCardOpen, navigate])
+  }, [approval, executionId, formPromptPanel, historyCardOpen, navigate, retryPanel])
 
   return { onCanvasNodeClick, onActivityRowSelect, toggleHistoryCard }
 }

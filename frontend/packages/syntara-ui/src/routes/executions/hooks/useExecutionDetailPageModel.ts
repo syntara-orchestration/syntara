@@ -21,10 +21,10 @@ import { useForkWorkflow } from './useForkWorkflow'
 type ActivityData = ExecutionsAPI.components['schemas']['ActivityData']
 type ActivityExecution = ExecutionsAPI.components['schemas']['ActivityExecution']
 
-function useActivityNamesForExecution(
+function useActivityMapsForExecution(
   workflowDefinition: WorkflowDefShape | undefined | null,
   activities: (ActivityData | ActivityExecution)[]
-): Map<string, string> {
+): { nameMap: Map<string, string>; typeMap: Map<string, string> } {
   const activityStates = useMemo(() => {
     const map = new Map<string, ActivityState>()
     for (const activity of activities) {
@@ -36,8 +36,8 @@ function useActivityNamesForExecution(
     return map
   }, [activities])
 
-  const { nameMap } = useActivityNameMap(workflowDefinition, activityStates)
-  return nameMap
+  const { nameMap, typeMap } = useActivityNameMap(workflowDefinition, activityStates)
+  return { nameMap, typeMap }
 }
 
 /** Data and handlers for the execution detail page shell (canvas, side panels, run history). */
@@ -77,7 +77,10 @@ export function useExecutionDetailPageModel() {
 
   useSyncActivityStore(execution, activities)
 
-  const activityNameMap = useActivityNamesForExecution(execution?.workflow_definition, activities)
+  const { nameMap: activityNameMap, typeMap: activityTypeMap } = useActivityMapsForExecution(
+    execution?.workflow_definition,
+    activities
+  )
 
   const nodeClick = useExecutionStepClick(executionId, execution?.workflow_definition ?? undefined)
   const {
@@ -125,10 +128,12 @@ export function useExecutionDetailPageModel() {
     workflow,
     activities,
     activityNameMap,
+    activityTypeMap,
     currentApproval,
     isApprovalLoading,
     approval: panelState.approval,
     formPromptPanel: panelState.formPromptPanel,
+    retryPanel: panelState.retryPanel,
     currentFormPrompt,
     isFormPromptLoading,
     formPrompts,
