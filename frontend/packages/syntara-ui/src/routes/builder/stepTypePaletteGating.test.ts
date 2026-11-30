@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { RegistryStepId } from '../../constants/registryStepIds'
-import type { NodeKind } from '../../hooks/useNodeKindsQuery'
+import type { NodeKind } from '../../hooks/useStepTypesQuery'
 
 import {
   STEP_TYPE_NO_PROJECT_TOOLTIP,

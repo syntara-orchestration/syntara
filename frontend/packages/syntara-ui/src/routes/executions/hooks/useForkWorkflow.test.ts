@@ -1,7 +1,7 @@
 import { renderHook, act } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
-import type { NodeKind } from '../../../hooks/useNodeKindsQuery'
+import type { NodeKind } from '../../../hooks/useStepTypesQuery'
 import {
   STEP_TYPE_PERMISSIONS_LOADING_MESSAGE,
   STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP,
@@ -31,8 +31,8 @@ vi.mock('../../../client', () => ({
 
 let mockVerdicts: { nodeKindByKind: Map<string, NodeKind>; isLoading: boolean; isUnavailable: boolean }
 
-vi.mock('../../../hooks/useNodeKindsQuery', () => ({
-  useNodeKindsQuery: () => mockVerdicts,
+vi.mock('../../../hooks/useStepTypesQuery', () => ({
+  useStepTypesQuery: () => mockVerdicts,
 }))
 
 function verdict(kind: string, canWrite: boolean, label = kind): NodeKind {

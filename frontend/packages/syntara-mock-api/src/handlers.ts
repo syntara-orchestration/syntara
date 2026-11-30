@@ -58,8 +58,7 @@ import { getWorkflowStepTypes } from './utils/workflowStepTypes'
 import { mockWorkflowVersionNumber } from './utils/workflowVersion'
 import { users, userIdentities, type UserRead, type UserIdentityRead } from './resources/users'
 import { groups, userGroupMemberships, type GroupRead } from './resources/groups'
-import { nodeKindsForCaller } from './resources/nodeKinds'
-
+import { stepTypesForCaller } from './resources/stepTypes'
 import {
   mockProjects,
   mockPolicies,
@@ -5183,7 +5182,7 @@ export const handlers = [
   // Node kinds — step-type permissions for the add-step panel
   // ==========================================================================
 
-  http.get('/api/v1/node_kinds', ({ request }) => {
+  http.get('/api/v1/step_types', ({ request }) => {
     const url = new URL(request.url)
     const projectId = url.searchParams.get('project_id')
     if (!projectId) {
@@ -5211,7 +5210,7 @@ export const handlers = [
         { status: 404 }
       )
     }
-    return HttpResponse.json(nodeKindsForCaller(project.name))
+    return HttpResponse.json(stepTypesForCaller(project.name))
   }),
 
   http.get('/api/v1/projects', ({ request }) => {

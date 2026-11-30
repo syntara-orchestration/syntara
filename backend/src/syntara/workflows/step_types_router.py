@@ -2,7 +2,7 @@
 
 One system-scoped endpoint:
 
-- ``GET /node_kinds?project_id=<uuid>`` — every registered step type with its
+- ``GET /step_types?project_id=<uuid>`` — every registered step type with its
   category, the caller's own ``step_type:write`` verdict in that project
   (``can_write``) and, when blocked, the policy that blocks it (``blocked_by``,
   the Blocked step type shape agreed in P2).
@@ -14,7 +14,7 @@ request. Evaluation uses the ordinary authorization path (``authorize`` with a
 up only in that project, a global deny in every project, and a missing allow
 is reported as ``no_matching_allow``.
 
-The prefix is top-level rather than ``/workflows/node_kinds`` on purpose:
+The prefix is top-level rather than ``/workflows/step_types`` on purpose:
 routers are auto-discovered in filesystem order, so a static path nested under
 the workflows router could be shadowed by ``/workflows/{workflow_id}``.
 
@@ -47,7 +47,7 @@ from syntara.workflows.node_kinds import (
     node_kind_display_label,
 )
 
-router = SyntaraRouter(prefix="/node_kinds", tags=["Node Kinds"])
+router = SyntaraRouter(prefix="/step_types", tags=["Step Types"])
 
 #: The action every verdict is evaluated with, as a policy-resolution filter.
 ACTION_FILTER = f"{NODE_RESOURCE_TYPE}:{NODE_ACTION_WRITE}"
@@ -202,10 +202,10 @@ async def _step_type_verdicts(
     summary="List step types with the caller's write verdicts",
     response_model=list[StepTypePermissionRead],
     dependencies=[NO_PERMISSION],
-    operation_id="list_node_kinds",
+    operation_id="list_step_types",
     response_description="Step type registry with the caller's write verdicts in the project",
 )
-async def list_node_kinds(
+async def list_step_types(
     project_id: Annotated[UUID, Query(description="Project the verdicts are evaluated in")],
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],

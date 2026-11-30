@@ -23,7 +23,7 @@ def _get_kwargs(*, project_id: UUID, additional_params: dict[str, Any] | None = 
 
     _kwargs: dict[str, Any] = {
         "method": "get",
-        "url": "/node_kinds",
+        "url": "/step_types",
         "params": params,
     }
 
