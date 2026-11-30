@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { getFormFieldBuilderExamplePlaceholders } from './formFieldBuilderExamplePlaceholders'
 

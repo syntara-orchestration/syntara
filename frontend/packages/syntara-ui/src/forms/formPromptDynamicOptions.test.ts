@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
+import { parseFormDefinition } from './formDefinitionSchema'
+import { FormFieldTypeEnum } from './formFieldTypeEnum'
 import {
   formDefinitionHasUnresolvedDynamicOptions,
   FORM_PROMPT_PREVIEW_DYNAMIC_OPTIONS_ALERT_BODY,
   FORM_PROMPT_UNRESOLVED_DYNAMIC_OPTIONS_ALERT_BODY,
 } from './formPromptDynamicOptions'
 
-import { FormFieldTypeEnum, parseFormDefinition } from './index'
 
 describe('formPromptDynamicOptions', () => {
   it('detects unresolved dynamic dropdown and multi-select options', () => {

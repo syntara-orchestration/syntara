@@ -14,7 +14,8 @@ import { RhUiAddIcon } from '@patternfly/react-icons'
 import type { FormDefinition } from '@syntara/contracts'
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form'
 
-import { FORM_STATIC_OPTIONS_MAX_LENGTH, FormFieldTypeEnum } from '../../../forms'
+import { FORM_STATIC_OPTIONS_MAX_LENGTH } from '../../../forms/formConstants'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { createDefaultStaticOption } from './createDefaultField'
 import styles from './formFieldBuilder.module.css'

@@ -4,8 +4,9 @@ import { useCallback, useState } from 'react'
 
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { SynDynamicForm } from '../../../components/forms/SynDynamicForm'
+import { SynFormCancelButton } from '../../../components/forms/SynFormCancelButton'
 import formStepResponseSurfaceStyles from '../../../components/forms/synFormStepResponseSurface.module.css'
-import { FormDataValidationError } from '../../../forms'
+import { FormDataValidationError } from '../../../forms/formValidationErrors'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { detachPromise } from '../../../utils/detachPromise'
@@ -133,9 +134,7 @@ export function FormTriggerRunDialog({
             {submitLabel}
           </Button>
         </DisabledWithTooltip>
-        <Button variant="link" onClick={handleClose}>
-          Cancel
-        </Button>
+        <SynFormCancelButton onClick={handleClose} />
       </ModalFooter>
     </Modal>
   )

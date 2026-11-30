@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { parseFormDefinition } from '../../../forms'
+import { parseFormDefinition } from '../../../forms/formDefinitionSchema'
 import type { WorkflowRunTrigger } from '../resolveWorkflowRunTrigger'
 
 import { WorkflowFormTriggerSelectDialog } from './WorkflowFormTriggerSelectDialog'

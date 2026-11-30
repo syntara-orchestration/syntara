@@ -4,7 +4,8 @@ import type { ReactElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { FormFieldTypeEnum, parseFormDefinition } from '../../../forms'
+import { parseFormDefinition } from '../../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { FORM_PROMPT_PREVIEW_DYNAMIC_OPTIONS_ALERT_TITLE } from '../../../forms/formPromptDynamicOptions'
 
 import { FormPromptPreviewModal } from './FormPromptPreviewModal'

@@ -6,7 +6,8 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { FormFieldTypeEnum, parseFormDefinition } from '../../forms'
+import { parseFormDefinition } from '../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../forms/formFieldTypeEnum'
 
 import { invalidDynamicFormDefinition, sampleDynamicFormDefinition } from './dynamicForm/synDynamicFormFixtures'
 import { SynDynamicForm } from './SynDynamicForm'

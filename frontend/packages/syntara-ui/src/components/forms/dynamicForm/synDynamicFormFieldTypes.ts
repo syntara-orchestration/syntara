@@ -1,7 +1,7 @@
 import type { FormField } from '@syntara/contracts'
 
-import { FormFieldTypeEnum, type FormFieldByType } from '../../../forms'
-
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
+import type { FormFieldByType } from '../../../forms/formTypes'
 export type DropdownFormField = FormFieldByType<'dropdown'>
 export type MultiSelectFormField = FormFieldByType<'multi_select'>
 export type OptionsFormField = DropdownFormField | MultiSelectFormField

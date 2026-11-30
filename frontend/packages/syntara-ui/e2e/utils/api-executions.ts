@@ -192,7 +192,7 @@ export async function pollExecutionTerminalAfterReject(
       approval_node_id?: string
     }
     const terminals = [...TERMINAL_STATUSES]
-    const settled = terminals.includes(exec.status as (typeof terminals)[number])
+    const settled = terminals.includes(exec.status)
     const activityHint = formatApprovalActivityHint(appr.approval_node_id, exec.activities)
     expect(
       settled,

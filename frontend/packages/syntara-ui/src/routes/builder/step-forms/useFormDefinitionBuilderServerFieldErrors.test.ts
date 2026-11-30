@@ -2,7 +2,8 @@ import type { FormDefinition } from '@syntara/contracts'
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE, FormFieldTypeEnum } from '../../../forms'
+import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE } from '../../../forms/dateFieldValidationMessages'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { useFormDefinitionFieldServerErrors } from './useFormDefinitionBuilderServerFieldErrors'
 

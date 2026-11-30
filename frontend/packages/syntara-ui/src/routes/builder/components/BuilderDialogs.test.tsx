@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { approvalsClient } from '../../../client'
-import { parseFormDefinition } from '../../../forms'
+import { parseFormDefinition } from '../../../forms/formDefinitionSchema'
 import { ColorSchemeProvider } from '../../../providers/theme/ColorSchemeProvider'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 

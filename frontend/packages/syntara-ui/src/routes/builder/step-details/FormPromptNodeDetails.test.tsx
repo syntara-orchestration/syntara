@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 
 import { FormPromptNodeDetails } from './FormPromptNodeDetails'

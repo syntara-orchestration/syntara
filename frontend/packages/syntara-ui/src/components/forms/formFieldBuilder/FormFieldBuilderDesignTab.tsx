@@ -20,9 +20,9 @@ import { useFieldArray, useFormContext, useWatch } from 'react-hook-form'
 import {
   FORM_DEFINITION_MAX_FIELDS,
   FORM_DEFINITION_MIN_FIELDS,
-  FormFieldTypeEnum,
-  safeParseFormDefinition,
-} from '../../../forms'
+} from '../../../forms/formConstants'
+import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { SynConfirmationDialog } from '../../dialogs/SynConfirmationDialog'
 
 import { createDefaultField } from './createDefaultField'

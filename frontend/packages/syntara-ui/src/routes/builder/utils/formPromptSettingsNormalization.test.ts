@@ -2,7 +2,7 @@ import { ActivityTypeEnum, EdgeHandleEnum, TriggerTypeEnum, type Activity } from
 import { describe, expect, it } from 'vitest'
 
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import type { EdgeConnection } from '../types/edge'
 
 import {

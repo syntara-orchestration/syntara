@@ -1,4 +1,4 @@
-import { humanizeFormDefinitionIssueMessage } from '../../../../forms'
+import { humanizeFormDefinitionIssueMessage } from '../../../../forms/formDefinitionValidationMessage'
 import { AUTHORIZED_SERVICE_ACCOUNT_REQUIRED_MESSAGE } from '../../step-forms/triggerFormSchema'
 
 const KEY_PREFIX_PATTERN = /^(\w+(?:\.\w+)*): /

@@ -2,7 +2,7 @@ import { Checkbox, FormGroup } from '@patternfly/react-core'
 import type { FormDefinition, FormField } from '@syntara/contracts'
 import { Controller, useFormContext } from 'react-hook-form'
 
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { uiKindForField } from '../../../forms/formFieldUiKind'
 import { FormFieldError, FormFieldHintOrError } from '../../FormFieldError'
 import { SynNumberInputControl } from '../SynNumberInputControl'

@@ -2,7 +2,8 @@ import { ActivityTypeEnum } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
 import { createEmptyFormDefinition } from '../../../../../components/forms/formFieldBuilder/createDefaultField'
-import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE, FormFieldTypeEnum } from '../../../../../forms'
+import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE } from '../../../../../forms/dateFieldValidationMessages'
+import { FormFieldTypeEnum } from '../../../../../forms/formFieldTypeEnum'
 
 import { validateFormPromptFormDefinition } from './validateFormPromptFormDefinition'
 

@@ -1,7 +1,7 @@
 import type { UseFormSetError } from 'react-hook-form'
 
-import type { FormFieldValidationError, FormSubmissionInput } from '../../../forms'
-
+import type { FormSubmissionInput } from '../../../forms/formTypes'
+import type { FormFieldValidationError } from '../../../forms/formValidationErrors'
 export function applyValidationErrors(
   setError: UseFormSetError<FormSubmissionInput>,
   errors: readonly FormFieldValidationError[]

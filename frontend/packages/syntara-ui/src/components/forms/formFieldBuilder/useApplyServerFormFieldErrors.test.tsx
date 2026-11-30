@@ -4,7 +4,8 @@ import type { ReactNode } from 'react'
 import { FormProvider, useController, useForm, useFormContext, useFormState } from 'react-hook-form'
 import { describe, expect, it } from 'vitest'
 
-import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE, FormFieldTypeEnum } from '../../../forms'
+import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE } from '../../../forms/dateFieldValidationMessages'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { createDefaultField } from './createDefaultField'
 import type { FormDefinitionFieldServerError } from './formDefinitionFieldServerError'

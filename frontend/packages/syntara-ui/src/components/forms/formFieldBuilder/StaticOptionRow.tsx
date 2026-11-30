@@ -6,7 +6,10 @@ import type { FormDefinition } from '@syntara/contracts'
 import { useId } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
-import { labelToValueName, slugifyLabelToValueNameBase } from '../../../forms'
+import {
+  labelToValueName,
+  slugifyLabelToValueNameBase,
+} from '../../../forms/labelToValueName'
 import { SynFormField } from '../SynFormField'
 import { SynTextField } from '../SynTextField'
 

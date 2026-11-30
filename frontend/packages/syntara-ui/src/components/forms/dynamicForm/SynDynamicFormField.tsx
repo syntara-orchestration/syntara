@@ -1,8 +1,8 @@
 import type { FormField } from '@syntara/contracts'
 
-import { FormFieldTypeEnum } from '../../../forms'
-import type { FormSubmissionInput } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { FormFieldUiKindEnum, uiKindForField } from '../../../forms/formFieldUiKind'
+import type { FormSubmissionInput } from '../../../forms/formTypes'
 import type { DynamicOptionsResolver } from '../SynDynamicForm.types'
 import { SynTextAreaField } from '../SynTextAreaField'
 import { SynTextField } from '../SynTextField'

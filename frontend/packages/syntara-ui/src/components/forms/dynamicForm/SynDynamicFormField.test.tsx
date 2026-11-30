@@ -4,8 +4,8 @@ import { FormProvider, useForm } from 'react-hook-form'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { FormFieldTypeEnum } from '../../../forms'
-import type { FormSubmissionInput } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
+import type { FormSubmissionInput } from '../../../forms/formTypes'
 
 import { SynDynamicFormField } from './SynDynamicFormField'
 

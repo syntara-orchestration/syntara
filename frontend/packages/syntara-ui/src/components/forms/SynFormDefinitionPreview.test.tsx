@@ -4,7 +4,8 @@ import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { FormFieldTypeEnum, parseFormDefinition } from '../../forms'
+import { parseFormDefinition } from '../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../forms/formFieldTypeEnum'
 
 import { SynFormDefinitionPreview } from './SynFormDefinitionPreview'
 

@@ -2,7 +2,7 @@ import { Alert, FormGroup, ToggleGroup, ToggleGroupItem } from '@patternfly/reac
 import type { FormDefinition, FormField } from '@syntara/contracts'
 import { useFormContext } from 'react-hook-form'
 
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { SynTextField } from '../SynTextField'
 
 import { defaultDynamicOptionsSource, defaultStaticOptionsSource } from './createDefaultField'

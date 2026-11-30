@@ -3,7 +3,8 @@ import { useMemo } from 'react'
 
 import type { FormDefinitionFieldServerError } from '../../../components/forms/formFieldBuilder/formDefinitionFieldServerError'
 import { mapFormFieldValidationErrorsToServerErrors } from '../../../components/forms/formFieldBuilder/mapFormFieldValidationErrorsToServerErrors'
-import { prepareFormDefinitionForCommit, safeParseFormDefinition } from '../../../forms'
+import { prepareFormDefinitionForCommit } from '../../../forms/dateFieldUtils'
+import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
 import { partitionFormTriggerServerValidationErrors } from '../utils/partitionFormTriggerServerValidationErrors'
 
 type ServerValidationError = Readonly<{ fieldPath?: string | null; message: string }>

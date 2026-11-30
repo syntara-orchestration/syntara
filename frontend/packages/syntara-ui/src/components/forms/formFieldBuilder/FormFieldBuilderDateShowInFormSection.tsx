@@ -3,7 +3,6 @@ import { RhUiErrorIcon } from '@patternfly/react-icons'
 import type { FormDefinition } from '@syntara/contracts'
 import { useController, useFormContext, useWatch } from 'react-hook-form'
 
-import { FormFieldTypeEnum, formDefinitionInlineFieldMessage } from '../../../forms'
 import {
   coerceDateValueShape,
   DATE_COMPONENT_NAMES,
@@ -19,6 +18,8 @@ import {
   DATE_FIELD_RFC3339_COMBINATION_MESSAGE,
   normalizeDateFieldCombinationMessage,
 } from '../../../forms/dateFieldValidationMessages'
+import { formDefinitionInlineFieldMessage } from '../../../forms/formDefinitionValidationMessage'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import styles from './formFieldBuilder.module.css'
 import { useFormFieldBuilderCommit } from './formFieldBuilderCommitContext'

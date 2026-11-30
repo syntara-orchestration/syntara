@@ -1,10 +1,11 @@
+import type { FormDefinition } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FormProvider, useForm } from 'react-hook-form'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { FormFieldTypeEnum, type FormDefinition } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { createDefaultField } from './createDefaultField'
 import { FormFieldBuilderCommitContext } from './formFieldBuilderCommitContext'

@@ -1,6 +1,7 @@
 import { ActivityTypeEnum, EdgeHandleEnum, TriggerTypeEnum, type Activity, type WorkflowAPI } from '@syntara/contracts'
 
-import { prepareFormDefinitionForCommit, safeParseFormDefinition } from '../../../forms'
+import { prepareFormDefinitionForCommit } from '../../../forms/dateFieldUtils'
+import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
 import type { EdgeConnection } from '../types/edge'
 
 import { handleToV2Port } from './edgeHelpers'

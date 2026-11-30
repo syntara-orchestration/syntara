@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { parseFormDefinition } from '../../../forms'
+import { parseFormDefinition } from '../../../forms/formDefinitionSchema'
 import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { ColorSchemeProvider } from '../../../providers/theme/ColorSchemeProvider'
 

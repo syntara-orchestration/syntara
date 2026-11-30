@@ -1,7 +1,7 @@
 import { MissedSchedulePolicyEnum, ScheduleTypeEnum, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@syntara/contracts'
 import { z } from 'zod'
 
-import { formDefinitionBuilderFormFieldSchema } from '../../../forms'
+import { formDefinitionBuilderFormFieldSchema } from '../../../forms/formDefinitionSchema'
 import { safeJSONReviver } from '../../../utils/jsonSafeParse'
 import { parseRepeatingInterval } from '../../../utils/triggerFormatting'
 import { isValidWebhookPath } from '../../../utils/webhookPath'

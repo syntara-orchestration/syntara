@@ -14,11 +14,11 @@ import { useId, useMemo, useState } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
 import {
-  formDefinitionToJsonSchemaString,
-  jsonSchemaStringToFormDefinition,
   safeParseFormDefinition,
   type FormDefinitionSchemaInput,
-} from '../../../forms'
+} from '../../../forms/formDefinitionSchema'
+import { formDefinitionToJsonSchemaString } from '../../../forms/formDefinitionToJsonSchema'
+import { jsonSchemaStringToFormDefinition } from '../../../forms/jsonSchemaToFormDefinition'
 import { SynConfirmationDialog } from '../../dialogs/SynConfirmationDialog'
 
 import styles from './formFieldBuilder.module.css'

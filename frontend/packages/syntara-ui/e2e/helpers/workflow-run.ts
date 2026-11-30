@@ -1,9 +1,9 @@
 import { type Locator } from '@playwright/test'
 
 import { type Page, expect, toAppUrl } from '../fixtures'
+import { pollExecutionStatus, TERMINAL_STATUSES } from '../utils/api-executions'
 
 import { waitForUIReady } from './workflows'
-import { pollExecutionStatus, TERMINAL_STATUSES } from '../utils/api-executions'
 
 /** Locator scoped to the Compass page-header region (h1, status badges, toolbar). */
 export const pageHeader = (page: Page): Locator => page.locator('.pf-v6-c-compass__main-header')

@@ -5,7 +5,9 @@ import { FormProvider, useForm } from 'react-hook-form'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE, FormFieldTypeEnum, parseFormDefinition } from '../../../forms'
+import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE } from '../../../forms/dateFieldValidationMessages'
+import { parseFormDefinition } from '../../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { createDefaultField } from './createDefaultField'
 import type { FormDefinitionFieldServerError } from './formDefinitionFieldServerError'

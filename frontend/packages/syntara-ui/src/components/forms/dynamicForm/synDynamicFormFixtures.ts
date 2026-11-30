@@ -1,6 +1,7 @@
 import { FormFieldDisplayEnum } from '@syntara/contracts'
 
-import { FormFieldTypeEnum, parseFormDefinition } from '../../../forms'
+import { parseFormDefinition } from '../../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 const staticPriorityOptions = {
   source: 'static' as const,

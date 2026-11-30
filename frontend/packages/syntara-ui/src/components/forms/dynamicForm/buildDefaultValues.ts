@@ -1,8 +1,7 @@
 import type { FormDefinition } from '@syntara/contracts'
 
-import { FormFieldTypeEnum, type FormSubmissionInput } from '../../../forms'
-
-/**
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
+import type { FormSubmissionInput } from '../../../forms/formTypes'/**
  * Builds react-hook-form default values from a form definition and optional overrides.
  */
 export function buildDefaultValues(definition: FormDefinition, overrides?: FormSubmissionInput): FormSubmissionInput {

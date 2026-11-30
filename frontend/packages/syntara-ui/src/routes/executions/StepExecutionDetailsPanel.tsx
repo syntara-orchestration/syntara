@@ -43,7 +43,6 @@ import { ActivityStatusLabel } from '../builder/ExecutionStatus'
 import { InputSchemaView } from '../builder/panels/views/InputSchemaView'
 import { InputTableView } from '../builder/panels/views/InputTableView'
 import { ViewToggle, type PanelView } from '../builder/panels/ViewToggle'
-import { orderFormActivityData } from '../builder/utils/formFieldOrder'
 import type { ActivityState } from '../workflows/execution/types'
 import { extractApprovalAudit, type ApprovalAudit } from '../workflows/execution/utils/activityState'
 
@@ -235,21 +234,17 @@ function DataPane({
   )
 }
 
-const decisionStatusMap: Record<string, 'success' | 'danger' | 'warning' | 'info'> = {
-  approved: 'success',
-  rejected: 'danger',
-  expired: 'warning',
-}
-
-const decisionIconMap: Record<string, React.ComponentType<{ className?: string }>> = {
-  approved: RhUiLikeFillIcon,
-  rejected: RhUiDislikeFillIcon,
-  expired: RhUiWarningFillIcon,
+const decisionAppearanceMap: Record<
+  string,
+  { status: 'success' | 'danger' | 'warning' | 'info'; IconComponent?: React.ComponentType<{ className?: string }> }
+> = {
+  approved: { status: 'success', IconComponent: RhUiLikeFillIcon },
+  rejected: { status: 'danger', IconComponent: RhUiDislikeFillIcon },
+  expired: { status: 'warning', IconComponent: RhUiWarningFillIcon },
 }
 
 function ApprovalAuditSection({ audit }: Readonly<{ audit: ApprovalAudit }>) {
-  const status = decisionStatusMap[audit.decision] ?? 'info'
-  const IconComponent = decisionIconMap[audit.decision]
+  const { status = 'info', IconComponent } = decisionAppearanceMap[audit.decision] ?? {}
 
   return (
     <Flex className={styles.auditStrip} gap={{ default: 'gapLg' }} alignItems={{ default: 'alignItemsCenter' }}>
@@ -473,20 +468,15 @@ export function StepExecutionDetailsPanel({
   formFieldOrder,
 }: Readonly<StepExecutionDetailsPanelProps>) {
   const [activeTab, setActiveTab] = useState<'io' | 'agent-steps'>('io')
-  const isAgenticStep = stepType === ActivityTypeEnum.AGENTIC
   const { inputData, outputData, isLoading, error, refetch } = useStepExecutionDetails(
     stepId,
     executionId,
-    stepState?.status,
-    stepState?.iteration
-  )
-  const orderedInputData = useMemo(
-    () => orderFormActivityData(inputData, stepType, formFieldOrder, 'input'),
-    [inputData, stepType, formFieldOrder]
-  )
-  const orderedOutputData = useMemo(
-    () => orderFormActivityData(outputData, stepType, formFieldOrder, 'output'),
-    [outputData, stepType, formFieldOrder]
+    {
+      activityStatus: stepState?.status,
+      iteration: stepState?.iteration,
+      stepType,
+      formFieldOrder,
+    }
   )
 
   const approvalAudit = useMemo(() => extractApprovalAudit(outputData), [outputData])
@@ -494,9 +484,7 @@ export function StepExecutionDetailsPanel({
 
   const stepStarted = stepState?.startedAt ?? null
   const stepCompleted = stepState?.completedAt ?? null
-  const stepIsRunning = stepState?.status === 'running'
-  const stepIsFailed = stepState?.status === 'failed'
-  const { elapsedMs } = useElapsedTime(stepStarted, stepCompleted, stepIsRunning)
+  const { elapsedMs } = useElapsedTime(stepStarted, stepCompleted, stepState?.status === 'running')
   const stepElapsedLabel = elapsedMs === undefined ? undefined : formatElapsedTime(elapsedMs)
 
   return (
@@ -521,7 +509,7 @@ export function StepExecutionDetailsPanel({
       <AAPJobLink outputData={outputData} stepType={stepType} />
 
       {/* Tab bar for agentic steps */}
-      {isAgenticStep && (
+      {stepType === ActivityTypeEnum.AGENTIC && (
         <StackItem className={styles.tabBar}>
           <Tabs
             activeKey={activeTab}
@@ -538,13 +526,13 @@ export function StepExecutionDetailsPanel({
         <StepContentArea
           key={stepId}
           stepId={stepId}
-          inputData={orderedInputData}
-          outputData={orderedOutputData}
+          inputData={inputData}
+          outputData={outputData}
           isLoading={isLoading}
           error={error}
           refetch={refetch}
-          stepIsFailed={stepIsFailed}
-          isAgenticStep={isAgenticStep}
+          stepIsFailed={stepState?.status === 'failed'}
+          isAgenticStep={stepType === ActivityTypeEnum.AGENTIC}
           activeTab={activeTab}
         />
       </StackItem>

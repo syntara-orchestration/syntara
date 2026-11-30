@@ -19,7 +19,10 @@ import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
 import type { FormDefinitionFieldServerError } from '../../../components/forms/formFieldBuilder/formDefinitionFieldServerError'
 import { SynFormFieldBuilder } from '../../../components/forms/SynFormFieldBuilder'
-import { FORM_PREVIEW_INCOMPLETE_TOOLTIP, isFormDefinitionReadyForPreview } from '../../../forms'
+import {
+  FORM_PREVIEW_INCOMPLETE_TOOLTIP,
+  isFormDefinitionReadyForPreview,
+} from '../../../forms/isFormDefinitionReadyForPreview'
 import { useIsVersionView } from '../VersionViewContext'
 
 import { FormPresentationOptionsSection } from './FormPresentationOptionsSection'

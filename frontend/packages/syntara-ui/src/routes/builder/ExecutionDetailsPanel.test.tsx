@@ -201,9 +201,9 @@ describe('ExecutionDetailsPanel', () => {
 
     renderPanel(workflowDefinition)
 
-    await user.click(screen.getByRole('tab', { name: 'Details' }))
-    const activityList = screen.getByRole('grid', { name: 'Activity list' })
-    await user.click(within(activityList).getByRole('row', { name: /Intake form/ }))
+    await user.click(screen.getByRole('link', { name: 'Details' }))
+    const activityList = screen.getByRole('list', { name: 'Activity list' })
+    await user.click(within(activityList).getByRole('listitem', { name: /Intake form/ }))
 
     expect(screen.getByTestId('selected-form-field-order')).toHaveTextContent('deployment_name,environment,id')
   })

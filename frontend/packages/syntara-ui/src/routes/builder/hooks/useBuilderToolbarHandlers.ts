@@ -11,12 +11,12 @@ import { formatDateTime } from '../../../utils/dateUtils'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction } from '../builderReducer'
 import { DEFAULT_MAX_WAIT_SECONDS, fetchMaxWaitDuration } from '../step-forms/useMaxWaitDuration'
-import type { ValidationError as UtilsValidationError } from '../utils/validation/types'
 import {
   countBlockingValidationErrors,
   mapUtilsValidationErrorsToBanner,
 } from '../utils/validation/mapFrontendValidationErrorsToBanner'
 import { validateMinimumWorkflow } from '../utils/validation/rules/validateMinimumWorkflow'
+import type { ValidationError as UtilsValidationError } from '../utils/validation/types'
 import { validateWorkflow } from '../utils/validation/validateWorkflow'
 import type { ConflictInfo } from '../VersionConflictDialog'
 

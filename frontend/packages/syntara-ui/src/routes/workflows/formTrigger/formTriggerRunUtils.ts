@@ -1,6 +1,6 @@
 import { TriggerTypeEnum, type FormDefinition } from '@syntara/contracts'
 
-import { safeParseFormDefinition } from '../../../forms'
+import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
 import { hasNonEmptyInputSchema } from '../../builder/utils/triggerReferenceCheck'
 import type { WorkflowRunTrigger } from '../resolveWorkflowRunTrigger'
 

@@ -1,6 +1,8 @@
-import { executionsFetchClient } from '../../../client'
-import { FormDataValidationError, parseFormValidationProblemDetail, type FormDefinition } from '../../../forms'
+import type { FormDefinition } from '@syntara/contracts'
 
+import { executionsFetchClient } from '../../../client'
+import { FormDataValidationError } from '../../../forms/formValidationErrors'
+import { parseFormValidationProblemDetail } from '../../../forms/parseFormValidationProblemDetail'
 type ExecutionProblem = {
   code?: string
   detail?: string

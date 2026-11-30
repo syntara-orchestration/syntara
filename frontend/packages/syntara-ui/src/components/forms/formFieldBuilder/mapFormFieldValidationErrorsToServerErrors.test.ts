@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE, FormFieldTypeEnum } from '../../../forms'
+import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE } from '../../../forms/dateFieldValidationMessages'
 import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { mapFormFieldValidationErrorsToServerErrors } from './mapFormFieldValidationErrorsToServerErrors'
 

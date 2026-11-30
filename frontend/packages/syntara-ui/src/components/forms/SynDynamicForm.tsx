@@ -3,12 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 
 import {
-  FormDataValidationError,
-  FormDefinitionValidationError,
-  type FormSubmissionInput,
   validateFormDefinitionDefaults,
   validateFormSubmission,
-} from '../../forms'
+} from '../../forms/formSubmissionValidation'
+import type { FormSubmissionInput } from '../../forms/formTypes'
+import {
+  FormDataValidationError,
+  FormDefinitionValidationError,
+} from '../../forms/formValidationErrors'
 import { detachPromise } from '../../utils/detachPromise'
 import { DisabledWithTooltip } from '../DisabledWithTooltip'
 import { SynErrorState } from '../states/SynErrorState'
