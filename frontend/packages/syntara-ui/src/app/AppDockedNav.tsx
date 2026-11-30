@@ -67,15 +67,34 @@ function RouterNavLink({ href, children, ...rest }: RouterNavLinkProps) {
   )
 }
 
+function eventHasNavModifiers(
+  event: Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'button'>
+): boolean {
+  return (
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    (event.button !== undefined && event.button !== 0)
+  )
+}
+
 /** Returns true when a click uses a modifier key or a non-primary mouse button. */
 function isModifiedClick(event: React.SyntheticEvent | undefined): boolean {
-  if (!event || typeof globalThis.MouseEvent === 'undefined') return false
+  if (!event) return false
 
-  const mouseEvent = event.nativeEvent
-  return (
-    mouseEvent instanceof globalThis.MouseEvent &&
-    (mouseEvent.button !== 0 || mouseEvent.metaKey || mouseEvent.ctrlKey || mouseEvent.shiftKey || mouseEvent.altKey)
-  )
+  // Prefer React's coalesced fields so Playwright modifier clicks are detected even when
+  // nativeEvent is not a MouseEvent instance in some runtimes.
+  if (eventHasNavModifiers(event as React.MouseEvent)) {
+    return true
+  }
+
+  const native = event.nativeEvent
+  if (native instanceof globalThis.MouseEvent) {
+    return eventHasNavModifiers(native)
+  }
+
+  return false
 }
 
 function hasDropdownChildren(item: TNavigationItem): boolean {
