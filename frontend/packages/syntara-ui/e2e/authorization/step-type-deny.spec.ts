@@ -1,0 +1,462 @@
+/**
+ * E2E Tests: Step type authoring denies with real roles and policies
+ *
+ * Unlike `step-type-readonly.spec.ts`, nothing here intercepts `authz/can_i`
+ * or `node_kinds`: an admin composes a project role from the built-in
+ * `step_type:write:project:deny:script` policy and assigns it to an author in
+ * one project only, so the backend's own verdicts drive the UI.
+ *
+ * Critical paths covered:
+ * - In the denied project the add-step panel hides Script, reveals it
+ *   padlocked behind "Show restricted steps" with the permission tooltip, and
+ *   keeps REST API addable
+ * - In the denied project a saved workflow containing a Script step opens
+ *   read-only with the banner
+ * - In the other project Script is addable and a saved Script workflow can be
+ *   edited and saved
+ * - "Import into current workflow" is refused in the denied project when the
+ *   definition contains a Script step, leaving the canvas unchanged, and
+ *   succeeds in the other project
+ *
+ * Requires a real backend (`SYNTARA_E2E_SKIP_WEB_SERVER=1`): the mock API has
+ * no policy engine behind `node_kinds`.
+ */
+import { writeFileSync } from 'node:fs'
+
+import type { Browser, BrowserContext } from '@playwright/test'
+
+import { test, type Page } from '../fixtures'
+import { canvasStepNode } from '../helpers/canvas-interaction'
+import {
+  addStepPanel,
+  buildUniqueName,
+  clickAddConnectedStep,
+  clickSaveAndWait,
+  closeStepEditorPanel,
+  expectCanvasStepTitleVisible,
+  fillCodeEditor,
+  openNewWorkflowBuilder,
+  openWorkflowInBuilder,
+} from '../helpers/workflows'
+import { isSkipWebServerForPlaywrightTests } from '../playwrightWebServerEnv'
+import { apiRequest, createProjectViaApi, deleteWorkflowViaApi, getAuthToken } from '../utils/api'
+
+import {
+  assignProjectRoleApi,
+  createUserApi,
+  deleteProjectApi,
+  deleteProjectRoleAssignmentApi,
+  deleteUserApi,
+  expect,
+  loginViaUI,
+} from './fixtures'
+
+const isRealBackend = isSkipWebServerForPlaywrightTests()
+
+const DENY_SCRIPT_IN_PROJECT = 'step_type:write:project:deny:script'
+const SCRIPT_BLOCKED_TOOLTIP = "You don't have permission to write Script steps."
+const SCRIPT_READ_ONLY_REASON =
+  "This workflow includes Script steps, but your assigned policies don't allow you to write them."
+
+type StepDef = { id: string; type: string; name: string; parameters: Record<string, unknown> }
+
+const MANUAL_TRIGGER: StepDef = { id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }
+
+function scriptStep(name: string): StepDef {
+  return { id: 'script_1', type: 'script', name, parameters: { language: 'python', code: 'print("hello")' } }
+}
+
+function waitStep(name: string): StepDef {
+  return { id: 'wait_1', type: 'wait', name, parameters: { duration: 1 } }
+}
+
+/** Everything a test creates, so `cleanup` can remove whatever setup got as far as creating. */
+type Created = {
+  projectIds: string[]
+  userIds: string[]
+  workflowIds: string[]
+  roleAssignments: Array<{ projectId: string; id: string }>
+  projectRoles: Array<{ projectId: string; id: string }>
+}
+
+function emptyCreated(): Created {
+  return { projectIds: [], userIds: [], workflowIds: [], roleAssignments: [], projectRoles: [] }
+}
+
+async function adminToken(app: Page): Promise<string> {
+  const token = await getAuthToken(app)
+  if (!token) throw new Error('No admin token')
+  return token
+}
+
+async function createProject(app: Page, created: Created, prefix: string) {
+  const name = buildUniqueName(prefix)
+  const project = await createProjectViaApi(app, name)
+  created.projectIds.push(project.id)
+  return { id: project.id, name }
+}
+
+/** Create a project role from the given policies; returns its id for cleanup. */
+async function createProjectRole(
+  app: Page,
+  created: Created,
+  { projectId, name, policies }: { projectId: string; name: string; policies: string[] }
+) {
+  const resp = await apiRequest(app, 'post', `/projects/${projectId}/roles`, {
+    token: await adminToken(app),
+    data: { name, policies },
+  })
+  expect(resp.status(), await resp.text()).toBe(201)
+  const role = (await resp.json()) as { id: string; name: string }
+  created.projectRoles.push({ projectId, id: role.id })
+  return role
+}
+
+async function assignProjectRole(
+  app: Page,
+  created: Created,
+  { projectId, userId, roleName }: { projectId: string; userId: string; roleName: string }
+) {
+  const assignment = await assignProjectRoleApi({ page: app, projectId, userId, roleName })
+  created.roleAssignments.push({ projectId, id: assignment.id })
+}
+
+/** Create a saved workflow in `projectId` as admin, with a manual trigger connected to `step`. */
+async function createWorkflow(
+  app: Page,
+  created: Created,
+  { projectId, name, step }: { projectId: string; name: string; step: StepDef }
+) {
+  const resp = await apiRequest(app, 'post', '/workflows', {
+    token: await adminToken(app),
+    data: {
+      name,
+      project_id: projectId,
+      workflow_definition: {
+        schema_version: '2.0.0',
+        name,
+        triggers: [MANUAL_TRIGGER],
+        nodes: [step],
+        edges: [{ from: MANUAL_TRIGGER.id, to: step.id }],
+      },
+    },
+  })
+  expect(resp.ok(), await resp.text()).toBeTruthy()
+  const workflow = (await resp.json()) as { id: string }
+  created.workflowIds.push(workflow.id)
+  return { id: workflow.id, name }
+}
+
+async function cleanup(app: Page, created: Created): Promise<void> {
+  const token = await getAuthToken(app)
+  for (const id of created.workflowIds) await deleteWorkflowViaApi(app, id)
+  if (token) {
+    for (const { projectId, id } of created.roleAssignments) {
+      await deleteProjectRoleAssignmentApi(app, token, projectId, id)
+    }
+    for (const { projectId, id } of created.projectRoles) {
+      await apiRequest(app, 'delete', `/projects/${projectId}/roles/${id}`, { token })
+    }
+  }
+  for (const id of created.userIds) await deleteUserApi(app, id)
+  for (const id of created.projectIds) await deleteProjectApi(app, id)
+}
+
+/**
+ * Two projects and a non-admin author with the built-in `project-user` role in
+ * both. A project role holding only the built-in project-scoped Script deny is
+ * assigned to the author in project A, so Script is denied there and nowhere else.
+ */
+async function setUpProjectScopedScriptDeny(app: Page, created: Created) {
+  const projectA = await createProject(app, created, 'step-deny-a')
+  const projectB = await createProject(app, created, 'step-deny-b')
+
+  const author = await createUserApi(app, buildUniqueName('step-deny-author'))
+  created.userIds.push(author.id)
+  await assignProjectRole(app, created, { projectId: projectA.id, userId: author.id, roleName: 'project-user' })
+  await assignProjectRole(app, created, { projectId: projectB.id, userId: author.id, roleName: 'project-user' })
+
+  const denyRole = await createProjectRole(app, created, {
+    projectId: projectA.id,
+    name: buildUniqueName('no-scripts'),
+    policies: [DENY_SCRIPT_IN_PROJECT],
+  })
+  await assignProjectRole(app, created, { projectId: projectA.id, userId: author.id, roleName: denyRole.name })
+
+  return { projectA, projectB, author }
+}
+
+async function openAuthorPage(browser: Browser, username: string) {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await loginViaUI(page, username)
+  return { context, page }
+}
+
+/** Open a new workflow in `projectId`, add a manual trigger, and open the Action step list. */
+async function openActionStepList(page: Page, projectId: string) {
+  await openNewWorkflowBuilder(page, { projectId })
+  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await page.getByRole('button', { name: 'Manual trigger' }).click()
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Manual trigger')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Create', exact: true })).not.toBeAttached()
+
+  const panel = await clickAddConnectedStep(page)
+  await panel.getByRole('button', { name: 'Action', exact: true }).click()
+  const actionList = addStepPanel(page)
+  await expect(actionList.getByRole('button', { name: 'REST API', exact: true })).toBeVisible()
+  return actionList
+}
+
+/** Write a workflow definition with one Script step to a file the import control can read. */
+function writeScriptImportFile(name: string): string {
+  const filePath = test.info().outputPath(`${name}.json`)
+  writeFileSync(
+    filePath,
+    JSON.stringify({
+      schema_version: '2.0.0',
+      name,
+      triggers: [MANUAL_TRIGGER],
+      nodes: [scriptStep('Imported script')],
+      edges: [{ from: MANUAL_TRIGGER.id, to: 'script_1' }],
+    })
+  )
+  return filePath
+}
+
+/**
+ * Run `open`, which loads the builder for a workflow in `projectId`, and wait for that project's
+ * step-type permissions. The canvas refuses every import until they have loaded, which would
+ * hide the refusal this spec is about and fail the import that should succeed.
+ */
+async function openWithStepPermissions(page: Page, projectId: string, open: () => Promise<void>) {
+  const permissions = page.waitForResponse(
+    (response) => response.url().includes('/node_kinds') && response.url().includes(projectId) && response.ok()
+  )
+  await open()
+  await permissions
+}
+
+async function chooseImportFile(page: Page, filePath: string) {
+  await page.getByRole('button', { name: 'Workflow actions' }).click()
+  await page.getByRole('menuitem', { name: 'Import workflow' }).click()
+  await page.locator('input[type="file"][accept=".json"]').setInputFiles(filePath)
+}
+
+async function importIntoCurrentWorkflow(page: Page, filePath: string) {
+  await chooseImportFile(page, filePath)
+
+  const dialog = page.getByRole('dialog', { name: 'Import workflow?' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('radio', { name: /Import into current workflow/ }).click()
+  await dialog.getByRole('button', { name: 'Import workflow' }).click()
+  return dialog
+}
+
+test.describe('Step type deny with a real project role', () => {
+  test.skip(!isRealBackend, 'Needs the real backend policy engine; the mock API does not evaluate step-type denies')
+
+  test('in the denied project Script is hidden, then shown padlocked with the permission tooltip', async ({
+    app,
+    browser,
+  }) => {
+    const created = emptyCreated()
+    let authorContext: BrowserContext | undefined
+
+    try {
+      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const { context, page } = await openAuthorPage(browser, setup.author.username)
+      authorContext = context
+
+      // Script is hidden by default, then shown padlocked; REST API stays addable.
+      const actionList = await openActionStepList(page, setup.projectA.id)
+      const restApi = actionList.getByRole('button', { name: 'REST API', exact: true })
+      await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
+      await expect(actionList.getByRole('button', { name: 'Script', exact: true })).toHaveCount(0)
+      await expect(actionList.getByText('1 step you cannot add is hidden.', { exact: true })).toBeVisible()
+
+      // The switch's toggle track covers its input, so click the label as a user would.
+      await actionList.getByText('Show restricted steps', { exact: true }).click()
+      await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
+      await expect(actionList.getByText('1 step you cannot add is hidden.', { exact: true })).toHaveCount(0)
+      const script = actionList.getByRole('button', { name: 'Script', exact: true })
+      await expect(script).toHaveAttribute('aria-disabled', 'true')
+      await expect(script.getByTestId('step-type-lock-icon')).toBeVisible()
+      await script.hover()
+      await expect(page.getByRole('tooltip')).toHaveText(SCRIPT_BLOCKED_TOOLTIP)
+      await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
+    } finally {
+      // A timed-out test may already have torn the context down; still attempt the API cleanup.
+      await authorContext?.close().catch(() => undefined)
+      await cleanup(app, created)
+    }
+  })
+
+  test('in the denied project a saved workflow with a Script step opens read-only', async ({ app, browser }) => {
+    const created = emptyCreated()
+    let authorContext: BrowserContext | undefined
+
+    try {
+      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const scriptInA = await createWorkflow(app, created, {
+        projectId: setup.projectA.id,
+        name: buildUniqueName('step-deny-script-a'),
+        step: scriptStep('Seeded script'),
+      })
+      const { context, page } = await openAuthorPage(browser, setup.author.username)
+      authorContext = context
+
+      await openWorkflowInBuilder(page, scriptInA.name, scriptInA.id)
+      await expect(page.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
+      await expect(page.getByText(SCRIPT_READ_ONLY_REASON)).toBeVisible()
+      await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Add step' })).toHaveAttribute('aria-disabled', 'true')
+      await expect(page.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
+    } finally {
+      // A timed-out test may already have torn the context down; still attempt the API cleanup.
+      await authorContext?.close().catch(() => undefined)
+      await cleanup(app, created)
+    }
+  })
+
+  test('in the other project Script is addable and a saved Script workflow can be edited and saved', async ({
+    app,
+    browser,
+  }) => {
+    const created = emptyCreated()
+    let authorContext: BrowserContext | undefined
+
+    try {
+      // The deny is still assigned in project A, so this proves it does not reach project B.
+      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const scriptInB = await createWorkflow(app, created, {
+        projectId: setup.projectB.id,
+        name: buildUniqueName('step-deny-script-b'),
+        step: scriptStep('Seeded script'),
+      })
+      const { context, page } = await openAuthorPage(browser, setup.author.username)
+      authorContext = context
+
+      // Script is addable with no restriction switch.
+      const actionList = await openActionStepList(page, setup.projectB.id)
+      const script = actionList.getByRole('button', { name: 'Script', exact: true })
+      await expect(script).toBeVisible()
+      await expect(script).not.toHaveAttribute('aria-disabled', 'true')
+      await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
+
+      // The saved Script workflow is editable: add another Script step and save.
+      await openWorkflowInBuilder(page, scriptInB.name, scriptInB.id)
+      const panel = await clickAddConnectedStep(page)
+      await panel.getByRole('button', { name: 'Action', exact: true }).click()
+      await addStepPanel(page).getByRole('button', { name: 'Script', exact: true }).click()
+      await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Author script')
+      await fillCodeEditor(page, { value: 'print("author")' })
+      await page.getByRole('button', { name: 'Create', exact: true }).click()
+      await closeStepEditorPanel(page)
+      await expectCanvasStepTitleVisible(page, 'Author script')
+      await clickSaveAndWait(page)
+      await expect(page.getByText(SCRIPT_READ_ONLY_REASON)).toHaveCount(0)
+    } finally {
+      // A timed-out test may already have torn the context down; still attempt the API cleanup.
+      await authorContext?.close().catch(() => undefined)
+      await cleanup(app, created)
+    }
+  })
+
+  test('importing a definition with a Script step into the current workflow is refused only where Script is denied', async ({
+    app,
+    browser,
+  }) => {
+    const created = emptyCreated()
+    let authorContext: BrowserContext | undefined
+    const importName = buildUniqueName('step-deny-import')
+    const importFile = writeScriptImportFile(importName)
+
+    try {
+      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const waitInA = await createWorkflow(app, created, {
+        projectId: setup.projectA.id,
+        name: buildUniqueName('step-deny-wait-a'),
+        step: waitStep('Seeded wait'),
+      })
+      const waitInB = await createWorkflow(app, created, {
+        projectId: setup.projectB.id,
+        name: buildUniqueName('step-deny-wait-b'),
+        step: waitStep('Seeded wait'),
+      })
+
+      const { context, page } = await openAuthorPage(browser, setup.author.username)
+      authorContext = context
+
+      // Project A: the import is refused and the canvas keeps its steps and name.
+      await openWithStepPermissions(page, setup.projectA.id, () =>
+        openWorkflowInBuilder(page, waitInA.name, waitInA.id)
+      )
+      await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeEnabled()
+      const dialogA = await importIntoCurrentWorkflow(page, importFile)
+      await expect(page.getByText('Cannot import into this workflow')).toBeVisible()
+      await expect(page.getByText(SCRIPT_BLOCKED_TOOLTIP)).toBeVisible()
+      await dialogA.getByRole('button', { name: 'Cancel' }).click()
+      await expect(dialogA).not.toBeVisible()
+      await expectCanvasStepTitleVisible(page, 'Seeded wait')
+      await expect(canvasStepNode(page, 'Imported script')).toHaveCount(0)
+      await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue(waitInA.name)
+
+      // Project B: the same import replaces the canvas.
+      await openWithStepPermissions(page, setup.projectB.id, () =>
+        openWorkflowInBuilder(page, waitInB.name, waitInB.id)
+      )
+      await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeEnabled()
+      const dialogB = await importIntoCurrentWorkflow(page, importFile)
+      await expect(dialogB).not.toBeVisible()
+      await expectCanvasStepTitleVisible(page, 'Imported script')
+      await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue(importName)
+      await expect(page.getByText('Cannot import into this workflow')).toHaveCount(0)
+    } finally {
+      // A timed-out test may already have torn the context down; still attempt the API cleanup.
+      await authorContext?.close().catch(() => undefined)
+      await cleanup(app, created)
+    }
+  })
+
+  test('importing a definition with a Script step onto a new workflow is refused only where Script is denied', async ({
+    app,
+    browser,
+  }) => {
+    const created = emptyCreated()
+    let authorContext: BrowserContext | undefined
+    const importName = buildUniqueName('step-deny-import-new')
+    const importFile = writeScriptImportFile(importName)
+
+    try {
+      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const { context, page } = await openAuthorPage(browser, setup.author.username)
+      authorContext = context
+
+      // Project A: a new workflow has no confirmation dialog, so the import is refused straight away
+      // and nothing lands on the canvas.
+      await openWithStepPermissions(page, setup.projectA.id, () =>
+        openNewWorkflowBuilder(page, { projectId: setup.projectA.id })
+      )
+      await chooseImportFile(page, importFile)
+      await expect(page.getByText('Cannot import into this workflow')).toBeVisible()
+      await expect(page.getByText(SCRIPT_BLOCKED_TOOLTIP)).toBeVisible()
+      await expect(canvasStepNode(page, 'Imported script')).toHaveCount(0)
+      await expect(page.getByRole('textbox', { name: 'Workflow name' })).not.toHaveValue(importName)
+
+      // Project B: the same import fills the new workflow's canvas.
+      await openWithStepPermissions(page, setup.projectB.id, () =>
+        openNewWorkflowBuilder(page, { projectId: setup.projectB.id })
+      )
+      await chooseImportFile(page, importFile)
+      await expectCanvasStepTitleVisible(page, 'Imported script')
+      await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue(importName)
+      await expect(page.getByText('Cannot import into this workflow')).toHaveCount(0)
+    } finally {
+      // A timed-out test may already have torn the context down; still attempt the API cleanup.
+      await authorContext?.close().catch(() => undefined)
+      await cleanup(app, created)
+    }
+  })
+})
