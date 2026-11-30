@@ -442,7 +442,7 @@ policy or role-assignment actions.
 #### Adding a New Step Type
 
 1. Add the value to `NodeType` in `src/syntara/workflow_core/models.py`. Workflow writes then check it, the `step-author` allow covers it, and it gets its two built-in deny policies.
-2. Add its label to `NODE_KIND_DISPLAY_LABELS` in `src/syntara/workflows/node_kinds.py`, and add triggers and control-flow steps to `TRIGGER_KINDS` or `FLOW_CONTROL_KINDS` in `node_kinds_router.py`.
+2. Add its label to `NODE_KIND_DISPLAY_LABELS` in `src/syntara/workflows/step_types.py`, and add triggers and control-flow steps to `TRIGGER_KINDS` or `FLOW_CONTROL_KINDS` in `step_types_router.py`.
 3. Use the `NodeType` value as the add-step palette entry `id`, so the frontend can gate it.
 
 `tests/unit/workflows/test_node_kinds.py` fails if a grantable type has no label.
@@ -457,7 +457,7 @@ The `/authz` router provides introspection endpoints:
 | `/authz/who_can` | POST | List users who can perform an action (requires `authz:query`) |
 | `/authz/what_can_i` | POST | List all permissions for the current user |
 | `/authz/resource_actions` | GET | List all available resource types and their valid actions |
-| `/node_kinds?project_id=` | GET | List step types with the current user's `step_type:write` verdict in a project |
+| `/step_types?project_id=` | GET | List step types with the current user's `step_type:write` verdict in a project |
 
 `GET /authz/resource_actions` returns the full catalog of resource types and actions as a map. It requires authentication but no specific permission, and involves no database query — the data is static.
 

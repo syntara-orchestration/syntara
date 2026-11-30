@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { NodeKind } from '../../hooks/useNodeKindsQuery'
+import type { NodeKind } from '../../hooks/useStepTypesQuery'
 
 import {
   blockedStepTypesIn,
@@ -39,8 +39,8 @@ vi.mock('../../stores/useWorkflowStore', () => ({
   useWorkflowStore: { getState: () => ({ currentWorkflow: mockCurrentWorkflow() }) },
 }))
 
-vi.mock('../../hooks/useNodeKindsQuery', () => ({
-  useNodeKindsQuery: () => ({
+vi.mock('../../hooks/useStepTypesQuery', () => ({
+  useStepTypesQuery: () => ({
     nodeKindByKind: mockNodeKinds.byKind,
     isLoading: mockNodeKinds.isLoading,
     isUnavailable: mockNodeKinds.isUnavailable,

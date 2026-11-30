@@ -9,7 +9,7 @@ import type {
   FilesAPI,
   IdentityProvidersAPI,
   IntegrationsAPI,
-  NodeKindsAPI,
+  StepTypesAPI,
   SettingsAPI,
   ToolManagerAPI,
   UsersAPI,
@@ -138,10 +138,10 @@ settingsFetchClient.use(authMiddleware)
 export { settingsFetchClient }
 export const settingsClient = createClient(settingsFetchClient)
 
-const nodeKindsFetchClient = createFetchClient<NodeKindsAPI.paths>({ baseUrl: '/api/v1/' })
-nodeKindsFetchClient.use(interfaceTagMiddleware)
-nodeKindsFetchClient.use(authMiddleware)
-export const nodeKindsClient = createClient(nodeKindsFetchClient)
+const stepTypesFetchClient = createFetchClient<StepTypesAPI.paths>({ baseUrl: '/api/v1/' })
+stepTypesFetchClient.use(interfaceTagMiddleware)
+stepTypesFetchClient.use(authMiddleware)
+export const stepTypesClient = createClient(stepTypesFetchClient)
 
 // integrationsFetchClient is exported for use in components that call the API directly inside
 // useQueries queryFn callbacks, where hooks (integrationsClient.useQuery) cannot be used.

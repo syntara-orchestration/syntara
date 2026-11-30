@@ -3,7 +3,7 @@ import type { Server } from 'http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { handlers } from './handlers'
-import { projectWriteDeniedNodeKinds, writeDeniedNodeKinds } from './resources/nodeKinds'
+import { projectWriteDeniedStepTypes, writeDeniedStepTypes } from './resources/stepTypes'
 
 let server: Server
 let baseUrl: string
@@ -34,24 +34,24 @@ type StepTypePermission = {
   } | null
 }
 
-const listNodeKinds = async (query: string): Promise<Response> => fetch(`${baseUrl}/api/v1/node_kinds?${query}`)
+const listStepTypes = async (query: string): Promise<Response> => fetch(`${baseUrl}/api/v1/step_types?${query}`)
 
 const FIRST_PROJECT_ID = 'p-001'
 const SECOND_PROJECT_ID = 'p-002'
 
-describe('GET /api/v1/node_kinds', () => {
+describe('GET /api/v1/step_types', () => {
   it('requires a project_id', async () => {
-    const response = await fetch(`${baseUrl}/api/v1/node_kinds`)
+    const response = await fetch(`${baseUrl}/api/v1/step_types`)
     expect(response.status).toBe(422)
   })
 
   it('rejects an unknown project', async () => {
-    const response = await listNodeKinds('project_id=00000000-0000-0000-0000-000000000000')
+    const response = await listStepTypes('project_id=00000000-0000-0000-0000-000000000000')
     expect(response.status).toBe(404)
   })
 
   it('serves every step type as writable by default', async () => {
-    const response = await listNodeKinds(`project_id=${FIRST_PROJECT_ID}`)
+    const response = await listStepTypes(`project_id=${FIRST_PROJECT_ID}`)
     expect(response.status).toBe(200)
     const entries = (await response.json()) as StepTypePermission[]
     const byKind = new Map(entries.map((entry) => [entry.kind, entry]))
@@ -62,34 +62,34 @@ describe('GET /api/v1/node_kinds', () => {
   })
 
   it('reports a global deny as blocked in every project', async () => {
-    writeDeniedNodeKinds.push('script')
+    writeDeniedStepTypes.push('script')
     try {
       for (const projectId of [FIRST_PROJECT_ID, SECOND_PROJECT_ID]) {
-        const response = await listNodeKinds(`project_id=${projectId}`)
+        const response = await listStepTypes(`project_id=${projectId}`)
         const entries = (await response.json()) as StepTypePermission[]
         const script = entries.find((entry) => entry.kind === 'script')
         expect(script?.can_write).toBe(false)
         expect(script?.blocked_by).toEqual({ kind: 'script', label: 'Script' })
       }
     } finally {
-      writeDeniedNodeKinds.length = 0
+      writeDeniedStepTypes.length = 0
     }
   })
 
   it('reports a project deny as blocked only in that project', async () => {
     // p-001 is the 'default' project; p-002 is 'alice-sandbox'.
-    projectWriteDeniedNodeKinds['default'] = ['script']
+    projectWriteDeniedStepTypes['default'] = ['script']
     try {
-      const blocked = (await (await listNodeKinds(`project_id=${FIRST_PROJECT_ID}`)).json()) as StepTypePermission[]
+      const blocked = (await (await listStepTypes(`project_id=${FIRST_PROJECT_ID}`)).json()) as StepTypePermission[]
       expect(blocked.find((entry) => entry.kind === 'script')?.blocked_by).toEqual({
         kind: 'script',
         label: 'Script',
       })
 
-      const elsewhere = (await (await listNodeKinds(`project_id=${SECOND_PROJECT_ID}`)).json()) as StepTypePermission[]
+      const elsewhere = (await (await listStepTypes(`project_id=${SECOND_PROJECT_ID}`)).json()) as StepTypePermission[]
       expect(elsewhere.find((entry) => entry.kind === 'script')).toMatchObject({ can_write: true, blocked_by: null })
     } finally {
-      delete projectWriteDeniedNodeKinds['default']
+      delete projectWriteDeniedStepTypes['default']
     }
   })
 })

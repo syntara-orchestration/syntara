@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { NodeKind } from '../../hooks/useNodeKindsQuery'
+import type { NodeKind } from '../../hooks/useStepTypesQuery'
 
 import { blockedForkStepTypes, forkLosesAllTriggers, withoutForkStepTypes } from './forkStepTypes'
 
