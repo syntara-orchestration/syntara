@@ -1,9 +1,9 @@
-import type { NodeKindsAPI } from '@syntara/contracts'
+import type { StepTypesAPI } from '@syntara/contracts'
 
-export type StepTypePermissionRead = NodeKindsAPI['components']['schemas']['StepTypePermissionRead']
-export type StepTypeBlockedBy = NodeKindsAPI['components']['schemas']['StepTypeBlockedBy']
+export type StepTypePermissionRead = StepTypesAPI['components']['schemas']['StepTypePermissionRead']
+export type StepTypeBlockedBy = StepTypesAPI['components']['schemas']['StepTypeBlockedBy']
 
-/** Registry grouping that mirrors the backend `node_kinds_router.py` categories. */
+/** Registry grouping that mirrors the backend `step_types_router.py` categories. */
 type NodeKindCategory = 'trigger' | 'flow_control' | 'action'
 
 /** Label shown in tooltips, mirroring the backend `node_kind_display_label`. */
@@ -49,23 +49,23 @@ export const STEP_TYPES: ReadonlyArray<{ kind: string; category: NodeKindCategor
  * Mutated in place by demo scripts so the builder palette can be exercised
  * without a real deny-effect policy.
  */
-export const writeDeniedNodeKinds: string[] = []
+export const writeDeniedStepTypes: string[] = []
 
 /**
  * Kinds the mock principal may not author in one project (a project deny),
  * keyed by project name or UUID. Takes precedence over the global list.
  */
-export const projectWriteDeniedNodeKinds: Record<string, string[]> = {}
+export const projectWriteDeniedStepTypes: Record<string, string[]> = {}
 
 function blockedBy(kind: string): StepTypeBlockedBy {
   return { kind, label: LABELS[kind] ?? kind }
 }
 
 /** Project the step-type verdicts for the calling principal. */
-export function nodeKindsForCaller(projectName: string | null): StepTypePermissionRead[] {
+export function stepTypesForCaller(projectName: string | null): StepTypePermissionRead[] {
   return STEP_TYPES.map(({ kind, category }) => {
-    const projectDenied = projectName != null && (projectWriteDeniedNodeKinds[projectName] ?? []).includes(kind)
-    const globallyDenied = writeDeniedNodeKinds.includes(kind)
+    const projectDenied = projectName != null && (projectWriteDeniedStepTypes[projectName] ?? []).includes(kind)
+    const globallyDenied = writeDeniedStepTypes.includes(kind)
     if (!projectDenied && !globallyDenied) {
       return { kind, category, can_write: true, blocked_by: null }
     }

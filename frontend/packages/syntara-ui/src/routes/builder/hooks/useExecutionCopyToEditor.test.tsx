@@ -1,14 +1,14 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, type MockInstance } from 'vitest'
 
-import type { NodeKind } from '../../../hooks/useNodeKindsQuery'
+import type { NodeKind } from '../../../hooks/useStepTypesQuery'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP } from '../stepTypePaletteGating'
 
 import type { ExecutionCopyData } from './useExecutionCopyToEditor'
 import { useExecutionCopyToEditor } from './useExecutionCopyToEditor'
 
-const { mockNodeKinds, mockUseNodeKindsQuery } = vi.hoisted(() => {
+const { mockNodeKinds, mockUseStepTypesQuery } = vi.hoisted(() => {
   const state = {
     byKind: new Map<string, unknown>(),
     isLoading: false,
@@ -16,7 +16,7 @@ const { mockNodeKinds, mockUseNodeKindsQuery } = vi.hoisted(() => {
   }
   return {
     mockNodeKinds: state,
-    mockUseNodeKindsQuery: vi.fn<
+    mockUseStepTypesQuery: vi.fn<
       (
         projectId: string | null | undefined,
         options?: { enabled?: boolean }
@@ -33,7 +33,7 @@ const { mockNodeKinds, mockUseNodeKindsQuery } = vi.hoisted(() => {
   }
 })
 
-vi.mock('../../../hooks/useNodeKindsQuery', () => ({ useNodeKindsQuery: mockUseNodeKindsQuery }))
+vi.mock('../../../hooks/useStepTypesQuery', () => ({ useStepTypesQuery: mockUseStepTypesQuery }))
 
 vi.mock('../utils/parseImportedDefinition', () => ({
   parseImportedDefinition: vi.fn((def: Record<string, unknown>) => ({
@@ -104,7 +104,7 @@ describe('useExecutionCopyToEditor', () => {
   it('does nothing when executionCopy is undefined', () => {
     const opts = buildOptions()
     renderHook(() => useExecutionCopyToEditor(opts))
-    expect(mockUseNodeKindsQuery).toHaveBeenCalledWith('proj-1', { enabled: false })
+    expect(mockUseStepTypesQuery).toHaveBeenCalledWith('proj-1', { enabled: false })
     expect(opts.dispatch).not.toHaveBeenCalled()
     expect(opts.showSuccess).not.toHaveBeenCalled()
   })
@@ -412,7 +412,7 @@ describe('useExecutionCopyToEditor', () => {
       })
       const { result } = renderHook(() => useExecutionCopyToEditor(opts))
 
-      expect(mockUseNodeKindsQuery).toHaveBeenCalledWith(undefined, { enabled: false })
+      expect(mockUseStepTypesQuery).toHaveBeenCalledWith(undefined, { enabled: false })
       expect(opts.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'SET_MOST_RECENT_EXECUTION' }) as unknown
       )

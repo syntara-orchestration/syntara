@@ -1,4 +1,4 @@
-import type { NodeKind } from '../../hooks/useNodeKindsQuery'
+import type { NodeKind } from '../../hooks/useStepTypesQuery'
 
 /** A raw run definition as stored on the execution and sent to `POST /workflows`. */
 export type RawWorkflowDefinition = Record<string, unknown>

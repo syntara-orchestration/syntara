@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from 'react'
 
-import { useNodeKindsQuery } from '../../../hooks/useNodeKindsQuery'
+import { useStepTypesQuery } from '../../../hooks/useStepTypesQuery'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { BuilderAction } from '../builderReducer'
 import { blockedStepTypesIn, withoutStepTypes, type CanvasDefinition } from '../stepTypeCanvasGuards'
@@ -119,7 +119,7 @@ export function useExecutionCopyToEditor({
   const currentWorkflow = useWorkflowStore((s) => s.currentWorkflow)
 
   const definition = executionCopy && !executionCopy.preserveWorkflow ? executionCopy.workflowDefinition : undefined
-  const { nodeKindByKind, isLoading, isUnavailable } = useNodeKindsQuery(projectId, { enabled: Boolean(definition) })
+  const { nodeKindByKind, isLoading, isUnavailable } = useStepTypesQuery(projectId, { enabled: Boolean(definition) })
   const parsed = useMemo(() => (definition ? parseImportedDefinition(definition) : null), [definition])
   const verdictsReady = Boolean(projectId) && !isLoading && !isUnavailable
   const blocked = useMemo(

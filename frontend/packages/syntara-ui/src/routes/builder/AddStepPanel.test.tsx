@@ -20,8 +20,8 @@ vi.mock('./registry/StepRegistry', () => ({
 
 // Step-type gating is covered by AddStepPanel.stepTypeGating.test.tsx; keep the
 // registry empty here so every palette entry stays ungated.
-vi.mock('../../hooks/useNodeKindsQuery', () => ({
-  useNodeKindsQuery: () => ({
+vi.mock('../../hooks/useStepTypesQuery', () => ({
+  useStepTypesQuery: () => ({
     query: { isPending: false },
     nodeKinds: [],
     nodeKindByKind: new Map(),
