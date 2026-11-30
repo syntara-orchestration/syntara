@@ -39,7 +39,7 @@ describe('formPromptSettingsNormalization', () => {
   it('returns non form_prompt activities unchanged from normalize', () => {
     const script: Activity = {
       id: 'script-1',
-      type: ActivityTypeEnum.SCRIPT,
+      type: ActivityTypeEnum.SCRIPT_PYTHON,
       parameters: { fallback_behavior: 'fail' },
     }
     expect(normalizeFormPromptActivityForDefinition(script)).toBe(script)

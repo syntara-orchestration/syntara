@@ -91,9 +91,9 @@ def _handcrafted_workflow_definition(
         "nodes": [
             {
                 "id": "producer",
-                "type": "script",
+                "type": "script_python",
                 "name": "Option Producer",
-                "parameters": {"language": "python", "code": producer_code},
+                "parameters": {"code": producer_code},
                 "position": {"x": 320, "y": 180},
             },
             {
@@ -158,10 +158,9 @@ def _handcrafted_workflow_definition(
             },
             {
                 "id": "consumer",
-                "type": "script",
+                "type": "script_python",
                 "name": "Use Submitted Values",
                 "parameters": {
-                    "language": "python",
                     "code": consumer_code,
                     "environment": {"FORM_PROMPT_RESULT": f"${{{prompt_node_id}}}"},
                 },
@@ -169,9 +168,9 @@ def _handcrafted_workflow_definition(
             },
             {
                 "id": "fallback_handler",
-                "type": "script",
+                "type": "script_bash",
                 "name": "Use Defaults",
-                "parameters": {"language": "bash", "code": 'echo "default path executed"'},
+                "parameters": {"code": 'echo "default path executed"'},
                 "position": {"x": 800, "y": 280},
             },
         ],

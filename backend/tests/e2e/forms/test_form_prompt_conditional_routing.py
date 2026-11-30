@@ -58,9 +58,8 @@ def _conditional_form_prompt_workflow_definition(name: str) -> WorkflowDefinitio
                 {
                     "id": "red_executor",
                     "name": "Red Pill",
-                    "type": "script",
+                    "type": "script_bash",
                     "parameters": {
-                        "language": "bash",
                         "code": 'echo "$COLOR selected"',
                         "environment": {"COLOR": "${form_prompt.response_data.color}"},
                     },
@@ -68,9 +67,8 @@ def _conditional_form_prompt_workflow_definition(name: str) -> WorkflowDefinitio
                 {
                     "id": "blue_executor",
                     "name": "Blue Pill",
-                    "type": "script",
+                    "type": "script_bash",
                     "parameters": {
-                        "language": "bash",
                         "code": 'echo "$COLOR selected"',
                         "environment": {"COLOR": "${form_prompt.response_data.color}"},
                     },

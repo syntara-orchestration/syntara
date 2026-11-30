@@ -495,7 +495,7 @@ export const activityExecutions: Record<string, ActivityExecutionMockSeed[]> = {
       updated_at: mockDate.minutesAgo10,
       execution_id: 'exec-form-prompt-fallback-continue',
       activity_name: 'continue_with_defaults',
-      node_type: 'script',
+      node_type: 'script_python',
       temporal_activity_id: 'continue_with_defaults-activity',
       status: 'running',
       started_at: mockDate.minutesAgo10,
@@ -639,7 +639,6 @@ export const activityExecutions: Record<string, ActivityExecutionMockSeed[]> = {
       started_at: mockDate.hoursAgo3Plus1s,
       completed_at: mockDate.hoursAgo3Plus2s,
       input_data: {
-        language: 'bash',
         code: 'echo "Step 2: Starting"\nsleep 1\necho "Step 2: Complete"',
       } as Record<string, unknown>,
       output_data: null,

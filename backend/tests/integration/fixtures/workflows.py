@@ -37,9 +37,8 @@ async def test_workflow_definition() -> dict[str, Any]:
             {
                 "id": "test_activity",
                 "name": "test_activity",
-                "type": "script",
+                "type": "script_bash",
                 "parameters": {
-                    "language": "bash",
                     "code": "echo 'test'",
                 },
             }
@@ -146,14 +145,14 @@ async def form_trigger_workflow_definition() -> dict[str, Any]:
             {
                 "id": "form_target",
                 "name": "Form Target",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo form"},
+                "type": "script_bash",
+                "parameters": {"code": "echo form"},
             },
             {
                 "id": "manual_target",
                 "name": "Manual Target",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo manual"},
+                "type": "script_bash",
+                "parameters": {"code": "echo manual"},
             },
         ],
         "edges": [
@@ -245,7 +244,7 @@ async def test_activity(
     activity = ActivityExecution(
         execution_id=test_execution.id,
         activity_name="test_activity",
-        node_type="script",
+        node_type="script_python",
         temporal_activity_id="temporal-123",
         status=ActivityStatus.COMPLETED,
         labels={"environment": "test"},

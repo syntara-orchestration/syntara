@@ -10,9 +10,9 @@ describe('convertV2Definition WF2 shape', () => {
     const scriptId = 'activity_2092e94e_bd46_4aab_8b0e_6040e1276100'
 
     const nodes = [
-      { id: scriptId, name: 'Script', type: 'script', parameters: {} },
+      { id: scriptId, name: 'Script', type: 'script_python', parameters: {} },
       { id: formId, name: 'Form', type: 'form_prompt', parameters: {} },
-      { id: 'activity_c5a66f38_3d45_43c5_8644_90e5575595c5', name: 'Script 2', type: 'script', parameters: {} },
+      { id: 'activity_c5a66f38_3d45_43c5_8644_90e5575595c5', name: 'Script 2', type: 'script_python', parameters: {} },
     ]
     const v2Edges = [
       { from: triggerId, to: formId },

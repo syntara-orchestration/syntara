@@ -703,13 +703,10 @@ def _sample_workflow_definition(name: str, description: str) -> dict:
         "nodes": [
             {
                 "id": "step1",
-                "type": "script",
+                "type": "script_python",
                 "name": f"Run {name}",
-                "config": {
-                    "language": "python",
-                    "code": f"print('Running {name}')",
-                    "timeout": 300,
-                },
+                "parameters": {"code": f"print('Running {name}')"},
+                "settings": {"timeout": 300},
             }
         ],
         "edges": [{"from": "trigger_manual", "to": "step1"}],

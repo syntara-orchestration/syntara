@@ -43,7 +43,7 @@ async def _test_form_prompt_activity(activity_input: FormPromptActivityInput) ->
     activity.raise_complete_async()
 
 
-@activity.defn(name=ActivityName.SCRIPT)
+@activity.defn(name=ActivityName.SCRIPT_PYTHON)
 async def _test_script_activity(
     resolved_parameters: dict[str, Any],
     outputs: dict[str, str] | None = None,
@@ -78,9 +78,8 @@ triggers:
   type: manual_trigger
 nodes:
 - id: scan
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "return-options"
 - id: form1
   type: form_prompt
@@ -101,9 +100,8 @@ nodes:
           label_key: display_label
           value_key: value
 - id: process_step
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('processing')"
 edges:
 - from: trigger_manual

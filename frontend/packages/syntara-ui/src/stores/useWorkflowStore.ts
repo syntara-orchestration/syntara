@@ -610,11 +610,12 @@ export { getActivityMetadata } from './workflowStoreTypes'
 export * from './workflowStoreSelectors'
 
 // Factory helpers live in workflowFactories.ts and are re-exported here for compatibility.
+export { createManualTrigger, createScheduledTrigger, createEventTrigger } from './workflowFactories'
 export {
-  createManualTrigger,
-  createScheduledTrigger,
-  createEventTrigger,
-  createScriptActivity,
+  createWebhookTrigger,
+  createEdaTrigger,
+  createPythonScriptActivity,
+  createBashScriptActivity,
   createApiActivity,
   createAgenticActivity,
   createConditionActivity,

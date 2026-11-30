@@ -24,6 +24,18 @@ export const FeatureFlagDemo = lazy(() =>
 )
 export const Approvals = lazy(() => import('../routes/approvals/Approvals'))
 export const TasksAccessGate = lazy(() => import('../routes/tasks/TasksAccessGate'))
+export const ExecutionPlane = lazy(() => import('../routes/execution-plane/ExecutionPlane'))
+export const CreateExecutionTarget = lazy(() =>
+  import('../routes/execution-plane/CreateExecutionTarget').then((m) => ({
+    default: m.CreateExecutionTarget,
+  }))
+)
+export const EditExecutionTarget = lazy(() =>
+  import('../routes/execution-plane/EditExecutionTarget').then((m) => ({
+    default: m.EditExecutionTarget,
+  }))
+)
+export const ExecutionTargetDetail = lazy(() => import('../routes/execution-plane/ExecutionTargetDetail'))
 export const AccessManagement = lazy(() =>
   import('../routes/access-management/AccessManagement').then((m) => ({ default: m.AccessManagement }))
 )

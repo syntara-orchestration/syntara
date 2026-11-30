@@ -50,7 +50,7 @@ def _wf(
     successors = iterate_successors
     if successors is None:
         successors = {
-            loop_id: [ActivityNode(node_id=sorted(body)[0], node_type="script", parameters={})]
+            loop_id: [ActivityNode(node_id=sorted(body)[0], node_type="script_python", parameters={})]
             for loop_id, body in bodies.items()
             if body
         }
@@ -146,7 +146,7 @@ async def test_the_iteration_being_replayed_is_recorded_for_its_body(patched_wor
 
     wf.loop_body_map = {"body_a": "loop_1"}
     wf.node_control_data = {"loop_1": {"current_index": 1}}
-    body = ActivityNode(node_id="body_a", node_type="script", parameters={})
+    body = ActivityNode(node_id="body_a", node_type="script_python", parameters={})
     assert wf._source_temporal_activity_id(body) == "body_a_iter_1"
 
 
@@ -189,7 +189,7 @@ async def test_body_occurrence_switches_enclosing_loop_to_live_mode(patched_work
     from syntara.workflow_core.graph import ActivityNode
 
     wf.node_control_data["loop_1"] = {"current_index": 2}
-    wf._enter_live_retry_mode_at_selected_node(ActivityNode(node_id="body_a", node_type="script", parameters={}))
+    wf._enter_live_retry_mode_at_selected_node(ActivityNode(node_id="body_a", node_type="script_python", parameters={}))
     assert wf._retry_live_loop_ids == {"loop_1"}
     assert "loop_1" not in wf._retry_replay_candidates
 
@@ -228,7 +228,7 @@ async def test_continue_on_failure_restarts_at_lowest_failed_iteration(patched_w
 
     from syntara.workflow_core.graph import ActivityNode
 
-    selected_node = ActivityNode(node_id="body_a", node_type="script", parameters={})
+    selected_node = ActivityNode(node_id="body_a", node_type="script_python", parameters={})
     assert wf._enter_live_retry_mode_at_selected_node(selected_node)
     assert wf._retry_live_loop_ids == {"loop_1"}
     assert "loop_1" not in wf._retry_replay_candidates
@@ -274,7 +274,9 @@ def test_nested_loop_feedback_preserves_parent_for_retry_path(patched_workflow) 
 
     assert wf.loop_body_map["inner"] == "outer"
     assert wf._loop_ancestor_chain("body_a") == ["outer", "inner"]
-    assert wf._enter_live_retry_mode_at_selected_node(ActivityNode(node_id="body_a", node_type="script", parameters={}))
+    assert wf._enter_live_retry_mode_at_selected_node(
+        ActivityNode(node_id="body_a", node_type="script_python", parameters={})
+    )
     assert wf._retry_live_loop_ids == {"outer", "inner"}
 
 
@@ -312,7 +314,7 @@ async def test_loop_probe_uses_iterate_successors_not_recursive_loop_membership(
         bodies={"outer": {"outer_step", "inner", "inner_step"}},
         iterate_successors={
             "outer": [
-                ActivityNode(node_id="outer_step", node_type="script", parameters={}),
+                ActivityNode(node_id="outer_step", node_type="script_python", parameters={}),
                 ActivityNode(node_id="inner", node_type="loop", parameters={}),
             ]
         },
@@ -332,7 +334,7 @@ async def test_loop_probe_never_falls_back_to_recursive_body_membership(patched_
     wf = _wf(
         retry_points=["step_after_loops"],
         bodies={"outer": {"outer_step", "inner_step"}},
-        iterate_successors={"outer": [ActivityNode(node_id="outer_step", node_type="script", parameters={})]},
+        iterate_successors={"outer": [ActivityNode(node_id="outer_step", node_type="script_python", parameters={})]},
     )
     patched_workflow.execute_activity.return_value = False
     state = ForEachLoopState(type=LoopType.FOR_EACH, items=[1], current_index=0)
@@ -346,11 +348,11 @@ async def test_loop_probe_never_falls_back_to_recursive_body_membership(patched_
 async def test_loop_probe_walks_through_disabled_iterate_entries(patched_workflow) -> None:
     disabled_entry = ActivityNode(
         node_id="disabled_entry",
-        node_type="script",
+        node_type="script_python",
         parameters={},
         settings=NodeSettingsNoRetry(disabled=True),
     )
-    executable_entry = ActivityNode(node_id="body_a", node_type="script", parameters={})
+    executable_entry = ActivityNode(node_id="body_a", node_type="script_python", parameters={})
     wf = _wf(
         retry_points=["after"],
         bodies={"loop_1": {"disabled_entry", "body_a"}},
@@ -370,7 +372,7 @@ async def test_loop_probe_walks_through_disabled_iterate_entries(patched_workflo
 async def test_loop_without_executable_entry_uses_synced_iteration_count(patched_workflow) -> None:
     disabled_entry = ActivityNode(
         node_id="disabled_entry",
-        node_type="script",
+        node_type="script_python",
         parameters={},
         settings=NodeSettingsNoRetry(disabled=True),
     )
@@ -400,7 +402,7 @@ async def test_loop_without_executable_entry_uses_synced_iteration_count(patched
 async def test_loop_without_entry_or_synced_count_fails_closed(patched_workflow) -> None:
     disabled_entry = ActivityNode(
         node_id="disabled_entry",
-        node_type="script",
+        node_type="script_python",
         parameters={},
         settings=NodeSettingsNoRetry(disabled=True),
     )
@@ -422,7 +424,7 @@ async def test_nested_loop_probe_passes_outer_then_inner_index(patched_workflow)
     wf = _wf(
         retry_points=["step_after_loops"],
         bodies={"inner": {"inner_step"}},
-        iterate_successors={"inner": [ActivityNode(node_id="inner_step", node_type="script", parameters={})]},
+        iterate_successors={"inner": [ActivityNode(node_id="inner_step", node_type="script_python", parameters={})]},
     )
     wf.loop_body_map = {"inner": "outer"}
     wf.node_control_data = {"outer": {"current_index": 2}}
@@ -626,7 +628,7 @@ def test_selected_nested_failure_refreshes_inner_items_from_the_target_outer_ite
         "inner": ForEachLoopState(items=["stale-0", "stale-1", "stale-2"], current_index=2),
     }
     wf.resolver.set_namespace("loop", {})
-    selected_node = ActivityNode(node_id="body_a", node_type="script", parameters={})
+    selected_node = ActivityNode(node_id="body_a", node_type="script_python", parameters={})
     inner_loop = ActivityNode(
         node_id="inner",
         node_type="loop",

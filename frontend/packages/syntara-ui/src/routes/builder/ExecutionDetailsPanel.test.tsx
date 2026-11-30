@@ -195,7 +195,7 @@ describe('ExecutionDetailsPanel', () => {
             },
           },
         },
-        { id: 'task-2', name: 'Send notification', type: 'script' },
+        { id: 'task-2', name: 'Send notification', type: 'script_python' },
       ],
     }
 

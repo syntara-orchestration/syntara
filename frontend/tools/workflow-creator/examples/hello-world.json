@@ -22,9 +22,8 @@
           "name": "Say Hello",
           "type": "task",
           "task": {
-            "executor": "script",
+            "executor": "script_python",
             "config": {
-              "language": "python",
               "code": "print('Hello, World!')",
               "timeout_seconds": 60
             }
@@ -36,9 +35,8 @@
           "name": "Say Goodbye",
           "type": "task",
           "task": {
-            "executor": "script",
+            "executor": "script_python",
             "config": {
-              "language": "python",
               "code": "print('Goodbye, World!')",
               "timeout_seconds": 60
             }

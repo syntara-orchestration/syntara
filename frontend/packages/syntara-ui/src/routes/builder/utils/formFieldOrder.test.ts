@@ -43,7 +43,7 @@ describe('buildFormFieldOrderMap', () => {
           type: ActivityTypeEnum.FORM_PROMPT,
           parameters: { form_definition: { fields: fieldOrder.map((value_name) => ({ value_name })) } },
         },
-        { id: 'script-1', type: ActivityTypeEnum.SCRIPT, parameters: {} },
+        { id: 'script-1', type: ActivityTypeEnum.SCRIPT_PYTHON, parameters: {} },
       ],
       triggers: [
         { id: 'manual-1', type: TriggerTypeEnum.MANUAL_TRIGGER, parameters: {} },
@@ -131,7 +131,7 @@ describe('orderFormActivityData', () => {
     const genericData = { id: '42', environment: 'stage' }
 
     expect(orderFormActivityData(parameters, ActivityTypeEnum.FORM_PROMPT, fieldOrder, 'input')).toBe(parameters)
-    expect(orderFormActivityData(genericData, ActivityTypeEnum.SCRIPT, fieldOrder, 'output')).toBe(genericData)
+    expect(orderFormActivityData(genericData, ActivityTypeEnum.SCRIPT_PYTHON, fieldOrder, 'output')).toBe(genericData)
   })
 
   it('passes malformed values and missing ordering through unchanged', () => {

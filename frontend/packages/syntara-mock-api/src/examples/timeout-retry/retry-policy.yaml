@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: "2.0.0"
 name: retry-test
 description: Test activity retry
 
@@ -10,9 +10,8 @@ triggers:
 nodes:
   - id: flaky_task
     name: Flaky Task
-    type: script
+    type: script_bash_bash
     parameters:
-      language: bash
       code: |
         # Fail on first 2 attempts, succeed on 3rd
         ATTEMPT_FILE="/tmp/attempt_counter_$$"

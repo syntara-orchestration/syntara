@@ -187,7 +187,7 @@ async def test_restored_predecessor_counts_toward_converge_gate(mock_wf: MagicMo
     # replay for it; that is what _prepare_retry would have loaded beforehand.
     wf._retry_source_statuses = {"b1": "completed"}
     mock_wf.execute_activity = AsyncMock(return_value={"b1": {"v": 1}})
-    node = ActivityNode(node_id="b1", node_type="script", parameters={})
+    node = ActivityNode(node_id="b1", node_type="script_python", parameters={})
     graph = _converge_graph()
     result = await wf._restore_node_state(node, graph)
     from .conftest import complete_supplied_node
@@ -210,7 +210,7 @@ async def test_converge_is_not_skipped_when_a_predecessor_was_restored(mock_wf: 
     # replay for it; that is what _prepare_retry would have loaded beforehand.
     wf._retry_source_statuses = {"b1": "completed"}
     mock_wf.execute_activity = AsyncMock(return_value={"b1": {"v": 1}})
-    node = ActivityNode(node_id="b1", node_type="script", parameters={})
+    node = ActivityNode(node_id="b1", node_type="script_python", parameters={})
     graph = _converge_graph()
     result = await wf._restore_node_state(node, graph)
     from .conftest import complete_supplied_node

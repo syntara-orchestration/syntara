@@ -28,9 +28,8 @@
               "name": "Condition True",
               "type": "task",
               "task": {
-                "executor": "script",
+                "executor": "script_python",
                 "config": {
-                  "language": "python",
                   "code": "print('Condition was true!')",
                   "timeout_seconds": 60
                 }
@@ -44,9 +43,8 @@
               "name": "Condition False",
               "type": "task",
               "task": {
-                "executor": "script",
+                "executor": "script_python",
                 "config": {
-                  "language": "python",
                   "code": "print('Condition was false!')",
                   "timeout_seconds": 60
                 }
@@ -71,9 +69,8 @@
                 "name": "Process Item",
                 "type": "task",
                 "task": {
-                  "executor": "script",
+                  "executor": "script_python",
                   "config": {
-                    "language": "python",
                     "code": "print(f'Processing item...')",
                     "timeout_seconds": 60
                   }

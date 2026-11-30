@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: "2.0.0"
 name: script-failure-test
 description: Test script execution failure
 
@@ -10,9 +10,8 @@ triggers:
 nodes:
   - id: failing_script
     name: Script That Fails
-    type: script
+    type: script_bash_bash
     parameters:
-      language: bash
       code: |
         echo "This script will fail" >&2
         exit 1

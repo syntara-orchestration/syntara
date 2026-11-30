@@ -66,7 +66,7 @@ describe('useActivityNameMap', () => {
   })
 
   it('prefers store activities over workflow definition', () => {
-    vi.mocked(useActivities).mockReturnValue([{ id: 'task-1', name: 'Store Name', type: 'script' }] as never)
+    vi.mocked(useActivities).mockReturnValue([{ id: 'task-1', name: 'Store Name', type: 'script_python' }] as never)
     vi.mocked(useTriggers).mockReturnValue([])
 
     const wfDef: WorkflowDefShape = {
@@ -81,16 +81,16 @@ describe('useActivityNameMap', () => {
   })
 
   it('returns the workflow node type map for execution labels', () => {
-    vi.mocked(useActivities).mockReturnValue([{ id: 'task-1', name: 'Store Name', type: 'script' }] as never)
+    vi.mocked(useActivities).mockReturnValue([{ id: 'task-1', name: 'Store Name', type: 'script_python' }] as never)
     vi.mocked(useTriggers).mockReturnValue([])
 
     const { result } = renderHook(() => useActivityNameMap(null, activityStates))
 
-    expect(result.current.typeMap.get('task-1')).toBe('script')
+    expect(result.current.typeMap.get('task-1')).toBe('script_python')
   })
 
   it('uses the workflow trigger type when store data omits that trigger', () => {
-    vi.mocked(useActivities).mockReturnValue([{ id: 'task-1', name: 'Store Task', type: 'script' }] as never)
+    vi.mocked(useActivities).mockReturnValue([{ id: 'task-1', name: 'Store Task', type: 'script_python' }] as never)
     vi.mocked(useTriggers).mockReturnValue([])
 
     const wfDef: WorkflowDefShape = {
@@ -190,7 +190,7 @@ describe('useActivityNameMap', () => {
       vi.mocked(useTriggers).mockReturnValue(undefined)
 
       const wfDef: WorkflowDefShape = {
-        workflow: { activities: [{ id: 'script-1', name: 'Script', type: 'script' }] },
+        workflow: { activities: [{ id: 'script-1', name: 'Script', type: 'script_python' }] },
       }
       const states = new Map<string, ActivityState>([
         ['script-1', { activityId: 'script-1', status: 'completed', iteration: 0 }],

@@ -39,7 +39,8 @@ def workflow_def_schema() -> dict[str, Any]:
 def executor_control_types() -> set[str]:
     """All executor and control node types (excludes triggers and internal_activity)."""
     return {
-        NodeType.SCRIPT,
+        NodeType.SCRIPT_PYTHON,
+        NodeType.SCRIPT_BASH,
         NodeType.HTTP_REQUEST,
         NodeType.AAP_JOB_TEMPLATE,
         NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
@@ -133,7 +134,7 @@ class TestTypedNodeUnionParity:
         ("node_type", "params"),
         [
             # Executors
-            ("script", {"language": "bash", "code": "echo 1"}),
+            ("script", {"code": "echo 1"}),
             ("http_request", {"method": "GET", "url": "https://example.com"}),
             ("aap_job_template", {"job_template_id": 1}),
             ("aap_workflow_job_template", {"workflow_job_template_id": 1}),
