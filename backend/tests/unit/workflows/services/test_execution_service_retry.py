@@ -401,7 +401,7 @@ class TestFailedStepTypes:
 
         failed_script = Mock(spec=ActivityExecution)
         failed_script.status = ActivityStatus.FAILED
-        failed_script.node_type = NodeType.SCRIPT
+        failed_script.node_type = NodeType.SCRIPT_PYTHON
 
         result = Mock()
         result.all.return_value = [unknown_type, failed_script]
@@ -417,7 +417,7 @@ class TestFailedStepTypes:
         failed_script = Mock(spec=ActivityExecution)
         failed_script.status = ActivityStatus.FAILED
         failed_script.activity_name = "workflow-node-id"
-        failed_script.node_type = NodeType.SCRIPT
+        failed_script.node_type = NodeType.SCRIPT_PYTHON
 
         failed_http = Mock(spec=ActivityExecution)
         failed_http.status = ActivityStatus.FAILED

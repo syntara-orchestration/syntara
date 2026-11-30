@@ -110,10 +110,9 @@ print(json.dumps({
         "nodes": [
             {
                 "id": "consume",
-                "type": "script",
+                "type": "script_bash",
                 "name": "Consume Form Values",
                 "parameters": {
-                    "language": "python",
                     "code": consumer_code,
                     "environment": {
                         "REASON": f"${{{trigger_id}.response_data.reason}}",
@@ -133,7 +132,7 @@ def _definition_with_invalid_form_trigger(name: str, *, fields: list[dict[str, A
     """Build a structurally valid graph around intentionally invalid trigger fields."""
     definition = _form_trigger_workflow_definition(name)
     definition["triggers"][0]["parameters"]["form_definition"]["fields"] = fields
-    definition["nodes"][0]["parameters"] = {"language": "bash", "code": "echo done"}
+    definition["nodes"][0]["parameters"] = {"code": "echo done"}
     return definition
 
 

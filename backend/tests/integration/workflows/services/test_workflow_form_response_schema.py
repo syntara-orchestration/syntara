@@ -123,8 +123,8 @@ def _large_static_option_workflow_definition() -> dict[str, Any]:
         "nodes": [
             {
                 "id": "finish",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo done"},
+                "type": "script_bash",
+                "parameters": {"code": "echo done"},
             }
         ],
         "edges": [{"from": "form_trigger", "to": "finish"}],
@@ -151,8 +151,8 @@ def _workflow_definition() -> dict[str, Any]:
             },
             {
                 "id": "finish",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo done"},
+                "type": "script_bash",
+                "parameters": {"code": "echo done"},
             },
         ],
         "edges": [

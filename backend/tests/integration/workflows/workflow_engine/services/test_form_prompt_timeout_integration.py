@@ -84,9 +84,8 @@ nodes:
   settings:
     continue_on_failure: false
 - id: next_step
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('submitted')"
 edges:
 - from: trigger_manual
@@ -122,14 +121,12 @@ nodes:
   settings:
     continue_on_failure: true
 - id: submitted_step
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('submitted')"
 - id: fallback_step
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('expired')"
 edges:
 - from: trigger_manual
@@ -145,7 +142,7 @@ edges:
     return result
 
 
-@activity.defn(name=ActivityName.SCRIPT)
+@activity.defn(name=ActivityName.SCRIPT_PYTHON)
 async def _test_script_activity(
     resolved_parameters: dict[str, Any],
     outputs: dict[str, str] | None = None,
@@ -294,14 +291,12 @@ nodes:
     strategy: any
     n_required: 1
 - id: post_converge
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('done')"
 - id: fast_submitted
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('fast submitted')"
 edges:
 - from: trigger_manual
@@ -395,14 +390,12 @@ nodes:
   settings:
     continue_on_failure: true
 - id: after_form
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('submitted')"
 - id: after_timeout
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('expired')"
 edges:
 - from: trigger_manual

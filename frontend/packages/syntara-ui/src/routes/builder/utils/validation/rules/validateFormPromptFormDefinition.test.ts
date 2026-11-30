@@ -78,7 +78,7 @@ describe('validateFormPromptFormDefinition', () => {
     const activities = [
       {
         id: 'script-1',
-        type: ActivityTypeEnum.SCRIPT,
+        type: ActivityTypeEnum.SCRIPT_PYTHON,
         parameters: { form_definition: { fields: [] } },
       },
     ]

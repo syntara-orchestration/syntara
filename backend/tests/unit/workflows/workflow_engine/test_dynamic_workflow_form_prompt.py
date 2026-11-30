@@ -91,7 +91,7 @@ def _build_form_prompt_graph(*, with_predecessor: bool = True, with_successor: b
     if with_predecessor:
         backend.add_node(
             "scan",
-            {"id": "scan", "type": "script", "name": "Scan Data", "parameters": {}},
+            {"id": "scan", "type": "script_python", "name": "Scan Data", "parameters": {}},
         )
         backend.add_edge("trigger", "scan", None)
         backend.add_edge("scan", "form1", None)
@@ -101,7 +101,7 @@ def _build_form_prompt_graph(*, with_predecessor: bool = True, with_successor: b
     if with_successor:
         backend.add_node(
             "process",
-            {"id": "process", "type": "script", "name": "Process Data", "parameters": {}},
+            {"id": "process", "type": "script_python", "name": "Process Data", "parameters": {}},
         )
         backend.add_edge("form1", "process", {"from_port": "submitted"})
 
@@ -337,7 +337,7 @@ class TestPrepareFormPromptArgs:
         backend = InMemoryGraphBackend()
         backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
         backend.add_node("my_form", {"id": "my_form", "type": "form_prompt", "parameters": {}})
-        backend.add_node("next", {"id": "next", "type": "script", "name": "Next Step", "parameters": {}})
+        backend.add_node("next", {"id": "next", "type": "script_python", "name": "Next Step", "parameters": {}})
         backend.add_edge("trigger", "my_form", None)
         backend.add_edge("my_form", "next", {"from_port": "submitted"})
         graph = WorkflowGraph(backend)
@@ -977,7 +977,7 @@ class TestLoopActivityHistoryKeys:
 
     def test_history_activity_id_is_none_for_other_node_types_in_loop(self) -> None:
         wf = self._loop_workflow("node1", 2)
-        node = ActivityNode(node_id="node1", node_type="script", parameters={})
+        node = ActivityNode(node_id="node1", node_type="script_python", parameters={})
         assert wf._history_activity_id(node) is None
 
     @pytest.mark.asyncio

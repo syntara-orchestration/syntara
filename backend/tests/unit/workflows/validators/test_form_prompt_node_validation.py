@@ -29,7 +29,7 @@ def _workflow_with_form_prompt(
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {"id": "form", "type": "form_prompt", "parameters": parameters},
-            {"id": "consumer", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+            {"id": "consumer", "type": "script_bash", "parameters": {"code": "echo done"}},
         ],
         "edges": [
             {"from": "trigger", "to": "form"},
@@ -53,7 +53,7 @@ class TestFormPromptPlacementMatrix:
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "done", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+                {"id": "done", "type": "script_bash", "parameters": {"code": "echo done"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "form"},
@@ -70,13 +70,13 @@ class TestFormPromptPlacementMatrix:
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "script1", "type": "script", "parameters": {"language": "bash", "code": "echo 1"}},
+                {"id": "script1", "type": "script_bash", "parameters": {"code": "echo 1"}},
                 {
                     "id": "form",
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "script2", "type": "script", "parameters": {"language": "bash", "code": "echo 2"}},
+                {"id": "script2", "type": "script_bash", "parameters": {"code": "echo 2"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "script1"},
@@ -94,13 +94,13 @@ class TestFormPromptPlacementMatrix:
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "setup", "type": "script", "parameters": {"language": "bash", "code": "echo setup"}},
+                {"id": "setup", "type": "script_bash", "parameters": {"code": "echo setup"}},
                 {
                     "id": "form",
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "done", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+                {"id": "done", "type": "script_bash", "parameters": {"code": "echo done"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "setup"},
@@ -147,7 +147,7 @@ class TestFormPromptPlacementMatrix:
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "done", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+                {"id": "done", "type": "script_bash", "parameters": {"code": "echo done"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "cond"},
@@ -175,7 +175,7 @@ class TestFormPromptPlacementMatrix:
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "done", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+                {"id": "done", "type": "script_bash", "parameters": {"code": "echo done"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "form1"},
@@ -198,7 +198,7 @@ class TestFormPromptPlacementMatrix:
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "script", "type": "script", "parameters": {"language": "bash", "code": "echo 1"}},
+                {"id": "script", "type": "script_bash", "parameters": {"code": "echo 1"}},
                 {"id": "converge", "type": "converge", "parameters": {}},
             ],
             "edges": [
@@ -268,7 +268,7 @@ class TestFormPromptPortRules:
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "ok", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
+                {"id": "ok", "type": "script_bash", "parameters": {"code": "echo ok"}},
                 {
                     "id": "form",
                     "type": "form_prompt",
@@ -292,8 +292,8 @@ class TestFormPromptPortRules:
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "ok", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
-                {"id": "fail_handler", "type": "script", "parameters": {"language": "bash", "code": "echo fail"}},
+                {"id": "ok", "type": "script_bash", "parameters": {"code": "echo ok"}},
+                {"id": "fail_handler", "type": "script_bash", "parameters": {"code": "echo fail"}},
                 {
                     "id": "form",
                     "type": "form_prompt",
@@ -330,7 +330,7 @@ class TestFormPromptNoFalsePositives:
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {"id": "approve", "type": "approval", "parameters": {}},
-                {"id": "ok", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
+                {"id": "ok", "type": "script_bash", "parameters": {"code": "echo ok"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "approve"},
@@ -541,7 +541,7 @@ def test_collect_findings_reports_form_prompt_field_type_errors(
                     "response_window": 30,
                 },
             },
-            {"id": "consumer", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+            {"id": "consumer", "type": "script_bash", "parameters": {"code": "echo done"}},
         ],
         "edges": [
             {"from": "trigger", "to": "form_prompt"},

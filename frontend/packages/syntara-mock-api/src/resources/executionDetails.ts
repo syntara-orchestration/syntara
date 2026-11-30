@@ -64,9 +64,8 @@ const orderedResponseFormParameters = {
 } satisfies Extract<WorkflowNode, { type: typeof ActivityTypeEnum.FORM_PROMPT }>['parameters']
 
 const continueDefaultsScriptParameters = {
-  language: 'python' as const,
   code: '# continue with defaults',
-} satisfies Extract<WorkflowNode, { type: 'script' }>['parameters']
+} satisfies Extract<WorkflowNode, { type: 'script_python' }>['parameters']
 
 function toActivityData(activity: ActivityExecutionMockSeed): ActivityData {
   return {
@@ -101,7 +100,7 @@ function layoutCheckNode(): WorkflowNode {
 function continueDefaultsNode(): WorkflowNode {
   return {
     id: 'continue_with_defaults',
-    type: 'script',
+    type: 'script_python',
     name: 'Continue with defaults step',
     parameters: continueDefaultsScriptParameters,
   }

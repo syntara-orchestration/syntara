@@ -408,7 +408,7 @@ export async function createPendingFormStepWorkflow(
   const trailingNodes = options?.trailingNodes ?? [
     {
       id: 'script_1',
-      type: 'script',
+      type: 'script_python',
       name: 'Submitted branch',
       parameters: { language: 'python', code: 'print("submitted")' },
     },

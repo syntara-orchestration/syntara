@@ -23,14 +23,14 @@ const DEFAULT_FORM_TRIGGER_PARAMETERS: FormTriggerNodeParameters = {
 
 const DEFAULT_CONSUMER_NODE = {
   id: 'script_1',
-  type: 'script',
+  type: 'script_python',
   name: 'Consumer',
   parameters: { language: 'python', code: 'print("form-trigger-run")' },
 } as const
 
 const STALE_POPUP_CONSUMER_NODE = {
   id: 'consumer',
-  type: 'script',
+  type: 'script_python',
   name: 'Consumer',
   parameters: { language: 'python', code: 'print("ok")' },
 } as const
@@ -227,7 +227,7 @@ export async function republishWorkflowWithoutFormTrigger(
         nodes: [
           {
             id: 'consumer',
-            type: 'script',
+            type: 'script_python',
             name: 'Consumer',
             parameters: { language: 'python', code: 'print("ok")' },
           },

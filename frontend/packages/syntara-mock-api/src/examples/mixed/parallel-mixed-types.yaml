@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: "2.0.0"
 name: parallel-mixed-types
 description: Parallel execution with bash, python, and api activities
 
@@ -12,16 +12,14 @@ nodes:
     type: fork
 
   - id: bash_branch
-    type: script
+    type: script_bash_bash
     parameters:
-      language: bash
       code: |
         echo "Bash branch executed"
 
   - id: python_branch
-    type: script
+    type: script_python_python
     parameters:
-      language: python
       code: |
         print("Python branch executed")
 

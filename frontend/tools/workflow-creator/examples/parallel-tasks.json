@@ -22,9 +22,8 @@
           "name": "Start",
           "type": "task",
           "task": {
-            "executor": "script",
+            "executor": "script_python",
             "config": {
-              "language": "python",
               "code": "print('Starting workflow...')",
               "timeout_seconds": 60
             }
@@ -41,9 +40,8 @@
               "name": "Task A",
               "type": "task",
               "task": {
-                "executor": "script",
+                "executor": "script_python",
                 "config": {
-                  "language": "python",
                   "code": "import time\ntime.sleep(1)\nprint('Task A completed')",
                   "timeout_seconds": 60
                 }
@@ -55,9 +53,8 @@
               "name": "Task B",
               "type": "task",
               "task": {
-                "executor": "script",
+                "executor": "script_python",
                 "config": {
-                  "language": "python",
                   "code": "import time\ntime.sleep(1)\nprint('Task B completed')",
                   "timeout_seconds": 60
                 }
@@ -69,9 +66,8 @@
               "name": "Task C",
               "type": "task",
               "task": {
-                "executor": "script",
+                "executor": "script_python",
                 "config": {
-                  "language": "python",
                   "code": "import time\ntime.sleep(1)\nprint('Task C completed')",
                   "timeout_seconds": 60
                 }
@@ -86,9 +82,8 @@
           "name": "End",
           "type": "task",
           "task": {
-            "executor": "script",
+            "executor": "script_python",
             "config": {
-              "language": "python",
               "code": "print('All tasks completed!')",
               "timeout_seconds": 60
             }

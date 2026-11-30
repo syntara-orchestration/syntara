@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: "2.0.0"
 name: converge-timeout-fail-test
 description: Test converge with timeout that fails when timeout is reached
 
@@ -14,17 +14,15 @@ nodes:
 
   - id: fast_task
     name: Fast Task
-    type: script
+    type: script_bash_bash
     parameters:
-      language: bash
       code: |
         echo "Fast task completed"
 
   - id: slow_task
     name: Slow Task
-    type: script
+    type: script_bash_bash
     parameters:
-      language: bash
       code: |
         sleep 3
         echo "Slow task completed"

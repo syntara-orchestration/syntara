@@ -47,7 +47,7 @@ test.describe('Form trigger multiple form step selection', () => {
       nodes: [
         {
           id: 'action_1',
-          type: 'script',
+          type: 'script_python',
           name: 'Script',
           parameters: { language: 'python', code: 'print("done")' },
         },

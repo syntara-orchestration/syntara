@@ -186,7 +186,7 @@ test.describe('Form step — RBAC, validation, stale, and a11y', () => {
             },
             {
               id: 'script_1',
-              type: 'script',
+              type: 'script_python',
               name: 'After submit',
               parameters: { language: 'python', code: 'print("done")' },
             },

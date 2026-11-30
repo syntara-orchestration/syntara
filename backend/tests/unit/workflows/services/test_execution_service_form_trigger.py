@@ -111,7 +111,7 @@ def _service_for_execution(trigger_node: dict[str, Any]) -> tuple[ExecutionServi
     workflow_version.workflow_definition = {
         "schema_version": "2.0.0",
         "triggers": [trigger_node],
-        "nodes": [{"id": "target", "type": "script"}],
+        "nodes": [{"id": "target", "type": "script_python"}],
         "edges": [],
     }
 

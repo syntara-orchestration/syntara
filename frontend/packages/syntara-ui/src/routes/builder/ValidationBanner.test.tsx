@@ -33,13 +33,13 @@ describe('parseValidationMessage', () => {
 
   it('returns dotted path as both key and displayKey with remaining text as single message', () => {
     const result = parseValidationMessage(
-      "nodes.0: {'id': '123_bad_id', 'type': 'script', 'name': 'Bad ID', 'parameters': {}}, errors:['123_bad_id' does not match '^[a-zA-Z_][a-zA-Z0-9_]*$', 'approval' was expected]"
+      "nodes.0: {'id': '123_bad_id', 'type': 'script_python', 'name': 'Bad ID', 'parameters': {}}, errors:['123_bad_id' does not match '^[a-zA-Z_][a-zA-Z0-9_]*$', 'approval' was expected]"
     )
 
     expect(result.key).toBe('nodes.0')
     expect(result.displayKey).toBe('nodes.0')
     expect(result.messages).toEqual([
-      "{'id': '123_bad_id', 'type': 'script', 'name': 'Bad ID', 'parameters': {}}, errors:['123_bad_id' does not match '^[a-zA-Z_][a-zA-Z0-9_]*$', 'approval' was expected]",
+      "{'id': '123_bad_id', 'type': 'script_python', 'name': 'Bad ID', 'parameters': {}}, errors:['123_bad_id' does not match '^[a-zA-Z_][a-zA-Z0-9_]*$', 'approval' was expected]",
     ])
   })
 
