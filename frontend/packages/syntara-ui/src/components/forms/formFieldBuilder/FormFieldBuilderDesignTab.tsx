@@ -17,10 +17,7 @@ import type { FormDefinition } from '@syntara/contracts'
 import { useMemo, useState } from 'react'
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form'
 
-import {
-  FORM_DEFINITION_MAX_FIELDS,
-  FORM_DEFINITION_MIN_FIELDS,
-} from '../../../forms/formConstants'
+import { FORM_DEFINITION_MAX_FIELDS, FORM_DEFINITION_MIN_FIELDS } from '../../../forms/formConstants'
 import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
 import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { SynConfirmationDialog } from '../../dialogs/SynConfirmationDialog'

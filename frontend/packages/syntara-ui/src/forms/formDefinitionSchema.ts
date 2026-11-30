@@ -183,7 +183,7 @@ const multiSelectFieldSchema = formFieldBaseSchema.extend({
     .optional(),
 })
 
-export const formFieldSchema = z.discriminatedUnion('type', [
+const formFieldSchema = z.discriminatedUnion('type', [
   textFieldSchema,
   emailFieldSchema,
   numberFieldSchema,
@@ -270,7 +270,7 @@ function validateOptionDefaults(fields: ReadonlyArray<z.infer<typeof formFieldSc
 /** Permissive schema for workflow builder node editors (draft definitions allowed). */
 const formDefinitionBuilderFieldSchema = z.object({}).passthrough()
 
-export const formDefinitionBuilderSchema = z.object({
+const formDefinitionBuilderSchema = z.object({
   fields: z.array(formDefinitionBuilderFieldSchema).max(FORM_DEFINITION_MAX_FIELDS),
 })
 

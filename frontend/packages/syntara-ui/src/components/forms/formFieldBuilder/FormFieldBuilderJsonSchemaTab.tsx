@@ -13,10 +13,7 @@ import type { FormDefinition } from '@syntara/contracts'
 import { useId, useMemo, useState } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
-import {
-  safeParseFormDefinition,
-  type FormDefinitionSchemaInput,
-} from '../../../forms/formDefinitionSchema'
+import { safeParseFormDefinition, type FormDefinitionSchemaInput } from '../../../forms/formDefinitionSchema'
 import { formDefinitionToJsonSchemaString } from '../../../forms/formDefinitionToJsonSchema'
 import { jsonSchemaStringToFormDefinition } from '../../../forms/jsonSchemaToFormDefinition'
 import { SynConfirmationDialog } from '../../dialogs/SynConfirmationDialog'

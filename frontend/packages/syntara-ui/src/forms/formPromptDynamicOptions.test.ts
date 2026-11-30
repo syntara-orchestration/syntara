@@ -8,7 +8,6 @@ import {
   FORM_PROMPT_UNRESOLVED_DYNAMIC_OPTIONS_ALERT_BODY,
 } from './formPromptDynamicOptions'
 
-
 describe('formPromptDynamicOptions', () => {
   it('detects unresolved dynamic dropdown and multi-select options', () => {
     const definition = parseFormDefinition({

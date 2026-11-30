@@ -163,7 +163,7 @@ export function nextDateIncludes(
 }
 
 /** Normalize a single date field so it passes backend FormDefinition validation. */
-export function sanitizeDateFieldForApi(field: FormField): FormField {
+function sanitizeDateFieldForApi(field: FormField): FormField {
   if (field.type !== 'date') {
     return field
   }

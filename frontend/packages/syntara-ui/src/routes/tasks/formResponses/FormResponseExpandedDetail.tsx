@@ -10,10 +10,7 @@ import type { FormsAPI } from '@syntara/contracts'
 import { formsClient } from '../../../client'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { DateCell } from '../../../components/table/DateCell'
-import {
-  formFieldValueNames,
-  orderValuesByFieldOrder,
-} from '../../../forms/orderFormValues'
+import { formFieldValueNames, orderValuesByFieldOrder } from '../../../forms/orderFormValues'
 import { detachPromise } from '../../../utils/detachPromise'
 
 import styles from './FormResponseExpandedDetail.module.css'

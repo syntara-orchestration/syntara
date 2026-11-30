@@ -1,9 +1,6 @@
 import type { FormDefinition } from '@syntara/contracts'
 
-import type {
-  FormSubmissionData,
-  FormSubmissionInput,
-} from '../../forms/formTypes'
+import type { FormSubmissionData, FormSubmissionInput } from '../../forms/formTypes'
 import type { FormFieldValidationError } from '../../forms/formValidationErrors'
 
 import type { DynamicOptionsFormField } from './dynamicForm/synDynamicFormFieldTypes'

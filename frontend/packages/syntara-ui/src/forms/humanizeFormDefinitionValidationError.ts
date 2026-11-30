@@ -14,10 +14,3 @@ export function humanizeFormDefinitionValidationError(
   const fieldLabel = formFieldLabelFromDefinition(options?.formDefinition, error.field)
   return humanizeFormDefinitionIssueMessage(error.message, error.field, { fieldLabel })
 }
-
-export function humanizeFormDefinitionValidationErrors(
-  errors: ReadonlyArray<FormFieldValidationError>,
-  options?: HumanizeFormDefinitionValidationErrorOptions
-): string[] {
-  return errors.map((error) => humanizeFormDefinitionValidationError(error, options))
-}

@@ -468,16 +468,12 @@ export function StepExecutionDetailsPanel({
   formFieldOrder,
 }: Readonly<StepExecutionDetailsPanelProps>) {
   const [activeTab, setActiveTab] = useState<'io' | 'agent-steps'>('io')
-  const { inputData, outputData, isLoading, error, refetch } = useStepExecutionDetails(
-    stepId,
-    executionId,
-    {
-      activityStatus: stepState?.status,
-      iteration: stepState?.iteration,
-      stepType,
-      formFieldOrder,
-    }
-  )
+  const { inputData, outputData, isLoading, error, refetch } = useStepExecutionDetails(stepId, executionId, {
+    activityStatus: stepState?.status,
+    iteration: stepState?.iteration,
+    stepType,
+    formFieldOrder,
+  })
 
   const approvalAudit = useMemo(() => extractApprovalAudit(outputData), [outputData])
   const usedTools = useMemo(() => extractUsedTools(outputData), [outputData])

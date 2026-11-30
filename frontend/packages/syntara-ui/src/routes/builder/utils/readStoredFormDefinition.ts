@@ -1,7 +1,7 @@
 import type { FormDefinition } from '@syntara/contracts'
 
 import { prepareFormDefinitionForCommit } from '../../../forms/dateFieldUtils'
-import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'/** Load a draft form definition for node editors (preserves invalid/incomplete field state). */
+import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema' /** Load a draft form definition for node editors (preserves invalid/incomplete field state). */
 export function readDraftFormDefinitionFromParameters(rawParameters: unknown): FormDefinition | undefined {
   if (typeof rawParameters !== 'object' || rawParameters === null) {
     return undefined

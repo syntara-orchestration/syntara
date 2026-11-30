@@ -3,10 +3,7 @@ import type { FormField } from '@syntara/contracts'
 import { useController } from 'react-hook-form'
 
 import { includedDateComponents, type DateValueShape } from '../../../forms/dateFieldUtils'
-import type {
-  DateSubmissionValue,
-  FormSubmissionInput,
-} from '../../../forms/formTypes'
+import type { DateSubmissionValue, FormSubmissionInput } from '../../../forms/formTypes'
 import { FormFieldError } from '../../FormFieldError'
 import { FormDateValueInputs } from '../FormDateValueInputs'
 import type { DynamicOptionsResolver } from '../SynDynamicForm.types'
