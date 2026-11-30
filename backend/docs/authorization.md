@@ -442,7 +442,7 @@ policy or role-assignment actions.
 #### Adding a New Step Type
 
 1. Add the value to `NodeType` in `src/syntara/workflow_core/models.py`. Workflow writes then check it, the `step-author` allow covers it, and it gets its two built-in deny policies.
-2. Add its label to `NODE_KIND_DISPLAY_LABELS` in `src/syntara/workflows/step_types.py`, and add triggers and control-flow steps to `TRIGGER_KINDS` or `FLOW_CONTROL_KINDS` in `step_types_router.py`.
+2. Add its label to `NODE_KIND_DISPLAY_LABELS` in `src/syntara/workflows/node_kinds.py`, and add triggers and control-flow steps to `TRIGGER_KINDS` or `FLOW_CONTROL_KINDS` in `step_types_router.py`.
 3. Use the `NodeType` value as the add-step palette entry `id`, so the frontend can gate it.
 
 `tests/unit/workflows/test_node_kinds.py` fails if a grantable type has no label.
