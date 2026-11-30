@@ -3249,6 +3249,147 @@ class TestScheduleDescribeProbe:
         assert item2.partial_output == {"job_id": 42}
 
     @pytest.mark.asyncio
+    async def test_script_probe_waits_past_initial_stop_until_final_partial_and_deduplicates(self) -> None:
+        """The script's initial STOP marker does not end probing before EP's final snapshot."""
+
+        def pending_activity(details: dict[str, Any]) -> Mock:
+            pa = Mock()
+            pa.activity_id = "my-activity"
+            pa.state = STARTED_STATE
+            payload = Mock()
+            payload.data = json.dumps(details)
+            pa.heartbeat_details.payloads = [payload]
+            pa.last_heartbeat_time = Mock()
+            return pa
+
+        snapshots: list[dict[str, Any]] = [
+            {"stop_monitor": True},
+            {
+                "stop_monitor": False,
+                "partial_output": {"complete_percentage": 25},
+                "partial_result_attempt_generation": 1,
+                "partial_result_invocation_id": "invoke-1",
+                "partial_result_sequence": 1,
+            },
+            {
+                "stop_monitor": False,
+                "partial_output": {"complete_percentage": 25},
+                "partial_result_attempt_generation": 1,
+                "partial_result_invocation_id": "invoke-1",
+                "partial_result_sequence": 1,
+            },
+            {
+                "stop_monitor": True,
+                "partial_output": {"complete_percentage": 100},
+                "partial_result_attempt_generation": 1,
+                "partial_result_invocation_id": "invoke-1",
+                "partial_result_sequence": 2,
+            },
+        ]
+        descriptions = []
+        for details in snapshots:
+            description = Mock()
+            description.raw_description.pending_activities = [pending_activity(details)]
+            descriptions.append(description)
+
+        mock_handle = AsyncMock()
+        mock_handle.describe.side_effect = descriptions
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
+            new_callable=AsyncMock,
+        ):
+            await self.service._schedule_describe_probe(
+                handle=mock_handle,
+                queue=queue,
+                activity_id="my-activity",
+                scheduled_event_id=5,
+                wait_for_final_partial_result=True,
+            )
+
+        assert mock_handle.describe.call_count == 4
+        assert isinstance(await queue.get(), SyntheticActivityStarted)
+        first_output = await queue.get()
+        final_output = await queue.get()
+        assert isinstance(first_output, SyntheticPartialOutput)
+        assert first_output.partial_output == {"complete_percentage": 25}
+        assert isinstance(final_output, SyntheticPartialOutput)
+        assert final_output.partial_output == {"complete_percentage": 100}
+        assert queue.empty()
+
+    @pytest.mark.asyncio
+    async def test_script_probe_resets_idle_deadline_when_callback_heartbeat_arrives(self) -> None:
+        """A new partial-result heartbeat extends the probe's inactivity window."""
+
+        class FakeLoop:
+            current_time = 0.0
+
+            def time(self) -> float:
+                return self.current_time
+
+        fake_loop = FakeLoop()
+
+        async def advance_time(seconds: float) -> None:
+            fake_loop.current_time += seconds
+
+        snapshots: list[tuple[dict[str, Any], str]] = [
+            ({"stop_monitor": True}, "initial-heartbeat"),
+            (
+                {
+                    "stop_monitor": False,
+                    "partial_output": {"complete_percentage": 25},
+                    "partial_result_attempt_generation": 1,
+                    "partial_result_invocation_id": "invoke-1",
+                    "partial_result_sequence": 1,
+                },
+                "partial-heartbeat",
+            ),
+        ]
+        descriptions = []
+        for index in range(4):
+            details, heartbeat_time = snapshots[min(index, 1)]
+            pa = Mock()
+            pa.activity_id = "my-activity"
+            pa.state = STARTED_STATE
+            pa.last_heartbeat_time = heartbeat_time
+            payload = Mock()
+            payload.data = json.dumps(details)
+            pa.heartbeat_details.payloads = [payload]
+            description = Mock()
+            description.raw_description.pending_activities = [pa]
+            descriptions.append(description)
+
+        mock_handle = AsyncMock()
+        mock_handle.describe.side_effect = descriptions
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+
+        with (
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.activity_sync_probe.asyncio.get_running_loop",
+                return_value=fake_loop,
+            ),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.activity_sync_probe.asyncio.sleep",
+                new=AsyncMock(side_effect=advance_time),
+            ),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.activity_sync_probe._DESCRIBE_PROBE_MAX_IDLE_S",
+                5.0,
+            ),
+        ):
+            await self.service._schedule_describe_probe(
+                handle=mock_handle,
+                queue=queue,
+                activity_id="my-activity",
+                scheduled_event_id=5,
+                wait_for_final_partial_result=True,
+            )
+
+        assert fake_loop.current_time == 8.0
+        assert mock_handle.describe.call_count == 4
+
+    @pytest.mark.asyncio
     async def test_matches_pending_activity_by_raw_loop_iteration_id(self) -> None:
         """Probe looks up Temporal's real activity_id, including _iter_N suffixes."""
         pa = self._make_started_pa_with_heartbeat(
@@ -3822,6 +3963,33 @@ class TestProcessHistoryEvent:
         # Wait for the task and verify it called the probe
         await self.probe_tasks[0]
         mock_probe.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_script_probe_waits_for_final_partial_result(self) -> None:
+        """Script nodes keep their describe probe alive past the initial STOP marker."""
+        event = self._create_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
+            event_id=10,
+            activity_id="my-activity",
+        )
+        self.metadata.pending_activity_updates[10] = {"activity_id": "my-activity"}
+        self.metadata.activity_definitions_map["my-activity"] = {"type": NodeType.SCRIPT_BASH}
+
+        with (
+            patch.object(self.service, "_process_activity_event"),
+            patch.object(self.service, "_handle_event_post_processing", new_callable=AsyncMock, return_value=10),
+            patch.object(self.service, "_schedule_describe_probe", new_callable=AsyncMock) as mock_probe,
+        ):
+            await self.service._process_history_event(
+                event,
+                self.metadata,
+                self.mock_handle,
+                self.queue,
+                self.probe_tasks,
+            )
+
+        await self.probe_tasks[0]
+        assert mock_probe.call_args.kwargs["wait_for_final_partial_result"] is True
 
     @pytest.mark.asyncio
     async def test_launches_probe_with_raw_loop_iteration_activity_id(self) -> None:

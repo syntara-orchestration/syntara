@@ -4,6 +4,7 @@ This service provides high-level operations for starting, monitoring, and managi
 workflow executions via Temporal.
 """
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -227,6 +228,77 @@ class TemporalExecutionService:
                 )
                 return
             logger.exception("Failed to cancel workflow", temporal_workflow_id=temporal_workflow_id)
+            raise
+
+    async def get_async_activity_heartbeat_details(
+        self,
+        temporal_workflow_id: str,
+        activity_id: str,
+    ) -> dict[str, Any] | None:
+        """Read the latest heartbeat snapshot for a pending activity.
+
+        Returns None when the activity is no longer pending, and an empty dict
+        when it is pending but has no decodable heartbeat details.
+        """
+        try:
+            description = await self.temporal_client.get_workflow_handle(temporal_workflow_id).describe()
+        except RPCError as error:
+            if _is_async_activity_already_closed(error):
+                return None
+            raise
+
+        pending_activity = next(
+            (item for item in description.raw_description.pending_activities if item.activity_id == activity_id),
+            None,
+        )
+        if pending_activity is None:
+            return None
+
+        heartbeat_details = pending_activity.heartbeat_details
+        if not heartbeat_details or not heartbeat_details.payloads:
+            return {}
+        try:
+            details = json.loads(heartbeat_details.payloads[0].data)
+        except (json.JSONDecodeError, IndexError, AttributeError, TypeError):
+            logger.warning(
+                "Could not decode async activity heartbeat details",
+                activity_id=activity_id,
+                temporal_workflow_id=temporal_workflow_id,
+            )
+            return {}
+        return details if isinstance(details, dict) else {}
+
+    async def heartbeat_async_activity(
+        self,
+        temporal_workflow_id: str,
+        activity_id: str,
+        details: dict[str, Any],
+    ) -> bool:
+        """Record heartbeat details for an activity waiting on async completion.
+
+        Returns False when the activity has already completed or timed out.
+        """
+        try:
+            handle = self.temporal_client.get_async_activity_handle(
+                workflow_id=temporal_workflow_id,
+                run_id=None,
+                activity_id=activity_id,
+            )
+            await handle.heartbeat(details)
+            return True
+        except RPCError as error:
+            if _is_async_activity_already_closed(error):
+                logger.info(
+                    "Ignoring heartbeat for closed async activity",
+                    activity_id=activity_id,
+                    temporal_workflow_id=temporal_workflow_id,
+                )
+                return False
+            logger.exception(
+                "Failed to heartbeat async activity",
+                activity_id=activity_id,
+                temporal_workflow_id=temporal_workflow_id,
+            )
             raise
 
     async def complete_async_activity(

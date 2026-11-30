@@ -185,10 +185,9 @@ class ActivitySyncMonitorMixin:
             metadata.last_processed_event_id = synced_event_id
 
         # Launch describe probe after SCHEDULED events.
-        # Probe tasks complete quickly once the activity starts (single describe() call),
-        # so hitting the cap is unlikely in practice. If the cap is reached, the only
-        # impact is that the activity stays PENDING in the DB until the real STARTED
-        # event arrives with the COMPLETED event — status is reported late, not lost.
+        # Callback-driven probes remain active until a final heartbeat or ten
+        # minutes without one. If the concurrent-task cap is reached, an activity
+        # may stay PENDING until Temporal reports its terminal event.
         if event.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED:
             attrs = event.activity_task_scheduled_event_attributes
             if attrs and not attrs.activity_id.startswith("__internal__"):
@@ -197,6 +196,12 @@ class ActivitySyncMonitorMixin:
                     # Temporal pending_activities is keyed by the real activity_id
                     # (e.g. approval_iter_0). Strip only when looking up canvas
                     # definitions after STARTED is observed.
+                    activity_update = metadata.pending_activity_updates.get(event.event_id, {})
+                    activity_def = metadata.activity_definitions_map.get(activity_update.get("activity_id", ""), {})
+                    wait_for_final_partial_result = activity_def.get("type") in (
+                        NodeType.SCRIPT_PYTHON,
+                        NodeType.SCRIPT_BASH,
+                    )
                     probe_tasks.append(
                         asyncio.create_task(
                             self._schedule_describe_probe(
@@ -204,6 +209,7 @@ class ActivitySyncMonitorMixin:
                                 queue,
                                 attrs.activity_id,
                                 event.event_id,
+                                wait_for_final_partial_result=wait_for_final_partial_result,
                             )
                         )
                     )
