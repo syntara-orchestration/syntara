@@ -36,7 +36,7 @@ logger = structlog.stdlib.get_logger(__name__)
 
 
 class EventRecordProcessingService:
-    """Keep unresolved work queued; classify local skips without activity-log dependencies."""
+    """Classify Kafka records and keep unresolved work queued for retry."""
 
     def __init__(
         self,
@@ -207,7 +207,7 @@ class EventRecordProcessingService:
             return self._hold("admission_closed")
         if matched_at is not None:
             metadata = event.source_metadata.model_copy(update={"received_at": matched_at})
-            return self._decode_payload(snapshot, event.model_copy(update={"source_metadata": metadata}))
+            return self._decode_payload(snapshot, identity, event.model_copy(update={"source_metadata": metadata}))
         decoded = self.evaluate_filter(snapshot, identity, event)
         if isinstance(decoded, SkippedRecord) and not self._admission_open(snapshot, guard):
             return self._hold("admission_closed")
@@ -413,37 +413,52 @@ class EventRecordProcessingService:
             result = prepared.precheck(view)
             if result.outcome != FilterOutcome.MATCH:
                 return self._skip_filter(snapshot, identity, result)
-        decoded = self._decode_payload(snapshot, event)
+        decoded = self._decode_payload(snapshot, identity, event)
         if isinstance(decoded, EventDecodeSuccess) and prepared is not None and view is not None:
             view.payload = FilterPayload(state="decoded", value=decoded.envelope.payload)
             view.cloudevents = decoded.envelope.cloudevents
             result = prepared.evaluate(view)
             if result.outcome != FilterOutcome.MATCH:
                 return self._skip_filter(snapshot, identity, result)
+            with suppress(Exception):
+                logger.info("event_subscription_filter_match", **self._record_log_fields(snapshot, identity))
         return decoded
 
     def _decode_payload(
-        self, snapshot: SubscriptionSnapshot, event: RawEvent
+        self, snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, event: RawEvent
     ) -> EventDecodeSuccess | EventDecodeFailure:
-        return self._decoder.decode(event, schema=snapshot.model_dump(mode="json")["input_schema"])
+        decoded = self._decoder.decode(event, schema=snapshot.model_dump(mode="json")["input_schema"])
+        if isinstance(decoded, EventDecodeFailure):
+            with suppress(Exception):
+                logger.warning(
+                    "event_subscription_decode_failure",
+                    error_code=decoded.code.value,
+                    **self._record_log_fields(snapshot, identity),
+                )
+        return decoded
 
     @staticmethod
-    def _skip_filter(snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, result: FilterResult) -> SkippedRecord:
-        """Best-effort system logs carry identity and safe codes, never message content."""
-        fields = {
+    def _record_log_fields(snapshot: SubscriptionSnapshot, identity: DeliveryIdentity) -> dict[str, object]:
+        """Use only trusted subscription and broker coordinates in system logs."""
+        return {
             "subscription_id": str(identity.subscription_id),
+            "workflow_id": str(identity.workflow_id),
             "source_id": str(identity.source_id),
             "source_generation": identity.source_generation,
             "configuration_revision": snapshot.configuration_revision,
             **identity.record.model_dump(mode="json"),
         }
-        try:
+
+    def _skip_filter(
+        self, snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, result: FilterResult
+    ) -> SkippedRecord:
+        """Classify a local skip even when system logging fails."""
+        with suppress(Exception):
+            fields = self._record_log_fields(snapshot, identity)
             if result.outcome == FilterOutcome.EVALUATION_ERROR:
                 logger.error("event_subscription_filter_error", error_code=result.error_code, **fields)
             else:
                 logger.info("event_subscription_filter_no_match", **fields)
-        except Exception:  # noqa: BLE001, S110 - best-effort logs never gate CEL skip completion
-            pass
         return SkippedRecord(
             identity=identity,
             configuration_revision=snapshot.configuration_revision,

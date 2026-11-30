@@ -1054,7 +1054,7 @@ async def test_fenced_inspection_retries_without_admitting_work(harness, permane
     identity = runner._identity(record)
     harness.processing.inspect_only.side_effect = [
         HeldRecord(
-            reason="activity_log_unavailable" if permanent else "dependency_unavailable",
+            reason="content_inspection_required" if permanent else "dependency_unavailable",
             permanent_content_error=permanent,
         ),
         terminal(identity) if permanent else InspectedRecord(identity=identity),
