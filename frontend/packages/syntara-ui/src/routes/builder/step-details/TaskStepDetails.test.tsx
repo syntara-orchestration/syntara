@@ -182,6 +182,20 @@ vi.mock('../step-forms/AAPJobTemplateForm', () => ({
       >
         Disable input variables after re-enabling picker mode
       </button>
+      <button
+        onClick={() =>
+          onSubmit({
+            name: 'Updated AAP Task',
+            use_input_variables: false,
+            organization_name: '',
+            job_template_name: '',
+            job_template_id: undefined,
+          })
+        }
+        data-testid="aap-submit-missing-template-button"
+      >
+        Submit without job template id or name
+      </button>
       <button onClick={onCancel} data-testid="aap-cancel-button">
         Cancel
       </button>
@@ -535,6 +549,28 @@ describe('TaskStepDetails Component', () => {
 
     expect(mockShowError).not.toHaveBeenCalled()
     expect(mockUpdateActivity).toHaveBeenCalledWith('task-aap', expect.objectContaining({ name: 'Updated AAP Task' }))
+  })
+
+  it('shows an error when neither job template id nor name is provided', async () => {
+    const user = userEvent.setup()
+    const taskData = {
+      type: 'aap_job_template' as const,
+      id: 'task-aap',
+      name: 'AAP Task',
+      parameters: {
+        job_template_id: 123,
+      },
+    }
+
+    renderTaskStepDetails(taskData, 'task-aap')
+
+    await user.click(screen.getByTestId('aap-submit-missing-template-button'))
+
+    expect(mockUpdateActivity).not.toHaveBeenCalled()
+    expect(mockShowError).toHaveBeenCalledWith({
+      title: 'Update failed',
+      description: 'Job Template ID must be a valid positive integer',
+    })
   })
 
   it('calls updateActivity on successful AAP form submission', async () => {
