@@ -25,11 +25,15 @@ import styles from './BuilderNew.module.css'
 import { useOnlyWorkflowProjectId } from './hooks/useOnlyWorkflowProjectId'
 import { WORKFLOWS_LIST_PARAMS_FOR_DEFAULT_NAME } from './utils/workflowListQuery'
 
-/** The dialog's focus trap: the project menu is attached to it, so it can extend past the dialog box. */
-const PROJECT_MODAL_FOCUS_TRAP_ID = 'new-workflow-project-focus-trap'
+/**
+ * The dialog box (the element with `role="dialog"` and `aria-modal`). The project menu is
+ * attached to it rather than to its scrolling body, so the menu can extend past the dialog
+ * while assistive technology still reads it as part of the dialog.
+ */
+const PROJECT_MODAL_BOX_ID = 'new-workflow-project-dialog'
 
 function getProjectMenuContainer(): HTMLElement {
-  return document.getElementById(PROJECT_MODAL_FOCUS_TRAP_ID) ?? document.body
+  return document.getElementById(PROJECT_MODAL_BOX_ID) ?? document.body
 }
 
 function readProjectId(search: unknown): string | undefined {
@@ -109,7 +113,8 @@ export default function BuilderNew() {
         isOpen
         onClose={handleCancel}
         onEscapePress={handleEscapePress}
-        focusTrapId={PROJECT_MODAL_FOCUS_TRAP_ID}
+        id={PROJECT_MODAL_BOX_ID}
+        className={styles.projectModal}
         variant="medium"
         aria-labelledby="new-workflow-project-title"
         aria-describedby="new-workflow-project-description"

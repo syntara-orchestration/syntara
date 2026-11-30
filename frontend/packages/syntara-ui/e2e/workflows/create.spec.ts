@@ -193,6 +193,47 @@ test.describe('Workflows - Create New Workflow', () => {
     await expect(app).toHaveURL(/\/workflows(?:[?#]|$)/)
   })
 
+  test('project can be chosen with the keyboard in the new-workflow dialog', async ({ app }) => {
+    const prefix = buildUniqueName('e2e-proj-keys')
+    const resources = Array.from({ length: 3 }, (_, index) => ({
+      id: randomUUID(),
+      name: `${prefix}-${index + 1}`,
+      is_builtin: false,
+    }))
+    await app.route(
+      (url) => url.pathname.endsWith('/api/v1/projects'),
+      (route) => {
+        const filter = new URL(route.request().url()).searchParams.get('name[contains]') ?? ''
+        return route.fulfill({ json: { resources: resources.filter((r) => r.name.includes(filter)), next: null } })
+      }
+    )
+    await app.goto(toAppUrl('/workflow-builder/new'))
+    const dialog = selectProjectDialog(app)
+    await expect(dialog).toBeVisible()
+    const continueButton = dialog.getByRole('button', { name: 'Continue' })
+    await expect(continueButton).toBeDisabled()
+
+    const projectInput = dialog.getByRole('combobox', { name: 'Project' })
+    // Tab selects the field's text, so typing replaces it.
+    await dialog.getByRole('button', { name: 'Close' }).focus()
+    await app.keyboard.press('Tab')
+    await expect(projectInput).toBeFocused()
+    await app.keyboard.type(`${prefix}-2`)
+    // The menu belongs to the dialog, so assistive technology reads it as part of it.
+    const option = dialog.getByRole('option', { name: `${prefix}-2`, exact: true })
+    await expect(option).toBeVisible()
+    // Wait for the filtered results, so the arrow key moves through them.
+    await expect(dialog.getByRole('option', { name: `${prefix}-1`, exact: true })).toBeHidden()
+
+    await app.keyboard.press('ArrowDown')
+    await expect(projectInput).toHaveAttribute('aria-activedescendant', (await option.getAttribute('id')) ?? '')
+    await app.keyboard.press('Enter')
+
+    await expect(option).toBeHidden()
+    await expect(projectInput).toHaveValue(`${prefix}-2`)
+    await expect(continueButton).toBeEnabled()
+  })
+
   test('workflow name can be customized before saving', async ({ app }) => {
     const customName = buildUniqueName('e2e-custom')
 
