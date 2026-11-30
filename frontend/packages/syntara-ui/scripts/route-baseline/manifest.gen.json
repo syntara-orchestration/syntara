@@ -361,12 +361,6 @@
     },
     {
       "kind": "page",
-      "parameters": ["userId"],
-      "sources": ["appRoute", "navigation", "router"],
-      "template": "/system-administration/access-management/users/$userId/transfer-identity"
-    },
-    {
-      "kind": "page",
       "parameters": [],
       "sources": ["appRoute", "navigation", "router"],
       "template": "/system-administration/access-management/users/create"

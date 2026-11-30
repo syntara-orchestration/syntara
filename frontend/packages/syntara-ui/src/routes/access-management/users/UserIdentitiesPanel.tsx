@@ -1,8 +1,7 @@
-import { Button, EmptyState, EmptyStateBody, Flex, FlexItem, StackItem, Truncate } from '@patternfly/react-core'
-import { RhUiConnectedIcon, RhUiDisconnectedIcon, RhUiKeyIcon, RhUiLinkIcon } from '@patternfly/react-icons'
+import { EmptyState, EmptyStateBody, Flex, FlexItem, StackItem, Truncate } from '@patternfly/react-core'
+import { RhUiConnectedIcon, RhUiDisconnectedIcon, RhUiKeyIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { IdentityProvidersAPI } from '@syntara/contracts'
-import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
@@ -10,8 +9,7 @@ import { resolveLinkError } from '../../../app/authErrorMessages'
 import { flexCenteredBothAxes } from '../../../app/flexCenteredBothAxes'
 import type { AuthProvider } from '../../../app/useAuthProviders'
 import { useAuthProviders } from '../../../app/useAuthProviders'
-import { OIDC_AUTHORIZE_PATH, identityProvidersClient, usersClient } from '../../../client'
-import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
+import { identityProvidersClient, usersClient } from '../../../client'
 import { FilterBar } from '../../../components/filters/FilterBar'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynPanelContentStack } from '../../../components/layout/SynPanelContentStack'
@@ -30,7 +28,7 @@ import type { FilterConfig, FilterFieldDefinition } from '../../../types/filters
 import { FilterOperatorEnum, FilterTypeEnum } from '../../../types/filters'
 import { detachPromise } from '../../../utils/detachPromise'
 
-import { IdentityActionsKebab, IdentityDialogs, type ConvertProviderInfo } from './IdentityDialogs'
+import { IdentityActionsKebab, IdentityDialogs } from './IdentityDialogs'
 import type { UserIdentity } from './identityUtils'
 import { applyLocalFilters, useLocalFilterState } from './identityUtils'
 import { useUserIdentityPermissions } from './useUserIdentityPermissions'
@@ -172,20 +170,7 @@ function ConnectedIdentityRow({
   )
 }
 
-function DisconnectedIdentityRow({
-  provider,
-  issuerUrl,
-  isSelf,
-  isLocalUser,
-  onConvert,
-}: {
-  provider: AuthProvider
-  issuerUrl: string
-  isSelf: boolean
-  isLocalUser: boolean
-  onConvert: (info: ConvertProviderInfo) => void
-}) {
-  const authorizeUrl = `${OIDC_AUTHORIZE_PATH}?provider_id=${encodeURIComponent(provider.id)}&flow=link&redirect_to=${encodeURIComponent(globalThis.location.pathname)}`
+function DisconnectedIdentityRow({ provider, issuerUrl }: { provider: AuthProvider; issuerUrl: string }) {
   return (
     <Tr>
       <Td dataLabel="Provider">
@@ -199,16 +184,7 @@ function DisconnectedIdentityRow({
       </Td>
       <Td dataLabel="Linked">-</Td>
       <Td dataLabel="Last authenticated">-</Td>
-      <Td isActionCell>
-        <IdentityActionsKebab
-          kind="disconnected"
-          isSelf={isSelf}
-          isLocalUser={isLocalUser}
-          providerName={provider.name}
-          authorizeUrl={authorizeUrl}
-          onConvert={onConvert}
-        />
-      </Td>
+      <Td isActionCell />
     </Tr>
   )
 }
@@ -218,15 +194,11 @@ function IdentityDialogsWrapper({
   isDetaching,
   confirmDetach,
   onCancelDetach,
-  convertProvider,
-  onCloseConvert,
 }: {
   identityToDetach: UserIdentity | null
   isDetaching: boolean
   confirmDetach: () => void
   onCancelDetach: () => void
-  convertProvider: ConvertProviderInfo | null
-  onCloseConvert: () => void
 }) {
   return (
     <IdentityDialogs
@@ -234,13 +206,6 @@ function IdentityDialogsWrapper({
       isDetaching={isDetaching}
       onConfirmDetach={confirmDetach}
       onCancelDetach={onCancelDetach}
-      convertProvider={convertProvider}
-      onCloseConvert={onCloseConvert}
-      onConfirmConvert={() => {
-        if (convertProvider) {
-          globalThis.location.href = convertProvider.authorizeUrl
-        }
-      }}
     />
   )
 }
@@ -270,7 +235,6 @@ type UserIdentitiesPanelProps = {
   currentUserId?: string
   /** Built-in users (e.g. admin) can never link identity providers. */
   isBuiltinUser?: boolean
-  /** Local users see a conversion warning before linking an identity provider. */
   isLocalUser?: boolean
   /**
    * Whether this user can sign in with a local password (not inferred here — callers must supply).
@@ -281,17 +245,13 @@ type UserIdentitiesPanelProps = {
 
 export function UserIdentitiesPanel({
   userId,
-  currentUserId,
   isBuiltinUser = false,
-  isLocalUser = false,
   hasPassword,
 }: Readonly<UserIdentitiesPanelProps>) {
-  const navigate = useNavigate()
   const identityPermissions = useUserIdentityPermissions()
   const { showAlert } = useAlerts()
   const handleMutationError = useMutationErrorHandler()
   const [identityToDetach, setIdentityToDetach] = useState<UserIdentity | null>(null)
-  const [convertProvider, setConvertProvider] = useState<ConvertProviderInfo | null>(null)
   const identitiesFilter = useLocalFilterState()
   const { setAllFilters } = identitiesFilter
   const { paginate, getFooterProps, resetPage } = useClientPagination()
@@ -303,7 +263,6 @@ export function UserIdentitiesPanel({
     [setAllFilters, resetPage]
   )
   const { providers, isLoading: isProvidersLoading } = useAuthProviders()
-  const isSelf = userId === currentUserId
   useLinkError(showAlert)
 
   const query = usersClient.useQuery(
@@ -367,18 +326,12 @@ export function UserIdentitiesPanel({
   const hasActiveFilters = identitiesFilter.filters.length > 0
   const showTable = identities.length > 0 || (!isBuiltinUser && unlinkedProviders.length > 0) || hasActiveFilters
 
-  const handleTransferIdentity = identityPermissions.canAttach
-    ? () => detachPromise(navigate({ to: AppRoute.AccessManagement.TransferIdentity.replace(':userId', userId) }))
-    : undefined
-
   const dialogs = (
     <IdentityDialogsWrapper
       identityToDetach={identityToDetach}
       isDetaching={isDetaching}
       confirmDetach={confirmDetach}
       onCancelDetach={() => setIdentityToDetach(null)}
-      convertProvider={convertProvider}
-      onCloseConvert={() => setConvertProvider(null)}
     />
   )
 
@@ -421,23 +374,6 @@ export function UserIdentitiesPanel({
               showClearAll
             />
           </FlexItem>
-          {!isBuiltinUser && (
-            <FlexItem>
-              <DisabledWithTooltip
-                isDisabled={!identityPermissions.canAttach}
-                content={identityPermissions.tooltips.attach}
-              >
-                <Button
-                  variant="primary"
-                  icon={<RhUiLinkIcon />}
-                  isAriaDisabled={!identityPermissions.canAttach}
-                  onClick={handleTransferIdentity}
-                >
-                  Transfer identity
-                </Button>
-              </DisabledWithTooltip>
-            </FlexItem>
-          )}
         </Flex>
       </StackItem>
       {sortedRows.length === 0 ? (
@@ -476,9 +412,6 @@ export function UserIdentitiesPanel({
                   key={`unlinked-${row.provider.id}`}
                   provider={row.provider}
                   issuerUrl={row.issuerUrl}
-                  isSelf={isSelf}
-                  isLocalUser={isLocalUser}
-                  onConvert={setConvertProvider}
                 />
               )
             })}
