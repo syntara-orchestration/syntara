@@ -421,6 +421,19 @@ describe('ExecutionDetailsPanel', () => {
       expect(getViewModeControl('Overview')).toHaveAttribute('aria-current', 'page')
       expect(screen.getByText('Process data')).toBeInTheDocument()
     })
+
+    it('renders the shared header wrapper in Overview and Details modes', async () => {
+      const user = userEvent.setup()
+      renderPanel(WORKFLOW_DEF)
+
+      const overviewHeader = screen.getByTestId('execution-details-panel-header')
+      expect(within(overviewHeader).getByText('Current run details')).toBeInTheDocument()
+
+      await selectViewMode(user, 'Details')
+
+      const detailsHeader = screen.getByTestId('execution-details-panel-header')
+      expect(within(detailsHeader).getByText('Current run details')).toBeInTheDocument()
+    })
   })
 
   describe('activity filters', () => {

@@ -48,6 +48,48 @@ type ExecutionDetailsPanelProps = {
   panelExpandControl?: RunDetailsPanelExpandControl
 }
 
+type RunDetailsPanelHeaderProps = {
+  execution: {
+    started_at?: string | null
+    created_at?: string | null
+    completed_at?: string | null
+    status?: ExecutionStatus | null
+  }
+  elapsedLabel?: string
+  isRunning: boolean
+  viewMode: ViewMode
+  onViewModeChange: (mode: ViewMode) => void
+  headerLabel?: string
+  onClosePanel?: () => void
+  panelExpandControl?: RunDetailsPanelExpandControl
+}
+
+function RunDetailsPanelHeader({
+  execution,
+  elapsedLabel,
+  isRunning,
+  viewMode,
+  onViewModeChange,
+  headerLabel,
+  onClosePanel,
+  panelExpandControl,
+}: Readonly<RunDetailsPanelHeaderProps>) {
+  return (
+    <StackItem className={styles.header} data-testid="execution-details-panel-header">
+      <HeaderMetadata
+        execution={execution}
+        elapsedLabel={elapsedLabel}
+        isRunning={isRunning}
+        viewMode={viewMode}
+        onViewModeChange={onViewModeChange}
+        headerLabel={headerLabel}
+        onClosePanel={onClosePanel}
+        panelExpandControl={panelExpandControl}
+      />
+    </StackItem>
+  )
+}
+
 type ThreePanelLayoutProps = {
   execution: {
     started_at?: string | null
@@ -113,18 +155,16 @@ function ThreePanelLayout({
       }}
     >
       <Stack className={styles.panelStack}>
-        <StackItem className={styles.header}>
-          <HeaderMetadata
-            execution={execution}
-            elapsedLabel={elapsedLabel}
-            isRunning={isRunning}
-            viewMode={viewMode}
-            onViewModeChange={onViewModeChange}
-            headerLabel={headerLabel}
-            onClosePanel={onClosePanel}
-            panelExpandControl={panelExpandControl}
-          />
-        </StackItem>
+        <RunDetailsPanelHeader
+          execution={execution}
+          elapsedLabel={elapsedLabel}
+          isRunning={isRunning}
+          viewMode={viewMode}
+          onViewModeChange={onViewModeChange}
+          headerLabel={headerLabel}
+          onClosePanel={onClosePanel}
+          panelExpandControl={panelExpandControl}
+        />
 
         <StackItem isFilled className={styles.contentFlex}>
           <Flex
@@ -254,21 +294,20 @@ function SinglePanelLayout({
         maxHeight: '100%',
         width: '100%',
         flexShrink: 0,
+        overflow: 'hidden',
       }}
     >
       <Stack className={styles.panelStack}>
-        <StackItem className={styles.header}>
-          <HeaderMetadata
-            execution={execution}
-            elapsedLabel={elapsedLabel}
-            isRunning={isRunning}
-            viewMode={viewMode}
-            onViewModeChange={onViewModeChange}
-            headerLabel={headerLabel}
-            onClosePanel={onClosePanel}
-            panelExpandControl={panelExpandControl}
-          />
-        </StackItem>
+        <RunDetailsPanelHeader
+          execution={execution}
+          elapsedLabel={elapsedLabel}
+          isRunning={isRunning}
+          viewMode={viewMode}
+          onViewModeChange={onViewModeChange}
+          headerLabel={headerLabel}
+          onClosePanel={onClosePanel}
+          panelExpandControl={panelExpandControl}
+        />
 
         {showFilters && (
           <StackItem className={styles.filterBarWrapper}>
