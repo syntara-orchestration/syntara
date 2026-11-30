@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import type React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 
 import { useExecutionDetailInteractions } from './useExecutionDetailInteractions'
 

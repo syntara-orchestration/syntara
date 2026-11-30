@@ -1,6 +1,6 @@
 import { RhUiTaskIcon } from '@patternfly/react-icons'
 
-import { RegistryStepId } from '../../../../constants'
+import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { createFormPromptActivity, useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import type { FormPromptFormSubmitData } from '../../step-forms/FormPromptNodeForm'
 import { FormPromptNodeForm } from '../../step-forms/FormPromptNodeForm'

@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 import type { ActivityState } from '../../workflows/execution/types'
 
 import { isFormPromptNode, isWaitingFormPromptNode, useExecutionFormPrompts } from './useExecutionFormPrompts'
@@ -28,7 +28,7 @@ vi.mock('./useFetchFormPromptsForExecution', () => ({
   }),
 }))
 
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({
     showInfo,
     showError,

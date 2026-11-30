@@ -2,7 +2,7 @@ import type { NavigateFn } from '@tanstack/react-router'
 import type React from 'react'
 import { useCallback } from 'react'
 
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { WorkflowDefShape } from '../../builder/useActivityNameMap'
 import { useExecutionStore } from '../../workflows/stores/useExecutionStore'

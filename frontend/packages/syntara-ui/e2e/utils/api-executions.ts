@@ -1,7 +1,7 @@
 /**
  * Execution & approval polling helpers for E2E tests.
  */
-import { expect, type Page } from '../fixtures'
+import { expect, test, type Page } from '../fixtures'
 
 import { apiRequest, getAuthToken } from './api-core'
 
@@ -17,6 +17,11 @@ function pendingListIncludesName(body: unknown, name: string): boolean {
 }
 
 /**
+ * Every execution status at which the execution will not change again on its own.
+ * Single source of truth for terminal-state waits — keep new specs importing this
+ * instead of defining a local copy, which tends to omit `completed_with_errors`.
+ */
+/**
  * Poll an execution's status via the API until it matches one of the expected values.
  * Retries every 1s until timeout (default 90s). Used to wait for Temporal state
  * transitions (e.g. "running", "paused", terminal statuses) without relying on UI updates.
@@ -24,15 +29,34 @@ function pendingListIncludesName(body: unknown, name: string): boolean {
 export async function pollExecutionStatus(
   app: Page,
   executionId: string,
-  expectedStatuses: string[],
+  expectedStatuses: readonly string[],
   options?: { token?: string; timeout?: number }
 ): Promise<void> {
   const token = options?.token ?? (await getAuthToken(app)) ?? undefined
-  await expect(async () => {
-    const resp = await apiRequest(app, 'get', `/executions/${executionId}`, { token })
-    const exec = (await resp.json()) as { status: string }
-    expect(expectedStatuses).toContain(exec.status)
-  }).toPass({ timeout: options?.timeout ?? 90_000, intervals: [1_000] })
+  let lastStatus: string | undefined
+  try {
+    await expect(async () => {
+      const resp = await apiRequest(app, 'get', `/executions/${executionId}`, { token })
+      const exec = (await resp.json()) as { status: string }
+      lastStatus = exec.status
+      // Include the observed status in the failure message: on timeout this is the
+      // only signal that tells "stuck pending" apart from "worker never picked it up".
+      expect(expectedStatuses, `execution ${executionId} status was "${exec.status}"`).toContain(exec.status)
+    }).toPass({ timeout: options?.timeout ?? 90_000, intervals: [1_000] })
+  } catch (error) {
+    // Attach the last observed status so CI failures carry evidence instead of a bare timeout.
+    if (lastStatus !== undefined) {
+      try {
+        await test.info().attach(`execution-${executionId}-last-status.json`, {
+          body: JSON.stringify({ executionId, lastStatus, expectedStatuses }),
+          contentType: 'application/json',
+        })
+      } catch {
+        // Outside a test context (e.g. a setup script) — diagnostics are optional.
+      }
+    }
+    throw error
+  }
 }
 
 /**
@@ -76,7 +100,7 @@ export async function pollFormPromptVisible(
   }).toPass({ timeout: options?.timeout ?? 45_000, intervals: [1_000] })
 }
 
-export const TERMINAL_EXECUTION_STATUSES = ['completed', 'failed', 'cancelled', 'completed_with_errors'] as const
+export const TERMINAL_STATUSES: readonly string[] = ['completed', 'completed_with_errors', 'failed', 'cancelled']
 
 /**
  * Poll until a PENDING approval exists for the execution (backend E2E gate).
@@ -167,7 +191,7 @@ export async function pollExecutionTerminalAfterReject(
       status?: string
       approval_node_id?: string
     }
-    const terminals = [...TERMINAL_EXECUTION_STATUSES]
+    const terminals = [...TERMINAL_STATUSES]
     const settled = terminals.includes(exec.status as (typeof terminals)[number])
     const activityHint = formatApprovalActivityHint(appr.approval_node_id, exec.activities)
     expect(
@@ -228,7 +252,7 @@ export async function cancelExecutionViaApi(
   const token = options?.token ?? (await getAuthToken(app)) ?? undefined
   const resp = await apiRequest(app, 'post', `/executions/${executionId}/cancel`, { token })
   expect(resp.ok() || resp.status() === 202, `cancel execution ${executionId} failed: ${resp.status()}`).toBeTruthy()
-  await pollExecutionStatus(app, executionId, [...TERMINAL_EXECUTION_STATUSES], {
+  await pollExecutionStatus(app, executionId, [...TERMINAL_STATUSES], {
     token,
     timeout: options?.timeout ?? 90_000,
   })

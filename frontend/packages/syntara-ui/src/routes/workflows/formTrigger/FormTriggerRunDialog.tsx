@@ -7,7 +7,7 @@ import { SynDynamicForm } from '../../../components/forms/SynDynamicForm'
 import formStepResponseSurfaceStyles from '../../../components/forms/synFormStepResponseSurface.module.css'
 import { FormDataValidationError } from '../../../forms'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { detachPromise } from '../../../utils/detachPromise'
 
 import type { FormTriggerPresentation } from './formTriggerRunUtils'

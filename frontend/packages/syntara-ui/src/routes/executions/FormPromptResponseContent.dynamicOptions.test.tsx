@@ -42,7 +42,7 @@ vi.mock('./hooks/useCanSubmitFormPrompt', () => ({
   })),
 }))
 
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({
     showSuccess: vi.fn(),
     showError: vi.fn(),

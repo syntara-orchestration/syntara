@@ -3,8 +3,7 @@ import { type ScheduleType, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@synt
 
 import EdaIcon from '../../../../assets/eda.svg?react'
 import { createEmptyFormDefinition } from '../../../../components/forms/formFieldBuilder/createDefaultField'
-import { RegistryStepId } from '../../../../constants'
-import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
+import { RegistryStepId } from '../../../../constants/registryStepIds'
 import {
   createEdaTrigger,
   createFormTrigger,
@@ -12,6 +11,7 @@ import {
   createScheduledTrigger,
   createWebhookTrigger,
 } from '../../../../stores/workflowFactories'
+import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import { parseJsonSchema } from '../../../../utils/jsonSafeParse'
 import { normalizeWebhookPath } from '../../../../utils/webhookPath'
 import { TriggerStepForm } from '../../step-forms/TriggerStepForm'

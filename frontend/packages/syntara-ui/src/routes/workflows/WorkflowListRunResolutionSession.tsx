@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { SynConfirmationDialog } from '../../components/dialogs/SynConfirmationDialog'
 import type { DialogState } from '../../hooks/useDialogState'
 import { useShowAfterDelay } from '../../hooks/useShowAfterDelay'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
 import { detachPromise } from '../../utils/detachPromise'
 
 import { applyResolvedWorkflowRun, type PendingWorkflowRunInput } from './applyResolvedWorkflowRun'

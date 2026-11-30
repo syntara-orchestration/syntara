@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { FlowNodeType } from '../../../constants'
-import { useAlerts } from '../../../providers/alerts'
+import { FlowNodeType } from '../../../constants/nodeTypes'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { WorkflowDefShape } from '../../builder/useActivityNameMap'

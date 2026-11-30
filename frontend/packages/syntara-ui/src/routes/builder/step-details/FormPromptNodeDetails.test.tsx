@@ -46,7 +46,7 @@ vi.mock('../../../stores/useWorkflowStore', () => ({
 }))
 
 const mockShowError = vi.fn()
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: vi.fn(() => ({
     showSuccess: vi.fn(),
     showError: mockShowError,

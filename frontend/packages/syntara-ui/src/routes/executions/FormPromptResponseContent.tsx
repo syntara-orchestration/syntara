@@ -23,7 +23,7 @@ import { formFieldValueNames, orderValuesByFieldOrder } from '../../forms'
 import { formDefinitionHasUnresolvedDynamicOptions } from '../../forms/formPromptDynamicOptions'
 import { invalidateAuthzCaches } from '../../hooks/invalidateAuthzCaches'
 import { useMutationErrorHandler } from '../../hooks/useMutationErrorHandler'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
 import { detachPromise } from '../../utils/detachPromise'
 import { useExecutionStore } from '../workflows/stores/useExecutionStore'
 

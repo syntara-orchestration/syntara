@@ -14,8 +14,9 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 
 import { SynStepMenu } from '../../components/steps/SynStepMenu'
-import { FlowNodeType, RegistryStepId } from '../../constants'
-import { useAlerts } from '../../providers/alerts'
+import { FlowNodeType } from '../../constants/nodeTypes'
+import { RegistryStepId } from '../../constants/registryStepIds'
+import { useAlerts } from '../../providers/alerts/AlertContext'
 import {
   useWorkflowStore,
   useWorkflowStoreActions,
@@ -35,17 +36,15 @@ import { renderStepIcon } from '../workflows/canvas/nodes/renderStepIcon'
 
 import type { ValidationError } from './builderReducer'
 import { StepRegistry } from './registry/StepRegistry'
-import {
-  ApprovalStepDetails,
-  ConditionStepDetails,
-  ConvergeStepDetails,
-  LoopStepDetails,
-  SwitchStepDetails,
-  TaskStepDetails,
-  TriggerStepDetails,
-  WaitStepDetails,
-} from './step-details'
 import { FormPromptNodeDetails } from './step-details/FormPromptNodeDetails'
+import { ApprovalStepDetails } from './step-details/ApprovalStepDetails'
+import { ConditionStepDetails } from './step-details/ConditionStepDetails'
+import { ConvergeStepDetails } from './step-details/ConvergeStepDetails'
+import { LoopStepDetails } from './step-details/LoopStepDetails'
+import { SwitchStepDetails } from './step-details/SwitchStepDetails'
+import { TaskStepDetails } from './step-details/TaskStepDetails'
+import { TriggerStepDetails } from './step-details/TriggerStepDetails'
+import { WaitStepDetails } from './step-details/WaitStepDetails'
 import { StepEditorLayout } from './StepEditorLayout'
 import { StepRawDataView } from './StepRawDataView'
 import type { WorkflowMetadata } from './types/workflowMetadata'

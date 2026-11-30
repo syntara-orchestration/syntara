@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { parseFormDefinition } from '../../../forms'
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { ColorSchemeProvider } from '../../../providers/theme/ColorSchemeProvider'
 
 import { FormTriggerRunDialog } from './FormTriggerRunDialog'
@@ -29,8 +29,8 @@ vi.mock('../../../client', () => ({
   },
 }))
 
-vi.mock('../../../providers/alerts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../providers/alerts')>()
+vi.mock('../../../providers/alerts/AlertContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../providers/alerts/AlertContext')>()
   return {
     ...actual,
     useAlerts: () => ({
