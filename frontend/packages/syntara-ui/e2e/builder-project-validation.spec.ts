@@ -121,7 +121,7 @@ test.describe('New workflow — project selection modal', () => {
 
       // Assert: the toolbar shows the project as text, with no selector
       await expect(app.getByText(`Project: ${projectName}`, { exact: true })).toBeVisible()
-      await expect(app.getByRole('textbox', { name: 'Project', exact: true })).toHaveCount(0)
+      await expect(app.getByRole('combobox', { name: 'Project', exact: true })).toHaveCount(0)
 
       // Act: add a trigger, name and save
       await app.getByRole('button', { name: 'Manual trigger' }).click()
@@ -169,7 +169,7 @@ test.describe('New workflow — project selection modal', () => {
       await expect(app.getByPlaceholder('Workflow name')).toHaveValue(workflowName, { timeout: 15_000 })
 
       await expect(app.getByText(`Project: ${project?.name ?? 'default'}`, { exact: true })).toBeVisible()
-      await expect(app.getByRole('textbox', { name: 'Project', exact: true })).toHaveCount(0)
+      await expect(app.getByRole('combobox', { name: 'Project', exact: true })).toHaveCount(0)
       await expect(app.getByRole('combobox', { name: 'Project', exact: true })).toHaveCount(0)
       await expect(selectProjectDialog(app)).toHaveCount(0)
     } finally {

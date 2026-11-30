@@ -93,10 +93,11 @@ type UseProjectSelectorOptions = {
   /** When false, hides the "Project:" prefix inside the selector (e.g. inside a labelled form field). */
   showTogglePrefix?: boolean
   /**
-   * When true, renders the menu inside the selector rather than on `document.body`. Use inside a
-   * modal, which hides everything outside it from assistive technology.
+   * Where the menu is attached instead of `document.body`. Use inside a modal, which hides
+   * everything outside it from assistive technology: return the element with the modal's
+   * `focusTrapId`, so the menu can extend past the modal box and stay reachable.
    */
-  isMenuInline?: boolean
+  menuAppendTo?: () => HTMLElement
   /** When true, clears the persisted project selection on first mount. Use for pages that must always start with no project (e.g., new workflow builder). */
   clearSelectionOnMount?: boolean
 }
@@ -122,6 +123,10 @@ type UseProjectSelectorResult = {
   /** Name of the selected project, falling back to the persisted name while it is absent from `projects`. */
   selectedProjectName: string | undefined
   ProjectSelector: ReactNode
+  /** Whether the selector's menu is open. */
+  isMenuOpen: boolean
+  /** Close the menu and return focus to the selector's input (e.g. on Escape inside a modal). */
+  closeMenu: () => void
   /** Refetch the projects list (e.g., after creating, editing, or deleting a project) */
   refetchProjects: () => Promise<unknown>
 }
@@ -214,7 +219,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     onProjectSelect: onUserProjectSelect,
     isDisabled = false,
     showTogglePrefix = true,
-    isMenuInline = false,
+    menuAppendTo,
     clearSelectionOnMount = false,
   } = options ?? {}
   const {
@@ -229,6 +234,8 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
   const [isOpen, setIsOpen] = useState(false)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [isToggleHovered, setIsToggleHovered] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const suppressFilterUpdateOnCloseRef = useRef(false)
 
   const {
     projects,
@@ -310,6 +317,13 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     ]
   )
 
+  const closeMenu = useCallback(() => {
+    suppressFilterUpdateOnCloseRef.current = true
+    setIsOpen(false)
+    clearTypeaheadOnly()
+    inputRef.current?.focus()
+  }, [clearTypeaheadOnly])
+
   const favoriteProjectIdSet = useMemo(() => new Set(favoriteProjectIds), [favoriteProjectIds])
 
   const handleFavoriteAction = useCallback(
@@ -350,7 +364,9 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
       setSelectedProjectId={setSelectedProjectId}
       onProjectSelect={onUserProjectSelect}
       showTogglePrefix={showTogglePrefix}
-      isMenuInline={isMenuInline}
+      menuAppendTo={menuAppendTo}
+      inputRef={inputRef}
+      suppressFilterUpdateOnCloseRef={suppressFilterUpdateOnCloseRef}
     />
   )
 
@@ -365,6 +381,8 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     projects,
     selectedProjectName: name,
     ProjectSelector,
+    isMenuOpen: isOpen,
+    closeMenu,
     refetchProjects: projectsQuery.refetch,
   }
 }
