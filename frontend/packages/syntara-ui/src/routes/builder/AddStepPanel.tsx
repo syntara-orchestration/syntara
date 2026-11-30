@@ -16,7 +16,7 @@ import { RhUiCloseIcon, RhUiArrowLeftIcon, RhUiAddSquareIcon } from '@patternfly
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { SynPanel } from '../../components/layout/SynPanel'
-import { useNodeKindsQuery } from '../../hooks/useNodeKindsQuery'
+import { useStepTypesQuery } from '../../hooks/useStepTypesQuery'
 
 import { StepRegistry } from './registry/StepRegistry'
 import { StepTypeOptionsList, type StepTypeOption } from './StepTypeOptionsList'
@@ -201,7 +201,7 @@ type AddStepPanelProps = {
 export function AddStepPanel(props: AddStepPanelProps) {
   const [selectedStepType, setSelectedStepType] = useState<string | null>(null)
   const [showRestricted, setShowRestricted] = useState(false)
-  const { nodeKindByKind, isLoading, isUnavailable } = useNodeKindsQuery(props.projectId)
+  const { nodeKindByKind, isLoading, isUnavailable } = useStepTypesQuery(props.projectId)
 
   // Registered step types from StepRegistry
   // Omit triggers when adding from an edge (sourceNodeId) or replacing a generic step (replacementNodeId)
