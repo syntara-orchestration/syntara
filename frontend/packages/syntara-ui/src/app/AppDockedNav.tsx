@@ -38,6 +38,7 @@ import { detachPromise } from '../utils/detachPromise'
 import { useDocLink } from '../utils/docs/useDocLink'
 
 import { AppRoute } from './AppRoute'
+import { isModifiedNavClick } from './isModifiedNavClick'
 import type { TNavigationItem } from './navigationItems'
 import { ThemeMenu } from './ThemeMenu'
 import { useDockState } from './useDockState'
@@ -65,36 +66,6 @@ function RouterNavLink({ href, children, ...rest }: RouterNavLinkProps) {
       {children}
     </Link>
   )
-}
-
-function eventHasNavModifiers(
-  event: Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'button'>
-): boolean {
-  return (
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey ||
-    (event.button !== undefined && event.button !== 0)
-  )
-}
-
-/** Returns true when a click uses a modifier key or a non-primary mouse button. */
-function isModifiedClick(event: React.SyntheticEvent | undefined): boolean {
-  if (!event) return false
-
-  // Prefer React's coalesced fields so Playwright modifier clicks are detected even when
-  // nativeEvent is not a MouseEvent instance in some runtimes.
-  if (eventHasNavModifiers(event as React.MouseEvent)) {
-    return true
-  }
-
-  const native = event.nativeEvent
-  if (native instanceof globalThis.MouseEvent) {
-    return eventHasNavModifiers(native)
-  }
-
-  return false
 }
 
 function hasDropdownChildren(item: TNavigationItem): boolean {
@@ -224,7 +195,7 @@ function UserMenuDropdown({
   }
 
   const handleProfileClick = (event: React.MouseEvent | undefined) => {
-    if (isModifiedClick(event)) {
+    if (isModifiedNavClick(event)) {
       event?.stopPropagation()
       return
     }
@@ -335,7 +306,7 @@ export function AppDockedNav() {
               <ToolbarItem>
                 <Nav
                   onSelect={(event, selectedItem) => {
-                    if (isModifiedClick(event)) return
+                    if (isModifiedNavClick(event)) return
 
                     event.preventDefault()
                     navigateToNavItem(selectedItem.itemId, selectedItem.to, visibleItems, requestNavigation)
