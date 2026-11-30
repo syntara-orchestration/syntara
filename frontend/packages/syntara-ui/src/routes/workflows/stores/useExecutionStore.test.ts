@@ -1059,7 +1059,7 @@ describe('useExecutionStore', () => {
       expect(useExecutionStore.getState().activityStates.get('script_step')?.status).toBe('completed')
     })
 
-    it('rejects stale terminal status from REST while activity is in-flight locally', () => {
+    it('accepts a REST terminal status that outranks a local in-flight status', () => {
       useExecutionStore.getState().setActivityExecutions([
         {
           activity_id: 'script_step',
@@ -1073,14 +1073,16 @@ describe('useExecutionStore', () => {
       useExecutionStore.getState().setActivityExecutions([
         {
           activity_id: 'script_step',
-          status: 'failed',
-          error_details: 'stale timeout',
+          status: 'completed',
+          error_details: null,
           started_at: '2025-12-10T15:00:05Z',
           completed_at: '2025-12-10T15:00:10Z',
         },
       ])
 
-      expect(useExecutionStore.getState().activityStates.get('script_step')?.status).toBe('running')
+      const state = useExecutionStore.getState()
+      expect(state.activityStates.get('script_step')?.status).toBe('completed')
+      expect(state.activityStates.get('script_step')?.completedAt).toBe('2025-12-10T15:00:10Z')
     })
 
     it('preserves error details when failed status survives merge', () => {

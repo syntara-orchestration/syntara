@@ -54,30 +54,22 @@ const STATUS_ORDER: Record<string, number> = {
   skipped: 3,
 }
 
-const ACTIVELY_IN_FLIGHT_ACTIVITY_STATUSES = new Set<ActivityStatus>(['running', 'retrying', 'waiting'])
-const TERMINAL_ACTIVITY_MERGE_STATUSES = new Set<ActivityStatus>(['completed', 'failed', 'cancelled', 'skipped'])
-
-type MergeActivityStatesOptions = {
-  /**
-   * When set, ignore stale terminal rows from REST over an in-flight local status
-   * (running/retrying/waiting). WebSocket snapshots (`setExecution`) omit this so
-   * `final_snapshot` can still advance badges when patches were missed.
-   */
-  rejectStaleTerminalOverInFlight?: boolean
-}
-
 /**
  * Merge incoming activity states with existing, preserving the most advanced
  * status per-activity. This prevents stale REST/snapshot data from regressing
  * state that WebSocket patches have already advanced.
+ *
+ * A higher rank always wins, including REST `completed`/`failed` over a local
+ * `running` row. Rank order already blocks a later `running` poll from wiping
+ * a terminal badge. Blocking terminal REST rows left canvas badges stuck when
+ * the completion patch never arrived.
  *
  * Limitation: full retry cycles (completed→pending) are not handled here.
  * A proper solution requires sequence numbers or generation IDs from the backend.
  */
 function mergeActivityStates(
   existing: Map<string, ActivityState>,
-  incoming: Map<string, ActivityState>,
-  options?: MergeActivityStatesOptions
+  incoming: Map<string, ActivityState>
 ): Map<string, ActivityState> {
   if (existing.size === 0) return incoming
   if (incoming.size === 0) return existing
@@ -90,12 +82,7 @@ function mergeActivityStates(
     } else {
       const existingOrder = STATUS_ORDER[existingState.status] ?? 0
       const incomingOrder = STATUS_ORDER[incomingState.status] ?? 0
-      const rejectStaleTerminalOverInFlight = options?.rejectStaleTerminalOverInFlight === true
-      const staleTerminalOverInFlight =
-        rejectStaleTerminalOverInFlight &&
-        ACTIVELY_IN_FLIGHT_ACTIVITY_STATUSES.has(existingState.status) &&
-        TERMINAL_ACTIVITY_MERGE_STATUSES.has(incomingState.status)
-      if (incomingOrder > existingOrder && !staleTerminalOverInFlight) {
+      if (incomingOrder > existingOrder) {
         merged.set(id, incomingState)
       } else if (incomingOrder === existingOrder) {
         // Preserve non-null timestamps/errors from either side so a same-rank
@@ -372,8 +359,6 @@ const initialState: ExecutionStoreState = {
  * **Note:** If both setExecution() and setActivityExecutions() are called,
  * activity states are merged via mergeActivityStates — the most advanced
  * status rank wins, and equal-rank merges preserve non-null timestamps/errors.
- * Stale-terminal-over-in-flight rejection applies only to REST `setActivityExecutions`,
- * not WebSocket snapshots via `setExecution`.
  */
 export const useExecutionStore = create<ExecutionStore>((set, get) => ({
   ...initialState,
@@ -508,9 +493,7 @@ export const useExecutionStore = create<ExecutionStore>((set, get) => ({
     // Convert ActivityData[] or ActivityExecution[] to activity state maps
     const [incoming] = buildActivityMapsFromInput(activities)
 
-    const activityStates = mergeActivityStates(get().activityStates, incoming, {
-      rejectStaleTerminalOverInFlight: true,
-    })
+    const activityStates = mergeActivityStates(get().activityStates, incoming)
     const [, activityErrors] = extractActivityMaps(activityStates)
 
     set({
