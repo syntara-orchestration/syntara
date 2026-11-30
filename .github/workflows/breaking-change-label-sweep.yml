@@ -1,0 +1,142 @@
+---
+# Scheduled reconciliation for the privileged `breaking-change-approved` label.
+#
+# The Breaking Change Label Guard (detect -> workflow_run finisher) and the
+# required `check-openapi-breaking` job both run in contexts a PR author can
+# influence by editing workflow files (a `pull_request` workflow is taken from
+# the PR head). This scheduled sweep is the un-suppressible backstop: scheduled
+# workflows always run the DEFAULT-BRANCH definition, which no PR can edit. It
+# scans every open PR carrying the label and removes it from any PR whose
+# labeler is not an active `syntara-leads` member. Removing the label re-triggers
+# the OpenAPI gate via `unlabeled`, so an unauthorized override cannot survive a
+# sweep interval.
+#
+# Note: GitHub disables scheduled workflows on repositories with 60 days of no
+# activity; this is a backstop, not the primary path (the guard + gate are).
+#
+# Team membership requires a `read:org` token: SYNTARA_LEADS_READ_TOKEN.
+name: Breaking Change Label Sweep
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: breaking-change-label-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Ensure org-read token is configured
+        env:
+          SYNTARA_LEADS_READ_TOKEN: ${{ secrets.SYNTARA_LEADS_READ_TOKEN }}
+        run: |
+          if [ -z "$SYNTARA_LEADS_READ_TOKEN" ]; then
+            echo "::error::SYNTARA_LEADS_READ_TOKEN is not configured; the label sweep cannot verify syntara-leads membership. Provision the read:org token." >&2
+            exit 1
+          fi
+
+      - name: Reconcile breaking-change-approved authority
+        uses: actions/github-script@373c709c69115d41ff229c7e5df9f8788daa9553 # v9
+        env:
+          SYNTARA_LEADS_READ_TOKEN: ${{ secrets.SYNTARA_LEADS_READ_TOKEN }}
+        with:
+          # Default token reads labels + timeline; a separate read:org client
+          # verifies team membership (the default token cannot).
+          script: |
+            const { getOctokit } = require('@actions/github');
+            const label = 'breaking-change-approved';
+            const team = 'syntara-leads';
+            const org = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const leads = getOctokit(process.env.SYNTARA_LEADS_READ_TOKEN);
+
+            // List open PRs carrying the privileged label (the issues API covers
+            // PRs; keep only entries that are actually pull requests).
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: org,
+              repo,
+              state: 'open',
+              labels: label,
+              per_page: 100,
+            });
+            const pulls = issues.filter((i) => i.pull_request);
+            core.info(`Checking ${pulls.length} open PR(s) labeled '${label}'.`);
+
+            let removed = 0;
+            for (const pr of pulls) {
+              const number = pr.number;
+
+              // Trusted actor: most recent 'labeled' event for the label.
+              const events = await github.paginate(github.rest.issues.listEvents, {
+                owner: org,
+                repo,
+                issue_number: number,
+                per_page: 100,
+              });
+              const labeled = events.filter(
+                (e) => e.event === 'labeled' && e.label && e.label.name === label
+              );
+              if (labeled.length === 0) {
+                core.warning(`PR #${number}: label present but no 'labeled' event found; skipping (investigate manually).`);
+                continue;
+              }
+              const actor = labeled[labeled.length - 1].actor.login;
+
+              let isMember = false;
+              try {
+                const res = await leads.rest.teams.getMembershipForUserInOrg({
+                  org,
+                  team_slug: team,
+                  username: actor,
+                });
+                isMember = res.data.state === 'active';
+              } catch (err) {
+                core.warning(
+                  `PR #${number}: could not verify '${actor}' membership ` +
+                  `(${err.status || ''} ${err.message}); leaving the label for the next sweep.`
+                );
+                continue;
+              }
+
+              if (isMember) {
+                core.info(`PR #${number}: '${actor}' is a ${team} member; OK.`);
+                continue;
+              }
+
+              // Unauthorized: strip the label and explain. Removing the label
+              // re-triggers the OpenAPI gate (unlabeled), blocking the merge.
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: org,
+                  repo,
+                  issue_number: number,
+                  name: label,
+                });
+                await github.rest.issues.createComment({
+                  owner: org,
+                  repo,
+                  issue_number: number,
+                  body:
+                    `### 🚫 \`${label}\` label removed by scheduled reconciliation\n\n` +
+                    `The label was applied by **@${actor}**, who is not an active member of ` +
+                    `**${org}/${team}**. Per the AO REST API Versioning and Deprecation Policy, ` +
+                    `only \`${team}\` members may apply it. If this override is warranted, ask a ` +
+                    `member of ${team} to re-apply the label.`,
+                });
+                removed += 1;
+                core.info(`PR #${number}: removed '${label}' applied by '${actor}'.`);
+              } catch (err) {
+                core.warning(`PR #${number}: failed to remove label (${err.status || ''} ${err.message}).`);
+              }
+            }
+            core.info(`Sweep complete: removed the label from ${removed} PR(s).`);

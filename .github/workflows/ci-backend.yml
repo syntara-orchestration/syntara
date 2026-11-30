@@ -283,6 +283,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      issues: read
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
@@ -311,6 +312,80 @@ jobs:
           set -euo pipefail
           labels="$(jq -c . <<< "$PR_LABELS_FROM_EVENT")"
           printf 'labels=%s\n' "$labels" >> "$GITHUB_OUTPUT"
+
+      # The gate below accepts a breaking change whenever the privileged label is
+      # present. Verify that the label was actually applied by a `syntara-leads`
+      # member, at the point the label is consumed — so a label present without
+      # verified authority fails this required job. The actor is read from the
+      # PR's own timeline (not from any PR-controlled input), and the guard
+      # workflow remains the immediate, user-facing enforcement path.
+      - name: Verify breaking-change approval authority
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'breaking-change-approved')
+        uses: actions/github-script@373c709c69115d41ff229c7e5df9f8788daa9553 # v9
+        env:
+          SYNTARA_LEADS_READ_TOKEN: ${{ secrets.SYNTARA_LEADS_READ_TOKEN }}
+        with:
+          # Default token reads the PR timeline; a separate read:org client
+          # verifies team membership (the default token cannot).
+          script: |
+            const { getOctokit } = require('@actions/github');
+            const label = 'breaking-change-approved';
+            const team = 'syntara-leads';
+            const org = context.repo.owner;
+            const repo = context.repo.repo;
+            const prNumber = context.payload.pull_request.number;
+
+            if (!process.env.SYNTARA_LEADS_READ_TOKEN) {
+              core.setFailed(
+                `SYNTARA_LEADS_READ_TOKEN is not configured; refusing to accept the '${label}' ` +
+                'override without verifying the labeler is a syntara-leads member.'
+              );
+              return;
+            }
+
+            const events = await github.paginate(github.rest.issues.listEvents, {
+              owner: org,
+              repo,
+              issue_number: prNumber,
+              per_page: 100,
+            });
+            const labeled = events.filter(
+              (e) => e.event === 'labeled' && e.label && e.label.name === label
+            );
+            if (labeled.length === 0) {
+              core.setFailed(
+                `The '${label}' label is present on PR #${prNumber} but no 'labeled' ` +
+                'timeline event records who applied it; refusing to accept the override.'
+              );
+              return;
+            }
+            const actor = labeled[labeled.length - 1].actor.login;
+
+            let isMember = false;
+            try {
+              const leads = getOctokit(process.env.SYNTARA_LEADS_READ_TOKEN);
+              const res = await leads.rest.teams.getMembershipForUserInOrg({
+                org,
+                team_slug: team,
+                username: actor,
+              });
+              isMember = res.data.state === 'active';
+            } catch (err) {
+              core.setFailed(
+                `Could not verify that '${actor}' is an active member of '${org}/${team}': ` +
+                `${err.status || ''} ${err.message}. Refusing to accept the '${label}' override.`
+              );
+              return;
+            }
+
+            if (!isMember) {
+              core.setFailed(
+                `The '${label}' label was applied by '${actor}', who is not an active ` +
+                `member of '${org}/${team}'. Breaking changes are blocked.`
+              );
+              return;
+            }
+            core.info(`'${actor}' is an active member of '${org}/${team}'; '${label}' override accepted.`)
 
       - name: Resolve merge-group pull-request labels
         if: github.event_name == 'merge_group'
