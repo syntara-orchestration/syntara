@@ -165,6 +165,38 @@ export default function ExecutionDetail() {
     )
   }
 
+  const backToEditor = () => {
+    if (execution?.workflow_id) {
+      detachPromise(navigate({ to: '/workflow-builder/$workflowId', params: { workflowId: execution.workflow_id } }))
+    }
+  }
+
+  const replaceExecution = () => {
+    copyToEditorDialog.close()
+    if (execution?.workflow_id && executionId) {
+      detachPromise(
+        navigate({
+          to: '/workflow-builder/$workflowId',
+          params: { workflowId: execution.workflow_id },
+          search: { fromExecution: executionId },
+        })
+      )
+    }
+  }
+
+  const forkExecution = async () => {
+    const id = await forkAsNewWorkflow()
+    if (!id || !executionId) return
+    copyToEditorDialog.close()
+    detachPromise(
+      navigate({
+        to: '/workflow-builder/$workflowId',
+        params: { workflowId: id },
+        search: { linkExecution: executionId },
+      })
+    )
+  }
+
   if (shouldShowFallbackState(executionId, executionQuery)) {
     return (
       <ExecutionDetailErrorStates
@@ -197,13 +229,7 @@ export default function ExecutionDetail() {
               onReviewClick={approval.open}
               historyCardOpen={historyCardOpen}
               onToggleHistory={toggleHistoryCard}
-              onBackToEditor={() => {
-                if (execution?.workflow_id) {
-                  detachPromise(
-                    navigate({ to: '/workflow-builder/$workflowId', params: { workflowId: execution.workflow_id } })
-                  )
-                }
-              }}
+              onBackToEditor={backToEditor}
               onCopyToEditor={() => copyToEditorDialog.open(undefined)}
               isCancellable={isCancellable}
               executionId={executionId}
@@ -262,29 +288,8 @@ export default function ExecutionDetail() {
       <CopyToEditorDialog
         isOpen={copyToEditorDialog.isOpen}
         onClose={copyToEditorDialog.close}
-        onReplace={() => {
-          copyToEditorDialog.close()
-          if (execution?.workflow_id && executionId)
-            detachPromise(
-              navigate({
-                to: '/workflow-builder/$workflowId',
-                params: { workflowId: execution.workflow_id },
-                search: { fromExecution: executionId },
-              })
-            )
-        }}
-        onFork={async () => {
-          const id = await forkAsNewWorkflow()
-          if (!id || !executionId) return
-          copyToEditorDialog.close()
-          detachPromise(
-            navigate({
-              to: '/workflow-builder/$workflowId',
-              params: { workflowId: id },
-              search: { linkExecution: executionId },
-            })
-          )
-        }}
+        onReplace={replaceExecution}
+        onFork={forkExecution}
         isForkLoading={isForkLoading}
       />
     </SynPage>
