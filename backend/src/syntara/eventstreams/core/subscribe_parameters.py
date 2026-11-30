@@ -1,6 +1,6 @@
 """Transport-neutral, literal bindings for event Subscribe definitions."""
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 from uuid import UUID
 
 from pydantic import ConfigDict, Field, field_validator
@@ -22,6 +22,7 @@ class EventSubscribeParameters(SQLModel):
     integration_id: UUID
     credential_id: UUID
     topic: str = Field(min_length=1, max_length=1024)
+    payload_mode: Literal["data", "message"] = "data"
     input_schema: dict[str, Any] | None = None
     filter: FilterConfiguration | None = None
 

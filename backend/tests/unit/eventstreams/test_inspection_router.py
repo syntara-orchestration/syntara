@@ -67,6 +67,7 @@ def test_unsaved_flat_request_delegates(client: TestClient, service: AsyncMock) 
     assert service.test_unsaved.call_args.args[1].model_dump(mode="json") == {
         **data,
         "input_schema": None,
+        "payload_mode": "data",
         "filter": None,
         "start": {"position": "latest", "added_partition_position": "earliest", "offset_gap_policy": "earliest"},
         "group_id": None,

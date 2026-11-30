@@ -26,15 +26,15 @@ class ConnectionRevision(DeliveryValue):
     credential_updated_at: AwareDatetime
     credential_type_id: UUID
     credential_type_updated_at: AwareDatetime
-    secret_id: UUID
-    secret_updated_at: AwareDatetime
+    secret_id: UUID | None
+    secret_updated_at: AwareDatetime | None
 
     @field_serializer(
         "integration_updated_at", "credential_updated_at", "credential_type_updated_at", "secret_updated_at"
     )
-    def serialize_timestamp(self, value: datetime) -> str:
+    def serialize_timestamp(self, value: datetime | None) -> str | None:
         """Represent equal instants identically, including subsecond changes."""
-        return value.astimezone(UTC).isoformat(timespec="microseconds")
+        return None if value is None else value.astimezone(UTC).isoformat(timespec="microseconds")
 
     @property
     def digest(self) -> str:

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from attrs import define as _attrs_define
 
+from ..models.kafka_subscribe_parameters_payload_mode import KafkaSubscribeParametersPayloadMode
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -25,6 +26,7 @@ class KafkaSubscribeParameters:
         integration_id (UUID):
         credential_id (UUID):
         topic (str):
+        payload_mode (KafkaSubscribeParametersPayloadMode | Unset):  Default: KafkaSubscribeParametersPayloadMode.DATA.
         filter_ (FilterConfiguration | None | Unset):
         start (KafkaStartConfiguration | Unset): Reading defaults applied only when a new position decision is needed.
         group_id (None | str | Unset):
@@ -34,6 +36,7 @@ class KafkaSubscribeParameters:
     integration_id: UUID
     credential_id: UUID
     topic: str
+    payload_mode: KafkaSubscribeParametersPayloadMode | Unset = KafkaSubscribeParametersPayloadMode.DATA
     filter_: FilterConfiguration | None | Unset = UNSET
     start: KafkaStartConfiguration | Unset = UNSET
     group_id: None | str | Unset = UNSET
@@ -48,6 +51,10 @@ class KafkaSubscribeParameters:
         credential_id = str(self.credential_id)
 
         topic = self.topic
+
+        payload_mode: str | Unset = UNSET
+        if not isinstance(self.payload_mode, Unset):
+            payload_mode = self.payload_mode.value
 
         filter_: dict[str, Any] | None | Unset
         if isinstance(self.filter_, Unset):
@@ -84,6 +91,8 @@ class KafkaSubscribeParameters:
                 "topic": topic,
             }
         )
+        if payload_mode is not UNSET:
+            field_dict["payload_mode"] = payload_mode
         if filter_ is not UNSET:
             field_dict["filter"] = filter_
         if start is not UNSET:
@@ -107,6 +116,13 @@ class KafkaSubscribeParameters:
         credential_id = UUID(d.pop("credential_id"))
 
         topic = d.pop("topic")
+
+        _payload_mode = d.pop("payload_mode", UNSET)
+        payload_mode: KafkaSubscribeParametersPayloadMode | Unset
+        if isinstance(_payload_mode, Unset):
+            payload_mode = UNSET
+        else:
+            payload_mode = KafkaSubscribeParametersPayloadMode(_payload_mode)
 
         def _parse_filter_(data: object) -> FilterConfiguration | None | Unset:
             if data is None:
@@ -162,6 +178,7 @@ class KafkaSubscribeParameters:
             integration_id=integration_id,
             credential_id=credential_id,
             topic=topic,
+            payload_mode=payload_mode,
             filter_=filter_,
             start=start,
             group_id=group_id,

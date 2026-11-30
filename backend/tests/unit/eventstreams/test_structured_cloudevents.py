@@ -307,3 +307,69 @@ def test_body_shape_does_not_reclassify_ordinary_json(headers: list[tuple[str, b
     assert isinstance(result, EventDecodeSuccess)
     assert result.envelope.payload == body
     assert result.envelope.cloudevents is None
+
+
+@pytest.mark.parametrize("data", [None, False, 123, "text", [1, None], {"status": "FAILED"}])
+@pytest.mark.parametrize("mode", ["data", "message"])
+def test_base64_json_and_payload_projection(data, mode) -> None:
+    body = {
+        **_attributes(),
+        "datacontenttype": "application/json; charset=UTF-8",
+        "data_base64": base64.b64encode(json.dumps(data).encode()).decode(),
+    }
+    event = _event(json.dumps(body).encode())
+    result = JsonEventDecoder().decode(event, payload_mode=mode)
+    assert isinstance(result, EventDecodeSuccess)
+    assert result.envelope.payload == (body if mode == "message" else data)
+    assert result.envelope.cloudevents is not None
+    assert result.envelope.cloudevents.data == data
+    assert base64.b64decode(result.envelope.original.value_base64) == event.value
+
+
+@pytest.mark.parametrize(
+    ("encoded", "content_type", "code"),
+    [
+        ("%%%", "application/json", EventFailureCode.malformed_cloudevents),
+        ("e30=\n", "application/json", EventFailureCode.malformed_cloudevents),
+        ("e31=", "application/json", EventFailureCode.malformed_cloudevents),
+        ("e30=", None, EventFailureCode.unsupported_cloudevents_data),
+        ("e30=", "text/plain", EventFailureCode.unsupported_cloudevents_data),
+        (base64.b64encode(b"not json").decode(), "application/json", EventFailureCode.invalid_json),
+        (base64.b64encode(b"\xff").decode(), "application/json", EventFailureCode.invalid_utf8),
+        (base64.b64encode(b'{"a":1,"a":2}').decode(), "application/json", EventFailureCode.duplicate_member),
+        (base64.b64encode(b"NaN").decode(), "application/json", EventFailureCode.non_finite_number),
+    ],
+)
+def test_base64_rejections_follow_the_existing_json_policy(encoded, content_type, code) -> None:
+    event = _event(json.dumps({**_attributes(), "datacontenttype": content_type, "data_base64": encoded}).encode())
+    result = JsonEventDecoder().decode(event, payload_mode="message")
+    assert isinstance(result, EventDecodeFailure)
+    assert result.code == code
+
+
+def test_base64_size_and_nesting_are_bounded() -> None:
+    event = _event(
+        json.dumps(
+            {
+                **_attributes(),
+                "datacontenttype": "application/json",
+                "data_base64": base64.b64encode(b'"' + b"x" * 300 + b'"').decode(),
+            }
+        ).encode()
+    )
+    result = JsonEventDecoder(max_value_bytes=256).decode(event)
+    assert isinstance(result, EventDecodeFailure)
+    assert result.code == EventFailureCode.value_too_large
+    deeply_nested = b"[" * 2000 + b"0" + b"]" * 2000
+    event = _event(
+        json.dumps(
+            {
+                **_attributes(),
+                "datacontenttype": "application/json",
+                "data_base64": base64.b64encode(deeply_nested).decode(),
+            }
+        ).encode()
+    )
+    result = JsonEventDecoder().decode(event)
+    assert isinstance(result, EventDecodeFailure)
+    assert result.code == EventFailureCode.excessive_nesting

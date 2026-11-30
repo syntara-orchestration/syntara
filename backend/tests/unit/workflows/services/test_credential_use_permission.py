@@ -334,3 +334,98 @@ class TestValidateNoSecretUrlConflicts:  # noqa: D101
         }
         with pytest.raises(SafeValueError, match="Slack hook"):
             await svc._validate_no_secret_url_conflicts(definition)
+
+
+@pytest.mark.parametrize("operation", ["kafka_publish", "event_subscribe_trigger"])
+@pytest.mark.parametrize("change", ["id", "integration_id", "topic", "credential_id", "operation", None])
+async def test_kafka_authorization_is_scoped_to_each_step_binding(operation, change) -> None:
+    from copy import deepcopy
+
+    service, session = _make_service()
+    project_id, credential_id = uuid4(), str(uuid4())
+    collection = "nodes" if operation == "kafka_publish" else "triggers"
+    node = {
+        "id": "kafka-step",
+        "type": operation,
+        "parameters": {
+            "integration_id": str(uuid4()),
+            "topic": "orders",
+            "credential_id": credential_id,
+            "payload": None,
+        },
+    }
+    previous = {collection: [node]}
+    definition = deepcopy(previous)
+    changed = definition[collection][0]
+    if change == "id":
+        changed["id"] = "different-step"
+    elif change == "operation":
+        changed["type"] = "event_subscribe_trigger" if operation == "kafka_publish" else "kafka_publish"
+        definition["triggers" if collection == "nodes" else "nodes"] = definition.pop(collection)
+    elif change is not None:
+        changed["parameters"][change] = "different-topic" if change == "topic" else str(uuid4())
+    current_credential = changed["parameters"]["credential_id"]
+    # Both credentials already occur somewhere in the prior workflow: the old
+    # workflow-wide ID diff would authorize none of these changed bindings.
+    prior_ids = {credential_id, current_credential}
+    rows = MagicMock()
+    rows.all.return_value = [(uuid, project_id) for uuid in prior_ids]
+    rows.first.return_value = "project"
+    session.exec.return_value = rows
+    result = MagicMock(allowed=False)
+    with (
+        patch.object(service, "_validate_event_subscribe_bindings", new_callable=AsyncMock),
+        patch.object(service, "_validate_kafka_publish_bindings", new_callable=AsyncMock),
+        patch("syntara.workflows.services.workflow_service.collect_event_subscribe_config_findings", return_value=[]),
+        patch("syntara.workflows.services.workflow_service.authorize", return_value=result) as authorize,
+    ):
+        if change is None:
+            await service._validate_credential_project_scope(
+                definition, project_id, prior_ids, previous_definition=previous
+            )
+            authorize.assert_not_awaited()
+        else:
+            with pytest.raises(AuthorizationDeniedError):
+                await service._validate_credential_project_scope(
+                    definition, project_id, prior_ids, previous_definition=previous
+                )
+            assert authorize.await_args is not None
+            assert authorize.await_args.args[2].resource_id == current_credential
+
+
+@pytest.mark.parametrize("previously_published", [False, True])
+async def test_saved_kafka_version_activation_checks_binding_authorization(previously_published) -> None:
+    service, session = _make_service()
+    project_id, workflow_id = uuid4(), uuid4()
+    definition = {
+        "nodes": [
+            {
+                "id": "send",
+                "type": "kafka_publish",
+                "parameters": {
+                    "integration_id": str(uuid4()),
+                    "credential_id": str(uuid4()),
+                    "topic": "orders",
+                    "payload": None,
+                },
+            }
+        ],
+        "triggers": [],
+        "edges": [],
+    }
+    workflow = MagicMock(id=workflow_id, project_id=project_id, is_builtin=False)
+    version = MagicMock(workflow_definition=definition, version=1)
+    session.exec.return_value.first.return_value = version if previously_published else None
+    clean = MagicMock(error_count=0, warning_count=0)
+    sentinel = RuntimeError("stop after activation authorization")
+    with (
+        patch.object(service, "_get_workflow_for_update", return_value=workflow),
+        patch.object(service, "_get_version_or_none", return_value=version),
+        patch.object(service, "_check_expected_version"),
+        patch("syntara.workflows.services.workflow_service.workflow_validator.collect_findings", return_value=clean),
+        patch.object(service, "_validate_credential_project_scope", side_effect=sentinel) as validate,
+        pytest.raises(RuntimeError, match="activation authorization"),
+    ):
+        await service.publish_workflow_version(workflow_id, 1)
+    assert validate.call_args.args[0] == definition
+    assert validate.call_args.kwargs["previous_definition"] == (definition if previously_published else None)

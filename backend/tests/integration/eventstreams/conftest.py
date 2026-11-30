@@ -121,8 +121,9 @@ async def delivery_context(
         created_by=test_user.id,
         updated_by=test_user.id,
     )
-    credential_type = CredentialType(
-        name=f"delivery-type-{uuid4().hex[:8]}",
+    credential_type = (await test_db_session.exec(select(CredentialType).where(CredentialType.name == "Kafka"))).first()
+    credential_type = credential_type or CredentialType(
+        name="Kafka",
         inputs={"fields": [], "required": []},
         injectors={"extra_vars": {}, "env": {}, "file": {}},
         managed=True,

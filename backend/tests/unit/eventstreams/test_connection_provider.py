@@ -129,9 +129,13 @@ async def test_non_sasl_protocol_does_not_require_sasl_fields(protocol: KafkaSec
     assert isinstance(config, KafkaConfiguration)
     config.security_protocol = protocol
     config.allow_plaintext = protocol == KafkaSecurityProtocol.PLAINTEXT
+    context.credential.secret_id = None
     context.credential_type.injectors = {}
-    context.secrets.retrieve_secret.return_value = {}
-    assert await context.provider.resolve_revision(context.snapshot)
+    context.secrets.retrieve_secret.side_effect = AssertionError("Non-SASL must not retrieve a secret")
+    revision = await context.provider.resolve_revision(context.snapshot)
+    assert revision.secret_id is None
+    assert revision.secret_updated_at is None
+    context.secrets.retrieve_secret.assert_not_awaited()
 
 
 async def test_project_scoped_integration_requires_assignment() -> None:

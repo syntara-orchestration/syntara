@@ -53510,6 +53510,15 @@
       },
       "KafkaSubscribeParameters": {
         "properties": {
+          "payload_mode": {
+            "type": "string",
+            "enum": [
+              "data",
+              "message"
+            ],
+            "default": "data",
+            "title": "Payload Mode"
+          },
           "filter": {
             "anyOf": [
               {

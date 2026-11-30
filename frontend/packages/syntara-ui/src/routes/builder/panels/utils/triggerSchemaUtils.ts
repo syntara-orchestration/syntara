@@ -37,6 +37,11 @@ export function getTriggerInputSchemaFields(
         type: 'unknown',
         description: 'Kafka message payload; the optional input schema validates this value',
       },
+      {
+        name: 'cloudevents',
+        type: 'object',
+        description: 'Normalized CloudEvents attributes and JSON event data; null for ordinary messages',
+      },
       { name: 'original', type: 'object', description: 'Original message bytes and headers in JSON-safe form' },
       { name: 'metadata', type: 'object', description: 'Kafka source metadata' },
     ]

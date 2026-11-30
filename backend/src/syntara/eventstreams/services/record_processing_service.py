@@ -427,7 +427,11 @@ class EventRecordProcessingService:
     def _decode_payload(
         self, snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, event: RawEvent
     ) -> EventDecodeSuccess | EventDecodeFailure:
-        decoded = self._decoder.decode(event, schema=snapshot.model_dump(mode="json")["input_schema"])
+        decoded = self._decoder.decode(
+            event,
+            schema=snapshot.model_dump(mode="json")["input_schema"],
+            payload_mode=snapshot.configuration.payload_mode,
+        )
         if isinstance(decoded, EventDecodeFailure):
             with suppress(Exception):
                 logger.warning(

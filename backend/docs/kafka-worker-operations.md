@@ -7,9 +7,9 @@ requires this launcher and `syntara.eventstreams.consumer_health` in the backend
 image before enablement.
 
 Kafka workers host subscriptions; existing Temporal workers execute workflows.
-The event worker uses four internal tables: subscriptions, immutable sources,
-worker membership and Kafka partition initial positions. Matching messages use
-the existing normal Execution model.
+The event worker uses five internal tables: subscriptions, immutable sources,
+worker membership, Kafka partition initial positions and unresolved handoff
+fences. Matching messages use the existing normal Execution model.
 
 ## Configuration contract
 
@@ -63,6 +63,45 @@ database migrations. The operator does not inject worker-tuning environment valu
 There are no event delivery-retention, terminal-cache, cache-epoch or Temporal
 history-retention override settings. Temporal namespace retention and normal
 Execution retention still bound duplicate protection.
+
+## Diagnosing local startup
+
+An `event_worker_disabled` message followed by exit code 0 means the explicit
+opt-in is off; it is not a crash. Selecting the Compose `eventstream` profile
+makes the service available, but does not set `APP_EVENTSTREAM_ENABLED=true`.
+
+For a one-off local start with the other services, run from the repository root:
+
+```bash
+APP_EVENTSTREAM_ENABLED=true make services-up
+```
+
+To retain the choice across Compose recreation, put
+`APP_EVENTSTREAM_ENABLED=true` in the ignored repository-root `.env`. Compose
+loads that file when invoked from either the root or the backend Makefile.
+The application default and committed Compose fallback remain disabled.
+
+The local consumer uses `restart: on-failure`: a nonzero process exit triggers
+a restart, while clean exits (including disabled mode) and explicit container
+stops remain stopped. The profile still controls whether the service is started.
+A failed health check alone does not trigger this process-exit restart policy.
+
+For a native worker started from the backend, use:
+
+```bash
+APP_EVENTSTREAM_ENABLED=true make -C backend eventstream-consumer-run
+```
+
+A running worker with no published Kafka subscriptions is expected to remain
+idle. Check both process probes and the live, non-draining database membership;
+readiness does not establish broker connectivity or prove record delivery.
+
+The shared Settings CORS warning can also appear in this headless process when
+it has no HTTP CORS origins configured. It does not stop the consumer and does
+not describe the separately configured API server. Verify the API's allowed
+frontend origins separately; do not disable HTTPS or weaken the global CORS
+validation to silence a worker warning. Shared WebSocket initialization messages
+are informational startup logs, not evidence of a failed Kafka connection.
 
 ## Dependencies, networking and lifecycle
 
@@ -142,11 +181,11 @@ Kubernetes startup/liveness probes use `live`; readiness and the local compose
 health check use `ready`. Metrics and customer-facing health presentation remain
 separate Visibility concerns.
 
-Hard deletion is allowed only for unused Kafka sources with no initialization
-history or retained Executions, after the existing lifecycle and lease checks.
-Once a source has initialized, its workflow and versions remain protected from
-hard deletion. An expired lease cannot prove that every accepted Temporal run
-has been saved as an Execution. Unpublish or remove the listener to stop intake;
+Hard deletion releases a retired source only after consumer drain, settled
+handoff evidence and terminal executions. Sources initialized before durable
+handoff tracking remain protected: an expired lease cannot prove that every
+accepted Temporal run has been saved as an Execution. See **Handoff fences and
+source retirement** below. Unpublish or remove the listener to stop intake;
 this does not cancel accepted workflows.
 
 ## Sizing and rollout
@@ -227,3 +266,38 @@ launcher and Containerfile COPY instructions; they do not build or deploy the
 backend image. Operator schema, Deployment builders and reconciliation are
 verified separately in the AO operator repository. Live deployment, broker/TLS,
 scale/soak and restore verification remain separate work.
+
+## Handoff fences and source retirement
+
+Migration `e0b259f80479` adds `event_source_handoffs` and a source's
+`handoff_tracking` marker. Stop and drain event workers before upgrading or
+restarting workers with this migration. Workflow workers and the API must use
+the same schema. The downgrade refuses to erase unresolved handoffs.
+
+New source generations track each Temporal start attempt before making the
+request. Confirmed acceptance and its normal Execution row settle the fence in
+one transaction. Only a positively rejected start releases its own attempt;
+timeouts and lost responses retain evidence until recovery confirms the
+Execution. Non-matches and decoding/filter rejections create no handoff rows.
+Unresolved handoffs retain their runtime credential reference. This adds one
+short pre-start database transaction for matching records.
+
+An initialized source can be released after it is retired, its assigned consumer
+is drained, its handoff fences are settled, and its executions are terminal.
+Workflow deletion retains the existing guard for every non-terminal execution.
+Safe retired sources are also released when deleting historical Integration or
+credential bindings. Sources and credentials with unresolved evidence remain
+protected.
+
+Existing initialized sources are intentionally not marked as tracked during
+migration. Neither an expired lease nor an absence of Execution rows proves
+that an older worker did not receive Temporal acceptance. Those legacy sources
+continue to return `source_handoff_safety_unproven`; their old handoffs require
+independent reconciliation before their evidence can be released. Never flip
+`handoff_tracking` manually to bypass that guard. New source generations use the
+tracked retirement path.
+
+SSL without SASL and explicitly enabled PLAINTEXT retain the required Kafka
+credential reference, project, type and enabled checks, but do not load a secret.
+An empty credential created by CredentialService is valid for those modes.
+SASL_SSL still requires the credential's encrypted SASL login.
