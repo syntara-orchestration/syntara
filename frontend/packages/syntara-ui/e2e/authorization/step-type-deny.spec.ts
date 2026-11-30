@@ -274,12 +274,12 @@ test.describe('Step type deny with a real project role', () => {
       const restApi = actionList.getByRole('button', { name: 'REST API', exact: true })
       await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
       await expect(actionList.getByRole('button', { name: 'Script', exact: true })).toHaveCount(0)
-      await expect(actionList.getByTestId('add-step-hidden-count')).toHaveText('1 step you cannot add is hidden.')
+      await expect(actionList.getByText('1 step you cannot add is hidden.', { exact: true })).toBeVisible()
 
       // The switch's toggle track covers its input, so click the label as a user would.
       await actionList.getByText('Show restricted steps', { exact: true }).click()
       await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
-      await expect(actionList.getByTestId('add-step-hidden-count')).toHaveCount(0)
+      await expect(actionList.getByText('1 step you cannot add is hidden.', { exact: true })).toHaveCount(0)
       const script = actionList.getByRole('button', { name: 'Script', exact: true })
       await expect(script).toHaveAttribute('aria-disabled', 'true')
       await expect(script.getByTestId('step-type-lock-icon')).toBeVisible()
