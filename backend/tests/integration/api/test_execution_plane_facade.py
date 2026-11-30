@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 from uuid import uuid4
 
+import httpx
 import pytest
 import respx
 from execution_plane_client.catalog import CommandCatalog
@@ -75,10 +76,18 @@ _WORK_ITEM_1: dict[str, Any] = {
 
 @pytest.fixture(autouse=True)
 def _ep_settings(override_settings: Callable[..., AbstractContextManager[object]]) -> Generator[None, None, None]:
-    """Point the EP client at the respx test base URL and supply a dummy JWT."""
+    """Point the EP client at the respx test base URL and supply a dummy JWT.
+
+    s2s_tls_enabled is on because the client refuses an https EP URL without
+    it; the mTLS context builder is stubbed out so no
+    certificate material is needed — respx intercepts the transport anyway.
+    """
     with (
-        override_settings(ep_api_url=_EP_BASE),
+        override_settings(ep_api_url=_EP_BASE, s2s_tls_enabled=True),
         patch.object(ep_client_module, "create_ep_service_token", return_value="test-token"),
+        patch.object(
+            ep_client_module, "build_internal_http_client", side_effect=lambda **kwargs: httpx.AsyncClient(**kwargs)
+        ),
     ):
         yield
 
