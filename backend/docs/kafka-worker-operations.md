@@ -246,7 +246,9 @@ one transaction. Only a positively rejected start releases its own attempt;
 timeouts and lost responses retain evidence until recovery confirms the
 Execution. Non-matches and decoding/filter rejections create no handoff rows.
 Unresolved handoffs retain their runtime credential reference. This adds one
-short pre-start database transaction for matching records.
+short pre-start database transaction for matching records. Local argument
+validation errors before submission release their attempt; unclassified
+launcher errors retain it because acceptance may already have occurred.
 
 An initialized source can be released after it is retired, its assigned consumer
 is drained, its handoff fences are settled, and its executions are terminal.
@@ -264,6 +266,7 @@ independent reconciliation before their evidence can be released. Never flip
 tracked retirement path.
 
 SSL without SASL and explicitly enabled PLAINTEXT retain the required Kafka
-credential reference, project, type and enabled checks, but do not load a secret.
+credential reference, project, `Kafka` credential type and enabled checks, but
+do not load a secret.
 An empty credential created by CredentialService is valid for those modes.
 SASL_SSL still requires the credential's encrypted SASL login.

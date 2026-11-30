@@ -10,13 +10,13 @@ from typing import Any, Literal, NoReturn, cast
 
 import jsonschema
 from jsonschema import validators
-from pydantic import JsonValue, ValidationError
+from pydantic import Field, JsonValue, ValidationError
 from referencing.exceptions import Unresolvable
 from sqlmodel import SQLModel
 
 from syntara.core.constants import EventStreamLimits
 from syntara.eventstreams.adapters.kafka_cloudevents import decode_kafka_cloudevents
-from syntara.eventstreams.core.cloudevents import CloudEventAttributes
+from syntara.eventstreams.core.cloudevents import CloudEventAttributes, CloudEventFilterInput
 from syntara.eventstreams.core.envelope import (
     OriginalEvent,
     OriginalEventHeader,
@@ -46,6 +46,7 @@ class EventDecodeSuccess(SQLModel):
 
     envelope: WorkflowEventEnvelope
     encoded_envelope_bytes: int
+    filter_cloudevents: CloudEventFilterInput | None = Field(default=None, repr=False, exclude=True)
 
 
 class _ContentError(ValueError):
@@ -160,7 +161,7 @@ def _structured_payload(value: JsonValue, max_value_bytes: int) -> tuple[JsonVal
         if len(data) > max_value_bytes:
             raise _ContentError(EventFailureCode.value_too_large)
         data = _json_payload(data)
-    return data, attributes.model_copy(update={"data": data})
+    return data, attributes
 
 
 def _project_payload(
@@ -170,13 +171,11 @@ def _project_payload(
     structured: bool,
     mode: Literal["data", "message"],
     max_value_bytes: int,
-) -> tuple[JsonValue, CloudEventAttributes | None]:
+) -> tuple[JsonValue, CloudEventAttributes | None, JsonValue]:
     if structured:
         data, attributes = _structured_payload(payload, max_value_bytes)
-        return (data if mode == "data" else payload), attributes
-    if attributes is not None:
-        attributes = attributes.model_copy(update={"data": payload})
-    return payload, attributes
+        return (data if mode == "data" else payload), attributes, data
+    return payload, attributes, payload
 
 
 def _base64(value: bytes | None) -> str | None:
@@ -338,7 +337,7 @@ class JsonEventDecoder:
         if len(value) >= _REGISTRY_FRAME_PREFIX_BYTES and value.startswith(b"\x00"):
             raise _ContentError(EventFailureCode.registry_framing)
         payload = _json_payload(value)
-        payload, cloudevents = _project_payload(
+        payload, cloudevents, data = _project_payload(
             payload, cloudevents, structured=structured, mode=payload_mode, max_value_bytes=self._max_value_bytes
         )
         envelope = WorkflowEventEnvelope(
@@ -360,4 +359,10 @@ class JsonEventDecoder:
         failure = validate_payload(envelope, schema)
         if failure is not None:
             return failure
-        return EventDecodeSuccess(envelope=envelope, encoded_envelope_bytes=size)
+        return EventDecodeSuccess(
+            envelope=envelope,
+            encoded_envelope_bytes=size,
+            filter_cloudevents=(
+                CloudEventFilterInput(**cloudevents.model_dump(), data=data) if cloudevents is not None else None
+            ),
+        )

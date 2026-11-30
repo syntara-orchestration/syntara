@@ -336,6 +336,14 @@ async def test_cloudevents_filter_and_downstream_mapping_share_normalized_data(b
     assert PreparedFilter(expression).evaluate(sample).outcome == FilterOutcome.MATCH
     assert decoded.envelope.payload == expected_payload
     envelope = decoded.envelope.model_dump(mode="json")
-    assert await event_subscribe_trigger(envelope, {"status": "${result.cloudevents.data.status}"}) == {
-        "output": {"status": "FAILED"}
+    assert "data" not in envelope["cloudevents"]
+    assert await event_subscribe_trigger(envelope, {"message": "${result.payload}"}) == {
+        "output": {"message": expected_payload}
     }
+    if binding != "base64" or mode == "data":
+        path = (
+            "result.payload.data.status" if binding == "structured" and mode == "message" else "result.payload.status"
+        )
+        assert await event_subscribe_trigger(envelope, {"status": "${" + path + "}"}) == {
+            "output": {"status": "FAILED"}
+        }

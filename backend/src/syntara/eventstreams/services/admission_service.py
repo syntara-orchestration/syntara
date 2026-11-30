@@ -23,6 +23,7 @@ from syntara.eventstreams.core.handler import (
 from syntara.eventstreams.core.preparation import PreparedExecution
 from syntara.eventstreams.models.handoff import EventSourceHandoff
 from syntara.eventstreams.services.execution_store import EventExecutionStore
+from syntara.eventstreams.services.lifecycle_admission import lifecycle_admissible
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
 from syntara.eventstreams.services.worker_resources import EventWorkerResources
 from syntara.workflows.models.workflow import Workflow
@@ -100,7 +101,7 @@ class EventAdmissionService:
         except _STORAGE_ERRORS:
             return self._storage_failed()
         if handoff_id is None:
-            return BlockedDelivery(error_code=SchedulingFailureCode.STORAGE_UNAVAILABLE, start_rejected=True)
+            return BlockedDelivery(error_code=SchedulingFailureCode.ADMISSION_CLOSED, start_rejected=True)
         return await self._start_reserved(prepared, handoff_id)
 
     async def _start_reserved(self, prepared: PreparedExecution, handoff_id: UUID) -> SchedulingResult:
@@ -111,6 +112,8 @@ class EventAdmissionService:
                 return await self._reject_attempt(handoff_id, exc)
             return await self._recover_failed_start(prepared, exc)
         except (TypeError, ValueError):
+            # An unclassified launcher error may follow acceptance. Only the
+            # adapter can positively identify a rejected, unsubmitted start.
             return BlockedDelivery(error_code=SchedulingFailureCode.EVIDENCE_MISMATCH)
         return await self._confirm(prepared, acceptance)
 
@@ -130,19 +133,16 @@ class EventAdmissionService:
                 return None
             subscription, source = lifecycle
             workflow = await session.get(Workflow, prepared.identity.workflow_id)
-            if (
-                source.retired_at is not None
-                or subscription.retired
-                or subscription.paused
-                or not subscription.desired_enabled
-                or workflow is None
-                or not workflow.is_enabled
-                or subscription.workflow_id != prepared.identity.workflow_id
-                or subscription.id != prepared.identity.subscription_id
-                or subscription.active_source_generation != source.generation
-                or subscription.configuration_revision != prepared.binding.configuration_revision
-                or subscription.published_version_id != prepared.workflow_version_id
-                or workflow.published_version_id != prepared.workflow_version_id
+            if not lifecycle_admissible(
+                subscription,
+                source,
+                workflow,
+                workflow_id=prepared.identity.workflow_id,
+                subscription_id=prepared.identity.subscription_id,
+                source_id=prepared.identity.source_id,
+                source_generation=prepared.identity.source_generation,
+                configuration_revision=prepared.binding.configuration_revision,
+                published_version_id=prepared.workflow_version_id,
             ):
                 return None
             handoff = EventSourceHandoff(

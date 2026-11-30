@@ -24,6 +24,7 @@ class SchedulingFailureCode(StrEnum):
     HISTORY_EXPIRED = "history_expired"
     RUNTIME_UNAVAILABLE = "runtime_unavailable"
     STORAGE_UNAVAILABLE = "storage_unavailable"
+    ADMISSION_CLOSED = "admission_closed"
     ATTEMPT_UNCERTAIN = "attempt_uncertain"
 
 

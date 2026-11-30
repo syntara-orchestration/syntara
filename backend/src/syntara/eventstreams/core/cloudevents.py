@@ -27,7 +27,7 @@ def validate_attribute_string(value: str) -> str:
 
 
 class CloudEventAttributes(SQLModel):
-    """CloudEvents 1.0 attributes and normalized JSON event data.
+    """CloudEvents 1.0 attributes stored with the workflow envelope.
 
     Unknown extension values retain their UTF-8 strings without type inference.
     URI and timestamp strings are validated without fetching schemas or URLs.
@@ -42,7 +42,8 @@ class CloudEventAttributes(SQLModel):
     dataschema: str | None = Field(default=None, min_length=1, repr=False)
     datacontenttype: str | None = Field(default=None, repr=False)
     extensions: dict[str, str] = Field(default_factory=dict, repr=False)
-    data: JsonValue = Field(default=None, repr=False)
+    # Accept data in retained v1 history without adding it to new envelopes.
+    data: JsonValue = Field(default=None, repr=False, exclude=True)
 
     model_config: ClassVar[ConfigDict] = ConfigDict(  # type: ignore[assignment]
         extra="forbid", frozen=True, strict=True
@@ -91,6 +92,12 @@ class CloudEventAttributes(SQLModel):
                 raise ValueError(msg)
             validate_attribute_string(text)
         return value
+
+
+class CloudEventFilterInput(CloudEventAttributes):
+    """In-memory attributes and normalized data for CEL, independent of payload mode."""
+
+    data: JsonValue = Field(default=None, repr=False)
 
 
 _REQUIRED_ATTRIBUTES = frozenset({"specversion", "id", "source", "type"})
