@@ -406,7 +406,7 @@ services:
       retries: 3
     # Longer than the default 20s drain; raise together if the drain is increased.
     stop_grace_period: 60s
-    restart: "no"
+    restart: on-failure
     environment:
       - APP_DB_HOST=database
       - APP_DB_PORT=5432

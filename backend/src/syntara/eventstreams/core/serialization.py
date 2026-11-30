@@ -6,7 +6,7 @@ import math
 import re
 from collections.abc import Iterator
 from itertools import pairwise
-from typing import Any, NoReturn, cast
+from typing import Any, Literal, NoReturn, cast
 
 import jsonschema
 from jsonschema import validators
@@ -135,12 +135,48 @@ def _validate_structured_data_type(attributes: CloudEventAttributes) -> None:
         raise _ContentError(code) from None
 
 
-def _structured_payload(value: JsonValue) -> tuple[JsonValue, CloudEventAttributes]:
+def _json_payload(value: bytes) -> JsonValue:
+    payload = cast(
+        "JsonValue",
+        json.loads(
+            value.decode("utf-8", errors="strict"),
+            object_pairs_hook=_object_members,
+            parse_float=_finite_float,
+            parse_constant=_reject_constant,
+        ),
+    )
+    # Escaped lone surrogates must also satisfy the strict UTF-8 contract.
+    json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return payload
+
+
+def _structured_payload(value: JsonValue, max_value_bytes: int) -> tuple[JsonValue, CloudEventAttributes]:
     decoded = decode_structured_cloudevents(value)
     if isinstance(decoded, EventDecodeFailure):
         raise _ContentError(decoded.code)
-    _validate_structured_data_type(decoded[1])
-    return decoded
+    data, attributes = decoded
+    _validate_structured_data_type(attributes)
+    if isinstance(data, bytes):
+        if len(data) > max_value_bytes:
+            raise _ContentError(EventFailureCode.value_too_large)
+        data = _json_payload(data)
+    return data, attributes.model_copy(update={"data": data})
+
+
+def _project_payload(
+    payload: JsonValue,
+    attributes: CloudEventAttributes | None,
+    *,
+    structured: bool,
+    mode: Literal["data", "message"],
+    max_value_bytes: int,
+) -> tuple[JsonValue, CloudEventAttributes | None]:
+    if structured:
+        data, attributes = _structured_payload(payload, max_value_bytes)
+        return (data if mode == "data" else payload), attributes
+    if attributes is not None:
+        attributes = attributes.model_copy(update={"data": payload})
+    return payload, attributes
 
 
 def _base64(value: bytes | None) -> str | None:
@@ -247,10 +283,11 @@ class JsonEventDecoder:
         event: RawEvent,
         *,
         schema: dict[str, Any] | None = None,
+        payload_mode: Literal["data", "message"] = "data",
     ) -> EventDecodeSuccess | EventDecodeFailure:
         """Return either a complete envelope or a sanitized per-message failure."""
         try:
-            return self._decode(event, schema)
+            return self._decode(event, schema, payload_mode)
         except _ContentError as exc:
             return EventDecodeFailure(code=exc.code)
         except (UnicodeDecodeError, UnicodeEncodeError):
@@ -271,6 +308,7 @@ class JsonEventDecoder:
         self,
         event: RawEvent,
         schema: dict[str, Any] | None,
+        payload_mode: Literal["data", "message"],
     ) -> EventDecodeSuccess | EventDecodeFailure:
         value = event.value
         if value is None:
@@ -299,19 +337,10 @@ class JsonEventDecoder:
         # Confluent framing: a zero magic byte followed by a four-byte schema ID.
         if len(value) >= _REGISTRY_FRAME_PREFIX_BYTES and value.startswith(b"\x00"):
             raise _ContentError(EventFailureCode.registry_framing)
-        payload = cast(
-            "JsonValue",
-            json.loads(
-                value.decode("utf-8", errors="strict"),
-                object_pairs_hook=_object_members,
-                parse_float=_finite_float,
-                parse_constant=_reject_constant,
-            ),
+        payload = _json_payload(value)
+        payload, cloudevents = _project_payload(
+            payload, cloudevents, structured=structured, mode=payload_mode, max_value_bytes=self._max_value_bytes
         )
-        # Escaped lone surrogates are JSON-decodable but cannot be strict UTF-8.
-        json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
-        if structured:
-            payload, cloudevents = _structured_payload(payload)
         envelope = WorkflowEventEnvelope(
             payload=payload,
             cloudevents=cloudevents,

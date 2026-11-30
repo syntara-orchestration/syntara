@@ -344,6 +344,12 @@ export interface components {
      * @description One exact topic and approved reading controls; no connection overrides.
      */
     KafkaSubscribeParameters: {
+      /**
+       * Payload Mode
+       * @default data
+       * @enum {string}
+       */
+      payload_mode?: 'data' | 'message'
       filter?: components['schemas']['FilterConfiguration'] | null
       /**
        * Integration Id

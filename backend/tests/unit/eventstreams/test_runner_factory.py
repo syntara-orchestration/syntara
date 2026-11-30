@@ -25,6 +25,9 @@ async def test_factory_reuses_existing_authentication_and_tls(monkeypatch, proto
     context.integration.configuration.insecure_skip_tls_verify = skip_verification
     context.integration.configuration.security_protocol = protocol
     context.integration.configuration.allow_plaintext = protocol == KafkaSecurityProtocol.PLAINTEXT
+    if protocol != KafkaSecurityProtocol.SASL_SSL:
+        context.credential.secret_id = None
+        context.secrets.retrieve_secret.side_effect = AssertionError("Non-SASL must not retrieve a secret")
     monkeypatch.setattr(module, "SecretService", lambda *_args: context.secrets)
     monkeypatch.setattr(module, "EventConnectionProvider", lambda *_args, **_kwargs: context.provider)
     clients = []

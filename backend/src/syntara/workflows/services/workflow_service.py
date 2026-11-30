@@ -77,6 +77,7 @@ from syntara.workflows.models.validation_finding import (
 )
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
+from syntara.workflows.services.kafka_binding_authorization import changed_kafka_credentials, kafka_bindings
 from syntara.workflows.services.scheduled_trigger_service import ScheduledTriggerService
 from syntara.workflows.services.webhook_trigger_service import WEBHOOK_TRIGGER_TYPES, WebhookTriggerService
 from syntara.workflows.services.workflow_diff import generate_change_summary
@@ -459,6 +460,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         *,
         allow_incomplete_subscriptions: bool = False,
         allow_incomplete_publish: bool = False,
+        previous_definition: dict[str, Any] | None = None,
     ) -> None:
         """Validate credential references: project scope and credential:use authorization.
 
@@ -472,6 +474,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             project_id: The project the workflow belongs to.
             allow_incomplete_subscriptions: Permit omitted Subscribe fields on advisory draft saves.
             allow_incomplete_publish: Permit unfinished Publish messages on advisory draft saves.
+            previous_definition: Prior definition authorized for these Kafka step bindings.
             previous_credential_ids: Credential IDs from the previous version
                 (None for new workflows — all credentials treated as new).
 
@@ -506,7 +509,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 msg = "One or more credential references are invalid or belong to a different project."
                 raise SafeValueError(msg)
 
-            await self._check_credential_use_permission(credential_ids, previous_credential_ids, project_id)
+            exemptions = (previous_credential_ids or set()) - changed_kafka_credentials(
+                workflow_definition, previous_definition
+            )
+            await self._check_credential_use_permission(credential_ids, exemptions, project_id)
 
         # Integration binding validation is keyed off event_subscribe triggers, not
         # credentials, so run it unconditionally rather than behind the credential
@@ -1448,16 +1454,19 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         if workflow.project_id is not None:
             previous_cred_ids: set[str] | None = None
+            previous_definition = None
             if workflow.current_version is not None:
                 prev_version = await self._get_version_or_none(workflow.id, workflow.current_version)
                 if prev_version and prev_version.workflow_definition:
-                    previous_cred_ids = self._extract_credential_ids(prev_version.workflow_definition)
+                    previous_definition = prev_version.workflow_definition
+                    previous_cred_ids = self._extract_credential_ids(previous_definition)
             await self._validate_credential_project_scope(
                 workflow_definition,
                 workflow.project_id,
                 previous_cred_ids,
                 allow_incomplete_subscriptions=True,
                 allow_incomplete_publish=True,
+                previous_definition=previous_definition,
             )
             await self._validate_no_secret_url_conflicts(workflow_definition)
             ref_findings = await validate_workflow_references(
@@ -1648,19 +1657,34 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             raise WorkflowPublishValidationError(result)
 
         stale_tool_findings: list[ValidationFinding] = []
-        if workflow_definition is not None and workflow.project_id is not None:
-            # Inline definition provided (atomic save-and-publish). At this point
-            # target_version already points to the newly created version, so its
-            # workflow_definition equals workflow_definition — diff-based previous_cred_ids
-            # would be empty and skip the check. Pass None to treat all credentials in the
-            # new definition as candidates for the credential:use check (safe and correct).
+        if workflow.project_id is not None and (workflow_definition is not None or kafka_bindings(definition)):
+            previous = (
+                (
+                    await self.session.exec(
+                        select(WorkflowVersion)
+                        .join(WorkflowPublishEvent, col(WorkflowPublishEvent.version_id) == WorkflowVersion.id)
+                        .where(
+                            WorkflowPublishEvent.workflow_id == workflow.id,
+                            WorkflowPublishEvent.action == PublishAction.PUBLISHED,
+                        )
+                        .order_by(col(WorkflowPublishEvent.created_at).desc(), col(WorkflowPublishEvent.id).desc())
+                        .limit(1)
+                    )
+                ).first()
+                if kafka_bindings(definition)
+                else None
+            )
+            previous_definition = previous.workflow_definition if previous is not None else None
             await self._validate_credential_project_scope(
-                workflow_definition, workflow.project_id, previous_credential_ids=None
+                definition,
+                workflow.project_id,
+                self._extract_credential_ids(definition)
+                if workflow_definition is None
+                else ({binding[-1] for binding in kafka_bindings(previous_definition or {})}),
+                previous_definition=previous_definition,
             )
-            await self._validate_no_secret_url_conflicts(workflow_definition)
-            stale_tool_findings = await validate_workflow_references(
-                self.session, workflow_definition, workflow.project_id
-            )
+            await self._validate_no_secret_url_conflicts(definition)
+            stale_tool_findings = await validate_workflow_references(self.session, definition, workflow.project_id)
 
         if workflow.published_version_id is not None and workflow.published_version_id != target_version.id:
             unpublish_event = WorkflowPublishEvent(

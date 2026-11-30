@@ -43,13 +43,15 @@ async def scheduling(monkeypatch):
         start=AsyncMock(return_value=accepted.acceptance),
         lookup=AsyncMock(side_effect=EventLaunchError(SchedulingFailureCode.TEMPORAL_NOT_FOUND)),
     )
+    service = EventAdmissionService(factory, launcher)
+    monkeypatch.setattr(service, "_reserve", AsyncMock(return_value=prepared.execution_id))
     return SimpleNamespace(
         prepared=prepared,
         accepted=accepted,
         sessions=sessions,
         store=store,
         launcher=launcher,
-        service=EventAdmissionService(factory, launcher),
+        service=service,
         preparation=preparation,
     )
 

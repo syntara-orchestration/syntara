@@ -17,7 +17,13 @@ describe('getTriggerInputSchemaFields', () => {
         parameters: { input_schema: { properties: { order_id: { type: 'string' } } } },
       },
     ])
-    expect(fields?.map((field) => field.name)).toEqual(['envelope_version', 'payload', 'original', 'metadata'])
+    expect(fields?.map((field) => field.name)).toEqual([
+      'envelope_version',
+      'payload',
+      'cloudevents',
+      'original',
+      'metadata',
+    ])
   })
 
   it('returns null when triggersList is undefined', () => {

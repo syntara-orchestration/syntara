@@ -494,7 +494,8 @@ class EventSubscriptionService(BaseService):
             await self.session.flush()
 
     async def assert_integration_not_bound(self, integration_id: UUID, integration_name: str) -> None:
-        """Block Integration deletion while any source references it."""
+        """Release drained history, retaining every current or unresolved binding."""
+        await self._release_retired_sources(col(EventSubscriptionSource.integration_id) == integration_id)
         statement = (
             select(func.count())
             .select_from(EventSubscriptionSource)
@@ -505,14 +506,70 @@ class EventSubscriptionService(BaseService):
             raise EventSubscriptionInUseError(_RESOURCE_INTEGRATION, integration_name, count)
 
     async def assert_credential_not_bound(self, credential_id: UUID, credential_name: str) -> None:
-        """Protect current subscription references to runtime credentials."""
+        """Protect current bindings and unresolved historical credential references."""
+        retired_ids = (
+            await self.session.exec(
+                select(EventSubscriptionSource.id)
+                .join(EventSubscription, col(EventSubscriptionSource.subscription_id) == EventSubscription.id)
+                .where(
+                    EventSubscription.runtime_credential_id == credential_id, col(EventSubscription.retired).is_(True)
+                )
+            )
+        ).all()
+        if retired_ids:
+            await self._release_retired_sources(col(EventSubscriptionSource.id).in_(retired_ids))
         count = await self._count_subscriptions(col(EventSubscription.runtime_credential_id) == credential_id)
+        if not count:
+            from syntara.eventstreams.models.handoff import EventSourceHandoff  # noqa: PLC0415
+
+            count = (
+                await self.session.exec(
+                    select(func.count())
+                    .select_from(EventSourceHandoff)
+                    .where(col(EventSourceHandoff.labels)["runtime_credential_id"].as_string() == str(credential_id))
+                )
+            ).one()
         if count:
             raise EventSubscriptionInUseError(_RESOURCE_CREDENTIAL, credential_name, count)
 
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
+    async def _release_retired_sources(self, condition: ColumnElement[bool]) -> None:
+        """Use publication's lock order while releasing safe historical references."""
+        from syntara.eventstreams.services.retirement_service import EventRetirementService  # noqa: PLC0415
+
+        source_ids = (
+            await self.session.exec(
+                select(EventSubscriptionSource.id)
+                .join(EventSubscription, col(EventSubscriptionSource.subscription_id) == EventSubscription.id)
+                .where(condition, col(EventSubscriptionSource.retired_at).is_not(None))
+                .order_by(
+                    col(EventSubscription.workflow_id),
+                    col(EventSubscription.id),
+                    col(EventSubscriptionSource.generation),
+                )
+            )
+        ).all()
+        for source_id in source_ids:
+            lifecycle = await lock_source_lifecycle(self.session, source_id)
+            if lifecycle is None:
+                continue
+            subscription, source = lifecycle
+            await EventRetirementService(self.session).release_empty_source(source)
+            await self.session.flush()
+            if subscription.retired:
+                remaining = (
+                    await self.session.exec(
+                        select(EventSubscriptionSource.id)
+                        .where(EventSubscriptionSource.subscription_id == subscription.id)
+                        .limit(1)
+                    )
+                ).first()
+                if remaining is None:
+                    await self.session.delete(subscription)
+                    await self.session.flush()
+
     async def _count_subscriptions(self, condition: ColumnElement[bool]) -> int:
         statement = select(func.count()).select_from(EventSubscription).where(condition)
         return (await self.session.exec(statement)).one()

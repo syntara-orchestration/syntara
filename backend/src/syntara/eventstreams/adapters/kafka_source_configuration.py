@@ -25,6 +25,7 @@ class KafkaSourceConfiguration(EventSourceConfiguration):
     topic: str = Field(min_length=1, max_length=249, pattern=r"^[a-zA-Z0-9._-]+$")
     group_id: str = Field(min_length=1, max_length=_MAX_GROUP_ID_LENGTH, repr=False)
     start: KafkaStartConfiguration = Field(default_factory=KafkaStartConfiguration)
+    payload_mode: Literal["data", "message"] = "data"
     cluster_id: str | None = None
     topic_id: str | None = None
     # Tuple storage keeps the frozen configuration recursively immutable, while

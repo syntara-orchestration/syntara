@@ -425,7 +425,11 @@ class EventRecordProcessingService:
     def _decode_payload(
         self, snapshot: SubscriptionSnapshot, event: RawEvent
     ) -> EventDecodeSuccess | EventDecodeFailure:
-        return self._decoder.decode(event, schema=snapshot.model_dump(mode="json")["input_schema"])
+        return self._decoder.decode(
+            event,
+            schema=snapshot.model_dump(mode="json")["input_schema"],
+            payload_mode=snapshot.configuration.payload_mode,
+        )
 
     @staticmethod
     def _skip_filter(snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, result: FilterResult) -> SkippedRecord:

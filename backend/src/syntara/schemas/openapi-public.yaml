@@ -36106,6 +36106,13 @@ components:
       description: Reading defaults applied only when a new position decision is needed.
     KafkaSubscribeParameters:
       properties:
+        payload_mode:
+          type: string
+          enum:
+            - data
+            - message
+          default: data
+          title: Payload Mode
         filter:
           anyOf:
             - $ref: '#/components/schemas/FilterConfiguration'

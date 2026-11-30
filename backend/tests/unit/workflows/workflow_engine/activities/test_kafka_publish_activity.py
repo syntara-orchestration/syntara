@@ -302,3 +302,63 @@ async def test_pending_delivery_holds_capacity_for_subsequent_invocation(
         assert publisher.producer.send.await_count == 1
     finally:
         await _cleanup(publisher)
+
+
+@pytest.mark.asyncio
+async def test_timeout_before_enqueue_prevents_later_record(
+    publisher: SimpleNamespace, expire_publish_attempt: Callable[[], None]
+) -> None:
+    waiting, available, enqueued = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def send(*_args: object, **_kwargs: object) -> asyncio.Future[RecordMetadata]:
+        waiting.set()
+        await available.wait()
+        enqueued.set()
+        return cast("asyncio.Future[RecordMetadata]", publisher.future)
+
+    publisher.producer.send.side_effect = send
+    task = asyncio.create_task(module.execute_kafka_publish_activity(publisher.inputs, None, "project"))
+    try:
+        await asyncio.wait_for(waiting.wait(), 1)
+        expire_publish_attempt()
+        with pytest.raises(ApplicationError, match="kafka_timeout"):
+            await task
+        available.set()
+        await asyncio.sleep(0)
+        assert not enqueued.is_set()
+        assert publisher.pool._pending == 0
+        assert not publisher.future.cancelled()
+    finally:
+        available.set()
+        await _cleanup(publisher)
+
+
+@pytest.mark.asyncio
+async def test_retry_waits_for_uncertain_send_capacity(
+    publisher: SimpleNamespace, expire_publish_attempt: Callable[[], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = asyncio.Event()
+
+    def enqueue(*_args: object, **_kwargs: object) -> asyncio.Future[RecordMetadata]:
+        original.set()
+        return cast("asyncio.Future[RecordMetadata]", publisher.future)
+
+    publisher.producer.send.side_effect = enqueue
+    first = asyncio.create_task(module.execute_kafka_publish_activity(publisher.inputs, None, "project"))
+    try:
+        await asyncio.wait_for(original.wait(), 1)
+        expire_publish_attempt()
+        with pytest.raises(ApplicationError) as error:
+            await first
+        assert error.value.details[0]["output"]["delivery_status"] == "unconfirmed"
+        assert publisher.pool._pending == 1
+        monkeypatch.setattr(activity, "info", lambda: SimpleNamespace(attempt=2))
+        retry = asyncio.create_task(module.execute_kafka_publish_activity(publisher.inputs, None, "project"))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert publisher.producer.send.await_count == 1
+        publisher.future.set_result(RecordMetadata("outcomes", 0, TopicPartition("outcomes", 0), 99, 123, 0, 0))
+        assert (await asyncio.wait_for(retry, 1))["output"]["offset"] == "99"
+        assert publisher.producer.send.await_count == 2
+    finally:
+        await _cleanup(publisher)

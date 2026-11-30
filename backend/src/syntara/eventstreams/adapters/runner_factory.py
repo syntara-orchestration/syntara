@@ -92,12 +92,12 @@ class ManagedRunnerFactory:
                 raise SubscriptionRuntimeError(RuntimeFailureCode.CONFIGURATION_UNAVAILABLE)
             if snapshot.runtime_credential_id is None:
                 raise SubscriptionRuntimeError(RuntimeFailureCode.CONFIGURATION_UNAVAILABLE)
-            credential, credential_type = await fetch_credential_with_type(session, snapshot.runtime_credential_id)
-            decrypted = await secrets.retrieve_secret(credential.secret_id)  # type: ignore[arg-type]
-            resolved = InjectorResolver.resolve(credential_type.injectors or {}, decrypted)
             config = integration.configuration
             username = password = None
             if kafka_credential_required(config.security_protocol):
+                credential, credential_type = await fetch_credential_with_type(session, snapshot.runtime_credential_id)
+                decrypted = await secrets.retrieve_secret(credential.secret_id)  # type: ignore[arg-type]
+                resolved = InjectorResolver.resolve(credential_type.injectors or {}, decrypted)
                 username, password = resolve_kafka_authentication(resolved.extra_vars)
             connection = ResolvedKafkaConnection(
                 bootstrap_servers=list(config.bootstrap_servers),
