@@ -19,6 +19,37 @@ type KafkaSubscribePreflightProps = Readonly<{
   isLoading?: boolean
 }>
 
+const MTLS_ERROR_GUIDANCE = new Map<string, string>([
+  [
+    'mtls_untrusted_ca',
+    'The broker’s certificate authority could not be verified. Update the CA certificate in the Kafka integration to trust the broker’s certificate chain.',
+  ],
+  [
+    'mtls_invalid_client_certificate',
+    'The client certificate is invalid. Update the mTLS Client Identity credential with a valid PEM client certificate.',
+  ],
+  [
+    'mtls_invalid_private_key',
+    'The client private key is invalid. Update the mTLS Client Identity credential with a valid PEM private key.',
+  ],
+  [
+    'mtls_wrong_passphrase',
+    'The key passphrase could not open the private key. Update the key passphrase in the mTLS Client Identity credential, or clear it if the key is unprotected.',
+  ],
+  [
+    'mtls_certificate_key_mismatch',
+    'The private key does not match the client certificate. Update the mTLS Client Identity credential with a matching certificate and key.',
+  ],
+  [
+    'mtls_hostname_mismatch',
+    'The broker hostname does not match its certificate. Use broker hostnames that match the certificate in the Kafka integration’s bootstrap servers.',
+  ],
+  [
+    'mtls_handshake_failed',
+    'The mutual TLS connection could not be established. Check that the Kafka integration uses SSL and the broker trusts the client certificate chain.',
+  ],
+])
+
 /** Keyed by configuration by its parent so pending or old results cannot describe new fields. */
 export function KafkaSubscribePreflight({
   workflowId,
@@ -81,6 +112,9 @@ export function KafkaSubscribePreflight({
 }
 
 function KafkaPreflightResult({ result }: Readonly<{ result: PreflightResult }>) {
+  const errorCode = result.success ? undefined : result.error_code
+  const guidance = errorCode ? MTLS_ERROR_GUIDANCE.get(errorCode) : undefined
+
   return (
     <Alert
       variant={result.success ? 'info' : 'warning'}
@@ -89,9 +123,7 @@ function KafkaPreflightResult({ result }: Readonly<{ result: PreflightResult }>)
       component="h4"
     >
       <Content>
-        {!result.success && result.error_code && (
-          <Content component={ContentVariants.p}>Error code: {result.error_code}</Content>
-        )}
+        {guidance && <Content component={ContentVariants.p}>{guidance}</Content>}
         <Content component={ContentVariants.p}>
           Connection: {result.connection ?? 'unverified'}. Topic metadata: {result.topic_metadata ?? 'unverified'}.
         </Content>
@@ -99,6 +131,7 @@ function KafkaPreflightResult({ result }: Readonly<{ result: PreflightResult }>)
           Topic read permission: unverified. Consumer group access: unverified. A successful check does not prove
           permission to consume messages.
         </Content>
+        {errorCode && <Content component={ContentVariants.small}>Error code: {errorCode}</Content>}
       </Content>
     </Alert>
   )
