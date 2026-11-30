@@ -126,11 +126,9 @@ test.describe('Copy Run to Editor', () => {
       await app.getByRole('button', { name: 'Run history' }).click()
       await expect(app.getByRole('heading', { name: 'Run history' })).toBeVisible()
 
-      const runHistoryList = app.getByRole('list', { name: 'Run history list' })
-      const executionRow = runHistoryList.getByRole('link', { name: /^Execution from / })
-      await expect(async () => {
-        await expect(executionRow).toBeVisible()
-      }).toPass({ timeout: 60_000, intervals: [2_000] })
+      // Grouped SimpleList does not expose its aria-label, so the row link is the accessible name.
+      const executionRow = app.getByRole('link', { name: /^Execution from / })
+      await expect(executionRow).toBeVisible({ timeout: 60_000 })
       await executionRow.click()
       await waitForUIReady(app)
 
