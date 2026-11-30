@@ -1249,9 +1249,9 @@ describe('RunStepDialog', () => {
       )
     })
 
-    // AAP-89481: pinning mock data on the trigger's own Output panel must be
-    // honored when running a downstream step via "Run step" -> "Use mock data",
-    // not silently replaced with an empty schema template.
+    // Pinning mock data on the trigger's own Output panel must be honored when
+    // running a downstream step via "Run step" -> "Use mock data", not silently
+    // replaced with an empty schema template.
     it('pre-populates mock editor with pinned trigger mock data, not the empty schema template', async () => {
       const pinnedTriggerProps = {
         ...triggerPredecessorProps,
