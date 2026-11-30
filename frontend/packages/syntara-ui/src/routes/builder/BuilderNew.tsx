@@ -25,6 +25,13 @@ import styles from './BuilderNew.module.css'
 import { useOnlyWorkflowProjectId } from './hooks/useOnlyWorkflowProjectId'
 import { WORKFLOWS_LIST_PARAMS_FOR_DEFAULT_NAME } from './utils/workflowListQuery'
 
+/** The dialog's focus trap: the project menu is attached to it, so it can extend past the dialog box. */
+const PROJECT_MODAL_FOCUS_TRAP_ID = 'new-workflow-project-focus-trap'
+
+function getProjectMenuContainer(): HTMLElement {
+  return document.getElementById(PROJECT_MODAL_FOCUS_TRAP_ID) ?? document.body
+}
+
 function readProjectId(search: unknown): string | undefined {
   if (typeof search !== 'object' || search === null || !('projectId' in search)) return undefined
   return typeof search.projectId === 'string' && search.projectId ? search.projectId : undefined
@@ -49,13 +56,13 @@ export default function BuilderNew() {
   const [confirmedProjectId, setConfirmedProjectId] = useState<string | null>(null)
 
   const onlyProjectId = useOnlyWorkflowProjectId()
-  const { selectedProject, selectedProjectId, ProjectSelector } = useProjectSelector({
+  const { selectedProject, selectedProjectId, ProjectSelector, isMenuOpen, closeMenu } = useProjectSelector({
     requireProject: true,
     // The URL wins; otherwise the hook seeds the only project once the list loads.
     initialProjectId: projectIdParam ?? onlyProjectId,
     clearSelectionOnMount: true,
     showTogglePrefix: false,
-    isMenuInline: true,
+    menuAppendTo: getProjectMenuContainer,
   })
 
   const isBuiltinSelected = selectedProject?.is_builtin === true
@@ -78,6 +85,12 @@ export default function BuilderNew() {
     detachPromise(navigate({ to: AppRoute.Workflows.Root }))
   }, [navigate])
 
+  // Escape closes the open project menu first; pressed again, it cancels the dialog.
+  const handleEscapePress = useCallback(() => {
+    if (isMenuOpen) closeMenu()
+    else handleCancel()
+  }, [closeMenu, handleCancel, isMenuOpen])
+
   const pageTitle = <SynPageTitle segments={['New Workflow', 'Workflows']} />
 
   if (isBuilderOpen) {
@@ -95,13 +108,14 @@ export default function BuilderNew() {
       <Modal
         isOpen
         onClose={handleCancel}
+        onEscapePress={handleEscapePress}
+        focusTrapId={PROJECT_MODAL_FOCUS_TRAP_ID}
         variant="medium"
-        className={styles.projectModal}
         aria-labelledby="new-workflow-project-title"
         aria-describedby="new-workflow-project-description"
       >
         <ModalHeader title="Select a project" labelId="new-workflow-project-title" />
-        <ModalBody className={styles.projectModalBody}>
+        <ModalBody>
           <Content component={ContentVariants.p} id="new-workflow-project-description">
             Choose the project that will own this workflow. Its permissions decide who can access the workflow and which
             step types you can add, and its resources are available while you build and run it. You cannot change the
