@@ -1,17 +1,17 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { nodeKindsClient } from '../client'
+import { stepTypesClient } from '../client'
 
-import { NODE_KINDS_QUERY_PATH, useNodeKindsQuery } from './useNodeKindsQuery'
+import { STEP_TYPES_QUERY_PATH, useStepTypesQuery } from './useStepTypesQuery'
 
 vi.mock('../client', () => ({
-  nodeKindsClient: {
+  stepTypesClient: {
     useQuery: vi.fn(),
   },
 }))
 
-const mockUseQuery = vi.mocked(nodeKindsClient.useQuery)
+const mockUseQuery = vi.mocked(stepTypesClient.useQuery)
 
 function mockResponse(
   data: unknown,
@@ -37,7 +37,7 @@ const apiKind = {
   blocked_by: null,
 }
 
-describe('useNodeKindsQuery', () => {
+describe('useStepTypesQuery', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -45,11 +45,11 @@ describe('useNodeKindsQuery', () => {
   it('requests the step-type verdicts for the selected project', () => {
     mockResponse([apiKind])
 
-    renderHook(() => useNodeKindsQuery('project-1'))
+    renderHook(() => useStepTypesQuery('project-1'))
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',
-      NODE_KINDS_QUERY_PATH,
+      STEP_TYPES_QUERY_PATH,
       { params: { query: { project_id: 'project-1' } } },
       { enabled: true }
     )
@@ -58,11 +58,11 @@ describe('useNodeKindsQuery', () => {
   it('skips the request while no project is selected', () => {
     mockResponse(undefined)
 
-    const { result } = renderHook(() => useNodeKindsQuery(null))
+    const { result } = renderHook(() => useStepTypesQuery(null))
 
     expect(mockUseQuery).toHaveBeenCalledWith(
       'get',
-      NODE_KINDS_QUERY_PATH,
+      STEP_TYPES_QUERY_PATH,
       { params: { query: { project_id: '' } } },
       { enabled: false }
     )
@@ -72,7 +72,7 @@ describe('useNodeKindsQuery', () => {
   it('keys the node kinds by kind', () => {
     mockResponse([scriptKind, apiKind])
 
-    const { result } = renderHook(() => useNodeKindsQuery('project-1'))
+    const { result } = renderHook(() => useStepTypesQuery('project-1'))
 
     expect(result.current.nodeKindByKind.get('script')).toEqual(scriptKind)
     expect(result.current.nodeKindByKind.get('http_request')).toEqual(apiKind)
@@ -82,7 +82,7 @@ describe('useNodeKindsQuery', () => {
   it('is unavailable when the request fails, so the panel fails closed', () => {
     mockResponse(undefined, { isSuccess: false })
 
-    const { result } = renderHook(() => useNodeKindsQuery('project-1'))
+    const { result } = renderHook(() => useStepTypesQuery('project-1'))
 
     expect(result.current.isUnavailable).toBe(true)
   })
@@ -90,7 +90,7 @@ describe('useNodeKindsQuery', () => {
   it('is unavailable when the endpoint returns nothing, so the panel fails closed', () => {
     mockResponse([])
 
-    const { result } = renderHook(() => useNodeKindsQuery('project-1'))
+    const { result } = renderHook(() => useStepTypesQuery('project-1'))
 
     expect(result.current.isUnavailable).toBe(true)
   })
@@ -98,7 +98,7 @@ describe('useNodeKindsQuery', () => {
   it('is loading, not unavailable, while the first request is in flight', () => {
     mockResponse(undefined, { isSuccess: false, isPending: true })
 
-    const { result } = renderHook(() => useNodeKindsQuery('project-1'))
+    const { result } = renderHook(() => useStepTypesQuery('project-1'))
 
     expect(result.current.isLoading).toBe(true)
     expect(result.current.isUnavailable).toBe(false)
@@ -107,7 +107,7 @@ describe('useNodeKindsQuery', () => {
   it('is neither loading nor unavailable while no project is selected', () => {
     mockResponse(undefined, { isSuccess: false, isPending: true })
 
-    const { result } = renderHook(() => useNodeKindsQuery(null))
+    const { result } = renderHook(() => useStepTypesQuery(null))
 
     expect(result.current.isLoading).toBe(false)
     expect(result.current.isUnavailable).toBe(false)
@@ -116,7 +116,7 @@ describe('useNodeKindsQuery', () => {
   it('is available when the endpoint returns verdicts', () => {
     mockResponse([apiKind])
 
-    const { result } = renderHook(() => useNodeKindsQuery('project-1'))
+    const { result } = renderHook(() => useStepTypesQuery('project-1'))
 
     expect(result.current.isUnavailable).toBe(false)
   })

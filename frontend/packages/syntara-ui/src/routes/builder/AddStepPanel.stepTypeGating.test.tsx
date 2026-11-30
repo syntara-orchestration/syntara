@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { NodeKind } from '../../hooks/useNodeKindsQuery'
+import type { NodeKind } from '../../hooks/useStepTypesQuery'
 
 import { AddStepPanel } from './AddStepPanel'
 import { STEP_TYPE_NO_PROJECT_TOOLTIP, STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP } from './stepTypePaletteGating'
@@ -23,8 +23,8 @@ vi.mock('./registry/StepRegistry', () => ({
   },
 }))
 
-vi.mock('../../hooks/useNodeKindsQuery', () => ({
-  useNodeKindsQuery: () => ({
+vi.mock('../../hooks/useStepTypesQuery', () => ({
+  useStepTypesQuery: () => ({
     query: { isPending: false },
     nodeKinds: [],
     nodeKindByKind: mockNodeKindByKind.current,
