@@ -121,9 +121,20 @@ class ExecutionPlaneHttpClient:
         if not settings.ep_api_url:
             msg = "Execution Plane is enabled for this activity but APP_EP_API_URL is not configured"
             raise ExecutionPlaneUnavailableError(msg)
+        # Settings validation already rejects these combinations, but direct
+        # construction with a hand-built settings object (tests, model_construct)
+        # can bypass it: never send the service bearer token over a plaintext
+        # or unverified transport.
+        ep_api_url = str(settings.ep_api_url)
+        if not ep_api_url.startswith("https://") or not settings.s2s_tls_enabled:
+            msg = (
+                "Execution Plane transport requires an https ep_api_url with S2S TLS enabled; "
+                f"got {ep_api_url!r} with s2s_tls_enabled={settings.s2s_tls_enabled}"
+            )
+            raise ExecutionPlaneUnavailableError(msg)
         self._settings = settings
         self._client = build_internal_http_client(
-            base_url=settings.ep_api_url.rstrip("/"),
+            base_url=ep_api_url.rstrip("/"),
             timeout=timeout or settings.ep_request_timeout_seconds,
         )
 
