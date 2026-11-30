@@ -80,6 +80,12 @@ def _script_definition(code: str = "print('hello')") -> dict[str, Any]:
     return definition
 
 
+def _wait_definition(duration: int = 1) -> dict[str, Any]:
+    definition = create_minimal_workflow_definition(activity_type="wait")
+    definition["nodes"][0]["parameters"] = {"duration": duration}
+    return definition
+
+
 async def _project(db: AsyncSession, name: str) -> Project:
     project = Project(name=name, labels={})
     db.add(project)
@@ -152,6 +158,24 @@ async def _setup_workflow(client: AsyncClient, project: Project, *, published: b
     if published:
         publish = await client.post(f"{WORKFLOWS_URL}/{workflow_id}/versions/2/publish", json={})
         assert publish.status_code == 200, publish.text
+    return workflow_id
+
+
+async def _setup_published_script_with_wait_draft(client: AsyncClient, project: Project) -> str:
+    """Publish v1 with a script step, then save v2 as a draft that only waits."""
+    created = await client.post(
+        WORKFLOWS_URL,
+        json={"name": "governed", "project_id": str(project.id), "workflow_definition": _script_definition()},
+    )
+    assert created.status_code == 201, created.text
+    workflow_id: str = created.json()["id"]
+    publish = await client.post(f"{WORKFLOWS_URL}/{workflow_id}/versions/1/publish", json={})
+    assert publish.status_code == 200, publish.text
+    saved = await client.patch(f"{WORKFLOWS_URL}/{workflow_id}", json={"workflow_definition": _wait_definition()})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["current_version"] == 2
+    workflow = (await _snapshot(client, workflow_id))["workflow"]
+    assert workflow["published_version_id"] is not None
     return workflow_id
 
 
@@ -272,6 +296,38 @@ async def test_write_path_succeeds_without_an_applicable_deny(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["unpublish", "delete", "project_delete"])
+@pytest.mark.parametrize("mode", ["global", "project"])
+async def test_published_only_script_still_blocks_unpublish_and_delete(
+    base_client: AsyncClient,
+    test_db_session: AsyncSession,
+    author: User,
+    auth_as: Callable[[User], None],
+    operation: str,
+    mode: str,
+) -> None:
+    """The draft only waits, so the script step that blocks the write is in the published version."""
+    db = test_db_session
+    project = await _project(db, "payments")
+    await make_project_admin(db, author, project)
+    auth_as(author)
+    workflow_id = await _setup_published_script_with_wait_draft(base_client, project)
+    before = await _snapshot(base_client, workflow_id)
+
+    await _add_deny(db, author, scope=mode, project=project)
+    response = await _write(base_client, operation, workflow_id, project)
+
+    _assert_denied(response, project, operation)
+    assert await _snapshot(base_client, workflow_id) == before
+    assert await db.get(Project, project.id) is not None
+    # Control: the deny does not trip on the draft, so a wait-only save still goes through.
+    saved = await base_client.patch(f"{WORKFLOWS_URL}/{workflow_id}", json={"workflow_definition": _wait_definition(2)})
+    assert saved.status_code == 200, saved.text
+    workflow = (await _snapshot(base_client, workflow_id))["workflow"]
+    assert workflow["published_version_id"] == before["workflow"]["published_version_id"]
+
+
+@pytest.mark.asyncio
 async def test_create_is_refused_and_creates_nothing(
     base_client: AsyncClient,
     test_db_session: AsyncSession,
@@ -306,8 +362,7 @@ async def test_unblocked_kinds_still_save_under_a_deny(
     await make_project_admin(db, author, project)
     auth_as(author)
     await _add_deny(db, author, scope="global")
-    wait = create_minimal_workflow_definition(activity_type="wait")
-    wait["nodes"][0]["parameters"] = {"duration": 1}
+    wait = _wait_definition()
 
     response = await base_client.post(
         WORKFLOWS_URL, json={"name": "waits", "project_id": str(project.id), "workflow_definition": wait}
