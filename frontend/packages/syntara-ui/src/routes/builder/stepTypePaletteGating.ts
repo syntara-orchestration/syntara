@@ -1,4 +1,4 @@
-import type { BlockedStepType, NodeKind } from '../../hooks/useNodeKindsQuery'
+import type { BlockedStepType, NodeKind } from '../../hooks/useStepTypesQuery'
 
 /** Minimal palette entry shape the gate needs — a registry step type or one of its subtypes. */
 export type GateablePaletteEntry = {
@@ -81,7 +81,7 @@ function gateForKind(entry: NodeKind | undefined): { isBlocked: boolean; blocked
  * everything is allowed. The server still rejects the save.
  *
  * @param entry Palette entry, optionally carrying its subtypes.
- * @param nodeKindByKind Registry entries from `GET /node_kinds`, keyed by kind.
+ * @param nodeKindByKind Registry entries from `GET /step_types`, keyed by kind.
  * @param isUnavailable True when the permissions endpoint failed or returned nothing.
  * @returns The gating verdict for the entry.
  */
@@ -122,7 +122,7 @@ export type GatedPaletteEntry<T extends GateablePaletteEntry> = T & {
  * choice (see {@link filterRestrictedEntries}).
  *
  * @param entries Palette entries in display order.
- * @param nodeKindByKind Registry entries from `GET /node_kinds`, keyed by kind.
+ * @param nodeKindByKind Registry entries from `GET /step_types`, keyed by kind.
  * @param isUnavailable True when the permissions endpoint failed, returned nothing, or no project is selected.
  * @param unavailableTooltip Tooltip for entries disabled because the permissions are unavailable.
  * @returns The entries in display order, blocked ones carrying `isDisabled`.

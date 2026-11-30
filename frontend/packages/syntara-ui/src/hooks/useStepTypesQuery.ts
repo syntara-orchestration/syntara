@@ -1,18 +1,18 @@
-import type { NodeKindsAPI } from '@syntara/contracts'
+import type { StepTypesAPI } from '@syntara/contracts'
 import { useMemo } from 'react'
 
-import { nodeKindsClient } from '../client'
+import { stepTypesClient } from '../client'
 
 /** One workflow step type as the calling principal sees it in one project. */
-export type NodeKind = NodeKindsAPI.components['schemas']['StepTypePermissionRead']
+export type NodeKind = StepTypesAPI.components['schemas']['StepTypePermissionRead']
 
 /** Why the caller may not author one step type. */
-export type BlockedStepType = NodeKindsAPI.components['schemas']['StepTypeBlockedBy']
+export type BlockedStepType = StepTypesAPI.components['schemas']['StepTypeBlockedBy']
 
-/** Path of `GET /node_kinds`, for cache invalidation after policy or role changes. */
-export const NODE_KINDS_QUERY_PATH = '/node_kinds' as const
+/** Path of `GET /step_types`, for cache invalidation after policy or role changes. */
+export const STEP_TYPES_QUERY_PATH = '/step_types' as const
 
-type UseNodeKindsQueryOptions = {
+type UseStepTypesQueryOptions = {
   /** Skip the request (for example while no project is selected yet). */
   enabled?: boolean
 }
@@ -31,17 +31,17 @@ type UseNodeKindsQueryOptions = {
  *
  * @example
  * ```ts
- * const { nodeKindByKind, isLoading, isUnavailable } = useNodeKindsQuery(projectId)
+ * const { nodeKindByKind, isLoading, isUnavailable } = useStepTypesQuery(projectId)
  * const script = nodeKindByKind.get('script')
  * const canAddScript = script?.can_write === true
  * ```
  */
-export function useNodeKindsQuery(projectId: string | null | undefined, options?: UseNodeKindsQueryOptions) {
+export function useStepTypesQuery(projectId: string | null | undefined, options?: UseStepTypesQueryOptions) {
   const enabled = (options?.enabled ?? true) && Boolean(projectId)
 
-  const query = nodeKindsClient.useQuery(
+  const query = stepTypesClient.useQuery(
     'get',
-    NODE_KINDS_QUERY_PATH,
+    STEP_TYPES_QUERY_PATH,
     { params: { query: { project_id: projectId ?? '' } } },
     { enabled }
   )

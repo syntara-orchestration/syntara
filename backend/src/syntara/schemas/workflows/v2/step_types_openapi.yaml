@@ -1,7 +1,7 @@
 ---
 openapi: 3.1.0
 info:
-  title: Workflow Node Kinds API
+  title: Workflow Step Types API
   description: |
     Project-scoped step-type permissions for the workflow builder.
 
@@ -17,7 +17,7 @@ info:
 
     ## Verdicts, not switches
 
-    `GET /node_kinds?project_id=<uuid>` reports, for the calling principal in
+    `GET /step_types?project_id=<uuid>` reports, for the calling principal in
     one project, every registered step type with its `step_type:write` verdict
     (`can_write`) and, when blocked, the policy that blocks it (`blocked_by`).
     The caller's own verdicts only — the endpoint never mutates anything, so
@@ -33,11 +33,11 @@ servers:
     description: API server (relative path)
 
 tags:
-  - name: Node Kinds
+  - name: Step Types
     description: Step-type registry with the caller's per-project write verdicts
 
 paths:
-  /node_kinds:
+  /step_types:
     get:
       summary: List step types with the caller's write verdicts
       description: |
@@ -47,9 +47,9 @@ paths:
         to the caller and describes reference data plus the caller's own verdicts
         in the requested project. One request evaluates every step type, so the
         add-step panel never needs per-kind ``can_i`` calls.
-      operationId: list_node_kinds
+      operationId: list_step_types
       tags:
-        - Node Kinds
+        - Step Types
       security:
         - bearerAuth: []
       x-app-permission:
@@ -72,7 +72,7 @@ paths:
             application/json:
               schema:
                 type: array
-                title: Response List Node Kinds
+                title: Response List Step Types
                 items:
                   $ref: '#/components/schemas/StepTypePermissionRead'
         '400':

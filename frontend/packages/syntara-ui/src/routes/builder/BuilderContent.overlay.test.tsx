@@ -48,8 +48,8 @@ vi.mock('../../client', () => ({
 
 // The add-step panel reads step-type verdicts; gating itself is covered by
 // AddStepPanel.stepTypeGating.test.tsx.
-vi.mock('../../hooks/useNodeKindsQuery', () => ({
-  useNodeKindsQuery: () => ({
+vi.mock('../../hooks/useStepTypesQuery', () => ({
+  useStepTypesQuery: () => ({
     query: { isPending: false },
     nodeKinds: [],
     nodeKindByKind: new Map(),

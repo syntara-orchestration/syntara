@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 
-import { useNodeKindsQuery, type BlockedStepType, type NodeKind } from '../../hooks/useNodeKindsQuery'
+import { useStepTypesQuery, type BlockedStepType, type NodeKind } from '../../hooks/useStepTypesQuery'
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../stores/workflowStoreTypes'
@@ -15,7 +15,7 @@ import {
 import type { EdgeConnection } from './types/edge'
 import type { PendingImportData } from './useWorkflowImportExport'
 
-/** Step-type verdicts for the builder's project, as read from `GET /node_kinds`. */
+/** Step-type verdicts for the builder's project, as read from `GET /step_types`. */
 export type StepTypeVerdicts = {
   nodeKindByKind: ReadonlyMap<string, NodeKind>
   /**
@@ -129,13 +129,13 @@ type UseStepTypeCanvasGuardsParams = {
  * Refuse duplicating a step, or pasting an import onto the canvas, when that
  * would add a step type the caller may not author in the builder's project.
  *
- * Reads the cached `GET /node_kinds` verdicts shared with the add-step panel
+ * Reads the cached `GET /step_types` verdicts shared with the add-step panel
  * and fails closed while they are loading, unavailable, or no project is
  * selected. The server still rejects the save; this is UX only.
  */
 export function useStepTypeCanvasGuards({ projectId }: UseStepTypeCanvasGuardsParams) {
   const { showError } = useAlerts()
-  const { nodeKindByKind, isLoading, isUnavailable } = useNodeKindsQuery(projectId)
+  const { nodeKindByKind, isLoading, isUnavailable } = useStepTypesQuery(projectId)
   const failClosedMessage = verdictsFailClosedMessage(projectId, isLoading, isUnavailable)
 
   // Checked before the duplicate starts, so a refusal changes nothing in the

@@ -1,10 +1,10 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 
-import { nodeKindsClient } from '../client'
+import { stepTypesClient } from '../client'
 
 import { invalidateAuthzCaches } from './invalidateAuthzCaches'
-import { NODE_KINDS_QUERY_PATH } from './useNodeKindsQuery'
+import { STEP_TYPES_QUERY_PATH } from './useStepTypesQuery'
 
 describe('invalidateAuthzCaches', () => {
   it('invalidates can_i, what_can_i and node-kind query keys', () => {
@@ -20,10 +20,10 @@ describe('invalidateAuthzCaches', () => {
 
   it('marks every cached per-project node-kind verdict stale', () => {
     const queryClient = new QueryClient()
-    // The exact keys useNodeKindsQuery caches under, one per project.
+    // The exact keys useStepTypesQuery caches under, one per project.
     const keys = ['project-a', 'project-b'].map(
       (projectId) =>
-        nodeKindsClient.queryOptions('get', NODE_KINDS_QUERY_PATH, { params: { query: { project_id: projectId } } })
+        stepTypesClient.queryOptions('get', STEP_TYPES_QUERY_PATH, { params: { query: { project_id: projectId } } })
           .queryKey
     )
     for (const queryKey of keys) queryClient.setQueryData(queryKey, [])
