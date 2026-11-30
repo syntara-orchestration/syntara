@@ -1,7 +1,7 @@
 """Integration tests for the step-type permissions endpoint.
 
 Exercises the full round trip — real policy resolution and real Rego
-evaluation — for ``GET /api/v1/node_kinds?project_id=<uuid>``.
+evaluation — for ``GET /api/v1/step_types?project_id=<uuid>``.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from syntara.core.models import User
 
-_NODE_KINDS_URL = "/api/v1/node_kinds"
+_STEP_TYPES_URL = "/api/v1/step_types"
 
 
 async def _make_role_assignment(db: AsyncSession, user: User, role_name: str) -> None:
@@ -93,17 +93,17 @@ async def author_client(base_client: AsyncClient, author_user: User) -> AsyncCli
     return base_client
 
 
-class TestListNodeKinds:
-    """GET /node_kinds reports the registry with the caller's verdicts."""
+class TestListStepTypes:
+    """GET /step_types reports the registry with the caller's verdicts."""
 
     @pytest.mark.asyncio
     async def test_requires_project_id(self, author_client: AsyncClient) -> None:
-        resp = await author_client.get(_NODE_KINDS_URL)
+        resp = await author_client.get(_STEP_TYPES_URL)
         assert resp.status_code == 422
 
     @pytest.mark.asyncio
     async def test_unknown_project_returns_404(self, author_client: AsyncClient) -> None:
-        resp = await author_client.get(_NODE_KINDS_URL, params={"project_id": str(UUID(int=0))})
+        resp = await author_client.get(_STEP_TYPES_URL, params={"project_id": str(UUID(int=0))})
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
@@ -111,7 +111,7 @@ class TestListNodeKinds:
         self, author_client: AsyncClient, author_user: User, test_db_session: AsyncSession
     ) -> None:
         project = await _make_project(test_db_session, "payments")
-        resp = await author_client.get(_NODE_KINDS_URL, params={"project_id": str(project.id)})
+        resp = await author_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})
         assert resp.status_code == 200, resp.text
         entries = _by_kind(resp.json())
         assert set(entries) >= {"script", "http_request", "condition", "manual_trigger", "agentic"}
@@ -138,14 +138,14 @@ class TestListNodeKinds:
             payments.id,
         )
 
-        blocked = _by_kind((await author_client.get(_NODE_KINDS_URL, params={"project_id": str(payments.id)})).json())
+        blocked = _by_kind((await author_client.get(_STEP_TYPES_URL, params={"project_id": str(payments.id)})).json())
         assert blocked["script"]["can_write"] is False
         # The Blocked step type names the step type only (AC-3.g, R11):
         # policy names and scopes stay in audit events.
         assert blocked["script"]["blocked_by"] == {"kind": "script", "label": "Script"}
         assert blocked["http_request"]["can_write"] is True
 
-        elsewhere = _by_kind((await author_client.get(_NODE_KINDS_URL, params={"project_id": str(other.id)})).json())
+        elsewhere = _by_kind((await author_client.get(_STEP_TYPES_URL, params={"project_id": str(other.id)})).json())
         assert elsewhere["script"]["can_write"] is True
         assert elsewhere["script"]["blocked_by"] is None
 
@@ -159,7 +159,7 @@ class TestListNodeKinds:
         await _assign_policy(db, author_user, "no-scripts-anywhere", [_statement("deny", kind="script")])
 
         for project in (first, second):
-            response = await author_client.get(_NODE_KINDS_URL, params={"project_id": str(project.id)})
+            response = await author_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})
             entries = _by_kind(response.json())
             assert entries["script"]["can_write"] is False
             assert entries["script"]["blocked_by"] == {"kind": "script", "label": "Script"}
@@ -198,7 +198,7 @@ class TestListNodeKinds:
         app.dependency_overrides[get_current_user] = override
         try:
             project = await _make_project(test_db_session, "payments")
-            resp = await base_client.get(_NODE_KINDS_URL, params={"project_id": str(project.id)})
+            resp = await base_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})
             assert resp.status_code == 200, resp.text
             entries = _by_kind(resp.json())
             assert entries["script"]["can_write"] is False
@@ -214,14 +214,14 @@ class TestListNodeKinds:
         db = test_db_session
         project = await _make_project(db, "payments")
         await _assign_policy(db, test_user, "deny-scripts-for-admin", [_statement("deny", kind="script")])
-        entries = _by_kind((await auth_client.get(_NODE_KINDS_URL, params={"project_id": str(project.id)})).json())
+        entries = _by_kind((await auth_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})).json())
         assert entries["script"]["can_write"] is False
         assert entries["script"]["blocked_by"] == {"kind": "script", "label": "Script"}
 
     @pytest.mark.asyncio
     async def test_no_kill_switch_write_route(self, author_client: AsyncClient) -> None:
         """The 1750-era kill switch is not ported: only GET exists."""
-        resp = await author_client.put(f"{_NODE_KINDS_URL}/script/enabled", json={"enabled": False})
+        resp = await author_client.put(f"{_STEP_TYPES_URL}/script/enabled", json={"enabled": False})
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
@@ -230,9 +230,9 @@ class TestListNodeKinds:
     ) -> None:
         """Every registered kind appears exactly once, in registry declaration order."""
         project = await _make_project(test_db_session, "payments")
-        resp = await author_client.get(_NODE_KINDS_URL, params={"project_id": str(project.id)})
+        resp = await author_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})
         kinds = [entry["kind"] for entry in resp.json()]
         assert len(kinds) == len(set(kinds))
-        from syntara.workflows.node_kinds_router import _ALL_GRANTABLE_KINDS
+        from syntara.workflows.step_types_router import _ALL_GRANTABLE_KINDS
 
         assert kinds == list(_ALL_GRANTABLE_KINDS)

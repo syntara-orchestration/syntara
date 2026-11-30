@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-  '/node_kinds': {
+  '/step_types': {
     parameters: {
       query?: never
       header?: never
@@ -20,7 +20,7 @@ export interface paths {
      *     in the requested project. One request evaluates every step type, so the
      *     add-step panel never needs per-kind ``can_i`` calls.
      */
-    get: operations['list_node_kinds']
+    get: operations['list_step_types']
     put?: never
     post?: never
     delete?: never
@@ -292,7 +292,7 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
-  list_node_kinds: {
+  list_step_types: {
     parameters: {
       query: {
         /** @description Project the verdicts are evaluated in */

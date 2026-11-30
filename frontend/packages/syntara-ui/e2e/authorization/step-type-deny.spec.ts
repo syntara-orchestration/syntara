@@ -2,7 +2,7 @@
  * E2E Tests: Step type authoring denies with real roles and policies
  *
  * Unlike `step-type-readonly.spec.ts`, nothing here intercepts `authz/can_i`
- * or `node_kinds`: an admin composes a project role from the built-in
+ * or `step_types`: an admin composes a project role from the built-in
  * `step_type:write:project:deny:script` policy and assigns it to an author in
  * one project only, so the backend's own verdicts drive the UI.
  *
@@ -19,7 +19,7 @@
  *   succeeds in the other project
  *
  * Requires a real backend (`SYNTARA_E2E_SKIP_WEB_SERVER=1`): the mock API has
- * no policy engine behind `node_kinds`.
+ * no policy engine behind `step_types`.
  */
 import { writeFileSync } from 'node:fs'
 
@@ -232,7 +232,7 @@ function writeScriptImportFile(name: string): string {
  */
 async function openWithStepPermissions(page: Page, projectId: string, open: () => Promise<void>) {
   const permissions = page.waitForResponse(
-    (response) => response.url().includes('/node_kinds') && response.url().includes(projectId) && response.ok()
+    (response) => response.url().includes('/step_types') && response.url().includes(projectId) && response.ok()
   )
   await open()
   await permissions

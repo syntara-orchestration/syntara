@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 
 import { workflowClient } from '../../../client'
-import { useNodeKindsQuery } from '../../../hooks/useNodeKindsQuery'
+import { useStepTypesQuery } from '../../../hooks/useStepTypesQuery'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { extractNodeKindDenials, isNodeKindWriteDeniedError } from '../../../utils/nodeKindDenials'
@@ -51,7 +51,7 @@ function forkErrorAlert(err: unknown): { title: string; description: string } {
 export function useForkWorkflow({ workflowDefinition, workflowName, projectId }: UseForkWorkflowOptions) {
   const { showError } = useAlerts()
   const { mutateAsync, isPending: isForkLoading } = workflowClient.useMutation('post', '/workflows')
-  const { nodeKindByKind, isLoading, isUnavailable } = useNodeKindsQuery(projectId, {
+  const { nodeKindByKind, isLoading, isUnavailable } = useStepTypesQuery(projectId, {
     enabled: Boolean(workflowDefinition),
   })
   const [pendingFork, setPendingFork] = useState<PendingFork | null>(null)
