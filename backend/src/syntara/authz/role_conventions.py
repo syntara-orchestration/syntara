@@ -120,6 +120,7 @@ BUILTIN_POLICIES: list[PolicyInfo] = [
     # internal service callbacks
     PolicyInfo("execution-plane-callback", "complete", roles=("execution-plane-callback",)),
     PolicyInfo("execution-plane-callback", "agent-operation", roles=("execution-plane-callback",)),
+    PolicyInfo("execution-plane-callback", "partial-result", roles=("execution-plane-callback",)),
     PolicyInfo("execution-plane-callback", "resolve-credential-cluster", roles=("execution-plane-callback",)),
     PolicyInfo("execution-plane-callback", "resolve-credential-workload", roles=("execution-plane-callback",)),
     # approvals
