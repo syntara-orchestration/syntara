@@ -167,7 +167,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       })
 
       await app.goto(toAppUrl('/workflows'))
-      const projectSelector = app.getByRole('textbox', { name: 'Project' })
+      const projectSelector = app.getByRole('combobox', { name: 'Project' })
       await projectSelector.click()
       await app.getByRole('option', { name: 'All projects' }).click()
 
