@@ -423,7 +423,7 @@ async def test_saved_kafka_version_activation_checks_binding_authorization(previ
         patch.object(service, "_get_version_or_none", return_value=version),
         patch.object(service, "_check_expected_version"),
         patch("syntara.workflows.services.workflow_service.workflow_validator.collect_findings", return_value=clean),
-        patch.object(service, "_validate_credential_project_scope", side_effect=sentinel) as validate,
+        patch.object(service, "_validate_credential_references", side_effect=sentinel) as validate,
         pytest.raises(RuntimeError, match="activation authorization"),
     ):
         await service.publish_workflow_version(workflow_id, 1)

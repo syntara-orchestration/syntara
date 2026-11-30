@@ -493,6 +493,31 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             raise SafeValueError(findings[0].message)
         if allow_incomplete_publish:
             publish_bindings(workflow_definition, allow_incomplete=True)
+        await self._validate_credential_references(
+            workflow_definition, project_id, previous_credential_ids, previous_definition=previous_definition
+        )
+
+        # Integration binding validation is keyed off event_subscribe triggers, not
+        # credentials, so run it unconditionally rather than behind the credential
+        # early-return — it would otherwise be silently skipped if a trigger ever
+        # carried no credential. It self-guards when no such trigger exists.
+        await self._validate_event_subscribe_bindings(
+            workflow_definition, allow_incomplete=allow_incomplete_subscriptions
+        )
+        if allow_incomplete_publish:
+            await self._validate_kafka_publish_bindings(workflow_definition, allow_incomplete=True)
+        else:
+            await self._validate_kafka_publish_bindings(workflow_definition)
+
+    async def _validate_credential_references(
+        self,
+        workflow_definition: dict[str, Any],
+        project_id: UUID,
+        previous_credential_ids: set[str] | None = None,
+        *,
+        previous_definition: dict[str, Any] | None = None,
+    ) -> None:
+        """Check project scope and authorize changed references without repeating selection checks."""
         credential_ids = self._extract_credential_ids(workflow_definition)
 
         if credential_ids:
@@ -514,18 +539,6 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 workflow_definition, previous_definition
             )
             await self._check_credential_use_permission(credential_ids, exemptions, project_id)
-
-        # Integration binding validation is keyed off event_subscribe triggers, not
-        # credentials, so run it unconditionally rather than behind the credential
-        # early-return — it would otherwise be silently skipped if a trigger ever
-        # carried no credential. It self-guards when no such trigger exists.
-        await self._validate_event_subscribe_bindings(
-            workflow_definition, allow_incomplete=allow_incomplete_subscriptions
-        )
-        if allow_incomplete_publish:
-            await self._validate_kafka_publish_bindings(workflow_definition, allow_incomplete=True)
-        else:
-            await self._validate_kafka_publish_bindings(workflow_definition)
 
     async def _validate_kafka_publish_bindings(
         self, workflow_definition: dict[str, Any], *, allow_incomplete: bool = False
@@ -1600,6 +1613,49 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         return workflow, current_version, validation_result
 
+    async def _validate_publication_access(
+        self, workflow: Workflow, definition: dict[str, Any], *, saved_version: bool
+    ) -> list[ValidationFinding]:
+        """Keep saved activation authorization separate from inline selection validation."""
+        bindings = kafka_bindings(definition)
+        if workflow.project_id is None or (saved_version and not bindings):
+            return []
+        previous = (
+            (
+                await self.session.exec(
+                    select(WorkflowVersion)
+                    .join(WorkflowPublishEvent, col(WorkflowPublishEvent.version_id) == WorkflowVersion.id)
+                    .where(
+                        WorkflowPublishEvent.workflow_id == workflow.id,
+                        WorkflowPublishEvent.action == PublishAction.PUBLISHED,
+                    )
+                    .order_by(col(WorkflowPublishEvent.created_at).desc(), col(WorkflowPublishEvent.id).desc())
+                    .limit(1)
+                )
+            ).first()
+            if bindings
+            else None
+        )
+        previous_definition = previous.workflow_definition if previous is not None else None
+        if saved_version:
+            # Availability remains enforced during subscription projection. An
+            # unchanged saved binding does not require renewed Integration visibility.
+            await self._validate_credential_references(
+                definition,
+                workflow.project_id,
+                self._extract_credential_ids(definition),
+                previous_definition=previous_definition,
+            )
+            return []
+        await self._validate_credential_project_scope(
+            definition,
+            workflow.project_id,
+            {binding[-1] for binding in kafka_bindings(previous_definition or {})},
+            previous_definition=previous_definition,
+        )
+        await self._validate_no_secret_url_conflicts(definition)
+        return await validate_workflow_references(self.session, definition, workflow.project_id)
+
     async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
         workflow_id: UUID,
@@ -1657,35 +1713,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if (result.error_count + result.warning_count) > 0:
             raise WorkflowPublishValidationError(result)
 
-        stale_tool_findings: list[ValidationFinding] = []
-        if workflow.project_id is not None and (workflow_definition is not None or kafka_bindings(definition)):
-            previous = (
-                (
-                    await self.session.exec(
-                        select(WorkflowVersion)
-                        .join(WorkflowPublishEvent, col(WorkflowPublishEvent.version_id) == WorkflowVersion.id)
-                        .where(
-                            WorkflowPublishEvent.workflow_id == workflow.id,
-                            WorkflowPublishEvent.action == PublishAction.PUBLISHED,
-                        )
-                        .order_by(col(WorkflowPublishEvent.created_at).desc(), col(WorkflowPublishEvent.id).desc())
-                        .limit(1)
-                    )
-                ).first()
-                if kafka_bindings(definition)
-                else None
-            )
-            previous_definition = previous.workflow_definition if previous is not None else None
-            await self._validate_credential_project_scope(
-                definition,
-                workflow.project_id,
-                self._extract_credential_ids(definition)
-                if workflow_definition is None
-                else ({binding[-1] for binding in kafka_bindings(previous_definition or {})}),
-                previous_definition=previous_definition,
-            )
-            await self._validate_no_secret_url_conflicts(definition)
-            stale_tool_findings = await validate_workflow_references(self.session, definition, workflow.project_id)
+        stale_tool_findings = await self._validate_publication_access(
+            workflow, definition, saved_version=workflow_definition is None
+        )
 
         if workflow.published_version_id is not None and workflow.published_version_id != target_version.id:
             unpublish_event = WorkflowPublishEvent(

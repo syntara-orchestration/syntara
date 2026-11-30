@@ -40,7 +40,7 @@ export function getTriggerInputSchemaFields(
       {
         name: 'cloudevents',
         type: 'object',
-        description: 'Normalized CloudEvents attributes and JSON event data; null for ordinary messages',
+        description: 'Normalized CloudEvents attributes; null for ordinary messages',
       },
       { name: 'original', type: 'object', description: 'Original message bytes and headers in JSON-safe form' },
       { name: 'metadata', type: 'object', description: 'Kafka source metadata' },

@@ -322,7 +322,9 @@ def test_base64_json_and_payload_projection(data, mode) -> None:
     assert isinstance(result, EventDecodeSuccess)
     assert result.envelope.payload == (body if mode == "message" else data)
     assert result.envelope.cloudevents is not None
-    assert result.envelope.cloudevents.data == data
+    assert result.filter_cloudevents is not None
+    assert result.filter_cloudevents.data == data
+    assert "data" not in result.envelope.cloudevents.model_dump(mode="json")
     assert base64.b64decode(result.envelope.original.value_base64) == event.value
 
 
@@ -373,3 +375,53 @@ def test_base64_size_and_nesting_are_bounded() -> None:
     result = JsonEventDecoder().decode(event)
     assert isinstance(result, EventDecodeFailure)
     assert result.code == EventFailureCode.excessive_nesting
+
+
+@pytest.mark.parametrize("binding", ["structured", "base64", "binary"])
+@pytest.mark.parametrize("mode", ["data", "message"])
+def test_near_limit_unicode_event_does_not_duplicate_data_in_durable_envelope(binding, mode) -> None:
+    """A filter-only data view must not reject values the original envelope could carry."""
+    from syntara.core.constants import EventStreamLimits
+    from syntara.eventstreams.core.filter_input import EventFilterInput
+
+    data: dict[str, JsonValue] = {"text": "☃" * (65_000 if binding == "base64" else 85_000)}
+    body: dict[str, JsonValue] = {**_attributes(), "data": data} if binding != "binary" else data
+    if binding == "base64":
+        body = {
+            **_attributes(),
+            "datacontenttype": "application/json",
+            "data_base64": base64.b64encode(json.dumps(data, ensure_ascii=False).encode()).decode(),
+        }
+    headers: list[tuple[str, bytes | None]] = (
+        [("content-type", b"application/cloudevents+json")]
+        if binding != "binary"
+        else [("ce_" + name, str(value).encode()) for name, value in _attributes().items()]
+    )
+    raw = json.dumps(body, ensure_ascii=False).encode()
+    assert len(raw) > 0.95 * EventStreamLimits.DEFAULT_MAX_VALUE_BYTES
+    event = _event(raw.ljust(EventStreamLimits.DEFAULT_MAX_VALUE_BYTES, b" "), headers)
+    if binding == "base64":
+        event = event.model_copy(update={"key": b"k" * 90_000})
+    assert event.value is not None
+    assert len(event.value) > 0.95 * EventStreamLimits.DEFAULT_MAX_VALUE_BYTES
+    assert len(event.value) <= EventStreamLimits.DEFAULT_MAX_VALUE_BYTES
+    result = JsonEventDecoder().decode(event, payload_mode=mode)
+    assert isinstance(result, EventDecodeSuccess)
+    wire = json.loads(encode_envelope(result.envelope))
+    assert "data" not in wire["cloudevents"]
+    assert result.encoded_envelope_bytes <= EventStreamLimits.DEFAULT_MAX_ENVELOPE_BYTES
+    assert result.envelope.payload == (body if binding != "binary" and mode == "message" else data)
+    view = EventFilterInput.from_event(event, result)
+    assert view.cloudevents is not None
+    assert view.cloudevents.model_dump(mode="json")["data"] == data
+    converter = DataConverter.default.payload_converter
+    encoded = converter.to_payloads([result.envelope])
+    assert encoded[0].data == encode_envelope(result.envelope)
+    assert converter.from_payloads(encoded, [WorkflowEventEnvelope])[0] == result.envelope
+    assert isinstance(
+        JsonEventDecoder(max_envelope_bytes=result.encoded_envelope_bytes).decode(event, payload_mode=mode),
+        EventDecodeSuccess,
+    )
+    over = JsonEventDecoder(max_envelope_bytes=result.encoded_envelope_bytes - 1).decode(event, payload_mode=mode)
+    assert isinstance(over, EventDecodeFailure)
+    assert over.code == EventFailureCode.envelope_too_large

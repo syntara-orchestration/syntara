@@ -40,7 +40,11 @@ from syntara.eventstreams.adapters.source_projection import (
 )
 from syntara.eventstreams.adapters.subscribe_parameters import validate_event_subscribe_parameters
 from syntara.eventstreams.audit.subscription_lifecycle import EventSubscriptionStateChangedEvent
-from syntara.eventstreams.exceptions import EventStreamError, EventSubscriptionInUseError
+from syntara.eventstreams.exceptions import (
+    EventStreamError,
+    EventSubscriptionControlConflictError,
+    EventSubscriptionInUseError,
+)
 from syntara.eventstreams.models.source import EventSubscriptionSource
 from syntara.eventstreams.models.subscription import EventSubscription
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
@@ -398,13 +402,11 @@ class EventSubscriptionService(BaseService):
         out-of-scope or unavailable binding. These are the existing project/resource
         checks; no ``execution:run`` gate is introduced.
 
-        By design, actor-facing Integration *visibility* and ``credential:use``
-        are selection-time checks applied when the trigger is edited/saved or
-        tested, not on publish: publish/republish requires only ``workflow:update``
-        plus publication/project-scope/availability, and these resource-access
-        checks do not establish standing execution grants (per the Kafka event
-        streams design baseline). Re-enabling a frozen version therefore does not
-        re-run visibility/``credential:use``, matching webhook/scheduled publish.
+        Actor-facing Integration visibility is a selection-time check. Saved
+        activation does not repeat it. WorkflowService authorizes changed Kafka
+        bindings against the last published definition; an unchanged republish
+        retains its credential:use exemption. This projection applies resource
+        scope/availability checks and establishes no standing execution grant.
         """
         try:
             parameters = validate_event_subscribe_parameters(raw_parameters)
@@ -526,7 +528,10 @@ class EventSubscriptionService(BaseService):
 
     async def assert_integration_not_bound(self, integration_id: UUID, integration_name: str) -> None:
         """Release drained history, retaining every current or unresolved binding."""
-        await self._release_retired_sources(col(EventSubscriptionSource.integration_id) == integration_id)
+        try:
+            await self._release_retired_sources(col(EventSubscriptionSource.integration_id) == integration_id)
+        except EventSubscriptionControlConflictError as exc:
+            logger.info("Integration deletion awaits event source retirement", reason=exc.message)
         statement = (
             select(func.count())
             .select_from(EventSubscriptionSource)
@@ -538,17 +543,12 @@ class EventSubscriptionService(BaseService):
 
     async def assert_credential_not_bound(self, credential_id: UUID, credential_name: str) -> None:
         """Protect current bindings and unresolved historical credential references."""
-        retired_ids = (
-            await self.session.exec(
-                select(EventSubscriptionSource.id)
-                .join(EventSubscription, col(EventSubscriptionSource.subscription_id) == EventSubscription.id)
-                .where(
-                    EventSubscription.runtime_credential_id == credential_id, col(EventSubscription.retired).is_(True)
-                )
-            )
-        ).all()
-        if retired_ids:
-            await self._release_retired_sources(col(EventSubscriptionSource.id).in_(retired_ids))
+        credential = await self.session.get(Credential, credential_id)
+        if credential is not None:
+            try:
+                await self._release_retired_credential_subscriptions(credential)
+            except EventSubscriptionControlConflictError as exc:
+                logger.info("Credential deletion awaits event source retirement", reason=exc.message)
         count = await self._count_subscriptions(col(EventSubscription.runtime_credential_id) == credential_id)
         if not count:
             from syntara.eventstreams.models.handoff import EventSourceHandoff  # noqa: PLC0415
@@ -586,20 +586,64 @@ class EventSubscriptionService(BaseService):
             lifecycle = await lock_source_lifecycle(self.session, source_id)
             if lifecycle is None:
                 continue
-            subscription, source = lifecycle
+            _, source = lifecycle
             await EventRetirementService(self.session).release_empty_source(source)
             await self.session.flush()
-            if subscription.retired:
-                remaining = (
-                    await self.session.exec(
-                        select(EventSubscriptionSource.id)
-                        .where(EventSubscriptionSource.subscription_id == subscription.id)
-                        .limit(1)
-                    )
-                ).first()
-                if remaining is None:
-                    await self.session.delete(subscription)
-                    await self.session.flush()
+
+    async def _release_retired_credential_subscriptions(self, credential: Credential) -> None:
+        """Release retired parents only in the credential's project, including source-free history."""
+        from syntara.eventstreams.services.retirement_service import EventRetirementService  # noqa: PLC0415
+        from syntara.workflows.models.workflow import Workflow  # noqa: PLC0415
+
+        candidates = (
+            await self.session.exec(
+                select(EventSubscription.id, EventSubscription.workflow_id)
+                .where(
+                    EventSubscription.runtime_credential_id == credential.id,
+                    EventSubscription.project_id == credential.project_id,
+                    col(EventSubscription.retired).is_(True),
+                )
+                .order_by(col(EventSubscription.workflow_id), col(EventSubscription.id))
+            )
+        ).all()
+        for subscription_id, workflow_id in candidates:
+            # Match publication and admission's workflow -> subscription -> source order.
+            workflow = (
+                await self.session.exec(select(Workflow).where(Workflow.id == workflow_id).with_for_update())
+            ).one_or_none()
+            if workflow is None:
+                continue
+            subscription = (
+                await self.session.exec(
+                    select(EventSubscription)
+                    .where(EventSubscription.id == subscription_id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).one_or_none()
+            if (
+                subscription is None
+                or not subscription.retired
+                or subscription.workflow_id != workflow_id
+                or subscription.project_id != credential.project_id
+                or subscription.runtime_credential_id != credential.id
+            ):
+                continue
+            sources = (
+                await self.session.exec(
+                    select(EventSubscriptionSource)
+                    .where(EventSubscriptionSource.subscription_id == subscription.id)
+                    .order_by(col(EventSubscriptionSource.generation))
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+            for source in sources:
+                await EventRetirementService(self.session).release_empty_source(source)
+            await self.session.flush()
+            # EventSubscription retains the platform's transactional CRUD audit trigger.
+            await self.session.delete(subscription)
+            await self.session.flush()
 
     async def _count_subscriptions(self, condition: ColumnElement[bool]) -> int:
         statement = select(func.count()).select_from(EventSubscription).where(condition)

@@ -11,9 +11,9 @@ from syntara.core.constants import EventSchedulingDefaults
 from syntara.eventstreams.core.deduplication import DeliveryIdentity, TemporalAcceptance, input_fingerprint
 from syntara.eventstreams.core.handler import EventLaunchError, SchedulingFailureCode
 from syntara.eventstreams.core.preparation import AcceptedWorkflow, PreparedExecution
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
-from syntara.workflows.workflow_engine.workflow_auth import HEADER_NAME, verify_workflow
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
+from syntara.workflow_runtime.engines.temporal.workflow_auth import HEADER_NAME, verify_workflow
 
 _WORKFLOW_TYPE = "orchestrator_workflow"
 
@@ -67,8 +67,10 @@ class TemporalWorkflowLauncher:
         # Validate references before submitting, even when an adapter is called directly.
         try:
             self._acceptance(prepared, "validation")
-        except EventLaunchError as exc:
-            raise EventLaunchError(exc.code, transient=False, start_rejected=True) from None
+        except (EventLaunchError, TypeError, ValueError):
+            raise EventLaunchError(
+                SchedulingFailureCode.EVIDENCE_MISMATCH, transient=False, start_rejected=True
+            ) from None
         try:
             async with asyncio.timeout(self._timeout.total_seconds()):
                 handle = await self._client.start_workflow(
