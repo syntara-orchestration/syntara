@@ -7,7 +7,9 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { FormFieldTypeEnum, formDefinitionToJsonSchemaString, parseFormDefinition } from '../../forms'
+import { parseFormDefinition } from '../../forms/formDefinitionSchema'
+import { formDefinitionToJsonSchemaString } from '../../forms/formDefinitionToJsonSchema'
+import { FormFieldTypeEnum } from '../../forms/formFieldTypeEnum'
 
 import { createEmptyFormDefinition } from './formFieldBuilder/createDefaultField'
 import { FORM_FIELD_BUILDER_INITIAL_ANSWER_DYNAMIC_UNAVAILABLE_HINT } from './formFieldBuilder/formFieldBuilderInitialAnswerCopy'

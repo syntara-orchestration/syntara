@@ -1,6 +1,6 @@
 import type { FormDefinition, FormField } from '@syntara/contracts'
 
-import { FormFieldTypeEnum, labelToValueName } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import {
   applyUiKind,
   FORM_FIELD_UI_KIND_VALUES,
@@ -8,6 +8,7 @@ import {
   type FormFieldUiKind,
   uiKindForField,
 } from '../../../forms/formFieldUiKind'
+import { labelToValueName } from '../../../forms/labelToValueName'
 
 const DEFAULT_STATIC_OPTION = {
   display_label: 'Option 1',

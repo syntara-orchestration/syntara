@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { ValidationError } from '../builderReducer'
 

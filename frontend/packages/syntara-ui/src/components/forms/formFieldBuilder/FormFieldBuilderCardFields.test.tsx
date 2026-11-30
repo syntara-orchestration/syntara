@@ -3,8 +3,8 @@ import { render, screen } from '@testing-library/react'
 import { FormProvider, useForm } from 'react-hook-form'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { FormDefinitionSchemaInput } from '../../../forms'
-import { FormFieldTypeEnum } from '../../../forms'
+import type { FormDefinitionSchemaInput } from '../../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { createDefaultField } from './createDefaultField'
 import { FormFieldBuilderCardFields } from './FormFieldBuilderCardFields'

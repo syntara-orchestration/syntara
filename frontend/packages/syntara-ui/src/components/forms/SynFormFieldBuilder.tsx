@@ -3,12 +3,12 @@ import type { FormDefinition } from '@syntara/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
 
+import { prepareFormDefinitionForCommit } from '../../forms/dateFieldUtils'
 import {
   formDefinitionSchema,
-  prepareFormDefinitionForCommit,
   safeParseFormDefinition,
   type FormDefinitionSchemaInput,
-} from '../../forms'
+} from '../../forms/formDefinitionSchema'
 import { zodResolver } from '../../routes/builder/step-forms/shared/formSchemaUtils'
 
 import type { FormDefinitionFieldServerError } from './formFieldBuilder/formDefinitionFieldServerError'

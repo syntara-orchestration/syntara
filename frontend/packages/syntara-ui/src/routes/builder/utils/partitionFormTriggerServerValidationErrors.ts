@@ -1,5 +1,5 @@
 import type { FormDefinitionFieldServerError } from '../../../components/forms/formFieldBuilder/formDefinitionFieldServerError'
-import { formDefinitionInlineFieldMessage } from '../../../forms'
+import { formDefinitionInlineFieldMessage } from '../../../forms/formDefinitionValidationMessage'
 import type { TriggerFormData } from '../step-forms/triggerFormSchema'
 
 import { mapFormTriggerValidationFieldPath } from './mapFormTriggerValidationFieldPath'

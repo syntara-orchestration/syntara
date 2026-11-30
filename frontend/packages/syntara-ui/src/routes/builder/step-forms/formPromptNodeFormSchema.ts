@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { formDefinitionBuilderFormFieldSchema } from '../../../forms'
+import { formDefinitionBuilderFormFieldSchema } from '../../../forms/formDefinitionSchema'
 
 import { optionalNumber } from './shared/formSchemaUtils'
 import { stepSettingsSchema } from './shared/stepSettingsSchema'

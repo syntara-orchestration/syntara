@@ -2,7 +2,7 @@ import type { FormDefinition } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { buildFormPromptActivityParameters } from './formPromptActivityParameters'
 

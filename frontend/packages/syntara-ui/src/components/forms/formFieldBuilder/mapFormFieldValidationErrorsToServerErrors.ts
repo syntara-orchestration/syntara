@@ -1,8 +1,8 @@
 import {
   formDefinitionInlineFieldMessage,
   parseFormDefinitionErrorLocation,
-  type FormFieldValidationError,
-} from '../../../forms'
+} from '../../../forms/formDefinitionValidationMessage'
+import type { FormFieldValidationError } from '../../../forms/formValidationErrors'
 
 import type { FormDefinitionFieldServerError } from './formDefinitionFieldServerError'
 

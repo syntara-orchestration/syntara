@@ -1,4 +1,4 @@
-import { parseFormDefinitionErrorLocation } from '../../../../forms'
+import { parseFormDefinitionErrorLocation } from '../../../../forms/formDefinitionValidationMessage'
 import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import type { ValidationError as BuilderValidationError, ValidationSeverity } from '../../builderReducer'
 

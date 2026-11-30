@@ -2,7 +2,7 @@ import type { FormField } from '@syntara/contracts'
 import { FormFieldDisplayEnum } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { FORM_FIELD_UI_KIND_VALUES, FormFieldUiKindEnum, uiKindForField } from '../../../forms/formFieldUiKind'
 
 import {

@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 
 import { FormPromptNodeDetails } from './FormPromptNodeDetails'
@@ -46,7 +46,7 @@ vi.mock('../../../stores/useWorkflowStore', () => ({
 }))
 
 const mockShowError = vi.fn()
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: vi.fn(() => ({
     showSuccess: vi.fn(),
     showError: mockShowError,

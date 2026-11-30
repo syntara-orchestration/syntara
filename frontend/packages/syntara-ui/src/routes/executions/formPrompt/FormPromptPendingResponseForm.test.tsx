@@ -2,7 +2,7 @@ import type { FormsAPI } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { FormPromptPendingResponseForm } from './FormPromptPendingResponseForm'
 

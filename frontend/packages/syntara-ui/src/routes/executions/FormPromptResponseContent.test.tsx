@@ -82,7 +82,7 @@ vi.mock('../../components/forms/SynDynamicForm', async () => {
   }
 })
 
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({
     showSuccess: mockShowSuccess,
     showError: vi.fn(),

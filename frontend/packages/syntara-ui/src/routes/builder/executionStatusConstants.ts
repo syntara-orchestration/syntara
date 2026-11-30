@@ -1,5 +1,6 @@
 import { ActivityTypeEnum, type ExecutionsAPI } from '@syntara/contracts'
 
+import { capitalize } from '../../utils/capitalize'
 import type { ActivityStatus } from '../workflows/execution/types'
 
 type ExecutionStatus = ExecutionsAPI.components['schemas']['ExecutionStatus']
@@ -35,7 +36,7 @@ export const activityStatusDisplayLabels: Record<ActivityStatus, string> = {
   cancelled: 'Cancelled',
 }
 
-/** Human-facing activity status label; ``waiting`` depends on step type (approval vs form prompt). */
+/** User-visible activity status text (badges, list row aria-labels). */
 export function getActivityStatusDisplayLabel(status: ActivityStatus, nodeType?: string): string {
   if (status === 'waiting') {
     if (nodeType === ActivityTypeEnum.FORM_PROMPT) {
@@ -44,13 +45,8 @@ export function getActivityStatusDisplayLabel(status: ActivityStatus, nodeType?:
     if (nodeType === ActivityTypeEnum.WAIT) {
       return 'Running'
     }
-    return activityStatusDisplayLabels.waiting
   }
-  const label = activityStatusDisplayLabels[status as ActivityStatus]
-  if (label) {
-    return label
-  }
-  return status.charAt(0).toUpperCase() + status.slice(1)
+  return activityStatusDisplayLabels[status] ?? capitalize(status)
 }
 
 export const activityStatusColors: Record<ActivityStatus, string> = {

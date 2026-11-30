@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useEffect, useMemo } from 'react'
 
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { FormPromptFormSubmitData } from '../step-forms/FormPromptNodeForm'
 import { FormPromptNodeForm } from '../step-forms/FormPromptNodeForm'

@@ -2,11 +2,13 @@ import { RhUiCheckCircleFillIcon, RhUiWarningFillIcon } from '@patternfly/react-
 import type { FormsAPI } from '@syntara/contracts'
 
 import { SynLabel } from '../../../components/labels/SynLabel'
+import { capitalize } from '../../../utils/capitalize'
+
 function formatFormResponseStatus(status: FormPromptStatus): string {
   if (status === 'expired') {
     return 'Timed out'
   }
-  return status.charAt(0).toUpperCase() + status.slice(1)
+  return capitalize(status)
 }
 
 type FormPromptStatus = FormsAPI.components['schemas']['FormPromptStatus']

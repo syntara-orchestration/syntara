@@ -3,7 +3,7 @@ import { type ScheduleType, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@synt
 
 import EdaIcon from '../../../../assets/eda.svg?react'
 import { createEmptyFormDefinition } from '../../../../components/forms/formFieldBuilder/createDefaultField'
-import { RegistryStepId } from '../../../../constants'
+import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import {
   createEdaTrigger,

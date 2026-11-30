@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 import { createEmptyFormDefinition } from '../components/forms/formFieldBuilder/createDefaultField'
 
-import { FormFieldTypeEnum, serializeFormDefinitionForStorage } from './index'
+import { serializeFormDefinitionForStorage } from './formDefinitionStorage'
+import { FormFieldTypeEnum } from './formFieldTypeEnum'
 
 describe('serializeFormDefinitionForStorage', () => {
   it('returns strict parsed data when the definition is valid', () => {

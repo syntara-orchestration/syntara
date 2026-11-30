@@ -53,5 +53,5 @@ export {
   pollExecutionTerminalAfterReject,
   pollFormPromptVisible,
   cancelExecutionViaApi,
-  TERMINAL_EXECUTION_STATUSES,
+  TERMINAL_STATUSES,
 } from './api-executions'

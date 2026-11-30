@@ -1,8 +1,8 @@
 import type { NavigateFn } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { FlowNodeType } from '../../../constants'
-import { useAlerts } from '../../../providers/alerts'
+import { FlowNodeType } from '../../../constants/nodeTypes'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { ACTIVITY_STATUS, isTerminalState } from '../../builder/utils/executionState/executionHelpers'
 import { latestActivityStateForCanvasNode } from '../../workflows/execution/utils/activityState'
 import { useExecutionStore } from '../../workflows/stores/useExecutionStore'

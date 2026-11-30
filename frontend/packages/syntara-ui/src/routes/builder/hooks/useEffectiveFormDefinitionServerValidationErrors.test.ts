@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 
 import { useEffectiveFormDefinitionServerValidationErrors } from './useEffectiveFormDefinitionServerValidationErrors'
 

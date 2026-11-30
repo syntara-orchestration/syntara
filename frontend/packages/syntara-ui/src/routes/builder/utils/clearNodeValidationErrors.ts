@@ -1,6 +1,7 @@
 import type { FormDefinition } from '@syntara/contracts'
 
-import { prepareFormDefinitionForCommit, safeParseFormDefinition } from '../../../forms'
+import { prepareFormDefinitionForCommit } from '../../../forms/dateFieldUtils'
+import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { BuilderAction, ValidationError } from '../builderReducer'
 

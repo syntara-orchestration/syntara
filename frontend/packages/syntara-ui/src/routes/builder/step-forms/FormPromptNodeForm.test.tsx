@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
-import { FORM_PREVIEW_INCOMPLETE_TOOLTIP, FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
+import { FORM_PREVIEW_INCOMPLETE_TOOLTIP } from '../../../forms/isFormDefinitionReadyForPreview'
 
 import { FormPromptNodeForm } from './FormPromptNodeForm'
 import { FORM_PROMPT_FALLBACK_ENABLE_LINK, FORM_PROMPT_FALLBACK_ENABLED_HELPER } from './shared/stepFieldHelpText'

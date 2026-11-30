@@ -1,7 +1,6 @@
 import type { FormDefinition } from '@syntara/contracts'
 
-import { serializeFormDefinitionForStorage } from '../../../forms'
-
+import { serializeFormDefinitionForStorage } from '../../../forms/formDefinitionStorage'
 export type FormTriggerActivityParameterInput = {
   form_definition: FormDefinition
   message?: string | null

@@ -1,6 +1,6 @@
 import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 
-import { orderValuesByFieldOrder } from '../../../forms'
+import { orderValuesByFieldOrder } from '../../../forms/orderFormValues'
 import { buildTriggerNodeId } from '../../../utils/triggerNodeIds'
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

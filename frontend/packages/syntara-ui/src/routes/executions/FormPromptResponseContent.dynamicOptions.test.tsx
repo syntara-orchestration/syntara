@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { FormFieldTypeEnum } from '../../forms'
+import { FormFieldTypeEnum } from '../../forms/formFieldTypeEnum'
 import { FORM_PROMPT_UNRESOLVED_DYNAMIC_OPTIONS_ALERT_TITLE } from '../../forms/formPromptDynamicOptions'
 
 import { FormPromptResponseContent } from './FormPromptResponseContent'
@@ -42,7 +42,7 @@ vi.mock('./hooks/useCanSubmitFormPrompt', () => ({
   })),
 }))
 
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({
     showSuccess: vi.fn(),
     showError: vi.fn(),

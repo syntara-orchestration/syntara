@@ -2,7 +2,7 @@ import { Flex, FlexItem, TextInput } from '@patternfly/react-core'
 import type { FormDefinition } from '@syntara/contracts'
 import { useFormContext } from 'react-hook-form'
 
-import { FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { SynFormField } from '../SynFormField'
 
 import { formFieldBuilderLabelHelp } from './formFieldBuilderFieldHelp'

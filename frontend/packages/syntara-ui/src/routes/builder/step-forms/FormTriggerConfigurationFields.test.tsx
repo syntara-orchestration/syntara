@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
-import { FORM_PREVIEW_INCOMPLETE_TOOLTIP, FormFieldTypeEnum } from '../../../forms'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
+import { FORM_PREVIEW_INCOMPLETE_TOOLTIP } from '../../../forms/isFormDefinitionReadyForPreview'
 import { VersionViewContext } from '../VersionViewContext'
 
 import { FormTriggerConfigurationFields } from './FormTriggerConfigurationFields'

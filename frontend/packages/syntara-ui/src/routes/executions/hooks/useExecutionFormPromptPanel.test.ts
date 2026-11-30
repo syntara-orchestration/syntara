@@ -39,7 +39,7 @@ vi.mock('./useAutoWaitingNodeDetection', () => ({
   useAutoWaitingNodeDetection: vi.fn(),
 }))
 
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({
     showError: vi.fn(),
     showSuccess: vi.fn(),

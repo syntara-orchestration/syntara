@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
-import { FormDataValidationError, parseFormDefinition } from '../../../forms'
+import { parseFormDefinition } from '../../../forms/formDefinitionSchema'
+import { FormDataValidationError } from '../../../forms/formValidationErrors'
 
 import { submitFormTriggerExecution } from './submitFormTriggerExecution'
 

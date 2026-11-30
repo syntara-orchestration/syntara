@@ -3,7 +3,7 @@ import type { FormDefinition } from '@syntara/contracts'
 import { useMemo } from 'react'
 
 import { SynFormDefinitionPreview } from '../../../components/forms/SynFormDefinitionPreview'
-import { safeParseFormDefinition } from '../../../forms'
+import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
 import {
   formDefinitionHasUnresolvedDynamicOptions,
   FORM_PROMPT_PREVIEW_DYNAMIC_OPTIONS_ALERT_BODY,

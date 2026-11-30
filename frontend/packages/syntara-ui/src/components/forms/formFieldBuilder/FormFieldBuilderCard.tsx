@@ -6,8 +6,8 @@ import type { FormDefinition, FormField } from '@syntara/contracts'
 import { useId, useState } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
-import { labelToValueName, slugifyLabelToValueNameBase } from '../../../forms'
 import type { FormFieldUiKind } from '../../../forms/formFieldUiKind'
+import { labelToValueName, slugifyLabelToValueNameBase } from '../../../forms/labelToValueName'
 
 import { replaceFieldType } from './createDefaultField'
 import styles from './formFieldBuilder.module.css'

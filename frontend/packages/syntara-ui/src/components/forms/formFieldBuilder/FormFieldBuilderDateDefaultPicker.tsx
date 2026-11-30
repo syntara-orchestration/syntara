@@ -2,13 +2,14 @@ import { FormGroup } from '@patternfly/react-core'
 import type { ReactElement } from 'react'
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
 
-import { FormFieldTypeEnum, type FormDefinitionSchemaInput } from '../../../forms'
 import {
   coerceDateValueShape,
   DATE_COMPONENT_NAMES,
   includedDateComponents,
   type DateComponentName,
 } from '../../../forms/dateFieldUtils'
+import type { FormDefinitionSchemaInput } from '../../../forms/formDefinitionSchema'
+import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { FormFieldError } from '../../FormFieldError'
 import { FormDateValueInputs } from '../FormDateValueInputs'
 

@@ -13,7 +13,8 @@ import { SynReactFlowViewportGuard } from '../../components/layout/SynReactFlowV
 import { ResizableDivider } from '../../components/ResizableDivider'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import type { PaginationFooterProps } from '../../components/table/PaginationFooter'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
+import { useFeatureFlag } from '../../providers/use-feature-flag'
 import type { FilterConfig } from '../../types/filters'
 import { detachPromise } from '../../utils/detachPromise'
 import { useDocLink } from '../../utils/docs/useDocLink'
@@ -31,6 +32,7 @@ import { ExecutionDetailHeaderToolbar, ExecutionDetailTitleRowAddons } from './E
 import { executionDetailHasTitleRowExtras, executionDetailPageHeading } from './executionDetailPageHeaderTitle'
 import { ExecutionDetailSidePanel } from './ExecutionDetailSidePanel'
 import { useExecutionDetailPageModel, useResetOnExecutionChange } from './hooks/useExecutionDetailPageModel'
+import { useRunDetailsPanelExpand } from './hooks/useRunDetailsPanelExpand'
 
 /** Returns true when the page should render a fallback (missing ID, loading, or error) instead of the main content. */
 function shouldShowFallbackState(
@@ -97,6 +99,12 @@ function ExecutionDetailContent({
   const { showError } = useAlerts()
   const prevStatusRef = useRef(execution?.status)
   const [panelHeight, setPanelHeight] = useState(300)
+  const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
+  const { isPanelExpanded, panelExpandControl } = useRunDetailsPanelExpand(
+    panelHeight,
+    setPanelHeight,
+    isWorkflowBuilderQolEnabled
+  )
 
   const showFailureToast = useCallback(() => {
     showError({
@@ -169,26 +177,32 @@ function ExecutionDetailContent({
           </Flex>
         )}
         <SynPanelStack>
-          <SynPanelStackItem isFilled>
-            <ExecutionViewContent
-              workflow={workflow}
-              executionStatus={execution?.status ?? null}
-              executionActivities={activities}
-              executionId={executionId}
-              onNodeClick={onNodeClick}
-              selectedActivityId={currentApprovalNodeId ?? selectedNodeId}
-            />
-          </SynPanelStackItem>
+          {!isPanelExpanded && (
+            <SynPanelStackItem isFilled>
+              <ExecutionViewContent
+                workflow={workflow}
+                executionStatus={execution?.status ?? null}
+                executionActivities={activities}
+                executionId={executionId}
+                onNodeClick={onNodeClick}
+                selectedActivityId={currentApprovalNodeId ?? selectedNodeId}
+              />
+            </SynPanelStackItem>
+          )}
 
-          <ResizableDivider onResize={handleResize} currentValue={panelHeightPercent} />
+          {!isPanelExpanded && <ResizableDivider onResize={handleResize} currentValue={panelHeightPercent} />}
 
-          <SynPanelStackItem style={{ height: `${String(panelHeight)}px` }}>
+          <SynPanelStackItem
+            isFilled={isPanelExpanded}
+            style={isPanelExpanded ? { minHeight: 0 } : { height: `${String(panelHeight)}px` }}
+          >
             <ExecutionDetailsPanel
               executionId={executionId}
               workflowDefinition={workflow?.version.workflow_definition}
               selectedNodeId={selectedNodeId}
               selectedNodeName={selectedNodeName}
               onNodeSelect={onNodeSelect}
+              panelExpandControl={panelExpandControl}
             />
           </SynPanelStackItem>
         </SynPanelStack>
