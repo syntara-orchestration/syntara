@@ -106,14 +106,12 @@ describe('BuilderNew', () => {
     })
   })
 
-  it('attaches the project menu to the dialog focus trap, outside the dialog box', () => {
+  it('attaches the project menu inside the dialog box, outside its scrolling body', () => {
     render(<BuilderNew />)
     const menuAppendTo = lastSelectorOptions()?.menuAppendTo as () => HTMLElement
-    const container = menuAppendTo()
     const dialog = screen.getByRole('dialog', { name: 'Select a project' })
-    expect(container).not.toBe(document.body)
-    expect(container).not.toBe(dialog)
-    expect(container).toContainElement(dialog)
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(menuAppendTo()).toBe(dialog)
   })
 
   it('pre-fills the project from ?projectId', () => {
