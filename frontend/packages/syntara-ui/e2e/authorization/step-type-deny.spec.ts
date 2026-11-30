@@ -257,10 +257,43 @@ async function importIntoCurrentWorkflow(page: Page, filePath: string) {
 test.describe('Step type deny with a real project role', () => {
   test.skip(!isRealBackend, 'Needs the real backend policy engine; the mock API does not evaluate step-type denies')
 
-  test('a project-scoped Script deny blocks Script only in the project where it is assigned', async ({
+  test('in the denied project Script is hidden, then shown padlocked with the permission tooltip', async ({
     app,
     browser,
   }) => {
+    const created = emptyCreated()
+    let authorContext: BrowserContext | undefined
+
+    try {
+      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const { context, page } = await openAuthorPage(browser, setup.author.username)
+      authorContext = context
+
+      // Script is hidden by default, then shown padlocked; REST API stays addable.
+      const actionList = await openActionStepList(page, setup.projectA.id)
+      const restApi = actionList.getByRole('button', { name: 'REST API', exact: true })
+      await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
+      await expect(actionList.getByRole('button', { name: 'Script', exact: true })).toHaveCount(0)
+      await expect(actionList.getByTestId('add-step-hidden-count')).toHaveText('1 step you cannot add is hidden.')
+
+      // The switch's toggle track covers its input, so click the label as a user would.
+      await actionList.getByText('Show restricted steps', { exact: true }).click()
+      await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
+      await expect(actionList.getByTestId('add-step-hidden-count')).toHaveCount(0)
+      const script = actionList.getByRole('button', { name: 'Script', exact: true })
+      await expect(script).toHaveAttribute('aria-disabled', 'true')
+      await expect(script.getByTestId('step-type-lock-icon')).toBeVisible()
+      await script.hover()
+      await expect(page.getByRole('tooltip')).toHaveText(SCRIPT_BLOCKED_TOOLTIP)
+      await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
+    } finally {
+      // A timed-out test may already have torn the context down; still attempt the API cleanup.
+      await authorContext?.close().catch(() => undefined)
+      await cleanup(app, created)
+    }
+  })
+
+  test('in the denied project a saved workflow with a Script step opens read-only', async ({ app, browser }) => {
     const created = emptyCreated()
     let authorContext: BrowserContext | undefined
 
@@ -271,49 +304,48 @@ test.describe('Step type deny with a real project role', () => {
         name: buildUniqueName('step-deny-script-a'),
         step: scriptStep('Seeded script'),
       })
-      const scriptInB = await createWorkflow(app, created, {
-        projectId: setup.projectB.id,
-        name: buildUniqueName('step-deny-script-b'),
-        step: scriptStep('Seeded script'),
-      })
-
       const { context, page } = await openAuthorPage(browser, setup.author.username)
       authorContext = context
 
-      // Project A: Script is hidden by default, then shown padlocked; REST API stays addable.
-      const actionListA = await openActionStepList(page, setup.projectA.id)
-      const restApiA = actionListA.getByRole('button', { name: 'REST API', exact: true })
-      await expect(restApiA).not.toHaveAttribute('aria-disabled', 'true')
-      await expect(actionListA.getByRole('button', { name: 'Script', exact: true })).toHaveCount(0)
-      await expect(actionListA.getByTestId('add-step-hidden-count')).toHaveText('1 step you cannot add is hidden.')
-
-      // The switch's toggle track covers its input, so click the label as a user would.
-      await actionListA.getByText('Show restricted steps', { exact: true }).click()
-      await expect(actionListA.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
-      await expect(actionListA.getByTestId('add-step-hidden-count')).toHaveCount(0)
-      const scriptA = actionListA.getByRole('button', { name: 'Script', exact: true })
-      await expect(scriptA).toHaveAttribute('aria-disabled', 'true')
-      await expect(scriptA.getByTestId('step-type-lock-icon')).toBeVisible()
-      await scriptA.hover()
-      await expect(page.getByRole('tooltip')).toHaveText(SCRIPT_BLOCKED_TOOLTIP)
-      await expect(restApiA).not.toHaveAttribute('aria-disabled', 'true')
-
-      // Project A: the saved Script workflow opens read-only.
       await openWorkflowInBuilder(page, scriptInA.name, scriptInA.id)
       await expect(page.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
       await expect(page.getByText(SCRIPT_READ_ONLY_REASON)).toBeVisible()
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeDisabled()
       await expect(page.getByRole('button', { name: 'Add step' })).toHaveAttribute('aria-disabled', 'true')
       await expect(page.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
+    } finally {
+      // A timed-out test may already have torn the context down; still attempt the API cleanup.
+      await authorContext?.close().catch(() => undefined)
+      await cleanup(app, created)
+    }
+  })
 
-      // Project B: Script is addable with no restriction switch.
-      const actionListB = await openActionStepList(page, setup.projectB.id)
-      const scriptB = actionListB.getByRole('button', { name: 'Script', exact: true })
-      await expect(scriptB).toBeVisible()
-      await expect(scriptB).not.toHaveAttribute('aria-disabled', 'true')
-      await expect(actionListB.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
+  test('in the other project Script is addable and a saved Script workflow can be edited and saved', async ({
+    app,
+    browser,
+  }) => {
+    const created = emptyCreated()
+    let authorContext: BrowserContext | undefined
 
-      // Project B: the saved Script workflow is editable — add another Script step and save.
+    try {
+      // The deny is still assigned in project A, so this proves it does not reach project B.
+      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const scriptInB = await createWorkflow(app, created, {
+        projectId: setup.projectB.id,
+        name: buildUniqueName('step-deny-script-b'),
+        step: scriptStep('Seeded script'),
+      })
+      const { context, page } = await openAuthorPage(browser, setup.author.username)
+      authorContext = context
+
+      // Script is addable with no restriction switch.
+      const actionList = await openActionStepList(page, setup.projectB.id)
+      const script = actionList.getByRole('button', { name: 'Script', exact: true })
+      await expect(script).toBeVisible()
+      await expect(script).not.toHaveAttribute('aria-disabled', 'true')
+      await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
+
+      // The saved Script workflow is editable: add another Script step and save.
       await openWorkflowInBuilder(page, scriptInB.name, scriptInB.id)
       const panel = await clickAddConnectedStep(page)
       await panel.getByRole('button', { name: 'Action', exact: true }).click()
