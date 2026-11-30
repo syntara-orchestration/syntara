@@ -199,6 +199,16 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       })
       expect(update.ok()).toBeTruthy()
 
+      // Hold the previous version back: until it arrives, the canvas still shows the latest draft's steps.
+      let releaseVersion = () => {}
+      const versionReleased = new Promise<void>((resolve) => {
+        releaseVersion = resolve
+      })
+      await app.route(`**/workflows/${workflow.id}/versions/${workflow.versionNumber}`, async (route) => {
+        await versionReleased
+        await route.continue()
+      })
+
       await openWorkflowInBuilder(app, workflowName, workflow.id)
       await app.getByRole('button', { name: 'Workflow actions' }).click()
       await app.getByRole('menuitem', { name: 'Version history' }).click()
@@ -211,7 +221,9 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       await expect(app.getByRole('button', { name: 'Restore version' })).toBeVisible()
       await expect(app.getByRole('button', { name: 'Edit Wait', exact: true })).toHaveCount(0)
       await expect(app.getByRole('button', { name: 'Step actions menu' })).toHaveCount(0)
+      await expect(app.getByRole('button', { name: 'View Wait', exact: true })).toHaveCount(0)
 
+      releaseVersion()
       await app.getByRole('button', { name: 'View Wait', exact: true }).click()
       await expect(
         app.getByText('You are viewing a previous version. Return to the editor to make changes.')
