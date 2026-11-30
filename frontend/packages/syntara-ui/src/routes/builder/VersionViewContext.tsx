@@ -2,9 +2,15 @@ import { createContext, use } from 'react'
 
 export const VersionViewContext = createContext(false)
 export const StepFormReadOnlyContext = createContext<boolean | string>(false)
+/** True while a previous version is selected but its steps are not on the canvas yet. */
+export const VersionViewPendingContext = createContext(false)
 
 export function useIsVersionView(): boolean {
   return use(VersionViewContext)
+}
+
+export function useIsVersionViewPending(): boolean {
+  return use(VersionViewPendingContext)
 }
 
 export function useIsStepFormReadOnly(): boolean {
