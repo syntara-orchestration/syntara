@@ -32,6 +32,7 @@ vi.mock('../../routes/builder/ActiveExecutionContext', () => ({
 
 vi.mock('../../routes/builder/VersionViewContext', () => ({
   useIsVersionView: () => versionViewState.isVersionView,
+  useIsVersionViewPending: () => false,
 }))
 
 vi.mock('../../routes/workflows/canvas/nodes/common/SemanticZoomBranchSourceHandles', () => ({

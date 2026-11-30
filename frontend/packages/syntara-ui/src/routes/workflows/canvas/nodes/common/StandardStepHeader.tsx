@@ -6,7 +6,7 @@ import { SynStepHeaderActions } from '../../../../../components/steps/SynStepHea
 import { SynStepTitle } from '../../../../../components/steps/SynStepTitle'
 import { useIsActiveExecution } from '../../../../builder/ActiveExecutionContext'
 import { useIsExecutionView } from '../../../../builder/ExecutionViewContext'
-import { useIsVersionView } from '../../../../builder/VersionViewContext'
+import { useIsVersionView, useIsVersionViewPending } from '../../../../builder/VersionViewContext'
 import type { StepMenuAction } from '../hooks/useStepMenuActions'
 
 import headerStyles from './StandardStepHeader.module.css'
@@ -43,13 +43,15 @@ export function StandardStepHeader(props: Readonly<StandardStepHeaderProps>) {
   const isActiveExecution = useIsActiveExecution()
   const nodesConnectable = useStore((s) => s.nodesConnectable)
   const isVersionView = useIsVersionView()
+  const isVersionViewPending = useIsVersionViewPending()
 
   const stepTitle = props.title ?? props.subtitle ?? ''
   const canShowActions = Boolean(props.menuActions?.length) && !isExecutionView && !isActiveExecution
   const isReadOnlyCanvas = isVersionView || !nodesConnectable
   const showMenuActions = canShowActions && !isReadOnlyCanvas
   // A read-only canvas keeps a way to open the step's form, which is then read-only too.
-  const showViewAction = canShowActions && isReadOnlyCanvas
+  // While a previous version loads, the canvas still shows the latest draft, so View would open the wrong step.
+  const showViewAction = canShowActions && isReadOnlyCanvas && !isVersionViewPending
 
   return (
     <Stack>

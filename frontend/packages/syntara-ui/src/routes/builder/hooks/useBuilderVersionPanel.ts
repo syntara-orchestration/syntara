@@ -329,6 +329,8 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
 
   return {
     isViewingVersion,
+    // Until the viewed version arrives, the canvas still shows the latest draft's steps.
+    isVersionViewPending: isViewingVersion && !viewedVersionDefinition,
     viewedVersionDate,
     viewedVersionStatus,
     viewedVersionDescription,
