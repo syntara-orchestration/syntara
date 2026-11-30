@@ -93,6 +93,29 @@ it('presents retryable API errors through the shared error state', async () => {
   expect(await axe(container)).toHaveNoViolations()
 })
 
+it.each([
+  {
+    errorCode: 'mtls_untrusted_ca',
+    guidance: 'Update the CA certificate in the Kafka integration to trust the broker’s certificate chain.',
+  },
+  {
+    errorCode: 'mtls_hostname_mismatch',
+    guidance: 'Use broker hostnames that match the certificate in the Kafka integration’s bootstrap servers.',
+  },
+])('shows corrective guidance for $errorCode', async ({ errorCode, guidance }) => {
+  vi.spyOn(workflowFetchClient, 'POST').mockResolvedValueOnce({
+    data: { ...verified, success: false, connection: 'failed', topic_metadata: 'unverified', error_code: errorCode },
+    response: new Response(),
+  })
+  const user = userEvent.setup()
+  render(<KafkaSubscribePreflight workflowId="workflow-1" parameters={parameters} isReadOnly={false} />, { wrapper })
+
+  await user.click(screen.getByRole('button', { name: 'Test runtime access' }))
+
+  expect(await screen.findByText(guidance, { exact: false })).toBeInTheDocument()
+  expect(screen.getByText(`Error code: ${errorCode}`)).toBeInTheDocument()
+})
+
 it('waits for initial resources before showing incomplete-configuration guidance', () => {
   const { rerender } = render(<KafkaSubscribePreflight workflowId="workflow-1" isReadOnly={false} isLoading />, {
     wrapper,

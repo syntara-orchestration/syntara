@@ -954,8 +954,10 @@ describe('CredentialFormModal', () => {
       await user.clear(certificateField)
       await user.type(certificateField, rotatedCertificate)
       await user.type(screen.getByRole('textbox', { name: 'Private key' }), privateKey)
-      await user.type(passphraseField, 'temporary passphrase')
-      await user.clear(passphraseField)
+      await user.click(screen.getByRole('button', { name: 'Clear stored passphrase' }))
+      expect(passphraseField).toHaveFocus()
+      expect(passphraseField).not.toHaveAttribute('placeholder', '••••••••')
+      expect(mockMutate).not.toHaveBeenCalled()
 
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
 

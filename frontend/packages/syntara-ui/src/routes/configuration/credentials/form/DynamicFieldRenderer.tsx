@@ -13,7 +13,7 @@ import {
 } from '@patternfly/react-core'
 import { RhUiViewIcon, RhUiViewOffIcon } from '@patternfly/react-icons'
 import { useMemo, useState, type ReactElement, type Ref } from 'react'
-import type { ControllerRenderProps, FieldPath } from 'react-hook-form'
+import { useFormContext, type ControllerRenderProps, type FieldPath } from 'react-hook-form'
 
 import { FieldHelpIcon } from '../../../../components/FieldHelpIcon'
 import { SynFormField } from '../../../../components/forms/SynFormField'
@@ -231,6 +231,7 @@ function SecretField({
   isMtlsIdentity,
   onSecretTouch,
 }: Readonly<DynamicFieldRendererProps>) {
+  const { setFocus } = useFormContext<CredentialFormData>()
   const [showSecret, setShowSecret] = useState(false)
   const [secretTouched, setSecretTouched] = useState(false)
   const fieldPlaceholder = field.placeholder ?? (isMtlsIdentity ? undefined : field.help_text)
@@ -238,7 +239,7 @@ function SecretField({
   const autoComplete = isMtlsIdentity ? 'new-password' : 'off'
   const ariaControls = isMtlsIdentity ? field.id : undefined
 
-  function updateSecretValue(value: string, onValueChange: (value: unknown) => void) {
+  function updateSecretValue(value: string | null, onValueChange: (value: unknown) => void) {
     if (!secretTouched) setSecretTouched(true)
     if (isMtlsIdentity && !value) setShowSecret(false)
     onSecretTouch?.(field.id)
@@ -250,6 +251,7 @@ function SecretField({
       {({ value, onValueChange, validated, inputProps }) => {
         const stringValue = toFieldString(value)
         const isEncryptedPlaceholder = isEditMode && !secretTouched && stringValue === ENCRYPTED_SENTINEL
+        const canClearPassphrase = isMtlsIdentity && field.id === 'client_key_passphrase' && isEncryptedPlaceholder
         const displayValue = isEncryptedPlaceholder ? '' : stringValue
         const canReveal = !isMtlsIdentity || Boolean(displayValue)
         const isRevealed = canReveal && showSecret
@@ -264,33 +266,52 @@ function SecretField({
           'aria-label': field.label,
         }
         return (
-          <InputGroup className={groupClassName}>
-            <InputGroupItem isFill>
-              {field.multiline ? (
-                <TextArea
-                  {...secretInputProps}
-                  className={isRevealed ? undefined : styles.maskedSecretTextarea}
-                  rows={4}
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              ) : (
-                <TextInput {...secretInputProps} type={isRevealed ? 'text' : 'password'} autoComplete={autoComplete} />
-              )}
-            </InputGroupItem>
-            <InputGroupItem>
+          <>
+            <InputGroup className={groupClassName}>
+              <InputGroupItem isFill>
+                {field.multiline ? (
+                  <TextArea
+                    {...secretInputProps}
+                    className={isRevealed ? undefined : styles.maskedSecretTextarea}
+                    rows={4}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                ) : (
+                  <TextInput
+                    {...secretInputProps}
+                    type={isRevealed ? 'text' : 'password'}
+                    autoComplete={autoComplete}
+                  />
+                )}
+              </InputGroupItem>
+              <InputGroupItem>
+                <Button
+                  variant="control"
+                  type="button"
+                  isAriaDisabled={!canReveal}
+                  onClick={canReveal ? () => setShowSecret(!showSecret) : undefined}
+                  aria-controls={ariaControls}
+                  aria-label={isRevealed ? `Hide ${field.label} secret` : `Show ${field.label} secret`}
+                >
+                  {isRevealed ? <RhUiViewOffIcon /> : <RhUiViewIcon />}
+                </Button>
+              </InputGroupItem>
+            </InputGroup>
+            {canClearPassphrase && (
               <Button
-                variant="control"
+                variant="link"
+                isInline
                 type="button"
-                isAriaDisabled={!canReveal}
-                onClick={canReveal ? () => setShowSecret(!showSecret) : undefined}
-                aria-controls={ariaControls}
-                aria-label={isRevealed ? `Hide ${field.label} secret` : `Show ${field.label} secret`}
+                onClick={() => {
+                  updateSecretValue(null, onValueChange)
+                  setFocus(inputFieldName(field.id))
+                }}
               >
-                {isRevealed ? <RhUiViewOffIcon /> : <RhUiViewIcon />}
+                Clear stored passphrase
               </Button>
-            </InputGroupItem>
-          </InputGroup>
+            )}
+          </>
         )
       }}
     </DynamicSynFormField>

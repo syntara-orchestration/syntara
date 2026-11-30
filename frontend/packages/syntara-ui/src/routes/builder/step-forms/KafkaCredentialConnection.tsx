@@ -105,6 +105,11 @@ export function KafkaCredentialConnection({
               credentialLabel={credentialLabel}
             />
           </FlexItem>
+          {configured && tlsMode && (
+            <FlexItem flex={{ default: 'flexNone' }} className={styles.tlsMode}>
+              <Content component="small">{tlsMode}</Content>
+            </FlexItem>
+          )}
           {!isDisabled && (
             <FlexItem flex={{ default: 'flexNone' }}>
               <Button
@@ -121,11 +126,6 @@ export function KafkaCredentialConnection({
           )}
         </Flex>
       </StackItem>
-      {configured && tlsMode && (
-        <StackItem>
-          <Content component="small">{tlsMode}</Content>
-        </StackItem>
-      )}
       {!isPickerOpen && visibleError && (
         <StackItem>
           <FormFieldError id={errorId} message={visibleError} />

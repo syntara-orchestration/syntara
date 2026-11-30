@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import DEFAULT, AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
@@ -29,6 +28,7 @@ from tests.fixtures.tls import generate_self_signed_cert
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 
 @pytest.fixture
@@ -346,9 +346,9 @@ async def test_pending_delivery_holds_capacity_for_subsequent_invocation(
         expire_publish_attempt()
         return cast("asyncio.Future[RecordMetadata]", publisher.future)
 
-    def check_before_capacity(*_args: object) -> tuple[KafkaConfiguration, str]:
+    def check_before_capacity(*_args: object) -> object:
         expire_publish_attempt()
-        return KafkaConfiguration.model_validate(publisher.inputs["_resolved_integration"]), "current-secret-revision"
+        return DEFAULT
 
     publisher.producer.send.side_effect = enqueue
     try:
