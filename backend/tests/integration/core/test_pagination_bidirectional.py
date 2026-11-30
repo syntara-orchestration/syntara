@@ -15,7 +15,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.core.models import User
 from syntara.core.utils.cursor import decode_cursor
 from syntara.workflows.models.workflow import Workflow
-from syntara.workflows.services import WorkflowService
+from syntara.workflows.services.workflow_service import WorkflowService
 from tests.helpers.workflow import create_minimal_workflow_definition
 
 DATASET_SIZE = 25  # Number of workflows created by workflows_dataset fixture
