@@ -226,14 +226,15 @@ function writeScriptImportFile(name: string): string {
 }
 
 /**
- * Open a new workflow in `projectId` and wait for its step-type permissions. The canvas refuses
- * every import until they have loaded, which would hide the refusal this spec is about.
+ * Run `open`, which loads the builder for a workflow in `projectId`, and wait for that project's
+ * step-type permissions. The canvas refuses every import until they have loaded, which would
+ * hide the refusal this spec is about and fail the import that should succeed.
  */
-async function openNewWorkflowWithStepPermissions(page: Page, projectId: string) {
+async function openWithStepPermissions(page: Page, projectId: string, open: () => Promise<void>) {
   const permissions = page.waitForResponse(
     (response) => response.url().includes('/node_kinds') && response.url().includes(projectId) && response.ok()
   )
-  await openNewWorkflowBuilder(page, { projectId })
+  await open()
   await permissions
 }
 
@@ -357,7 +358,9 @@ test.describe('Step type deny with a real project role', () => {
       authorContext = context
 
       // Project A: the import is refused and the canvas keeps its steps and name.
-      await openWorkflowInBuilder(page, waitInA.name, waitInA.id)
+      await openWithStepPermissions(page, setup.projectA.id, () =>
+        openWorkflowInBuilder(page, waitInA.name, waitInA.id)
+      )
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeEnabled()
       const dialogA = await importIntoCurrentWorkflow(page, importFile)
       await expect(page.getByText('Cannot import into this workflow')).toBeVisible()
@@ -369,7 +372,9 @@ test.describe('Step type deny with a real project role', () => {
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue(waitInA.name)
 
       // Project B: the same import replaces the canvas.
-      await openWorkflowInBuilder(page, waitInB.name, waitInB.id)
+      await openWithStepPermissions(page, setup.projectB.id, () =>
+        openWorkflowInBuilder(page, waitInB.name, waitInB.id)
+      )
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeEnabled()
       const dialogB = await importIntoCurrentWorkflow(page, importFile)
       await expect(dialogB).not.toBeVisible()
@@ -399,7 +404,9 @@ test.describe('Step type deny with a real project role', () => {
 
       // Project A: a new workflow has no confirmation dialog, so the import is refused straight away
       // and nothing lands on the canvas.
-      await openNewWorkflowWithStepPermissions(page, setup.projectA.id)
+      await openWithStepPermissions(page, setup.projectA.id, () =>
+        openNewWorkflowBuilder(page, { projectId: setup.projectA.id })
+      )
       await chooseImportFile(page, importFile)
       await expect(page.getByText('Cannot import into this workflow')).toBeVisible()
       await expect(page.getByText(SCRIPT_BLOCKED_TOOLTIP)).toBeVisible()
@@ -407,7 +414,9 @@ test.describe('Step type deny with a real project role', () => {
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).not.toHaveValue(importName)
 
       // Project B: the same import fills the new workflow's canvas.
-      await openNewWorkflowWithStepPermissions(page, setup.projectB.id)
+      await openWithStepPermissions(page, setup.projectB.id, () =>
+        openNewWorkflowBuilder(page, { projectId: setup.projectB.id })
+      )
       await chooseImportFile(page, importFile)
       await expectCanvasStepTitleVisible(page, 'Imported script')
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue(importName)
