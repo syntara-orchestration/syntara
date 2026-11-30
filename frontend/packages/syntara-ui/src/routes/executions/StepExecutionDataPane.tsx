@@ -11,13 +11,14 @@ import {
   Tooltip,
 } from '@patternfly/react-core'
 import { RhUiCompressArrowsIcon, RhUiExpandArrowsIcon } from '@patternfly/react-icons'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 
 import { SynCodeBlock } from '../../components/details/SynCodeBlock'
 import { InputSchemaView } from '../builder/panels/views/InputSchemaView'
 import { InputTableView } from '../builder/panels/views/InputTableView'
 import { ViewToggle, type PanelView } from '../builder/panels/ViewToggle'
 
+import { useScrollToFirstHighlight } from './hooks/useScrollToFirstHighlight'
 import styles from './StepExecutionDetailsPanel.module.css'
 
 function NoDataState({ label }: Readonly<{ label: string }>) {
@@ -80,27 +81,7 @@ export function StepExecutionDataPane({
 
   const jsonText = useMemo(() => (data ? JSON.stringify(data, null, 2) : ''), [data])
 
-  const scrollContainerRef = useCallback(
-    (container: HTMLDivElement | null) => {
-      if (!container) return
-
-      const scrollToFirstMark = () => {
-        const firstMark = container.querySelector('mark:not([role="presentation"])')
-        if (firstMark && typeof firstMark.scrollIntoView === 'function') {
-          firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        }
-      }
-      const observer = new MutationObserver(() => {
-        if (searchTerm) requestAnimationFrame(scrollToFirstMark)
-      })
-
-      observer.observe(container, { childList: true, characterData: true, subtree: true })
-      if (searchTerm) requestAnimationFrame(scrollToFirstMark)
-
-      return () => observer.disconnect()
-    },
-    [searchTerm]
-  )
+  const scrollContainerRef = useScrollToFirstHighlight(searchTerm)
 
   function renderContent() {
     if (!data) {
