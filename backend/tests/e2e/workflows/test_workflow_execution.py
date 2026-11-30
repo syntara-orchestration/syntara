@@ -61,7 +61,7 @@ def _workflow_definition_with_nodes(
     return WorkflowDefinition.from_dict(
         {
             "name": workflow_name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": list(nodes),
             "edges": edges or [],
@@ -902,7 +902,7 @@ class TestParallelBranches:
             "e2e-parallel-wait-branches",
             {
                 "name": "parallel-wait",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -981,7 +981,7 @@ class TestParallelBranches:
             "e2e-three-parallel-branches",
             {
                 "name": "three-parallel",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -1069,7 +1069,7 @@ class TestNodeFailurePropagation:
             "e2e-failure-propagation-linear",
             {
                 "name": "failure-propagation",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -1130,7 +1130,7 @@ class TestNodeFailurePropagation:
             "e2e-failure-propagation-first-node",
             {
                 "name": "failure-at-first",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -1187,7 +1187,7 @@ class TestNodeFailurePropagation:
             "e2e-failure-propagation-fork",
             {
                 "name": "failure-in-fork",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {

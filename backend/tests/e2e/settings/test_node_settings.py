@@ -117,7 +117,7 @@ def test_per_node_timeout_overrides_global(syntara_api: SyntaraApiRegistry, firs
         "e2e-node-timeout-override",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -150,7 +150,7 @@ def test_per_node_timeout_allows_longer_execution(syntara_api: SyntaraApiRegistr
             "e2e-node-timeout-longer",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -185,7 +185,7 @@ def test_timeout_fallback_to_global(syntara_api: SyntaraApiRegistry, first_proje
             "e2e-node-timeout-fallback",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -218,7 +218,7 @@ def test_continue_on_failure_downstream_executes(syntara_api: SyntaraApiRegistry
         "e2e-cof-downstream-executes",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -260,7 +260,7 @@ def test_continue_on_failure_false_skips_downstream(syntara_api: SyntaraApiRegis
         "e2e-cof-false-skips",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -305,7 +305,7 @@ def test_global_cof_default_applies(syntara_api: SyntaraApiRegistry, first_proje
             "e2e-cof-global-default",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -352,7 +352,7 @@ def test_per_node_cof_overrides_global(syntara_api: SyntaraApiRegistry, first_pr
             "e2e-cof-override-global",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -398,7 +398,7 @@ def test_retry_policy_retries_on_transient_error(syntara_api: SyntaraApiRegistry
         "e2e-retry-transient",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -442,7 +442,7 @@ def test_retry_policy_max_retries_zero_no_retry(syntara_api: SyntaraApiRegistry,
         "e2e-retry-zero",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -487,7 +487,7 @@ def test_retry_not_applied_to_script_nodes(syntara_api: SyntaraApiRegistry, firs
             "e2e-retry-not-script",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -540,7 +540,7 @@ def test_cof_with_multiple_branches_mixed_status(syntara_api: SyntaraApiRegistry
         "e2e-cof-parallel-mixed",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -598,7 +598,7 @@ def test_control_node_with_empty_settings_completes(syntara_api: SyntaraApiRegis
         "e2e-control-settings-empty",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -654,7 +654,7 @@ def test_http_request_per_node_timeout(syntara_api: SyntaraApiRegistry, first_pr
         "e2e-http-timeout-override",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -692,7 +692,7 @@ def test_retry_no_retry_on_permanent_error(
         "e2e-retry-permanent",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -748,7 +748,7 @@ def test_global_retry_defaults_apply_to_http_request(syntara_api: SyntaraApiRegi
             "e2e-retry-global-default",
             {
                 "name": "node_settings",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -792,7 +792,7 @@ def test_sequential_cof_second_failure_without_cof_is_failed(
         "e2e-cof-chain-mixed",
         {
             "name": "node_settings",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {

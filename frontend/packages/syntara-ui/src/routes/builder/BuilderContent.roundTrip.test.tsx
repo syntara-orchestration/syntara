@@ -73,7 +73,7 @@ describe('V2 Workflow Definition Round-Trip', () => {
 
       const { original, rebuilt } = roundTrip({ activities, triggers, edges })
 
-      expect(rebuilt.schema_version).toBe('2.0.0')
+      expect(rebuilt.schema_version).toBe('2.1.0')
       expect(rebuilt.nodes).toHaveLength(original.nodes.length)
       expect(rebuilt.nodes.map((node) => node.type)).toEqual(['script_python', 'script_bash'])
       expect(rebuilt.nodes.map((node) => node.parameters)).toEqual([{ code: 'print("hello")' }, { code: 'echo done' }])

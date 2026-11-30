@@ -53,7 +53,7 @@ def _make_workflow_definition(
 ) -> dict[str, Any]:
     """Build a minimal workflow definition with trigger nodes."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test-workflow",
         "triggers": triggers or [],
         "nodes": [],

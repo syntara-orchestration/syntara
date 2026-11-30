@@ -117,7 +117,7 @@ def create_simple_workflow_yaml(
 
     """
     return f"""
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: {name}
 description: {description}
 triggers:

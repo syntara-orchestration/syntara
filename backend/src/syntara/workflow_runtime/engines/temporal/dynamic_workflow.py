@@ -82,6 +82,8 @@ PRE_RESOLVED_MARKER = "__pre_resolved"
 # get_settings() from workflow code would perform configuration I/O during a
 # deterministic workflow replay.
 _EXECUTION_PLANE_SUPPORTED_NODE_TYPES = execution_plane_supported_node_types()
+_SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
+_SPLIT_SCRIPT_NODE_TYPE_NAMES = frozenset({"script_python", "script_bash"})
 
 
 def _parse_items(items: Any) -> Any:  # noqa: ANN401
@@ -136,6 +138,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         # by the application code BEFORE starting the workflow execution.
         # This keeps the workflow logic independent of infrastructure concerns.
         try:
+            self._validate_workflow_definition(workflow_definition)
             graph = WorkflowGraph.from_dict(workflow_definition)
             self._initialize_state(
                 execution_id,
@@ -1292,7 +1295,8 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         """Execute an executor node via the activity map."""
         activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
         if not activity_name:
-            return {"output": {"status": "skipped", "reason": f"Unknown executor type: {node_type}"}}
+            message = f"Unknown executor type: {node_type}"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
         args: list[Any] = [resolved_parameters, outputs]
         if extra_args:
             args.extend(extra_args)
@@ -1829,7 +1833,30 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         if node_type == NodeType.LOOP:
             return await self._execute_loop_node(node_id, node, resolved_parameters, timeout_seconds=timeout_seconds)
 
-        return {"output": {"status": "skipped", "reason": f"Unsupported node type: {node_type}"}}
+        message = f"Unknown executor type: {node_type}"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+    def _validate_workflow_definition(self, workflow_definition: dict[str, Any]) -> None:
+        """Validate node types and schema version before graph execution."""
+        schema_version = workflow_definition.get("schema_version")
+        if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
+            message = (
+                f"Unsupported schema_version: {schema_version}. "
+                "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
+            )
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+        for node in workflow_definition.get("nodes", []):
+            node_type = node.get("type")
+            if node_type == "script":
+                message = (
+                    f"Unsupported node type '{node_type}' in workflow definition. "
+                    "Use 'script_python' or 'script_bash' instead."
+                )
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
+            if schema_version == "2.0.0" and node_type in _SPLIT_SCRIPT_NODE_TYPE_NAMES:
+                message = f"Node type '{node_type}' requires schema_version=2.1.0; current schema_version=2.0.0."
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
 
     def _process_node_result(self, node: ActivityNode, result: dict[str, Any]) -> dict[str, Any]:
         """Extract control data and output from an activity result."""

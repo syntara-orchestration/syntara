@@ -59,7 +59,7 @@ class TestEdaTrigger:
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [
                         {
                             "id": "eda_trigger_1",

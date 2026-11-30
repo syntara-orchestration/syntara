@@ -34,7 +34,7 @@ pytestmark = [pytest.mark.e2e]
 def _simple_definition(activity_id: str = "task1", description: str = "v1") -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "e2e-version-ops",
             "description": description,
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
@@ -301,7 +301,7 @@ class TestPublishWithUnsavedChanges:
             workflow_id=wf_id,
             version=1,
             body=PublishVersionRequest.from_dict(
-                {"workflow_definition": {"schema_version": "2.0.0", "name": "invalid"}}
+                {"workflow_definition": {"schema_version": "2.1.0", "name": "invalid"}}
             ),
         )
         assert pub_resp.status_code in (
@@ -341,7 +341,7 @@ class TestPublishWithUnsavedChanges:
                 edges.append({"from": node_ids[i], "to": node_ids[i + 1]})
             return WorkflowDefinition.from_dict(
                 {
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "name": "incremental-build",
                     "description": "incremental build test",
                     "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],

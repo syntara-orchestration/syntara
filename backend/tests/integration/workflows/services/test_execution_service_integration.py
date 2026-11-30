@@ -26,7 +26,7 @@ from syntara.workflows.models.execution import Execution
 
 def _bash_workflow(node_id: str, code: str, inputs: dict[str, str] | None = None) -> dict[str, object]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "integration-test",
         "description": "Simple integration test",
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
@@ -184,7 +184,7 @@ class TestTemporalExecutionServiceIntegration:
 
         # Valid YAML but missing required 'triggers' field
         invalid_workflow_yaml = """
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: invalid-workflow
 description: Missing triggers field
 nodes:
@@ -219,7 +219,7 @@ edges: []
     ) -> None:
         """Test cancelling a running workflow."""
         workflow_yaml = """
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: cancel-test
 description: Test workflow cancellation
 triggers:
