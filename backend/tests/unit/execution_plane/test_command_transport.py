@@ -8,7 +8,11 @@ import pytest
 from execution_plane_client.commands.bulk_work import WorkCancelBulk, WorkItemSelector
 
 from syntara.execution_plane import client as client_module
-from syntara.execution_plane.client import ExecutionPlaneHttpClient, ExecutionPlaneRejectedError
+from syntara.execution_plane.client import (
+    ExecutionPlaneHttpClient,
+    ExecutionPlaneRejectedError,
+    ExecutionPlaneUnavailableError,
+)
 
 
 def cancellation():
@@ -168,3 +172,34 @@ async def test_cluster_submission_rejects_missing_or_wrong_resource(resource_kin
     )
     with pytest.raises(ExecutionPlaneRejectedError, match="Invalid cluster command receipt"):
         await _submit(client, command, cluster_id)
+
+
+class TestExecutionPlaneTransportGuards:
+    """Direct construction must not bypass the settings validation."""
+
+    def test_http_ep_url_is_refused_even_with_hand_built_settings(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A hand-built settings object cannot make the client send the token in plaintext."""
+        from syntara.core.config.base import Settings
+
+        settings = Settings.model_construct(ep_api_url="http://execution-plane:8000", s2s_tls_enabled=True)
+        monkeypatch.setattr(client_module, "get_settings", lambda: settings)
+        with pytest.raises(ExecutionPlaneUnavailableError, match="requires an https ep_api_url"):
+            ExecutionPlaneHttpClient()
+
+    def test_tls_disabled_is_refused_even_with_hand_built_settings(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An https URL without S2S TLS is still an unverified channel."""
+        from syntara.core.config.base import Settings
+
+        settings = Settings.model_construct(ep_api_url="https://execution-plane:8443", s2s_tls_enabled=False)
+        monkeypatch.setattr(client_module, "get_settings", lambda: settings)
+        with pytest.raises(ExecutionPlaneUnavailableError, match="S2S TLS enabled"):
+            ExecutionPlaneHttpClient()
+
+    def test_https_with_tls_enabled_builds_the_client(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The valid combination still constructs (the mTLS context itself is lazy)."""
+        from syntara.core.config.base import Settings
+
+        settings = Settings.model_construct(ep_api_url="https://execution-plane:8443", s2s_tls_enabled=True)
+        monkeypatch.setattr(client_module, "get_settings", lambda: settings)
+        client = ExecutionPlaneHttpClient()
+        assert client._client.base_url == "https://execution-plane:8443"
