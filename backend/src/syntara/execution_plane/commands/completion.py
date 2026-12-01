@@ -128,6 +128,16 @@ class CompletionCommandHandler:
                 result = project_http_result(result, resolution.node.outputs)
             except ApplicationError as error:
                 output_validation_error = error
+        if (
+            output_validation_error is None
+            and status is CompletionStatus.FAILED
+            and node_type == NodeType.HTTP_REQUEST
+            and isinstance(result.get("output"), dict)
+        ):
+            try:
+                result = project_http_result(result, resolution.node.outputs)
+            except ApplicationError as error:
+                output_validation_error = error
         if output_validation_error is not None:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
@@ -150,7 +160,11 @@ class CompletionCommandHandler:
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=temporal_activity_id,
                 error=(
-                    http_failure_error(result, resolution.node.parameters.method.value)
+                    http_failure_error(
+                        result,
+                        resolution.node.parameters.method.value,
+                        allow_retry=(runtime_context or {}).get("httpRequestRetries") is True,
+                    )
                     if status is CompletionStatus.FAILED
                     and isinstance(resolution.node.parameters, APIExecutorParameters)
                     else self._failure_error(status, result)

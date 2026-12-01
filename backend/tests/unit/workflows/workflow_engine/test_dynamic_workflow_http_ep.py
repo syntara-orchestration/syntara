@@ -69,6 +69,7 @@ async def test_http_loop_cleanup_cancels_runtime_activity_ids() -> None:
         "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity", AsyncMock()
     ) as cancel:
         await wf._cancel_execution_plane_work_nodes(["http"], reason="Loop detached")
+    assert cancel.await_args is not None
     assert cancel.await_args.kwargs["args"] == [wf.execution_id, ["http_iter_1", "http_iter_2"], "Loop detached"]
     assert not wf._active_ep_nodes
 

@@ -1548,6 +1548,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             and resolved_parameters.get("execution_profile") is not None
             and workflow.patched("http-ep-request-retries-v1")
         ):
+            args[0] = {**resolved_parameters, "_http_request_retries_v1": True}
             return await self._execute_http_ep_attempts(node, activity_name, args, timeout_seconds, retry_policy)
         # Temporal delivers cancellation to an activity only through its heartbeats,
         # and only when the schedule carries a heartbeat_timeout -- otherwise the

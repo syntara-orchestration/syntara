@@ -276,7 +276,7 @@ async def test_http_credentials_use_real_runtime_resolution(*, use_ep: bool, ter
     session = AsyncMock()
     session.exec.return_value = execution_result(value)
     result = await CredentialRuntimeContextResolutionStrategy().resolve(
-        AOCommandContext(session, _temporal_service(*events)),
+        AOCommandContext(session, _temporal_service(*events)),  # type: ignore[arg-type]
         execution_plane_work_item_id(value.id, activity_id),
         _runtime_context(value, activity_id, "http"),
     )

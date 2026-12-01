@@ -14,6 +14,7 @@ path, which is what makes a replayed node indistinguishable from an executed one
 
 import hashlib
 import json
+from collections.abc import Collection
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -43,12 +44,12 @@ with workflow.unsafe.imports_passed_through():
 logger = structlog.stdlib.get_logger(__name__)
 
 
-def _occurrence_matches(temporal_ids: list[str]) -> "ColumnElement[bool]":
+def _occurrence_matches(temporal_ids: Collection[str]) -> "ColumnElement[bool]":
     """Include completed HTTP retry attempts when restoring a logical occurrence."""
     return or_(
         col(ActivityExecution.temporal_activity_id).in_(temporal_ids),
         and_(
-            ActivityExecution.node_type == NodeType.HTTP_REQUEST,
+            col(ActivityExecution.node_type) == NodeType.HTTP_REQUEST,
             col(ActivityExecution.temporal_activity_id).startswith("__internal__http_retry_", autoescape=True),
             or_(
                 false(),
@@ -97,10 +98,12 @@ async def fetch_retry_converge_metadata_activity(
                     ActivityExecution.input_data,
                     ActivityExecution.output_data,
                     ActivityExecution.control_data,
-                ).where(
+                )
+                .where(
                     ActivityExecution.execution_id == source_execution_id,
                     _occurrence_matches(temporal_ids),
                 )
+                .order_by(col(ActivityExecution.retry_count))
             )
         ).all()
         rows_by_temporal_id = {
@@ -227,7 +230,7 @@ async def replay_retry_node_activity(
             query = query.where(
                 _occurrence_matches(list(loop_iteration_id_aliases(wanted_activity_id))),
                 col(ActivityExecution.status).in_(RESTORABLE_SOURCE_STATUSES),
-            )
+            ).order_by(col(ActivityExecution.retry_count).desc(), col(ActivityExecution.created_at).desc())
         else:
             query = query.where(
                 ActivityExecution.activity_name == node_id,
@@ -310,7 +313,10 @@ async def fetch_retry_source_state_activity(source_execution_id: str) -> dict[st
                 select(ActivityExecution.status, ActivityExecution.temporal_activity_id)
                 .where(ActivityExecution.execution_id == source_execution_id)
                 .order_by(
-                    col(ActivityExecution.iteration), col(ActivityExecution.created_at), col(ActivityExecution.id)
+                    col(ActivityExecution.iteration),
+                    col(ActivityExecution.retry_count),
+                    col(ActivityExecution.created_at),
+                    col(ActivityExecution.id),
                 )
             )
         ).all()

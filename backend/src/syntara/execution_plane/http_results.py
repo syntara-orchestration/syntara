@@ -16,14 +16,26 @@ def project_http_result(result: dict[str, Any], outputs: dict[str, str] | None) 
         raise ApplicationError(message, type="OutputMappingError", non_retryable=True) from error
 
 
-def http_failure_error(result: dict[str, Any], method: str) -> ApplicationError:
+def http_failure_error(result: dict[str, Any], method: str, *, allow_retry: bool = False) -> ApplicationError:
     """Permit another request only for a classified transient, safely repeatable failure."""
     repeatable = method.upper() in {"GET", "HEAD", "OPTIONS"} or result.get("outcome") == "not_started"
-    retryable = result.get("retryable") is True and repeatable
+    retryable = allow_retry and result.get("retryable") is True and repeatable
     message = str(result.get("error", "HTTP workload failed"))
     return ApplicationError(
         message,
         result,
         type="HttpRequestTransientError" if retryable else "HttpRequestExecutionError",
         non_retryable=not retryable,
+    )
+
+
+def project_http_error(error: ApplicationError, outputs: dict[str, str] | None) -> ApplicationError:
+    """Remove suppressed response fields from a structured HTTP activity failure."""
+    if error.type not in {"HttpRequestTransientError", "HttpRequestExecutionError"} or not error.details:
+        return error
+    result = error.details[0]
+    if not isinstance(result, dict) or not isinstance(result.get("output"), dict):
+        return error
+    return ApplicationError(
+        error.message, project_http_result(result, outputs), type=error.type, non_retryable=error.non_retryable
     )

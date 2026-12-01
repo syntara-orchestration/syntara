@@ -126,6 +126,7 @@ async def test_output_selection_is_applied_after_shared_dispatch(
             inputs, outputs, str(uuid4()), APIExecutorParameters.model_validate(inputs)
         )
     assert result == {"output": expected}
+    assert dispatch.await_args is not None
     assert dispatch.await_args.args[1] is None
 
 
@@ -160,3 +161,17 @@ async def test_bearer_dispatch_uses_server_origin_and_reference_only() -> None:
     assert "integration_id" not in invocation
     assert "runtime_context" not in invocation
     assert dispatch.await_args.kwargs == {"runtime_context_additions": {"httpEndpoint": "https://example.com"}}
+
+
+@pytest.mark.asyncio
+async def test_failed_http_output_is_suppressed_before_temporal_failure() -> None:
+    inputs = _inputs()
+    failure = ApplicationError(
+        "HTTP failed", {"output": {"body": "private"}}, type="HttpRequestExecutionError", non_retryable=True
+    )
+    with patch.object(http_dispatch, "_dispatch_to_ep", AsyncMock(side_effect=failure)):
+        with pytest.raises(ApplicationError) as raised:
+            await http_dispatch.dispatch_http_to_ep(
+                inputs, {}, str(uuid4()), APIExecutorParameters.model_validate(inputs)
+            )
+    assert raised.value.details == ({"output": {}},)

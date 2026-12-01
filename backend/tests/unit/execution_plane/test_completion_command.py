@@ -464,3 +464,5 @@ async def test_http_completion_uses_packaged_contract_and_temporal_identity(
         )
     else:
         temporal.fail_async_activity.assert_awaited_once()
+        error = temporal.fail_async_activity.await_args.kwargs["error"]
+        assert error.details[0]["output"] == (result["output"] if expected is None else expected)

@@ -17,6 +17,8 @@ from syntara.execution_plane.http_results import http_failure_error
     ],
 )
 def test_http_retry_classification_requires_safe_reexecution(method, outcome, transient, retryable):
-    error = http_failure_error({"error": "upstream unavailable", "retryable": transient, "outcome": outcome}, method)
+    error = http_failure_error(
+        {"error": "upstream unavailable", "retryable": transient, "outcome": outcome}, method, allow_retry=True
+    )
     assert error.non_retryable is not retryable
     assert error.type == ("HttpRequestTransientError" if retryable else "HttpRequestExecutionError")

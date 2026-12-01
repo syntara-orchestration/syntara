@@ -17,6 +17,7 @@ from syntara.workflow_core.utils.credential_scrubber import scrub_credentials
 from syntara.workflow_runtime.engines.temporal.constants import RESTORABLE_SOURCE_STATUSES
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflow_runtime.engines.temporal.utils.datetime import ensure_timezone_aware
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import canonical_loop_iteration_id
 from syntara.workflows.audit.execution_error import WorkflowExecutionErrorEvent
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
 
@@ -627,10 +628,28 @@ class ActivityExecutionSyncMixin:
         is_new = False
 
         existing = existing_activities.get(activity_id)
+        http_attempt = activity_data.get("_http_request_attempt", 1)
+        if http_attempt > 1:
+            occurrence_id = canonical_loop_iteration_id(activity_data["temporal_activity_id"])
+            existing = next(
+                (
+                    record
+                    for record in existing_activities.values()
+                    if record.node_type == NodeType.HTTP_REQUEST
+                    and canonical_loop_iteration_id(record.temporal_activity_id) == occurrence_id
+                ),
+                None,
+            )
+        http_retrying = (
+            http_attempt > 1
+            and existing is not None
+            and existing.status == ActivityStatus.FAILED
+            and http_attempt > existing.retry_count + 1
+        )
 
         # For body children whose original record already reached terminal status,
         # create a separate per-iteration record instead of overwriting
-        if is_body_iteration and existing and existing.status in TERMINAL_ACTIVITY_STATUSES:
+        if is_body_iteration and existing and existing.status in TERMINAL_ACTIVITY_STATUSES and http_attempt == 1:
             existing, is_new = self._get_or_create_iteration_record(
                 activity_id,
                 existing_activities,
@@ -656,7 +675,12 @@ class ActivityExecutionSyncMixin:
         # re-schedules the same activity, so we must allow the update through.
         # Genuinely FAILED/CANCELLED loop control nodes must stay in that state.
         loop_control_iterating = is_loop_control and existing.status == ActivityStatus.COMPLETED
-        if existing.status in TERMINAL_ACTIVITY_STATUSES and not loop_control_iterating and not is_new:
+        if (
+            existing.status in TERMINAL_ACTIVITY_STATUSES
+            and not loop_control_iterating
+            and not is_new
+            and not http_retrying
+        ):
             return None
 
         query_id = self._occurrence_query_id(activity_data, is_body_iteration=is_body_iteration)

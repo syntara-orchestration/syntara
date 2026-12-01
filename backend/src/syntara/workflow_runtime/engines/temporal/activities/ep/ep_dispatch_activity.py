@@ -295,18 +295,24 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
             result = response.get("result")
             if plugin.node_type == NodeType.HTTP_REQUEST:
                 if not isinstance(result, dict) or not isinstance(result.get("output"), dict):
-                    message = "HTTP completion requires an output object"
-                    raise ApplicationError(message, type="ExecutionPlaneProtocolError", non_retryable=True)
+                    protocol_message = "HTTP completion requires an output object"
+                    raise ApplicationError(protocol_message, type="ExecutionPlaneProtocolError", non_retryable=True)
                 try:
                     Draft202012Validator(execution_plane_plugin_output_schema(plugin)).validate(result["output"])
                 except (ValueError, JsonSchemaValidationError) as error:
-                    message = "HTTP result violates the Action output contract"
-                    raise ApplicationError(message, type="ExecutionPlaneProtocolError", non_retryable=True) from error
+                    protocol_message = "HTTP result violates the Action output contract"
+                    raise ApplicationError(
+                        protocol_message, type="ExecutionPlaneProtocolError", non_retryable=True
+                    ) from error
             return result if isinstance(result, dict) else {}
         if state in {"failed", "cancelled"}:
             result = response.get("result") or {}
             if state == "failed" and plugin.node_type == NodeType.HTTP_REQUEST:
-                raise http_failure_error(result, str(input_config.get("method", "GET")))
+                raise http_failure_error(
+                    result,
+                    str(input_config.get("method", "GET")),
+                    allow_retry=runtime_context.get("httpRequestRetries") is True,
+                )
             error_message = str(result.get("error", "Execution Plane work failed"))
             error_type = str(result.get("error_type", "ExecutionPlaneWorkFailed"))
             if state == "cancelled":
