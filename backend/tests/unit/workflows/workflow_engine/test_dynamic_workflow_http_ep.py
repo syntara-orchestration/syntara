@@ -13,10 +13,11 @@ from syntara.workflow_runtime.engines.temporal.dynamic_workflow import Orchestra
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("opt_in", "patched", "uses_ep"), [(False, True, False), (True, True, True), (True, False, False)]
+    ("opt_in", "patched", "runtime_context", "uses_ep"),
+    [(False, True, True, False), (True, True, True, True), (True, True, False, True), (True, False, False, False)],
 )
 async def test_http_placement_controls_activity_identity_and_cancellation_tracking(
-    *, opt_in: bool, patched: bool, uses_ep: bool
+    *, opt_in: bool, patched: bool, runtime_context: bool, uses_ep: bool
 ) -> None:
     wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
     wf.execution_id = str(uuid4())
@@ -27,11 +28,15 @@ async def test_http_placement_controls_activity_identity_and_cancellation_tracki
         parameters["execution_profile"] = {"type": "execution_target", "execution_target_id": str(uuid4())}
     with (
         patch.object(wf, "_execute_executor_node", AsyncMock(return_value={"output": {}})) as execute,
-        patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.patched", return_value=patched),
+        patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.patched",
+            side_effect=lambda marker: runtime_context if marker == "http-ep-runtime-context-v1" else patched,
+        ),
     ):
         await wf._dispatch_node_to_executor(node, parameters, cast("Any", None), 30)
     assert execute.await_args is not None
-    assert execute.await_args.kwargs["extra_args"] == ([wf.execution_id, "http"] if uses_ep else None)
+    expected_args = [wf.execution_id, "http"] if runtime_context else [wf.execution_id]
+    assert execute.await_args.kwargs["extra_args"] == (expected_args if uses_ep else None)
     assert ("http" in wf._active_ep_nodes) is uses_ep
 
 
