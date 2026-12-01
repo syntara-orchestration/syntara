@@ -24,6 +24,49 @@ spec:
     description: Dummy pipeline that only provisions and deprovisions a Kind cluster (mapt smoke).
     tasks:
       - name: provision-kind-cluster
+        params:
+          - name: secret-aws-credentials
+            value: aws-mapt-credentials
+          - name: cluster-access-secret-name
+            value: kubeconfig-$(context.pipelineRun.name)
+          - name: id
+            value: $(context.pipelineRun.name)
+          - name: ownerKind
+            value: PipelineRun
+          - name: ownerName
+            value: $(context.pipelineRun.name)
+          - name: ownerUid
+            value: $(context.pipelineRun.uid)
+          - name: arch
+            value: ""
+          - name: cpus
+            value: ""
+          - name: memory
+            value: ""
+          - name: compute-sizes
+            value: m6a.4xlarge,m6i.4xlarge,m5a.4xlarge,m5.4x4large
+          - name: nested-virt
+            value: "false"
+          - name: spot
+            value: "false"
+          - name: spot-increase-rate
+            value: "80"
+          - name: spot-eviction-tolerance
+            value: lowest
+          - name: version
+            value: v1.32
+          - name: tags
+            value: managed_by=konflux
+          - name: debug
+            value: "false"
+          - name: oci-ref
+            value: quay.io/aap-ci/pipeline-artifacts/syntara-orchestration/syntara:$(context.pipelineRun.name)-provision-kind-cluster
+          - name: oci-credentials
+            value: quay-aap-ci-pipeline-artifacts-publisher
+          - name: ssh-credentials-secret-name
+            value: ssh-credentials-$(context.pipelineRun.name)
+          - name: extra-port-mappings
+            value: '[{"containerPort":30001,"hostPort":30001,"protocol":"TCP"}]'
         taskRef:
           resolver: git
           params:
@@ -33,17 +76,6 @@ spec:
               value: c05ae2327e7b0d96b152912121911336612933be
             - name: pathInRepo
               value: tasks/mapt-oci/kind-aws-spot/provision/0.4/kind-aws-provision.yaml
-        params:
-          - name: id
-            value: $(context.pipelineRun.name)
-          - name: secret-aws-credentials
-            value: aws-mapt-credentials
-          - name: ownerKind
-            value: PipelineRun
-          - name: ownerName
-            value: $(context.pipelineRun.name)
-          - name: ownerUid
-            value: $(context.pipelineRun.uid)
       - name: noop
         runAfter: [provision-kind-cluster]
         taskSpec:
@@ -53,6 +85,17 @@ spec:
               script: echo ok
     finally:
       - name: deprovision-kind-cluster
+        params:
+          - name: secret-aws-credentials
+            value: aws-mapt-credentials
+          - name: id
+            value: $(context.pipelineRun.name)
+          - name: ownerKind
+            value: PipelineRun
+          - name: ownerName
+            value: $(context.pipelineRun.name)
+          - name: ownerUid
+            value: $(context.pipelineRun.uid)
         taskRef:
           resolver: git
           params:
@@ -62,17 +105,6 @@ spec:
               value: c05ae2327e7b0d96b152912121911336612933be
             - name: pathInRepo
               value: tasks/mapt-oci/kind-aws-spot/deprovision/0.1/kind-aws-deprovision.yaml
-        params:
-          - name: id
-            value: $(context.pipelineRun.name)
-          - name: secret-aws-credentials
-            value: aws-mapt-credentials
-          - name: ownerKind
-            value: PipelineRun
-          - name: ownerName
-            value: $(context.pipelineRun.name)
-          - name: ownerUid
-            value: $(context.pipelineRun.uid)
   taskRunTemplate:
     serviceAccountName: konflux-integration-runner
   timeouts:
