@@ -97,6 +97,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
       file.text().then((content) => {
         const parsed = parseWorkflowFile(content, file.name)
         if (getValues('file') !== file || typeof parsed.name !== 'string' || parsed.name.length === 0) return
+        if (getValues('name').trim().length > 0) return
         setValue('name', parsed.name, { shouldValidate: true })
       })
     )
