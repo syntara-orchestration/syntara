@@ -6,7 +6,6 @@ import {
   EXECUTION_TARGET_STATUS_VALUES,
   getExecutionPlaneFilterDefinitions,
   getExecutionTargetEnabledFilterDefinition,
-  getExecutionTargetLastRanAtFilterDefinition,
   getExecutionTargetNameFilterDefinition,
   getExecutionTargetStatusFilterDefinition,
 } from './executionPlaneFilters'
@@ -70,22 +69,10 @@ describe('executionPlaneFilters', () => {
     })
   })
 
-  describe('getExecutionTargetLastRanAtFilterDefinition', () => {
-    it('returns Last run DATERANGE with gte/lte', () => {
-      const definition = getExecutionTargetLastRanAtFilterDefinition()
-
-      expect(definition.key).toBe('last_ran_at')
-      expect(definition.label).toBe('Last run')
-      expect(definition.type).toBe(FilterTypeEnum.DATERANGE)
-      expect(definition.operators).toEqual([FilterOperatorEnum.GTE, FilterOperatorEnum.LTE])
-      expect(definition.placeholder).toBe('Filter by last run')
-    })
-  })
-
   describe('getExecutionPlaneFilterDefinitions', () => {
-    it('returns name, status, state, and last run in attribute order', () => {
+    it('returns name, status, and state in attribute order', () => {
       const definitions = getExecutionPlaneFilterDefinitions()
-      expect(definitions.map((d) => d.key)).toEqual(['name', 'status', 'enabled', 'last_ran_at'])
+      expect(definitions.map((d) => d.key)).toEqual(['name', 'status', 'enabled'])
     })
   })
 })
