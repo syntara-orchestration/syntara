@@ -584,7 +584,7 @@ describe('flat ESLint config rule inheritance', () => {
   it('allows XMLHttpRequest only in the upload progress hook', async () => {
     const [uploadConfig, regularConfig] = await Promise.all([
       eslint.calculateConfigForFile('src/hooks/useFileUploadWithProgress.ts'),
-      eslint.calculateConfigForFile('src/hooks/useAuthProviders.ts'),
+      eslint.calculateConfigForFile('src/app/useAuthProviders.ts'),
     ])
     const ruleId = '@ansible/no-unapproved-http-client'
     const uploadRule = uploadConfig?.rules[ruleId]
