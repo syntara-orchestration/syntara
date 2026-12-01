@@ -8,16 +8,13 @@ export function isFormPromptPastResponseTimeout(timeoutAt: string | null | undef
   return !Number.isNaN(timeoutMs) && nowMs >= timeoutMs
 }
 
-/** Whether the user can still fill out and submit the response form. */
+/** Whether the user can still fill out and submit the response form.
+ * Server status is authoritative: only `pending` prompts remain open.
+ * The local deadline check applies only while the server still says `pending`.
+ */
 export function isFormPromptResponsePending(prompt: FormPromptRead, nowMs = Date.now()): boolean {
-  if (prompt.status === 'submitted' || prompt.status === 'cancelled') {
-    return false
-  }
-  if (isFormPromptPastResponseTimeout(prompt.timeout_at, nowMs)) {
-    return false
-  }
-  // Backend may mark `expired` before `timeout_at`; keep the form open until the deadline.
-  return prompt.status === 'pending' || prompt.status === 'expired'
+  if (prompt.status !== 'pending') return false
+  return !isFormPromptPastResponseTimeout(prompt.timeout_at, nowMs)
 }
 
 export function formPromptClosedStatusLabel(prompt: FormPromptRead, nowMs = Date.now()): string {
