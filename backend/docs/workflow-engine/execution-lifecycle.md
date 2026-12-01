@@ -55,7 +55,7 @@ sequenceDiagram
         API-->>Client: 202 Accepted
         Note over Temporal: Propagates CancelledError to running activities
         Temporal->>AAP: POST .../jobs/{id}/cancel/ (if AAP activity)
-        Temporal->>HITL: Batch cancel pending forms/approvals
+        Temporal->>HITL: Batch cancel pending approvals/forms
         Note over Temporal: Workflow reaches CANCELLED terminal state
     end
 ```
