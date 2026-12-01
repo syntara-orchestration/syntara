@@ -300,3 +300,28 @@ async def test_legacy_completion_requires_an_exact_node_identity(activity_id: st
         {"execution_id": str(value.id), "temporal_activity_id": activity_id},
     )
     assert (result is not None) is (activity_id == "script")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("matching_execution", [True, False])
+async def test_legacy_loop_callback_requires_persisted_runtime_evidence(*, matching_execution: bool) -> None:
+    from syntara.workflow_core.models import NodeType
+
+    value = execution()
+    session = AsyncMock()
+    session.exec.return_value = execution_result(value)
+    session.get.return_value = SimpleNamespace(
+        execution_id=value.id if matching_execution else uuid4(),
+        temporal_activity_id="script_iter_1",
+        activity_name="script#iter-1",
+        node_type=NodeType.SCRIPT_BASH,
+    )
+    result = await CompletionRuntimeContextResolutionStrategy().resolve(
+        AOCommandContext(session, None),
+        execution_plane_work_item_id(value.id, "script_iter_1"),
+        {"execution_id": str(value.id), "temporal_activity_id": "script_iter_1"},
+    )
+    assert (result is not None) is matching_execution
+    if result is not None:
+        assert result.node.id == "script"
+        assert result.temporal_activity_id == "script_iter_1"

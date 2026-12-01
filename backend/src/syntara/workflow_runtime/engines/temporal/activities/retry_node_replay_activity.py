@@ -17,6 +17,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 import structlog
+from sqlalchemy import and_, false
 from sqlmodel import col, or_, select
 from temporalio import activity, workflow
 
@@ -40,6 +41,24 @@ with workflow.unsafe.imports_passed_through():
     from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+def _occurrence_matches(temporal_ids: list[str]) -> "ColumnElement[bool]":
+    """Include completed HTTP retry attempts when restoring a logical occurrence."""
+    return or_(
+        col(ActivityExecution.temporal_activity_id).in_(temporal_ids),
+        and_(
+            ActivityExecution.node_type == NodeType.HTTP_REQUEST,
+            col(ActivityExecution.temporal_activity_id).startswith("__internal__http_retry_", autoescape=True),
+            or_(
+                false(),
+                *[
+                    col(ActivityExecution.temporal_activity_id).endswith(f"::{temporal_id}", autoescape=True)
+                    for temporal_id in temporal_ids
+                ],
+            ),
+        ),
+    )
 
 
 def _result_digest(value: Any) -> str | None:  # noqa: ANN401
@@ -80,7 +99,7 @@ async def fetch_retry_converge_metadata_activity(
                     ActivityExecution.control_data,
                 ).where(
                     ActivityExecution.execution_id == source_execution_id,
-                    col(ActivityExecution.temporal_activity_id).in_(temporal_ids),
+                    _occurrence_matches(temporal_ids),
                 )
             )
         ).all()
@@ -206,7 +225,7 @@ async def replay_retry_node_activity(
         query = select(ActivityExecution).where(ActivityExecution.execution_id == source_execution_id)
         if wanted_activity_id is not None:
             query = query.where(
-                col(ActivityExecution.temporal_activity_id).in_(loop_iteration_id_aliases(wanted_activity_id)),
+                _occurrence_matches(list(loop_iteration_id_aliases(wanted_activity_id))),
                 col(ActivityExecution.status).in_(RESTORABLE_SOURCE_STATUSES),
             )
         else:
@@ -408,9 +427,7 @@ async def probe_retry_loop_iteration(
         )
     )
     async for session in get_db():
-        direct_conditions: list[ColumnElement[bool]] = [
-            col(ActivityExecution.temporal_activity_id).in_(exact_activity_ids)
-        ]
+        direct_conditions: list[ColumnElement[bool]] = [_occurrence_matches(exact_activity_ids)]
         direct_conditions.extend(
             col(ActivityExecution.temporal_activity_id).startswith(prefix, autoescape=True)
             for prefix in child_loop_prefixes

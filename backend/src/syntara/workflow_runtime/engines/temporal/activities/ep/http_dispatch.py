@@ -10,6 +10,7 @@ from temporalio.exceptions import ApplicationError
 from syntara.core.database.session import AsyncSessionLocal
 from syntara.execution_plane.commands.errors import CommandResourceStateError
 from syntara.execution_plane.http_credentials import HTTP_BEARER_RECIPE, authorize_http_binding
+from syntara.execution_plane.http_results import project_http_result
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.workflow_core.models import APIExecutorParameters, ExecutionTargetProfile
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import _dispatch_to_ep
@@ -82,9 +83,6 @@ async def dispatch_http_to_ep(
     canvas_node_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute an explicitly selected HTTP target without a native fallback."""
-    if output_config is not None:
-        message = "HTTP EP currently requires default full outputs; remove output selection or use the native executor"
-        raise ApplicationError(message, type="ConfigError", non_retryable=True)
     if not isinstance(config.execution_profile, ExecutionTargetProfile):
         message = "HTTP EP requires an execution target"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
@@ -110,7 +108,7 @@ async def dispatch_http_to_ep(
     workload_inputs.update(url=config.url, method=config.method.value, body=config.body)
     result = await _dispatch_to_ep(
         workload_inputs,
-        output_config,
+        None,
         execution_uuid,
         canvas_node_id or activity.info().activity_id,
         config.execution_profile.execution_target_id,
@@ -119,4 +117,4 @@ async def dispatch_http_to_ep(
     )
     if result is None:
         activity.raise_complete_async()
-    return result or {}
+    return project_http_result(result, output_config) if result is not None else {}

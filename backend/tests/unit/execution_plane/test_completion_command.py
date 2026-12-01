@@ -427,7 +427,12 @@ async def test_completion_rejects_completed_result_that_violates_output_schema(c
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("outcome", [CompletionStatus.COMPLETED, CompletionStatus.FAILED, CompletionStatus.CANCELLED])
-async def test_http_completion_uses_packaged_contract_and_temporal_identity(callback, monkeypatch, outcome):
+@pytest.mark.parametrize(
+    ("outputs", "expected"), [(None, None), ({}, {}), ({"code": "${result.status_code}"}, {"code": 200})]
+)
+async def test_http_completion_uses_packaged_contract_and_temporal_identity(
+    callback, monkeypatch, outcome, outputs, expected
+):
     from syntara.execution_plane.commands import completion as completion_module
     from syntara.execution_plane.registry.seeder import _load_manifest
     from syntara.workflow_core.models import NodeType
@@ -436,6 +441,7 @@ async def test_http_completion_uses_packaged_contract_and_temporal_identity(call
     execution.workflow_version.workflow_definition["nodes"] = [
         {"id": "script", "type": "http_request", "parameters": {"method": "GET", "url": "https://example.com"}}
     ]
+    execution.workflow_version.workflow_definition["nodes"][0]["outputs"] = outputs
     plugin = SimpleNamespace(name="http-request", manifest=_load_manifest("http-request.yaml", "http-request"))
     lookup = AsyncMock(return_value=plugin)
     monkeypatch.setattr(completion_module, "get_execution_plane_plugin_by_node_type", lookup)
@@ -448,7 +454,9 @@ async def test_http_completion_uses_packaged_contract_and_temporal_identity(call
     if outcome is CompletionStatus.COMPLETED:
         assert lookup.await_args.args[1] is NodeType.HTTP_REQUEST
         temporal.complete_async_activity.assert_awaited_once_with(
-            temporal_workflow_id="workflow-id", activity_id="activity-id", result=result
+            temporal_workflow_id="workflow-id",
+            activity_id="activity-id",
+            result=result if expected is None else {"output": expected},
         )
     elif outcome is CompletionStatus.CANCELLED:
         temporal.report_cancellation_async_activity.assert_awaited_once_with(

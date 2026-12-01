@@ -30,6 +30,8 @@ from typing import TYPE_CHECKING, Any
 
 from temporalio import workflow
 
+from syntara.workflow_core.utils.http_activity_ids import split_http_retry_id
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -68,18 +70,18 @@ _LOOP_ITER_CAPTURE_RE = re.compile(r"(?:_iter_|#iter-)(\d+)$")
 
 def strip_loop_iteration_suffixes(activity_id: str) -> str:
     """Return the canvas node ID, removing trailing canonical or legacy suffixes."""
-    return _LOOP_ITER_CHAIN_RE.sub("", activity_id)
+    return _LOOP_ITER_CHAIN_RE.sub("", split_http_retry_id(activity_id)[0])
 
 
 def innermost_iteration_index(activity_id: str) -> int | None:
     """Return the last iteration index, or None if the ID has no iteration suffix."""
-    match = _LOOP_ITER_CAPTURE_RE.search(activity_id)
+    match = _LOOP_ITER_CAPTURE_RE.search(split_http_retry_id(activity_id)[0])
     return int(match.group(1)) if match else None
 
 
 def iteration_indices(activity_id: str) -> list[int]:
     """Return every loop index in a canonical or legacy activity ID, outermost first."""
-    return [int(value) for value in re.findall(r"(?:_iter_|#iter-)(\d+)", activity_id)]
+    return [int(value) for value in re.findall(r"(?:_iter_|#iter-)(\d+)", split_http_retry_id(activity_id)[0])]
 
 
 def loop_iteration_path(activity_id: str) -> list[int]:
@@ -196,6 +198,8 @@ def matches_loop_iteration_id(stored_id: str, canvas_or_activity_id: str) -> boo
     Matches suffixed stored ids against a canvas query, and legacy canvas stored
     ids against a suffixed query (pre-upgrade rows expired after deploy).
     """
+    stored_id = split_http_retry_id(stored_id)[0]
+    canvas_or_activity_id = split_http_retry_id(canvas_or_activity_id)[0]
     if stored_id == canvas_or_activity_id:
         return True
     if stored_id.startswith(canvas_or_activity_id) and _is_iteration_suffix(stored_id[len(canvas_or_activity_id) :]):

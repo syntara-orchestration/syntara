@@ -471,6 +471,31 @@ class TestActivityEventProcessing:
         assert self.metadata.pending_activity_updates[1]["error_details"] is None
         assert self.metadata.pending_activity_updates[1]["retry_count"] == 0
 
+    @pytest.mark.parametrize(
+        ("activity_id", "path"),
+        [
+            ("__internal__http_retry_2::http", []),
+            ("__internal__http_retry_2::http_iter_1", [1]),
+        ],
+    )
+    def test_http_retry_tracks_the_same_node_and_preserves_request_attempt(self, activity_id, path):
+        self.metadata.activity_definitions_map = {"http": {"type": NodeType.HTTP_REQUEST}}
+        self.metadata.terminal_activity_ids.add("http")
+        event = self._create_mock_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED, event_id=7, activity_id=activity_id
+        )
+        event.activity_task_scheduled_event_attributes.activity_type.name = ActivityName.HTTP_REQUEST.value
+        self.service._process_activity_scheduled(event, self.metadata)
+        update = self.metadata.pending_activity_updates[7]
+        assert update["activity_id"] == "http"
+        assert update["temporal_activity_id"] == activity_id
+        assert update["loop_iteration_path"] == path
+        assert update["_is_loop_iteration"] is bool(path)
+        started = self._create_mock_event(EventType.EVENT_TYPE_ACTIVITY_TASK_STARTED, event_id=8, scheduled_event_id=7)
+        self.service._process_activity_started(started, self.metadata)
+        assert update["status"] == ActivityStatus.RETRYING
+        assert update["retry_count"] == 1
+
     def test_process_activity_scheduled_skips_internal_activities(self) -> None:
         """Test processing ACTIVITY_TASK_SCHEDULED skips internal activities."""
         event = self._create_mock_event(

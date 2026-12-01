@@ -115,16 +115,18 @@ async def test_http_activity_hands_explicit_profile_to_dispatch() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("outputs", [{}, {"status_code": "{{ status_code }}"}])
-async def test_output_selection_is_rejected_before_http_can_run(outputs: dict[str, str]) -> None:
+@pytest.mark.parametrize(("outputs", "expected"), [({}, {}), ({"code": "${result.status_code}"}, {"code": 200})])
+async def test_output_selection_is_applied_after_shared_dispatch(
+    outputs: dict[str, str], expected: dict[str, Any]
+) -> None:
     inputs = _inputs()
-    with patch.object(http_dispatch, "_dispatch_to_ep", AsyncMock()) as dispatch:
-        with pytest.raises(ApplicationError, match="default full outputs") as raised:
-            await http_dispatch.dispatch_http_to_ep(
-                inputs, outputs, str(uuid4()), APIExecutorParameters.model_validate(inputs)
-            )
-        assert raised.value.non_retryable
-        dispatch.assert_not_awaited()
+    raw = {"output": {"status_code": 200, "headers": {}, "body": "private", "elapsed": 0.1}}
+    with patch.object(http_dispatch, "_dispatch_to_ep", AsyncMock(return_value=raw)) as dispatch:
+        result = await http_dispatch.dispatch_http_to_ep(
+            inputs, outputs, str(uuid4()), APIExecutorParameters.model_validate(inputs)
+        )
+    assert result == {"output": expected}
+    assert dispatch.await_args.args[1] is None
 
 
 @pytest.mark.asyncio
