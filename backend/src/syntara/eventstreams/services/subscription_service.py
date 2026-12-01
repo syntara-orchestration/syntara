@@ -490,7 +490,11 @@ class EventSubscriptionService(BaseService):
                 ).all()
                 for source in sources:
                     source.retired_at = source.retired_at or _utc_now()
-                    await EventRetirementService(self.session).release_empty_source(source)
+                    try:
+                        await EventRetirementService(self.session).release_empty_source(source)
+                    except EventSubscriptionControlConflictError as exc:
+                        logger.info("Workflow deletion awaits event source retirement", reason=exc.message)
+                        raise EventSubscriptionInUseError(_RESOURCE_WORKFLOW, workflow_name, count) from None
                 await self.session.flush()
                 await self.session.delete(subscription)
             await self.session.flush()
