@@ -406,7 +406,7 @@ export default function CredentialDetail() {
                 hasGutter
                 className={styles.detailsContent}
                 role="region"
-                aria-label="Credential details"
+                aria-label="Credential details content"
                 tabIndex={0}
               >
                 <StackItem>

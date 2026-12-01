@@ -538,6 +538,21 @@ describe('Kafka Publish builder', () => {
     expect(screen.getByRole('status', { name: 'Credential compatibility' })).toHaveTextContent(/^Kafka:$/)
   })
 
+  it('uses neutral TLS verification guidance for a saved client identity', () => {
+    integrationQuery.mockReturnValue({
+      data: { configuration: { security_protocol: 'SSL', insecure_skip_tls_verify: true } },
+    })
+    credentialTypeQuery.mockReturnValue('mTLS Client Identity')
+    render(
+      <KafkaPublishNodeForm
+        onSubmit={vi.fn()}
+        initialData={{ integration_id: parameters.integration_id, credential_id: parameters.credential_id }}
+      />
+    )
+
+    expect(screen.getByText('Turn on TLS certificate verification to use an mTLS Client Identity.')).toBeVisible()
+  })
+
   it('clears a previous credential and requires a new selection when switching to SSL', async () => {
     connection.protocol = 'SASL_SSL'
     const user = userEvent.setup()
