@@ -1,7 +1,7 @@
 """Explicit HTTP EP placement and compatibility boundaries."""
 
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -10,6 +10,12 @@ from temporalio.exceptions import ApplicationError
 from syntara.workflow_core.models import APIExecutorParameters
 from syntara.workflow_runtime.engines.temporal.activities.ep import http_dispatch
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
+
+
+@pytest.fixture(autouse=True)
+def mock_temporal_identity():
+    with patch("temporalio.activity.info", return_value=MagicMock(activity_id="http-node")):
+        yield
 
 
 def _inputs() -> dict[str, Any]:
@@ -64,7 +70,7 @@ async def test_selected_target_and_full_outputs_reach_shared_dispatch() -> None:
     assert args[0]["method"] == "GET"
     assert "_internal" not in args[0]
     assert "execution_profile" not in args[0]
-    assert args[1:] == (None, execution_id, config.execution_profile.execution_target_id, "http-request")
+    assert args[1:] == (None, execution_id, "http-node", config.execution_profile.execution_target_id, "http-request")
 
 
 @pytest.mark.asyncio

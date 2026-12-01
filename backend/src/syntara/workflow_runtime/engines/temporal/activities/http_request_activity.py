@@ -129,6 +129,7 @@ async def execute_http_request_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str | None = None,
+    canvas_node_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute HTTP request node for v2 workflows.
 
@@ -137,6 +138,7 @@ async def execute_http_request_activity(
 
     Args:
         execution_id: Workflow execution identity for explicitly selected EP placement.
+        canvas_node_id: Persisted node identity for credential callback authorization.
         input_config: Resolved node configuration (templates already resolved)
         output_config: Output mapping configuration (field_name -> template expression)
                        None = return full result, {} = suppress all, {...} = extract specific fields
@@ -168,7 +170,7 @@ async def execute_http_request_activity(
         if execution_id is None:
             message = "HTTP EP requires an execution ID"
             raise ApplicationError(message, type="ConfigError", non_retryable=True)
-        return await dispatch_http_to_ep(input_config, output_config, execution_id, config)
+        return await dispatch_http_to_ep(input_config, output_config, execution_id, config, canvas_node_id)
 
     headers = dict(config.headers)
     request_url, url_from_credential = _resolve_credentials_and_url(input_config, config, headers)

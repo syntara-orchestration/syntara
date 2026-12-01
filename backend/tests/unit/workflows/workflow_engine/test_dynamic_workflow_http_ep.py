@@ -31,7 +31,7 @@ async def test_http_placement_controls_activity_identity_and_cancellation_tracki
     ):
         await wf._dispatch_node_to_executor(node, parameters, cast("Any", None), 30)
     assert execute.await_args is not None
-    assert execute.await_args.kwargs["extra_args"] == ([wf.execution_id] if uses_ep else None)
+    assert execute.await_args.kwargs["extra_args"] == ([wf.execution_id, "http"] if uses_ep else None)
     assert ("http" in wf._active_ep_nodes) is uses_ep
 
 

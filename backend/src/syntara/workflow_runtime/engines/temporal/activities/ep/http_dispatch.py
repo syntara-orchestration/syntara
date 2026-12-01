@@ -79,6 +79,7 @@ async def dispatch_http_to_ep(
     output_config: dict[str, str] | None,
     execution_id: str,
     config: APIExecutorParameters,
+    canvas_node_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute an explicitly selected HTTP target without a native fallback."""
     if output_config is not None:
@@ -112,6 +113,7 @@ async def dispatch_http_to_ep(
         workload_inputs,
         output_config,
         execution_uuid,
+        canvas_node_id or activity.info().activity_id,
         config.execution_profile.execution_target_id,
         "http-request",
         **dispatch_options,

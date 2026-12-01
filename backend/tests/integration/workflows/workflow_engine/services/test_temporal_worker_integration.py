@@ -35,6 +35,24 @@ from syntara.workflow_runtime.workers.worker import main
 from syntara.workflows.models.execution import Execution
 
 
+def _bash_workflow(activity_id: str, script: str) -> dict[str, object]:
+    return {
+        "schema_version": "2.0.0",
+        "name": "worker-integration-test",
+        "description": "Worker integration test",
+        "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
+        "nodes": [
+            {
+                "id": activity_id,
+                "type": "script_bash",
+                "parameters": {"code": script},
+                "settings": {"timeout": 1},
+            }
+        ],
+        "edges": [{"from": "trigger_manual", "to": activity_id}],
+    }
+
+
 class MockWorkerService(TemporalWorkerService):
     """Worker service that uses test environment instead of connecting.
 
@@ -181,8 +199,16 @@ class TestTemporalWorkerServiceIntegration:
         assert worker_service._worker_task is None
         assert worker_service.client is None
 
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_bash_workflow("test_activity", 'echo "Worker is processing workflows!"')],
+        indirect=True,
+    )
     async def test_worker_processes_workflows(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
+        self,
+        temporal_env: WorkflowEnvironment,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, object],
     ) -> None:
         """Test that worker actually processes workflow executions."""
         worker_service = MockWorkerService(
@@ -198,17 +224,9 @@ class TestTemporalWorkerServiceIntegration:
             )
 
             # Start a workflow
-            workflow_yaml = create_simple_workflow_yaml(
-                name="worker-integration-test",
-                description="Test worker processes workflows",
-                activity_id="test_activity",
-                script='echo "Worker is processing workflows!"',
-            )
-            workflow_def = yaml.safe_load(workflow_yaml)
-
             result = await execution_service.start_workflow(
                 execution_id=str(test_execution.id),
-                workflow_def=workflow_def,
+                workflow_def=test_workflow_definition,
                 workflow_name="worker-integration-test",
                 trigger_node_id="trigger_manual",
                 workflow_metadata={
@@ -230,11 +248,17 @@ class TestTemporalWorkerServiceIntegration:
             # Verify workflow was processed successfully
             assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
 
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_bash_workflow("task1", 'echo "Processed by worker"')],
+        indirect=True,
+    )
     async def test_multiple_workers_different_queues(
         self,
         temporal_env: WorkflowEnvironment,
         test_execution: Execution,
         test_db_session: AsyncSession,
+        test_workflow_definition: dict[str, object],
     ) -> None:
         """Test running multiple workers on different queues simultaneously."""
         # Create two workers on different queues
@@ -259,17 +283,9 @@ class TestTemporalWorkerServiceIntegration:
             service2 = TemporalExecutionService(temporal_client=temporal_env.client, task_queue="queue-2")
 
             # Start workflows on different queues
-            workflow_yaml = create_simple_workflow_yaml(
-                name="multi-worker-test",
-                description="Test multiple workers",
-                activity_id="task1",
-                script='echo "Processed by worker"',
-            )
-            workflow_def = yaml.safe_load(workflow_yaml)
-
             result1 = await service1.start_workflow(
                 execution_id=str(test_execution.id),
-                workflow_def=workflow_def,
+                workflow_def=test_workflow_definition,
                 workflow_name="worker1-test",
                 trigger_node_id="trigger_manual",
                 workflow_metadata={
@@ -293,7 +309,7 @@ class TestTemporalWorkerServiceIntegration:
             await test_db_session.commit()
             result2 = await service2.start_workflow(
                 execution_id=str(second_execution.id),
-                workflow_def=workflow_def,
+                workflow_def=test_workflow_definition,
                 workflow_name="worker2-test",
                 trigger_node_id="trigger_manual",
                 workflow_metadata={
@@ -383,8 +399,16 @@ class TestTemporalWorkerServiceIntegration:
 class TestWorkerServiceConfiguration:
     """Test worker service configuration and setup."""
 
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_bash_workflow("task1", 'echo "On correct queue"')],
+        indirect=True,
+    )
     async def test_worker_uses_correct_task_queue(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
+        self,
+        temporal_env: WorkflowEnvironment,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, object],
     ) -> None:
         """Test that worker only processes tasks from its configured queue."""
         # Create worker on specific queue
@@ -404,17 +428,9 @@ class TestWorkerServiceConfiguration:
                 task_queue="specific-queue",
             )
 
-            workflow_yaml = create_simple_workflow_yaml(
-                name="queue-test",
-                description="Test task queue routing",
-                activity_id="task1",
-                script='echo "On correct queue"',
-            )
-            workflow_def = yaml.safe_load(workflow_yaml)
-
             result = await execution_service.start_workflow(
                 execution_id=str(test_execution.id),
-                workflow_def=workflow_def,
+                workflow_def=test_workflow_definition,
                 workflow_name="queue-test",
                 trigger_node_id="trigger_manual",
                 workflow_metadata={

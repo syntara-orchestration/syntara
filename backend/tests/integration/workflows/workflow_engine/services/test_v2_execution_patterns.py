@@ -99,12 +99,9 @@ async def _run_workflow(
 class TestConditionRouting:
     """Verify condition node evaluates expressions and routes to the correct branch."""
 
-    async def test_condition_true_branch(self, temporal_env: WorkflowEnvironment, test_execution: Execution) -> None:
-        """When condition evaluates to true, the true-branch script runs and the false-branch is skipped."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-cond-true",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -130,19 +127,28 @@ class TestConditionRouting:
                     {"from": "cond", "to": "on_true", "from_port": "true"},
                     {"from": "cond", "to": "on_false", "from_port": "false"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_condition_true_branch(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """When condition evaluates to true, the true-branch script runs and the false-branch is skipped."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-cond-true",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
         assert "on_true" in result["completed_activities"]
         assert "on_false" not in result["completed_activities"]
 
-    async def test_condition_false_branch(self, temporal_env: WorkflowEnvironment, test_execution: Execution) -> None:
-        """When condition evaluates to false, the false-branch script runs."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-cond-false",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -168,7 +174,19 @@ class TestConditionRouting:
                     {"from": "cond", "to": "on_true", "from_port": "true"},
                     {"from": "cond", "to": "on_false", "from_port": "false"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_condition_false_branch(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """When condition evaluates to false, the false-branch script runs."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-cond-false",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -181,12 +199,9 @@ class TestConditionRouting:
 class TestLoopExecution:
     """Verify loop nodes iterate correctly through Temporal."""
 
-    async def test_for_each_loop(self, temporal_env: WorkflowEnvironment, test_execution: Execution) -> None:
-        """for_each loop iterates over items list and executes body for each item."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-foreach",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -194,7 +209,7 @@ class TestLoopExecution:
                     {
                         "id": "loop_node",
                         "type": "loop",
-                        "parameters": {"type": "for_each", "items": ["a", "b", "c"]},
+                        "parameters": {"type": "for_each", "items": '["a", "b", "c"]'},
                     },
                     {
                         "id": "body",
@@ -212,7 +227,19 @@ class TestLoopExecution:
                     {"from": "loop_node", "to": "body", "from_port": "iterate"},
                     {"from": "loop_node", "to": "after_loop", "from_port": "complete"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_for_each_loop(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """for_each loop iterates over items list and executes body for each item."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-foreach",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -222,12 +249,9 @@ class TestLoopExecution:
         loop_output = result["activity_outputs"].get("loop_node", {})
         assert loop_output.get("iteration_count") == 3
 
-    async def test_do_while_loop(self, temporal_env: WorkflowEnvironment, test_execution: Execution) -> None:
-        """do_while loop executes body at least once, then checks condition."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-dowhile",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -257,7 +281,19 @@ class TestLoopExecution:
                     {"from": "loop_node", "to": "body", "from_port": "iterate"},
                     {"from": "loop_node", "to": "after_loop", "from_port": "complete"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_do_while_loop(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """do_while loop executes body at least once, then checks condition."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-dowhile",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -273,14 +309,9 @@ class TestLoopExecution:
 class TestSwitchRouting:
     """Verify switch node evaluates cases and routes to the matching port."""
 
-    async def test_switch_routes_to_matching_case(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """Switch evaluates cases in order and routes to the first match."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-switch",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -318,7 +349,19 @@ class TestSwitchRouting:
                     {"from": "sw", "to": "branch_b", "from_port": "case_b"},
                     {"from": "sw", "to": "branch_default", "from_port": "fallback"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_switch_routes_to_matching_case(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Switch evaluates cases in order and routes to the first match."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-switch",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -326,12 +369,9 @@ class TestSwitchRouting:
         assert "branch_a" not in result["completed_activities"]
         assert "branch_default" not in result["completed_activities"]
 
-    async def test_switch_routes_to_default(self, temporal_env: WorkflowEnvironment, test_execution: Execution) -> None:
-        """Switch falls through to default port when no case matches."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-switch-default",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -362,7 +402,19 @@ class TestSwitchRouting:
                     {"from": "sw", "to": "branch_a", "from_port": "case_a"},
                     {"from": "sw", "to": "branch_default", "from_port": "fallback"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_switch_routes_to_default(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Switch falls through to default port when no case matches."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-switch-default",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -375,14 +427,9 @@ class TestSwitchRouting:
 class TestConvergeStrategies:
     """Verify converge node strategies work through real Temporal execution."""
 
-    async def test_converge_all_waits_for_both_branches(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """Converge with default 'all' strategy waits for every branch to complete."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-converge-all",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -415,7 +462,19 @@ class TestConvergeStrategies:
                     {"from": "branch_b", "to": "join"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_converge_all_waits_for_both_branches(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Converge with default 'all' strategy waits for every branch to complete."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-converge-all",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -425,14 +484,9 @@ class TestConvergeStrategies:
         assert "join" in completed
         assert "final" in completed
 
-    async def test_converge_any_fires_after_n_required(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """Converge with 'any' strategy and n_required=1 fires after the first branch completes."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-converge-any",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -465,36 +519,28 @@ class TestConvergeStrategies:
                     {"from": "branch_b", "to": "join"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_converge_any_fires_after_n_required(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Converge with 'any' strategy and n_required=1 fires after the first branch completes."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-converge-any",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
         assert "join" in result["completed_activities"]
         assert "final" in result["completed_activities"]
 
-    async def test_converge_any_off_section_node_does_not_cause_engine_error(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """Converge ANY must not crash the engine when a predecessor has off-section successors.
-
-        This is an invalid graph shape (per AAP-87746) that will be rejected by future validation.
-        The engine must handle it gracefully today.
-
-        In Temporal's time-skipping environment both branches complete before the converge
-        evaluates, so branch_b is already resolved and side_action is scheduled normally.
-        The bounded-BFS fix (which prevents premature skip propagation when branch_b is
-        un-scheduled) is verified by the unit tests; this test is a smoke-test that the
-        engine produces a clean completion and does not error.
-
-        Graph:
-            trigger -> branch_a -> join (ANY n=1) -> final
-                    -> branch_b -> join
-                       branch_b -> side_action   (off-section: not on any path to join)
-        """
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-converge-any-off-section",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -533,7 +579,34 @@ class TestConvergeStrategies:
                     {"from": "branch_b", "to": "side_action"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_converge_any_off_section_node_does_not_cause_engine_error(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Converge ANY must not crash the engine when a predecessor has off-section successors.
+
+        This is an invalid graph shape that will be rejected by future validation.
+        The engine must handle it gracefully today.
+
+        In Temporal's time-skipping environment both branches complete before the converge
+        evaluates, so branch_b is already resolved and side_action is scheduled normally.
+        The bounded-BFS fix (which prevents premature skip propagation when branch_b is
+        un-scheduled) is verified by the unit tests; this test is a smoke-test that the
+        engine produces a clean completion and does not error.
+
+        Graph:
+            trigger -> branch_a -> join (ANY n=1) -> final
+                    -> branch_b -> join
+                       branch_b -> side_action   (off-section: not on any path to join)
+        """
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-converge-any-off-section",
+            test_workflow_definition,
         )
 
         # Main converge path must complete. side_action may or may not run depending
@@ -551,14 +624,9 @@ class TestConvergeStrategies:
 class TestExpressionResolution:
     """Verify template expressions resolve upstream node outputs at runtime."""
 
-    async def test_downstream_node_receives_upstream_output(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """Script B references ${script_a.stdout} and receives the resolved value."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-expr-resolve",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -580,7 +648,19 @@ class TestExpressionResolution:
                     {"from": "trigger", "to": "script_a"},
                     {"from": "script_a", "to": "script_b"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_downstream_node_receives_upstream_output(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Script B references ${script_a.stdout} and receives the resolved value."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-expr-resolve",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -596,14 +676,9 @@ class TestExpressionResolution:
 class TestContinueOnFailure:
     """Verify continue_on_failure allows downstream execution after a node failure."""
 
-    async def test_continue_on_failure_executes_next_node(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """When continue_on_failure is true, a failing node does not block downstream."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-cof",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -624,7 +699,19 @@ class TestContinueOnFailure:
                     {"from": "trigger", "to": "failing_node"},
                     {"from": "failing_node", "to": "next_node"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_continue_on_failure_executes_next_node(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """When continue_on_failure is true, a failing node does not block downstream."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-cof",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed_with_errors", f"Unexpected workflow result: {result!r}"
@@ -637,20 +724,9 @@ class TestContinueOnFailure:
 class TestLoopConvergeInteraction:
     """Verify converge waits for a loop predecessor to finish all iterations."""
 
-    async def test_loop_and_parallel_branch_converge_all(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """Converge ALL waits for a for_each loop to complete all iterations before firing.
-
-        Graph:
-            trigger -> loop_node --(iterate)--> body --> loop_node
-                    |                --(complete)--> join (converge ALL) -> final
-                    -> branch_b -------------------------^
-        """
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-loop-converge-all",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -658,7 +734,7 @@ class TestLoopConvergeInteraction:
                     {
                         "id": "loop_node",
                         "type": "loop",
-                        "parameters": {"type": "for_each", "items": ["x", "y", "z"]},
+                        "parameters": {"type": "for_each", "items": '["x", "y", "z"]'},
                     },
                     {
                         "id": "body",
@@ -690,7 +766,25 @@ class TestLoopConvergeInteraction:
                     {"from": "branch_b", "to": "join"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_loop_and_parallel_branch_converge_all(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Converge ALL waits for a for_each loop to complete all iterations before firing.
+
+        Graph:
+            trigger -> loop_node --(iterate)--> body --> loop_node
+                    |                --(complete)--> join (converge ALL) -> final
+                    -> branch_b -------------------------^
+        """
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-loop-converge-all",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -704,21 +798,9 @@ class TestLoopConvergeInteraction:
         loop_output = result["activity_outputs"].get("loop_node", {})
         assert loop_output.get("iteration_count") == 3
 
-    async def test_loop_converge_any(self, temporal_env: WorkflowEnvironment, test_execution: Execution) -> None:
-        """Converge ANY with n_required=2 waits for both a loop and a parallel branch.
-
-        The loop must fully complete (not just finish one iteration) before it
-        counts as a satisfied predecessor.
-
-        Graph:
-            trigger -> loop_node --(iterate)--> body --> loop_node
-                    |                --(complete)--> join (converge ANY n=2) -> final
-                    -> branch_b -------------------------^
-        """
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-loop-converge-any",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -726,7 +808,7 @@ class TestLoopConvergeInteraction:
                     {
                         "id": "loop_node",
                         "type": "loop",
-                        "parameters": {"type": "for_each", "items": ["a", "b"]},
+                        "parameters": {"type": "for_each", "items": '["a", "b"]'},
                     },
                     {
                         "id": "body",
@@ -758,7 +840,28 @@ class TestLoopConvergeInteraction:
                     {"from": "branch_b", "to": "join"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_loop_converge_any(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Converge ANY with n_required=2 waits for both a loop and a parallel branch.
+
+        The loop must fully complete (not just finish one iteration) before it
+        counts as a satisfied predecessor.
+
+        Graph:
+            trigger -> loop_node --(iterate)--> body --> loop_node
+                    |                --(complete)--> join (converge ANY n=2) -> final
+                    -> branch_b -------------------------^
+        """
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-loop-converge-any",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -768,24 +871,9 @@ class TestLoopConvergeInteraction:
         assert "join" in completed
         assert "final" in completed
 
-    async def test_converge_any_fires_without_waiting_for_loop(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """Converge ANY n_required=1 fires as soon as the fast branch completes.
-
-        The loop is still iterating when the fast branch finishes, but the
-        converge should not wait for it — n_required=1 is already satisfied.
-        The workflow must still complete cleanly (loop finishes in the background).
-
-        Graph:
-            trigger -> loop_node --(iterate)--> body --> loop_node
-                    |                --(complete)--> join (converge ANY n=1) -> final
-                    -> fast_branch ----------------------^
-        """
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-loop-converge-any-n1",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -793,7 +881,7 @@ class TestLoopConvergeInteraction:
                     {
                         "id": "loop_node",
                         "type": "loop",
-                        "parameters": {"type": "for_each", "items": ["a", "b", "c"]},
+                        "parameters": {"type": "for_each", "items": '["a", "b", "c"]'},
                     },
                     {
                         "id": "body",
@@ -825,7 +913,29 @@ class TestLoopConvergeInteraction:
                     {"from": "fast_branch", "to": "join"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_converge_any_fires_without_waiting_for_loop(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Converge ANY n_required=1 fires as soon as the fast branch completes.
+
+        The loop is still iterating when the fast branch finishes, but the
+        converge should not wait for it — n_required=1 is already satisfied.
+        The workflow must still complete cleanly (loop finishes in the background).
+
+        Graph:
+            trigger -> loop_node --(iterate)--> body --> loop_node
+                    |                --(complete)--> join (converge ANY n=1) -> final
+                    -> fast_branch ----------------------^
+        """
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-loop-converge-any-n1",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -834,23 +944,9 @@ class TestLoopConvergeInteraction:
         assert "join" in completed
         assert "final" in completed
 
-    async def test_empty_for_each_loop_converges(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """A for_each loop over an empty list completes immediately and satisfies converge.
-
-        With items=[], the loop activity returns next_port="complete" on its
-        first (and only) invocation. The converge must treat this as a finished
-        predecessor, not as still-iterating.
-
-        Graph:
-            trigger -> loop_node (items=[]) --(complete)--> join (converge ALL) -> final
-                    -> branch_b --------------------------------^
-        """
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-empty-loop-converge",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -858,7 +954,7 @@ class TestLoopConvergeInteraction:
                     {
                         "id": "loop_node",
                         "type": "loop",
-                        "parameters": {"type": "for_each", "items": []},
+                        "parameters": {"type": "for_each", "items": "[]"},
                     },
                     {
                         "id": "body",
@@ -890,7 +986,28 @@ class TestLoopConvergeInteraction:
                     {"from": "branch_b", "to": "join"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_empty_for_each_loop_converges(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """A for_each loop over an empty list completes immediately and satisfies converge.
+
+        With items=[], the loop activity returns next_port="complete" on its
+        first (and only) invocation. The converge must treat this as a finished
+        predecessor, not as still-iterating.
+
+        Graph:
+            trigger -> loop_node (items=[]) --(complete)--> join (converge ALL) -> final
+                    -> branch_b --------------------------------^
+        """
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-empty-loop-converge",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
@@ -904,20 +1021,9 @@ class TestLoopConvergeInteraction:
         loop_output = result["activity_outputs"].get("loop_node", {})
         assert loop_output.get("iteration_count") == 0
 
-    async def test_loop_body_failure_blocks_converge(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """When a loop body fails (no CoF), the loop fails and converge ALL does not fire.
-
-        Graph:
-            trigger -> loop_node --(iterate)--> failing_body --> loop_node
-                    |                --(complete)--> join (converge ALL) -> final
-                    -> branch_b --------------------------------^
-        """
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-loop-fail-converge",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -925,7 +1031,7 @@ class TestLoopConvergeInteraction:
                     {
                         "id": "loop_node",
                         "type": "loop",
-                        "parameters": {"type": "for_each", "items": ["a", "b"]},
+                        "parameters": {"type": "for_each", "items": '["a", "b"]'},
                     },
                     {
                         "id": "failing_body",
@@ -957,7 +1063,25 @@ class TestLoopConvergeInteraction:
                     {"from": "branch_b", "to": "join"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_loop_body_failure_blocks_converge(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """When a loop body fails (no CoF), the loop fails and converge ALL does not fire.
+
+        Graph:
+            trigger -> loop_node --(iterate)--> failing_body --> loop_node
+                    |                --(complete)--> join (converge ALL) -> final
+                    -> branch_b --------------------------------^
+        """
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-loop-fail-converge",
+            test_workflow_definition,
         )
 
         assert result["status"] == "failed", f"Unexpected workflow result: {result!r}"
@@ -971,14 +1095,9 @@ class TestLoopConvergeInteraction:
 class TestMixedPatterns:
     """Verify combined execution patterns work together through Temporal."""
 
-    async def test_condition_then_parallel_converge(
-        self, temporal_env: WorkflowEnvironment, test_execution: Execution
-    ) -> None:
-        """Condition routes to true branch which fans out to parallel nodes, then converges."""
-        result = await _run_workflow(
-            temporal_env,
-            test_execution,
-            "v2-mixed",
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [
             {
                 "schema_version": "2.0.0",
                 "triggers": [_manual_trigger()],
@@ -1023,7 +1142,19 @@ class TestMixedPatterns:
                     {"from": "para_b", "to": "join"},
                     {"from": "join", "to": "final"},
                 ],
-            },
+            }
+        ],
+        indirect=True,
+    )
+    async def test_condition_then_parallel_converge(
+        self, temporal_env: WorkflowEnvironment, test_execution: Execution, test_workflow_definition: dict[str, Any]
+    ) -> None:
+        """Condition routes to true branch which fans out to parallel nodes, then converges."""
+        result = await _run_workflow(
+            temporal_env,
+            test_execution,
+            "v2-mixed",
+            test_workflow_definition,
         )
 
         assert result["status"] == "completed", f"Unexpected workflow result: {result!r}"
