@@ -100,6 +100,8 @@ async def test_http_seed_installs_dependencies_and_preserves_admin_pin(
     ).one()
     original_id = first.id
     first.image_reference = _reference("registry.example/admin-http", "b")
+    pinned_manifest = {**first.manifest, "metadata": {"name": "http-request", "description": "pinned contract"}}
+    first.manifest = pinned_manifest
     test_db_session.add(first)
     await test_db_session.commit()
     monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", _reference("registry.example/workload", "c"))
@@ -109,6 +111,7 @@ async def test_http_seed_installs_dependencies_and_preserves_admin_pin(
     ).one()
     assert second.id == original_id
     assert second.image_reference == _reference("registry.example/admin-http", "b")
+    assert second.manifest == pinned_manifest
     integration = (
         await test_db_session.exec(
             select(ExecutionPlaneIntegrationType).where(
