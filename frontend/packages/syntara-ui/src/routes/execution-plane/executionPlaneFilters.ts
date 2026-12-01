@@ -57,22 +57,9 @@ export const getExecutionTargetEnabledFilterDefinition = (): FilterFieldDefiniti
   placeholder: 'Filter by state',
 })
 
-/**
- * Last run date range — DATERANGE → `last_ran_at[gte]` / `last_ran_at[lte]`.
- * EP documents range operators for last_ran_at.
- */
-export const getExecutionTargetLastRanAtFilterDefinition = (): FilterFieldDefinition => ({
-  key: 'last_ran_at',
-  label: 'Last run',
-  type: FilterTypeEnum.DATERANGE,
-  operators: [FilterOperatorEnum.GTE, FilterOperatorEnum.LTE],
-  placeholder: 'Filter by last run',
-})
-
 /** All Execution Plane list filter definitions (order matches FilterBar attribute list). */
 export const getExecutionPlaneFilterDefinitions = (): FilterFieldDefinition[] => [
   getExecutionTargetNameFilterDefinition(),
   getExecutionTargetStatusFilterDefinition(),
   getExecutionTargetEnabledFilterDefinition(),
-  getExecutionTargetLastRanAtFilterDefinition(),
 ]
