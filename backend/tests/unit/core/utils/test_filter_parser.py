@@ -583,6 +583,18 @@ class TestFilterParser:
         assert len(name_filters) == 1
         assert name_filters[0].operator == FilterOperator.CONTAINS
 
+    def test_parse_not_in_operator_comma_separated(self) -> None:
+        """Test that ``project_id[not_in]=a,b`` produces one NOT_IN filter per value."""
+        params = {"project_id[not_in]": "proj-a, proj-b,"}
+        allowed_fields = ["project_id"]
+
+        filters = parse_filters(params, allowed_fields)
+
+        assert len(filters) == 2
+        assert all(f.field == "project_id" for f in filters)
+        assert all(f.operator == FilterOperator.NOT_IN for f in filters)
+        assert {f.value for f in filters} == {"proj-a", "proj-b"}
+
 
 class MockStatus(str, Enum):
     """Mock enum for unit testing."""
@@ -1031,6 +1043,12 @@ class TestMatchesQueryParam:
     def test_in_operator_whitespace_handling(self) -> None:
         """Test that [in] strips whitespace from comma-separated values."""
         assert matches_query_param("project", "scope", {"scope[in]": "global, project"}) is True
+
+    def test_not_in_operator_excludes_listed_values(self) -> None:
+        """Test that [not_in] matches only values that are not in the list."""
+        assert matches_query_param("global", "scope", {"scope[not_in]": "global, project"}) is False
+        assert matches_query_param("project", "scope", {"scope[not_in]": "global, project"}) is False
+        assert matches_query_param("namespace", "scope", {"scope[not_in]": "global, project"}) is True
 
     def test_no_constraint_returns_true(self) -> None:
         """Test that missing param means no constraint (returns True)."""
