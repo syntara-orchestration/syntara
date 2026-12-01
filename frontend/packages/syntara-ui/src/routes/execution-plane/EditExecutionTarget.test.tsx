@@ -97,7 +97,6 @@ const EXISTING_TARGET = {
   status_message: null,
   labels: { integration_id: 'integration-001' },
   created_at: '2026-01-01T00:00:00Z',
-  last_ran_at: null,
 }
 
 function setupMocks(mutateOverrides?: Partial<{ mutate: ReturnType<typeof vi.fn>; isPending: boolean }>) {

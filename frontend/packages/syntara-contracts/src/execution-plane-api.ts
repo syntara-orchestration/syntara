@@ -250,11 +250,6 @@ export interface components {
        * @description Creation timestamp
        */
       created_at: string
-      /**
-       * Last Ran At
-       * @description Last execution timestamp
-       */
-      last_ran_at?: string | null
     }
     /**
      * ExecutionTargetUpdate
@@ -540,8 +535,6 @@ export interface operations {
         status_message?: string | null
         /** @description Filter by created_at */
         created_at?: string | null
-        /** @description Filter by last_ran_at */
-        last_ran_at?: string | null
       }
       header?: never
       path?: never
