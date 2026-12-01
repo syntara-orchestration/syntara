@@ -254,3 +254,49 @@ async def test_credential_resolution_rejects_mismatched_work_items() -> None:
 
     assert resolution is None
     session.exec.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_ep", [True, False])
+@pytest.mark.parametrize("terminal", [True, False])
+async def test_http_credentials_use_real_runtime_resolution(*, use_ep: bool, terminal: bool) -> None:
+    value = execution()
+    parameters: dict[str, object] = {"url": "https://example.com", "method": "GET"}
+    if use_ep:
+        parameters["execution_profile"] = {"type": "execution_target", "execution_target_id": str(uuid4())}
+    value.workflow_version.workflow_definition["nodes"] = [
+        {"id": "http", "type": "http_request", "parameters": parameters}
+    ]
+    activity_id = "http_iter_1"
+    scheduled = _scheduled_event(activity_id)
+    scheduled.activity_task_scheduled_event_attributes.activity_type.name = "execute_http_request_activity"
+    events = [scheduled, _started_event(1)]
+    if terminal:
+        events.append(_completed_event(1))
+    session = AsyncMock()
+    session.exec.return_value = execution_result(value)
+    result = await CredentialRuntimeContextResolutionStrategy().resolve(
+        AOCommandContext(session, _temporal_service(*events)),
+        execution_plane_work_item_id(value.id, activity_id),
+        _runtime_context(value, activity_id, "http"),
+    )
+    if use_ep:
+        assert result is not None
+        assert result.node.id == "http"
+        assert result.temporal_activity_is_terminal is terminal
+    else:
+        assert result is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("activity_id", ["script", "script_iter_1"])
+async def test_legacy_completion_requires_an_exact_node_identity(activity_id: str) -> None:
+    value = execution()
+    session = AsyncMock()
+    session.exec.return_value = execution_result(value)
+    result = await CompletionRuntimeContextResolutionStrategy().resolve(
+        AOCommandContext(session, None),
+        execution_plane_work_item_id(value.id, activity_id),
+        {"execution_id": str(value.id), "temporal_activity_id": activity_id},
+    )
+    assert (result is not None) is (activity_id == "script")

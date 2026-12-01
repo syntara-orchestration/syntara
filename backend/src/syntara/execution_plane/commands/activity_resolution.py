@@ -12,7 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.utils import execution_plane_supported_node_types, execution_plane_work_item_id
-from syntara.workflow_core.models import ActivityName, NodeType
+from syntara.workflow_core.models import ActivityName, APIExecutorParameters, ExecutionTargetProfile, NodeType
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
 )
@@ -146,7 +146,9 @@ def _runtime_activity_identity(
     """Validate the runtime identities carried by an Execution Plane command."""
     execution_id = runtime_context.get("execution_id") if runtime_context is not None else None
     temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context is not None else None
-    canvas_node_id = runtime_context.get("canvas_node_id") if runtime_context is not None else None
+    canvas_node_id = (
+        runtime_context.get("canvas_node_id", temporal_activity_id) if runtime_context is not None else None
+    )
     if (
         not isinstance(execution_id, str)
         or not isinstance(temporal_activity_id, str)
@@ -195,7 +197,12 @@ async def _temporal_activity_is_terminal(
     if temporal_service is None:
         return None
     node_type = NodeType(node.type)
-    if node_type not in execution_plane_supported_node_types():
+    is_ep_http = (
+        node_type == NodeType.HTTP_REQUEST
+        and isinstance(node.parameters, APIExecutorParameters)
+        and isinstance(node.parameters.execution_profile, ExecutionTargetProfile)
+    )
+    if node_type not in execution_plane_supported_node_types() and not is_ep_http:
         return None
     expected_activity_name = ActivityName[node_type.name]
     workflow_handle = temporal_service.temporal_client.get_workflow_handle(execution.temporal_workflow_id)
