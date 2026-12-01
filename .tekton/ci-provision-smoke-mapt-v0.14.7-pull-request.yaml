@@ -11,13 +11,13 @@ metadata:
     pipelinesascode.tekton.dev/max-keep-runs: "3"
     pipelinesascode.tekton.dev/on-cel-expression: >-
       event == "pull_request" && target_branch == "feat/ANSTRAT-1803" &&
-      ".tekton/ci-provision-smoke-mapt-after-pull-request.yaml".pathChanged()
+      ".tekton/ci-provision-smoke-mapt-v0.14.7-pull-request.yaml".pathChanged()
   creationTimestamp: null
   labels:
     appstudio.openshift.io/application: ansible-automation-orchestrator-devel
     appstudio.openshift.io/component: ansible-automation-orchestrator-backend-devel
     pipelines.appstudio.openshift.io/type: test
-  name: ci-provision-smoke-mapt-after-pull-request
+  name: ci-provision-smoke-mapt-v0.14.7-pull-request
   namespace: nexus-tenant
 spec:
   pipelineSpec:

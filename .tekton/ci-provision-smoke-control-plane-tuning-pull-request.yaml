@@ -11,13 +11,13 @@ metadata:
     pipelinesascode.tekton.dev/max-keep-runs: "3"
     pipelinesascode.tekton.dev/on-cel-expression: >-
       event == "pull_request" && target_branch == "feat/ANSTRAT-1803" &&
-      ".tekton/ci-provision-smoke-mapt-before-pull-request.yaml".pathChanged()
+      ".tekton/ci-provision-smoke-control-plane-tuning-pull-request.yaml".pathChanged()
   creationTimestamp: null
   labels:
     appstudio.openshift.io/application: ansible-automation-orchestrator-devel
     appstudio.openshift.io/component: ansible-automation-orchestrator-backend-devel
     pipelines.appstudio.openshift.io/type: test
-  name: ci-provision-smoke-mapt-before-pull-request
+  name: ci-provision-smoke-control-plane-tuning-pull-request
   namespace: nexus-tenant
 spec:
   pipelineSpec:
@@ -73,7 +73,7 @@ spec:
             - name: url
               value: https://github.com/konflux-ci/tekton-integration-catalog.git
             - name: revision
-              value: dde7931a319b104a4d9750402a044058c0f4f469
+              value: a650f5b72e4d1b523b7f15b21383cadb56f8dca3
             - name: pathInRepo
               value: tasks/mapt-oci/kind-aws-spot/provision/0.4/kind-aws-provision.yaml
       - name: noop
@@ -106,7 +106,7 @@ spec:
             - name: url
               value: https://github.com/konflux-ci/tekton-integration-catalog.git
             - name: revision
-              value: dde7931a319b104a4d9750402a044058c0f4f469
+              value: a650f5b72e4d1b523b7f15b21383cadb56f8dca3
             - name: pathInRepo
               value: tasks/mapt-oci/kind-aws-spot/deprovision/0.1/kind-aws-deprovision.yaml
   taskRunTemplate:
