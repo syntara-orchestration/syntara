@@ -15,7 +15,8 @@ import { ResizableDivider } from '../../components/ResizableDivider'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import type { PaginationFooterProps } from '../../components/table/PaginationFooter'
 import { useDialogState } from '../../hooks/useDialogState'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
+import { useFeatureFlag } from '../../providers/use-feature-flag'
 import type { FilterConfig } from '../../types/filters'
 import { detachPromise } from '../../utils/detachPromise'
 import { useDocLink } from '../../utils/docs/useDocLink'
@@ -38,11 +39,12 @@ import { executionDetailHasTitleRowExtras, executionDetailPageHeading } from './
 import { executionRefetchInterval } from './executionPolling'
 import { useApprovalNavigation } from './hooks/useApprovalNavigation'
 import { useExecutionApprovalPanel } from './hooks/useExecutionApprovalPanel'
-import { useExecutionNodeClick } from './hooks/useExecutionNodeClick'
 import { useExecutionRunHistory } from './hooks/useExecutionRunHistory'
+import { useExecutionStepClick } from './hooks/useExecutionStepClick'
 import { useExecutionStreaming, useSyncActivityStore } from './hooks/useExecutionStreaming'
 import { useExecutionWorkflow } from './hooks/useExecutionWorkflow'
 import { useForkWorkflow } from './hooks/useForkWorkflow'
+import { useRunDetailsPanelExpand } from './hooks/useRunDetailsPanelExpand'
 
 /** Returns true when the page should render a fallback (missing ID, loading, or error) instead of the main content. */
 function shouldShowFallbackState(
@@ -110,9 +112,9 @@ function ExecutionDetailContent({
   onFilterChange,
   paginationFooterProps,
   onNodeClick,
-  selectedNodeId,
-  selectedNodeName,
-  onNodeSelect,
+  selectedStepId,
+  selectedStepName,
+  onStepSelect,
   currentApprovalNodeId,
 }: Readonly<{
   historyCardOpen: boolean
@@ -132,9 +134,9 @@ function ExecutionDetailContent({
   onFilterChange: (filters: FilterConfig[]) => void
   paginationFooterProps: PaginationFooterProps
   onNodeClick?: (event: React.MouseEvent, node: { id: string; type?: string; data: Record<string, unknown> }) => void
-  selectedNodeId: string | null
-  selectedNodeName: string | null
-  onNodeSelect: (nodeId: string, nodeName: string) => void
+  selectedStepId: string | null
+  selectedStepName: string | null
+  onStepSelect: (stepId: string, stepName: string) => void
   currentApprovalNodeId?: string | null
 }>) {
   const isStale = useExecutionStore((state) => state.isStale)
@@ -142,6 +144,12 @@ function ExecutionDetailContent({
   const { showError } = useAlerts()
   const prevStatusRef = useRef(execution?.status)
   const [panelHeight, setPanelHeight] = useState(300)
+  const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
+  const { isPanelExpanded, panelExpandControl } = useRunDetailsPanelExpand(
+    panelHeight,
+    setPanelHeight,
+    isWorkflowBuilderQolEnabled
+  )
 
   const showFailureToast = useCallback(() => {
     showError({
@@ -212,26 +220,32 @@ function ExecutionDetailContent({
           </Flex>
         )}
         <SynPanelStack>
-          <SynPanelStackItem isFilled>
-            <ExecutionViewContent
-              workflow={workflow}
-              executionStatus={execution?.status ?? null}
-              executionActivities={activities}
-              executionId={executionId}
-              onNodeClick={onNodeClick}
-              selectedActivityId={currentApprovalNodeId ?? selectedNodeId}
-            />
-          </SynPanelStackItem>
+          {!isPanelExpanded && (
+            <SynPanelStackItem isFilled>
+              <ExecutionViewContent
+                workflow={workflow}
+                executionStatus={execution?.status ?? null}
+                executionActivities={activities}
+                executionId={executionId}
+                onNodeClick={onNodeClick}
+                selectedActivityId={currentApprovalNodeId ?? selectedStepId}
+              />
+            </SynPanelStackItem>
+          )}
 
-          <ResizableDivider onResize={handleResize} currentValue={panelHeightPercent} />
+          {!isPanelExpanded && <ResizableDivider onResize={handleResize} currentValue={panelHeightPercent} />}
 
-          <SynPanelStackItem style={{ height: `${String(panelHeight)}px` }}>
+          <SynPanelStackItem
+            isFilled={isPanelExpanded}
+            style={isPanelExpanded ? { minHeight: 0 } : { height: `${String(panelHeight)}px` }}
+          >
             <ExecutionDetailsPanel
               executionId={executionId}
               workflowDefinition={workflow?.version.workflow_definition}
-              selectedNodeId={selectedNodeId}
-              selectedNodeName={selectedNodeName}
-              onNodeSelect={onNodeSelect}
+              selectedNodeId={selectedStepId}
+              selectedNodeName={selectedStepName}
+              onNodeSelect={onStepSelect}
+              panelExpandControl={panelExpandControl}
             />
           </SynPanelStackItem>
         </SynPanelStack>
@@ -311,18 +325,15 @@ export default function ExecutionDetail() {
 
   useSyncActivityStore(execution, activities)
 
-  const activityNameMap = useActivityNamesForExecution(
-    execution?.workflow_definition as WorkflowDefShape | undefined,
-    activities
-  )
+  const activityNameMap = useActivityNamesForExecution(execution?.workflow_definition, activities)
 
-  const nodeClick = useExecutionNodeClick(executionId)
-  const { approvals, currentIndex, currentApproval, isApprovalLoading, handleNodeClick, navigateToIndex } = nodeClick
-  const { selectedNodeId, selectedNodeName, selectNode } = nodeClick
+  const stepClick = useExecutionStepClick(executionId)
+  const { approvals, currentIndex, currentApproval, isApprovalLoading, handleNodeClick, navigateToIndex } = stepClick
+  const { selectedStepId, selectedStepName, selectStep } = stepClick
   const approval = useExecutionApprovalPanel(
     executionId,
     searchParams,
-    nodeClick,
+    stepClick,
     execution?.workflow_definition ?? undefined
   )
   const approvalNavigation = useApprovalNavigation(currentIndex, navigateToIndex, approvals)
@@ -330,7 +341,7 @@ export default function ExecutionDetail() {
   const isCancellable = isExecutionCancellable(execution?.status)
 
   const { forkAsNewWorkflow, isForkLoading } = useForkWorkflow({
-    workflowDefinition: execution?.workflow_definition as Record<string, unknown> | undefined,
+    workflowDefinition: execution?.workflow_definition,
     workflowName: workflow?.name ?? 'Workflow',
     projectId: execution?.project_id,
   })
@@ -361,7 +372,7 @@ export default function ExecutionDetail() {
   return (
     <SynPage>
       <SynPageTitle segments={[executionDetailPageHeading(execution, executionId), 'Workflow Runs']} />
-      <SynReactFlowViewportGuard onReturn={() => detachPromise(navigate({ to: AppRoute.Executions.Root }))}>
+      <SynReactFlowViewportGuard returnTo={AppRoute.Executions.Root}>
         <SynPageHeader
           title={executionDetailPageHeading(execution, executionId)}
           docLink={executionsDocLink}
@@ -379,13 +390,11 @@ export default function ExecutionDetail() {
               onReviewClick={approval.open}
               historyCardOpen={historyCardOpen}
               onToggleHistory={toggleHistoryCard}
-              onBackToEditor={() => {
-                if (execution?.workflow_id) {
-                  detachPromise(
-                    navigate({ to: '/workflow-builder/$workflowId', params: { workflowId: execution.workflow_id } })
-                  )
-                }
-              }}
+              editorTo={
+                execution?.workflow_id
+                  ? AppRoute.WorkflowBuilder.Edit.replace(':workflowId', execution.workflow_id)
+                  : undefined
+              }
               onCopyToEditor={() => copyToEditorDialog.open(undefined)}
               isCancellable={isCancellable}
               executionId={executionId}
@@ -425,9 +434,9 @@ export default function ExecutionDetail() {
             onFilterChange={handleExecutionFilterChange}
             paginationFooterProps={executionPaginationFooterProps}
             onNodeClick={handleNodeClick}
-            selectedNodeId={selectedNodeId}
-            selectedNodeName={selectedNodeName}
-            onNodeSelect={selectNode}
+            selectedStepId={selectedStepId}
+            selectedStepName={selectedStepName}
+            onStepSelect={selectStep}
             currentApprovalNodeId={
               currentApproval ? canvasNodeIdFromApprovalNodeId(currentApproval.approval_node_id) : undefined
             }

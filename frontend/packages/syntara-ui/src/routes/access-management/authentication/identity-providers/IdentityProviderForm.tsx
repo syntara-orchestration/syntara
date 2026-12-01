@@ -1,10 +1,8 @@
-import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
 import { RhUiArrowLeftIcon, RhUiSearchIcon, RhUiSyncIcon } from '@patternfly/react-icons'
 import { type IdentityProvidersAPI } from '@syntara/contracts'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useState, useCallback } from 'react'
-import { useForm } from 'react-hook-form'
 
 import { AppRoute } from '../../../../app/AppRoute'
 import {
@@ -18,10 +16,11 @@ import { SynPage, SynPageBody } from '../../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../../components/layout/SynPanel'
 import { useQueryState } from '../../../../components/states/useQueryState'
+import { SynLink } from '../../../../components/SynLink'
 import { SynPageTitle } from '../../../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../../../hooks/useDirtyFormGuard'
-import { useFormMutationErrorHandler } from '../../../../hooks/useFormMutationErrorHandler'
-import { useAlerts } from '../../../../providers/alerts'
+import { useSynForm } from '../../../../hooks/useSynForm'
+import { useAlerts } from '../../../../providers/alerts/AlertContext'
 import { getErrorMessage, getErrorStatus, isConflictError } from '../../../../utils/apiErrors'
 import { detachPromise } from '../../../../utils/detachPromise'
 import { useDocLink } from '../../../../utils/docs/useDocLink'
@@ -223,7 +222,7 @@ function identityProviderFormBreadcrumbTrail(
   return breadcrumbsIdentityProviderFormLoading(pageTitle)
 }
 
-function ProviderNotFound({ onBack, onRetry }: Readonly<{ onBack: () => void; onRetry: () => void }>) {
+function ProviderNotFound({ onRetry }: Readonly<{ onRetry: () => void }>) {
   return (
     <SynPage>
       <SynPageTitle segments={['Edit OIDC provider', 'Identity Providers']} />
@@ -239,9 +238,13 @@ function ProviderNotFound({ onBack, onRetry }: Readonly<{ onBack: () => void; on
             </EmptyStateBody>
             <EmptyStateFooter>
               <EmptyStateActions>
-                <Button variant="primary" icon={<RhUiArrowLeftIcon />} onClick={onBack}>
+                <SynLink
+                  to={AppRoute.SystemAdministration.Authentication.Root}
+                  variant="primary"
+                  icon={<RhUiArrowLeftIcon />}
+                >
                   Back to identity providers
-                </Button>
+                </SynLink>
                 <Button variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
                   Retry
                 </Button>
@@ -308,8 +311,13 @@ export function IdentityProviderForm({ mode }: Readonly<IdentityProviderFormProp
   const formValues = providerData ? toFormValues(providerData) : undefined
 
   const schema = isEdit ? identityProviderEditSchema : identityProviderAddSchema
+  const form = useSynForm({
+    schema,
+    defaultValues: formValues ?? identityProviderDefaults,
+    values: isEdit && formValues ? formValues : undefined,
+    mode: 'onBlur',
+  })
   const {
-    control,
     handleSubmit,
     setError,
     getValues,
@@ -317,13 +325,8 @@ export function IdentityProviderForm({ mode }: Readonly<IdentityProviderFormProp
     trigger,
     formState: { isDirty },
     reset,
-  } = useForm<IdentityProviderFormData>({
-    resolver: zodResolver(schema, undefined, { mode: 'sync' }),
-    mode: 'onBlur',
-    defaultValues: formValues ?? identityProviderDefaults,
-    values: isEdit && formValues ? formValues : undefined,
-  })
-  const handleError = useFormMutationErrorHandler<IdentityProviderFormData>(setError)
+    handleError,
+  } = form
 
   const { dismiss } = useDirtyFormGuard({
     isDirty,
@@ -439,7 +442,7 @@ export function IdentityProviderForm({ mode }: Readonly<IdentityProviderFormProp
     onRetry: () => detachPromise(refetchProvider()),
   })
   if (isEdit && getErrorStatus(providerQuery.error) === 404) {
-    return <ProviderNotFound onBack={navigateBack} onRetry={() => detachPromise(refetchProvider())} />
+    return <ProviderNotFound onRetry={() => detachPromise(refetchProvider())} />
   }
   if (isEdit && queryState) {
     return (
@@ -463,9 +466,7 @@ export function IdentityProviderForm({ mode }: Readonly<IdentityProviderFormProp
         {/* hasNoPadding: PF Wizard applies its own lg padding on __main-body; Panel padding would double it. */}
         <SynPanel isFullHeight isScrollable hasNoPadding>
           <IdentityProviderFormFields
-            control={control}
-            setValue={setValue}
-            trigger={trigger}
+            form={form}
             isEdit={isEdit}
             testResult={discoveredClaims}
             onTestConnection={onTestConnection}
@@ -473,7 +474,7 @@ export function IdentityProviderForm({ mode }: Readonly<IdentityProviderFormProp
             submitLabel={submitLabel}
             isSaving={isSaving}
             onSubmit={normalizeAndSubmit}
-            onCancel={navigateBack}
+            cancelTo={AppRoute.SystemAdministration.Authentication.Root}
           />
         </SynPanel>
       </SynPageBody>

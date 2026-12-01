@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.core.models import User
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.exceptions import (
     TriggerValidationError,
     WebhookServiceAccountNotAuthorizedError,
@@ -22,7 +23,6 @@ from syntara.workflows.exceptions import (
 )
 from syntara.workflows.models.webhook_trigger import WebhookTrigger, WebhookTriggerRead
 from syntara.workflows.services.webhook_trigger_service import WebhookTriggerService
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 # ============================================================================
 # Helpers
@@ -306,6 +306,34 @@ class TestSyncWebhookTriggers:
         assert len(results) == 1
         assert isinstance(results[0], WebhookTriggerRead)
         assert results[0].webhook_path == "new-hook"
+        mock_session.add.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_creates_trigger_with_empty_service_accounts(self) -> None:
+        """Draft/import definitions may have an empty authorized_service_account_ids list."""
+        mock_session = AsyncMock(spec=AsyncSession)
+        mock_result = Mock()
+        mock_result.all.return_value = []
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.flush = AsyncMock()
+
+        service = _make_service(session=mock_session)
+
+        workflow_id = uuid4()
+        definition = _make_workflow_definition(
+            triggers=[
+                {
+                    "id": "trigger-1",
+                    "type": "webhook_trigger",
+                    "parameters": {"webhook_path": "import-hook", "authorized_service_account_ids": []},
+                }
+            ]
+        )
+
+        results = await service.sync_webhook_triggers(workflow_id, definition)
+
+        assert len(results) == 1
+        assert results[0].webhook_path == "import-hook"
         mock_session.add.assert_called_once()
 
     @pytest.mark.asyncio
@@ -835,6 +863,114 @@ class TestSyncWebhookTriggers:
         assert len(results) == 1
         assert results[0].webhook_path == "eda-hook"
         assert results[0].trigger_type == NodeType.EDA_TRIGGER
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "parameters",
+        [
+            {"webhook_path": "no-sa-import"},
+            {"webhook_path": "no-sa-import", "authorized_service_account_ids": []},
+        ],
+        ids=["missing", "empty"],
+    )
+    async def test_unpublished_missing_or_empty_sa_ids_creates_disabled_trigger(
+        self, parameters: dict[str, object]
+    ) -> None:
+        """Unpublished sync accepts a webhook with omitted or empty SA ids."""
+        mock_session = AsyncMock(spec=AsyncSession)
+        mock_result = Mock()
+        mock_result.all.return_value = []
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.flush = AsyncMock()
+
+        service = _make_service(session=mock_session)
+
+        definition = _make_workflow_definition(
+            triggers=[
+                {
+                    "id": "webhook_trigger_1",
+                    "type": "webhook_trigger",
+                    "parameters": parameters,
+                }
+            ]
+        )
+
+        results = await service.sync_webhook_triggers(uuid4(), definition, is_enabled=False)
+
+        assert len(results) == 1
+        assert results[0].webhook_path == "no-sa-import"
+        assert results[0].is_enabled is False
+        mock_session.add.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_unpublished_missing_sa_ids_creates_disabled_eda_trigger(self) -> None:
+        """Unpublished EDA sync accepts a trigger with only webhook_path."""
+        mock_session = AsyncMock(spec=AsyncSession)
+        mock_result = Mock()
+        mock_result.all.return_value = []
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.flush = AsyncMock()
+
+        service = _make_service(session=mock_session)
+
+        definition = _make_workflow_definition(
+            triggers=[
+                {
+                    "id": "eda_trigger_1",
+                    "type": "eda_trigger",
+                    "parameters": {"webhook_path": "no-sa-import"},
+                }
+            ]
+        )
+
+        results = await service.sync_webhook_triggers(
+            uuid4(),
+            definition,
+            is_enabled=False,
+            trigger_type=NodeType.EDA_TRIGGER,
+        )
+
+        assert len(results) == 1
+        assert results[0].webhook_path == "no-sa-import"
+        assert results[0].is_enabled is False
+        assert results[0].trigger_type == NodeType.EDA_TRIGGER
+        mock_session.add.assert_called_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "parameters",
+        [
+            {"webhook_path": "no-sa-import"},
+            {"webhook_path": "no-sa-import", "authorized_service_account_ids": []},
+        ],
+        ids=["missing", "empty"],
+    )
+    async def test_enabled_missing_or_empty_sa_ids_syncs_without_error(self, parameters: dict[str, object]) -> None:
+        """Re-syncing a legacy definition with no SA ids on enable must not raise."""
+        mock_session = AsyncMock(spec=AsyncSession)
+        mock_result = Mock()
+        mock_result.all.return_value = []
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.flush = AsyncMock()
+
+        service = _make_service(session=mock_session)
+
+        definition = _make_workflow_definition(
+            triggers=[
+                {
+                    "id": "webhook_trigger_1",
+                    "type": "webhook_trigger",
+                    "parameters": parameters,
+                }
+            ]
+        )
+
+        results = await service.sync_webhook_triggers(uuid4(), definition)
+
+        assert len(results) == 1
+        assert results[0].webhook_path == "no-sa-import"
+        assert results[0].is_enabled is True
+        mock_session.add.assert_called_once()
 
 
 # ============================================================================

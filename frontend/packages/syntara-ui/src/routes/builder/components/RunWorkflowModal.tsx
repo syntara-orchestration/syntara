@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react'
 
 import { executionsClient } from '../../../client'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { schemaToTemplateJson } from '../../../utils/jsonSchemaTemplate'
 
 import { ExpandableCodeEditor } from './ExpandableCodeEditor'
@@ -158,7 +158,7 @@ export function RunWorkflowModal({
     const activities = activitiesQuery.data.resources ?? []
     const triggerActivity = activities.find((a) => a.activity_name === triggerNodeId)
     if (triggerActivity?.output_data && typeof triggerActivity.output_data === 'object') {
-      return triggerActivity.output_data as Record<string, unknown>
+      return triggerActivity.output_data
     }
     return null
   }, [activitiesQuery.data, triggerNodeId])

@@ -18,7 +18,7 @@ vi.mock('../../hooks/useMutationErrorHandler', () => ({
 
 const mockShowSuccess = vi.fn()
 
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showSuccess: mockShowSuccess }),
 }))
 
@@ -29,7 +29,7 @@ function setupMocks() {
   vi.mocked(adminClient.useMutation).mockReturnValue({
     mutate: mockMutate,
     isPending: false,
-  } as never)
+  })
   vi.mocked(useMutationErrorHandler).mockReturnValue(mockErrorHandler)
 }
 

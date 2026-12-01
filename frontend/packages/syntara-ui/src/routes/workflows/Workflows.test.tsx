@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import { executionsFetchClient, workflowClient, workflowFetchClient } from '../../client'
-import { AlertProvider } from '../../providers/alerts'
+import { AlertProvider } from '../../providers/alerts/AlertProvider'
 import { ColorSchemeProvider } from '../../providers/theme/ColorSchemeProvider'
 import { assertUrlParam, assertUrlParamIsNull } from '../../test/filter-test-helpers'
 import { expectPageTitle } from '../../test/pageTitle'
@@ -49,8 +49,14 @@ vi.mock('../access/useAllProjects', () => ({
 // Mock useProjectSelector — default to a single selected project so that:
 // 1. projectSelectorReady is true (queries are enabled)
 // 2. the flat table body is rendered (most tests expect flat rows)
-const mockUseProjectSelector = vi.fn(() => ({
-  selectedProject: { id: 'proj-default', name: 'Default Project' } as { id: string; name: string } | null,
+type MockProjectSelector = {
+  selectedProject: { id: string; name: string } | null
+  isAllProjects: boolean
+  projects: { id: string; name: string }[]
+  ProjectSelector: null
+}
+const mockUseProjectSelector = vi.fn((): MockProjectSelector => ({
+  selectedProject: { id: 'proj-default', name: 'Default Project' },
   isAllProjects: false,
   projects: [{ id: 'proj-default', name: 'Default Project' }],
   ProjectSelector: null,
@@ -179,7 +185,7 @@ describe('Workflows Component', () => {
       isError: false,
       error: null,
       refetch: vi.fn(),
-    } as never)
+    })
 
     // Then set up workflow query (mockWorkflowQuery will override accessClient.useQuery)
     const defaultQueryReturn = {
@@ -231,7 +237,7 @@ describe('Workflows Component', () => {
     vi.mocked(executionsFetchClient.POST).mockResolvedValue({
       data: { id: 'exec-default' },
       error: undefined,
-    } as never)
+    })
 
     // Mock workflowClient.useMutation for delete workflow
     vi.mocked(workflowClient.useMutation).mockReturnValue({
@@ -259,17 +265,19 @@ describe('Workflows Component', () => {
 
     it('sets the browser tab title', () => {
       render(<Workflows />, { wrapper })
-      expectPageTitle(['Workflows'])
+      expectPageTitle('Workflows | Syntara')
     })
 
     it('renders Import workflow button before Create workflow in toolbar', () => {
       render(<Workflows />, { wrapper })
 
       const importButton = screen.getByRole('button', { name: 'Import workflow' })
-      const createButton = screen.getByRole('button', { name: 'Create workflow' })
+      const createButton = screen.getByRole('link', { name: 'Create workflow' })
 
       // Import workflow (secondary) must precede Create workflow (primary) in the DOM
       expect(importButton.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(createButton).toHaveClass('pf-m-primary')
+      expect(createButton).toHaveAttribute('href', '/workflow-builder/new')
     })
 
     it('renders workflows in the table', async () => {
@@ -361,6 +369,7 @@ describe('Workflows Component', () => {
       const loadingReturn = {
         data: null,
         isPending: true,
+        isLoading: true,
         isError: false,
         error: null,
       }
@@ -371,6 +380,28 @@ describe('Workflows Component', () => {
       // Expect loading state
       const loadingElement = screen.getByTestId('loading-state')
       expect(loadingElement).toBeInTheDocument()
+    })
+
+    it('keeps page header toolbar visible during background refetch', () => {
+      mockWorkflowQuery({
+        data: {
+          resources: mockWorkflows,
+          next: null,
+          prev: null,
+          total: mockWorkflows.length,
+        },
+        isPending: false,
+        isLoading: false,
+        isFetching: true,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<Workflows />, { wrapper })
+
+      expect(screen.getByRole('link', { name: 'Create workflow' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Import workflow' })).toBeInTheDocument()
     })
 
     it('displays error state', () => {
@@ -410,7 +441,7 @@ describe('Workflows Component', () => {
       vi.mocked(executionsFetchClient.POST).mockResolvedValue({
         data: { id: 'exec-123' },
         error: undefined,
-      } as never)
+      })
 
       const user = userEvent.setup()
       render(<Workflows />, { wrapper })
@@ -450,7 +481,7 @@ describe('Workflows Component', () => {
       vi.mocked(executionsFetchClient.POST).mockResolvedValue({
         data: undefined,
         error: { detail: 'Network error' },
-      } as never)
+      })
 
       const user = userEvent.setup()
       render(<Workflows />, { wrapper })
@@ -479,10 +510,15 @@ describe('Workflows Component', () => {
       const runButton = await screen.findByRole('button', { name: /^Run now$/i })
       await user.click(runButton)
 
-      // Verify error alert is shown
+      // Verify error alert is shown without exposing raw API detail
       await waitFor(() => {
         expect(screen.getByText('Failed to run workflow')).toBeInTheDocument()
-        expect(screen.getByText(/Failed to start workflow "Important Project Workflow"/)).toBeInTheDocument()
+        expect(
+          screen.getByText(
+            'Could not start workflow "Important Project Workflow". Try again, or contact your administrator if this continues.'
+          )
+        ).toBeInTheDocument()
+        expect(screen.queryByText(/Network error/)).not.toBeInTheDocument()
       })
     })
 
@@ -490,7 +526,7 @@ describe('Workflows Component', () => {
       vi.mocked(executionsFetchClient.POST).mockResolvedValue({
         data: undefined,
         error: {},
-      } as never)
+      })
 
       const user = userEvent.setup()
       render(<Workflows />, { wrapper })
@@ -523,7 +559,9 @@ describe('Workflows Component', () => {
       await waitFor(() => {
         expect(screen.getByText('Failed to run workflow')).toBeInTheDocument()
         expect(
-          screen.getByText(/Failed to start workflow "Important Project Workflow": An unexpected error occurred/)
+          screen.getByText(
+            'Could not start workflow "Important Project Workflow". Try again, or contact your administrator if this continues.'
+          )
         ).toBeInTheDocument()
       })
     })
@@ -554,10 +592,13 @@ describe('Workflows Component', () => {
 
       // Verify confirmation dialog is shown
       await waitFor(() => {
-        expect(screen.getByText('Run Important Project Workflow?')).toBeInTheDocument()
+        const dialog = screen.getByRole('dialog')
+        expect(within(dialog).getByText('Run workflow?')).toBeInTheDocument()
+        expect(within(dialog).getByText(/You are about to manually run the workflow/)).toBeInTheDocument()
+        expect(within(dialog).getByText('Important Project Workflow')).toBeInTheDocument()
         expect(
-          screen.getByText(
-            /You are about to manually run this workflow. This action will start the workflow immediately, bypassing its normal trigger conditions./
+          within(dialog).getByText(
+            /This action will start the workflow immediately, bypassing its normal trigger conditions./
           )
         ).toBeInTheDocument()
       })
@@ -602,7 +643,7 @@ describe('Workflows Component', () => {
 
       // Verify dialog is closed
       await waitFor(() => {
-        expect(screen.queryByText('Run Important Project Workflow?')).not.toBeInTheDocument()
+        expect(screen.queryByText('Run workflow?')).not.toBeInTheDocument()
       })
     })
 
@@ -633,7 +674,7 @@ describe('Workflows Component', () => {
       vi.mocked(executionsFetchClient.POST).mockResolvedValue({
         data: { id: 'exec-with-inputs' },
         error: undefined,
-      } as never)
+      })
 
       const user = userEvent.setup()
       render(<Workflows />, { wrapper })
@@ -996,7 +1037,7 @@ describe('Workflows Component', () => {
         expect(screen.getByText('Delete workflow?')).toBeInTheDocument()
         expect(
           screen.getByText(
-            /will be deleted and any in-progress runs will stop immediately. This action cannot be undone/
+            /will be deleted and any in-progress runs will stop immediately\. Its run history will also be permanently deleted\. This action cannot be undone/
           )
         ).toBeInTheDocument()
       })
@@ -1070,7 +1111,7 @@ describe('Workflows Component', () => {
       })
 
       await user.click(screen.getByRole('checkbox', { name: /I understand this workflow/ }))
-      const deleteButton = screen.getByRole('button', { name: 'Delete' })
+      const deleteButton = screen.getByRole('button', { name: 'Delete workflow' })
       await user.click(deleteButton)
 
       // Verify success
@@ -1137,7 +1178,7 @@ describe('Workflows Component', () => {
       })
 
       await user.click(screen.getByRole('checkbox', { name: /I understand this workflow/ }))
-      const deleteButton = screen.getByRole('button', { name: 'Delete' })
+      const deleteButton = screen.getByRole('button', { name: 'Delete workflow' })
       await user.click(deleteButton)
 
       // Verify error alert
@@ -1209,14 +1250,11 @@ describe('Workflows Component', () => {
       expect(screen.getByRole('button', { name: 'Import workflow' })).toBeInTheDocument()
       // Create workflow only appears in the empty state body, not the toolbar (toolbar
       // hides Create when there are no workflows and no active filters).
-      const createButtons = screen.getAllByRole('button', { name: 'Create workflow' })
-      expect(createButtons).toHaveLength(1)
+      const createLinks = screen.getAllByRole('link', { name: 'Create workflow' })
+      expect(createLinks).toHaveLength(1)
     })
 
-    it('navigates to builder when empty state "Create workflow" button is clicked', async () => {
-      const user = userEvent.setup()
-      routerTestState.navigate.mockClear()
-
+    it('links to the builder from the empty state', () => {
       mockWorkflowQuery({
         data: {
           resources: [],
@@ -1233,10 +1271,7 @@ describe('Workflows Component', () => {
 
       render(<Workflows />, { wrapper })
 
-      const createButton = screen.getByRole('button', { name: 'Create workflow' })
-      await user.click(createButton)
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/workflow-builder/new' })
+      expect(screen.getByRole('link', { name: 'Create workflow' })).toHaveAttribute('href', '/workflow-builder/new')
     })
 
     it('shows EmptyStateFilter when active filters return no results', () => {
@@ -1270,7 +1305,7 @@ describe('Workflows Component', () => {
       vi.mocked(executionsFetchClient.POST).mockResolvedValue({
         data: { id: 'exec-123' },
         error: undefined,
-      } as never)
+      })
 
       const user = userEvent.setup()
       render(<Workflows />, { wrapper })
@@ -1358,7 +1393,7 @@ describe('Workflows Component', () => {
       })
 
       await user.click(screen.getByRole('checkbox', { name: /I understand this workflow/ }))
-      const deleteButton = screen.getByRole('button', { name: 'Delete' })
+      const deleteButton = screen.getByRole('button', { name: 'Delete workflow' })
       await user.click(deleteButton)
 
       // After onSettled, the delete dialog should be closed
@@ -1422,7 +1457,7 @@ describe('Workflows Component', () => {
       })
 
       await user.click(screen.getByRole('checkbox', { name: /I understand this workflow/ }))
-      const deleteButton = screen.getByRole('button', { name: 'Delete' })
+      const deleteButton = screen.getByRole('button', { name: 'Delete workflow' })
       await user.click(deleteButton)
 
       // After onSettled, the delete dialog should be closed even on error
@@ -1656,7 +1691,11 @@ describe('Workflows Component', () => {
         })
       )
       vi.mocked(workflowFetchClient.POST).mockResolvedValue(
-        mockPostResponse({ id: 'new-id', name: 'test', created_by: 'user-1' })
+        mockPostResponse({
+          id: 'new-id',
+          name: 'test',
+          created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
+        })
       )
 
       await openKebabMenuForFirstRow(user)
@@ -1711,7 +1750,11 @@ describe('Workflows Component', () => {
       )
 
       vi.mocked(workflowFetchClient.POST).mockResolvedValue(
-        mockPostResponse({ id: 'new-id', name: 'Important Project Workflow - duplicate-abc', created_by: 'user-1' })
+        mockPostResponse({
+          id: 'new-id',
+          name: 'Important Project Workflow - duplicate-abc',
+          created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
+        })
       )
 
       await openKebabMenuForFirstRow(user)
@@ -1822,7 +1865,11 @@ describe('Workflows Component', () => {
       )
 
       vi.mocked(workflowFetchClient.POST).mockResolvedValue(
-        mockPostResponse({ id: 'new-id', name: 'test', created_by: 'user-1' })
+        mockPostResponse({
+          id: 'new-id',
+          name: 'test',
+          created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
+        })
       )
 
       await openKebabMenuForFirstRow(user)
@@ -1855,7 +1902,11 @@ describe('Workflows Component', () => {
       )
 
       vi.mocked(workflowFetchClient.POST).mockResolvedValue(
-        mockPostResponse({ id: 'new-id', name: 'test', created_by: 'user-1' })
+        mockPostResponse({
+          id: 'new-id',
+          name: 'test',
+          created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
+        })
       )
 
       await openKebabMenuForFirstRow(user)
@@ -1887,7 +1938,12 @@ describe('Workflows Component', () => {
         })
       )
 
-      vi.mocked(workflowFetchClient.POST).mockResolvedValue(mockPostResponse({ name: 'test', created_by: 'user-1' }))
+      vi.mocked(workflowFetchClient.POST).mockResolvedValue(
+        mockPostResponse({
+          name: 'test',
+          created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
+        })
+      )
 
       await openKebabMenuForFirstRow(user)
 
@@ -1946,7 +2002,11 @@ describe('Workflows Component', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Failed to duplicate workflow')).toBeInTheDocument()
-        expect(screen.getByText('Workflow has no definition to duplicate')).toBeInTheDocument()
+        expect(
+          screen.getByText(
+            'This workflow cannot be duplicated because it has no saved content. Try saving the workflow first.'
+          )
+        ).toBeInTheDocument()
       })
     })
 
@@ -1977,7 +2037,11 @@ describe('Workflows Component', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Failed to duplicate workflow')).toBeInTheDocument()
-        expect(screen.getByText('Workflow must have a project ID')).toBeInTheDocument()
+        expect(
+          screen.getByText(
+            'This workflow cannot be duplicated because it is not associated with a project. Open it from within a project.'
+          )
+        ).toBeInTheDocument()
       })
     })
 
@@ -2030,7 +2094,11 @@ describe('Workflows Component', () => {
       )
 
       vi.mocked(workflowFetchClient.POST).mockResolvedValue(
-        mockPostResponse({ id: 'new-id', name: 'Workflow with Approval - duplicate-abc', created_by: 'user-1' })
+        mockPostResponse({
+          id: 'new-id',
+          name: 'Workflow with Approval - duplicate-abc',
+          created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
+        })
       )
 
       await openKebabMenuForFirstRow(user)
@@ -2221,7 +2289,7 @@ describe('Workflows Component', () => {
       await openPublishDialogForFirstRow(user)
 
       // Fill form and submit
-      const publishButton = screen.getByRole('button', { name: 'Publish' })
+      const publishButton = screen.getByRole('button', { name: 'Publish workflow' })
       await user.click(publishButton)
 
       await waitFor(() => {
@@ -2289,7 +2357,7 @@ describe('Workflows Component', () => {
       render(<Workflows />, { wrapper })
       await openPublishDialogForFirstRow(user)
 
-      const publishButton = screen.getByRole('button', { name: 'Publish' })
+      const publishButton = screen.getByRole('button', { name: 'Publish workflow' })
       await user.click(publishButton)
 
       await waitFor(() => {
@@ -2352,7 +2420,7 @@ describe('Workflows Component', () => {
       render(<Workflows />, { wrapper })
       await openPublishDialogForFirstRow(user)
 
-      const publishButton = screen.getByRole('button', { name: 'Publish' })
+      const publishButton = screen.getByRole('button', { name: 'Publish workflow' })
       await user.click(publishButton)
 
       // Dialog should close after settled
@@ -2519,7 +2587,7 @@ describe('Workflows Component', () => {
         expect(screen.getByText('Unpublish workflow?')).toBeInTheDocument()
       })
 
-      const unpublishButton = screen.getByRole('button', { name: 'Unpublish' })
+      const unpublishButton = screen.getByRole('button', { name: 'Unpublish workflow' })
       await user.click(unpublishButton)
 
       await waitFor(() => {
@@ -2601,7 +2669,7 @@ describe('Workflows Component', () => {
         expect(screen.getByText('Unpublish workflow?')).toBeInTheDocument()
       })
 
-      const unpublishButton = screen.getByRole('button', { name: 'Unpublish' })
+      const unpublishButton = screen.getByRole('button', { name: 'Unpublish workflow' })
       await user.click(unpublishButton)
 
       await waitFor(() => {
@@ -2681,7 +2749,7 @@ describe('Workflows Component', () => {
         expect(screen.getByText('Unpublish workflow?')).toBeInTheDocument()
       })
 
-      const unpublishButton = screen.getByRole('button', { name: 'Unpublish' })
+      const unpublishButton = screen.getByRole('button', { name: 'Unpublish workflow' })
       await user.click(unpublishButton)
 
       await waitFor(() => {
@@ -2751,10 +2819,14 @@ describe('Workflows Component', () => {
     it('renders sortable headers for name, created, updated, and state', () => {
       render(<Workflows />, { wrapper })
 
-      for (const name of [/Name/i, /Created at/i, /Updated at/i, /^State$/i]) {
+      for (const name of [/Name/i, /Created at/i, /Updated at/i]) {
         const header = screen.getByRole('columnheader', { name })
         expect(within(header).getByRole('button')).toBeInTheDocument()
       }
+
+      const stateHeader = screen.getByRole('columnheader', { name: /State/i })
+      expect(within(stateHeader).getByRole('button', { name: 'State' })).toBeInTheDocument()
+      expect(within(stateHeader).getByRole('button', { name: 'Workflow state help' })).toBeInTheDocument()
 
       const actionsHeader = screen.getByRole('columnheader', { name: 'Actions' })
       expect(within(actionsHeader).queryByRole('button')).not.toBeInTheDocument()
@@ -2776,8 +2848,8 @@ describe('Workflows Component', () => {
       const user = userEvent.setup()
       render(<Workflows />, { wrapper })
 
-      const stateHeader = screen.getByRole('columnheader', { name: /^State$/i })
-      await user.click(within(stateHeader).getByRole('button'))
+      const stateHeader = screen.getByRole('columnheader', { name: /State/i })
+      await user.click(within(stateHeader).getByRole('button', { name: 'State' }))
 
       await waitFor(() => {
         assertUrlParam(mockSetSearchParams, 'sort', 'is_enabled')

@@ -153,7 +153,7 @@ describe('useExecutionStore', () => {
             completed_at: '2025-12-10T15:00:10Z',
           },
         ],
-      } as Partial<Execution>)
+      })
 
       useExecutionStore.getState().setExecution(execution)
 
@@ -165,7 +165,7 @@ describe('useExecutionStore', () => {
     it('handles execution without activities', () => {
       const execution = createMockExecution({
         activities: [],
-      } as Partial<Execution>)
+      })
 
       useExecutionStore.getState().setExecution(execution)
 
@@ -278,15 +278,14 @@ describe('useExecutionStore', () => {
       expect(state.activityErrors.get('failed_task')).toBe('Connection timeout')
     })
 
-    it('clears all activity states when called with empty array', () => {
+    it('preserves activity states when called with empty array', () => {
       useExecutionStore.getState().injectPendingStates(['task1', 'task2'])
       expect(useExecutionStore.getState().activityStates.size).toBe(2)
 
       useExecutionStore.getState().setActivityExecutions([])
 
       const state = useExecutionStore.getState()
-      expect(state.activityStates.size).toBe(0)
-      expect(state.activityErrors.size).toBe(0)
+      expect(state.activityStates.size).toBe(2)
     })
 
     it('handles ActivityData from Execution.activities (activity_id shape)', () => {
@@ -450,7 +449,7 @@ describe('useExecutionStore', () => {
             completed_at: '2025-12-10T15:00:10Z',
           },
         ],
-      } as Partial<Execution>)
+      })
       useExecutionStore.getState().setExecution(execution)
 
       const error = selectActivityError('failed_task')(useExecutionStore.getState())
@@ -1035,6 +1034,55 @@ describe('useExecutionStore', () => {
       useExecutionStore.getState().setExecution(execution)
 
       expect(useExecutionStore.getState().activityStates.get('wait_node')?.status).toBe('waiting')
+    })
+
+    it('accepts terminal status from snapshot after patch left activity in-flight', () => {
+      useExecutionStore.getState().reset()
+
+      useExecutionStore
+        .getState()
+        .applyPatch([{ op: 'replace', path: '/activities/script_step/status', value: 'running' }], 'patch-running')
+
+      const execution = createMockExecution({
+        activities: [
+          {
+            activity_id: 'script_step',
+            status: 'completed',
+            error_details: null,
+            started_at: '2025-12-10T15:00:05Z',
+            completed_at: '2025-12-10T15:00:10Z',
+          },
+        ],
+      })
+      useExecutionStore.getState().setExecution(execution)
+
+      expect(useExecutionStore.getState().activityStates.get('script_step')?.status).toBe('completed')
+    })
+
+    it('accepts a REST terminal status that outranks a local in-flight status', () => {
+      useExecutionStore.getState().setActivityExecutions([
+        {
+          activity_id: 'script_step',
+          status: 'running',
+          error_details: null,
+          started_at: '2025-12-10T15:00:05Z',
+          completed_at: null,
+        },
+      ])
+
+      useExecutionStore.getState().setActivityExecutions([
+        {
+          activity_id: 'script_step',
+          status: 'completed',
+          error_details: null,
+          started_at: '2025-12-10T15:00:05Z',
+          completed_at: '2025-12-10T15:00:10Z',
+        },
+      ])
+
+      const state = useExecutionStore.getState()
+      expect(state.activityStates.get('script_step')?.status).toBe('completed')
+      expect(state.activityStates.get('script_step')?.completedAt).toBe('2025-12-10T15:00:10Z')
     })
 
     it('preserves error details when failed status survives merge', () => {

@@ -1,4 +1,3 @@
-import type { WorkflowWithVersion } from '@syntara/contracts'
 import { useParams, useRouterState } from '@tanstack/react-router'
 import { ReactFlowProvider } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -55,7 +54,10 @@ export default function BuilderEdit() {
         query: { include: 'workflow_definition' },
       },
     },
-    { enabled: !!executionIdParam }
+    {
+      enabled: !!executionIdParam,
+      refetchOnMount: 'always',
+    }
   )
 
   const executionCopy = useMemo((): ExecutionCopyData | undefined => {
@@ -107,10 +109,12 @@ export default function BuilderEdit() {
   return (
     <ReactFlowProvider key={workflowId}>
       <BuilderContent
-        workflow={workflowQuery.data as WorkflowWithVersion}
+        workflow={workflowQuery.data}
         isNew={false}
         workflowId={workflowId}
         executionCopy={executionCopy}
+        pendingCopyNavigation={!!executionIdParam}
+        copyNavigationExecutionId={executionIdParam}
         initialViewVersion={initialViewVersion}
       />
     </ReactFlowProvider>

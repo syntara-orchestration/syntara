@@ -5,7 +5,15 @@
  * etc.). This file re-exports everything so existing spec files can continue to
  * import from './utils/api' without changes.
  */
-export { apiUrl, getAuthToken, apiRequest, ensureProject } from './api-core'
+export {
+  apiUrl,
+  getAuthToken,
+  apiRequest,
+  ensureProject,
+  createProjectViaApi,
+  deleteProjectViaApi,
+  findProjectIdByName,
+} from './api-core'
 export { createCredentialViaApi, deleteCredentialViaApi, listCredentialsByName } from './api-credentials'
 export {
   createWorkflowViaApi,
@@ -35,4 +43,4 @@ export {
   createServiceAccountViaApi,
   deleteServiceAccountViaApi,
 } from './api-rbac'
-export { pollExecutionStatus, pollApprovalVisible } from './api-executions'
+export { pollExecutionStatus, pollApprovalVisible, TERMINAL_STATUSES } from './api-executions'

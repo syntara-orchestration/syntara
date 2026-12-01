@@ -59,8 +59,8 @@ const baseExecution = {
   project_id: 'project-1',
   temporal_workflow_id: 'temporal-1',
   status: 'completed',
-  created_by: 'user-1',
-  updated_by: 'user-1',
+  created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
+  updated_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
   completed_at: '2026-01-01T00:00:01Z',
@@ -146,10 +146,10 @@ describe('useSyncActivityStore', () => {
     expect(mockSetActivityExecutions).toHaveBeenCalledWith(activities)
   })
 
-  it('clears activity executions when no activities and execution is completed', () => {
+  it('does not clear activity executions when no activities and execution is completed', () => {
     renderHook(() => useSyncActivityStore(baseExecution, []))
 
-    expect(mockSetActivityExecutions).toHaveBeenCalledWith([])
+    expect(mockSetActivityExecutions).not.toHaveBeenCalled()
   })
 
   it('creates pending activities from workflow definition when running with no activities', () => {
@@ -255,10 +255,10 @@ describe('useSyncActivityStore', () => {
     expect(mockInjectPendingStates).not.toHaveBeenCalled()
   })
 
-  it('clears activities when execution is undefined', () => {
+  it('does not clear activities when execution is undefined', () => {
     renderHook(() => useSyncActivityStore(undefined, []))
 
-    expect(mockSetActivityExecutions).toHaveBeenCalledWith([])
+    expect(mockSetActivityExecutions).not.toHaveBeenCalled()
   })
 
   it('uses node ID, not display name', () => {

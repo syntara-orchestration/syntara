@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { AlertProvider } from '../../providers/alerts'
+import { AlertProvider } from '../../providers/alerts/AlertProvider'
 import { accessClient } from '../access/accessClient'
 import type { ProjectRead } from '../access/types'
 
@@ -245,7 +245,7 @@ describe('ProjectFormModal', () => {
       })
 
       expect(screen.getByText('Edit Alpha')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Save project' })).toBeInTheDocument()
     })
 
     it('pre-populates form fields with project data', () => {
@@ -276,7 +276,7 @@ describe('ProjectFormModal', () => {
       const nameInput = screen.getByPlaceholderText('project-name')
       await user.clear(nameInput)
       await user.type(nameInput, 'updated-alpha')
-      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(screen.getByRole('button', { name: 'Save project' }))
 
       await waitFor(() => {
         expect(mockUpdateMutate).toHaveBeenCalled()
@@ -295,7 +295,7 @@ describe('ProjectFormModal', () => {
         wrapper,
       })
 
-      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(screen.getByRole('button', { name: 'Save project' }))
 
       await waitFor(() => {
         expect(mockUpdateMutate).toHaveBeenCalled()

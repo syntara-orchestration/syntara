@@ -11,6 +11,7 @@ import noOnlyTests from 'eslint-plugin-no-only-tests'
 import testingLibrary from 'eslint-plugin-testing-library'
 import sonarjs from 'eslint-plugin-sonarjs'
 import unicorn from 'eslint-plugin-unicorn'
+import barrelFiles from 'eslint-plugin-barrel-files'
 import vitest from '@vitest/eslint-plugin'
 import pluginQuery from '@tanstack/eslint-plugin-query'
 import reactUseEffect from 'eslint-plugin-react-you-might-not-need-an-effect'
@@ -27,14 +28,57 @@ const require = createRequire(import.meta.url)
 // eslint-plugin-react's "detect" calls context.getFilename(), removed in ESLint 10.
 // Read the installed React version instead of hardcoding.
 const reactVersion = require('react/package.json').version
+const importXResolver = importPlugin.createNodeResolver({
+  extensions: ['.mjs', '.cjs', '.js', '.jsx', '.ts', '.tsx', '.json', '.node'],
+})
 
+/** Glob patterns for unit and integration test files. */
 const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}']
+/** Glob pattern for end-to-end test files. */
 const E2E_FILES = ['e2e/**']
+/** Import restrictions shared by TypeScript source files. */
+const SHARED_RESTRICTED_IMPORT_PATTERNS = [
+  {
+    regex: '(?:\\.{1,2}/)*(?:hooks/)?routing/(?:useNavigate|useParams|useSearch|useLocation|navigate|Link)$',
+    message: 'Deprecated bridge hook. Use @tanstack/react-router primitives directly.',
+  },
+  {
+    group: ['@syntara/contracts/src', '@syntara/contracts/src/**'],
+    message:
+      "Import from '@syntara/contracts' (the public entry point), not from internal source paths. Internal paths are not part of the published API and can break silently when the package restructures.",
+  },
+]
+const TANSTACK_LINK_RESTRICTION = {
+  group: ['@tanstack/react-router'],
+  importNames: ['Link'],
+  message:
+    'Use SynLink from components/SynLink instead of TanStack Link directly. SynLink provides consistent PatternFly styling.',
+}
+const SHARED_RESTRICTED_IMPORT_OPTIONS = {
+  patterns: [...SHARED_RESTRICTED_IMPORT_PATTERNS, TANSTACK_LINK_RESTRICTION],
+}
+const LINK_ALLOWED_RESTRICTED_IMPORT_OPTIONS = {
+  patterns: SHARED_RESTRICTED_IMPORT_PATTERNS,
+}
+
+const MATH_RANDOM_RESTRICTION = {
+  selector: 'CallExpression[callee.type="MemberExpression"][callee.object.name="Math"][callee.property.name="random"]',
+  message:
+    'Do not use Math.random() — it is not cryptographically secure. Use crypto.getRandomValues(), crypto.randomUUID(), node:crypto.randomInt/randomBytes, or the uuid package. If the value is strictly non-security (e.g. visual jitter), add an eslint-disable-next-line with a short justification.',
+}
+
+const CRYPTO_RANDOM_UUID_RESTRICTION = {
+  object: 'crypto',
+  property: 'randomUUID',
+  message:
+    'crypto.randomUUID is unavailable over HTTP (non-secure contexts). Use generateUUID() from src/utils/generateUUID.ts or React useId() for component keys.',
+}
 
 export default tseslint.config(
   {
     ignores: [
       'dist',
+      'storybook-static/**',
       'coverage/**',
       'playwright.config.ts',
       'test-results/**',
@@ -43,22 +87,27 @@ export default tseslint.config(
       'eslint-plugin-syntara/**',
     ],
   },
+  {
+    languageOptions: {
+      parserOptions: {
+        tsconfigRootDir: __dirname,
+      },
+    },
+  },
+  {
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+  },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   ...pluginQuery.configs['flat/recommended'],
   // Align with Sonar typescript:S2245 / CWE-338: Math.random is not suitable for secrets, tokens, or crypto.
-  // Use globalThis.crypto.getRandomValues(), crypto.randomUUID(), node:crypto.randomInt/randomBytes, or the uuid package.
+  // Reuse the selector in narrower E2E blocks below because flat config replaces array-valued rules.
   {
     files: ['**/*.{js,jsx,ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',
-        {
-          selector:
-            'CallExpression[callee.type="MemberExpression"][callee.object.name="Math"][callee.property.name="random"]',
-          message:
-            'Do not use Math.random() — it is not cryptographically secure. Use crypto.getRandomValues(), crypto.randomUUID(), node:crypto.randomInt/randomBytes, or the uuid package. If the value is strictly non-security (e.g. visual jitter), add an eslint-disable-next-line with a short justification.',
-        },
+        MATH_RANDOM_RESTRICTION,
         {
           selector: 'JSXOpeningElement[name.name="Switch"] JSXAttribute[name.name="isReversed"]',
           message:
@@ -118,22 +167,14 @@ export default tseslint.config(
           decoration: ['/', '*'],
         },
       ],
-      // axios restriction merged into the icon/wouter no-restricted-imports block below
+      // axios restriction merged into the icon no-restricted-imports block below
       // to avoid flat-config rule shadowing (the last matching block wins for a given rule).
       // Raw HTTP calls are handled by syntara/no-raw-http-calls (fetch, XMLHttpRequest) below
-      'no-restricted-properties': [
-        'error',
-        {
-          object: 'crypto',
-          property: 'randomUUID',
-          message:
-            'crypto.randomUUID is unavailable over HTTP (non-secure contexts). Use generateUUID() from src/utils/generateUUID.ts or React useId() for component keys.',
-        },
-      ],
+      'no-restricted-properties': ['error', CRYPTO_RANDOM_UUID_RESTRICTION],
     },
   },
-  // Icon migration: flag non-RhUi icons at warn level (existing legacy imports being phased out incrementally).
-  // Wouter ban and bridge hook deprecation use @typescript-eslint/no-restricted-imports (a separate
+  // Require RhUi icons in production TypeScript files when equivalents exist.
+  // Bridge hook deprecation uses @typescript-eslint/no-restricted-imports (a separate
   // rule name) to avoid flat-config shadowing — two blocks setting the same rule on the same files
   // would cause the last one to win and silently drop the other.
   {
@@ -141,65 +182,52 @@ export default tseslint.config(
     ignores: [...TEST_FILES, ...E2E_FILES],
     rules: {
       'no-restricted-imports': [
-        'warn',
+        'error',
         {
           patterns: [
             {
               group: ['@patternfly/react-icons'],
-              importNamePattern: '^(?!RhUi)',
-              message:
-                'Use RhUi* icons from @patternfly/react-icons (e.g. RhUiAddIcon, RhUiTrashIcon, RhUiEditIcon). Non-RhUi icons are being phased out.',
+              // Provider identity and empty-state icon choices follow product UX guidance.
+              importNamePattern: '^(?!(?:RhUi|AnsibleTowerIcon$|GlobeIcon$|PlusCircleIcon$|SearchIcon$))',
+              message: 'Use RhUi* icons from @patternfly/react-icons, except approved provider and empty-state icons.',
             },
           ],
         },
       ],
     },
   },
-  // Ban wouter (migration complete) and deprecate bridge hooks in favor of direct @tanstack/react-router imports.
-  // useSearchParams is exempt — it is a supported utility, not a deprecated bridge.
+  // Reject banned imports and direct TanStack Link usage. Bridge hooks are deprecated in favor of direct
+  // @tanstack/react-router imports. useSearchParams is exempt — it is a supported utility, not a deprecated bridge.
   {
     files: ['**/*.{ts,tsx}'],
     ignores: ['**/hooks/routing/*.{ts,tsx}', '**/hooks/routing/*.test.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
-        'warn',
+        'error',
         {
-          patterns: [
-            {
-              group: ['wouter', 'wouter/*'],
-              message: 'wouter has been removed. Use @tanstack/react-router directly.',
-            },
-            {
-              regex: '(?:\\.{1,2}/)*(?:hooks/)?routing/(?:useNavigate|useParams|useSearch|useLocation|navigate|Link)$',
-              message: 'Deprecated bridge hook. Use @tanstack/react-router primitives directly.',
-            },
-            {
-              group: ['@tanstack/react-router'],
-              importNames: ['Link'],
-              message:
-                'Use SynLink from components/SynLink instead of TanStack Link directly. SynLink provides consistent PatternFly styling.',
-            },
-            {
-              group: ['@syntara/contracts/src', '@syntara/contracts/src/**'],
-              message:
-                "Import from '@syntara/contracts' (the public entry point), not from internal source paths. Internal paths are not part of the published API and can break silently when the package restructures.",
-            },
-          ],
+          ...SHARED_RESTRICTED_IMPORT_OPTIONS,
         },
       ],
     },
   },
-  // SynLink.tsx wraps TanStack Link for general use. SynPageBreadcrumbs and
-  // HistoryListItemLink import Link directly because SynLink renders a PF6 Button
-  // (wrong for breadcrumb items and stretched list-row overlays).
+  // SynLink.tsx wraps TanStack Link for general use. These components use raw Link where
+  // SynLink's PF6 Button styling is wrong for breadcrumbs, row overlays, or MastheadLogo anchors.
+  // Keep the bridge-hook and internal-contract restrictions active in these files.
   {
     files: [
       '**/components/SynLink.tsx',
       '**/components/layout/SynPageBreadcrumbs.tsx',
       '**/routes/builder/HistoryListItemLink.tsx',
+      '**/app/AppDockedNav.tsx',
+      '**/app/AppMobileMasthead.tsx',
     ],
     rules: {
-      '@typescript-eslint/no-restricted-imports': 'off',
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          ...LINK_ALLOWED_RESTRICTED_IMPORT_OPTIONS,
+        },
+      ],
     },
   },
   {
@@ -209,11 +237,14 @@ export default tseslint.config(
       globals: globals.browser,
       parserOptions: {
         project: ['./tsconfig.app.json', './tsconfig.node.json', './tsconfig.e2e.json', './tsconfig.storybook.json'],
-        tsconfigRootDir: __dirname,
       },
     },
     settings: {
       react: { version: reactVersion },
+      // `no-cycle` needs a resolver configured for TS files and this extension list
+      // to traverse their exports. Without both, TS cycles pass silently.
+      'import-x/extensions': ['.mjs', '.cjs', '.js', '.jsx', '.ts', '.tsx', '.json', '.node'],
+      'import-x/resolver-next': [importXResolver],
     },
     plugins: {
       // eslint-plugin-react / jsx-a11y still declare ESLint ^9 peers and use removed
@@ -226,6 +257,7 @@ export default tseslint.config(
       'no-only-tests': noOnlyTests,
       sonarjs,
       unicorn,
+      'barrel-files': barrelFiles,
       syntara: syntaraPlugin,
       reactYouMightNotNeedAnEffect: reactUseEffect,
     },
@@ -292,7 +324,9 @@ export default tseslint.config(
       // Aligns with Sonar typescript:S3358 (nested ternary). Matches SonarCloud carve-outs (e.g. separate JSX `{}` blocks).
       'sonarjs/no-nested-conditional': 'error',
       'max-depth': ['error', 4],
-      'max-params': ['error', 5],
+      // Lowered from `['error', 5]`. Functions with 5+ separate positional params must take one
+      // object parameter instead (named args at the call site; order does not matter).
+      'max-params': ['error', 4],
       // Limit nested functions/callbacks (e.g. hooks → timeout → setState updater). Complements max-depth
       // and aligns with Sonar-style “deeply nested functions” maintainability rules. Tests disable this.
       'max-nested-callbacks': ['error', 4],
@@ -307,8 +341,8 @@ export default tseslint.config(
       'import-x/no-duplicates': 'error',
       'import-x/no-cycle': ['error', { maxDepth: 2 }],
       'import-x/no-self-import': 'error',
-      // Do not include file extensions in imports — TypeScript resolves them automatically.
-      'import-x/extensions': ['warn', 'never'],
+      // TypeScript resolves source extensions automatically; JSON imports need `.json`.
+      'import-x/extensions': ['error', 'never', { json: 'always' }],
       '@typescript-eslint/consistent-type-definitions': ['error', 'type'],
       // -- syntara custom rules (PR checklist + UX design system enforcement) --
       // no-switch-is-reversed, require-alert-object-param, and require-query-state-object
@@ -320,6 +354,7 @@ export default tseslint.config(
           allowedFiles: ['**/useFileUploadWithProgress.ts', '**/useFileStorageStatus.ts', '**/e2e/global-setup.ts'],
         },
       ],
+      'syntara/no-route-navigation-callbacks': 'error',
       'syntara/prefer-pf-list-components': 'error',
       'syntara/prefer-pf-text-components': 'error',
       'syntara/use-design-tokens-not-hardcoded': 'error',
@@ -335,8 +370,6 @@ export default tseslint.config(
             '**/components/table/DateCell.tsx',
             '**/components/table/ExecutionTimestamp.tsx',
             '**/components/table/UserTimestamp.tsx',
-            // Composes "Last saved <Timestamp>" inline inside a Tooltip's ReactNode content —
-            // no canonical wrapper fits a bare inline timestamp fragment like this.
             '**/routes/builder/SaveWorkflowButton.tsx',
           ],
         },
@@ -350,7 +383,7 @@ export default tseslint.config(
       'reactYouMightNotNeedAnEffect/no-chain-state-updates': 'warn',
       'reactYouMightNotNeedAnEffect/no-event-handler': 'warn',
       'reactYouMightNotNeedAnEffect/no-adjust-state-on-prop-change': 'warn',
-      'reactYouMightNotNeedAnEffect/no-reset-all-state-on-prop-change': 'warn',
+      'reactYouMightNotNeedAnEffect/no-reset-all-state-on-prop-change': 'error',
       'reactYouMightNotNeedAnEffect/no-pass-live-state-to-parent': 'warn',
       'reactYouMightNotNeedAnEffect/no-pass-data-to-parent': 'warn',
       'reactYouMightNotNeedAnEffect/no-initialize-state': 'warn',
@@ -364,7 +397,16 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/index.tsx', '**/main.tsx', '**/vite.config.ts', '**/vitest.config.ts', '**/vitest.browser.config.ts'],
+    // `useWorkflowStore` preserves selector exports for existing consumers while
+    // `workflowStoreSelectors` imports the store to implement those selectors.
+    // The cycle is safe because the store binding is only read when a hook runs.
+    files: ['src/stores/useWorkflowStore.ts', 'src/stores/workflowStoreSelectors.ts'],
+    rules: {
+      'import-x/no-cycle': 'off',
+    },
+  },
+  {
+    files: ['**/index.tsx', '**/main.tsx', '**/vite.config.ts', '**/vitest.config.ts'],
     rules: {
       'no-console': 'off',
       'no-restricted-exports': 'off',
@@ -387,12 +429,55 @@ export default tseslint.config(
     },
   },
   {
+    // Scoped to src/ production code only — this is where the TkDodo concerns (bundle size,
+    // tree-shaking, circular deps) actually apply. Test-only helper directories (e.g. e2e/) are
+    // out of scope, since code there never ships to users and grouped re-exports can be a
+    // reasonable convenience. See https://tkdodo.eu/blog/please-stop-using-barrel-files
+    // Barrel files in production code fail lint so new ones cannot be added.
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'barrel-files/avoid-barrel-files': 'error',
+    },
+  },
+  {
+    // `barrel-files/avoid-barrel-files` only counts a top-level declaration if it is NOT
+    // exported (e.g. `function foo() {}`, not `export function foo() {}`). These three files
+    // are substantial implementation files (a 1000+ line Zustand store, node-factory functions,
+    // expression defaults) that mostly use `export function`/`export const`, so the rule
+    // undercounts their real declarations and misreads a small re-export section as a barrel
+    // file. They are not barrel files.
+    files: ['src/stores/useWorkflowStore.ts', 'src/stores/workflowFactories.ts', 'src/utils/expressions/defaults.ts'],
+    rules: {
+      'barrel-files/avoid-barrel-files': 'off',
+    },
+  },
+  {
     // Storybook CSF requires `export default meta`; Storybook config files require a default export —
     // exempt both from the default-export ban
     files: ['**/*.stories.{ts,tsx}', '**/.storybook/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-exports': 'off',
       'react-refresh/only-export-components': 'off',
+    },
+  },
+  {
+    // Storybook stories use the TanStack Router framework integration configured by this package.
+    // Keep the existing TypeScript import restrictions here because flat config replaces
+    // array-valued rules instead of merging them.
+    files: ['**/*.stories.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          ...SHARED_RESTRICTED_IMPORT_OPTIONS,
+          paths: [
+            {
+              name: '@storybook/react-vite',
+              message: 'Use @storybook/tanstack-react for stories in this package.',
+            },
+          ],
+        },
+      ],
     },
   },
   {
@@ -431,7 +516,7 @@ export default tseslint.config(
       'testing-library/no-debugging-utils': 'error',
       // Prefer userEvent over fireEvent for realistic user interaction simulation
       'testing-library/prefer-user-event': 'error',
-      'testing-library/no-container': 'warn',
+      'testing-library/no-container': 'error',
       'testing-library/no-node-access': 'error',
     },
   },
@@ -508,6 +593,7 @@ export default tseslint.config(
       ],
       'no-restricted-syntax': [
         'error',
+        MATH_RANDOM_RESTRICTION,
         {
           selector: "CallExpression[callee.property.name='waitForLoadState'][arguments.0.value='networkidle']",
           message:
@@ -524,6 +610,7 @@ export default tseslint.config(
       // don't use React hooks, formState, or JSX aria-label patterns from above.
       'no-restricted-syntax': [
         'error',
+        MATH_RANDOM_RESTRICTION,
         {
           selector: 'CallExpression[callee.property.name="dispatchEvent"]',
           message:
@@ -549,11 +636,25 @@ export default tseslint.config(
           message:
             'Do not use PatternFly CSS class selectors in locator(). Use semantic Playwright locators instead: getByRole, getByLabel, getByPlaceholder, getByText, or getByTestId.',
         },
+        // `/workflow-builder\/.+/` reads as "we navigated to a saved workflow", but
+        // `.+` matches the literal path segment `new` — so the assertion passes the
+        // instant Save is clicked, before any request is sent. And an existing
+        // workflow never changes URL at all, so no URL gate can work on the PATCH
+        // path. Matches only patterns that mention workflow-builder AND contain
+        // `.+`; the `(?!new)` forms and the deliberate `/workflow-builder\/new/`
+        // and bare `/workflow-builder/` route checks have no `.+` and are exempt.
+        {
+          selector:
+            'CallExpression[callee.property.name="toHaveURL"] > .arguments:first-child[type="Literal"][regex.pattern=/workflow-builder/][regex.pattern=/\\.\\+/]:not([regex.pattern=/\\(\\?!new/])',
+          message:
+            'Do not gate a workflow save on toHaveURL(/workflow-builder\\/.+/) — `.+` matches the literal `new` segment, so the assertion passes before the save request is sent, and an existing workflow never changes URL at all. Use clickSaveAndWait() from e2e/helpers/workflow-save.ts.',
+        },
       ],
       // Targets Playwright locator.first() / .nth() -- not standard JS/Array methods,
       // so false positives on non-Playwright code are rare in E2E specs.
       'no-restricted-properties': [
         'error',
+        CRYPTO_RANDOM_UUID_RESTRICTION,
         {
           property: 'first',
           message:
@@ -603,7 +704,7 @@ export default tseslint.config(
   },
   {
     files: [
-      '**/registry/nodes/register*.ts',
+      '**/registry/steps/register*.ts',
       '**/app/App.tsx',
       '**/routes/**/Workflows.tsx',
       '**/routes/**/BuilderNew.tsx',
@@ -612,7 +713,6 @@ export default tseslint.config(
       '**/routes/**/ExecutionDetail.tsx',
       '**/routes/**/Integrations.tsx',
       '**/routes/**/IntegrationTools.tsx',
-      '**/routes/**/Glossary.tsx',
       '**/routes/**/Settings.tsx',
       '**/routes/**/Approvals.tsx',
       '**/routes/**/Authentication.tsx',

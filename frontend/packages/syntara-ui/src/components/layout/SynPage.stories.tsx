@@ -1,5 +1,5 @@
 import { Button, Content, StackItem } from '@patternfly/react-core'
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { fn } from 'storybook/test'
 
 import { SynErrorState } from '../states/SynErrorState'
@@ -122,7 +122,7 @@ export const FullFormPageLayout: Story = {
         ]}
         toolbar={
           <>
-            <Button variant="secondary">Cancel</Button>
+            <Button variant="link">Cancel</Button>
             <Button variant="primary">Save</Button>
           </>
         }

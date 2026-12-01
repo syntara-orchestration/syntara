@@ -3,7 +3,6 @@ import { RhUiAddIcon, RhUiCheckCircleIcon, RhUiTrashIcon } from '@patternfly/rea
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
 import type { IntegrationsAPI } from '@syntara/contracts'
-import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
@@ -20,6 +19,7 @@ import {
 } from '../../../components/panels/list/SynListPanel'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
+import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
 import { LinkCell } from '../../../components/table/LinkCell'
@@ -89,14 +89,24 @@ function IntegrationsTableContent({
     <>
       <Thead>
         <Tr>
-          <Th sort={getSortParams('name')}>Server name / ID</Th>
-          <Th sort={getSortParams('validation_status')}>Status</Th>
-          <Th sort={getSortParams('integration_type')}>Integration type</Th>
-          <Th>API URL</Th>
-          <Th>Enabled resources</Th>
-          <Th sort={getSortParams('last_validated_at')}>Last checked</Th>
-          <Th sort={getSortParams('enabled')}>State</Th>
-          <Th screenReaderText="Actions" />
+          <Th width={20} sort={getSortParams('name')}>
+            Server name / ID
+          </Th>
+          <Th width={10} sort={getSortParams('validation_status')}>
+            Status
+          </Th>
+          <Th width={10} sort={getSortParams('integration_type')}>
+            Integration type
+          </Th>
+          <Th width={15}>API URL</Th>
+          <Th width={10}>Enabled resources</Th>
+          <Th width={15} sort={getSortParams('last_validated_at')}>
+            Last checked
+          </Th>
+          <Th width={10} sort={getSortParams('enabled')}>
+            State
+          </Th>
+          <Th width={10} screenReaderText="Actions" />
         </Tr>
       </Thead>
       <Tbody>
@@ -162,7 +172,6 @@ function IntegrationsTableContent({
 }
 
 export default function Integrations() {
-  const navigate = useNavigate()
   const docLink = useDocLink('integrations')
   const permissions = useIntegrationPermissions()
 
@@ -214,7 +223,7 @@ export default function Integrations() {
   // API order from queryParams.sort — no client-side re-sort
   const results = query.data?.resources ?? []
 
-  useCursorReset(results.length, hasActiveFilters, cursor, query.isFetching, resetPagination)
+  useCursorReset({ itemCount: results.length, hasActiveFilters, cursor, isFetching: query.isFetching, resetPagination })
 
   const isEmpty = results.length === 0
 
@@ -227,20 +236,15 @@ export default function Integrations() {
         toolbar={
           !isEmpty || hasActiveFilters ? (
             <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-              <Button
-                variant="primary"
-                icon={<RhUiAddIcon />}
-                isAriaDisabled={!permissions.canCreate}
-                onClick={
-                  permissions.canCreate
-                    ? () => {
-                        detachPromise(navigate({ to: AppRoute.Configuration.Integrations.Configure }))
-                      }
-                    : undefined
-                }
-              >
-                Configure integration
-              </Button>
+              {permissions.canCreate ? (
+                <SynLink to={AppRoute.Configuration.Integrations.Configure} variant="primary" icon={<RhUiAddIcon />}>
+                  Configure integration
+                </SynLink>
+              ) : (
+                <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+                  Configure integration
+                </Button>
+              )}
             </DisabledWithTooltip>
           ) : undefined
         }
@@ -267,7 +271,7 @@ export default function Integrations() {
               ) : undefined
             }
             body={
-              <SynListPanelTable caption="Integrations" footer={getFooterProps(query.data)}>
+              <SynListPanelTable caption="Integrations" footer={getFooterProps(query.data)} useFixedLayout={false}>
                 <IntegrationsTableContent
                   results={results}
                   getSortParams={getSortParams}

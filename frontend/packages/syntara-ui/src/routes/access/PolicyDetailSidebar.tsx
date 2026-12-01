@@ -17,14 +17,14 @@ import {
   TitleSizes,
 } from '@patternfly/react-core'
 import { RhUiCloseIcon } from '@patternfly/react-icons'
-import { useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
 import { SynCodeBlock } from '../../components/details/SynCodeBlock'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SynLink } from '../../components/SynLink'
 import { DateCell } from '../../components/table/DateCell'
-import { detachPromise } from '../../utils/detachPromise'
+import { capitalize } from '../../utils/capitalize'
 
 import { buildPolicyDefinitionJson } from './policyUtils'
 import { PolicyTypeLabel } from './ScopeLabel'
@@ -41,17 +41,10 @@ function ProjectScopeLink({
   projectId,
   projectName,
 }: Readonly<{ projectId: string; projectName: string | null | undefined }>) {
-  const navigate = useNavigate()
   return (
-    <Button
-      variant="link"
-      isInline
-      onClick={() =>
-        detachPromise(navigate({ to: AppRoute.AccessManagement.ProjectDetail.replace(':projectId', projectId) }))
-      }
-    >
+    <SynLink to={AppRoute.AccessManagement.ProjectDetail.replace(':projectId', projectId)} variant="link">
       Project: {projectName ?? projectId}
-    </Button>
+    </SynLink>
   )
 }
 
@@ -129,9 +122,7 @@ export function PolicyDetailSidebar({ policy, onClose, projectName }: Readonly<P
           <DescriptionList isCompact>
             <DescriptionListGroup>
               <DescriptionListTerm>Scope</DescriptionListTerm>
-              <DescriptionListDescription>
-                {(policy.scope ?? 'any').charAt(0).toUpperCase() + (policy.scope ?? 'any').slice(1)}
-              </DescriptionListDescription>
+              <DescriptionListDescription>{capitalize(policy.scope ?? 'any')}</DescriptionListDescription>
             </DescriptionListGroup>
             {policy.project_id && (
               <DescriptionListGroup>

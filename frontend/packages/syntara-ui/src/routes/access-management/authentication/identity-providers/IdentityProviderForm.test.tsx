@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { identityProvidersClient } from '../../../../client'
-import { AlertProvider } from '../../../../providers/alerts'
+import { AlertProvider } from '../../../../providers/alerts/AlertProvider'
 import { routerTestState } from '../../../../test/setup'
 import type { DocKey } from '../../../../utils/docs/types'
 
@@ -78,11 +78,11 @@ function setupMocks() {
     isError: false,
     error: null,
     refetch: vi.fn(),
-  } as never)
+  })
   vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
     mutate: vi.fn(),
     isPending: false,
-  } as never)
+  })
 }
 
 describe('IdentityProviderForm', () => {
@@ -124,11 +124,21 @@ describe('IdentityProviderForm', () => {
       expect(screen.getByRole('button', { name: 'Test connection' })).toBeInTheDocument()
     })
 
-    it('renders cancel button on all steps', () => {
+    it('renders cancel link on all steps', async () => {
       setupMocks()
+      const user = userEvent.setup()
       render(<IdentityProviderForm mode="add" />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+      const cancel = screen.getByRole('link', { name: 'Cancel' })
+      expect(cancel).toHaveClass('pf-m-link')
+      expect(cancel).toHaveAttribute('href', '/system-administration/authentication')
+
+      await user.click(screen.getByRole('button', { name: 'Claim mapping' }))
+
+      expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+        'href',
+        '/system-administration/authentication'
+      )
     })
 
     it('renders all required form fields', () => {
@@ -195,11 +205,11 @@ describe('IdentityProviderForm', () => {
         isError: false,
         error: null,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
     }
 
     it('renders the edit form with Save button on last step', async () => {
@@ -241,16 +251,19 @@ describe('IdentityProviderForm', () => {
         isError: true,
         error: notFoundError,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
 
       const { container } = render(<IdentityProviderForm mode="edit" />, { wrapper })
 
       expect(screen.getByText('Identity provider not found')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /Back to identity providers/ })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Back to identity providers/ })).toHaveAttribute(
+        'href',
+        '/system-administration/authentication'
+      )
       expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument()
 
       const results = await axe(container)
@@ -267,11 +280,11 @@ describe('IdentityProviderForm', () => {
         refetch: vi.fn(),
         status: 'pending',
         fetchStatus: 'fetching',
-      } as never)
+      })
       vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
 
       render(<IdentityProviderForm mode="edit" />, { wrapper })
 
@@ -289,7 +302,7 @@ describe('IdentityProviderForm', () => {
         isError: false,
         error: null,
         refetch: vi.fn(),
-      } as never)
+      })
 
       vi.mocked(identityProvidersClient.useMutation).mockImplementation(((method: string) => {
         if (method === 'patch') {
@@ -339,7 +352,7 @@ describe('IdentityProviderForm', () => {
         isError: false,
         error: null,
         refetch: vi.fn(),
-      } as never)
+      })
 
       vi.mocked(identityProvidersClient.useMutation).mockImplementation(((method: string) => {
         if (method === 'patch') {
@@ -384,7 +397,7 @@ describe('IdentityProviderForm', () => {
         isError: false,
         error: null,
         refetch: vi.fn(),
-      } as never)
+      })
 
       vi.mocked(identityProvidersClient.useMutation).mockImplementation(((method: string) => {
         if (method === 'patch') {
@@ -437,11 +450,11 @@ describe('IdentityProviderForm', () => {
         isError: false,
         error: null,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
 
       // Should render without crashing — null mapped_group_id defaults to ''
       render(<IdentityProviderForm mode="edit" />, { wrapper })
@@ -471,11 +484,11 @@ describe('IdentityProviderForm', () => {
         isError: false,
         error: null,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
         mutate: vi.fn(),
         isPending: false,
-      } as never)
+      })
 
       render(<IdentityProviderForm mode="edit" />, { wrapper })
 
@@ -508,7 +521,7 @@ describe('IdentityProviderForm', () => {
         isError: false,
         error: null,
         refetch: vi.fn(),
-      } as never)
+      })
       vi.mocked(identityProvidersClient.useMutation).mockImplementation(((method: string) => {
         if (method === 'patch') {
           return { mutate: mockPatch, isPending: false }

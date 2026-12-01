@@ -1,20 +1,21 @@
-import { zodResolver } from '@hookform/resolvers/zod'
 import { ActionGroup, Alert, Button, Form, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { useNavigate } from '@tanstack/react-router'
 import type { BaseSyntheticEvent, ReactNode } from 'react'
-import type { Control } from 'react-hook-form'
-import { useForm, useWatch } from 'react-hook-form'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { breadcrumbsCreateUser, breadcrumbsEditUser, breadcrumbsUserFormLoading } from '../../../app/breadcrumbBuilders'
 import type { AppBreadcrumbItem } from '../../../app/breadcrumbs/appBreadcrumbItem'
+import { SynForm } from '../../../components/forms/SynForm'
+import { SynFormCancelButton } from '../../../components/forms/SynFormCancelButton'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { useQueryState } from '../../../components/states/useQueryState'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../../hooks/useDirtyFormGuard'
+import type { UseSynFormReturn } from '../../../hooks/useSynForm'
+import { useSynForm } from '../../../hooks/useSynForm'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 import { userFormSchema, userCreateSchema, type UserFormData } from '../userFormSchema'
@@ -87,7 +88,7 @@ function userFormBreadcrumbTrail(
 }
 
 type UserFormMainPanelProps = {
-  control: Control<UserFormData>
+  form: UseSynFormReturn<UserFormData>
   isEdit: boolean
   isBuiltinUser: boolean
   isFederatedUser: boolean
@@ -98,7 +99,7 @@ type UserFormMainPanelProps = {
 }
 
 function UserFormMainPanel({
-  control,
+  form,
   isEdit,
   isBuiltinUser,
   isFederatedUser,
@@ -118,13 +119,14 @@ function UserFormMainPanel({
         {showPasswordWarning ? <PasswordWarningAlert isSelf={isSelf} /> : null}
         <StackItem>
           <Form id="user-form" onSubmit={onFormSubmit}>
-            <UserFormFields
-              control={control}
-              isEdit={isEdit}
-              isBuiltinUser={isBuiltinUser}
-              isBuiltinSelf={isBuiltinUser && isSelf}
-              isFederatedUser={isFederatedUser}
-            />
+            <SynForm form={form}>
+              <UserFormFields
+                isEdit={isEdit}
+                isBuiltinUser={isBuiltinUser}
+                isBuiltinSelf={isBuiltinUser && isSelf}
+                isFederatedUser={isFederatedUser}
+              />
+            </SynForm>
           </Form>
         </StackItem>
       </Stack>
@@ -132,13 +134,13 @@ function UserFormMainPanel({
   )
 }
 
-function UserFormEditNotFoundPage({ onBack, onRetry }: Readonly<{ onBack: () => void; onRetry: () => void }>) {
+function UserFormEditNotFoundPage({ backTo, onRetry }: Readonly<{ backTo: string; onRetry: () => void }>) {
   return (
     <SynPage>
       <SynPageHeader title="Edit user" breadcrumbs={breadcrumbsUserFormLoading('Edit user')} />
       <SynPageBody>
         <SynPanel isFullHeight>
-          <UserNotFoundState onBack={onBack} onRetry={onRetry} />
+          <UserNotFoundState backTo={backTo} onRetry={onRetry} />
         </SynPanel>
       </SynPageBody>
     </SynPage>
@@ -160,23 +162,24 @@ export function UserForm({ mode }: Readonly<UserFormProps>) {
   const navigate = useNavigate()
   const isEdit = mode === 'edit'
   const usersDocLink = useDocLink(isEdit ? 'users' : 'createUser')
-  const submitLabel = isEdit ? 'Save' : 'Create user'
+  const submitLabel = isEdit ? 'Save user' : 'Create user'
 
   const { userId, isValidId, userQuery, isBuiltinUser, isFederatedUser, isSelf, formValues } = useUserFormData(isEdit)
   const pageTitle = userFormPageTitle(isEdit, userQuery.data)
 
   const schema = isEdit ? userFormSchema : userCreateSchema
+  const form = useSynForm({
+    schema,
+    defaultValues: formValues ?? DEFAULT_VALUES,
+    values: isEdit && formValues ? formValues : undefined,
+  })
   const {
-    control,
     handleSubmit,
     setError,
     formState: { isDirty },
     reset,
-  } = useForm<UserFormData>({
-    resolver: zodResolver(schema, undefined, { mode: 'sync' }),
-    defaultValues: formValues ?? DEFAULT_VALUES,
-    values: isEdit && formValues ? formValues : undefined,
-  })
+    watch,
+  } = form
 
   const navigateBack = () => detachPromise(navigate({ to: AppRoute.AccessManagement.Users }))
 
@@ -201,7 +204,7 @@ export function UserForm({ mode }: Readonly<UserFormProps>) {
     },
   })
 
-  const passwordValue = useWatch({ control, name: 'password' })
+  const passwordValue = watch('password')
   const showPasswordWarning = isEdit && !isFederatedUser && !!passwordValue
 
   const refetchUser = userQuery.refetch
@@ -214,7 +217,7 @@ export function UserForm({ mode }: Readonly<UserFormProps>) {
   if (isEdit && userQuery.error) {
     return (
       <UserFormEditNotFoundPage
-        onBack={navigateBack}
+        backTo={AppRoute.AccessManagement.Users}
         onRetry={() => {
           detachPromise(refetchUser())
         }}
@@ -233,7 +236,7 @@ export function UserForm({ mode }: Readonly<UserFormProps>) {
       <SynPageHeader title={pageTitle} docLink={usersDocLink} breadcrumbs={formBreadcrumbs} />
       <SynPageBody>
         <UserFormMainPanel
-          control={control}
+          form={form}
           isEdit={isEdit}
           isBuiltinUser={isBuiltinUser}
           isFederatedUser={isFederatedUser}
@@ -251,9 +254,7 @@ export function UserForm({ mode }: Readonly<UserFormProps>) {
               >
                 {submitLabel}
               </Button>
-              <Button variant="link" onClick={navigateBack}>
-                Cancel
-              </Button>
+              <SynFormCancelButton to={AppRoute.AccessManagement.Users} />
             </ActionGroup>
           }
         />

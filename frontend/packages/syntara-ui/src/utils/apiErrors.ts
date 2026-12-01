@@ -25,6 +25,7 @@ export type ApiErrorCode =
   | 'WORKFLOW_NAME_CONFLICT'
   | 'WORKFLOW_DISABLED'
   | 'WORKFLOW_NOT_FOUND'
+  | 'WORKFLOW_NOT_PUBLISHED'
   | 'WORKFLOW_VERSION_NOT_FOUND'
   | 'WORKFLOW_DEFINITION_INVALID'
   // Provider/Tool errors
@@ -156,18 +157,18 @@ export function getErrorStatus(error: unknown): number | undefined {
 
   const err = error as ApiError
 
-  const direct = extractNumericStatus(err as unknown as Record<string, unknown>)
+  const direct = extractNumericStatus(err)
   if (direct !== undefined) return direct
 
   // openapi-fetch/openapi-react-query stores status in response.status
   if (err.response && typeof err.response === 'object') {
-    const responseStatus = extractNumericStatus(err.response as Record<string, unknown>)
+    const responseStatus = extractNumericStatus(err.response)
     if (responseStatus !== undefined) return responseStatus
   }
 
   // openapi-fetch nested cause wrapper
   if (err.cause && typeof err.cause === 'object') {
-    const causeStatus = extractNumericStatus(err.cause as Record<string, unknown>)
+    const causeStatus = extractNumericStatus(err.cause)
     if (causeStatus !== undefined) return causeStatus
   }
 
@@ -517,6 +518,7 @@ const ERROR_TITLES: Record<string, string> = {
   WORKFLOW_NAME_CONFLICT: 'Workflow Name Conflict',
   WORKFLOW_DISABLED: 'Workflow Disabled',
   WORKFLOW_NOT_FOUND: 'Workflow Not Found',
+  WORKFLOW_NOT_PUBLISHED: 'Workflow Not Published',
   WORKFLOW_VERSION_NOT_FOUND: 'Workflow Version Not Found',
   WORKFLOW_DEFINITION_INVALID: 'Workflow Definition Invalid',
   // Provider/Tool errors
@@ -583,7 +585,7 @@ function extractEmbeddedErrorTitle(err: ApiError): string | undefined {
 
 export function getErrorTitle(error: unknown): string {
   if (error && typeof error === 'object') {
-    const embedded = extractEmbeddedErrorTitle(error as ApiError)
+    const embedded = extractEmbeddedErrorTitle(error)
     if (embedded) {
       return embedded
     }

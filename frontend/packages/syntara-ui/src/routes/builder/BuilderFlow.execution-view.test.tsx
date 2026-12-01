@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { FlowNodeType } from '../../constants'
+import { FlowNodeType } from '../../constants/nodeTypes'
 
 import { BuilderFlow } from './BuilderFlow'
 import { ExecutionViewContext } from './ExecutionViewContext'
@@ -41,6 +41,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
       getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
       getNode: vi.fn(),
     }),
+    useUpdateNodeInternals: () => vi.fn(),
   }
 })
 

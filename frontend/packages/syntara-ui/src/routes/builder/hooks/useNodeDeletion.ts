@@ -2,10 +2,11 @@ import { EdgeHandleEnum } from '@syntara/contracts'
 import type { OnNodesDelete } from '@xyflow/react'
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 import { useWorkflowStore, useWorkflowStoreActions } from '../../../stores/useWorkflowStore'
 import { parseTriggerIndex } from '../../../utils/triggerNodeIds'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
+import type { OnAddNodeFromEdge } from '../types'
 import type { EdgeConnection } from '../types/edge'
 import { EdgeFactory } from '../utils/EdgeFactory'
 import { buildTriggerIndexRemappping, remapTriggerIdsInEdges } from '../utils/triggerIndexRemapping'
@@ -147,7 +148,7 @@ type UseNodeDeletionParams = {
   setNodes: Dispatch<SetStateAction<NodeType[]>>
   setEdges: Dispatch<SetStateAction<EdgeType[]>>
   isDeletingRef: MutableRefObject<boolean>
-  onAddNodeFromEdge?: (sourceNodeId: string, nodeType?: string, activityId?: string, sourceHandle?: string) => void
+  onAddNodeFromEdge?: OnAddNodeFromEdge
   onNodesDeleted?: (nodeIds: string[]) => void
   onError?: (message: string) => void
 }

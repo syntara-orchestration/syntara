@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { identityProvidersClient, usersClient } from '../../../../client'
-import { AlertProvider } from '../../../../providers/alerts'
+import { AlertProvider } from '../../../../providers/alerts/AlertProvider'
 import type { DocKey } from '../../../../utils/docs/types'
 import { useAllGroups } from '../../../access/useAllGroups'
 
@@ -63,7 +63,7 @@ const mockProvider = {
   id: VALID_PROVIDER_ID,
   name: 'Test Provider',
   enabled: true,
-  created_by: 'admin',
+  created_by: { id: 'u-004', name: 'admin', type: 'user' as const },
   configuration: {
     issuer_url: 'https://example.com',
     provider_type: 'oidc' as const,
@@ -109,11 +109,11 @@ describe('GroupMappingFormEditor', () => {
       error: null,
       isFetching: false,
       refetch: vi.fn(),
-    } as never)
+    })
     vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
       mutate: vi.fn(),
       isPending: false,
-    } as never)
+    })
   })
 
   it('uses identityProviderMapping documentation key', async () => {
@@ -133,7 +133,7 @@ describe('GroupMappingFormEditor', () => {
     vi.mocked(identityProvidersClient.useMutation).mockReturnValue({
       mutate: vi.fn(),
       isPending: true,
-    } as never)
+    })
 
     render(<GroupMappingFormEditor metadata={buildMetadata()} openTestSignInRef={createRef()} />, { wrapper })
 

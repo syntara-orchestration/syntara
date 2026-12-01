@@ -1,6 +1,6 @@
 import { Alert, Divider, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
 import type { ExecutionsAPI } from '@syntara/contracts'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { executionsClient } from '../../client'
 import { FilterBar } from '../../components/filters/FilterBar'
@@ -11,7 +11,8 @@ import { useElapsedTime } from '../../hooks/useElapsedTime'
 import type { FilterConfig } from '../../types/filters'
 import { formatElapsedTime } from '../../utils/dateUtils'
 import { detachPromise } from '../../utils/detachPromise'
-import { NodeExecutionDetailsPanel } from '../executions/NodeExecutionDetailsPanel'
+import type { RunDetailsPanelExpandControl } from '../executions/RunDetailsPanelExpandButton'
+import { StepExecutionDetailsPanel } from '../executions/StepExecutionDetailsPanel'
 import type { ActivityState } from '../workflows/execution/types'
 import {
   useExecutionStore,
@@ -44,6 +45,7 @@ type ExecutionDetailsPanelProps = {
   onNodeSelect?: (nodeId: string, nodeName: string) => void
   headerLabel?: string
   onClosePanel?: () => void
+  panelExpandControl?: RunDetailsPanelExpandControl
 }
 
 type ThreePanelLayoutProps = {
@@ -63,7 +65,7 @@ type ThreePanelLayoutProps = {
   onFilterChange: (filters: FilterConfig[]) => void
   selectedNodeId: string | null
   detailNodeId: string | null
-  displayNodeName: string | null
+  displayStepName: string | null
   executionId: string
   selectedNodeState?: ActivityState
   selectedNodeType?: string
@@ -72,6 +74,7 @@ type ThreePanelLayoutProps = {
   onRowClick?: (nodeId: string, nodeName: string) => void
   headerLabel?: string
   onClosePanel?: () => void
+  panelExpandControl?: RunDetailsPanelExpandControl
 }
 
 function ThreePanelLayout({
@@ -86,7 +89,7 @@ function ThreePanelLayout({
   onFilterChange,
   selectedNodeId,
   detailNodeId,
-  displayNodeName,
+  displayStepName,
   executionId,
   selectedNodeState,
   selectedNodeType,
@@ -95,6 +98,7 @@ function ThreePanelLayout({
   onRowClick,
   headerLabel,
   onClosePanel,
+  panelExpandControl,
 }: Readonly<ThreePanelLayoutProps>) {
   return (
     <SynPanel
@@ -108,66 +112,75 @@ function ThreePanelLayout({
         overflow: 'hidden',
       }}
     >
-      <div className={styles.header}>
-        <HeaderMetadata
-          execution={execution}
-          elapsedLabel={elapsedLabel}
-          isRunning={isRunning}
-          viewMode={viewMode}
-          onViewModeChange={onViewModeChange}
-          headerLabel={headerLabel}
-          onClosePanel={onClosePanel}
-        />
-      </div>
-      <Flex
-        flexWrap={{ default: 'nowrap' }}
-        alignItems={{ default: 'alignItemsStretch' }}
-        gap={{ default: 'gapNone' }}
-        className={styles.contentFlex}
-      >
-        <FlexItem className={styles.activityList}>
-          {showFilters && (
-            <section className={styles.filterBarWrapper} aria-label="Activity filter">
-              <FilterBar
-                fieldDefinitions={ACTIVITY_FILTER_DEFINITIONS}
-                filters={filters}
-                onFilterChange={onFilterChange}
-                isCompact
-              />
-            </section>
-          )}
-          <Stack className={styles.activityListScrollWrapper}>
-            {activityOrder.length === 0 && hasFilteredOutActivities ? (
-              <StackItem isFilled>
-                <SynEmptyStateFilter clearAllFilters={() => onFilterChange([])} />
-              </StackItem>
-            ) : (
-              <CompactActivityList
-                activityStates={activityStates}
-                activityOrder={activityOrder}
-                onRowClick={onRowClick}
-                selectedNodeId={selectedNodeId}
-              />
-            )}
-          </Stack>
-        </FlexItem>
+      <Stack className={styles.panelStack}>
+        <StackItem className={styles.header}>
+          <HeaderMetadata
+            execution={execution}
+            elapsedLabel={elapsedLabel}
+            isRunning={isRunning}
+            viewMode={viewMode}
+            onViewModeChange={onViewModeChange}
+            headerLabel={headerLabel}
+            onClosePanel={onClosePanel}
+            panelExpandControl={panelExpandControl}
+          />
+        </StackItem>
 
-        <Divider orientation={{ default: 'vertical' }} />
+        <StackItem isFilled className={styles.contentFlex}>
+          <Flex
+            className={styles.detailsBodyRow}
+            flexWrap={{ default: 'nowrap' }}
+            alignItems={{ default: 'alignItemsStretch' }}
+            gap={{ default: 'gapNone' }}
+          >
+            <FlexItem className={styles.activityList}>
+              <Stack className={styles.activityListColumn}>
+                {showFilters && (
+                  <StackItem className={styles.activityListFilter}>
+                    <section aria-label="Activity filter">
+                      <FilterBar
+                        fieldDefinitions={ACTIVITY_FILTER_DEFINITIONS}
+                        filters={filters}
+                        onFilterChange={onFilterChange}
+                        isCompact
+                        className={styles.filterBar}
+                      />
+                    </section>
+                  </StackItem>
+                )}
+                <StackItem isFilled className={styles.activityListScrollWrapper}>
+                  {activityOrder.length === 0 && hasFilteredOutActivities ? (
+                    <SynEmptyStateFilter clearAllFilters={() => onFilterChange([])} />
+                  ) : (
+                    <CompactActivityList
+                      activityStates={activityStates}
+                      activityOrder={activityOrder}
+                      onRowClick={onRowClick}
+                      selectedNodeId={selectedNodeId}
+                    />
+                  )}
+                </StackItem>
+              </Stack>
+            </FlexItem>
 
-        <FlexItem flex={{ default: 'flex_1' }} className={styles.nodeDetailsPane}>
-          {detailNodeId && displayNodeName ? (
-            <NodeExecutionDetailsPanel
-              nodeId={detailNodeId}
-              nodeName={displayNodeName}
-              executionId={executionId}
-              nodeState={selectedNodeState}
-              nodeType={selectedNodeType}
-            />
-          ) : (
-            <NoSelectionState />
-          )}
-        </FlexItem>
-      </Flex>
+            <Divider orientation={{ default: 'vertical' }} />
+
+            <FlexItem flex={{ default: 'flex_1' }} className={styles.stepDetailsPane}>
+              {detailNodeId && displayStepName ? (
+                <StepExecutionDetailsPanel
+                  stepId={detailNodeId}
+                  stepName={displayStepName}
+                  executionId={executionId}
+                  stepState={selectedNodeState}
+                  stepType={selectedNodeType}
+                />
+              ) : (
+                <NoSelectionState />
+              )}
+            </FlexItem>
+          </Flex>
+        </StackItem>
+      </Stack>
     </SynPanel>
   )
 }
@@ -205,6 +218,7 @@ type SinglePanelLayoutProps = {
   selectedNodeId?: string | null
   headerLabel?: string
   onClosePanel?: () => void
+  panelExpandControl?: RunDetailsPanelExpandControl
 }
 
 function SinglePanelLayout({
@@ -225,6 +239,7 @@ function SinglePanelLayout({
   selectedNodeId,
   headerLabel,
   onClosePanel,
+  panelExpandControl,
 }: Readonly<SinglePanelLayoutProps>) {
   const resolvedError = useMemo(
     () => resolveErrorDetails(execution.error_details, nameMap),
@@ -241,8 +256,8 @@ function SinglePanelLayout({
         flexShrink: 0,
       }}
     >
-      <Stack style={{ height: '100%', overflow: 'hidden', padding: 'var(--pf-t--global--spacer--md)' }}>
-        <StackItem style={{ flexShrink: 0, paddingBottom: 'var(--pf-t--global--spacer--md)' }}>
+      <Stack className={styles.panelStack}>
+        <StackItem className={styles.header}>
           <HeaderMetadata
             execution={execution}
             elapsedLabel={elapsedLabel}
@@ -251,6 +266,7 @@ function SinglePanelLayout({
             onViewModeChange={onViewModeChange}
             headerLabel={headerLabel}
             onClosePanel={onClosePanel}
+            panelExpandControl={panelExpandControl}
           />
         </StackItem>
 
@@ -262,33 +278,36 @@ function SinglePanelLayout({
                 filters={filters}
                 onFilterChange={onFilterChange}
                 isCompact
+                className={styles.filterBar}
               />
             </section>
           </StackItem>
         )}
 
-        {execution.status === 'failed' && resolvedError && (
-          <StackItem style={{ flexShrink: 0, paddingBottom: 'var(--pf-t--global--spacer--sm)' }}>
-            <Alert variant="danger" isInline isPlain title="Execution failed">
-              {resolvedError}
-            </Alert>
-          </StackItem>
-        )}
+        <StackItem isFilled className={styles.overviewBody}>
+          {execution.status === 'failed' && resolvedError && (
+            <div className={styles.overviewError}>
+              <Alert variant="danger" isInline isPlain title="Execution failed">
+                {resolvedError}
+              </Alert>
+            </div>
+          )}
 
-        {activityOrder.length === 0 && hasFilteredOutActivities ? (
-          <StackItem isFilled style={{ minHeight: 0 }}>
+          {activityOrder.length === 0 && hasFilteredOutActivities ? (
             <SynEmptyStateFilter clearAllFilters={() => onFilterChange([])} />
-          </StackItem>
-        ) : (
-          <ExecutionActivityTable
-            activityStates={activityStates}
-            activityOrder={activityOrder}
-            now={now}
-            executionError={resolvedError}
-            onRowClick={onRowClick}
-            selectedNodeId={selectedNodeId}
-          />
-        )}
+          ) : (
+            <div className={styles.overviewTable}>
+              <ExecutionActivityTable
+                activityStates={activityStates}
+                activityOrder={activityOrder}
+                now={now}
+                executionError={resolvedError}
+                onRowClick={onRowClick}
+                selectedNodeId={selectedNodeId}
+              />
+            </div>
+          )}
+        </StackItem>
       </Stack>
     </SynPanel>
   )
@@ -302,6 +321,7 @@ export function ExecutionDetailsPanel({
   onNodeSelect,
   headerLabel,
   onClosePanel,
+  panelExpandControl,
 }: Readonly<ExecutionDetailsPanelProps>) {
   const { setActivityExecutions } = useExecutionStoreActions()
   const activityStates = useExecutionStore((s) => s.activityStates)
@@ -353,15 +373,25 @@ export function ExecutionDetailsPanel({
   const hasFilteredOutActivities = hasActiveFilters && activityOrder.length > 0
   const showFilters = activityOrder.length > 0 || hasActiveFilters
 
-  const { resolvedNodeId, effectiveKey, displayNodeName, selectedNodeState, selectedNodeType, handleRowClick } =
-    useSelectedActivity({
-      selectedNodeId,
-      selectedNodeNameProp,
-      activityStates,
-      activityOrder,
-      nameMap,
-      onNodeSelect,
-    })
+  const { effectiveKey, displayStepName, selectedNodeState, selectedNodeType, handleRowClick } = useSelectedActivity({
+    selectedNodeId,
+    selectedNodeNameProp,
+    activityStates,
+    activityOrder,
+    nameMap,
+    onNodeSelect,
+  })
+
+  const handleViewModeChange = useCallback(
+    (mode: ViewMode) => {
+      setViewMode(mode)
+      if (mode === 'details' && effectiveKey === null && filteredActivityOrder.length > 0) {
+        const first = filteredActivityOrder[0]
+        handleRowClick(first.id, first.name ?? first.id)
+      }
+    },
+    [effectiveKey, filteredActivityOrder, handleRowClick]
+  )
 
   const queryState = useQueryState(executionQuery, {
     title: 'Error loading execution',
@@ -384,17 +414,18 @@ export function ExecutionDetailsPanel({
         showFilters={showFilters}
         filters={filters}
         onFilterChange={handleFilterChange}
-        selectedNodeId={resolvedNodeId}
+        selectedNodeId={effectiveKey}
         detailNodeId={effectiveKey}
-        displayNodeName={displayNodeName}
+        displayStepName={displayStepName}
         executionId={executionId}
         selectedNodeState={selectedNodeState}
         selectedNodeType={selectedNodeType}
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        onViewModeChange={handleViewModeChange}
         onRowClick={handleRowClick}
         headerLabel={headerLabel}
         onClosePanel={onClosePanel}
+        panelExpandControl={panelExpandControl}
       />
     )
   }
@@ -413,11 +444,12 @@ export function ExecutionDetailsPanel({
       onFilterChange={handleFilterChange}
       now={now}
       viewMode={viewMode}
-      onViewModeChange={setViewMode}
+      onViewModeChange={handleViewModeChange}
       onRowClick={handleRowClick}
-      selectedNodeId={resolvedNodeId}
+      selectedNodeId={effectiveKey}
       headerLabel={headerLabel}
       onClosePanel={onClosePanel}
+      panelExpandControl={panelExpandControl}
     />
   )
 }

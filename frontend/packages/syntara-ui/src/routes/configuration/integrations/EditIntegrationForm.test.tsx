@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { integrationsClient } from '../../../client'
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 
 import { EditIntegrationForm } from './EditIntegrationForm'
 
@@ -103,7 +103,7 @@ const mockIntegration = {
   refresh_error: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
-  created_by: 'user-1',
+  created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
   labels: {},
 }
 
@@ -130,7 +130,7 @@ const mockAapIntegration = {
   refresh_error: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
-  created_by: 'user-1',
+  created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'user-1', type: 'user' },
   labels: {},
 }
 
@@ -488,13 +488,10 @@ describe('EditIntegrationForm', () => {
   })
 
   describe('Cancel', () => {
-    it('navigates to detail page when Cancel is clicked', async () => {
-      const user = userEvent.setup()
+    it('links cancel to the integration detail page', () => {
       render(<EditIntegrationForm />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-      expect(mockNavigate).toHaveBeenCalledWith({ to: '/configuration/integrations/int-1' })
+      expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/configuration/integrations/int-1')
     })
   })
 

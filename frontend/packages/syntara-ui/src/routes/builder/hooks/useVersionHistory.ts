@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { workflowClient } from '../../../client'
 import type { PaginationFooterProps } from '../../../components/table/PaginationFooter'
 import { useCursorPagination } from '../../../hooks/useCursorPagination'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 import { downloadVersionExport } from '../../../utils/downloadWorkflowExport'
@@ -75,13 +75,10 @@ export function useVersionHistory({ workflowId, isNew, onVersionUpdated }: UseVe
   const updateMetadataMutation = workflowClient.useMutation('patch', '/workflows/{workflow_id}/versions/{version}')
 
   const allVersions = versionsQuery.data?.resources
-  const publishedVersionName = useMemo(
-    () => resolvePublishedVersionName(allVersions as WorkflowVersion[] | undefined),
-    [allVersions]
-  )
+  const publishedVersionName = useMemo(() => resolvePublishedVersionName(allVersions), [allVersions])
   const filteredVersions = useMemo((): WorkflowVersion[] => {
     if (!allVersions) return []
-    if (statusFilter.length === 0) return allVersions as WorkflowVersion[]
+    if (statusFilter.length === 0) return allVersions
     return (allVersions as WorkflowVersion[]).filter((v) => statusFilter.includes(v.status as VersionStatus))
   }, [allVersions, statusFilter])
 

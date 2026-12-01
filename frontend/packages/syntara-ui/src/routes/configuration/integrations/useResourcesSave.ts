@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 
 import { integrationsClient } from '../../../client'
 import { useDirtyFormGuard } from '../../../hooks/useDirtyFormGuard'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 
@@ -75,7 +75,7 @@ export function useResourcesSave(opts: {
     onDiscard: resetToServer,
     title: 'Save resource changes?',
     body: 'You have unsaved changes to enabled resources. Would you like to save before leaving?',
-    saveLabel: 'Save changes',
+    saveLabel: 'Save resources',
     isActive,
   })
 

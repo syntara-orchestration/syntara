@@ -2,7 +2,6 @@ import { Button, EmptyState, EmptyStateBody, Flex, FlexItem, StackItem, Truncate
 import { RhUiConnectedIcon, RhUiDisconnectedIcon, RhUiKeyIcon, RhUiLinkIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { IdentityProvidersAPI } from '@syntara/contracts'
-import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
@@ -22,9 +21,10 @@ import { useQueryState } from '../../../components/states/useQueryState'
 import { SynLink } from '../../../components/SynLink'
 import { DateCell } from '../../../components/table/DateCell'
 import { SynScrollableTableContainer } from '../../../components/table/SynScrollableTableContainer'
+import { useClientPagination } from '../../../hooks/useClientPagination'
 import { useMutationErrorHandler } from '../../../hooks/useMutationErrorHandler'
 import { useTableSort } from '../../../hooks/useTableSort'
-import { useAlerts, type AlertConfig } from '../../../providers/alerts'
+import { useAlerts, type AlertConfig } from '../../../providers/alerts/AlertContext'
 import type { FilterConfig, FilterFieldDefinition } from '../../../types/filters'
 import { FilterOperatorEnum, FilterTypeEnum } from '../../../types/filters'
 import { detachPromise } from '../../../utils/detachPromise'
@@ -37,8 +37,7 @@ import { useUserIdentityPermissions } from './useUserIdentityPermissions'
 type IdentityProvider = IdentityProvidersAPI.components['schemas']['IdentityProviderRead']
 
 type IdentityTableRow =
-  | { kind: 'connected'; identity: UserIdentity }
-  | { kind: 'disconnected'; provider: AuthProvider; issuerUrl: string }
+  { kind: 'connected'; identity: UserIdentity } | { kind: 'disconnected'; provider: AuthProvider; issuerUrl: string }
 
 function getIdentitySortKey(sortIndex: number, row: IdentityTableRow): string {
   if (row.kind === 'connected') {
@@ -213,25 +212,6 @@ function DisconnectedIdentityRow({
   )
 }
 
-function useIdentityPagination() {
-  const identitiesFilter = useLocalFilterState()
-  const { setAllFilters } = identitiesFilter
-  const [page, setPage] = useState(1)
-  const [perPage, setPerPage] = useState(20)
-  const handlePerPageChange = useCallback((n: number) => {
-    setPerPage(n)
-    setPage(1)
-  }, [])
-  const handleFilterChange = useCallback(
-    (f: FilterConfig[]) => {
-      setAllFilters(f)
-      setPage(1)
-    },
-    [setAllFilters]
-  )
-  return { identitiesFilter, page, setPage, perPage, handlePerPageChange, handleFilterChange }
-}
-
 function IdentityDialogsWrapper({
   identityToDetach,
   isDetaching,
@@ -305,13 +285,21 @@ export function UserIdentitiesPanel({
   isLocalUser = false,
   hasPassword,
 }: Readonly<UserIdentitiesPanelProps>) {
-  const navigate = useNavigate()
   const identityPermissions = useUserIdentityPermissions()
   const { showAlert } = useAlerts()
   const handleMutationError = useMutationErrorHandler()
   const [identityToDetach, setIdentityToDetach] = useState<UserIdentity | null>(null)
   const [convertProvider, setConvertProvider] = useState<ConvertProviderInfo | null>(null)
-  const { identitiesFilter, page, setPage, perPage, handlePerPageChange, handleFilterChange } = useIdentityPagination()
+  const identitiesFilter = useLocalFilterState()
+  const { setAllFilters } = identitiesFilter
+  const { paginate, getFooterProps, resetPage } = useClientPagination()
+  const handleFilterChange = useCallback(
+    (f: FilterConfig[]) => {
+      setAllFilters(f)
+      resetPage()
+    },
+    [setAllFilters, resetPage]
+  )
   const { providers, isLoading: isProvidersLoading } = useAuthProviders()
   const isSelf = userId === currentUserId
   useLinkError(showAlert)
@@ -346,7 +334,11 @@ export function UserIdentitiesPanel({
 
   const filteredRows = applyLocalFilters(allRows, identitiesFilter.filters, getIdentityFilterValue)
 
-  const { activeSortIndex, getSortParams, sortData } = useTableSort({ initialSortIndex: 1, initialDirection: 'asc' })
+  const { activeSortIndex, getSortParams, sortData } = useTableSort({
+    initialSortIndex: 1,
+    initialDirection: 'asc',
+    onSortChange: resetPage,
+  })
   const sortedRows = sortData(filteredRows, (row) => getIdentitySortKey(activeSortIndex, row))
 
   const queryState = useQueryState(query, {
@@ -373,9 +365,7 @@ export function UserIdentitiesPanel({
   const hasActiveFilters = identitiesFilter.filters.length > 0
   const showTable = identities.length > 0 || (!isBuiltinUser && unlinkedProviders.length > 0) || hasActiveFilters
 
-  const handleTransferIdentity = identityPermissions.canAttach
-    ? () => detachPromise(navigate({ to: AppRoute.AccessManagement.TransferIdentity.replace(':userId', userId) }))
-    : undefined
+  const transferIdentityTo = AppRoute.AccessManagement.TransferIdentity.replace(':userId', userId)
 
   const dialogs = (
     <IdentityDialogsWrapper
@@ -433,14 +423,15 @@ export function UserIdentitiesPanel({
                 isDisabled={!identityPermissions.canAttach}
                 content={identityPermissions.tooltips.attach}
               >
-                <Button
-                  variant="primary"
-                  icon={<RhUiLinkIcon />}
-                  isAriaDisabled={!identityPermissions.canAttach}
-                  onClick={handleTransferIdentity}
-                >
-                  Transfer identity
-                </Button>
+                {identityPermissions.canAttach ? (
+                  <SynLink to={transferIdentityTo} variant="primary" icon={<RhUiLinkIcon />}>
+                    Transfer identity
+                  </SynLink>
+                ) : (
+                  <Button variant="primary" icon={<RhUiLinkIcon />} isAriaDisabled>
+                    Transfer identity
+                  </Button>
+                )}
               </DisabledWithTooltip>
             </FlexItem>
           )}
@@ -451,18 +442,7 @@ export function UserIdentitiesPanel({
           <SynEmptyStateFilter clearAllFilters={identitiesFilter.clearAllFilters} />
         </StackItem>
       ) : (
-        <SynScrollableTableContainer
-          caption="User identities table"
-          footer={{
-            page,
-            perPage,
-            total: sortedRows.length,
-            hasNext: page * perPage < sortedRows.length,
-            onPrev: () => setPage((p) => Math.max(1, p - 1)),
-            onNext: () => setPage((p) => p + 1),
-            onPerPageChange: handlePerPageChange,
-          }}
-        >
+        <SynScrollableTableContainer caption="User identities table" footer={getFooterProps(sortedRows.length)}>
           <Thead>
             <Tr>
               <Th sort={getSortParams(0)}>Provider</Th>
@@ -474,7 +454,7 @@ export function UserIdentitiesPanel({
             </Tr>
           </Thead>
           <Tbody>
-            {sortedRows.slice((page - 1) * perPage, page * perPage).map((row) => {
+            {paginate(sortedRows).map((row) => {
               if (row.kind === 'connected') {
                 return (
                   <ConnectedIdentityRow

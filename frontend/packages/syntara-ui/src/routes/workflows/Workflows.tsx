@@ -4,18 +4,20 @@ import type { WorkflowAPI } from '@syntara/contracts'
 import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo, useState } from 'react'
 
+import { AppRoute } from '../../app/AppRoute'
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynListPanel } from '../../components/panels/list/SynListPanel'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
+import { SynLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { builtinProjectTooltip } from '../../hooks/permissionUtils'
 import { useCursorPagination, useCursorReset } from '../../hooks/useCursorPagination'
 import { useDialogState } from '../../hooks/useDialogState'
 import { useProjectSelector } from '../../hooks/useProjectSelector'
 import { useProjectsForGrouping } from '../../hooks/useProjectsForGrouping'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
 import { useDocLink } from '../../utils/docs/useDocLink'
@@ -32,7 +34,7 @@ import { useWorkflowsPageToolbar } from './useWorkflowsPageToolbar'
 import { useWorkflowsQuery } from './useWorkflowsQuery'
 import { WorkflowDialogs } from './WorkflowDialogs'
 import { transformIsEnabledFilter, workflowFilterDefinitions } from './workflowFilterDefinitions'
-import { buildWorkflowRowActions } from './workflowRowActions'
+import type { WorkflowRowActionCallbacks } from './workflowRowActions'
 import { WorkflowsListView } from './WorkflowsListView'
 import { workflowDefaultSort, workflowTableColumns } from './workflowTableColumns'
 
@@ -45,7 +47,47 @@ type WorkflowsPageToolbarProps = {
   showWorkflowActions: boolean
   showImportWorkflow: boolean
   onImportClick: () => void
-  onCreateClick: () => void
+}
+
+type WorkflowsRowActionDeps = {
+  navigate: ReturnType<typeof useNavigate>
+  runDialog: ReturnType<typeof useDialogState<Workflow>>
+  publishDialog: ReturnType<typeof useDialogState<Workflow>>
+  unpublishDialog: ReturnType<typeof useDialogState<Workflow>>
+  deleteDialog: ReturnType<typeof useDialogState<Workflow>>
+  duplicateWorkflow: (wf: Workflow) => Promise<void>
+  showError: ReturnType<typeof useAlerts>['showError']
+  isDuplicating: boolean
+}
+
+function buildWorkflowsRowActionCallbacks({
+  navigate,
+  runDialog,
+  publishDialog,
+  unpublishDialog,
+  deleteDialog,
+  duplicateWorkflow,
+  showError,
+  isDuplicating,
+}: WorkflowsRowActionDeps): WorkflowRowActionCallbacks {
+  return {
+    navigate,
+    onRun: (wf) => runDialog.open(wf),
+    onDuplicate: (wf) => detachPromise(duplicateWorkflow(wf)),
+    onExport: (wf) => {
+      if (wf.id) {
+        detachPromise(
+          downloadWorkflowExportById(wf.id).catch((err: unknown) => {
+            showError({ title: 'Export failed', description: getErrorMessage(err) })
+          })
+        )
+      }
+    },
+    onPublish: (wf) => publishDialog.open(wf),
+    onUnpublish: (wf) => unpublishDialog.open(wf),
+    onDelete: (wf) => deleteDialog.open(wf),
+    isDuplicating,
+  }
 }
 
 function WorkflowsPageToolbar({
@@ -55,7 +97,6 @@ function WorkflowsPageToolbar({
   showWorkflowActions,
   showImportWorkflow,
   onImportClick,
-  onCreateClick,
 }: WorkflowsPageToolbarProps) {
   return (
     <>
@@ -68,9 +109,15 @@ function WorkflowsPageToolbar({
       )}
       {showWorkflowActions && (
         <DisabledWithTooltip isDisabled={!canCreate} content={createTooltip}>
-          <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled={!canCreate} onClick={onCreateClick}>
-            Create workflow
-          </Button>
+          {canCreate ? (
+            <SynLink to={AppRoute.WorkflowBuilder.New} variant="primary" icon={<RhUiAddIcon />}>
+              Create workflow
+            </SynLink>
+          ) : (
+            <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+              Create workflow
+            </Button>
+          )}
         </DisabledWithTooltip>
       )}
       {headerProjectActions.length > 0 && <SynKebabMenu actions={headerProjectActions} aria-label="Project actions" />}
@@ -95,8 +142,10 @@ export default function Workflows() {
   const projectsForGrouping = useProjectsForGrouping(projects, isAllProjects)
   const projectsById = useMemo(() => new Map(projectsForGrouping.map((p) => [p.id, p])), [projectsForGrouping])
   // UUID — same as builder `resourceProject` so useCanI cache keys stay aligned.
+  // createOnly: toolbar Create/Import only; row kebabs check per workflow.project_id.
   const permissions = useWorkflowPermissions({
     resourceProject: selectedProjectId ?? undefined,
+    createOnly: true,
   })
   const { projectPermissions, projectEditDialog, projectDeleteDialog, projectActionCallbacks } =
     useWorkflowProjectControls(projects, selectedProjectId)
@@ -162,7 +211,13 @@ export default function Workflows() {
     isAllProjects
   )
 
-  useCursorReset(sortedWorkflows.length, hasActiveFilters, cursor, workflowsQuery.isFetching, resetPagination)
+  useCursorReset({
+    itemCount: sortedWorkflows.length,
+    hasActiveFilters,
+    cursor,
+    isFetching: workflowsQuery.isFetching,
+    resetPagination,
+  })
 
   const { handleDeleteProject: handleDeleteProjectBase, isDeletingProject } = useProjectActions({
     showSuccess,
@@ -192,29 +247,8 @@ export default function Workflows() {
     projectPermissions,
   })
 
-  const getRowActions = (workflow: Workflow) => {
-    const isBuiltinProject = !!selectedProject?.is_builtin || !!projectsById.get(workflow.project_id)?.is_builtin
-    return buildWorkflowRowActions(workflow, permissions, isBuiltinProject, {
-      navigate,
-      onRun: (wf) => runDialog.open(wf),
-      onDuplicate: (wf) => detachPromise(duplicateWorkflow(wf)),
-      onExport: (wf) => {
-        if (wf.id) {
-          detachPromise(
-            downloadWorkflowExportById(wf.id).catch((err: unknown) => {
-              showError({ title: 'Export failed', description: getErrorMessage(err) })
-            })
-          )
-        }
-      },
-      onPublish: (wf) => publishDialog.open(wf),
-      onUnpublish: (wf) => unpublishDialog.open(wf),
-      onDelete: (wf) => deleteDialog.open(wf),
-      isDuplicating,
-    })
-  }
-
-  const hasQueryState = workflowsQuery.isPending || !!workflowsQuery.error
+  const hasQueryError = !!workflowsQuery.error
+  const isInitialWorkflowsLoad = workflowsQuery.isLoading
   return (
     <>
       <SynPage>
@@ -222,9 +256,9 @@ export default function Workflows() {
         <SynPageHeader
           title="Workflows"
           docLink={workflowsDocLink}
-          projectSelector={hasQueryState ? undefined : ProjectSelector}
+          projectSelector={hasQueryError ? undefined : ProjectSelector}
           toolbar={
-            !hasQueryState && showToolbar ? (
+            !hasQueryError && showToolbar ? (
               <WorkflowsPageToolbar
                 headerProjectActions={headerProjectActions}
                 canCreate={permissions.canCreate && !selectedProject?.is_builtin}
@@ -234,7 +268,6 @@ export default function Workflows() {
                 showWorkflowActions={showWorkflowActions}
                 showImportWorkflow={showImportWorkflow}
                 onImportClick={() => setImportDialogOpen(true)}
-                onCreateClick={() => detachPromise(navigate({ to: '/workflow-builder/new' }))}
               />
             ) : undefined
           }
@@ -243,20 +276,17 @@ export default function Workflows() {
         <SynPageBody>
           <SynListPanel>
             <WorkflowsListView
-              isPending={workflowsQuery.isPending}
+              isPending={isInitialWorkflowsLoad}
               error={workflowsQuery.error}
               onRetry={() => detachPromise(workflowsQuery.refetch())}
-              isFetching={workflowsQuery.isFetching}
               sortedWorkflows={sortedWorkflows}
               hasActiveFilters={hasActiveFilters}
               filters={filters}
               filterFieldDefinitions={workflowFilterDefinitions}
               onFilterChange={handleFilterChange}
               onClearAllFilters={handleClearAllFilters}
-              onCreateWorkflow={
-                permissions.canCreate && !selectedProject?.is_builtin
-                  ? () => detachPromise(navigate({ to: '/workflow-builder/new' }))
-                  : undefined
+              createWorkflowTo={
+                permissions.canCreate && !selectedProject?.is_builtin ? AppRoute.WorkflowBuilder.New : undefined
               }
               footer={getFooterProps(workflowsQuery.data)}
               getSortParams={getSortParams}
@@ -264,7 +294,19 @@ export default function Workflows() {
               groupedWorkflows={groupedWorkflows}
               collapsedProjects={collapsedProjects}
               onToggleProject={toggleProjectCollapsed}
-              getRowActions={getRowActions}
+              isWorkflowProjectBuiltin={(workflow) =>
+                !!selectedProject?.is_builtin || !!projectsById.get(workflow.project_id)?.is_builtin
+              }
+              rowActionCallbacks={buildWorkflowsRowActionCallbacks({
+                navigate,
+                runDialog,
+                publishDialog,
+                unpublishDialog,
+                deleteDialog,
+                duplicateWorkflow,
+                showError,
+                isDuplicating,
+              })}
               projectActionCallbacks={projectActionCallbacks}
             />
           </SynListPanel>

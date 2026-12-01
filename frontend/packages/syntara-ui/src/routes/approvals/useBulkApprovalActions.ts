@@ -2,9 +2,27 @@ import { useState } from 'react'
 
 import { approvalsClient } from '../../client'
 import { useMutationErrorHandler } from '../../hooks/useMutationErrorHandler'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
 
 type DecisionType = 'approved' | 'rejected'
+
+const BULK_DECISION_COPY: Record<
+  DecisionType,
+  { actionLabel: string; actionPastTense: string; actionNoun: string; successTitle: string }
+> = {
+  approved: {
+    actionLabel: 'approved',
+    actionPastTense: 'Approved',
+    actionNoun: 'approval',
+    successTitle: 'Approvals submitted',
+  },
+  rejected: {
+    actionLabel: 'rejected',
+    actionPastTense: 'Rejected',
+    actionNoun: 'rejection',
+    successTitle: 'Approvals rejected',
+  },
+}
 
 export function useBulkApprovalActions(selectedApprovalIds: Set<string>, onSuccess: () => void) {
   const { showSuccess, showAlert } = useAlerts()
@@ -21,10 +39,7 @@ export function useBulkApprovalActions(selectedApprovalIds: Set<string>, onSucce
       notes: note,
     }))
 
-    const actionLabel = status === 'approved' ? 'approved' : 'rejected'
-    const actionPastTense = status === 'approved' ? 'Approved' : 'Rejected'
-    const actionNoun = status === 'approved' ? 'approval' : 'rejection'
-    const successTitle = status === 'approved' ? 'Approvals submitted' : 'Approvals rejected'
+    const { actionLabel, actionPastTense, actionNoun, successTitle } = BULK_DECISION_COPY[status]
 
     bulkDecisionMutation.mutate(
       { body: { decisions } },

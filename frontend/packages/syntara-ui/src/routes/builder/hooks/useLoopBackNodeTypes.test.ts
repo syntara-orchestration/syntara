@@ -3,7 +3,7 @@ import { renderHook } from '@testing-library/react'
 import { type Dispatch, type SetStateAction } from 'react'
 import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest'
 
-import { FlowNodeType } from '../../../constants'
+import { FlowNodeType } from '../../../constants/nodeTypes'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 import { detectLoopBackNodes } from '../utils/detectLoopBackNodes'
 import type { EdgeType } from '../utils/workflowToGraph'
@@ -52,7 +52,7 @@ describe('useLoopBackNodeTypes', () => {
       if (typeof updater === 'function') {
         currentNodes = updater(currentNodes)
       }
-    }) as unknown as Dispatch<SetStateAction<NodeType[]>>
+    })
   })
 
   it('does nothing when not initialized', () => {

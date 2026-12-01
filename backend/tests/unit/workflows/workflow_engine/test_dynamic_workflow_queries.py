@@ -14,19 +14,19 @@ import asyncio
 import copy
 from collections.abc import Generator
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.graph import ActivityNode, WorkflowGraph
-from syntara.workflows.workflow_engine.graph_backend import InMemoryGraphBackend
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
+from syntara.workflow_core.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.models import (
     ForEachLoopState,
     NodeType,
 )
-from syntara.workflows.workflow_engine.utils.credential_scrubber import REDACTED
+from syntara.workflow_core.utils.credential_scrubber import REDACTED
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 
 
@@ -34,7 +34,7 @@ from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 def _mock_temporal_workflow() -> Generator[MagicMock]:
     """Mock the Temporal workflow module to avoid 'Not in workflow event loop' errors."""
     mock_logger = MagicMock()
-    with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+    with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
         mock_wf.logger = mock_logger
         mock_wf.info.return_value = MagicMock(workflow_id="test-wf-id")
         yield mock_wf
@@ -51,6 +51,8 @@ def _make_workflow(
     wf.failed_nodes = failed_nodes if failed_nodes is not None else {}
     wf.resolver = resolver if resolver is not None else NamespaceResolver()
     wf.node_inputs = {}
+    wf.activity_input_history = {}
+    wf.activity_output_history = {}
     wf.node_control_data = {}
     wf.loop_state = {}
     wf.loop_body_map = {}
@@ -153,6 +155,21 @@ class TestGetActivityInputQuery:
         wf.node_inputs["trigger"] = {"body": {"key": "value"}}
         assert wf.get_activity_input("trigger") == {"body": {"key": "value"}}
 
+    def test_returns_input_for_requested_loop_iteration(self) -> None:
+        wf = _make_workflow()
+        wf.node_inputs["node_a"] = {"value": 3}
+        wf.activity_input_history["node_a"] = [{"value": 1}, {"value": 2}, {"value": 3}]
+
+        assert wf.get_activity_input("node_a", 0) == {"value": 1}
+        assert wf.get_activity_input("node_a", 1) == {"value": 2}
+        assert wf.get_activity_input("node_a", 2) == {"value": 3}
+
+    def test_returns_nested_loop_value_by_full_temporal_activity_id(self) -> None:
+        wf = _make_workflow()
+        wf.activity_input_history["inner_iter_1_iter_0"] = [{"value": "outer-1-inner-0"}]
+
+        assert wf.get_activity_input("inner_iter_1_iter_0") == {"value": "outer-1-inner-0"}
+
 
 # ---------------------------------------------------------------------------
 # Tests: get_activity_output query
@@ -179,6 +196,54 @@ class TestGetActivityOutputQuery:
         wf = _make_workflow()
         wf.resolver.set_namespace("trigger", {"url": "http://example.com"})
         assert wf.get_activity_output("trigger") == {"url": "http://example.com"}
+
+    def test_returns_output_for_requested_loop_iteration(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("node_a", {"stdout": "3\\n"})
+        wf.activity_output_history["node_a"] = [
+            {"stdout": "1\\n"},
+            {"stdout": "2\\n"},
+            {"stdout": "3\\n"},
+        ]
+
+        assert wf.get_activity_output("node_a", 0) == {"stdout": "1\\n"}
+        assert wf.get_activity_output("node_a", 1) == {"stdout": "2\\n"}
+        assert wf.get_activity_output("node_a", 2) == {"stdout": "3\\n"}
+
+    def test_returns_nested_loop_output_by_full_temporal_activity_id(self) -> None:
+        wf = _make_workflow()
+        wf.activity_output_history["inner_iter_1_iter_0"] = [{"stdout": "outer-1-inner-0\\n"}]
+
+        assert wf.get_activity_output("inner_iter_1_iter_0") == {"stdout": "outer-1-inner-0\\n"}
+
+
+# ---------------------------------------------------------------------------
+# Tests: get_activity_output_when_ready update handler
+# ---------------------------------------------------------------------------
+
+
+class TestGetActivityOutputWhenReady:
+    """Test the get_activity_output_when_ready update handler."""
+
+    @pytest.fixture(autouse=True)
+    def _patch_wait_condition(self, _mock_temporal_workflow: MagicMock) -> None:
+        _mock_temporal_workflow.wait_condition = AsyncMock()
+
+    @pytest.mark.asyncio
+    async def test_returns_output_when_namespace_exists(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("node_a", {"status": "ok", "result": 42})
+        output = await wf.get_activity_output_when_ready("node_a")
+        assert output == {"status": "ok", "result": 42}
+
+    @pytest.mark.asyncio
+    async def test_scrubs_credentials_in_output(self) -> None:
+        wf = _make_workflow()
+        wf.resolver.set_namespace("node_a", {"result": "ok", "bearer_token": "secret"})
+        output = await wf.get_activity_output_when_ready("node_a")
+        assert output is not None
+        assert output["bearer_token"] == REDACTED
+        assert output["result"] == "ok"
 
 
 # --- _determine_output_port ---
@@ -235,6 +300,85 @@ class TestArePredecessorsComplete:
         wf = _make_workflow(skipped_nodes={"node_b"})
         graph = _build_fanin_graph()
         wf.resolver.set_namespace("node_a", {"result": "a"})
+        assert wf._are_predecessors_complete("converge_node", graph) is True
+
+    def test_loop_still_iterating_blocks_converge(self) -> None:
+        """A loop predecessor that last routed to 'iterate' is not complete."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
+        backend.add_node("other_step", {"id": "other_step", "type": "script", "parameters": {}})
+        backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
+        backend.add_edge("trigger", "loop_node", None)
+        backend.add_edge("trigger", "other_step", None)
+        backend.add_edge("loop_node", "converge_node", {"from_port": "complete"})
+        backend.add_edge("other_step", "converge_node", None)
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.resolver.set_namespace("loop_node", {"iteration_count": 0, "status": "completed"})
+        wf.node_control_data["loop_node"] = {"next_port": "iterate"}
+        wf.resolver.set_namespace("other_step", {"result": "done"})
+
+        assert wf._are_predecessors_complete("converge_node", graph) is False
+
+    def test_loop_completed_allows_converge(self) -> None:
+        """A loop predecessor that last routed to 'complete' satisfies the gate."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
+        backend.add_node("other_step", {"id": "other_step", "type": "script", "parameters": {}})
+        backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
+        backend.add_edge("trigger", "loop_node", None)
+        backend.add_edge("trigger", "other_step", None)
+        backend.add_edge("loop_node", "converge_node", {"from_port": "complete"})
+        backend.add_edge("other_step", "converge_node", None)
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.resolver.set_namespace("loop_node", {"iteration_count": 3, "status": "completed"})
+        wf.node_control_data["loop_node"] = {"next_port": "complete"}
+        wf.resolver.set_namespace("other_step", {"result": "done"})
+
+        assert wf._are_predecessors_complete("converge_node", graph) is True
+
+    def test_failed_predecessor_blocks_converge_all(self) -> None:
+        """A failed (non-CoF) predecessor blocks the ALL gate."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
+        backend.add_node("other_step", {"id": "other_step", "type": "script", "parameters": {}})
+        backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
+        backend.add_edge("trigger", "loop_node", None)
+        backend.add_edge("trigger", "other_step", None)
+        backend.add_edge("loop_node", "converge_node", {"from_port": "complete"})
+        backend.add_edge("other_step", "converge_node", None)
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow(failed_nodes={"loop_node": "body failed"})
+        wf.resolver.set_namespace("loop_node", {"status": "failed"})
+        wf.resolver.set_namespace("other_step", {"result": "done"})
+
+        assert wf._are_predecessors_complete("converge_node", graph) is False
+
+    def test_cof_failed_predecessor_allows_converge_all(self) -> None:
+        """A CoF-failed predecessor counts as completed for the ALL gate."""
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        backend.add_node("loop_node", {"id": "loop_node", "type": "loop", "parameters": {}})
+        backend.add_node("other_step", {"id": "other_step", "type": "script", "parameters": {}})
+        backend.add_node("converge_node", {"id": "converge_node", "type": "converge", "parameters": {}})
+        backend.add_edge("trigger", "loop_node", None)
+        backend.add_edge("trigger", "other_step", None)
+        backend.add_edge("loop_node", "converge_node", {"from_port": "complete"})
+        backend.add_edge("other_step", "converge_node", None)
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow(failed_nodes={"loop_node": "body failed"})
+        wf._cof_failed_nodes.add("loop_node")
+        wf.resolver.set_namespace("loop_node", {"status": "failed"})
+        wf.resolver.set_namespace("other_step", {"result": "done"})
+
         assert wf._are_predecessors_complete("converge_node", graph) is True
 
 
