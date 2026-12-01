@@ -1,0 +1,98 @@
+---
+# Smoke run: VPC egress probe.
+#
+# The 0.4 provision task is the only one that passes `--vpc-id` to mapt (read
+# from the `vpc-id` key of the aws-mapt-credentials secret, BYO VPC). 0.2
+# creates its own VPC and passes; 0.4 fails inside cloud-init `scripts_user`
+# after ~6.5 min — the shape of a bootstrap that cannot reach the network
+# (dnf installs timing out). This run inspects the VPC the deploy is told to
+# use: IGW attachment and a 0.0.0.0/0 route, which is what a kind bootstrap
+# needs to install containerd/kind.
+#
+# It never provisions a cluster; it only reads AWS metadata.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  annotations:
+    build.appstudio.openshift.io/repo: '{{source_url}}?rev={{revision}}'
+    build.appstudio.redhat.com/commit_sha: '{{revision}}'
+    build.appstudio.redhat.com/pull_request_number: '{{pull_request_number}}'
+    build.appstudio.redhat.com/target_branch: '{{target_branch}}'
+    pipelinesascode.tekton.dev/cancel-in-progress: "false"
+    pipelinesascode.tekton.dev/max-keep-runs: "10"
+    pipelinesascode.tekton.dev/on-cel-expression: >-
+      event == "pull_request" && target_branch == "feat/ANSTRAT-1803" &&
+      ".tekton/ci-provision-smoke-vpc-egress-probe-pull-request.yaml".pathChanged()
+  labels:
+    appstudio.openshift.io/application: ansible-automation-orchestrator-devel
+    appstudio.openshift.io/component: ansible-automation-orchestrator-backend-devel
+    pipelines.appstudio.openshift.io/type: test
+  name: ci-provision-smoke-vpc-egress-probe-pull-request
+  namespace: nexus-tenant
+spec:
+  pipelineSpec:
+    description: Read-only probe of the BYO VPC used by the 0.4 provision path.
+    tasks:
+      - name: vpc-egress-probe
+        taskSpec:
+          volumes:
+            - name: aws-credentials
+              secret:
+                secretName: aws-mapt-credentials
+          steps:
+            - name: probe
+              image: public.ecr.aws/aws-cli/aws-cli:2.17.0
+              volumeMounts:
+                - {name: aws-credentials, mountPath: /opt/aws-credentials}
+              script: |
+                #!/usr/bin/env bash
+                set -uo pipefail
+                cd /opt/aws-credentials
+                echo "== keys present in the secret (names only) =="
+                ls -1
+
+                pick() { for k in "$@"; do [ -s "$k" ] && { tr -d '\n' < "$k"; return 0; }; done; return 1; }
+
+                export AWS_ACCESS_KEY_ID="$(pick access-key access_key_id aws_access_key_id accessKeyId)"
+                export AWS_SECRET_ACCESS_KEY="$(pick secret-key secret_access_key aws_secret_access_key secretKey)"
+                export AWS_REGION="$(pick region aws_region aws-region || echo us-east-2)"
+                export AWS_DEFAULT_REGION="$AWS_REGION"
+                VPC_ID="$(pick vpc-id vpc_id || true)"
+
+                echo "== region: $AWS_REGION =="
+                echo "== vpc-id from the secret: ${VPC_ID:-<none>} =="
+
+                if [ -z "${VPC_ID}" ]; then
+                  echo "RESULT: no vpc-id in the secret -> the 0.4 task would NOT pass --vpc-id (mapt creates its own VPC)."
+                  exit 0
+                fi
+
+                aws ec2 describe-vpcs --vpc-ids "$VPC_ID" \
+                  --query 'Vpcs[0].[VpcId,CidrBlock,State,IsDefault]' --output text || { echo "RESULT: cannot describe $VPC_ID"; exit 0; }
+
+                echo "== internet gateway attachment =="
+                aws ec2 describe-internet-gateways \
+                  --filters "Name=attachment.vpc-id,Values=$VPC_ID" \
+                  --query 'InternetGateways[].[InternetGatewayId,Attachments[0].State]' --output text || true
+
+                echo "== route tables =="
+                aws ec2 describe-route-tables \
+                  --filters "Name=vpc-id,Values=$VPC_ID" \
+                  --query 'RouteTables[].[RouteTableId,Associations[0].SubnetId,Routes[?DestinationCidrBlock==`0.0.0.0/0`].GatewayId | [0],Routes[?DestinationCidrBlock==`0.0.0.0/0`].NatGatewayId | [0]]' \
+                  --output text || true
+
+                echo "== default-route present? =="
+                GW=$(aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$VPC_ID" \
+                  --query 'RouteTables[].Routes[?DestinationCidrBlock==`0.0.0.0/0`].GatewayId' --output text 2>/dev/null | head -1)
+                NAT=$(aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$VPC_ID" \
+                  --query 'RouteTables[].Routes[?DestinationCidrBlock==`0.0.0.0/0`].NatGatewayId' --output text 2>/dev/null | head -1)
+                if [ -z "${GW// }${NAT// }" ]; then
+                  echo "RESULT: NO 0.0.0.0/0 route in $VPC_ID -> instances have no egress; the kind bootstrap cannot install packages (matches the cloud-init scripts_user failure)."
+                else
+                  echo "RESULT: default route present (gw='${GW:-none}' nat='${NAT:-none}') -> VPC egress is fine; look elsewhere."
+                fi
+  taskRunTemplate:
+    serviceAccountName: konflux-integration-runner
+  timeouts:
+    pipeline: 15m
+    tasks: 10m
