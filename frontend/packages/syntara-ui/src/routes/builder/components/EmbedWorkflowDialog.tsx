@@ -55,8 +55,8 @@ function getEmbedDisabledReason(state: {
   hasResourceRefs: boolean
   hasSelfReference: boolean
 }): string | undefined {
-  if (!state.hasPreview) return 'Select a published workflow to embed.'
   if (state.isFetching) return 'Preparing the copy…'
+  if (!state.hasPreview) return 'Select a published workflow to embed.'
   if (state.hasResourceRefs)
     return 'Resolve the credential or integration references in the source workflow before embedding.'
   if (state.hasSelfReference) return 'This workflow references the workflow you are editing, which would create a loop.'
@@ -101,9 +101,10 @@ function EmbedPreviewBody({
             title="Embedding is blocked: this workflow references credentials or integrations."
           >
             <Content component="p">
-              {resourceRefs.length} copied step(s) reference project-scoped resources. Permission to use them cannot be
-              verified at copy time, so embedding is held pending the authorization review. Remove these references from
-              the source workflow, or wait for the decision, before embedding.
+              {resourceRefs.length} copied {resourceRefs.length === 1 ? 'step references' : 'steps reference'}{' '}
+              project-scoped resources. Permission to use them cannot be verified at copy time, so embedding is held
+              pending the authorization review. Remove these references from the source workflow, or wait for the
+              decision, before embedding.
             </Content>
             <List>
               {resourceRefs.map((n) => (
@@ -122,8 +123,9 @@ function EmbedPreviewBody({
             title="Embedding is blocked: this workflow references the workflow you're editing."
           >
             <Content component="p">
-              {selfReferenceCount} copied step(s) reference the current workflow. Embedding them would make the workflow
-              call itself, creating a loop. Remove the self-reference from the source workflow before embedding.
+              {selfReferenceCount} copied {selfReferenceCount === 1 ? 'step references' : 'steps reference'} the current
+              workflow. Embedding them would make the workflow call itself, creating a loop. Remove the self-reference
+              from the source workflow before embedding.
             </Content>
           </Alert>
         </StackItem>
