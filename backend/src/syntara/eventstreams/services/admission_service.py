@@ -26,6 +26,7 @@ from syntara.eventstreams.services.execution_store import EventExecutionStore
 from syntara.eventstreams.services.lifecycle_admission import lifecycle_admissible
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
 from syntara.eventstreams.services.worker_resources import EventWorkerResources
+from syntara.metrics.kafka_trigger import kafka_trigger_accepted
 from syntara.workflows.models.workflow import Workflow
 
 type SchedulingResult = ResolvedDelivery | RetryDelivery | BlockedDelivery
@@ -115,6 +116,7 @@ class EventAdmissionService:
             # An unclassified launcher error may follow acceptance. Only the
             # adapter can positively identify a rejected, unsubmitted start.
             return BlockedDelivery(error_code=SchedulingFailureCode.EVIDENCE_MISMATCH)
+        kafka_trigger_accepted()
         return await self._confirm(prepared, acceptance)
 
     async def _reject_attempt(self, handoff_id: UUID, failure: EventLaunchError) -> SchedulingResult:

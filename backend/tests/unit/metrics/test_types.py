@@ -42,6 +42,18 @@ class TestMetricType:
             "CACHE_UTILIZATION",
             "CACHE_POOL_RETRY",
             "CACHE_POOL_RETRY_BACKOFF_DURATION",
+            # Kafka
+            "KAFKA_PUBLISH_SEND_DURATION",
+            "KAFKA_PUBLISH_ATTEMPT_DURATION",
+            "KAFKA_PUBLISH_RECORD_SIZE",
+            "KAFKA_PUBLISH_PAYLOAD_SIZE",
+            "KAFKA_PUBLISH_TEMPORAL_ARGUMENT_SIZE",
+            "KAFKA_PUBLISH_STATUS",
+            "KAFKA_RETRY",
+            "KAFKA_CONSUME_DURATION",
+            "KAFKA_TRIGGER_DURATION",
+            "KAFKA_CONNECT_DURATION",
+            "KAFKA_CREDENTIAL_ROTATION_DURATION",
             # Workflow
             "WORKFLOW_DURATION",
             "WORKFLOW_STATUS",
@@ -127,6 +139,7 @@ class TestMetricType:
         expected_categories = {
             "llm",
             "cache",
+            "kafka",
             "workflow",
             "agent",
             "error",

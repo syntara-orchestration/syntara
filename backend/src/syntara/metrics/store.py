@@ -117,6 +117,14 @@ class MetricsStore:
         with self._lock:
             self._records.clear()
 
+    def clear_types(self, metric_types: frozenset[MetricType]) -> None:
+        """Remove observations from a previous generation of selected metrics."""
+        with self._lock:
+            self._records = deque(
+                (record for record in self._records if record.metric_type not in metric_types),
+                maxlen=self._max_records,
+            )
+
     @property
     def retention(self) -> timedelta:
         """The configured retention period."""

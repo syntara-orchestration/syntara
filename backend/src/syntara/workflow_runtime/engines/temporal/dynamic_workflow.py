@@ -8,6 +8,7 @@ import asyncio
 import collections
 import copy
 import json
+import sys
 from datetime import datetime, timedelta
 from typing import Any, ClassVar, cast
 
@@ -18,6 +19,8 @@ from temporalio.exceptions import TimeoutError as TemporalTimeoutError
 
 with workflow.unsafe.imports_passed_through():
     from syntara.core.exceptions import SafeValueError
+    from syntara.metrics.kafka import kafka_size_bucket
+    from syntara.metrics.kafka_publish import record_publish_invocation
     from syntara.workflow_core.models import ActivityName
     from syntara.workflow_core.utils.credential_scrubber import (
         scrub_credential_values,
@@ -2317,6 +2320,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         deadline = workflow.now() + timedelta(seconds=KAFKA_PUBLISH_BUDGET_SECONDS)
         sending = False
         prepared: dict[str, Any] = {}
+        succeeded = False
+        size_bucket = "unknown"
+        sizes: dict[str, int] = {}
         try:
             # Validate the stored literal references as well as resolved data.
             # Runtime templating must never bypass destination restrictions.
@@ -2338,11 +2344,13 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 if resolved.cloudevents_mode
                 else None
             )
-            compile_publish_message(resolved, cloudevents=cloudevents)
+            _, _, _, record_size = compile_publish_message(resolved, cloudevents=cloudevents)
+            size_bucket = kafka_size_bucket(record_size)
             remaining = _publish_remaining_budget(deadline)
             prepare_args = [parameters, self._project_id, min(timeout_seconds, remaining), deadline.isoformat()]
             prepare_args.extend([cloudevents] if cloudevents is not None else [])
-            if temporal_argument_size(prepare_args) > TEMPORAL_PAYLOAD_MAX_BYTES:
+            sizes["prepare"] = temporal_argument_size(prepare_args)
+            if sizes["prepare"] > TEMPORAL_PAYLOAD_MAX_BYTES:
                 fail_publish("kafka_arguments_too_large")
             async with asyncio.timeout(remaining):
                 prepared = await workflow.execute_activity(
@@ -2360,11 +2368,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 prepared["_kafka_publish_deadline"] = deadline.isoformat()
                 prepared[ENGINE_TIMEOUT_SECONDS_KEY] = timeout_seconds
                 args = [prepared, node.outputs, self._project_id]
-                if temporal_argument_size(args) > TEMPORAL_PAYLOAD_MAX_BYTES:
+                sizes["send"] = temporal_argument_size(args)
+                if sizes["send"] > TEMPORAL_PAYLOAD_MAX_BYTES:
                     fail_publish("kafka_arguments_too_large")
                 remaining = _publish_remaining_budget(deadline)
                 sending = True
-                return cast(
+                outcome = cast(
                     "dict[str, Any]",
                     await workflow.execute_activity(
                         ActivityName.KAFKA_PUBLISH,
@@ -2378,6 +2387,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                         retry_policy=resolve_retry_policy(node, self._runtime_settings),
                     ),
                 )
+                succeeded = True
+                return outcome
         except (TimeoutError, TemporalTimeoutError):
             fail_publish("kafka_timeout", uncertain=sending)
         except ActivityError as exc:
@@ -2387,6 +2398,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         except (KeyError, ValueError, TypeError, RecursionError):
             fail_publish("kafka_invalid_message")
         finally:
+            record_publish_invocation(prepared, sizes, size_bucket, sys.exception() if not succeeded else None)
             self._scrub_activity_credentials(prepared)
 
     async def _dispatch_node_to_executor(

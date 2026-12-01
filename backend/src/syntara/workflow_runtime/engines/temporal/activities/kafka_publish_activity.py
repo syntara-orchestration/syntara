@@ -17,6 +17,9 @@ from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME
 from syntara.integrations.adapters.kafka import KafkaAdapter
 from syntara.integrations.lib.kafka_producer import create_kafka_publish_producer
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
+from syntara.metrics.dependencies import get_metrics_recorder
+from syntara.metrics.kafka import kafka_error_class, kafka_size_bucket, kafka_transport
+from syntara.metrics.types import MetricType
 from syntara.workflow_core.models import ActivityName, KafkaPublishOutput
 from syntara.workflow_runtime.engines.models.kafka_publish import (
     KAFKA_PUBLISH_HEARTBEAT_SECONDS,
@@ -50,6 +53,9 @@ class _Attempt:
     send: PublishSend | None = None
     entry: ProducerEntry | None = None
     waiting_for_capacity: bool = False
+    cold: bool = False
+    transport: str = "unknown"
+    size_bucket: str = "unknown"
 
     @property
     def uncertain(self) -> bool:
@@ -121,7 +127,18 @@ async def _publish_once(
     )
     value, key, headers, size = compile_publish_message(parameters, cloudevents=input_config.get("_kafka_cloudevents"))
     config = KafkaConfiguration.model_validate(input_config["_resolved_integration"])
+    recorder = get_metrics_recorder()
+    attempt.size_bucket = kafka_size_bucket(size)
+    labels = {"size_bucket": attempt.size_bucket, "cloudevents": "true" if parameters.cloudevents_mode else "false"}
+    recorder.record(MetricType.KAFKA_PUBLISH_RECORD_SIZE, size, unit="bytes", labels=labels)
+    recorder.record(MetricType.KAFKA_PUBLISH_PAYLOAD_SIZE, len(value), unit="bytes", labels=labels)
     prepared_revision = input_config["_kafka_revision"]
+    attempt.transport = kafka_transport(
+        config.security_protocol,
+        config.sasl_mechanism,
+        custom_ca=bool(config.ca_certificate),
+        mtls=prepared_revision.startswith(MTLS_PUBLISH_REVISION_PREFIX),
+    )
     await _recheck_connection(parameters, config, project_id, prepared_revision)
     options = _producer_options(config, input_config["_resolved_credentials"]["extra_vars"])
     identity = f"{parameters.integration_id}:{parameters.credential_id}"
@@ -134,14 +151,22 @@ async def _publish_once(
 
     def admitted(entry: ProducerEntry) -> None:
         attempt.entry = entry
+        attempt.cold = entry.ready is not None and not entry.ready.done()
         attempt.waiting_for_capacity = False
 
     attempt.waiting_for_capacity = True
     async with pool.acquire(
-        reuse_key, identity, lambda: create_kafka_publish_producer(**options), on_admission=admitted
+        reuse_key,
+        identity,
+        lambda: create_kafka_publish_producer(**options),
+        on_admission=admitted,
+        transport=attempt.transport,
+        credential_revision=prepared_revision,
     ) as entry:
         attempt.waiting_for_capacity = True
-        attempt.send = await pool.submit(entry, parameters.topic, value, key, headers, size, before_send=before_send)
+        attempt.send = await pool.submit(
+            entry, parameters.topic, value, key, headers, size, before_send=before_send, cold=attempt.cold
+        )
         attempt.waiting_for_capacity = False
         if attempt.send.task is None:
             fail_publish("kafka_producer_failed", uncertain=True)
@@ -170,7 +195,28 @@ async def execute_kafka_publish_activity(
     input_config: dict[str, Any], output_config: dict[str, str] | None, project_id: str
 ) -> dict[str, Any]:
     """Use a frozen secret across Temporal attempts; never rerender message data."""
-    attempt = _Attempt(prior_uncertainty=activity.info().attempt > 1)
+    retry = activity.info().attempt > 1
+    attempt = _Attempt(prior_uncertainty=retry)
+    recorder = get_metrics_recorder()
+    labels = {"result": "success", "error_class": "none", "size_bucket": "unknown"}
+    if retry:
+        recorder.record(MetricType.KAFKA_RETRY, 1, unit="count", labels={"operation": "publish", "phase": "temporal"})
+    with recorder.time(MetricType.KAFKA_PUBLISH_ATTEMPT_DURATION, labels=labels):
+        try:
+            return await _execute_attempt(input_config, output_config, project_id, attempt)
+        except asyncio.CancelledError:
+            labels.update(result="cancelled", error_class="cancelled")
+            raise
+        except ApplicationError as exc:
+            labels.update(result="failure", error_class=kafka_error_class(exc.type or ""))
+            raise
+        finally:
+            labels["size_bucket"] = attempt.size_bucket
+
+
+async def _execute_attempt(
+    input_config: dict[str, Any], output_config: dict[str, str] | None, project_id: str, attempt: _Attempt
+) -> dict[str, Any]:
     heartbeat = asyncio.create_task(_heartbeat(attempt))
     try:
         async with asyncio.timeout(_attempt_seconds(input_config)):

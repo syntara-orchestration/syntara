@@ -84,6 +84,7 @@ from syntara.metrics.internal_api import (
     metrics_store_reset,
     metrics_store_summary,
 )
+from syntara.metrics.kafka_observations import get_kafka_observation_collector
 from syntara.metrics.middleware import MetricsMiddleware
 from syntara.metrics.openmetrics import openmetrics_endpoint
 from syntara.metrics.queue_depth_poller import get_queue_depth_poller
@@ -313,6 +314,7 @@ async def _lifespan_shutdown(resources: dict[str, Any]) -> None:
     await resources["session_cleanup_worker"].stop()
     await resources["metrics_cleanup_worker"].stop()
     await resources["completion_poller"].stop()
+    await get_kafka_observation_collector().close()
 
     await resources["periodic_collector"].stop()
     logger.info("Periodic analytics collector stopped")

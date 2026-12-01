@@ -1,7 +1,7 @@
 """Filter locally before Execution lookup and new Kafka workflow admission."""
 
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager, suppress
+from contextlib import AbstractContextManager, asynccontextmanager, nullcontext, suppress
 from datetime import UTC, datetime, timedelta
 
 import structlog
@@ -12,6 +12,7 @@ from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.config.base import get_settings
 from syntara.core.constants import EventSchedulingDefaults
 from syntara.core.exceptions import SyntaraError
+from syntara.eventstreams.adapters.kafka_metadata import KafkaSourceMetadata
 from syntara.eventstreams.adapters.record_identity import record_matches_metadata, record_matches_source
 from syntara.eventstreams.audit.record_rejection import EventRecordRejectedEvent
 from syntara.eventstreams.core.deduplication import DeliveryIdentity
@@ -29,6 +30,7 @@ from syntara.eventstreams.services.execution_preparation_service import EventExe
 from syntara.eventstreams.services.lifecycle_admission import lifecycle_admissible
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
 from syntara.filtering.models.result import FilterOutcome, FilterResult
+from syntara.metrics.kafka_trigger import kafka_trigger
 from syntara.workflows.models.workflow import Workflow
 
 type RecordResult = ResolvedDelivery | HeldRecord | SkippedRecord
@@ -47,9 +49,11 @@ class EventRecordProcessingService:
         *,
         decoder: JsonEventDecoder | None = None,
         gate: RecordProcessingGate | None = None,
+        metric_transport: str = "unknown",
     ) -> None:
         """Receive normal Execution services, decoding and process-owned admission gates."""
         self._sessions, self._preparation, self._admission, self._gate = session_factory, preparation, admission, gate
+        self._metric_transport = metric_transport
         settings = get_settings()
         self._decoder = (
             decoder
@@ -162,33 +166,44 @@ class EventRecordProcessingService:
         remember_match: Callable[[datetime], None] | None = None,
     ) -> RecordResult:
         """Complete local skips before I/O; look up Execution only for valid matches."""
-        try:
-            if handoff is not None:
-                if handoff.identity != identity:
-                    return self._hold("delivery_evidence_mismatch")
-                return await self._resume_handoff(snapshot, handoff, admission_guard)
-            if event is None:
-                accepted = await self._accepted(snapshot, identity, recover=True)
-                return accepted if accepted is not None else self._hold("admission_closed")
-            decoded = self._decode_event(snapshot, identity, event, admission_guard, matched_at)
-            # The queue owns the raw bytes until preparation converts its reservation.
-            del event
-            if isinstance(decoded, (SkippedRecord, HeldRecord)):
-                return decoded
-            result: RecordResult
-            if isinstance(decoded, EventDecodeFailure):
-                result = await self.hold_content_failure(snapshot, identity, decoded, admission_guard=admission_guard)
-            else:
-                if remember_match is not None:
-                    remember_match(decoded.envelope.source_metadata.received_at)
-                result = await self._process_match(
-                    snapshot, identity, decoded, admission_guard, reserve_handoff, recover=matched_at is not None
-                )
-            return result
-        except (SQLAlchemyError, OSError, TimeoutError, SyntaraError, ValueError) as exc:
-            if isinstance(exc, (SQLAlchemyError, OSError, TimeoutError)):
-                self._dependency_failed(snapshot)
-            return self._hold("dependency_unavailable").model_copy(update={"handoff": handoff})
+        timer: AbstractContextManager[None] = nullcontext()
+        if event is not None and isinstance(event.source_metadata, KafkaSourceMetadata):
+            timer = kafka_trigger(
+                timestamp_ms=event.source_metadata.timestamp_ms,
+                size=len(event.value or b""),
+                transport=self._metric_transport,
+                retry=matched_at is not None,
+            )
+        with timer:
+            try:
+                if handoff is not None:
+                    if handoff.identity != identity:
+                        return self._hold("delivery_evidence_mismatch")
+                    return await self._resume_handoff(snapshot, handoff, admission_guard)
+                if event is None:
+                    accepted = await self._accepted(snapshot, identity, recover=True)
+                    return accepted if accepted is not None else self._hold("admission_closed")
+                decoded = self._decode_event(snapshot, identity, event, admission_guard, matched_at)
+                # The queue owns the raw bytes until preparation converts its reservation.
+                del event
+                if isinstance(decoded, (SkippedRecord, HeldRecord)):
+                    return decoded
+                result: RecordResult
+                if isinstance(decoded, EventDecodeFailure):
+                    result = await self.hold_content_failure(
+                        snapshot, identity, decoded, admission_guard=admission_guard
+                    )
+                else:
+                    if remember_match is not None:
+                        remember_match(decoded.envelope.source_metadata.received_at)
+                    result = await self._process_match(
+                        snapshot, identity, decoded, admission_guard, reserve_handoff, recover=matched_at is not None
+                    )
+                return result
+            except (SQLAlchemyError, OSError, TimeoutError, SyntaraError, ValueError) as exc:
+                if isinstance(exc, (SQLAlchemyError, OSError, TimeoutError)):
+                    self._dependency_failed(snapshot)
+                return self._hold("dependency_unavailable").model_copy(update={"handoff": handoff})
 
     def _decode_event(
         self,

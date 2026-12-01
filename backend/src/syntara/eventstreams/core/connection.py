@@ -29,6 +29,7 @@ class ResolvedKafkaConnection(SQLModel):
     sasl_plain_username: SecretStr | None = Field(default=None, exclude=True)
     sasl_plain_password: SecretStr | None = Field(default=None, exclude=True)
     ssl_context: Any | None = None
+    metric_transport: str | None = Field(default=None, exclude=True)
 
     model_config: ClassVar[ConfigDict] = ConfigDict(  # type: ignore[assignment]
         extra="forbid",

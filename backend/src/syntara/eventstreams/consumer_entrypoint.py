@@ -27,7 +27,8 @@ from syntara.eventstreams.services.subscription_reader import EventSubscriptionR
 from syntara.eventstreams.services.worker_gate import EventWorkerGate
 from syntara.eventstreams.services.worker_redis import EventWorkerRedisClient
 from syntara.eventstreams.services.worker_resources import EventWorkerResources
-from syntara.workflows.workflow_engine.services.temporal_execution_service import (
+from syntara.metrics.kafka_observations import kafka_observation_writer
+from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
     create_temporal_execution_service,
 )
@@ -155,7 +156,8 @@ async def main(*, termination_grace_seconds: int | None = None) -> None:
         await health.start()
         temporal = await _connect_temporal(shutdown)
         if temporal is not None and not shutdown.is_set():
-            await _run_connected(temporal, encryptor, resources, shutdown, health)
+            async with kafka_observation_writer():
+                await _run_connected(temporal, encryptor, resources, shutdown, health)
     finally:
         health.close_readiness()
         # As in TemporalWorkerService.stop(), the SDK owns client cleanup.

@@ -8,6 +8,9 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from syntara.metrics.dependencies import get_metrics_recorder
+from syntara.metrics.kafka import kafka_size_bucket
+from syntara.metrics.types import MetricType
 from syntara.workflow_runtime.engines.models.kafka_publish import (
     KAFKA_PUBLISH_IDLE_SECONDS,
     KAFKA_PUBLISH_MAX_RECORD_BYTES,
@@ -37,6 +40,10 @@ class ProducerEntry:
     last_used: float = field(default_factory=time.monotonic)
     retiring: bool = False
     cleanup: asyncio.Task[None] | None = None
+    transport: str = "unknown"
+    credential_revision: str | None = None
+    reconnect: bool = False
+    rotated: bool = False
 
 
 @dataclass(repr=False)
@@ -101,6 +108,8 @@ class KafkaPublishPool:
         factory: Callable[[], AIOKafkaProducer],
         *,
         on_admission: Callable[[ProducerEntry], None] | None = None,
+        transport: str = "unknown",
+        credential_revision: str | None = None,
     ) -> AsyncIterator[ProducerEntry]:
         """Wait for a compatible producer; the caller supplies the deadline."""
         async with self._condition:
@@ -112,11 +121,21 @@ class KafkaPublishPool:
                 if entry is not None:
                     break
                 # An unused older snapshot need not occupy a slot for its full TTL.
+                previous = tuple(item for item in self._entries if item.identity == identity)
                 for item in tuple(self._entries):
                     if item.identity == identity and item.users == 0 and item.pending == 0:
                         self._retire(item)
                 if len(self._entries) < self.limit:
-                    entry = ProducerEntry(key, identity, factory())
+                    entry = ProducerEntry(
+                        key,
+                        identity,
+                        factory(),
+                        transport=transport,
+                        credential_revision=credential_revision,
+                        reconnect=bool(previous),
+                        rotated=credential_revision is not None
+                        and any(item.credential_revision != credential_revision for item in previous),
+                    )
                     self._entries.add(entry)
                     entry.ready = asyncio.create_task(self._start(entry))
                     entry.ready.add_done_callback(_consume_exception)
@@ -139,7 +158,21 @@ class KafkaPublishPool:
 
     async def _start(self, entry: ProducerEntry) -> None:
         try:
-            await entry.producer.start()
+            recorder = get_metrics_recorder()
+            labels = {
+                "operation": "publish",
+                "transport": entry.transport,
+                "cold_or_warm": "warm" if entry.reconnect else "cold",
+            }
+            rotation_labels = {"transport": entry.transport, "result": "failure"}
+            with contextlib.ExitStack() as timers:
+                if entry.rotated:
+                    timers.enter_context(
+                        recorder.time(MetricType.KAFKA_CREDENTIAL_ROTATION_DURATION, labels=rotation_labels)
+                    )
+                timers.enter_context(recorder.time(MetricType.KAFKA_CONNECT_DURATION, labels=labels))
+                await entry.producer.start()
+                rotation_labels["result"] = "success"
         except BaseException:
             self._retire(entry)
             raise
@@ -153,6 +186,8 @@ class KafkaPublishPool:
         headers: list[tuple[str, bytes | None]],
         size: int,
         before_send: Callable[[], Awaitable[None]] | None = None,
+        *,
+        cold: bool = False,
     ) -> PublishSend:
         """Reserve capacity before a send starts, retaining it until settlement."""
         async with self._condition:
@@ -172,7 +207,7 @@ class KafkaPublishPool:
             await self._release_send(entry, size)
             raise
         send = PublishSend()
-        send.task = asyncio.create_task(self._deliver(entry, send, topic, value, key, headers, size))
+        send.task = asyncio.create_task(self._deliver(entry, send, topic, value, key, headers, size, cold=cold))
         # Retrieve failures even if the activity timed out and no longer awaits it.
         send.task.add_done_callback(_consume_exception)
         return send
@@ -190,12 +225,25 @@ class KafkaPublishPool:
         key: bytes | None,
         headers: list[tuple[str, bytes | None]],
         size: int,
+        *,
+        cold: bool,
     ) -> RecordMetadata:
         try:
             send.begin()
-            future = await entry.producer.send(topic, value=value, key=key, headers=headers)
-            send.enqueued = True
-            return await asyncio.shield(future)
+            recorder = get_metrics_recorder()
+            labels = {
+                "operation": "publish",
+                "size_bucket": kafka_size_bucket(size),
+                "cold_or_warm": "cold" if cold else "warm",
+                "transport": entry.transport,
+                "result": "failure",
+            }
+            with recorder.time(MetricType.KAFKA_PUBLISH_SEND_DURATION, labels=labels):
+                future = await entry.producer.send(topic, value=value, key=key, headers=headers)
+                send.enqueued = True
+                metadata = await asyncio.shield(future)
+                labels["result"] = "success"
+                return metadata
         except Exception as exc:
             if classify_publish_error(exc)[2]:
                 self._retire(entry)

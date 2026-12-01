@@ -28,6 +28,7 @@ from syntara.integrations.adapters.kafka_tls import KafkaMTLSError
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
 from syntara.integrations.models.integration import Integration
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
+from syntara.metrics.kafka import kafka_transport
 
 
 class ManagedRunnerFactory:
@@ -68,7 +69,9 @@ class ManagedRunnerFactory:
             raise SubscriptionRuntimeError(RuntimeFailureCode.CONNECTION_UNAVAILABLE, transient=True) from exc
         except (OSError, TimeoutError) as exc:
             raise SubscriptionRuntimeError(RuntimeFailureCode.CONNECTION_UNAVAILABLE, transient=True) from exc
-        client = KafkaPartitionConsumer(connection, snapshot.configuration, client_id=self._owner)
+        client = KafkaPartitionConsumer(
+            connection, snapshot.configuration, client_id=self._owner, metric_transport=connection.metric_transport
+        )
         return KafkaRecordRunner(
             snapshot,
             client,
@@ -121,6 +124,12 @@ class ManagedRunnerFactory:
         return ResolvedKafkaConnection(
             bootstrap_servers=list(config.bootstrap_servers),
             security_protocol=config.security_protocol,
+            metric_transport=kafka_transport(
+                config.security_protocol,
+                config.sasl_mechanism,
+                custom_ca=bool(config.ca_certificate),
+                mtls=uses_mtls,
+            ),
             sasl_mechanism=config.sasl_mechanism if username is not None else None,
             sasl_plain_username=username,
             sasl_plain_password=password,
