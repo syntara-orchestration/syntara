@@ -142,7 +142,12 @@ async def seed_execution_plane_plugins(session: AsyncSession) -> None:
             set_={
                 "step_identity": statement.excluded.step_identity,
                 "node_type": statement.excluded.node_type,
-                "manifest": statement.excluded.manifest,
+                "manifest": case(
+                    (can_advance_managed_reference, statement.excluded.manifest),
+                    else_=ExecutionPlanePlugin.manifest,
+                )
+                if name == "http-request"
+                else statement.excluded.manifest,
                 "image_reference": case(
                     (can_advance_managed_reference, statement.excluded.image_reference),
                     else_=ExecutionPlanePlugin.image_reference,
