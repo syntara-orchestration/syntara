@@ -44637,7 +44637,8 @@
           "mcp_server",
           "llm_provider",
           "ansible_automation_platform",
-          "openshift"
+          "openshift",
+          "http"
         ],
         "title": "IntegrationType",
         "description": "Type of external integration."
@@ -44861,6 +44862,9 @@
               },
               {
                 "$ref": "#/components/schemas/OpenShiftConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/HTTPConfiguration"
               }
             ],
             "title": "Configuration",
@@ -44871,7 +44875,8 @@
                 "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
                 "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
-                "openshift": "#/components/schemas/OpenShiftConfiguration"
+                "openshift": "#/components/schemas/OpenShiftConfiguration",
+                "http": "#/components/schemas/HTTPConfiguration"
               }
             }
           },
@@ -45096,6 +45101,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/OpenShiftConfiguration"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HTTPConfiguration"
                   }
                 ],
                 "discriminator": {
@@ -45104,7 +45112,8 @@
                     "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
                     "llm_provider": "#/components/schemas/LLMProviderConfiguration",
                     "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
-                    "openshift": "#/components/schemas/OpenShiftConfiguration"
+                    "openshift": "#/components/schemas/OpenShiftConfiguration",
+                    "http": "#/components/schemas/HTTPConfiguration"
                   }
                 }
               },
@@ -45186,7 +45195,8 @@
                 "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
                 "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
-                "openshift": "#/components/schemas/OpenShiftConfiguration"
+                "openshift": "#/components/schemas/OpenShiftConfiguration",
+                "http": "#/components/schemas/HTTPConfiguration"
               }
             },
             "oneOf": [
@@ -45201,6 +45211,9 @@
               },
               {
                 "$ref": "#/components/schemas/OpenShiftConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/HTTPConfiguration"
               }
             ],
             "title": "Configuration"
@@ -45345,6 +45358,9 @@
               },
               {
                 "$ref": "#/components/schemas/OpenShiftConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/HTTPConfiguration"
               }
             ],
             "title": "Configuration",
@@ -45355,7 +45371,8 @@
                 "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
                 "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
-                "openshift": "#/components/schemas/OpenShiftConfiguration"
+                "openshift": "#/components/schemas/OpenShiftConfiguration",
+                "http": "#/components/schemas/HTTPConfiguration"
               }
             }
           },
@@ -45643,6 +45660,52 @@
           "base_url"
         ],
         "title": "AAPConfiguration",
+        "type": "object"
+      },
+      "HTTPConfiguration": {
+        "additionalProperties": false,
+        "description": "HTTPS origin for credentialed HTTP workloads.",
+        "properties": {
+          "allow_http": {
+            "default": false,
+            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "title": "Allow Http",
+            "type": "boolean"
+          },
+          "insecure_skip_tls_verify": {
+            "default": false,
+            "description": "Disable TLS certificate verification for connections to this integration.",
+            "title": "Insecure Skip Tls Verify",
+            "type": "boolean"
+          },
+          "ca_certificate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PEM-encoded CA certificate to trust for this integration's TLS connections.",
+            "title": "Ca Certificate"
+          },
+          "integration_type": {
+            "const": "http",
+            "default": "http",
+            "title": "Integration Type",
+            "type": "string"
+          },
+          "base_url": {
+            "description": "Authorized HTTPS origin for HTTP requests",
+            "title": "Base Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_url"
+        ],
+        "title": "HTTPConfiguration",
         "type": "object"
       },
       "OpenShiftConfiguration": {
@@ -53416,6 +53479,41 @@
       },
       "APIExecutorParameters": {
         "properties": {
+          "integration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Integration Id",
+            "description": "HTTP integration authorizing an EP bearer credential and HTTPS origin"
+          },
+          "execution_profile": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExecutionTargetProfile"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "execution_target": "#/components/schemas/ExecutionTargetProfile"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Profile",
+            "description": "Execution Plane placement profile for this workload."
+          },
           "method": {
             "$ref": "#/components/schemas/HTTPMethod",
             "description": "HTTP method"
