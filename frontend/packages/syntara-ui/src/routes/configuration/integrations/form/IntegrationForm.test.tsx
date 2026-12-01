@@ -148,11 +148,14 @@ describe('IntegrationForm', () => {
     expect(screen.getByText('MCP Server')).toBeInTheDocument()
   })
 
-  it('shows Next and Cancel buttons on step 1', () => {
+  it('shows a Next button and Cancel link on step 1', () => {
     render(<IntegrationForm />, { wrapper })
 
     expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Cancel' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+      'href',
+      AppRoute.Configuration.Integrations.Root
+    )
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
   })
 

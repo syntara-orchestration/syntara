@@ -507,12 +507,14 @@ describe('UserForm', () => {
 
       expect(screen.getByRole('heading', { name: 'Edit user' })).toBeInTheDocument()
       expect(screen.getByText('User not found')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /Back to users/ })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Back to users/ })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/users'
+      )
       expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument()
     })
 
-    it('navigates back when Back to users button is clicked in error state', async () => {
-      const user = userEvent.setup()
+    it('links back to users from the error state', () => {
       mockUseParams.mockReturnValue({ userId: VALID_UUID })
       vi.mocked(authClient.useQuery).mockReturnValue({
         data: undefined,
@@ -537,11 +539,10 @@ describe('UserForm', () => {
 
       render(<UserForm mode="edit" />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: /Back to users/ }))
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({
-        to: '/system-administration/access-management/users',
-      })
+      expect(screen.getByRole('link', { name: /Back to users/ })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/users'
+      )
     })
 
     it('calls refetch when Retry button is clicked in error state', async () => {

@@ -242,7 +242,6 @@ type IdentityProviderFormFieldsProps = {
   submitLabel?: string
   isSaving?: boolean
   onSubmit?: (goToStepById: (id: string) => void) => void
-  onCancel?: () => void
   cancelTo?: string
 }
 
@@ -255,7 +254,6 @@ export function IdentityProviderFormFields({
   submitLabel,
   isSaving,
   onSubmit,
-  onCancel,
   cancelTo,
 }: Readonly<IdentityProviderFormFieldsProps>) {
   const { control, setValue, trigger } = form
@@ -289,7 +287,6 @@ export function IdentityProviderFormFields({
             submitLabel={submitLabel}
             isSaving={isSaving}
             onSubmit={onSubmit}
-            onCancel={onCancel}
             cancelTo={cancelTo}
           />
         }

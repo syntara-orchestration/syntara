@@ -59,6 +59,11 @@ const STATUS_ORDER: Record<string, number> = {
  * status per-activity. This prevents stale REST/snapshot data from regressing
  * state that WebSocket patches have already advanced.
  *
+ * A higher rank always wins, including REST `completed`/`failed` over a local
+ * `running` row. Rank order already blocks a later `running` poll from wiping
+ * a terminal badge. Blocking terminal REST rows left canvas badges stuck when
+ * the completion patch never arrived.
+ *
  * Limitation: full retry cycles (completed→pending) are not handled here.
  * A proper solution requires sequence numbers or generation IDs from the backend.
  */
@@ -482,7 +487,6 @@ export const useExecutionStore = create<ExecutionStore>((set, get) => ({
 
   setActivityExecutions: (activities: ActivityInput[]) => {
     if (activities.length === 0) {
-      set({ activityStates: new Map(), activityErrors: new Map() })
       return
     }
 

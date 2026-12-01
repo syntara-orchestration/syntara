@@ -32,18 +32,10 @@ type WizardNavFooterProps = Readonly<{
   submitLabel?: string
   isSaving?: boolean
   onSubmit?: (goToStepById: (id: string) => void) => void
-  onCancel?: () => void
   cancelTo?: string
 }>
 
-export function WizardNavFooter({
-  trigger,
-  submitLabel,
-  isSaving,
-  onSubmit,
-  onCancel,
-  cancelTo,
-}: WizardNavFooterProps) {
+export function WizardNavFooter({ trigger, submitLabel, isSaving, onSubmit, cancelTo }: WizardNavFooterProps) {
   const { goToNextStep, goToPrevStep, goToStepById, activeStep, steps } = useWizardContext()
   const isFirst = activeStep.index === 1
   const isLast = activeStep.index === steps.length
@@ -80,10 +72,10 @@ export function WizardNavFooter({
             )}
           </ActionListItem>
         </ActionListGroup>
-        {(onCancel ?? cancelTo) && (
+        {cancelTo && (
           <ActionListGroup>
             <ActionListItem>
-              <SynFormCancelButton to={cancelTo} onClick={onCancel} />
+              <SynFormCancelButton to={cancelTo} />
             </ActionListItem>
           </ActionListGroup>
         )}

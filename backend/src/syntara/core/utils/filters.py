@@ -34,6 +34,8 @@ class FilterOperator(str, Enum):
 
     String values match the expected bracket notation syntax:
     - eq: Exact equality match
+    - in: Matches any of the comma-separated values
+    - not_in: Matches none of the comma-separated values
     - contains: Substring match (case-insensitive)
     - starts_with: Prefix match (case-insensitive)
     - gt: Greater than comparison
@@ -45,6 +47,7 @@ class FilterOperator(str, Enum):
 
     EQ = "eq"
     IN = "in"
+    NOT_IN = "not_in"
     CONTAINS = "contains"
     STARTS_WITH = "starts_with"
     GT = "gt"
@@ -92,8 +95,9 @@ def matches_query_param(value: str, field: str, query_params: dict[str, str]) ->
         if not m or m.group(1) != field:
             continue
         op = m.group(2)
-        if op == "in":
-            return value in [v.strip() for v in param_val.split(",")]
+        if op in {"in", "not_in"}:
+            listed = value in [v.strip() for v in param_val.split(",")]
+            return listed if op == "in" else not listed
         if op == "contains":
             return param_val.lower() in value.lower()
         if op == "startswith":
@@ -105,11 +109,11 @@ def matches_query_param(value: str, field: str, query_params: dict[str, str]) ->
 def _split_values(raw: str, field: str, operator: FilterOperator) -> list[Filter]:
     """Split a comma-separated parameter value into Filter objects.
 
-    For the IN operator, blank segments are skipped (e.g. ``status[in]=a,,b``
-    produces two filters). For all other operators, empty strings are preserved
+    For the IN and NOT_IN operators, blank segments are skipped (e.g.
+    ``status[in]=a,,b`` produces two filters). For all other operators, empty strings are preserved
     so that ``?field=`` still filters for the empty value.
     """
-    if operator == FilterOperator.IN:
+    if operator in (FilterOperator.IN, FilterOperator.NOT_IN):
         return [Filter(field=field, operator=operator, value=v) for val in raw.split(",") if (v := val.strip())]
     return [Filter(field=field, operator=operator, value=val.strip()) for val in raw.split(",")]
 
@@ -382,7 +386,7 @@ def _convert_filter_value(value: FilterValue, field_attr: Any) -> FilterValue:  
     return value
 
 
-def _build_condition(field_attr: Any, operator: FilterOperator, value: FilterValue) -> Any:  # noqa: ANN401, PLR0911
+def _build_condition(field_attr: Any, operator: FilterOperator, value: FilterValue) -> Any:  # noqa: ANN401, C901, PLR0911
     """Build a SQLAlchemy condition for a single filter.
 
     Args:
@@ -400,6 +404,8 @@ def _build_condition(field_attr: Any, operator: FilterOperator, value: FilterVal
     match operator:
         case FilterOperator.EQ | FilterOperator.IN:
             return field_attr == converted_value
+        case FilterOperator.NOT_IN:
+            return field_attr != converted_value
         case FilterOperator.CONTAINS:
             sanitized_value = _sanitize_like_value(converted_value)
             return field_attr.ilike(f"%{sanitized_value}%")
@@ -431,6 +437,8 @@ def apply_filters(
 
     - Same field, same operator, multiple values → OR (the ``?name=alice,bob``
       case).
+      ``not_in`` is the exception: its values are AND'd
+      (``?name[not_in]=alice,bob`` becomes ``name != 'alice' AND name != 'bob'``).
     - Same field, *different* operators → AND (the range-filter case:
       ``?created_at[gte]=X&created_at[lte]=Y`` becomes
       ``created_at >= X AND created_at <= Y``).
@@ -481,6 +489,9 @@ def apply_filters(
 
         if len(filter_conditions) == 1:
             group_conditions.append(filter_conditions[0])
+        elif operator == FilterOperator.NOT_IN:
+            # Each NOT_IN value is one more exclusion, so they all must hold.
+            group_conditions.append(and_(*filter_conditions))
         else:
             group_conditions.append(or_(*filter_conditions))
 

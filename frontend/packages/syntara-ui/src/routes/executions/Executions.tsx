@@ -98,10 +98,25 @@ export default function Executions() {
   )
 
   const selectedProjectId = selectedProject?.id ?? null
-  const projectExtraParams = useMemo(
-    () => (selectedProjectId ? { project_id: selectedProjectId } : undefined),
-    [selectedProjectId]
+
+  const builtinProjectIds = useMemo(
+    () => new Set(projectsForGrouping.filter((p) => p.is_builtin).map((p) => p.id)),
+    [projectsForGrouping]
   )
+
+  // All projects leaves out built-in runs on the server, so they don't fill the
+  // page and push older runs from other projects off it.
+  const excludedProjectIds = isAllProjects
+    ? [...builtinProjectIds]
+        .filter((id): id is string => !!id)
+        .sort((a, b) => a.localeCompare(b))
+        .join(',')
+    : ''
+  const projectExtraParams = useMemo(() => {
+    if (selectedProjectId) return { project_id: selectedProjectId }
+    if (excludedProjectIds) return { 'project_id[not_in]': excludedProjectIds }
+    return undefined
+  }, [selectedProjectId, excludedProjectIds])
 
   const {
     cursor,
@@ -140,11 +155,6 @@ export default function Executions() {
   const filterFieldDefinitions = useMemo(
     () => buildFilterFieldDefinitions(executions, selectedProjectId),
     [executions, selectedProjectId]
-  )
-
-  const builtinProjectIds = useMemo(
-    () => new Set(projectsForGrouping.filter((p) => p.is_builtin).map((p) => p.id)),
-    [projectsForGrouping]
   )
 
   const visibleExecutions = useMemo(() => {
