@@ -44,6 +44,32 @@ function setup(initial: Partial<KafkaPublishFormData> = {}, readOnly = false) {
 }
 
 describe('Kafka Publish prototype message controls', () => {
+  it('keeps the message key and custom headers usable in CloudEvents mode', async () => {
+    const { user, onSubmit } = setup({
+      cloudevents_mode: true,
+      ce_type: 'com.example.completed',
+      ce_source: '/workflows/orders',
+      key: { encoding: 'utf-8', value: 'order-123' },
+    })
+
+    expect(screen.getByRole('textbox', { name: 'Message key value' })).toHaveValue('order-123')
+    expect(screen.getByRole('textbox', { name: 'Header 1 name' })).toHaveValue('same')
+    await user.click(screen.getByRole('button', { name: 'Add header' }))
+    await user.type(screen.getByRole('textbox', { name: 'Header 2 name' }), 'correlation-id')
+    expect(screen.getByRole('textbox', { name: 'Header 2 name' })).toHaveValue('correlation-id')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cloudevents_mode: true,
+          key: { encoding: 'utf-8', value: 'order-123' },
+        }),
+        expect.anything()
+      )
+    )
+  })
+
   it.each([
     ['utf-8', 'Enter a message key value'],
     ['base64', 'Enter a Base64-encoded value'],
@@ -162,6 +188,41 @@ describe('Kafka Publish prototype message controls', () => {
     expect(screen.getByRole('button', { name: 'Add header' })).toHaveFocus()
     expect(screen.queryByRole('group', { name: /Header \d/ })).not.toBeInTheDocument()
   })
+
+  it.each([
+    [false, 128, 'You can add up to 128 custom headers.'],
+    [true, 122, 'CloudEvents adds six headers, so you can add up to 122 custom headers.'],
+  ] as const)(
+    'explains the header limit and prevents activation (CloudEvents=%s)',
+    async (cloudeventsMode, limit, message) => {
+      const { user } = setup({
+        cloudevents_mode: cloudeventsMode,
+        ce_type: 'com.example.completed',
+        ce_source: '/workflows/orders',
+        headers: Array.from({ length: limit }, () => ({ name: 'same', encoding: 'null', value: '' })),
+      })
+      const addHeader = screen.getByRole('button', { name: 'Add header' })
+      expect(addHeader).toHaveAttribute('aria-disabled', 'true')
+      expect(addHeader).not.toBeDisabled()
+
+      screen.getByRole('button', { name: 'Save' }).focus()
+      await user.tab({ shift: true })
+      expect(addHeader).toHaveFocus()
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(message)
+      await user.click(addHeader)
+      await user.keyboard('{Enter}[Space]')
+      expect(screen.queryByRole('textbox', { name: `Header ${limit + 1} name` })).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: `Remove header ${limit}` }))
+      const availableAddHeader = screen.getByRole('button', { name: 'Add header' })
+      expect(availableAddHeader).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(availableAddHeader)
+      expect(screen.getByRole('textbox', { name: `Header ${limit} name` })).toHaveFocus()
+      expect(screen.queryByRole('textbox', { name: `Header ${limit + 1} name` })).not.toBeInTheDocument()
+    },
+    // Full 122/128-header forms need extra time for rendering and keyboard checks under CI coverage.
+    15_000
+  )
 
   it('allows expanding read-only headers while preventing edits and drops', async () => {
     const { user } = setup({ key: { encoding: 'utf-8', value: 'saved' } }, true)
