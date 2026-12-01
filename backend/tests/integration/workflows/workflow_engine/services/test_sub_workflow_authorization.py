@@ -232,14 +232,16 @@ async def test_removed_trigger_emits_restriction_audit_without_child_execution(
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_unauthorized_actor_denied_before_child_creation(
+@pytest.mark.parametrize("denial_reason", ["policy_deny", "principal_missing", "principal_disabled"])
+async def test_authorization_denials_are_audited_before_child_creation(
     test_db_session: AsyncSession,
     test_db_session_factory: async_sessionmaker[AsyncSession],
     test_user: User,
     test_project_id: UUID,
     monkeypatch: pytest.MonkeyPatch,
+    denial_reason: str,
 ) -> None:
-    """A denied actor is rejected with a non-retryable error and no child row is written."""
+    """Policy, missing-principal, and disabled-principal denials are audited without child creation."""
     from sqlmodel import select
 
     from syntara.audit.dispatcher import AuditEventDispatcher
@@ -253,17 +255,27 @@ async def test_unauthorized_actor_denied_before_child_creation(
     parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
     parent = await test_db_session.get(Execution, UUID(parent_exec))
     assert parent is not None
+    if denial_reason == "principal_disabled":
+        test_user.is_enabled = False
+        await test_db_session.commit()
+        actor_id = test_user.id
+    elif denial_reason == "principal_missing":
+        actor_id = uuid4()
+    else:
+        actor_id = test_user.id
     monkeypatch.setattr(
         AuditEventDispatcher,
         "_registry",
         {SubWorkflowAuthorizationDeniedEvent: [SubWorkflowAuthorizationDeniedHandler()]},
     )
     setup = SubWorkflowSetupActivity(
-        session_factory=test_db_session_factory, task_queue=_TASK_QUEUE, evaluator=_StubEvaluator(allow=False)
+        session_factory=test_db_session_factory,
+        task_queue=_TASK_QUEUE,
+        evaluator=_StubEvaluator(allow=denial_reason != "policy_deny"),
     )
 
     with pytest.raises(ApplicationError) as exc:
-        await setup.run(_params(child_wf_id), parent_exec, _NODE_ID, str(test_user.id), 0)
+        await setup.run(_params(child_wf_id), parent_exec, _NODE_ID, str(actor_id), 0)
 
     assert exc.value.type == _AUTHZ_ERROR
     assert exc.value.non_retryable is True
@@ -276,7 +288,7 @@ async def test_unauthorized_actor_denied_before_child_creation(
     ]
     assert len(denial_records) == 1
     audit_payload = denial_records[0]
-    assert audit_payload["actor_id"] == str(test_user.id)
+    assert audit_payload["actor_id"] == str(actor_id)
     structured_data = audit_payload["structured_data"]
     assert structured_data["parent_workflow_id"] == str(parent.workflow_id)
     assert structured_data["parent_workflow_name"]
@@ -284,7 +296,7 @@ async def test_unauthorized_actor_denied_before_child_creation(
     assert structured_data["parent_node_id"] == _NODE_ID
     assert structured_data["child_workflow_id"] == str(child_wf_id)
     assert structured_data["child_workflow_name"]
-    assert structured_data["denial_reason"] == "policy_deny"
+    assert structured_data["denial_reason"] == denial_reason
     assert structured_data["status"] == "denied"
     assert "input_data" not in structured_data
     assert "output_data" not in structured_data
