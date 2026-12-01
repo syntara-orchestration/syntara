@@ -151,4 +151,4 @@ async def test_bearer_dispatch_uses_server_origin_and_reference_only() -> None:
     assert invocation["credential_name"] == "syntara.http.bearer"
     assert "integration_id" not in invocation
     assert "runtime_context" not in invocation
-    assert dispatch.await_args.kwargs == {"http_endpoint": "https://example.com"}
+    assert dispatch.await_args.kwargs == {"runtime_context_additions": {"httpEndpoint": "https://example.com"}}

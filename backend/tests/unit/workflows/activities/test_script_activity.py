@@ -425,3 +425,17 @@ async def test_conflict_recovers_existing_work_instead_of_failing_activity():
     assert len(_FakeEPClient.submissions) == 1
     assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
     assert _FakeEPClient.submissions[0].command.command_type == "work.execute"
+
+
+@pytest.mark.asyncio
+async def test_integration_context_cannot_replace_execution_context() -> None:
+    with pytest.raises(ApplicationError, match="cannot replace execution correlation"):
+        await activity_module._dispatch_to_ep(
+            {"code": ":"},
+            None,
+            UUID(EXECUTION_ID),
+            None,
+            "script-bash",
+            runtime_context_additions={"project_id": "different-project"},
+        )
+    assert _FakeEPClient.submissions == []

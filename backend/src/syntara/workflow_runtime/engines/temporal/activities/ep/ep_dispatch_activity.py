@@ -179,7 +179,7 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
     *,
-    http_endpoint: str | None = None,
+    runtime_context_additions: dict[str, object] | None = None,
 ) -> dict[str, Any] | None:
     """Submit a stable work command and recover existing work after an ambiguous retry."""
     settings = get_settings()
@@ -212,8 +212,15 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
         raise ApplicationError(msg, type="ConfigError", non_retryable=True)
     try:
         runtime_context = await _work_runtime_context(execution_id, info.activity_id)
-        if http_endpoint is not None:
-            runtime_context["httpEndpoint"] = http_endpoint
+        if runtime_context_additions:
+            if runtime_context.keys() & runtime_context_additions.keys():
+                msg = "Integration context cannot replace execution correlation fields"
+                raise ApplicationError(
+                    msg,
+                    type="ConfigError",
+                    non_retryable=True,
+                )
+            runtime_context.update(runtime_context_additions)
         message = WorkExecute(
             work_item_id=work_item_id,
             runtime_context=runtime_context,
