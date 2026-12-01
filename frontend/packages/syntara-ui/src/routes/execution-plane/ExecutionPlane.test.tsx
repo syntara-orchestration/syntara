@@ -82,7 +82,6 @@ const mockTargets = [
     status_message: null,
     labels: { region: 'us-west', env: 'prod' },
     created_at: '2026-01-01T00:00:00Z',
-    last_ran_at: null,
   },
   {
     id: 'et-002',
@@ -102,7 +101,6 @@ const mockTargets = [
     status_message: 'Waiting for workers',
     labels: { env: 'staging' },
     created_at: '2026-01-02T00:00:00Z',
-    last_ran_at: null,
   },
 ]
 
