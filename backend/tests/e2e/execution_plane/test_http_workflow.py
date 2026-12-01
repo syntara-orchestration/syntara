@@ -28,7 +28,10 @@ def http_fixture() -> tuple[str, str]:
     base = os.environ.get("E2E_HTTP_BASE_URL")
     target = os.environ.get("E2E_HTTP_TARGET_ID")
     if not base or not target:
-        pytest.skip("Set E2E_HTTP_BASE_URL and E2E_HTTP_TARGET_ID for live HTTP EP acceptance")
+        message = "Set E2E_HTTP_BASE_URL and E2E_HTTP_TARGET_ID for live HTTP EP acceptance"
+        if os.environ.get("E2E_HTTP_REQUIRED") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
     assert base.startswith("https://"), "Use an operator-owned public HTTPS httpbin-compatible endpoint"
     return base.rstrip("/"), str(UUID(target))
 
