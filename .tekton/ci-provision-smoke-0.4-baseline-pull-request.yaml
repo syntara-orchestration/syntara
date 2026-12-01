@@ -1,0 +1,85 @@
+---
+# Smoke run: provision-kind-cluster only ( task, revision c05ae232).
+# Hypothesis under test: is the 0.4 provision failure caused by the floating
+# Fedora AMI, or by the 0.4-only userdata (BYO VPC / extra args)?
+# 0.2 and 0.4 resolve the SAME "MostRecent" Fedora AMI, so a passing 0.2 run at
+# the same moment rules out the AMI as a sufficient cause.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  annotations:
+    build.appstudio.openshift.io/repo: '{{source_url}}?rev={{revision}}'
+    build.appstudio.redhat.com/commit_sha: '{{revision}}'
+    build.appstudio.redhat.com/pull_request_number: '{{pull_request_number}}'
+    build.appstudio.redhat.com/target_branch: '{{target_branch}}'
+    pipelinesascode.tekton.dev/cancel-in-progress: "true"
+    pipelinesascode.tekton.dev/max-keep-runs: "3"
+    pipelinesascode.tekton.dev/on-cel-expression: >-
+      event == "pull_request" && target_branch == "feat/ANSTRAT-1803" &&
+      ".tekton/ci-provision-smoke-0.4-baseline-pull-request.yaml".pathChanged()
+  labels:
+    appstudio.openshift.io/application: ansible-automation-orchestrator-devel
+    appstudio.openshift.io/component: ansible-automation-orchestrator-backend-devel
+    pipelines.appstudio.openshift.io/type: test
+  name: ci-provision-smoke-0.4-baseline-pull-request
+  namespace: nexus-tenant
+spec:
+  pipelineSpec:
+    description: provision-only smoke (0.4-baseline)
+    tasks:
+      - name: provision-kind-cluster
+        params:
+          - {name: secret-aws-credentials, value: aws-mapt-credentials}
+          - {name: cluster-access-secret-name, value: kubeconfig-$(context.pipelineRun.name)}
+          - {name: id, value: $(context.pipelineRun.name)}
+          - {name: ownerKind, value: PipelineRun}
+          - {name: ownerName, value: $(context.pipelineRun.name)}
+          - {name: ownerUid, value: $(context.pipelineRun.uid)}
+          - {name: compute-sizes, value: m6a.4xlarge,m6i.4xlarge,m5a.4xlarge,m5.4xlarge}
+          - {name: nested-virt, value: "false"}
+          - {name: spot, value: "false"}
+          - {name: spot-increase-rate, value: "80"}
+          - {name: spot-eviction-tolerance, value: lowest}
+          - {name: version, value: v1.32}
+          - {name: tags, value: "managed_by=konflux"}
+          - {name: debug, value: "true"}
+          - {name: oci-ref, value: "quay.io/aap-ci/pipeline-artifacts/syntara-orchestration/syntara:$(context.pipelineRun.name)-provision-kind-cluster"}
+          - {name: oci-credentials, value: quay-aap-ci-pipeline-artifacts-publisher}
+          - {name: ssh-credentials-secret-name, value: ssh-credentials-$(context.pipelineRun.name)}
+          - {name: extra-port-mappings, value: '[{"containerPort":30001,"hostPort":30001,"protocol":"TCP"}]'}
+        taskRef:
+          resolver: git
+          params:
+            - {name: url, value: https://github.com/konflux-ci/tekton-integration-catalog.git}
+            - {name: revision, value: c05ae2327e7b0d96b152912121911336612933be}
+            - {name: pathInRepo, value: tasks/mapt-oci/kind-aws-spot/provision/0.4/kind-aws-provision.yaml}
+      - name: noop
+        runAfter: [provision-kind-cluster]
+        taskSpec:
+          steps:
+            - {name: noop, image: registry.access.redhat.com/ubi9/ubi-minimal, script: echo ok}
+    finally:
+      - name: deprovision-kind-cluster
+        params:
+          - {name: secret-aws-credentials, value: aws-mapt-credentials}
+          - {name: id, value: $(context.pipelineRun.name)}
+          - {name: ownerName, value: $(context.pipelineRun.name)}
+          - {name: cluster-access-secret, value: kubeconfig-$(context.pipelineRun.name)}
+          - {name: oci-container, value: "quay.io/aap-ci/pipeline-artifacts/syntara-orchestration/syntara:$(context.pipelineRun.name)-deprovision-kind-cluster"}
+          - {name: oci-credentials, value: quay-aap-ci-pipeline-artifacts-publisher}
+          - {name: debug, value: "false"}
+        taskRef:
+          resolver: git
+          params:
+            - {name: url, value: https://github.com/konflux-ci/tekton-integration-catalog.git}
+            - {name: revision, value: c05ae2327e7b0d96b152912121911336612933be}
+            - {name: pathInRepo, value: tasks/mapt-oci/kind-aws-spot/deprovision/0.1/kind-aws-deprovision.yaml}
+  taskRunTemplate:
+    serviceAccountName: konflux-integration-runner
+  timeouts:
+    pipeline: 40m
+    tasks: 30m
+  workspaces:
+    - name: workspace
+      volumeClaimTemplate:
+        spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1G}}}
