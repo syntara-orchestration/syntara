@@ -7,7 +7,6 @@ import {
   FlexItem,
   Label,
   MenuToggle,
-  SearchInput,
   Stack,
   StackItem,
   Title,
@@ -24,16 +23,18 @@ import { parseTriggerIndex } from '../../../utils/triggerNodeIds'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { useIsVersionView } from '../VersionViewContext'
 
+import { useInputJsonFind } from './hooks/useInputJsonFind'
 import { useUpstreamSteps, type UpstreamStepInfo } from './hooks/useUpstreamSteps'
 import { InputEmptyState } from './InputEmptyState'
 import { InputStepContent, InputPanelStepSection } from './InputStepContent'
+import { JsonFindControl } from './JsonFindControl'
 import { MockDataEditor } from './MockDataEditor'
 import styles from './panels.module.css'
 import { getUpstreamStepDisplayName } from './utils/getUpstreamStepDisplayName'
 import { buildMockJsonSkeleton } from './utils/mockDataUtils'
 import { getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
 import { VariablesAndContextTree } from './VariablesAndContextTree'
-import { ViewToggle, type PanelView } from './ViewToggle'
+import { ViewToggle } from './ViewToggle'
 
 type InputPanelProps = {
   nodeId: string
@@ -273,8 +274,6 @@ export function InputPanel({
 
   const hasUpstream = effectiveUpstream.length > 0
 
-  const [activeView, setActiveView] = useState<PanelView>('schema')
-  const [searchTerm, setSearchTerm] = useState('')
   const [expandedSections, setExpandedSections] = useExpandedSections(effectiveUpstream)
   const [isVarsSectionExpanded, setIsVarsSectionExpanded] = useState(false)
 
@@ -304,6 +303,22 @@ export function InputPanel({
     () => computeMergedExecutionData(executionData, effectiveUpstream, nodeInputMocks, upstreamOutputMocks),
     [executionData, effectiveUpstream, nodeInputMocks, upstreamOutputMocks]
   )
+
+  const {
+    activeView,
+    searchTerm,
+    handleSearchTermChange,
+    handleViewChange,
+    isUpstreamSectionExpanded,
+    toggleUpstreamSection,
+    jsonMatchStatus,
+  } = useInputJsonFind({
+    effectiveUpstream,
+    mergedExecutionData,
+    expandedSections,
+    setExpandedSections,
+    workflowMetadata,
+  })
 
   const isVersionView = useIsVersionView()
 
@@ -349,29 +364,22 @@ export function InputPanel({
       panelMainBodyProps={{ className: styles.panelBodyFlex }}
     >
       <Stack hasGutter className={styles.fillMinHeight}>
-        {/* Row 1: Title, search, and view toggle */}
+        {/* Row 1: Title and view toggle */}
         <StackItem>
-          <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
+          <Flex
+            alignItems={{ default: 'alignItemsCenter' }}
+            justifyContent={{ default: 'justifyContentSpaceBetween' }}
+            gap={{ default: 'gapMd' }}
+          >
             <FlexItem>
               <Title headingLevel="h2" size="md">
                 Input
               </Title>
             </FlexItem>
             {hasData && (
-              <>
-                <FlexItem flex={{ default: 'flex_1' }}>
-                  <SearchInput
-                    placeholder="Search fields"
-                    value={searchTerm}
-                    onChange={(_event, value) => setSearchTerm(value)}
-                    onClear={() => setSearchTerm('')}
-                    aria-label="Search input fields"
-                  />
-                </FlexItem>
-                <FlexItem>
-                  <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
-                </FlexItem>
-              </>
+              <FlexItem>
+                <ViewToggle activeView={activeView} onChange={handleViewChange} ariaLabel="Input view selection" />
+              </FlexItem>
             )}
           </Flex>
         </StackItem>
@@ -398,11 +406,22 @@ export function InputPanel({
             <InputEmptyState variant="not-connected" />
           </StackItem>
         )}
+        {hasData && (
+          <StackItem>
+            <JsonFindControl
+              label={activeView === 'json' ? 'Find in input JSON' : 'Search fields'}
+              ariaLabel={activeView === 'json' ? 'Find in input JSON' : 'Search input fields'}
+              value={searchTerm}
+              onChange={handleSearchTermChange}
+              matchStatus={jsonMatchStatus}
+            />
+          </StackItem>
+        )}
         {hasUpstream && (
           <StackItem isFilled className={styles.filledMinHeight}>
             <SynPageBody className={styles.scrollableContent}>
               {effectiveUpstream.map((upstreamNode) => {
-                const isExpanded = expandedSections[upstreamNode.id] ?? false
+                const isExpanded = isUpstreamSectionExpanded(upstreamNode.id)
                 const hasPinnedMock = hasInputMock(nodeId, upstreamNode.id)
 
                 return (
@@ -411,9 +430,7 @@ export function InputPanel({
                     toggleText={getUpstreamStepDisplayName(upstreamNode)}
                     isIndented
                     isExpanded={isExpanded}
-                    onToggle={(_event, expanded) =>
-                      setExpandedSections((prev) => ({ ...prev, [upstreamNode.id]: expanded }))
-                    }
+                    onToggle={(_event, expanded) => toggleUpstreamSection(upstreamNode.id, expanded)}
                     className={styles.sectionToggleText}
                   >
                     <InputPanelStepSection
@@ -442,7 +459,7 @@ export function InputPanel({
                 onToggle={(_event, expanded) => setIsVarsSectionExpanded(expanded)}
                 className={styles.sectionToggleText}
               >
-                <VariablesAndContextTree workflowMetadata={workflowMetadata} />
+                <VariablesAndContextTree workflowMetadata={workflowMetadata} searchTerm={searchTerm} />
               </ExpandableSection>
             </SynPageBody>
           </StackItem>

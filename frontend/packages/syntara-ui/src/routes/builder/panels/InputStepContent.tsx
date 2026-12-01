@@ -78,7 +78,7 @@ export function InputStepContent({
     case 'table':
       return <InputTableView data={nodeData} searchTerm={searchTerm} />
     case 'json':
-      return <InputJsonView data={nodeData} />
+      return <InputJsonView data={nodeData} searchTerm={searchTerm} />
     default: {
       const _exhaustive: never = activeView
       return _exhaustive

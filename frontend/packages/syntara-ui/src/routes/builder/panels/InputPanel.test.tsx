@@ -1383,5 +1383,62 @@ describe('InputPanel', () => {
       // Search term should still be there
       expect(searchInput).toHaveValue('timestamp')
     })
+
+    it('finds JSON in collapsed upstream sections and restores expansion when cleared', async () => {
+      const user = userEvent.setup()
+      mockUseUpstreamNodes.mockReturnValue([
+        { id: 'node-a', name: 'Step A', type: 'script' },
+        { id: 'node-b', name: 'Step B', type: 'script' },
+      ])
+
+      render(
+        <InputPanel
+          nodeId="node-e"
+          executionData={{
+            'node-a': { stdout: 'alpha-value', return_code: 0 },
+            'node-b': { stdout: 'beta-value', return_code: 0 },
+          }}
+        />
+      )
+
+      const stepB = screen.getByRole('button', { name: 'Step B' })
+      expect(stepB).toHaveAttribute('aria-expanded', 'false')
+
+      const searchInput = screen.getByRole('textbox', { name: 'Search input fields' })
+      await user.type(searchInput, 'beta-value')
+      expect(stepB).toHaveAttribute('aria-expanded', 'false')
+
+      await user.click(screen.getByRole('button', { name: 'JSON' }))
+
+      const findInput = screen.getByRole('textbox', { name: 'Find in input JSON' })
+      expect(findInput).toHaveValue('beta-value')
+      expect(stepB).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('beta-value', { selector: 'mark' })).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent('1 match')
+      expect(screen.getByText(/alpha-value/)).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: /reset/i }))
+
+      expect(findInput).toHaveValue('')
+      expect(findInput).toHaveFocus()
+      expect(stepB).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByRole('status')).toHaveTextContent('')
+    })
+
+    it('announces no matches and keeps the JSON visible', async () => {
+      const user = userEvent.setup()
+      mockUseUpstreamNodes.mockReturnValue(upstreamNodes)
+
+      render(<InputPanel nodeId="node-1" executionData={executionData} />)
+
+      await user.click(screen.getByRole('button', { name: 'JSON' }))
+      const findInput = screen.getByRole('textbox', { name: 'Find in input JSON' })
+      await user.type(findInput, 'zzzz-missing')
+
+      expect(findInput).toHaveFocus()
+      expect(screen.getByRole('status')).toHaveTextContent('No matches')
+      expect(screen.getByText(/timestamp/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Previous Step' })).toHaveAttribute('aria-expanded', 'true')
+    })
   })
 })
