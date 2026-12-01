@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { classifyScriptPath, isAppOrigin, sanitizeHandoffResult } from './browser-policy.mjs'
 import { createRunFileTransfer } from './run-file-transfer.mjs'
 import { findLiveViewport, LIVE_VIEWPORTS } from './live-viewports.mjs'
 
@@ -96,11 +97,12 @@ async function applyRequestedViewport() {
   message = `Viewport ${preset.width} by ${preset.height}`
 }
 
+let leftAppOrigin = false
 function ensureAppOrigin() {
-  if (new URL(page.url()).origin !== app.origin) {
-    paused = true
-    throw new Error('The browser left the local app origin; live frames are paused')
-  }
+  if (isAppOrigin(page.url(), app.origin)) return
+  leftAppOrigin = true
+  paused = true
+  throw new Error('The browser left the local app origin; the session no longer accepts commands')
 }
 const frameLoop = (async () => {
   while (running) {
@@ -189,6 +191,12 @@ async function stopVideo(command) {
 
 async function handle(command) {
   if (!command || typeof command !== 'object' || typeof command.op !== 'string') throw new Error('Invalid command')
+  if (leftAppOrigin && command.op !== 'close') {
+    throw new Error('The browser left the local app origin; the session no longer accepts commands')
+  }
+  // Verify the page origin before any action touches it, including ones that
+  // locate a target before acting.
+  if (!['close', 'pause'].includes(command.op)) ensureAppOrigin()
   switch (command.op) {
     case 'goto': {
       if (typeof command.url !== 'string') throw new Error('URL is required')
@@ -361,13 +369,29 @@ async function handle(command) {
       message = 'Typed text'
       return { url: page.url(), characters: command.text.length }
     }
-    case 'script':
+    case 'script': {
       if (typeof command.path !== 'string') throw new Error('Script path is required')
       ensureAppOrigin()
+      const kind = classifyScriptPath(command.path, { overlayScript })
       paused = true
-      await page.addScriptTag({ path: command.path })
-      if (resolve(command.path) === overlayScript) overlayEnabled = true
-      return { paused: true }
+      if (kind === 'overlay') {
+        await page.addScriptTag({ path: resolve(command.path) })
+        overlayEnabled = true
+        message = 'Input overlay ready'
+        return { paused: true, script: 'overlay' }
+      }
+      // The one-use login script resolves with a sanitized status. Await it so
+      // no later command, cleanup, or live frame can race the login attempt.
+      let evaluated
+      let failed = false
+      try {
+        evaluated = await page.evaluate(await readFile(resolve(command.path), 'utf8'))
+      } catch {
+        failed = true
+      }
+      ensureAppOrigin()
+      return { paused: true, script: 'login-handoff', handoff: failed ? sanitizeHandoffResult(null) : sanitizeHandoffResult(evaluated) }
+    }
     case 'pause': paused = true; return { paused }
     case 'resume': paused = false; await restoreOverlay(); await publishFrame(); return { paused }
     case 'status':

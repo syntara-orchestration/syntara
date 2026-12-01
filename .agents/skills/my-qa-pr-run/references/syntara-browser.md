@@ -108,13 +108,18 @@ appears, use the one-use local handoff:
    tool-argument and clipboard exposure, not access by other processes running
    as the same OS user. Use it only with trusted local browser control on the
    same machine. Do not open, read, copy, or otherwise inspect the file.
-3. Send the controller's `script` command with only `source_path`. It pauses
-   live frames before injecting the one-use script. Never inline the script,
-   password, or file contents in a tool call or output. The script checks the
-   exact origin, opens **Sign in using local account** when identity providers
-   hide the local form, fills the labeled local login fields, and submits
-   **Log in**. Runtime failures return only a sanitized status such as
-   `login_not_confirmed`.
+3. Send the controller's `script` command with only `source_path`. The
+   controller accepts only its own input overlay or a validated private login
+   handoff, pauses live frames, injects the one-use script, and waits for it to
+   finish before returning. Never inline the script, password, or file
+   contents in a tool call or output. The script checks the exact origin,
+   opens **Sign in using local account** when identity providers hide the
+   local form, fills the labeled local login fields, and submits **Log in**.
+   The reply is `{"paused":true,"script":"login-handoff","handoff":{"status":...}}`.
+   The status is one of `authenticated`, `wrong_origin`,
+   `login_fields_not_found`, `login_button_not_found`, `login_not_confirmed`,
+   or `handoff_failed`; no other value or field is returned. Wait for this
+   reply before cleanup or any later command.
 4. Immediately run the helper with `--cleanup <cleanup_directory>`, even if
    evaluation fails. Automatic expiry is a fallback. Never inspect the login
    request or response body, credential field values, cookies, browser storage,

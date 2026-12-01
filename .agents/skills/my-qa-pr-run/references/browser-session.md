@@ -72,10 +72,14 @@ run is finished.
 
 For a save that must be tied to an API result, add `waitForResponse` to the `click` command with an exact app API path, method and bounded timeout. The controller returns only the method, HTTP status and success flag; it never returns response headers or body. A timeout means no matching response was observed. Use `waitFor` for visible or hidden UI state after other asynchronous actions. Use `download` to click a visible local-app control that starts a browser download; it saves the file in a private controller-session directory and returns an opaque `fileId`. Use `upload` on a visible control that opens the native file chooser, passing only a `fileId` returned earlier by the same controller session. The controller accepts no host file paths: it can upload only files downloaded by that isolated session. Downloads are limited to 8 files, 10 MiB each, and 20 MiB total, and the private directory is removed when the controller closes. After upload, inspect the visible app state; file selection alone does not prove import succeeded. Use `inspectValue` only on a visible editable input or textarea to compare exact text; it returns the character count and match result without returning the field contents. Do not use it on credentials or secrets. Use `resize` for viewports from 320×240 through 1920×1200. Use `wheel` to move the pointer over a visible target and send a bounded scroll to the content under it. Inspect the resulting screenshot or page state. Use `hover` to reveal controls that appear when a visible node or row is hovered. Use `fillRepeat` to create bounded long inputs for boundary checks without sending the full string in the command; the repeated token is limited to 256 characters and the result to 65,536 characters. It fills the same visible editable control as `fill` and returns only the character count and URL. Use `type` for visible keyboard-editable controls such as rich code editors when `fill` cannot reach them. It clicks the supplied target, inserts text through the browser keyboard API, and reports only the character count. Pass `replace: true` to select all first. Rich editors may add paired characters automatically; inspect the visible result and correct it with keyboard input. Keep the editor visible in `/watch`; do not use script injection to change application values.
 
-The controller acts on one app origin. It does not decide pass or fail: use the
-plan and live page state to make each judgment, and keep ambiguous outcomes
-as `NEEDS HUMAN`. If the controller or live stream fails, stop and report the
-affected checks as blocked instead of claiming a complete visible run.
+The controller acts on one app origin. It checks the page origin before every
+action; if the page leaves the configured local origin it stops accepting
+commands except `close`. The `script` command accepts only the bundled input
+overlay and a validated private login handoff. The controller does not decide
+pass or fail: use the plan and live page state to make each judgment, and keep
+ambiguous outcomes as `NEEDS HUMAN`. If the controller or live stream fails,
+stop and report the affected checks as blocked instead of claiming a complete
+visible run.
 
 
 ## Structured check results
