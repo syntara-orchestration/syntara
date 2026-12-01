@@ -1252,4 +1252,42 @@ describe('EditIntegrationForm', () => {
       expect(await axe(container)).toHaveNoViolations()
     })
   })
+  it('edits an HTTP integration with verified TLS and the existing bearer credential', async () => {
+    const user = userEvent.setup()
+    const patchIntegration = vi.fn().mockResolvedValue({})
+    setupMocks({
+      integration: {
+        integration_type: 'http',
+        management_credential_id: '550e8400-e29b-41d4-a716-446655440000',
+        configuration: {
+          integration_type: 'http',
+          base_url: 'https://api.example.com',
+          allow_http: false,
+          insecure_skip_tls_verify: false,
+          ca_certificate: null,
+        },
+      },
+    })
+    setupMutationMocks(patchIntegration)
+    const { container } = render(<EditIntegrationForm />, { wrapper })
+    expect(await screen.findByRole('textbox', { name: /HTTPS origin/i })).toHaveValue('https://api.example.com')
+    expect(screen.getByRole('heading', { name: 'Bearer authentication' })).toBeInTheDocument()
+    expect(await axe(container)).toHaveNoViolations()
+    await user.click(screen.getByRole('button', { name: 'Save integration' }))
+    await waitFor(() =>
+      expect(patchIntegration).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            configuration: {
+              integration_type: 'http',
+              base_url: 'https://api.example.com',
+              allow_http: false,
+              insecure_skip_tls_verify: false,
+              ca_certificate: null,
+            },
+          }) as Record<string, unknown>,
+        })
+      )
+    )
+  })
 })
