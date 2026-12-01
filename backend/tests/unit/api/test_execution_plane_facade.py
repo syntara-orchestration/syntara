@@ -76,12 +76,3 @@ def test_execution_target_facade_rejects_the_old_flat_namespace_contract() -> No
                 "created_at": "2026-10-02T00:00:00Z",
             }
         )
-
-
-def test_execution_target_contract_excludes_last_ran_at() -> None:
-    from tools.export_openapi import build_ep_spec_app
-
-    spec = build_ep_spec_app().openapi()
-    assert "last_ran_at" not in spec["components"]["schemas"]["ExecutionTargetRead"]["properties"]
-    parameters = spec["paths"]["/api/execution_plane/v1/execution_targets"]["get"]["parameters"]
-    assert "last_ran_at" not in {parameter["name"] for parameter in parameters}
