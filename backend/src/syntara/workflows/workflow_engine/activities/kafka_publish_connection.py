@@ -52,10 +52,50 @@ from syntara.workflows.workflow_engine.services.kafka_publish_message import com
 from syntara.workflows.workflow_engine.utils.temporal_argument_size import temporal_argument_size
 
 _session_factory = AsyncSessionLocal
+MTLS_PUBLISH_REVISION_PREFIX = "mtls-v2:"
+
+
+def _publish_revision(
+    integration: Integration,
+    credential: Credential,
+    credential_type: CredentialType,
+    secret_updated_at: datetime | None,
+    *,
+    legacy_mtls_revision: bool,
+) -> str:
+    secret_revision = [str(credential.secret_id), str(secret_updated_at)]
+    if credential_type.name == MTLS_CLIENT_IDENTITY_TYPE_NAME and not legacy_mtls_revision:
+        # Compare the Kafka configuration separately. Only the input mapping and
+        # stored secret revision can change how the selected identity is resolved.
+        identity = [
+            str(integration.id),
+            str(credential.id),
+            str(credential_type.id),
+            credential_type.injectors.get("extra_vars", {}),
+            *secret_revision,
+        ]
+        digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        return f"{MTLS_PUBLISH_REVISION_PREFIX}{digest}"
+
+    # Keep the existing revision for SASL producer reuse and older prepared invocations.
+    resources = [
+        str(integration.id),
+        str(integration.updated_at),
+        str(credential.id),
+        str(credential.updated_at),
+        str(credential_type.id),
+        str(credential_type.updated_at),
+        *secret_revision,
+    ]
+    return hashlib.sha256(json.dumps(resources).encode()).hexdigest()
 
 
 async def current_publish_resources(
-    session: AsyncSession, parameters: KafkaPublishParameters, project_id: str
+    session: AsyncSession,
+    parameters: KafkaPublishParameters,
+    project_id: str,
+    *,
+    legacy_mtls_revision: bool = False,
 ) -> tuple[KafkaConfiguration, str, str]:
     """Check scope/enabled/type and derive a revision without reading secret values."""
     if not project_id:
@@ -68,7 +108,6 @@ async def current_publish_resources(
     if integration is None or not isinstance(integration.configuration, KafkaConfiguration):
         fail_publish("kafka_invalid_reference")
     config = integration.configuration
-    revision: list[str] = [str(integration.id), str(integration.updated_at)]
     credential = await session.get(Credential, UUID(parameters.credential_id))
     if credential is None or not credential.enabled or str(credential.project_id) != project_id:
         fail_publish("kafka_invalid_reference")
@@ -97,18 +136,10 @@ async def current_publish_resources(
             fail_publish("kafka_invalid_reference")
     elif uses_mtls or kafka_credential_required(config.security_protocol):
         fail_publish("kafka_invalid_reference")
-    revision.extend(
-        str(value)
-        for value in (
-            credential.id,
-            credential.updated_at,
-            credential_type.id,
-            credential_type.updated_at,
-            credential.secret_id,
-            secret_updated_at,
-        )
+    revision = _publish_revision(
+        integration, credential, credential_type, secret_updated_at, legacy_mtls_revision=legacy_mtls_revision
     )
-    return config, hashlib.sha256(json.dumps(revision).encode()).hexdigest(), credential_type.name
+    return config, revision, credential_type.name
 
 
 async def check_publish_topic(config: KafkaConfiguration, credentials: dict[str, Any], topic: str) -> None:
