@@ -239,7 +239,9 @@ class KafkaPublishPool:
                 "result": "failure",
             }
             with recorder.time(MetricType.KAFKA_PUBLISH_SEND_DURATION, labels=labels):
-                future = await entry.producer.send(topic, value=value, key=key, headers=headers)
+                future: asyncio.Future[RecordMetadata] = await entry.producer.send(
+                    topic, value=value, key=key, headers=headers
+                )
                 send.enqueued = True
                 metadata = await asyncio.shield(future)
                 labels["result"] = "success"

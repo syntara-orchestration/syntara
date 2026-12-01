@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
@@ -79,7 +80,7 @@ async def test_worker_reset_uses_generation_and_shared_time(monkeypatch: pytest.
 async def test_worker_drops_pending_batch_when_reset_races_flush(monkeypatch: pytest.MonkeyPatch) -> None:
     """A stale generation must be abandoned even if a flush starts before the next poll."""
     writer = KafkaObservationWriter()
-    window = KafkaObservationWindow("old", datetime(2026, 6, 1, tzinfo=UTC), kafka_observations.monotonic())
+    window = KafkaObservationWindow("old", datetime(2026, 6, 1, tzinfo=UTC), monotonic())
     writer._set_window(window)
     writer.observe(MetricRecord(MetricType.KAFKA_PUBLISH_SEND_DURATION, 12))
     publish = AsyncMock(return_value=False)
@@ -115,7 +116,7 @@ async def test_read_projects_shared_time_to_api_clock(monkeypatch: pytest.Monkey
         }
     )
     client = Mock(
-        execute_command=AsyncMock(
+        eval=AsyncMock(
             return_value=[
                 "epoch",
                 "0",
