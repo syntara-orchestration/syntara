@@ -134,13 +134,13 @@ function UserFormMainPanel({
   )
 }
 
-function UserFormEditNotFoundPage({ onBack, onRetry }: Readonly<{ onBack: () => void; onRetry: () => void }>) {
+function UserFormEditNotFoundPage({ backTo, onRetry }: Readonly<{ backTo: string; onRetry: () => void }>) {
   return (
     <SynPage>
       <SynPageHeader title="Edit user" breadcrumbs={breadcrumbsUserFormLoading('Edit user')} />
       <SynPageBody>
         <SynPanel isFullHeight>
-          <UserNotFoundState onBack={onBack} onRetry={onRetry} />
+          <UserNotFoundState backTo={backTo} onRetry={onRetry} />
         </SynPanel>
       </SynPageBody>
     </SynPage>
@@ -217,7 +217,7 @@ export function UserForm({ mode }: Readonly<UserFormProps>) {
   if (isEdit && userQuery.error) {
     return (
       <UserFormEditNotFoundPage
-        onBack={navigateBack}
+        backTo={AppRoute.AccessManagement.Users}
         onRetry={() => {
           detachPromise(refetchUser())
         }}
