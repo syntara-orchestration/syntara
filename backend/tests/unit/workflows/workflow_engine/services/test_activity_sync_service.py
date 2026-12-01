@@ -4,7 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, Mock, call, patch
 from uuid import UUID, uuid4
 
@@ -27,6 +27,7 @@ from syntara.workflow_runtime.engines.temporal.services.activity_sync_service im
     SyntheticActivityStarted,
     SyntheticPartialOutput,
 )
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import DescribeProbeRequest
 from syntara.workflow_runtime.engines.utils.timeout_messages import (
     build_timeout_error_message,
     format_timeout_friendly,
@@ -3195,11 +3196,57 @@ class TestSyntheticActivityStarted:
 
 
 class TestScheduleDescribeProbe:
-    """Test _schedule_describe_probe describe() polling logic."""
+    """Test the shared describe probe's activity and heartbeat handling."""
 
     def setup_method(self) -> None:
         """Set up test fixtures."""
         self.service = ActivitySyncService(Mock(), Mock())
+        self.service._shutdown = False
+
+    async def _run_probe_coordinator(
+        self,
+        handle: AsyncMock,
+        queue: asyncio.Queue[Any],
+        activity_id: str,
+        scheduled_event_id: int,
+        *,
+        wait_for_final_partial_result: bool = False,
+        stop_after_describes: int = 1,
+    ) -> None:
+        """Run the shared probe until a chosen response, then stop the service."""
+        requests: asyncio.Queue[DescribeProbeRequest] = asyncio.Queue()
+        requests.put_nowait(
+            DescribeProbeRequest(
+                activity_id=activity_id,
+                scheduled_event_id=scheduled_event_id,
+                wait_for_final_partial_result=wait_for_final_partial_result,
+            )
+        )
+        original_describe = handle.describe
+        describe_mock = AsyncMock()
+        successful_calls = 0
+
+        async def stop_after_response() -> Mock:
+            nonlocal successful_calls
+            description = await original_describe()
+            successful_calls += 1
+            if successful_calls >= stop_after_describes:
+                self.service._shutdown = True
+            return cast("Mock", description)
+
+        describe_mock.side_effect = stop_after_response
+        handle.describe = describe_mock
+        with (
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.activity_sync_probe._DESCRIBE_PROBE_INITIAL_DELAY_S",
+                0.001,
+            ),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.activity_sync_probe._DESCRIBE_PROBE_MAX_DELAY_S",
+                0.002,
+            ),
+        ):
+            await self.service._run_describe_probe_coordinator(handle, queue, requests)
 
     @staticmethod
     def _make_started_pa_with_heartbeat(
@@ -3230,7 +3277,7 @@ class TestScheduleDescribeProbe:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
             new_callable=AsyncMock,
         ):
-            await self.service._schedule_describe_probe(
+            await self._run_probe_coordinator(
                 handle=mock_handle,
                 queue=queue,
                 activity_id="my-activity",
@@ -3300,12 +3347,13 @@ class TestScheduleDescribeProbe:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
             new_callable=AsyncMock,
         ):
-            await self.service._schedule_describe_probe(
+            await self._run_probe_coordinator(
                 handle=mock_handle,
                 queue=queue,
                 activity_id="my-activity",
                 scheduled_event_id=5,
                 wait_for_final_partial_result=True,
+                stop_after_describes=4,
             )
 
         assert mock_handle.describe.call_count == 4
@@ -3319,75 +3367,38 @@ class TestScheduleDescribeProbe:
         assert queue.empty()
 
     @pytest.mark.asyncio
-    async def test_script_probe_resets_idle_deadline_when_callback_heartbeat_arrives(self) -> None:
-        """A new partial-result heartbeat extends the probe's inactivity window."""
+    async def test_probe_remains_registered_while_activity_is_pending_without_heartbeats(self) -> None:
+        """An activity stays monitored until it stops or disappears from Temporal."""
+        from syntara.workflow_runtime.engines.temporal.services.activity_sync_probe import _DescribeProbeState
 
-        class FakeLoop:
-            current_time = 0.0
-
-            def time(self) -> float:
-                return self.current_time
-
-        fake_loop = FakeLoop()
-
-        async def advance_time(seconds: float) -> None:
-            fake_loop.current_time += seconds
-
-        snapshots: list[tuple[dict[str, Any], str]] = [
-            ({"stop_monitor": True}, "initial-heartbeat"),
-            (
-                {
-                    "stop_monitor": False,
-                    "partial_output": {"complete_percentage": 25},
-                    "partial_result_attempt_generation": 1,
-                    "partial_result_invocation_id": "invoke-1",
-                    "partial_result_sequence": 1,
-                },
-                "partial-heartbeat",
-            ),
-        ]
-        descriptions = []
-        for index in range(4):
-            details, heartbeat_time = snapshots[min(index, 1)]
-            pa = Mock()
-            pa.activity_id = "my-activity"
-            pa.state = STARTED_STATE
-            pa.last_heartbeat_time = heartbeat_time
-            payload = Mock()
-            payload.data = json.dumps(details)
-            pa.heartbeat_details.payloads = [payload]
-            description = Mock()
-            description.raw_description.pending_activities = [pa]
-            descriptions.append(description)
-
-        mock_handle = AsyncMock()
-        mock_handle.describe.side_effect = descriptions
+        request = DescribeProbeRequest(
+            activity_id="my-activity",
+            scheduled_event_id=5,
+            wait_for_final_partial_result=False,
+        )
+        state = _DescribeProbeState(
+            request=request,
+            started=True,
+            last_heartbeat_time=None,
+        )
         queue: asyncio.Queue[Any] = asyncio.Queue()
+        pa = Mock()
+        pa.activity_id = "my-activity"
+        pa.state = STARTED_STATE
+        pa.heartbeat_details.payloads = []
+        states = {("my-activity", 5): state}
+        description = Mock()
+        description.raw_description.pending_activities = [pa]
+        for _ in range(5):
+            await self.service._process_describe_probe_response(queue, states, description)
 
-        with (
-            patch(
-                "syntara.workflow_runtime.engines.temporal.services.activity_sync_probe.asyncio.get_running_loop",
-                return_value=fake_loop,
-            ),
-            patch(
-                "syntara.workflow_runtime.engines.temporal.services.activity_sync_probe.asyncio.sleep",
-                new=AsyncMock(side_effect=advance_time),
-            ),
-            patch(
-                "syntara.workflow_runtime.engines.temporal.services.activity_sync_probe._DESCRIBE_PROBE_MAX_IDLE_S",
-                5.0,
-            ),
-        ):
-            await self.service._schedule_describe_probe(
-                handle=mock_handle,
-                queue=queue,
-                activity_id="my-activity",
-                scheduled_event_id=5,
-                wait_for_final_partial_result=True,
-            )
+        assert states[("my-activity", 5)] is state
+        assert queue.empty()
 
-        assert fake_loop.current_time == 8.0
-        assert mock_handle.describe.call_count == 4
+        description.raw_description.pending_activities = []
+        await self.service._process_describe_probe_response(queue, states, description)
+
+        assert states == {}
 
     @pytest.mark.asyncio
     async def test_matches_pending_activity_by_raw_loop_iteration_id(self) -> None:
@@ -3407,7 +3418,7 @@ class TestScheduleDescribeProbe:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
             new_callable=AsyncMock,
         ):
-            await self.service._schedule_describe_probe(
+            await self._run_probe_coordinator(
                 handle=mock_handle,
                 queue=queue,
                 activity_id="approval-node_iter_1",
@@ -3435,7 +3446,7 @@ class TestScheduleDescribeProbe:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
             new_callable=AsyncMock,
         ):
-            await self.service._schedule_describe_probe(
+            await self._run_probe_coordinator(
                 handle=mock_handle,
                 queue=queue,
                 activity_id="my-activity",
@@ -3473,11 +3484,12 @@ class TestScheduleDescribeProbe:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
             new_callable=AsyncMock,
         ):
-            await self.service._schedule_describe_probe(
+            await self._run_probe_coordinator(
                 handle=mock_handle,
                 queue=queue,
                 activity_id="my-activity",
                 scheduled_event_id=5,
+                stop_after_describes=3,
             )
 
         assert mock_handle.describe.call_count == 3
@@ -3502,7 +3514,7 @@ class TestScheduleDescribeProbe:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
             new_callable=AsyncMock,
         ):
-            await self.service._schedule_describe_probe(
+            await self._run_probe_coordinator(
                 handle=mock_handle,
                 queue=queue,
                 activity_id="my-activity",
@@ -3523,7 +3535,7 @@ class TestScheduleDescribeProbe:
         mock_handle = AsyncMock()
         queue: asyncio.Queue[Any] = asyncio.Queue()
 
-        await self.service._schedule_describe_probe(
+        await self._run_probe_coordinator(
             handle=mock_handle,
             queue=queue,
             activity_id="my-activity",
@@ -3552,7 +3564,7 @@ class TestScheduleDescribeProbe:
             "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.asyncio.sleep",
             new_callable=AsyncMock,
         ):
-            await self.service._schedule_describe_probe(
+            await self._run_probe_coordinator(
                 handle=mock_handle,
                 queue=queue,
                 activity_id="my-activity",
@@ -3773,7 +3785,7 @@ class TestProcessHistoryEvent:
         )
         self.mock_handle = AsyncMock()
         self.queue: asyncio.Queue[Any] = asyncio.Queue()
-        self.probe_tasks: list[asyncio.Task[None]] = []
+        self.probe_requests: asyncio.Queue[DescribeProbeRequest] = asyncio.Queue()
 
     def _create_event(self, event_type: int, event_id: int, activity_id: str = "test-activity") -> Mock:
         """Create a mock Temporal history event."""
@@ -3810,8 +3822,7 @@ class TestProcessHistoryEvent:
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
         assert result is True
@@ -3827,8 +3838,7 @@ class TestProcessHistoryEvent:
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
         assert result is True
@@ -3872,8 +3882,7 @@ class TestProcessHistoryEvent:
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
         assert result is True
@@ -3903,8 +3912,7 @@ class TestProcessHistoryEvent:
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
         assert result is True
@@ -3928,8 +3936,7 @@ class TestProcessHistoryEvent:
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
         assert result is True
@@ -3939,7 +3946,7 @@ class TestProcessHistoryEvent:
 
     @pytest.mark.asyncio
     async def test_launches_probe_on_scheduled_event(self) -> None:
-        """Test that SCHEDULED events launch a describe probe task."""
+        """Register a scheduled activity with the shared describe probe."""
         event = self._create_event(
             EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
             event_id=10,
@@ -3949,24 +3956,23 @@ class TestProcessHistoryEvent:
         with (
             patch.object(self.service, "_process_activity_event"),
             patch.object(self.service, "_handle_event_post_processing", new_callable=AsyncMock, return_value=10),
-            patch.object(self.service, "_schedule_describe_probe", new_callable=AsyncMock) as mock_probe,
         ):
             await self.service._process_history_event(
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
-        assert len(self.probe_tasks) == 1
-        # Wait for the task and verify it called the probe
-        await self.probe_tasks[0]
-        mock_probe.assert_called_once()
+        assert await self.probe_requests.get() == DescribeProbeRequest(
+            activity_id="my-activity",
+            scheduled_event_id=10,
+            wait_for_final_partial_result=False,
+        )
 
     @pytest.mark.asyncio
     async def test_script_probe_waits_for_final_partial_result(self) -> None:
-        """Script nodes keep their describe probe alive past the initial STOP marker."""
+        """Script probe requests wait for the sequenced final partial snapshot."""
         event = self._create_event(
             EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
             event_id=10,
@@ -3978,18 +3984,19 @@ class TestProcessHistoryEvent:
         with (
             patch.object(self.service, "_process_activity_event"),
             patch.object(self.service, "_handle_event_post_processing", new_callable=AsyncMock, return_value=10),
-            patch.object(self.service, "_schedule_describe_probe", new_callable=AsyncMock) as mock_probe,
         ):
             await self.service._process_history_event(
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
-        await self.probe_tasks[0]
-        assert mock_probe.call_args.kwargs["wait_for_final_partial_result"] is True
+        assert await self.probe_requests.get() == DescribeProbeRequest(
+            activity_id="my-activity",
+            scheduled_event_id=10,
+            wait_for_final_partial_result=True,
+        )
 
     @pytest.mark.asyncio
     async def test_launches_probe_with_raw_loop_iteration_activity_id(self) -> None:
@@ -4003,19 +4010,19 @@ class TestProcessHistoryEvent:
         with (
             patch.object(self.service, "_process_activity_event"),
             patch.object(self.service, "_handle_event_post_processing", new_callable=AsyncMock, return_value=10),
-            patch.object(self.service, "_schedule_describe_probe", new_callable=AsyncMock) as mock_probe,
         ):
             await self.service._process_history_event(
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
-        await self.probe_tasks[0]
-        mock_probe.assert_called_once()
-        assert mock_probe.call_args.args[2] == "approval-node_iter_1"
+        assert await self.probe_requests.get() == DescribeProbeRequest(
+            activity_id="approval-node_iter_1",
+            scheduled_event_id=10,
+            wait_for_final_partial_result=False,
+        )
 
     @pytest.mark.asyncio
     async def test_skips_probe_for_internal_activities(self) -> None:
@@ -4034,79 +4041,83 @@ class TestProcessHistoryEvent:
                 event,
                 self.metadata,
                 self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+                self.probe_requests,
             )
 
-        assert len(self.probe_tasks) == 0
+        assert self.probe_requests.empty()
 
     @pytest.mark.asyncio
-    async def test_caps_probe_tasks(self) -> None:
-        """Test that probe tasks are capped at _DESCRIBE_PROBE_MAX_TASKS."""
-        from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import _DESCRIBE_PROBE_MAX_TASKS
-
-        # Fill probe_tasks with non-done tasks to hit the cap
-        for _ in range(_DESCRIBE_PROBE_MAX_TASKS):
-            self.probe_tasks.append(asyncio.create_task(asyncio.sleep(100)))
-
-        event = self._create_event(
-            EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
-            event_id=10,
-            activity_id="my-activity",
-        )
-
+    async def test_queues_all_scheduled_probes_without_a_concurrency_cap(self) -> None:
+        """Every scheduled activity is retained for the shared workflow poll."""
         with (
             patch.object(self.service, "_process_activity_event"),
-            patch.object(self.service, "_handle_event_post_processing", new_callable=AsyncMock, return_value=10),
+            patch.object(self.service, "_handle_event_post_processing", new_callable=AsyncMock, return_value=0),
         ):
-            await self.service._process_history_event(
-                event,
-                self.metadata,
-                self.mock_handle,
-                self.queue,
-                self.probe_tasks,
-            )
+            for index in range(30):
+                event = self._create_event(
+                    EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
+                    event_id=index + 10,
+                    activity_id=f"script-{index}",
+                )
+                await self.service._process_history_event(
+                    event,
+                    self.metadata,
+                    self.mock_handle,
+                    self.probe_requests,
+                )
 
-        # No new task should have been added
-        assert len(self.probe_tasks) == _DESCRIBE_PROBE_MAX_TASKS
-
-        # Cleanup
-        for t in self.probe_tasks:
-            t.cancel()
-        await asyncio.gather(*self.probe_tasks, return_exceptions=True)
+        assert self.probe_requests.qsize() == 30
+        requests = [self.probe_requests.get_nowait() for _ in range(30)]
+        assert [request.activity_id for request in requests] == [f"script-{index}" for index in range(30)]
 
     @pytest.mark.asyncio
-    async def test_prunes_done_tasks_before_cap_check(self) -> None:
-        """Test that completed probe tasks are pruned before checking the cap."""
-        from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import _DESCRIBE_PROBE_MAX_TASKS
-
-        # Fill with done tasks
-        for _ in range(_DESCRIBE_PROBE_MAX_TASKS):
-            task = asyncio.create_task(asyncio.sleep(0))
-            await task
-            self.probe_tasks.append(task)
-
-        event = self._create_event(
-            EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
-            event_id=10,
-            activity_id="my-activity",
-        )
-
-        with (
-            patch.object(self.service, "_process_activity_event"),
-            patch.object(self.service, "_handle_event_post_processing", new_callable=AsyncMock, return_value=10),
-            patch.object(self.service, "_schedule_describe_probe", new_callable=AsyncMock),
-        ):
-            await self.service._process_history_event(
-                event,
-                self.metadata,
-                self.mock_handle,
-                self.queue,
-                self.probe_tasks,
+    async def test_shared_probe_reads_progress_for_more_than_25_scripts(self) -> None:
+        """One describe response reports RUNNING and progress for every queued script."""
+        pending_activities = []
+        for index in range(30):
+            activity_id = f"script-{index}"
+            pending_activity = Mock()
+            pending_activity.activity_id = activity_id
+            pending_activity.state = STARTED_STATE
+            pending_activity.last_heartbeat_time = index + 1
+            payload = Mock()
+            payload.data = json.dumps(
+                {
+                    "stop_monitor": False,
+                    "partial_output": {"complete_percentage": index},
+                    "partial_result_attempt_generation": 1,
+                    "partial_result_invocation_id": f"{activity_id}-invoke",
+                    "partial_result_sequence": 1,
+                }
+            )
+            pending_activity.heartbeat_details.payloads = [payload]
+            pending_activities.append(pending_activity)
+            self.probe_requests.put_nowait(
+                DescribeProbeRequest(
+                    activity_id=activity_id,
+                    scheduled_event_id=index + 10,
+                    wait_for_final_partial_result=True,
+                )
             )
 
-        # Done tasks pruned, new one added
-        assert len(self.probe_tasks) == 1
+        description = Mock()
+        description.raw_description.pending_activities = pending_activities
+
+        async def describe_once() -> Mock:
+            self.service._shutdown = True
+            return description
+
+        self.mock_handle.describe.side_effect = describe_once
+        await self.service._run_describe_probe_coordinator(self.mock_handle, self.queue, self.probe_requests)
+
+        emitted = [self.queue.get_nowait() for _ in range(self.queue.qsize())]
+        started = [item for item in emitted if isinstance(item, SyntheticActivityStarted)]
+        partial = [item for item in emitted if isinstance(item, SyntheticPartialOutput)]
+        assert len(started) == 30
+        assert len(partial) == 30
+        assert {item.activity_id for item in started} == {f"script-{index}" for index in range(30)}
+        assert {item.activity_id for item in partial} == {f"script-{index}" for index in range(30)}
+        self.mock_handle.describe.assert_awaited_once()
 
 
 def _make_mock_producer(

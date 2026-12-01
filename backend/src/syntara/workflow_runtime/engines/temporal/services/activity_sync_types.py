@@ -37,6 +37,15 @@ class SyntheticPartialOutput:
     partial_output: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class DescribeProbeRequest:
+    """Register one activity for the monitor's shared describe() probe."""
+
+    activity_id: str
+    scheduled_event_id: int
+    wait_for_final_partial_result: bool
+
+
 @dataclass
 class ExecutionMonitorMetadata:
     """Metadata required for monitoring a workflow execution.

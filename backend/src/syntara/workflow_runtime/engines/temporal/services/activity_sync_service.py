@@ -54,8 +54,6 @@ PRE_RESOLVED_ACTIVITY_ID_PREFIX = "pre-resolved-"
 
 logger = structlog.stdlib.get_logger(__name__)
 
-_DESCRIBE_PROBE_MAX_TASKS = 25
-
 # Temporal defers ACTIVITY_TASK_STARTED events until the activity completes,
 # so the sync service never sees RUNNING status for in-flight activities.
 # After SCHEDULED, we probe describe() to detect the real state, retrying
