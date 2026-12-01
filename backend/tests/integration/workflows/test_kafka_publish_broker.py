@@ -261,7 +261,7 @@ async def test_subscribe_workflow_cloud_events_publish_round_trip(
     session.return_value.__aenter__, session.return_value.__aexit__ = AsyncMock(), AsyncMock(return_value=False)
     for module in (sender, preparation):
         monkeypatch.setattr(module, "_session_factory", session)
-        monkeypatch.setattr(module, "current_publish_resources", AsyncMock(return_value=(config, "revision")))
+        monkeypatch.setattr(module, "current_publish_resources", AsyncMock(return_value=(config, "revision", "Kafka")))
     incoming_topic, outgoing_topic = (f"cloud-events-{uuid4().hex}" for _ in range(2))
     integration_id = uuid4()
     parameters = {
