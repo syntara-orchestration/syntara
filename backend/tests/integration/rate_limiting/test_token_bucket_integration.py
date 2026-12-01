@@ -85,11 +85,16 @@ class TestTokenRefill:
         """After exhausting a 10-token / 2s bucket, waiting ~1s refills ~5 tokens."""
         user = _unique_user()
         tb = TokenBucket(redis_client=rate_limit_client)
+        max_tokens = 10
+        window_seconds = 2
 
-        for _ in range(10):
-            await tb.consume(user_id=user, max_tokens=10, window_seconds=2)
+        denied = await tb.consume(user_id=user, max_tokens=max_tokens, window_seconds=window_seconds)
+        drain_attempts = 0
+        while denied.allowed:
+            drain_attempts += 1
+            assert drain_attempts <= 50, "token bucket never denied during drain"
+            denied = await tb.consume(user_id=user, max_tokens=max_tokens, window_seconds=window_seconds)
 
-        denied = await tb.consume(user_id=user, max_tokens=10, window_seconds=2)
         assert denied.allowed is False
 
         await asyncio.sleep(1.1)

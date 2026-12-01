@@ -11,7 +11,7 @@ export function useFormPromptPermissions(projectId?: string | null) {
   const canSubmitProjectQuery = useCanI('submit', 'form_prompt', projectId ? { resourceProject: projectId } : undefined)
 
   const canReadProjectQuery = useCanI('read', 'form_prompt', projectId ? { resourceProject: projectId } : undefined)
-  const { permissions, isLoading: isLoadingAllPermissions } = useAllPermissions()
+  const { permissions, isLoading: isLoadingAllPermissions, error: allPermissionsError } = useAllPermissions()
 
   const { canReadAnyProject, canSubmitAnyProject, canReadSystemFromAllPerms, canSubmitSystemFromAllPerms } =
     useMemo(() => {
@@ -53,7 +53,8 @@ export function useFormPromptPermissions(projectId?: string | null) {
         canReadGlobalQuery.isError ||
         canReadProjectQuery.isError ||
         canSubmitGlobalQuery.isError ||
-        canSubmitProjectQuery.isError,
+        canSubmitProjectQuery.isError ||
+        allPermissionsError != null,
       tooltips: {
         submit: permissionTooltip('submit this form', 'form_prompt:submit'),
       },
@@ -77,5 +78,6 @@ export function useFormPromptPermissions(projectId?: string | null) {
     canSubmitSystemFromAllPerms,
     hasKnownProject,
     isLoadingAllPermissions,
+    allPermissionsError,
   ])
 }

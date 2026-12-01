@@ -63,9 +63,7 @@ export const NAV_ITEMS: TNavigationItem[] = [
     matchPattern: '/tasks/:tab',
     requiredPermissions: [
       { action: 'read', resourceType: 'approval' },
-      { action: 'decide', resourceType: 'approval' },
       { action: 'read', resourceType: 'form_prompt' },
-      { action: 'submit', resourceType: 'form_prompt' },
     ],
   },
   {
