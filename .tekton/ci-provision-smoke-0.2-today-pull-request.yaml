@@ -46,7 +46,7 @@ spec:
           - {name: oci-ref, value: "quay.io/aap-ci/pipeline-artifacts/syntara-orchestration/syntara:$(context.pipelineRun.name)-provision-kind-cluster"}
           - {name: oci-credentials, value: quay-aap-ci-pipeline-artifacts-publisher}
           - {name: ssh-credentials-secret-name, value: ssh-credentials-$(context.pipelineRun.name)}
-          - {name: extra-port-mappings, value: '[{"containerPort":30001,"hostPort":30001,"protocol":"TCP"}]'}
+          - {name: extra-port-mappings, value: ""}
         taskRef:
           resolver: git
           params:
