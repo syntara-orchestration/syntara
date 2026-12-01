@@ -95,3 +95,9 @@ The five initial live cases above use the default full output contract.
 For a required HTTP acceptance run, set `E2E_HTTP_REQUIRED=1` along with
 `E2E_HTTP_BASE_URL` and `E2E_HTTP_TARGET_ID`. Missing fixture configuration then
 fails setup instead of skipping HTTP acceptance cases.
+
+The local EP E2E runner imports `RELATED_IMAGE_HTTP_REQUEST` into kind using
+its exact digest. Configure the same approved digest and image policy in the AO
+deployment before seeding the HTTP Action. Registry authentication must permit
+`podman pull` of that reference. `E2E_HTTP_REQUIRED=1` also requires this image
+when running the local EP stack.
