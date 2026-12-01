@@ -26,7 +26,7 @@ from syntara.telemetry.handlers.sub_workflow_invocation import SubWorkflowInvoca
 from syntara.telemetry.handlers.workflow_completed import WorkflowCompletedTelemetryHandler
 from syntara.workflows.audit.execution_completed import WorkflowCompletedEvent
 from syntara.workflows.audit.node_execution import NodeExecutedEvent
-from syntara.workflows.audit.sub_workflow_invocation import SubWorkflowInvocationCompletedEvent
+from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
 from syntara.workflows.models.execution import ExecutionMode, ExecutionStatus
 from syntara.workflows.workflow_engine.models.workflow_definition import (
     ActivityTerminalStatus,

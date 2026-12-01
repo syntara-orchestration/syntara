@@ -14,7 +14,7 @@ from temporalio.client import WorkflowExecutionStatus, WorkflowQueryRejectedErro
 from temporalio.service import RPCError, RPCStatusCode
 
 from syntara.core.exceptions import SafeValueError
-from syntara.workflows.audit.sub_workflow_invocation import SubWorkflowInvocationCompletedEvent
+from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 from syntara.workflows.models.workflow import Workflow

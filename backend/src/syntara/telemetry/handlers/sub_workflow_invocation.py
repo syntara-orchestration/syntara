@@ -12,7 +12,7 @@ from syntara.telemetry.events.sub_workflow_invocation import (
     SubWorkflowInvocationEvent,
     SubWorkflowInvocationMode,
 )
-from syntara.workflows.audit.sub_workflow_invocation import SubWorkflowInvocationCompletedEvent
+from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
 
 if TYPE_CHECKING:
     from syntara.audit.models.audit_event import AuditEvent

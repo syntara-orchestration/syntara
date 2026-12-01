@@ -19,7 +19,7 @@ from syntara.telemetry.events.workflow_emitters import _map_execution_status_to_
 from syntara.telemetry.events.workflow_error import TimedOutComponent
 from syntara.workflows.audit.execution_completed import WorkflowCompletedEvent
 from syntara.workflows.audit.execution_error import WorkflowExecutionErrorEvent
-from syntara.workflows.audit.sub_workflow_invocation import SubWorkflowInvocationCompletedEvent
+from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 from syntara.workflows.models.workflow import Workflow
@@ -97,7 +97,14 @@ def _execution_metadata_datetime(execution_metadata: dict[str, Any], key: str) -
 
 def _duration_ms(started_at: datetime | None, completed_at: datetime) -> int | None:
     """Return a non-negative elapsed duration when both endpoints are available."""
-    if started_at is None or completed_at < started_at:
+    if started_at is None:
+        return None
+    if completed_at < started_at:
+        logger.debug(
+            "Ignoring sub-workflow duration with completion before start",
+            started_at=started_at.isoformat(),
+            completed_at=completed_at.isoformat(),
+        )
         return None
     return int((completed_at - started_at).total_seconds() * 1000)
 
