@@ -114,3 +114,12 @@ its exact digest. Configure the same approved digest and image policy in the AO
 deployment before seeding the HTTP Action. Registry authentication must permit
 `podman pull` of that reference. `E2E_HTTP_REQUIRED=1` also requires this image
 when running the local EP stack.
+
+### Workflow designer limitation
+
+Configure EP HTTP through the workflow API. The current HTTP designer form
+submits the legacy HTTP fields and exposes target selection for Script only.
+It does not author the HTTP execution profile or trusted integration binding.
+Editing an API-configured EP HTTP step in that form can discard those settings.
+A dedicated HTTP target/integration editor and a save/reopen regression test
+remain separate UI work.
