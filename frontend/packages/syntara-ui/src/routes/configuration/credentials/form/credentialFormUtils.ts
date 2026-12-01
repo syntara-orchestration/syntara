@@ -57,7 +57,7 @@ export function prepareMtlsInputs(
 export function setMtlsCredentialError(error: unknown, setError: UseFormSetError<CredentialFormData>): boolean {
   const field = MTLS_ERROR_FIELDS.get(getErrorCode(error) ?? '')
   if (!field) return false
-  setError(field, { type: 'server', message: getErrorMessage(error) })
+  setError(field, { type: 'server', message: getErrorMessage(error) }, { shouldFocus: true })
   return true
 }
 

@@ -402,7 +402,13 @@ export default function CredentialDetail() {
             aria-label="Credential details"
           >
             <Tab eventKey="details" title="Details">
-              <Stack hasGutter style={{ padding: 'var(--pf-t--global--spacer--lg)' }}>
+              <Stack
+                hasGutter
+                className={styles.detailsContent}
+                role="region"
+                aria-label="Credential details"
+                tabIndex={0}
+              >
                 <StackItem>
                   <DescriptionList isHorizontal>
                     <SynDetail label="Name">{credential.name}</SynDetail>

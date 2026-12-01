@@ -260,7 +260,9 @@ describe('CredentialDetail', () => {
     render(<CredentialDetail />, { wrapper })
 
     expect(screen.getByRole('tab', { name: 'Details' })).toBeInTheDocument()
-    expect(screen.getByText('Name')).toBeInTheDocument()
+    const details = screen.getByRole('region', { name: 'Credential details' })
+    expect(details).toHaveAttribute('tabindex', '0')
+    expect(within(details).getByText('Name')).toBeInTheDocument()
     const nameElements = screen.getAllByText('GitHub API Token')
     expect(nameElements.length).toBeGreaterThan(0)
     expect(screen.getByText('Description')).toBeInTheDocument()
