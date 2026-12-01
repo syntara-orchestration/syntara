@@ -146,6 +146,24 @@ describe('ImportWorkflowDialog', () => {
     expect(screen.getByLabelText(/Workflow name/i)).toHaveValue(importedName)
   })
 
+  it('sanitizes the workflow name prefilled from the uploaded definition', async () => {
+    const user = userEvent.setup()
+    const definition = {
+      schema_version: '2.0.0',
+      name: '<b>Imported workflow</b>',
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const file = new File([JSON.stringify(definition)], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+
+    expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('Imported workflow')
+  })
+
   it('does not overwrite a manually entered workflow name when a file is uploaded', async () => {
     const user = userEvent.setup()
     const customName = 'My custom workflow name'

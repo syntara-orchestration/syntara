@@ -27,7 +27,7 @@ import {
 } from '../../utils/downloadWorkflowExport'
 
 import { getImportWorkflowApiErrorMessage, getImportWorkflowFileErrorMessage } from './importWorkflowErrors'
-import { importWorkflowSchema } from './importWorkflowSchema'
+import { importWorkflowSchema, normalizeImportedWorkflowName } from './importWorkflowSchema'
 import type { ImportWorkflowFormData } from './importWorkflowSchema'
 
 type ImportFinding = { message?: string }
@@ -96,9 +96,11 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
     detachPromise(
       file.text().then((content) => {
         const parsed = parseWorkflowFile(content, file.name)
-        if (getValues('file') !== file || typeof parsed.name !== 'string' || parsed.name.length === 0) return
+        if (getValues('file') !== file || typeof parsed.name !== 'string') return
+        const normalizedName = normalizeImportedWorkflowName(parsed.name)
+        if (normalizedName.length === 0) return
         if (getValues('name').trim().length > 0) return
-        setValue('name', parsed.name, { shouldValidate: true })
+        setValue('name', normalizedName, { shouldValidate: true })
       })
     )
   }
