@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 
 import { detachPromise } from '../../../utils/detachPromise'
 
-/* eslint-disable reactYouMightNotNeedAnEffect/no-event-handler -- TanStack Router search params must track panel open state */
+import { getFormPromptOutboundUrlSyncAction } from './formPromptPanelOutboundUrlSyncAction'
 
 type UseFormPromptPanelOutboundUrlSyncOptions = Readonly<{
   executionId: string | undefined
@@ -30,11 +30,15 @@ export function useFormPromptPanelOutboundUrlSync({
     const wasOpen = prevPanelOpenRef.current
     prevPanelOpenRef.current = panelOpen
 
-    if (!executionId) {
-      return
-    }
+    const action = getFormPromptOutboundUrlSyncAction({
+      executionId,
+      wasPanelOpen: wasOpen,
+      panelOpen,
+      selectedFormPromptId,
+      formPromptIdFromUrl,
+    })
 
-    if (wasOpen && !panelOpen && formPromptIdFromUrl) {
+    if (action === 'clear-url' && executionId) {
       detachPromise(
         navigate({
           to: '/executions/$executionId',
@@ -49,7 +53,7 @@ export function useFormPromptPanelOutboundUrlSync({
       return
     }
 
-    if (!wasOpen && panelOpen && selectedFormPromptId && !formPromptIdFromUrl) {
+    if (action === 'set-url' && executionId && selectedFormPromptId) {
       detachPromise(
         navigate({
           to: '/executions/$executionId',
@@ -60,4 +64,3 @@ export function useFormPromptPanelOutboundUrlSync({
     }
   }, [executionId, panelOpen, selectedFormPromptId, formPromptIdFromUrl, navigate])
 }
-/* eslint-enable reactYouMightNotNeedAnEffect/no-event-handler */

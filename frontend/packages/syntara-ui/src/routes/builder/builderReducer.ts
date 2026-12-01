@@ -1,6 +1,5 @@
 import type { Node } from '@xyflow/react'
 
-/* eslint-disable max-lines -- reducer cases for builder UI state */
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
 import type { FlowPosition } from './types'
@@ -532,37 +531,4 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
   }
 }
 
-// Initial state factory
-export function getInitialBuilderState(): BuilderState {
-  return {
-    confirmDialogOpen: false,
-    deleteDialogOpen: false,
-    unsavedStepEditorDialogOpen: false,
-    detailsOpen: false,
-    historyCardOpen: false,
-    versionHistoryOpen: false,
-    viewingVersion: null,
-    isKebabOpen: false,
-    addStepPanelOpen: false,
-    stepEditorMode: null,
-    stepEditorStepTypeId: null,
-    stepEditorStepSubtypeId: null,
-    selectedNode: null,
-    sourceNodeId: null,
-    targetNodeId: null,
-    edgeIdToReplace: null,
-    sourceHandle: undefined,
-    targetHandle: undefined,
-    replacementNodeId: null,
-    newNodeDesiredPosition: null,
-    mostRecentExecutionId: null,
-    copiedRunActivityIds: null,
-    mostRecentRunPanelOpen: false,
-    selectedTriggerIndex: 0,
-    workflowName: '',
-    workflowDescription: '',
-    validationErrors: [],
-    validationBannerDismissed: false,
-    validationSource: null,
-  }
-}
+export { getInitialBuilderState } from './builderInitialState'
