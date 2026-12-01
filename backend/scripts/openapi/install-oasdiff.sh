@@ -59,7 +59,12 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 
 # Download
 echo "Downloading ${ASSET}..."
-curl -fsSL "${BASE_URL}/${ASSET}" -o "${WORK_DIR}/${ASSET}"
+curl -fsSL \
+    --retry 5 \
+    --retry-all-errors \
+    --retry-delay 3 \
+    --connect-timeout 30 \
+    "${BASE_URL}/${ASSET}" -o "${WORK_DIR}/${ASSET}"
 
 # Verify checksum
 echo "Verifying checksum..."
