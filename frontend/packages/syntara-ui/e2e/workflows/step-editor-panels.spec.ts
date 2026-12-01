@@ -298,7 +298,7 @@ test.describe('Step editor panels', () => {
 
     // Node 1: Gather Info — output has server diagnostics
     await clickStep(app, 'Gather Info')
-    await expect(app.getByLabel('Search json output')).toBeVisible({ timeout: 10_000 })
+    await expect(app.getByLabel('Find in output JSON')).toBeVisible({ timeout: 10_000 })
     await expect(outputPanel.getByText('"stdout_json"')).toBeVisible()
     await expect(outputPanel.getByText('"web-01"')).toBeVisible()
     await expect(outputPanel.getByText('"degraded"')).toBeVisible()
@@ -306,7 +306,7 @@ test.describe('Step editor panels', () => {
     // Node 2: Process Data — output has alert analysis (different from node 1)
     await closeStepEditorPanel(app)
     await clickStep(app, 'Process Data')
-    await expect(app.getByLabel('Search json output')).toBeVisible({ timeout: 10_000 })
+    await expect(app.getByLabel('Find in output JSON')).toBeVisible({ timeout: 10_000 })
     await expect(outputPanel.getByText('"alert_level"')).toBeVisible()
     await expect(outputPanel.getByText('"warning"')).toBeVisible()
     await expect(outputPanel.getByText('"affected_server"')).toBeVisible()
@@ -314,7 +314,7 @@ test.describe('Step editor panels', () => {
     // Node 3: Send Alert — output has notification result (different from nodes 1 and 2)
     await closeStepEditorPanel(app)
     await clickStep(app, 'Send Alert')
-    await expect(app.getByLabel('Search json output')).toBeVisible({ timeout: 10_000 })
+    await expect(app.getByLabel('Find in output JSON')).toBeVisible({ timeout: 10_000 })
     await expect(outputPanel.getByText('"notification_sent"')).toBeVisible()
     await expect(outputPanel.getByText('"#ops-alerts"')).toBeVisible()
     await expect(outputPanel.getByText('"web-01 degraded"')).toBeVisible()
