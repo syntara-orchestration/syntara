@@ -132,6 +132,7 @@ class TestSubWorkflowInvocationTelemetryEventSchema:
     def test_event_schema_includes_required_aggregation_fields(self) -> None:
         schema = SubWorkflowInvocationEvent.model_json_schema()
         assert schema["type"] == "object"
+        assert "cluster_id" in schema["properties"]
         assert {
             "parent_execution_id",
             "parent_workflow_id",

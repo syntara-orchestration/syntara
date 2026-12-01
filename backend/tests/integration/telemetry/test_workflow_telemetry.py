@@ -172,6 +172,7 @@ class TestEndToEndWorkflowTelemetry:
         mock_client = MagicMock()
         registry._client = mock_client
         registry._entitlement_id = "test-install-001"
+        registry._cluster_id = "cluster-eu-1"
         registry._anonymous_id = "anon-installation-id"
 
         parent_workflow, parent_version = await workflow_factory.create("Parent workflow")
@@ -247,6 +248,7 @@ class TestEndToEndWorkflowTelemetry:
         properties = invocation_call.kwargs["properties"]
         assert invocation_call.kwargs["anonymous_id"] == "anon-installation-id"
         assert properties["installation_anon_id"] == "anon-installation-id"
+        assert properties["cluster_id"] == "cluster-eu-1"
         assert properties["invocation_mode"] == "reference"
         assert properties["parent_execution_id"] == str(parent_execution.id)
         assert properties["parent_workflow_id"] == str(parent_workflow.id)
