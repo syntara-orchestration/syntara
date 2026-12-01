@@ -59,6 +59,9 @@ from syntara.eventstreams.exceptions import (
     StaleEpochError,
 )
 from syntara.integrations.lib.kafka_client import KafkaPolicyClient
+from syntara.metrics.dependencies import get_metrics_recorder
+from syntara.metrics.kafka import kafka_transport
+from syntara.metrics.types import MetricType
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Iterable, Iterator
@@ -321,12 +324,17 @@ class KafkaPartitionConsumer:
         *,
         rebalance_callback: RebalanceCallback | None = None,
         client_id: str | None = None,
+        metric_transport: str | None = None,
     ) -> None:
         """Accept resolved connection and source configuration."""
         self._connection = connection
         self._source_config = source_config
         self._rebalance_callback = rebalance_callback
         self._client_id = client_id
+        self.metric_transport = metric_transport or kafka_transport(
+            connection.security_protocol, connection.sasl_mechanism
+        )
+        self._started_once = False
 
         self._consumer: AIOKafkaConsumer | None = None
         self._assignment: frozenset[int] = frozenset()
@@ -464,7 +472,17 @@ class KafkaPartitionConsumer:
         # so the runner's cleanup can close a partially started client.
         self._consumer = consumer
         try:
-            await consumer.start()
+            recorder = get_metrics_recorder()
+            with recorder.time(
+                MetricType.KAFKA_CONNECT_DURATION,
+                labels={
+                    "operation": "consume",
+                    "transport": self.metric_transport,
+                    "cold_or_warm": "warm" if self._started_once else "cold",
+                },
+            ):
+                await consumer.start()
+            self._started_once = True
         except KafkaError as exc:
             with contextlib.suppress(KafkaTransportError):
                 await self.stop()

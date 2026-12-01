@@ -34246,6 +34246,17 @@ components:
         - cache_lookup_ms
         - cache_utilization_ratio
         - cache_pool_retry_total
+        - kafka_connect_duration_ms
+        - kafka_consume_duration_ms
+        - kafka_credential_rotation_duration_ms
+        - kafka_publish_attempt_duration_ms
+        - kafka_publish_payload_size_bytes
+        - kafka_publish_record_size_bytes
+        - kafka_publish_send_duration_ms
+        - kafka_publish_status
+        - kafka_publish_temporal_argument_size_bytes
+        - kafka_retry_total
+        - kafka_trigger_duration_ms
         - cache_pool_retry_backoff_duration_ms
         - workflow_duration_ms
         - workflow_status
@@ -34298,6 +34309,7 @@ components:
         - system_overhead
         - api
         - workflow_engine
+        - kafka
         - temporal_worker
         - execution_service
         - database
