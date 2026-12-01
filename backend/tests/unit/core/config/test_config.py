@@ -6,7 +6,7 @@ import warnings
 from typing import TYPE_CHECKING
 
 import pytest
-from pydantic import HttpUrl, ValidationError
+from pydantic import AnyUrl, HttpUrl, ValidationError
 
 from syntara.core.config.base import Settings
 from syntara.core.constants import RequestLimits
@@ -547,6 +547,50 @@ class TestTemporalSettings:
             Settings(_env_file=None, max_concurrent_activities=0)
         with pytest.raises(ValidationError):
             Settings(_env_file=None, background_worker_max_concurrent_activities=0)
+
+
+# =============================================================================
+# Execution Plane transport security Tests
+# =============================================================================
+
+
+class TestExecutionPlaneTransportSecurity:
+    """Tests for the ep_api_url scheme and S2S TLS coupling."""
+
+    def test_unset_ep_url_with_tls_disabled_is_valid(self) -> None:
+        """No Execution Plane configured: the default state must stay valid."""
+        settings = Settings(_env_file=None)
+        assert settings.ep_api_url is None
+        assert settings.s2s_tls_enabled is False
+
+    def test_https_ep_url_with_tls_enabled_requires_cert_paths(self) -> None:
+        """A configured EP URL forces the S2S TLS certificate validation at startup.
+
+        The coupling makes the existing path validation fail on incomplete
+        certificate configuration instead of deferring it to first use.
+        """
+        with pytest.raises(ValidationError, match="s2s_tls_ca_cert_path"):
+            Settings(_env_file=None, ep_api_url=AnyUrl("https://execution-plane:8443"), s2s_tls_enabled=True)
+
+    def test_http_ep_url_is_rejected(self) -> None:
+        """An http:// EP URL would send the service token in plaintext."""
+        with pytest.raises(ValidationError, match="url_scheme"):
+            # A raw string is deliberate: a pre-built AnyUrl skips the
+            # scheme constraints in this pydantic version, so the rejection
+            # must be exercised on the string input path.
+            Settings(_env_file=None, ep_api_url="http://execution-plane:8000", s2s_tls_enabled=True)  # type: ignore[arg-type]
+
+    def test_ep_url_with_tls_disabled_is_rejected(self) -> None:
+        """An https URL without S2S TLS still sends the token over an unverified channel."""
+        with pytest.raises(ValidationError, match="ep_api_url is configured but S2S TLS is disabled"):
+            Settings(_env_file=None, ep_api_url=AnyUrl("https://execution-plane:8443"))
+
+    def test_malformed_ep_url_is_rejected(self) -> None:
+        """A non-URL value must fail at settings load, not at first request."""
+        with pytest.raises(ValidationError):
+            # A raw string is deliberate: malformed input arrives as a string
+            # (env var, config file), and AnyUrl() cannot represent it.
+            Settings(_env_file=None, ep_api_url="not a url")  # type: ignore[arg-type]
 
 
 # =============================================================================

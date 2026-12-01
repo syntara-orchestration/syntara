@@ -69,7 +69,7 @@ class TestTemporalWorkerServiceStart:
     """Test starting the Temporal worker service."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("ep_api_url", [None, "http://execution-plane:8000"])
+    @pytest.mark.parametrize("ep_api_url", [None, "https://execution-plane:8443"])
     async def test_start_success(self, ep_api_url: str | None) -> None:
         """Test successfully starting the worker service."""
         service = TemporalWorkerService(
