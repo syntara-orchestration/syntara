@@ -81,6 +81,24 @@ spec:
                   --query 'RouteTables[].[RouteTableId,Associations[0].SubnetId,Routes[?DestinationCidrBlock==`0.0.0.0/0`].GatewayId | [0],Routes[?DestinationCidrBlock==`0.0.0.0/0`].NatGatewayId | [0]]' \
                   --output text || true
 
+                echo "== subnets: AZ + the route table each one actually uses =="
+                for sn in $(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$VPC_ID" \
+                    --query 'Subnets[].SubnetId' --output text); do
+                  az=$(aws ec2 describe-subnets --subnet-ids "$sn" --query 'Subnets[0].AvailabilityZone' --output text)
+                  map=$(aws ec2 describe-subnets --subnet-ids "$sn" \
+                    --query 'Subnets[0].MapPublicIpOnLaunch' --output text)
+                  # explicit association wins; otherwise the VPC main route table applies
+                  rt=$(aws ec2 describe-route-tables --filters "Name=association.subnet-id,Values=$sn" \
+                    --query 'RouteTables[0].RouteTableId' --output text 2>/dev/null)
+                  [ -z "$rt" ] || [ "$rt" = "None" ] && rt=$(aws ec2 describe-route-tables \
+                    --filters "Name=vpc-id,Values=$VPC_ID" "Name=association.main,Values=true" \
+                    --query 'RouteTables[0].RouteTableId' --output text 2>/dev/null) && rt="$rt (main)"
+                  rdef=$(aws ec2 describe-route-tables \
+                    --filters "Name=association.subnet-id,Values=$sn" "Name=route.destination-cidr-block,Values=0.0.0.0/0" \
+                    --query 'RouteTables[].Routes[].GatewayId' --output text 2>/dev/null | head -1)
+                  echo "  $sn az=$az publicIpOnLaunch=$map routeTable=$rt defaultRoute(gw)=${rdef:-NONE}"
+                done
+
                 echo "== default-route present? =="
                 GW=$(aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$VPC_ID" \
                   --query 'RouteTables[].Routes[?DestinationCidrBlock==`0.0.0.0/0`].GatewayId' --output text 2>/dev/null | head -1)
