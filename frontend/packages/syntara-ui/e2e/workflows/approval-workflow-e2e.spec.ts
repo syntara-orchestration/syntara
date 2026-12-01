@@ -21,7 +21,7 @@ async function createPendingApproval(app: Page): Promise<{ workflowId: string; a
 
   // Add approval node and save
   await addApprovalStepWithBranch(app, approvalName)
-  await app.getByRole('button', { name: 'Save workflow' }).click()
+  await app.getByRole('button', { name: 'Save', exact: true }).click()
   await runWorkflowFromBuilder(app)
 
   const reachedApproval = await waitForExecutionPaused(app)
