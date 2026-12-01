@@ -96,6 +96,11 @@ async function findPendingApprovalIdByName(
   return undefined
 }
 
+/**
+ * Resolves a pending approval id. Execution-scoped listing reads one response page
+ * (no cursor walk); multi-approval executions rely on name match within that page
+ * or the paginated global name scan below.
+ */
 async function findPendingApprovalId(
   app: Page,
   criteria: { approvalName: string; executionId?: string },
@@ -153,11 +158,17 @@ export async function pollPendingApprovalId(
  * gap between the execution being paused and the approval record being queryable.
  *
  * Default timeout remains 30s unless `options.timeout` is set.
+ * Pass `executionId` when known so polling prefers execution-scoped listing over
+ * scanning global pending pages.
  */
 export async function pollApprovalVisible(
   app: Page,
   approvalName: string,
-  options?: { token?: string; timeout?: number }
+  options?: { token?: string; timeout?: number; executionId?: string }
 ): Promise<void> {
-  await pollPendingApprovalId(app, { approvalName }, { ...options, timeout: options?.timeout ?? 30_000 })
+  await pollPendingApprovalId(
+    app,
+    { approvalName, executionId: options?.executionId },
+    { token: options?.token, timeout: options?.timeout ?? 30_000 }
+  )
 }
