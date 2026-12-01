@@ -44,7 +44,7 @@ spec:
           - name: memory
             value: ""
           - name: compute-sizes
-            value: m6a.4xlarge,m6i.4xlarge,m5a.4xlarge,m5.4x4large
+            value: m6a.4xlarge,m6i.4xlarge,m5a.4xlarge,m5.4xlarge
           - name: nested-virt
             value: "false"
           - name: spot
@@ -90,12 +90,16 @@ spec:
             value: aws-mapt-credentials
           - name: id
             value: $(context.pipelineRun.name)
-          - name: ownerKind
-            value: PipelineRun
           - name: ownerName
             value: $(context.pipelineRun.name)
-          - name: ownerUid
-            value: $(context.pipelineRun.uid)
+          - name: cluster-access-secret
+            value: kubeconfig-$(context.pipelineRun.name)
+          - name: oci-container
+            value: quay.io/aap-ci/pipeline-artifacts/syntara-orchestration/syntara:$(context.pipelineRun.name)-deprovision-kind-cluster
+          - name: oci-credentials
+            value: quay-aap-ci-pipeline-artifacts-publisher
+          - name: debug
+            value: "false"
         taskRef:
           resolver: git
           params:
