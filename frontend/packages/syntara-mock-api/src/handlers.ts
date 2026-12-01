@@ -464,8 +464,6 @@ export const handlers = [
     const statusEq = url.searchParams.get('status')
     const statusIn = url.searchParams.get('status[in]')
     const enabledParam = url.searchParams.get('enabled')
-    const lastRanAtGte = url.searchParams.get('last_ran_at[gte]')
-    const lastRanAtLte = url.searchParams.get('last_ran_at[lte]')
     const sort = url.searchParams.get('sort')
     const cursor = url.searchParams.get('cursor')
     const parsedLimit = Number.parseInt(url.searchParams.get('limit') ?? '20', 10)
@@ -498,25 +496,6 @@ export const handlers = [
       const enabled = enabledParam === 'true'
       filtered = filtered.filter((target) => target.enabled === enabled)
     }
-    if (lastRanAtGte) {
-      const gteMs = Date.parse(lastRanAtGte)
-      if (!Number.isNaN(gteMs)) {
-        filtered = filtered.filter((target) => {
-          if (!target.last_ran_at) return false
-          return Date.parse(target.last_ran_at) >= gteMs
-        })
-      }
-    }
-    if (lastRanAtLte) {
-      const lteMs = Date.parse(lastRanAtLte)
-      if (!Number.isNaN(lteMs)) {
-        filtered = filtered.filter((target) => {
-          if (!target.last_ran_at) return false
-          return Date.parse(target.last_ran_at) <= lteMs
-        })
-      }
-    }
-
     if (sort) {
       const isDesc = sort.startsWith('-')
       const field = isDesc ? sort.slice(1) : sort
@@ -766,7 +745,6 @@ export const handlers = [
         integration_id: openshiftIntegration.id,
       },
       created_at: mockDate.now,
-      last_ran_at: null,
     }
 
     if (created.is_default) {
