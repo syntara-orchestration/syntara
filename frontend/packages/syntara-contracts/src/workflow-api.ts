@@ -1624,6 +1624,11 @@ export interface components {
        * @description Override instance group by name (requires organization_name for lookup)
        */
       instance_group_name?: string | null
+      /**
+       * Use Input Variables
+       * @description UI-only marker indicating the 'Use input variables' toggle is enabled in the Workflow Builder. Has no effect on execution.
+       */
+      use_input_variables?: boolean | null
     }
     /**
      * AAPWorkflowJobTemplateExecutorParameters
