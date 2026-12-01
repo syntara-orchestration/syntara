@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from time import monotonic
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, cast
 from uuid import UUID, uuid4
 
 import structlog
@@ -22,7 +22,7 @@ from syntara.metrics.kafka import KAFKA_METRIC_TYPES
 from syntara.metrics.types import MetricRecord, MetricType
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Awaitable
 
     from syntara.metrics.recorder import MetricsRecorder
 
@@ -137,14 +137,16 @@ class KafkaObservationStream(BaseRedisClient):
     _active_writers = _KEY + ":writers"
     _ready_writers = _KEY + ":ready-writers"
 
+    async def _eval(self, script: str, key_count: int, *keys_and_args: str | int) -> object:
+        # The Redis annotation combines sync and async clients and assumes a string reply.
+        return await cast("Awaitable[object]", self._ensure_connected().eval(script, key_count, *keys_and_args))
+
     async def open(self, *, reset: bool = False) -> str:
         """Start collection or rotate and synchronize the capture generation."""
-        client = self._ensure_connected()
         ttl = max(self._settings.metrics_retention_seconds, 1)
         keys = (*self._keys, self._active_writers, self._ready_writers)
         async with asyncio.timeout(_IO_TIMEOUT):
-            result = await client.execute_command(
-                "EVAL",
+            result = await self._eval(
                 _NEW_EPOCH,
                 len(keys),
                 *keys,
@@ -162,12 +164,9 @@ class KafkaObservationStream(BaseRedisClient):
         return str(epoch)
 
     async def _wait_for_writers(self, epoch: str, writers: list[str]) -> None:
-        client = self._ensure_connected()
         async with asyncio.timeout(_RESET_READY_TIMEOUT):
             while True:
-                ready = await client.execute_command(
-                    "EVAL", _RESET_READY, 2, self._keys[0], self._ready_writers, epoch, *writers
-                )
+                ready = await self._eval(_RESET_READY, 2, self._keys[0], self._ready_writers, epoch, *writers)
                 if ready == 1:
                     return
                 if ready == -1:
@@ -178,7 +177,7 @@ class KafkaObservationStream(BaseRedisClient):
     async def current_window(self) -> KafkaObservationWindow | None:
         """Read the generation and a shared clock sample in one Redis operation."""
         async with asyncio.timeout(_IO_TIMEOUT):
-            result = await self._ensure_connected().execute_command("EVAL", _CURRENT_EPOCH, 1, self._keys[0])
+            result = await self._eval(_CURRENT_EPOCH, 1, self._keys[0])
         if result is None:
             return None
         if not isinstance(result, list) or len(result) != _CLOCK_RESPONSE_FIELDS:
@@ -190,8 +189,7 @@ class KafkaObservationStream(BaseRedisClient):
     async def acknowledge(self, epoch: str, writer: str) -> bool:
         """Refresh the writer lease and acknowledge a locally adopted generation."""
         async with asyncio.timeout(_IO_TIMEOUT):
-            result = await self._ensure_connected().execute_command(
-                "EVAL",
+            result = await self._eval(
                 _ACK,
                 3,
                 self._keys[0],
@@ -210,7 +208,6 @@ class KafkaObservationStream(BaseRedisClient):
 
     async def publish(self, epoch: str, records: list[MetricRecord], lost: int) -> bool:
         """Append a bounded batch only to the generation in which it was captured."""
-        client = self._ensure_connected()
         fields: list[str | int] = [
             epoch,
             max(self._settings.metrics_max_records, 1),
@@ -219,16 +216,13 @@ class KafkaObservationStream(BaseRedisClient):
         ]
         fields.extend(json.dumps(asdict(record), default=str) for record in records)
         async with asyncio.timeout(_IO_TIMEOUT):
-            result = await client.execute_command("EVAL", _APPEND, len(self._keys), *self._keys, *fields)
+            result = await self._eval(_APPEND, len(self._keys), *self._keys, *fields)
         return isinstance(result, int) and result == 1
 
     async def read(self, epoch: str, cursor: str) -> tuple[str, int, list[tuple[str, MetricRecord]]]:
         """Read a batch and its generation atomically with respect to reset."""
-        client = self._ensure_connected()
         async with asyncio.timeout(_IO_TIMEOUT):
-            response = await client.execute_command(
-                "EVAL", _READ, len(self._keys), *self._keys, epoch, cursor, _BATCH_SIZE
-            )
+            response = await self._eval(_READ, len(self._keys), *self._keys, epoch, cursor, _BATCH_SIZE)
         if not isinstance(response, list) or len(response) != _READ_RESPONSE_FIELDS:
             msg = "Unexpected Kafka observation batch response"
             raise RedisError(msg)
