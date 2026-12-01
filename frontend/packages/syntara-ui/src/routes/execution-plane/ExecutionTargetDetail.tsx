@@ -9,7 +9,7 @@ import {
   Switch,
   Title,
 } from '@patternfly/react-core'
-import { RhUiArrowLeftIcon, RhUiEditIcon, RhUiSearchIcon, RhUiSyncIcon } from '@patternfly/react-icons'
+import { RhUiArrowLeftIcon, RhUiSearchIcon, RhUiSyncIcon } from '@patternfly/react-icons'
 import type { ExecutionPlaneAPI } from '@syntara/contracts'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -30,8 +30,9 @@ import { SynPanel } from '../../components/layout/SynPanel'
 import { SynPanelContentStack } from '../../components/layout/SynPanelContentStack'
 import { SynErrorState } from '../../components/states/SynErrorState'
 import { useQueryState } from '../../components/states/useQueryState'
+import { SynDetailEditLink } from '../../components/SynDetailEditLink'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
-import { SynLink } from '../../components/SynLink'
+import { SynLink, TanStackRouterButtonLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { getErrorStatus } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
@@ -130,13 +131,18 @@ function ExecutionTargetDetailsBody({ target }: Readonly<{ target: ExecutionTarg
   )
 }
 
-function ExecutionTargetNotFound({ onRetry, onBack }: Readonly<{ onRetry: () => void; onBack: () => void }>) {
+function ExecutionTargetNotFound({ onRetry }: Readonly<{ onRetry: () => void }>) {
   return (
     <EmptyState headingLevel="h2" titleText="Execution target not found" icon={RhUiSearchIcon} isFullHeight>
       <EmptyStateBody>The execution target you are looking for does not exist or may have been deleted.</EmptyStateBody>
       <EmptyStateFooter>
         <EmptyStateActions>
-          <Button variant="primary" icon={<RhUiArrowLeftIcon />} onClick={onBack}>
+          <Button
+            variant="primary"
+            icon={<RhUiArrowLeftIcon />}
+            component={TanStackRouterButtonLink}
+            href={AppRoute.ExecutionPlane.Root}
+          >
             Back to Execution Plane
           </Button>
           <Button variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
@@ -150,7 +156,7 @@ function ExecutionTargetNotFound({ onRetry, onBack }: Readonly<{ onRetry: () => 
 
 function ExecutionTargetDetailToolbar({
   target,
-  onEdit,
+  editPath,
   onToggleEnabled,
   isPatchPending,
   deleteDialog,
@@ -159,7 +165,7 @@ function ExecutionTargetDetailToolbar({
   isTestingConnection,
 }: Readonly<{
   target: ExecutionTarget
-  onEdit: () => void
+  editPath: string
   onToggleEnabled: () => void
   isPatchPending: boolean
   deleteDialog: { open: (item: ExecutionTarget) => void }
@@ -183,14 +189,9 @@ function ExecutionTargetDetailToolbar({
         />
       </DisabledWithTooltip>
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        <Button
-          variant="primary"
-          icon={<RhUiEditIcon />}
-          isAriaDisabled={!permissions.canUpdate}
-          onClick={permissions.canUpdate ? onEdit : undefined}
-        >
+        <SynDetailEditLink to={editPath} isAriaDisabled={!permissions.canUpdate}>
           Edit execution target
-        </Button>
+        </SynDetailEditLink>
       </DisabledWithTooltip>
       <SynKebabMenu
         actions={[
@@ -246,7 +247,6 @@ export default function ExecutionTargetDetail() {
     onRetry: () => detachPromise(query.refetch()),
   })
 
-  const navigateBack = () => detachPromise(navigate({ to: AppRoute.ExecutionPlane.Root }))
   const retry = () => detachPromise(query.refetch())
 
   if (!hasId) {
@@ -261,7 +261,7 @@ export default function ExecutionTargetDetail() {
   if (getErrorStatus(query.error) === 404) {
     return (
       <ExecutionTargetDetailEarlyShell>
-        <ExecutionTargetNotFound onRetry={retry} onBack={navigateBack} />
+        <ExecutionTargetNotFound onRetry={retry} />
       </ExecutionTargetDetailEarlyShell>
     )
   }
@@ -287,7 +287,7 @@ export default function ExecutionTargetDetail() {
         toolbar={
           <ExecutionTargetDetailToolbar
             target={target}
-            onEdit={() => detachPromise(navigate({ to: editPath }))}
+            editPath={editPath}
             onToggleEnabled={() => handleToggleEnabled(target)}
             isPatchPending={isPatchPending}
             deleteDialog={deleteDialog}

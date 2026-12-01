@@ -3,7 +3,6 @@ import { RhUiAddIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
 import type { ExecutionPlaneAPI } from '@syntara/contracts'
-import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
@@ -19,6 +18,7 @@ import {
   SynListPanelView,
 } from '../../components/panels/list/SynListPanel'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
+import { TanStackRouterButtonLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { LinkCell } from '../../components/table/LinkCell'
 import { useCursorPagination, useCursorReset } from '../../hooks/useCursorPagination'
@@ -50,7 +50,6 @@ function ExecutionPlaneTableContent({
   handleToggleEnabled,
   isPatchPending,
   permissions,
-  onEdit,
   onTestConnection,
   isTestingTarget,
 }: Readonly<{
@@ -60,7 +59,6 @@ function ExecutionPlaneTableContent({
   handleToggleEnabled: (target: ExecutionTarget) => void
   isPatchPending: boolean
   permissions: ReturnType<typeof useExecutionTargetPermissions>
-  onEdit: (target: ExecutionTarget) => void
   onTestConnection: (target: ExecutionTarget) => void
   isTestingTarget: (targetId: string) => boolean
 }>) {
@@ -128,7 +126,7 @@ function ExecutionPlaneTableContent({
             <Td isActionCell>
               <SynKebabMenu
                 actions={[
-                  buildExecutionTargetEditAction(target, permissions, onEdit),
+                  buildExecutionTargetEditAction(target, permissions),
                   buildExecutionTargetTestConnectionAction(target, onTestConnection, {
                     isDisabled: isTestingTarget(target.id),
                   }),
@@ -146,7 +144,6 @@ function ExecutionPlaneTableContent({
 }
 
 export default function ExecutionPlane() {
-  const navigate = useNavigate()
   const docLink = useDocLink('executionPlane')
   const permissions = useExecutionTargetPermissions()
 
@@ -204,14 +201,6 @@ export default function ExecutionPlane() {
 
   const isEmpty = results.length === 0
 
-  const handleConfigure = permissions.canCreate
-    ? () => detachPromise(navigate({ to: AppRoute.ExecutionPlane.Create }))
-    : undefined
-
-  const handleEdit = (target: ExecutionTarget) => {
-    detachPromise(navigate({ to: AppRoute.ExecutionPlane.Edit.replace(':executionTargetId', target.id) }))
-  }
-
   return (
     <SynPage>
       <SynPageTitle segments={['Execution Plane']} />
@@ -242,14 +231,20 @@ export default function ExecutionPlane() {
                   clearAllFilters={handleClearAllFilters}
                   actions={
                     <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-                      <Button
-                        variant="primary"
-                        icon={<RhUiAddIcon />}
-                        isAriaDisabled={!permissions.canCreate}
-                        onClick={handleConfigure}
-                      >
-                        Configure execution target
-                      </Button>
+                      {permissions.canCreate ? (
+                        <Button
+                          variant="primary"
+                          icon={<RhUiAddIcon />}
+                          component={TanStackRouterButtonLink}
+                          href={AppRoute.ExecutionPlane.Create}
+                        >
+                          Configure execution target
+                        </Button>
+                      ) : (
+                        <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+                          Configure execution target
+                        </Button>
+                      )}
                     </DisabledWithTooltip>
                   }
                 />
@@ -264,7 +259,6 @@ export default function ExecutionPlane() {
                   handleToggleEnabled={handleToggleEnabled}
                   isPatchPending={isPatchPending}
                   permissions={permissions}
-                  onEdit={handleEdit}
                   onTestConnection={testConnection}
                   isTestingTarget={isTestingTarget}
                 />
