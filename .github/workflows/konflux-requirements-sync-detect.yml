@@ -1,0 +1,29 @@
+---
+# Read-only trigger half of the Konflux requirements sync.
+#
+# This runs on `pull_request`, so the PR supplies this file; it is therefore
+# trusted for nothing. It holds no secrets and no write token, checks out no
+# code, and does nothing but fire the privileged "Konflux Requirements"
+# `workflow_run` finisher. The finisher re-derives the target PR, the actor and
+# the branch from trusted run metadata and runs base-branch code.
+name: Konflux Requirements Detect
+
+on:
+  pull_request:
+    branches: [devel, early-access]
+    paths:
+      - backend/uv.lock
+      - backend/requirements.txt
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    # Best-effort noise filter only. The finisher re-checks the actor and branch
+    # from trusted run metadata, so removing this guard here grants nothing.
+    if: startsWith(github.head_ref, 'konflux/mintmaker') && github.actor == 'red-hat-konflux-kflux-prd-rh03[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Note sync requested
+        run: echo "Konflux MintMaker lockfile change detected; the privileged finisher will sync requirements.txt."

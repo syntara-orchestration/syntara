@@ -63,10 +63,10 @@ def test_fetch_merge_group_labels_requests_current_and_preceding_entries(monkeyp
 
     monkeypatch.setattr(resolve_labels.subprocess, "run", fake_run)
 
-    assert resolve_labels.fetch_merge_group_labels("syntara-orchestration", "syntara", "devel", 506) == [
-        "breaking-change-approved",
-        "api",
-    ]
+    assert resolve_labels.fetch_merge_group_labels("syntara-orchestration", "syntara", "devel", 506) == (
+        ["breaking-change-approved", "api"],
+        ["api"],
+    )
     assert captured["command"][:10] == [
         "gh",
         "api",
@@ -92,7 +92,10 @@ def test_fetch_merge_group_labels_allows_an_empty_label_list(monkeypatch: pytest
 
     monkeypatch.setattr(resolve_labels.subprocess, "run", fake_run)
 
-    assert resolve_labels.fetch_merge_group_labels("syntara-orchestration", "syntara", "devel", 506) == []
+    assert resolve_labels.fetch_merge_group_labels("syntara-orchestration", "syntara", "devel", 506) == (
+        [],
+        [],
+    )
 
 
 def test_fetch_merge_group_labels_includes_the_current_entry_approval(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -109,10 +112,10 @@ def test_fetch_merge_group_labels_includes_the_current_entry_approval(monkeypatc
 
     monkeypatch.setattr(resolve_labels.subprocess, "run", fake_run)
 
-    assert resolve_labels.fetch_merge_group_labels("syntara-orchestration", "syntara", "devel", 506) == [
-        "api",
-        "breaking-change-approved",
-    ]
+    assert resolve_labels.fetch_merge_group_labels("syntara-orchestration", "syntara", "devel", 506) == (
+        ["api", "breaking-change-approved"],
+        ["breaking-change-approved"],
+    )
 
 
 def test_fetch_merge_group_labels_retries_transient_gh_failures(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,7 +143,10 @@ def test_fetch_merge_group_labels_retries_transient_gh_failures(monkeypatch: pyt
     monkeypatch.setattr(resolve_labels.subprocess, "run", fake_run)
     monkeypatch.setattr(resolve_labels.time, "sleep", sleeps.append)
 
-    assert resolve_labels.fetch_merge_group_labels("syntara-orchestration", "syntara", "devel", 506) == []
+    assert resolve_labels.fetch_merge_group_labels("syntara-orchestration", "syntara", "devel", 506) == (
+        [],
+        [],
+    )
     assert len(calls) == 2
     assert sleeps == [1]
 
@@ -210,10 +216,14 @@ def test_main_writes_compact_json_labels_to_github_output(monkeypatch: pytest.Mo
     monkeypatch.setenv("MERGE_GROUP_BASE_REF", "refs/heads/devel")
     monkeypatch.setenv("GITHUB_REPOSITORY", "syntara-orchestration/syntara")
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    monkeypatch.setattr(resolve_labels, "fetch_merge_group_labels", lambda *_args: ["api", "$(not-executed)"])
+    monkeypatch.setattr(
+        resolve_labels,
+        "fetch_merge_group_labels",
+        lambda *_args: (["api", "$(not-executed)"], ["$(not-executed)"]),
+    )
 
     assert resolve_labels.main() == 0
-    assert output.read_text() == 'labels=["api","$(not-executed)"]\n'
+    assert output.read_text() == ('labels=["api","$(not-executed)"]\nown_labels=["$(not-executed)"]\n')
 
 
 @pytest.mark.parametrize(
