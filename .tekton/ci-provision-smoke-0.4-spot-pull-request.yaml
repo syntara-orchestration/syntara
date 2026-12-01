@@ -35,11 +35,11 @@ spec:
           - {name: ownerKind, value: PipelineRun}
           - {name: ownerName, value: $(context.pipelineRun.name)}
           - {name: ownerUid, value: $(context.pipelineRun.uid)}
-          - {name: compute-sizes, value: m6a.4xlarge,m6i.4xlarge,m5a.4xlarge,m5.4xlarge}
+          - {name: compute-sizes, value: m6a.4xlarge,m6i.4xlarge,m5a.4xlarge,m5.4xlarge,m6a.2xlarge,m6i.2xlarge,m5.2xlarge,c5.4xlarge}
           - {name: nested-virt, value: "false"}
           - {name: spot, value: "true"}
-          - {name: spot-increase-rate, value: "80"}
-          - {name: spot-eviction-tolerance, value: lowest}
+          - {name: spot-increase-rate, value: "200"}
+          - {name: spot-eviction-tolerance, value: highest}
           - {name: version, value: v1.32}
           - {name: tags, value: "managed_by=konflux"}
           - {name: debug, value: "true"}
