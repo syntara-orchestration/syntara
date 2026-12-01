@@ -856,7 +856,7 @@ describe('EditIntegrationForm', () => {
       const save = screen.getByRole('button', { name: 'Save integration' })
       const testConnection = screen.getByRole('button', { name: 'Test connection' })
       expect(screen.getByRole('textbox', { name: 'Health check credential' })).toHaveValue('cred-mtls')
-      expect(screen.getByText(/clear Disable TLS certificate verification/)).toBeVisible()
+      expect(screen.getByText('Turn on TLS certificate verification to use an mTLS Client Identity.')).toBeVisible()
       expect(save).toHaveAttribute('aria-disabled', 'true')
       expect(testConnection).toHaveAttribute('aria-disabled', 'true')
       await user.click(save)

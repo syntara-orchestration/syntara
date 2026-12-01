@@ -25,7 +25,7 @@ from syntara.integrations.adapters.kafka_tls import KafkaMTLSContext, KafkaMTLSE
 from syntara.integrations.adapters.protocol import HealthCheckErrorType
 from syntara.integrations.lib.kafka_connection import PinnedKafkaConnection
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
-from tests.fixtures.tls import generate_ca, generate_server_cert, generate_service_cert
+from tests.fixtures.tls import generate_ca, generate_self_signed_cert, generate_server_cert, generate_service_cert
 
 
 @dataclass(frozen=True)
@@ -132,6 +132,19 @@ def test_encrypted_identity_requires_passphrase(local_tls: LocalTLSIdentity, pas
 
     assert caught.value.code == MTLSIdentityErrorCode.WRONG_PASSPHRASE
     assert inputs[MTLS_PRIVATE_KEY_VAR] not in str(caught.value)
+
+
+def test_context_loads_a_small_private_key_from_disk(tmp_path: Path) -> None:
+    certificate, key_path = generate_self_signed_cert(tmp_path, "disposable Kafka client", "client")
+
+    context = build_kafka_mtls_context(
+        None,
+        {MTLS_CERTIFICATE_VAR: certificate.read_text(), MTLS_PRIVATE_KEY_VAR: key_path.read_text()},
+    )
+
+    assert isinstance(context, KafkaMTLSContext)
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname
 
 
 @pytest.mark.parametrize("failure", [None, ssl.SSLError, RuntimeError])

@@ -315,7 +315,12 @@ export function IntegrationForm() {
   const skipTlsVerification = useWatch({ control, name: 'configuration.insecure_skip_tls_verify' })
   const isKafka = integrationTypeValue === IntegrationTypeEnum.KAFKA
   const credentialType = useKafkaCredentialType(isKafka ? credentialId : undefined)
-  const credentialError = getKafkaCredentialCompatibilityError(credentialType, protocol, skipTlsVerification)
+  const credentialError = getKafkaCredentialCompatibilityError(
+    credentialType,
+    protocol,
+    skipTlsVerification,
+    'Go back to Integration details, open Security, and clear Disable TLS certificate verification to use an mTLS Client Identity.'
+  )
   const tlsMode = isKafka && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
   const isCredentialRequired = isIntegrationCredentialRequired(integrationTypeValue, protocol)
 

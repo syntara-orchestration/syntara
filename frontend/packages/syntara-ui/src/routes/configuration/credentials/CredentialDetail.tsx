@@ -79,7 +79,13 @@ export function CredentialDetailsTabRoute() {
     useCredentialDetailTabContext()
 
   return (
-    <Stack hasGutter className={styles.detailsContent} role="region" aria-label="Credential details" tabIndex={0}>
+    <Stack
+      hasGutter
+      className={styles.detailsContent}
+      role="region"
+      aria-label="Credential details content"
+      tabIndex={0}
+    >
       <StackItem>
         <DescriptionList isHorizontal>
           <SynDetail label="Name">{credential.name}</SynDetail>
