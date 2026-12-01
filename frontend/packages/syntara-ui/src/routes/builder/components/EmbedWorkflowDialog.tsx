@@ -223,9 +223,10 @@ export function EmbedWorkflowDialog({ isOpen, onClose, projectId, currentWorkflo
   const handleEmbed = () => {
     if (!preview || !canEmbed) return
     insertEmbeddedGraph(preview)
+    const stepCount = preview.activities.length
     showSuccess({
       title: 'Workflow embedded',
-      description: `${preview.activities.length} step(s) from "${sourceName}" were copied onto the canvas.`,
+      description: `${stepCount} ${stepCount === 1 ? 'step' : 'steps'} from "${sourceName}" ${stepCount === 1 ? 'was' : 'were'} copied onto the canvas.`,
     })
     handleClose()
   }

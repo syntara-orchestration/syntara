@@ -158,7 +158,9 @@ describe('EmbedWorkflowDialog', () => {
     await user.click(embed)
 
     expect(mocks.insertEmbeddedGraph).toHaveBeenCalledTimes(1)
-    expect(mocks.showSuccess).toHaveBeenCalled()
+    expect(mocks.showSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ description: '2 steps from "Alpha" were copied onto the canvas.' })
+    )
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -180,7 +182,9 @@ describe('EmbedWorkflowDialog', () => {
     expect(embed).toBeEnabled()
     await user.click(embed)
     expect(mocks.insertEmbeddedGraph).toHaveBeenCalledTimes(1)
-    expect(mocks.showSuccess).toHaveBeenCalled()
+    expect(mocks.showSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ description: '1 step from "Alpha" was copied onto the canvas.' })
+    )
     expect(onClose).toHaveBeenCalled()
   })
 

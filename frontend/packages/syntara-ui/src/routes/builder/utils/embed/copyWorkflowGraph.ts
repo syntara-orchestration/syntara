@@ -35,7 +35,7 @@ import { rewriteExpressionReferences } from './rewriteExpressionReferences'
 /** Fields on a node's parameters that reference a project-scoped resource. */
 const RESOURCE_REFERENCE_FIELDS = ['credential_id', 'integration_id', 'integration_ids', 'credentials'] as const
 
-/** Node type that embeds a runtime child reference — never copied as-is (see subWorkflowNodes). */
+/** Reference-mode node type: copied with a fresh id and its target reference preserved (tracked in subWorkflowNodes). */
 const SUB_WORKFLOW_NODE_TYPE = 'sub_workflow'
 
 type V2Node = {
