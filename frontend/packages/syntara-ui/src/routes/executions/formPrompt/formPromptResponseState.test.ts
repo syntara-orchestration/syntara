@@ -29,9 +29,18 @@ describe('formPromptResponseState', () => {
     expect(isFormPromptResponsePending({ ...basePrompt, status: 'pending' }, now)).toBe(false)
   })
 
-  it('keeps form open when status is expired but timeout_at is still in the future', () => {
+  it('closes form when status is expired before timeout_at', () => {
     const now = Date.parse('2026-01-01T00:00:00.000Z')
-    expect(isFormPromptResponsePending({ ...basePrompt, status: 'expired' }, now)).toBe(true)
+    const expiredPrompt = { ...basePrompt, status: 'expired' as const }
+
+    expect(isFormPromptResponsePending(expiredPrompt, now)).toBe(false)
+    expect(formPromptClosedStatusLabel(expiredPrompt, now)).toBe('expired')
+  })
+
+  it('closes form when status is cancelled', () => {
+    const now = Date.parse('2026-01-01T00:00:00.000Z')
+
+    expect(isFormPromptResponsePending({ ...basePrompt, status: 'cancelled' }, now)).toBe(false)
   })
 
   it('labels closed state as expired when past timeout', () => {

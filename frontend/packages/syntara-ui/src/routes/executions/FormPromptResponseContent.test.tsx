@@ -265,9 +265,9 @@ describe('FormPromptResponseContent', () => {
     expect(screen.getByText(/expired/)).toBeInTheDocument()
   })
 
-  it('keeps response form when status is expired but timeout_at is still in the future', () => {
+  it('closes response form when server status is expired before timeout_at', () => {
     mockFormsUseQuery.mockReturnValue({
-      data: { ...pendingPrompt, status: 'expired' },
+      data: { ...pendingPrompt, status: 'expired', timeout_at: '2099-01-01T00:00:00.000Z' },
       isLoading: false,
       isError: false,
       error: null,
@@ -277,8 +277,10 @@ describe('FormPromptResponseContent', () => {
 
     renderContent()
 
-    expect(screen.queryByText('Form prompt closed')).not.toBeInTheDocument()
-    expect(screen.getByRole('form', { name: 'Form prompt fields' })).toBeInTheDocument()
+    expect(screen.getByText('Form prompt closed')).toBeInTheDocument()
+    expect(screen.getByText(/expired/)).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Form prompt fields' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
   })
 
   it('renders non-string submitted values as JSON', () => {

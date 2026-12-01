@@ -302,7 +302,7 @@ function FormPromptResponseReady({
 
   useEffect(() => {
     if (!prompt.timeout_at) return undefined
-    if (prompt.status !== 'pending' && prompt.status !== 'expired') return undefined
+    if (prompt.status !== 'pending') return undefined
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [prompt.status, prompt.timeout_at])

@@ -1,15 +1,23 @@
 """Unit tests for form submission validation and coercion."""
 
 import json
-from datetime import datetime, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any, Self, cast, get_args
+from uuid import uuid4
 
 import pytest
 
 import syntara.forms.validators.submission as submission_module
-from syntara.forms.exceptions import FormDataValidationError
+from syntara.forms.exceptions import (
+    FormDataValidationError,
+    FormPromptAlreadyRespondedError,
+    FormPromptCancelledError,
+    FormPromptExpiredError,
+)
+from syntara.forms.models.api_models import FormPromptStatus
 from syntara.forms.models.form_fields import DateValue, FormDefinition, FormField
-from syntara.forms.validators.submission import validate_form_submission
+from syntara.forms.models.form_prompt import FormPrompt
+from syntara.forms.validators.submission import validate_form_submission, validate_prompt_submission_state
 
 _STATIC_OPTIONS: dict[str, Any] = {
     "source": "static",
@@ -54,6 +62,55 @@ def _errors(form: FormDefinition, submitted: dict[str, Any]) -> list[Any]:
     with pytest.raises(FormDataValidationError) as exc_info:
         validate_form_submission(form, submitted)
     return exc_info.value.errors
+
+
+def _prompt(status: FormPromptStatus, timeout_at: datetime | None = None) -> FormPrompt:
+    """Build a prompt for submission-state validation."""
+    return FormPrompt(
+        id=uuid4(),
+        execution_id=uuid4(),
+        project_id=uuid4(),
+        prompt_node_id="collect_input",
+        name="Collect input",
+        form_definition=_form(_field("text", "response")),
+        temporal_activity_id="collect_input-activity",
+        status=status,
+        timeout_at=timeout_at,
+    )
+
+
+class TestValidatePromptSubmissionState:
+    """Terminal statuses and response deadlines prevent prompt submissions."""
+
+    def test_expired_status_rejects_prompt_with_future_timeout(self) -> None:
+        """An expired status is terminal even when the response deadline is in the future."""
+        prompt = _prompt(FormPromptStatus.EXPIRED, datetime.now(UTC) + timedelta(hours=1))
+
+        with pytest.raises(FormPromptExpiredError):
+            validate_prompt_submission_state(prompt)
+
+    def test_cancelled_status_rejects_prompt(self) -> None:
+        """A cancelled prompt cannot accept a response."""
+        with pytest.raises(FormPromptCancelledError):
+            validate_prompt_submission_state(_prompt(FormPromptStatus.CANCELLED))
+
+    def test_submitted_status_rejects_prompt(self) -> None:
+        """A submitted prompt cannot accept another response."""
+        with pytest.raises(FormPromptAlreadyRespondedError):
+            validate_prompt_submission_state(_prompt(FormPromptStatus.SUBMITTED))
+
+    def test_pending_prompt_past_timeout_is_expired(self) -> None:
+        """A pending prompt past its response deadline is expired."""
+        prompt = _prompt(FormPromptStatus.PENDING, datetime.now(UTC) - timedelta(hours=1))
+
+        with pytest.raises(FormPromptExpiredError):
+            validate_prompt_submission_state(prompt)
+
+    def test_pending_prompt_before_timeout_is_eligible(self) -> None:
+        """A pending prompt before its response deadline remains eligible."""
+        prompt = _prompt(FormPromptStatus.PENDING, datetime.now(UTC) + timedelta(hours=1))
+
+        validate_prompt_submission_state(prompt)
 
 
 class TestSubmissionFlow:
