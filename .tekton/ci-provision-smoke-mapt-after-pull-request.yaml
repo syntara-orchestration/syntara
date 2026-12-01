@@ -1,0 +1,41 @@
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  annotations:
+    build.appstudio.openshift.io/repo: '{{source_url}}?rev={{revision}}'
+    build.appstudio.redhat.com/commit_sha: '{{revision}}'
+    build.appstudio.redhat.com/pull_request_number: '{{pull_request_number}}'
+    build.appstudio.redhat.com/target_branch: '{{target_branch}}'
+    pipelinesascode.tekton.dev/cancel-in-progress: "true"
+    pipelinesascode.tekton.dev/max-keep-runs: "3"
+    pipelinesascode.tekton.dev/on-cel-expression: >-
+      event == "pull_request" && target_branch == "feat/ANSTRAT-1803" &&
+      ".tekton/ci-provision-smoke-mapt-after-pull-request.yaml".pathChanged()
+  creationTimestamp: null
+  labels:
+    appstudio.openshift.io/application: ansible-automation-orchestrator-devel
+    appstudio.openshift.io/component: ansible-automation-orchestrator-backend-devel
+    pipelines.appstudio.openshift.io/type: test
+  name: ci-provision-smoke-mapt-after-pull-request
+  namespace: nexus-tenant
+spec:
+  pipelineRef:
+    resolver: kustomize
+    params:
+      - name: path
+        value: pipelines/ci-provision-smoke/0.1
+  params:
+    - name: mapt-git-revision
+      value: c05ae2327e7b0d96b152912121911336612933be
+  taskRunTemplate:
+    serviceAccountName: konflux-integration-runner
+  timeouts:
+    pipeline: 30m
+    tasks: 20m
+  workspaces:
+    - name: workspace
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: { requests: { storage: 1G } }
