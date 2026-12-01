@@ -69,5 +69,63 @@ async def test_http_loop_cleanup_cancels_runtime_activity_ids() -> None:
         "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity", AsyncMock()
     ) as cancel:
         await wf._cancel_execution_plane_work_nodes(["http"], reason="Loop detached")
+    assert cancel.await_args is not None
     assert cancel.await_args.kwargs["args"] == [wf.execution_id, ["http_iter_1", "http_iter_2"], "Loop detached"]
     assert not wf._active_ep_nodes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retryable", [True, False])
+async def test_http_request_retries_get_distinct_work_and_callback_identities(*, retryable: bool) -> None:
+    from temporalio.common import RetryPolicy
+    from temporalio.exceptions import ActivityError, ApplicationError
+
+    wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
+    wf.loop_body_map = {}
+    wf.node_control_data = {}
+    wf._active_ep_activity_ids = {}
+    failure = ActivityError(
+        "HTTP failed",
+        scheduled_event_id=1,
+        started_event_id=2,
+        identity="worker",
+        activity_type="http",
+        activity_id="http",
+        retry_state=None,
+    )
+    failure.__cause__ = ApplicationError(
+        "upstream unavailable", type="HttpRequestTransientError", non_retryable=not retryable
+    )
+    with (
+        patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=[failure, {"output": {"status_code": 200}}]),
+        ) as execute,
+        patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.sleep", AsyncMock()) as sleep,
+    ):
+        if retryable:
+            result = await wf._execute_http_ep_attempts(
+                cast("Any", SimpleNamespace(id="http")),
+                "execute_http_request_activity",
+                [],
+                30,
+                RetryPolicy(maximum_attempts=2),
+            )
+            assert result == {"output": {"status_code": 200}}
+            assert [call.kwargs["activity_id"] for call in execute.await_args_list] == [
+                "http",
+                "__internal__http_retry_2::http",
+            ]
+            sleep.assert_awaited_once_with(1.0)
+            assert wf._active_ep_activity_ids["http"] == {"http", "__internal__http_retry_2::http"}
+        else:
+            with pytest.raises(ActivityError):
+                await wf._execute_http_ep_attempts(
+                    cast("Any", SimpleNamespace(id="http")),
+                    "execute_http_request_activity",
+                    [],
+                    30,
+                    RetryPolicy(maximum_attempts=2),
+                )
+            execute.assert_awaited_once()
+            sleep.assert_not_awaited()

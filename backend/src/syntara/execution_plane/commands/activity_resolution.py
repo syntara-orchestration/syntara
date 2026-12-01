@@ -16,6 +16,8 @@ from syntara.workflow_core.models import ActivityName, APIExecutorParameters, Ex
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
 )
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import matches_loop_iteration_id
+from syntara.workflows.models.activity_execution import ActivityExecution
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import WorkflowDefinition, WorkflowNode
 
@@ -93,7 +95,12 @@ class CompletionRuntimeContextResolutionStrategy:
         execution = await _load_execution(context.session, identity.execution_id)
         if execution is None:
             return None
-        node = _canvas_node(execution, identity.canvas_node_id)
+        node = await _resolve_canvas_node(
+            context.session,
+            execution,
+            identity,
+            legacy=runtime_context is not None and "canvas_node_id" not in runtime_context,
+        )
         if node is None:
             return None
         return CompletionResolution(
@@ -120,7 +127,12 @@ class CredentialRuntimeContextResolutionStrategy:
         execution = await _load_execution(context.session, identity.execution_id)
         if execution is None:
             return None
-        node = _canvas_node(execution, identity.canvas_node_id)
+        node = await _resolve_canvas_node(
+            context.session,
+            execution,
+            identity,
+            legacy=runtime_context is not None and "canvas_node_id" not in runtime_context,
+        )
         if node is None:
             return None
 
@@ -185,6 +197,36 @@ def _canvas_node(execution: Execution, canvas_node_id: str) -> WorkflowNode | No
         return None
 
     return next((candidate for candidate in definition.nodes if candidate.id == canvas_node_id), None)
+
+
+async def _resolve_canvas_node(
+    session: AsyncSession, execution: Execution, identity: RuntimeActivityIdentity, *, legacy: bool
+) -> WorkflowNode | None:
+    """Use persisted activity evidence for old loop callbacks lacking a canvas ID."""
+    node = _canvas_node(execution, identity.canvas_node_id)
+    if node is not None or not legacy:
+        return node
+    activity = await session.get(
+        ActivityExecution, execution_plane_work_item_id(execution.id, identity.temporal_activity_id)
+    )
+    if (
+        activity is None
+        or activity.execution_id != execution.id
+        or activity.temporal_activity_id != identity.temporal_activity_id
+    ):
+        return None
+    try:
+        definition = WorkflowDefinition.model_validate(execution.workflow_version.workflow_definition)
+    except (ValidationError, AttributeError):
+        return None
+    candidates = [
+        candidate
+        for candidate in definition.nodes
+        if candidate.type == activity.node_type.value
+        and matches_loop_iteration_id(activity.activity_name, candidate.id)
+        and matches_loop_iteration_id(identity.temporal_activity_id, candidate.id)
+    ]
+    return candidates[0] if len(candidates) == 1 else None
 
 
 async def _temporal_activity_is_terminal(

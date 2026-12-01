@@ -7,6 +7,7 @@ from temporalio.api.history.v1 import HistoryEvent
 
 from syntara.telemetry.events.workflow_error import RETRY_REASON_MAX_LENGTH
 from syntara.workflow_core.models import ActivityName, NodeType
+from syntara.workflow_core.utils.http_activity_ids import split_http_retry_id
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflow_runtime.engines.temporal.utils.datetime import ensure_timezone_aware
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
@@ -28,7 +29,10 @@ class ActivitySyncEventProcessorMixin:
     def _process_activity_scheduled(self, event: HistoryEvent, metadata: ExecutionMonitorMetadata) -> None:
         """Process ACTIVITY_TASK_SCHEDULED event."""
         attrs = event.activity_task_scheduled_event_attributes
-        if attrs.activity_id.startswith("__internal__"):
+        logical_id, http_attempt = split_http_retry_id(attrs.activity_id)
+        if attrs.activity_type.name != ActivityName.HTTP_REQUEST.value:
+            logical_id, http_attempt = attrs.activity_id, 1
+        if attrs.activity_id.startswith("__internal__") and http_attempt == 1:
             return
         is_retry_node_replay = attrs.activity_type.name == ActivityName.RETRY_NODE_REPLAY.value
         retry_loop_record_node_id_value = retry_loop_record_node_id(attrs.activity_id)
@@ -47,11 +51,11 @@ class ActivitySyncEventProcessorMixin:
                 base_activity_id = strip_loop_iteration_suffixes(attrs.activity_id)
                 has_iter_suffix = True
             else:
-                base_activity_id = attrs.activity_id
+                base_activity_id = logical_id
                 has_iter_suffix = False
             is_loop_iteration = (
                 has_iter_suffix
-                or base_activity_id in metadata.terminal_activity_ids
+                or (http_attempt == 1 and base_activity_id in metadata.terminal_activity_ids)
                 or base_activity_id in metadata.loop_body_activity_ids
             )
             # Most loop-body activities reuse the canvas ID, so only later
@@ -99,7 +103,8 @@ class ActivitySyncEventProcessorMixin:
             "started_at": None,
             "completed_at": None,
             "error_details": None,
-            "retry_count": 0,
+            "retry_count": http_attempt - 1,
+            "_http_request_attempt": http_attempt,
             "iteration": iteration_number,
             "_history_activity_id": attrs.activity_id if iteration_indices(attrs.activity_id) else None,
             "scheduled_at": ensure_timezone_aware(event.event_time),
@@ -112,8 +117,8 @@ class ActivitySyncEventProcessorMixin:
         attrs = event.activity_task_started_event_attributes
         scheduled_id = attrs.scheduled_event_id
         if scheduled_id in metadata.pending_activity_updates:
-            attempt = attrs.attempt or 1
             update = metadata.pending_activity_updates[scheduled_id]
+            attempt = max(attrs.attempt or 1, update.get("_http_request_attempt", 1))
             update["status"] = self._activity_status_for_attempt(update, metadata, attempt)
             update["started_at"] = ensure_timezone_aware(event.event_time)
             update["retry_count"] = attempt - 1

@@ -20,11 +20,12 @@ from syntara.execution_plane.commands.activity_resolution import (
 )
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandDependencyUnavailableError, CommandResourceNotFoundError
+from syntara.execution_plane.http_results import http_failure_error, project_http_result
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_output_schema,
     get_execution_plane_plugin_by_node_type,
 )
-from syntara.workflow_core.models import NodeType
+from syntara.workflow_core.models import APIExecutorParameters, NodeType
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -118,6 +119,25 @@ class CompletionCommandHandler:
             if status is CompletionStatus.COMPLETED
             else None
         )
+        if (
+            output_validation_error is None
+            and status is CompletionStatus.COMPLETED
+            and node_type == NodeType.HTTP_REQUEST
+        ):
+            try:
+                result = project_http_result(result, resolution.node.outputs)
+            except ApplicationError as error:
+                output_validation_error = error
+        if (
+            output_validation_error is None
+            and status is CompletionStatus.FAILED
+            and node_type == NodeType.HTTP_REQUEST
+            and isinstance(result.get("output"), dict)
+        ):
+            try:
+                result = project_http_result(result, resolution.node.outputs)
+            except ApplicationError as error:
+                output_validation_error = error
         if output_validation_error is not None:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
@@ -139,7 +159,16 @@ class CompletionCommandHandler:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=temporal_activity_id,
-                error=self._failure_error(status, result),
+                error=(
+                    http_failure_error(
+                        result,
+                        resolution.node.parameters.method.value,
+                        allow_retry=(runtime_context or {}).get("httpRequestRetries") is True,
+                    )
+                    if status is CompletionStatus.FAILED
+                    and isinstance(resolution.node.parameters, APIExecutorParameters)
+                    else self._failure_error(status, result)
+                ),
             )
         return True
 

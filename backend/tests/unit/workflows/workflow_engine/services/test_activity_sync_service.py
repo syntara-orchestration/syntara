@@ -471,6 +471,31 @@ class TestActivityEventProcessing:
         assert self.metadata.pending_activity_updates[1]["error_details"] is None
         assert self.metadata.pending_activity_updates[1]["retry_count"] == 0
 
+    @pytest.mark.parametrize(
+        ("activity_id", "path"),
+        [
+            ("__internal__http_retry_2::http", []),
+            ("__internal__http_retry_2::http_iter_1", [1]),
+        ],
+    )
+    def test_http_retry_tracks_the_same_node_and_preserves_request_attempt(self, activity_id, path):
+        self.metadata.activity_definitions_map = {"http": {"type": NodeType.HTTP_REQUEST}}
+        self.metadata.terminal_activity_ids.add("http")
+        event = self._create_mock_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED, event_id=7, activity_id=activity_id
+        )
+        event.activity_task_scheduled_event_attributes.activity_type.name = ActivityName.HTTP_REQUEST.value
+        self.service._process_activity_scheduled(event, self.metadata)
+        update = self.metadata.pending_activity_updates[7]
+        assert update["activity_id"] == "http"
+        assert update["temporal_activity_id"] == activity_id
+        assert update["loop_iteration_path"] == path
+        assert update["_is_loop_iteration"] is bool(path)
+        started = self._create_mock_event(EventType.EVENT_TYPE_ACTIVITY_TASK_STARTED, event_id=8, scheduled_event_id=7)
+        self.service._process_activity_started(started, self.metadata)
+        assert update["status"] == ActivityStatus.RETRYING
+        assert update["retry_count"] == 1
+
     def test_process_activity_scheduled_skips_internal_activities(self) -> None:
         """Test processing ACTIVITY_TASK_SCHEDULED skips internal activities."""
         event = self._create_mock_event(
@@ -7539,3 +7564,60 @@ class TestOccurrenceQueryId:
             )
             == "loop"
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [ActivityStatus.FAILED, ActivityStatus.COMPLETED])
+async def test_explicit_http_retry_updates_the_same_loop_record_without_reopening_success(status):
+    service = ActivitySyncService(Mock(), Mock())
+    metadata = create_test_metadata(activity_definitions_map={"http": {"type": NodeType.HTTP_REQUEST}})
+    root = ActivityExecution(
+        id=uuid4(),
+        execution_id=metadata.execution_id,
+        activity_name="http",
+        temporal_activity_id="http",
+        node_type=NodeType.HTTP_REQUEST,
+        status=ActivityStatus.COMPLETED,
+    )
+    occurrence = ActivityExecution(
+        id=uuid4(),
+        execution_id=metadata.execution_id,
+        activity_name="http#iter-1",
+        temporal_activity_id="http_iter_1",
+        node_type=NodeType.HTTP_REQUEST,
+        status=status,
+        retry_count=0,
+        iteration=1,
+    )
+    data = {
+        "activity_id": "http",
+        "activity_name": "http",
+        "temporal_activity_id": "__internal__http_retry_2::http_iter_1",
+        "_is_loop_iteration": True,
+        "_is_loop_control": False,
+        "_http_request_attempt": 2,
+        "status": ActivityStatus.RETRYING,
+        "started_at": datetime.now(UTC),
+        "completed_at": None,
+        "error_details": None,
+        "retry_count": 1,
+        "iteration": 1,
+    }
+    with (
+        patch.object(service, "_resolve_activity_io", AsyncMock(return_value=({}, None))),
+        patch.object(service, "_resolve_activity_control", AsyncMock(return_value=None)),
+    ):
+        result = await service._process_single_activity_sync(
+            metadata, Mock(), data, {"http": root, "http#iter-1": occurrence}, Mock()
+        )
+    assert root.status == ActivityStatus.COMPLETED
+    if status == ActivityStatus.FAILED:
+        assert result is not None
+        assert result[0] is occurrence
+        assert result[2] is False
+        assert occurrence.status == ActivityStatus.RETRYING
+        assert occurrence.retry_count == 1
+        assert occurrence.temporal_activity_id == "__internal__http_retry_2::http_iter_1"
+    else:
+        assert result is None
+        assert occurrence.status == ActivityStatus.COMPLETED

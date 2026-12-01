@@ -25,11 +25,13 @@ from syntara.execution_plane.client import (
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
+from syntara.execution_plane.http_results import http_failure_error
 from syntara.execution_plane.registry.bindings import legacy_credential_bindings
 from syntara.execution_plane.registry.image_policy import ScriptImagePolicyError, validate_script_image_reference
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     execution_plane_plugin_input_schema,
+    execution_plane_plugin_output_schema,
     get_execution_plane_plugin,
 )
 from syntara.execution_plane.utils import execution_plane_work_item_id
@@ -38,6 +40,7 @@ from syntara.workflow_core.models import (
     BashScriptExecutorParameters,
     ExecutionPlaneExecutionProfile,
     ExecutionTargetProfile,
+    NodeType,
     PythonScriptExecutorParameters,
     ScriptExecutorParametersBase,
 )
@@ -290,9 +293,26 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
 
         if state == "completed":
             result = response.get("result")
+            if plugin.node_type == NodeType.HTTP_REQUEST:
+                if not isinstance(result, dict) or not isinstance(result.get("output"), dict):
+                    protocol_message = "HTTP completion requires an output object"
+                    raise ApplicationError(protocol_message, type="ExecutionPlaneProtocolError", non_retryable=True)
+                try:
+                    Draft202012Validator(execution_plane_plugin_output_schema(plugin)).validate(result["output"])
+                except (ValueError, JsonSchemaValidationError) as error:
+                    protocol_message = "HTTP result violates the Action output contract"
+                    raise ApplicationError(
+                        protocol_message, type="ExecutionPlaneProtocolError", non_retryable=True
+                    ) from error
             return result if isinstance(result, dict) else {}
         if state in {"failed", "cancelled"}:
             result = response.get("result") or {}
+            if state == "failed" and plugin.node_type == NodeType.HTTP_REQUEST:
+                raise http_failure_error(
+                    result,
+                    str(input_config.get("method", "GET")),
+                    allow_retry=runtime_context.get("httpRequestRetries") is True,
+                )
             error_message = str(result.get("error", "Execution Plane work failed"))
             error_type = str(result.get("error_type", "ExecutionPlaneWorkFailed"))
             if state == "cancelled":

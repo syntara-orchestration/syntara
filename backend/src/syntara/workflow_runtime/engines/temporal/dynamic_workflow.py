@@ -1543,6 +1543,13 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             args.extend(extra_args)
 
         retry_policy = resolve_retry_policy(node, self._runtime_settings)
+        if (
+            node_type == NodeType.HTTP_REQUEST
+            and resolved_parameters.get("execution_profile") is not None
+            and workflow.patched("http-ep-request-retries-v1")
+        ):
+            args[0] = {**resolved_parameters, "_http_request_retries_v1": True}
+            return await self._execute_http_ep_attempts(node, activity_name, args, timeout_seconds, retry_policy)
         # Temporal delivers cancellation to an activity only through its heartbeats,
         # and only when the schedule carries a heartbeat_timeout -- otherwise the
         # beats are dropped and cancelling the workflow leaves a long-running
@@ -1565,6 +1572,45 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 retry_policy=retry_policy,
             ),
         )
+
+    async def _execute_http_ep_attempts(
+        self, node: ActivityNode, activity_name: str, args: list[Any], timeout_seconds: int, policy: RetryPolicy | None
+    ) -> dict[str, Any]:
+        """Schedule classified HTTP retries with distinct callback and work-item identities."""
+        policy = policy or RetryPolicy()
+        base_id = loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data)
+        delay = policy.initial_interval.total_seconds()
+        maximum_delay = (policy.maximum_interval or policy.initial_interval * 100).total_seconds()
+        attempt = 1
+        while True:
+            activity_id = base_id if attempt == 1 else f"__internal__http_retry_{attempt}::{base_id}"
+            activity_ids = getattr(self, "_active_ep_activity_ids", {})
+            self._active_ep_activity_ids = activity_ids
+            activity_ids.setdefault(node.id, set()).add(activity_id)
+            try:
+                return cast(
+                    "dict[str, Any]",
+                    await workflow.execute_activity(
+                        activity_name,
+                        args=args,
+                        activity_id=activity_id,
+                        start_to_close_timeout=timedelta(seconds=timeout_seconds),
+                        retry_policy=RetryPolicy(maximum_attempts=1),
+                    ),
+                )
+            except ActivityError as error:
+                cause = error.cause
+                if (
+                    not isinstance(cause, ApplicationError)
+                    or cause.type != "HttpRequestTransientError"
+                    or cause.non_retryable
+                    or (policy.maximum_attempts and attempt >= policy.maximum_attempts)
+                    or cause.type in (policy.non_retryable_error_types or [])
+                ):
+                    raise
+            await workflow.sleep(delay)
+            delay = min(delay * policy.backoff_coefficient, maximum_delay)
+            attempt += 1
 
     async def _execute_wait_node(
         self,
