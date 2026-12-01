@@ -143,16 +143,19 @@ describe('ExecutionTargetDetail', () => {
     expect(screen.getByText('workload=automation')).toBeInTheDocument()
     expect(screen.queryByText('region=us-west')).not.toBeInTheDocument()
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Edit execution target' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Edit execution target' })).toHaveAttribute(
+      'href',
+      '/execution-plane/et-001/edit'
+    )
   })
 
-  it('navigates to the edit page when Edit execution target is clicked', async () => {
-    const user = userEvent.setup()
+  it('links to the edit page from Edit execution target', async () => {
     render(<ExecutionTargetDetail />, { wrapper })
 
-    await user.click(await screen.findByRole('button', { name: 'Edit execution target' }))
-
-    expect(mockNavigate).toHaveBeenCalledWith({ to: '/execution-plane/et-001/edit' })
+    expect(await screen.findByRole('link', { name: 'Edit execution target' })).toHaveAttribute(
+      'href',
+      '/execution-plane/et-001/edit'
+    )
   })
 
   it('shows Cluster as plain text when integration_id label is absent', async () => {
@@ -197,8 +200,7 @@ describe('ExecutionTargetDetail', () => {
     render(<ExecutionTargetDetail />, { wrapper })
 
     expect(await screen.findByRole('heading', { name: 'Execution target not found' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Back to Execution Plane' }))
-    expect(mockNavigate).toHaveBeenCalledWith({ to: '/execution-plane' })
+    expect(screen.getByRole('link', { name: 'Back to Execution Plane' })).toHaveAttribute('href', '/execution-plane')
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(refetch).toHaveBeenCalled()
   })
@@ -310,10 +312,7 @@ describe('ExecutionTargetDetail', () => {
     const user = userEvent.setup()
     render(<ExecutionTargetDetail />, { wrapper })
 
-    expect(await screen.findByRole('button', { name: 'Edit execution target' })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    )
+    expect(await screen.findByRole('link', { name: 'Edit execution target' })).toHaveAttribute('aria-disabled', 'true')
     await user.click(screen.getByRole('button', { name: 'Actions for Prod OpenShift West' }))
     expect(screen.getByRole('menuitem', { name: /Delete execution target/i })).toHaveAttribute('aria-disabled', 'true')
   })
