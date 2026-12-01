@@ -85,6 +85,13 @@ function getWorkflowEditorRoute(workflowId: string | undefined): string | undefi
   return AppRoute.WorkflowBuilder.Edit.replace(':workflowId', workflowId)
 }
 
+function getCurrentApprovalNodeId(
+  currentApproval: ReturnType<typeof useExecutionStepClick>['currentApproval']
+): string | undefined {
+  if (!currentApproval) return undefined
+  return canvasNodeIdFromApprovalNodeId(currentApproval.approval_node_id)
+}
+
 // Inner component that has access to React Flow context
 export default function ExecutionDetail() {
   const executionsDocLink = useDocLink('executions')
@@ -277,9 +284,7 @@ export default function ExecutionDetail() {
             selectedStepId={selectedStepId}
             selectedStepName={selectedStepName}
             onStepSelect={selectStep}
-            currentApprovalNodeId={
-              currentApproval ? canvasNodeIdFromApprovalNodeId(currentApproval.approval_node_id) : undefined
-            }
+            currentApprovalNodeId={getCurrentApprovalNodeId(currentApproval)}
           />
         </SynPageBody>
       </SynReactFlowViewportGuard>
