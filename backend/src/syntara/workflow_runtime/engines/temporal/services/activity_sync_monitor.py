@@ -17,6 +17,7 @@ from temporalio.service import RPCError
 from syntara.audit.context_managers import actor_context
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import (
+    DescribeProbeRequest,
     ExecutionMonitorMetadata,
     QueueItem,
     SyntheticActivityStarted,
@@ -25,7 +26,6 @@ from syntara.workflow_runtime.engines.temporal.services.activity_sync_types impo
 
 logger = structlog.stdlib.get_logger(__name__)
 
-_DESCRIBE_PROBE_MAX_TASKS = 25
 _MONITOR_RETRY_BASE_DELAY_S = 1.0
 _MONITOR_RETRY_MAX_DELAY_S = 30.0
 _MONITOR_RETRY_BACKOFF_FACTOR = 2.0
@@ -43,7 +43,7 @@ class ActivitySyncMonitorMixin:
     _sync_skipped_nodes: Any
     _sync_detached_nodes: Any
     _update_execution_status_from_event: Any
-    _schedule_describe_probe: Any
+    _run_describe_probe_coordinator: Any
     _process_synthetic_activity_started: Any
     _process_synthetic_partial_output: Any
     _TRIGGER_ACTIVITY_TYPES: Any
@@ -167,8 +167,7 @@ class ActivitySyncMonitorMixin:
         event: HistoryEvent,
         metadata: ExecutionMonitorMetadata,
         handle: WorkflowHandle[Any, Any],
-        queue: asyncio.Queue[QueueItem],
-        probe_tasks: list[asyncio.Task[None]],
+        probe_requests: asyncio.Queue[DescribeProbeRequest],
     ) -> bool:
         """Process a single Temporal history event.
 
@@ -221,35 +220,28 @@ class ActivitySyncMonitorMixin:
         if synced_event_id:
             metadata.last_processed_event_id = synced_event_id
 
-        # Launch describe probe after SCHEDULED events.
-        # Callback-driven probes remain active until a final heartbeat or ten
-        # minutes without one. If the concurrent-task cap is reached, an activity
-        # may stay PENDING until Temporal reports its terminal event.
+        # Register each scheduled activity with the shared describe probe. One
+        # describe() call observes all pending activities, so long-lived scripts
+        # cannot occupy per-activity probe slots and starve later schedules.
         if event.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED:
             attrs = event.activity_task_scheduled_event_attributes
             if attrs and not attrs.activity_id.startswith("__internal__"):
-                probe_tasks[:] = [t for t in probe_tasks if not t.done()]
-                if len(probe_tasks) < _DESCRIBE_PROBE_MAX_TASKS:
-                    # Temporal pending_activities is keyed by the real activity_id
-                    # (e.g. approval_iter_0). Strip only when looking up canvas
-                    # definitions after STARTED is observed.
-                    activity_update = metadata.pending_activity_updates.get(event.event_id, {})
-                    activity_def = metadata.activity_definitions_map.get(activity_update.get("activity_id", ""), {})
-                    wait_for_final_partial_result = activity_def.get("type") in (
-                        NodeType.SCRIPT_PYTHON,
-                        NodeType.SCRIPT_BASH,
+                # Temporal pending_activities is keyed by the real activity_id
+                # (e.g. approval_iter_0). Strip only when looking up canvas
+                # definitions after STARTED is observed.
+                activity_update = metadata.pending_activity_updates.get(event.event_id, {})
+                activity_def = metadata.activity_definitions_map.get(activity_update.get("activity_id", ""), {})
+                wait_for_final_partial_result = activity_def.get("type") in (
+                    NodeType.SCRIPT_PYTHON,
+                    NodeType.SCRIPT_BASH,
+                )
+                probe_requests.put_nowait(
+                    DescribeProbeRequest(
+                        activity_id=attrs.activity_id,
+                        scheduled_event_id=event.event_id,
+                        wait_for_final_partial_result=wait_for_final_partial_result,
                     )
-                    probe_tasks.append(
-                        asyncio.create_task(
-                            self._schedule_describe_probe(
-                                handle,
-                                queue,
-                                attrs.activity_id,
-                                event.event_id,
-                                wait_for_final_partial_result=wait_for_final_partial_result,
-                            )
-                        )
-                    )
+                )
 
         return not self._shutdown
 
@@ -258,8 +250,7 @@ class ActivitySyncMonitorMixin:
         item: QueueItem,
         metadata: ExecutionMonitorMetadata,
         handle: WorkflowHandle[Any, Any],
-        queue: asyncio.Queue[QueueItem],
-        probe_tasks: list[asyncio.Task[None]],
+        probe_requests: asyncio.Queue[DescribeProbeRequest],
         execution_id: UUID,
     ) -> bool:
         """Dispatch a single queue item to the appropriate handler.
@@ -272,7 +263,7 @@ class ActivitySyncMonitorMixin:
             metadata: Monitoring metadata
             handle: Workflow handle
             queue: Shared event queue
-            probe_tasks: List of active probe tasks
+            probe_requests: Activities waiting to be observed by the shared probe
             execution_id: Database execution ID
 
         Returns:
@@ -300,8 +291,7 @@ class ActivitySyncMonitorMixin:
             item,
             metadata,
             handle,
-            queue,
-            probe_tasks,
+            probe_requests,
         )
 
     @staticmethod
@@ -407,7 +397,8 @@ class ActivitySyncMonitorMixin:
         occurred and the caller should retry.
         """
         queue: asyncio.Queue[QueueItem] = asyncio.Queue()
-        probe_tasks: list[asyncio.Task[None]] = []
+        probe_requests: asyncio.Queue[DescribeProbeRequest] = asyncio.Queue()
+        probe_tasks = [asyncio.create_task(self._run_describe_probe_coordinator(handle, queue, probe_requests))]
         producer_task: asyncio.Task[None] | None = None
 
         try:
@@ -424,7 +415,7 @@ class ActivitySyncMonitorMixin:
                     if item is None:
                         break
 
-                    if not await self._dispatch_queue_item(item, metadata, handle, queue, probe_tasks, execution_id):
+                    if not await self._dispatch_queue_item(item, metadata, handle, probe_requests, execution_id):
                         break
 
                 if not self._shutdown:
