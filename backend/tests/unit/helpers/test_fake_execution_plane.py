@@ -44,15 +44,26 @@ async def test_callback_completion_does_not_return_a_terminal_result(status: str
     result = {"output": {"return_code": 0, "stdout": "step\n", "stderr": ""}}
     release_callback = asyncio.Event()
     callback_finished = asyncio.Event()
-    completions: list[tuple[UUID, str, dict[str, Any]]] = []
+    runtime_context = {"execution_id": str(uuid4()), "canvas_node_id": "node", "temporal_activity_id": "node"}
+    completions: list[tuple[UUID, str, dict[str, Any], dict[str, Any]]] = []
 
-    async def on_completion(item_id: UUID, item_status: str, item_result: dict[str, Any]) -> None:
+    async def on_completion(
+        item_id: UUID,
+        item_status: str,
+        item_result: dict[str, Any],
+        item_context: dict[str, Any],
+    ) -> None:
         await release_callback.wait()
-        completions.append((item_id, item_status, item_result))
+        completions.append((item_id, item_status, item_result, item_context))
         callback_finished.set()
 
     client = FakeExecutionPlaneHttpClient(on_completion=on_completion)
-    client.work_items[work_item_id] = {"id": str(work_item_id), "status": status, "result": result}
+    client.work_items[work_item_id] = {
+        "id": str(work_item_id),
+        "status": status,
+        "result": result,
+        "runtime_context": runtime_context,
+    }
     response = await client.get_work_item(work_item_id=work_item_id)
     try:
         assert response == {"id": str(work_item_id), "status": "running", "result": None}
@@ -60,7 +71,7 @@ async def test_callback_completion_does_not_return_a_terminal_result(status: str
     finally:
         release_callback.set()
         await asyncio.wait_for(callback_finished.wait(), timeout=1)
-    assert completions == [(work_item_id, status, result)]
+    assert completions == [(work_item_id, status, result, runtime_context)]
 
 
 @pytest.mark.asyncio
