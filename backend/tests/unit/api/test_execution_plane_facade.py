@@ -33,10 +33,10 @@ def test_execution_target_facade_validates_typed_placement() -> None:
             "labels": {},
             "created_at": "2026-10-02T00:00:00Z",
             "status_message": None,
-            "last_ran_at": None,
         }
     )
 
+    assert "last_ran_at" not in response.model_dump(mode="json")
     assert response.placement.type == "kubernetes"
     assert response.placement.namespace == "ep-workers"
     assert response.model_dump(mode="json")["placement"]["node_selectors"] == ["kubernetes.io/os=linux"]
