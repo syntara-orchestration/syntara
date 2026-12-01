@@ -33,10 +33,10 @@ def test_execution_target_facade_validates_typed_placement() -> None:
             "labels": {},
             "created_at": "2026-10-02T00:00:00Z",
             "status_message": None,
-            "last_ran_at": None,
         }
     )
 
+    assert "last_ran_at" not in response.model_dump(mode="json")
     assert response.placement.type == "kubernetes"
     assert response.placement.namespace == "ep-workers"
     assert response.model_dump(mode="json")["placement"]["node_selectors"] == ["kubernetes.io/os=linux"]
@@ -76,3 +76,12 @@ def test_execution_target_facade_rejects_the_old_flat_namespace_contract() -> No
                 "created_at": "2026-10-02T00:00:00Z",
             }
         )
+
+
+def test_execution_target_contract_excludes_last_ran_at() -> None:
+    from tools.export_openapi import build_ep_spec_app
+
+    spec = build_ep_spec_app().openapi()
+    assert "last_ran_at" not in spec["components"]["schemas"]["ExecutionTargetRead"]["properties"]
+    parameters = spec["paths"]["/api/execution_plane/v1/execution_targets"]["get"]["parameters"]
+    assert "last_ran_at" not in {parameter["name"] for parameter in parameters}

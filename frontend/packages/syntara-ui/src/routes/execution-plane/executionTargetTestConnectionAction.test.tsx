@@ -24,7 +24,6 @@ const target = {
   status_message: null,
   labels: {},
   created_at: '2026-01-01T00:00:00Z',
-  last_ran_at: null,
 }
 
 describe('buildExecutionTargetTestConnectionAction', () => {
