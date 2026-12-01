@@ -52,6 +52,50 @@ export async function pollExecutionStatus(
 
 type PendingApprovalResource = { id: string; name: string }
 
+type PendingApprovalListResponse = {
+  resources?: PendingApprovalResource[]
+  next?: string | null
+}
+
+const PENDING_APPROVAL_PAGE_LIMIT = 100
+const PENDING_APPROVAL_MAX_NAME_SCAN_PAGES = 5
+
+async function findPendingApprovalIdByName(
+  app: Page,
+  approvalName: string,
+  token?: string
+): Promise<string | undefined> {
+  let cursor: string | undefined
+
+  for (let page = 0; page < PENDING_APPROVAL_MAX_NAME_SCAN_PAGES; page++) {
+    const params = new URLSearchParams({
+      status: 'pending',
+      limit: String(PENDING_APPROVAL_PAGE_LIMIT),
+    })
+    if (cursor) {
+      params.set('cursor', cursor)
+    }
+
+    const pending = await apiRequest(app, 'get', `/approvals?${params.toString()}`, { token })
+    if (!pending.ok()) {
+      return undefined
+    }
+
+    const body = (await pending.json()) as PendingApprovalListResponse
+    const match = body.resources?.find((resource) => resource.name === approvalName)
+    if (match?.id) {
+      return match.id
+    }
+
+    cursor = body.next ?? undefined
+    if (!cursor) {
+      break
+    }
+  }
+
+  return undefined
+}
+
 async function findPendingApprovalId(
   app: Page,
   criteria: { approvalName: string; executionId?: string },
@@ -67,8 +111,8 @@ async function findPendingApprovalId(
       }
     )
     if (executionScoped.ok()) {
-      const body = (await executionScoped.json()) as { resources?: PendingApprovalResource[] }
-      const match = body.resources?.find((resource) => resource.name === criteria.approvalName) ?? body.resources?.[0]
+      const body = (await executionScoped.json()) as PendingApprovalListResponse
+      const match = body.resources?.find((resource) => resource.name === criteria.approvalName)
       if (match?.id) {
         return match.id
       }
@@ -76,17 +120,15 @@ async function findPendingApprovalId(
   }
 
   // The /approvals endpoint does not support name filtering — scan pending approvals by name.
-  const pending = await apiRequest(app, 'get', '/approvals?status=pending&limit=100', { token })
-  if (!pending.ok()) {
-    return undefined
-  }
-  const body = (await pending.json()) as { resources?: PendingApprovalResource[] }
-  return body.resources?.find((resource) => resource.name === criteria.approvalName)?.id
+  return findPendingApprovalIdByName(app, criteria.approvalName, token)
 }
 
 /**
  * Poll until a pending approval is indexed and return its id.
- * Tries execution-scoped listing first (when provided), then scans pending approvals by name.
+ * Tries execution-scoped listing first (when provided), then scans pending approvals by name
+ * across several paginated list requests when the first page does not contain the name.
+ *
+ * Default timeout is 60s (suited to Podman / merge-queue indexing lag).
  */
 export async function pollPendingApprovalId(
   app: Page,
@@ -109,11 +151,13 @@ export async function pollPendingApprovalId(
  * Poll the approvals API until an approval with the given name is visible in the listing.
  * Use this after `pollExecutionStatus` reaches "paused" to guard against the brief async
  * gap between the execution being paused and the approval record being queryable.
+ *
+ * Default timeout remains 30s unless `options.timeout` is set.
  */
 export async function pollApprovalVisible(
   app: Page,
   approvalName: string,
   options?: { token?: string; timeout?: number }
 ): Promise<void> {
-  await pollPendingApprovalId(app, { approvalName }, options)
+  await pollPendingApprovalId(app, { approvalName }, { ...options, timeout: options?.timeout ?? 30_000 })
 }
