@@ -22,3 +22,10 @@ def test_http_retry_classification_requires_safe_reexecution(method, outcome, tr
     )
     assert error.non_retryable is not retryable
     assert error.type == ("HttpRequestTransientError" if retryable else "HttpRequestExecutionError")
+
+
+@pytest.mark.parametrize("method", ["GET", "POST", "HEAD"])
+def test_old_histories_do_not_opt_into_http_retries(method):
+    error = http_failure_error({"retryable": True, "outcome": "not_started"}, method)
+    assert error.non_retryable
+    assert error.type == "HttpRequestExecutionError"

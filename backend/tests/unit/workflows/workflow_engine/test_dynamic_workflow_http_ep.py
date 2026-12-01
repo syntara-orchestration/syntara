@@ -129,3 +129,55 @@ async def test_http_request_retries_get_distinct_work_and_callback_identities(*,
                 )
             execute.assert_awaited_once()
             sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_http_retries_stop_at_limit_and_cap_backoff() -> None:
+    from datetime import timedelta
+
+    from temporalio.common import RetryPolicy
+    from temporalio.exceptions import ActivityError, ApplicationError
+
+    wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
+    wf.loop_body_map = {}
+    wf.node_control_data = {}
+    wf._active_ep_activity_ids = {}
+    failure = ActivityError(
+        "HTTP failed",
+        scheduled_event_id=1,
+        started_event_id=2,
+        identity="worker",
+        activity_type="http",
+        activity_id="http",
+        retry_state=None,
+    )
+    failure.__cause__ = ApplicationError("upstream unavailable", type="HttpRequestTransientError")
+    with (
+        patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=failure),
+        ) as execute,
+        patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.sleep", AsyncMock()) as sleep,
+    ):
+        with pytest.raises(ActivityError):
+            await wf._execute_http_ep_attempts(
+                cast("Any", SimpleNamespace(id="http")),
+                "execute_http_request_activity",
+                [],
+                30,
+                RetryPolicy(
+                    maximum_attempts=4,
+                    initial_interval=timedelta(seconds=2),
+                    maximum_interval=timedelta(seconds=3),
+                    backoff_coefficient=2,
+                ),
+            )
+        assert execute.await_count == 4
+        assert [call.args[0] for call in sleep.await_args_list] == [2.0, 3.0, 3.0]
+        assert [call.kwargs["activity_id"] for call in execute.await_args_list] == [
+            "http",
+            "__internal__http_retry_2::http",
+            "__internal__http_retry_3::http",
+            "__internal__http_retry_4::http",
+        ]
+        assert all(call.kwargs["retry_policy"].maximum_attempts == 1 for call in execute.await_args_list)

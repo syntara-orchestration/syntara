@@ -54,7 +54,7 @@ Create the HTTP integration through the integrations API with `integration_type:
 }
 ```
 
-The first credentialed contract requires explicit bindings and HTTPS with system certificate verification. Header and query values must be strings. Full outputs are required. The container applies public-destination validation, including redirect checks, and response limits. Standard authentication headers, URL credentials, legacy `credential_id`, and caller-provided secrets are rejected by this dispatch path. Missing seeds, image-policy rejection, and failed submission produce errors.
+The first credentialed contract requires explicit bindings and HTTPS with system certificate verification. Header and query values must be strings. AO validates the full Action result before applying the workflow output mapping. An empty `outputs: {}` suppresses executor fields; expressions use the same `result` namespace as native HTTP. The container applies public-destination validation, including redirect checks, and response limits. Standard authentication headers, URL credentials, legacy `credential_id`, and caller-provided secrets are rejected by this dispatch path. Missing seeds, image-policy rejection, and failed submission produce errors.
 
 ## Live acceptance suite
 
@@ -81,6 +81,12 @@ HTTP-specific inputs:
   echo the `marker` query parameter on `/get` and honor the full delays. Both the
   AO worker and selected EP target must reach it. Private cluster addresses are
   unsuitable for the container's current destination policy.
+- `E2E_HTTP_INTEGRATION_ID`: stored HTTP integration UUID for the fixture origin,
+  selecting an enabled HTTP Bearer Token credential visible to the test project.
+  The operator fixture must additionally implement `/bearer-check`: reject an
+  absent/incorrect bearer token, and return only `{"authenticated": true,
+  "args": {"marker": "<query marker>"}}` on success. Never return the token.
+  Required acceptance exercises this binding in flat and two-iteration workflows.
 - `E2E_POLL_TIMEOUT`: optional maximum wait per polling phase (defaults to 180s).
 
 From `backend/`, with those inputs set in the local environment:
@@ -92,22 +98,42 @@ uv run pytest tests/e2e/execution_plane/test_http_workflow.py -v
 Collection, model validation and static checks can run without a cluster. They
 are preparation only and must not be reported as live acceptance success.
 
-### Output-selection blocker found during preparation
+### Output mapping and retries
 
-The shared EP worker filters outputs before storing/sending the result, whereas
-AO completion validation currently checks the full Action output schema. A local
-reproduction with the packaged HTTP manifest and `{"output": {}}` produces
-`ExecutionPlaneProtocolError` because `status_code` is required. The HTTP EP activity therefore rejects any explicit `outputs` selection before
-submission, including `outputs: {}`. Use default full outputs or the native
-executor until this contract is resolved.
-Non-empty mapping expressions also need parity with native output mapping; EP
-currently selects keys rather than evaluating those expressions. Resolve this
-shared completion/mapping contract before promoting the HTTP runtime draft.
-The five initial live cases above use the default full output contract.
+AO requests the full HTTP result from EP, validates it, then applies the saved
+workflow output mapping before completing Temporal. This applies to immediate
+results and completion callbacks. Selected outputs never replace the full
+contract retained by EP. Structured failure outputs are projected as well.
 
-For a required HTTP acceptance run, set `E2E_HTTP_REQUIRED=1` along with
-`E2E_HTTP_BASE_URL` and `E2E_HTTP_TARGET_ID`. Missing fixture configuration then
-fails setup instead of skipping HTTP acceptance cases.
+New workflow histories opt into classified HTTP retries. A transient result can
+start another request only for GET, HEAD or OPTIONS, or when the handler proves
+the request did not start. POST and other methods with uncertain outcomes remain
+terminal. Submission, acknowledgement and protocol failures do not cause a new
+HTTP request. Each request attempt has a distinct work-item/callback identity;
+monitoring and retry-from-failure still refer to the same logical node and loop
+iteration. Retry limits and exponential backoff follow the node retry policy.
+Older workflow histories preserve their previous behavior.
+
+Run required acceptance from `backend/` with:
+
+```sh
+make test-e2e-http-required
+```
+
+This command fails on missing AO authentication, EP configuration or HTTP fixture
+inputs rather than reporting optional infrastructure skips as acceptance. The
+suite also checks mapped and suppressed output against the complete EP result.
+It needs an existing seeded deployment; it does not provision one. Configure its
+successful run as a required deployment check before promoting the draft.
+
+`.github/workflows/http-ep-acceptance.yml` can be called by the deployment
+pipeline or dispatched against an existing test deployment. It accepts AO/EP
+URLs, the fixture URL, target UUID and HTTP integration UUID, and requires `HTTP_EP_ADMIN_PASSWORD`,
+`HTTP_EP_SERVICE_TOKEN` and `HTTP_EP_CA_PEM` secrets. Missing inputs fail before
+pytest's API-readiness fixtures run. The caller must deploy the matching runtime
+and approved HTTP image first. Repository deployment secrets and required-check
+configuration must be supplied by the environment owner; defining this workflow
+alone does not make live acceptance a required pull-request gate.
 
 The local EP E2E runner imports `RELATED_IMAGE_HTTP_REQUEST` into kind using
 its exact digest. Configure the same approved digest and image policy in the AO
