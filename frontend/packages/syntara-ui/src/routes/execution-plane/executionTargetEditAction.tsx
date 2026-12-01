@@ -1,6 +1,7 @@
 import { RhUiEditIcon } from '@patternfly/react-icons'
 import type { ExecutionPlaneAPI } from '@syntara/contracts'
 
+import { AppRoute } from '../../app/AppRoute'
 import { IconLabel } from '../../components/IconLabel'
 import type { KebabAction } from '../../components/SynKebabMenu'
 
@@ -10,18 +11,13 @@ type ExecutionTarget = ExecutionPlaneAPI.components['schemas']['ExecutionTargetR
 
 export function buildExecutionTargetEditAction(
   target: ExecutionTarget,
-  permissions: ExecutionTargetPermissions,
-  onEdit: (target: ExecutionTarget) => void
+  permissions: ExecutionTargetPermissions
 ): KebabAction {
   return {
     key: 'edit',
     title: <IconLabel icon={<RhUiEditIcon />}>Edit execution target</IconLabel>,
+    href: AppRoute.ExecutionPlane.Edit.replace(':executionTargetId', target.id),
     isAriaDisabled: !permissions.canUpdate,
     tooltipProps: permissions.canUpdate ? undefined : { content: permissions.tooltips.update },
-    onClick: permissions.canUpdate
-      ? () => {
-          onEdit(target)
-        }
-      : undefined,
   }
 }
