@@ -115,11 +115,15 @@ deployment before seeding the HTTP Action. Registry authentication must permit
 `podman pull` of that reference. `E2E_HTTP_REQUIRED=1` also requires this image
 when running the local EP stack.
 
-### Workflow designer limitation
+### Workflow designer configuration
 
-Configure EP HTTP through the workflow API. The current HTTP designer form
-submits the legacy HTTP fields and exposes target selection for Script only.
-It does not author the HTTP execution profile or trusted integration binding.
-Editing an API-configured EP HTTP step in that form can discard those settings.
-A dedicated HTTP target/integration editor and a save/reopen regression test
-remain separate UI work.
+The HTTP step's Execution tab reuses the execution-target selector. Native HTTP
+keeps execution in the orchestrator worker. Required target selects EP placement.
+For EP bearer authentication, select an existing HTTP integration. The designer
+binds its management credential using the HTTP bearer recipe. Leaving integration
+empty configures an unauthenticated request. Switching execution mode clears the
+authentication selection so native and EP credential contracts remain distinct.
+
+Target, integration and bearer binding survive save/reopen. Unedited HTTP query
+parameters are retained when editing the step. Create the trusted HTTP integration
+through the integration API before selecting it in the designer.

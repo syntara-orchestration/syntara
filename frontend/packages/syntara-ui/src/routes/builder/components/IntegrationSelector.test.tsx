@@ -261,3 +261,28 @@ describe('IntegrationSelector', () => {
     expect(screen.queryByRole('option', { name: /Dev MCP Server/i })).not.toBeInTheDocument()
   })
 })
+
+it('reuses the integration selector for HTTP with accessible controls', async () => {
+  mockQuerySuccess(mockIntegrations)
+  const onChange = vi.fn()
+  const onIntegrationChange = vi.fn()
+  const user = userEvent.setup()
+  const { container } = render(
+    <IntegrationSelector
+      integrationType="http"
+      label="HTTP integration"
+      fieldId="http-integration"
+      onChange={onChange}
+      onIntegrationChange={onIntegrationChange}
+    />,
+    { wrapper }
+  )
+  expect(integrationsClient.useQuery).toHaveBeenCalledWith('get', '/integrations', {
+    params: { query: { integration_type: 'http', enabled: true } },
+  })
+  await user.click(screen.getByRole('button', { name: 'HTTP integration' }))
+  expect(await axe(container)).toHaveNoViolations()
+  await user.click(screen.getByRole('option', { name: /Primary MCP Server/ }))
+  expect(onChange).toHaveBeenCalledWith('int-1')
+  expect(onIntegrationChange).toHaveBeenCalledWith(mockIntegrations[0])
+})

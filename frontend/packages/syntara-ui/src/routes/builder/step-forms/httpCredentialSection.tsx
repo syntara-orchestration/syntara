@@ -7,6 +7,7 @@ import { credentialsClient } from '../../../client'
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { CredentialSelector } from '../components/CredentialSelector'
 import { DroppableField } from '../panels/fields/DroppableField'
+import { ScriptAffinityEnum } from '../utils/scriptExecutionProfile'
 
 import type { ActionFormValues } from './actionFormSchema'
 import { credentialHelpText } from './credentialSelectorHelpText'
@@ -84,6 +85,7 @@ type HttpCredentialSectionProps = Readonly<{
 export function HttpCredentialSection({ isVersionView, projectId }: HttpCredentialSectionProps) {
   const { control, setValue } = useFormContext<ActionFormValues>()
   const credentialId = useWatch({ control, name: 'credential_id' })
+  const affinity = useWatch({ control, name: 'affinity' })
   const credentialQueryParams = useMemo<CredentialQueryParams>(
     () => (projectId ? { project_id: projectId } : {}),
     [projectId]
@@ -100,6 +102,13 @@ export function HttpCredentialSection({ isVersionView, projectId }: HttpCredenti
     return typesData?.resources?.find((t) => t.id === cred?.credential_type_id)?.name === CREDENTIAL_TYPE_URL
   }, [credentialId, credsData, typesData, isCredsPending, isTypesPending])
 
+  if (affinity === ScriptAffinityEnum.REQUIRED_TARGET) {
+    return (
+      <StackItem>
+        <HttpUrlField isUrlManagedByCredential={false} isDisabled={isVersionView} />
+      </StackItem>
+    )
+  }
   return (
     <>
       <StackItem>
