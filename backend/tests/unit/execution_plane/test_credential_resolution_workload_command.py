@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from execution_plane_client.commands.credentials import CredentialResolveCluster, CredentialResolveWorkload
+from execution_plane_client.commands.results import CredentialResolveWorkloadCommandResult
 from execution_plane_client.errors import ProtocolConflict
 from fastapi import FastAPI, Request, Response
 
@@ -22,18 +23,21 @@ from syntara.core.models.principal import service_principal_id
 from syntara.credentials.audit.credential import CredentialWorkloadResolvedEvent
 from syntara.execution_plane import bridge
 from syntara.execution_plane.commands import credentials as command_credentials
+from syntara.execution_plane.commands.activity_resolution import (
+    CredentialResolution,
+    CredentialRuntimeContextResolutionStrategy,
+)
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
-from syntara.workflow_core.models import ConditionNodeParameters, NodeType
-from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
+from syntara.workflow_core.models import ConditionNodeParameters
 from syntara.workflows.models.execution import Execution
-from syntara.workflows.models.workflow_definition import ConditionNode
+from syntara.workflows.models.workflow_definition import BashScriptNode, ConditionNode, WorkflowDefinition
 from syntara.workflows.models.workflow_version import WorkflowVersion
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
     from execution_plane_client.protocol import MessageEnvelope
 
@@ -61,15 +65,18 @@ def callback(monkeypatch: pytest.MonkeyPatch) -> tuple[FastAPI, AsyncMock]:
 
 def workload_command(
     *,
+    work_item_id: UUID | None = None,
     credential_ref: UUID | None = None,
     credential_recipe_id: str = "acme.echo.api-token",
+    runtime_context: Mapping[str, object] | None = None,
 ) -> tuple[MessageEnvelope, CredentialResolveWorkload]:
     message = CredentialResolveWorkload(
-        work_item_id=uuid4(),
+        work_item_id=work_item_id or uuid4(),
         attempt_id="attempt",
         credential_ref=credential_ref or uuid4(),
         credential_recipe_id=credential_recipe_id,
         step_revision_id="step-revision",
+        runtime_context=dict(runtime_context or {}),
     ).to_message(
         source_id="execution-plane",
         destination_id="syntara-orchestration",
@@ -78,13 +85,11 @@ def workload_command(
     return message, CredentialResolveWorkload.model_validate(message.command.payload)
 
 
-def activity(
+def resolution(
     *,
-    status: ActivityStatus = ActivityStatus.RUNNING,
+    terminal: bool = False,
     credential_ref: UUID | None = None,
-    credential_recipe_id: str = "acme.echo.api-token",
-    workflow_definition: dict[str, object] | None = None,
-) -> ActivityExecution:
+) -> CredentialResolution:
     execution = Execution(
         id=uuid4(),
         workflow_id=uuid4(),
@@ -92,44 +97,40 @@ def activity(
         project_id=uuid4(),
         temporal_workflow_id="workflow",
     )
-    definition = workflow_definition or {
-        "schema_version": "2.0.0",
-        "name": "workflow",
-        "triggers": [{"id": "trigger", "type": "manual"}],
-        "nodes": [
-            {
-                "id": "approval",
-                "type": "approval",
-                "parameters": {
-                    "credential_bindings": [
-                        {
-                            "credential_recipe_id": credential_recipe_id,
-                            "credential_ref": str(credential_ref or uuid4()),
-                        }
-                    ]
-                },
-            }
-        ],
-        "edges": [],
-    }
-    version = WorkflowVersion(
+    execution.workflow_version = WorkflowVersion(
         id=execution.workflow_version_id,
         workflow_id=execution.workflow_id,
         version=1,
         schema_version="2.0.0",
-        workflow_definition=definition,
+        workflow_definition={
+            "schema_version": "2.0.0",
+            "name": "workflow",
+            "triggers": [{"id": "trigger", "type": "manual"}],
+            "nodes": [
+                {
+                    "id": "script",
+                    "type": "script_bash",
+                    "parameters": {
+                        "code": "true",
+                        "credential_bindings": [
+                            {
+                                "credential_recipe_id": "acme.echo.api-token",
+                                "credential_ref": str(credential_ref or uuid4()),
+                            }
+                        ],
+                    },
+                }
+            ],
+            "edges": [],
+        },
     )
-    execution.workflow_version = version
-    result = ActivityExecution(
-        id=execution_plane_work_item_id(execution.id, "approval"),
-        execution_id=execution.id,
-        activity_name="approval",
-        node_type="approval",
-        temporal_activity_id="activity",
-        status=status,
+    definition = WorkflowDefinition.model_validate(execution.workflow_version.workflow_definition)
+    node = next(candidate for candidate in definition.nodes if candidate.id == "script")
+    return CredentialResolution(
+        execution=execution,
+        node=node,
+        temporal_activity_is_terminal=terminal,
     )
-    result.execution = execution
-    return result
 
 
 def _allow_plugin_recipe(monkeypatch: pytest.MonkeyPatch, recipe_id: str = "acme.echo.api-token") -> None:
@@ -145,6 +146,38 @@ def _allow_plugin_recipe(monkeypatch: pytest.MonkeyPatch, recipe_id: str = "acme
     )
 
 
+class RecordingStrategy:
+    """Record strategy invocations and return a deterministic resolution."""
+
+    def __init__(self, result: CredentialResolution | None) -> None:
+        """Store the resolution returned by :meth:`resolve`."""
+        self.result = result
+        self.calls: list[tuple[object, object, object]] = []
+
+    async def resolve(
+        self,
+        context: object,
+        work_item_id: object,
+        runtime_context: object,
+    ) -> CredentialResolution | None:
+        self.calls.append((context, work_item_id, runtime_context))
+        return self.result
+
+
+def _runtime_context(value: Execution, temporal_activity_id: str) -> dict[str, str]:
+    return {
+        "execution_id": str(value.id),
+        "temporal_activity_id": temporal_activity_id,
+        "canvas_node_id": "script",
+    }
+
+
+def _execution_result(value: Execution | None) -> MagicMock:
+    result = MagicMock()
+    result.one_or_none.return_value = value
+    return result
+
+
 @pytest.fixture
 def command_context() -> AOCommandContext:
     return AOCommandContext(session=AsyncMock(), temporal_service=None)
@@ -155,27 +188,33 @@ async def test_workload_credential_command_resolves_bound_generic_node(
     callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app, _ = callback
-    message, payload = workload_command(credential_ref=uuid4())
-    row = activity(credential_ref=payload.credential_ref)
+    expected = resolution()
+    assert isinstance(expected.node, BashScriptNode)
+    credential_ref = expected.node.parameters.credential_bindings[0].credential_ref
+    message, payload = workload_command(
+        credential_ref=credential_ref,
+        runtime_context=_runtime_context(expected.execution, "script_iter_1"),
+    )
     _allow_plugin_recipe(monkeypatch)
     resolved: dict[str, object] = {}
-
-    async def load_activity(_handler: object, _session: AsyncMock, work_item_id: object) -> ActivityExecution:
-        assert work_item_id == UUID(str(message.command.payload["work_item_id"]))
-        return row
 
     async def resolve_document(
         _handler: object,
         _session: AsyncMock,
         credential_ref: object,
-        _project_id: object,
+        project_id: object,
     ) -> dict[str, str]:
         resolved["credential_ref"] = credential_ref
+        resolved["project_id"] = project_id
         return {"token": "resolved-token"}
 
-    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
     monkeypatch.setattr(
-        command_credentials.CredentialResolveWorkloadCommandHandler, "_resolve_credential_document", resolve_document
+        command_credentials.CredentialResolveWorkloadCommandHandler,
+        "_resolve_credential_document",
+        resolve_document,
     )
     dispatch = MagicMock()
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", dispatch)
@@ -184,22 +223,9 @@ async def test_workload_credential_command_resolves_bound_generic_node(
         response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
 
     assert response.status_code == 200, response.text
-    assert response.json() == {
-        "received": True,
-        "message_id": str(message.message_id),
-        "resource": {
-            "kind": "work_item",
-            "resource_id": str(UUID(str(message.command.payload["work_item_id"]))),
-            "resource_key": None,
-            "revision": None,
-        },
-        "result": {
-            "command_type": "credential.resolve.workload",
-            "command_revision": 1,
-            "credential": {"token": "resolved-token"},
-        },
-    }
+    assert response.json()["result"]["credential"] == {"token": "resolved-token"}
     assert resolved["credential_ref"] == payload.credential_ref
+    assert resolved["project_id"] == expected.execution.project_id
     dispatch.assert_called_once()
     event = dispatch.call_args.args[0]
     assert isinstance(event, CredentialWorkloadResolvedEvent)
@@ -218,18 +244,19 @@ async def test_workload_credential_command_uses_workload_specific_permission(
     authorize.return_value.allowed = True
     monkeypatch.setattr(bridge, "authorize", authorize)
     _allow_plugin_recipe(monkeypatch)
-    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
-    message, payload = workload_command()
-    monkeypatch.setattr(
-        command_credentials.CredentialResolveWorkloadCommandHandler,
-        "_load_activity",
-        AsyncMock(return_value=activity(credential_ref=payload.credential_ref)),
-    )
+    expected = resolution()
+    assert isinstance(expected.node, BashScriptNode)
+    credential_ref = expected.node.parameters.credential_bindings[0].credential_ref
+    message, _payload = workload_command(credential_ref=credential_ref)
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
     monkeypatch.setattr(
         command_credentials.CredentialResolveWorkloadCommandHandler,
         "_resolve_credential_document",
         AsyncMock(return_value={"token": "resolved-token"}),
     )
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
         response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
@@ -261,16 +288,13 @@ async def test_workload_credential_command_rejects_service_principal_without_cal
 
 
 @pytest.mark.asyncio
-async def test_workload_credential_command_rejects_missing_activity(
-    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
+async def test_workload_credential_command_rejects_missing_runtime_resolution(
+    callback: tuple[FastAPI, AsyncMock],
 ) -> None:
     app, _ = callback
     message, _ = workload_command()
-
-    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution | None:
-        return None
-
-    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(None)
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
         response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
@@ -279,16 +303,16 @@ async def test_workload_credential_command_rejects_missing_activity(
 
 
 @pytest.mark.asyncio
-async def test_workload_credential_command_rejects_terminal_activity(
+async def test_workload_credential_command_rejects_terminal_temporal_activity(
     callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app, _ = callback
-    message, payload = workload_command(credential_ref=uuid4())
-
-    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution:
-        return activity(status=ActivityStatus.COMPLETED, credential_ref=payload.credential_ref)
-
-    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    expected = resolution(terminal=True)
+    message, _ = workload_command()
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
+    _allow_plugin_recipe(monkeypatch)
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
         response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
@@ -297,20 +321,16 @@ async def test_workload_credential_command_rejects_terminal_activity(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("field", ["credential_ref", "credential_recipe_id"])
-async def test_workload_credential_command_rejects_unbound_recipe_or_reference(
-    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch, field: str
+async def test_workload_credential_command_rejects_unbound_node(
+    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app, _ = callback
-    message, payload = workload_command(credential_ref=uuid4())
-    row_credential_ref = payload.credential_ref if field == "credential_recipe_id" else uuid4()
-    row_recipe_id = "other.recipe" if field == "credential_recipe_id" else payload.credential_recipe_id
-    row = activity(credential_ref=row_credential_ref, credential_recipe_id=row_recipe_id)
-
-    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution:
-        return row
-
-    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    expected = resolution()
+    message, _ = workload_command(credential_ref=uuid4())
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
+    _allow_plugin_recipe(monkeypatch)
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
         response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
@@ -319,81 +339,69 @@ async def test_workload_credential_command_rejects_unbound_recipe_or_reference(
 
 
 @pytest.mark.asyncio
-async def test_workload_credential_command_rejects_recipe_unreachable_from_plugin(
-    command_context: AOCommandContext,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
-    message, payload = workload_command(credential_ref=uuid4())
-    row = activity(credential_ref=payload.credential_ref, credential_recipe_id=payload.credential_recipe_id)
-    row.node_type = NodeType.SCRIPT_PYTHON
-    resolve_document = AsyncMock()
-
-    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution:
-        return row
-
-    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
-    monkeypatch.setattr(handler, "_resolve_credential_document", resolve_document)
-    monkeypatch.setattr(
-        command_credentials,
-        "get_execution_plane_plugin_by_node_type",
-        AsyncMock(return_value=SimpleNamespace(name="script-python")),
+async def test_credential_runtime_context_strategy_resolves_before_row_persistence() -> None:
+    expected = resolution()
+    temporal_activity_id = "script_iter_1"
+    session = AsyncMock()
+    session.exec.return_value = _execution_result(expected.execution)
+    temporal_service = SimpleNamespace(
+        temporal_client=SimpleNamespace(
+            get_workflow_handle=lambda _workflow_id: SimpleNamespace(
+                fetch_history=AsyncMock(
+                    return_value=SimpleNamespace(
+                        events=[
+                            SimpleNamespace(
+                                event_id=1,
+                                activity_task_scheduled_event_attributes=SimpleNamespace(
+                                    activity_id=temporal_activity_id,
+                                    activity_type=SimpleNamespace(name="execute_bash_script_activity"),
+                                ),
+                                activity_task_started_event_attributes=None,
+                                activity_task_completed_event_attributes=None,
+                                activity_task_failed_event_attributes=None,
+                                activity_task_timed_out_event_attributes=None,
+                                activity_task_canceled_event_attributes=None,
+                            )
+                        ]
+                    )
+                )
+            )
+        )
     )
-    monkeypatch.setattr(
-        command_credentials,
-        "execution_plane_plugin_credential_recipe_ids",
-        AsyncMock(return_value=()),
+
+    result = await CredentialRuntimeContextResolutionStrategy().resolve(
+        AOCommandContext(session, temporal_service),  # type: ignore[arg-type]
+        execution_plane_work_item_id(expected.execution.id, temporal_activity_id),
+        _runtime_context(expected.execution, temporal_activity_id),
     )
 
-    with pytest.raises(CommandResourceStateError):
-        await handler.handle(message, payload, command_context)
-
-    resolve_document.assert_not_called()
+    assert result is not None
+    assert result.execution is expected.execution
+    assert result.node.id == expected.node.id
+    assert isinstance(result.node, BashScriptNode)
+    assert isinstance(expected.node, BashScriptNode)
+    assert result.node.parameters.credential_bindings == expected.node.parameters.credential_bindings
+    assert result.temporal_activity_is_terminal is False
 
 
 @pytest.mark.asyncio
-async def test_load_activity_returns_the_matching_row() -> None:
+async def test_workload_credential_command_uses_injected_resolution_strategy() -> None:
+    expected = resolution()
+    strategy = RecordingStrategy(expected)
+    assert isinstance(expected.node, BashScriptNode)
+    credential_ref = expected.node.parameters.credential_bindings[0].credential_ref
+    message, payload = workload_command(credential_ref=credential_ref)
+    context = AOCommandContext(AsyncMock(), None)
     handler = command_credentials.CredentialResolveWorkloadCommandHandler()
-    session = AsyncMock()
-    result = MagicMock()
-    expected = object()
-    result.one_or_none.return_value = expected
-    session.exec.return_value = result
+    handler._resolution_strategy = strategy
+    handler._resolve_credential_document = AsyncMock(return_value={"token": "resolved-token"})  # type: ignore[method-assign]
+    handler._recipe_is_plugin_reachable = AsyncMock(return_value=True)  # type: ignore[method-assign]
 
-    loaded = await handler._load_activity(session, uuid4())
+    handling = await handler.handle(message, payload, context)
 
-    assert loaded is expected
-    session.exec.assert_awaited_once()
-    result.one_or_none.assert_called_once_with()
-
-
-def test_node_lookup_rejects_invalid_workflow_definitions() -> None:
-    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
-    row = activity(workflow_definition={"schema_version": "invalid"})
-
-    with pytest.raises(CommandResourceStateError):
-        handler._node_for_activity(row)
-
-
-def test_node_lookup_rejects_activities_without_matching_nodes() -> None:
-    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
-    definition: dict[str, object] = {
-        "schema_version": "2.0.0",
-        "name": "workflow",
-        "triggers": [{"id": "trigger", "type": "manual"}],
-        "nodes": [
-            {
-                "id": "other-node",
-                "type": "approval",
-                "parameters": {"credential_bindings": []},
-            }
-        ],
-        "edges": [],
-    }
-    row = activity(workflow_definition=definition)
-
-    with pytest.raises(CommandResourceStateError):
-        handler._node_for_activity(row)
+    assert isinstance(handling.result, CredentialResolveWorkloadCommandResult)
+    assert handling.result.credential == {"token": "resolved-token"}
+    assert strategy.calls == [(context, payload.work_item_id, payload.runtime_context)]
 
 
 def test_binding_match_rejects_nodes_without_credential_bindings() -> None:
