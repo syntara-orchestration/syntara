@@ -62,7 +62,7 @@ def _make_workflow(
     wf._timeout_tasks = {}
     wf._timed_out_converge_nodes = set()
     wf._detached_nodes = set()
-    wf._active_ep_nodes = set()
+    wf._active_ep_nodes = {}
     wf._cof_failed_nodes = set()
     wf._converge_branch_nodes = {}
     wf._has_unhandled_failure = False
@@ -81,6 +81,15 @@ def _build_linear_graph() -> WorkflowGraph:
     backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {"lang": "python"}})
     backend.add_edge("trigger", "node_a", None)
     backend.add_edge("node_a", "node_b", None)
+    return WorkflowGraph(backend)
+
+
+def _build_loop_graph() -> WorkflowGraph:
+    """Build: loop_node --iterate--> script_node."""
+    backend = InMemoryGraphBackend()
+    backend.add_node("loop_node", {"id": "loop_node", "type": NodeType.LOOP, "parameters": {"items": [1, 2]}})
+    backend.add_node("script_node", {"id": "script_node", "type": NodeType.SCRIPT_PYTHON, "parameters": {}})
+    backend.add_edge("loop_node", "script_node", {"from_port": "iterate"})
     return WorkflowGraph(backend)
 
 
@@ -245,7 +254,36 @@ class TestLinearExecution:
         ):
             _run_schedule_successors(wf, "trigger", graph, pending)
 
-        assert wf._active_ep_nodes == {"node_b"}
+        assert wf._active_ep_nodes == {"node_b": "node_b"}
+
+    def test_schedule_successors_tracks_loop_body_activity_id(self) -> None:
+        """EP-capable loop-body nodes are tracked by their canonical Temporal ID."""
+        wf = _make_workflow()
+        graph = _build_loop_graph()
+        wf.node_control_data["loop_node"] = {"next_port": "iterate", "current_index": 2}
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        _run_schedule_successors(wf, "loop_node", graph, pending)
+
+        assert wf._active_ep_nodes == {"script_node": "script_node_iter_2"}
+
+    @pytest.mark.asyncio
+    async def test_execute_executor_node_uses_loop_body_activity_id(self) -> None:
+        """Executor activities dispatch under the same canonical loop-body ID."""
+        wf = _make_workflow()
+        graph = _build_loop_graph()
+        node = graph.get_node("script_node")
+        wf.loop_body_map = {"script_node": "loop_node"}
+        wf.node_control_data = {"loop_node": {"current_index": 2}}
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            new=AsyncMock(return_value={"output": {"status": "ok"}}),
+        ) as mock_execute_activity:
+            await wf._execute_executor_node(node, NodeType.SCRIPT_PYTHON, {}, None, 1)
+
+        assert mock_execute_activity.await_args is not None
+        assert mock_execute_activity.await_args.kwargs["activity_id"] == "script_node_iter_2"
 
     def test_schedule_successors_chains_to_next_node(self) -> None:
         """After node_a completes, node_b should be scheduled."""
@@ -890,7 +928,7 @@ class TestConvergeAnyStrategy:
     @pytest.mark.asyncio
     async def test_cancel_skipped_pending_tasks_cancels_execution_plane_work(self) -> None:
         wf = _make_workflow(skipped_nodes={"node_a"})
-        wf._active_ep_nodes = {"node_a"}
+        wf._active_ep_nodes = {"node_a": "node_a"}
         mock_task = MagicMock()
         pending: dict[str, asyncio.Task[Any]] = {"node_a": mock_task}
 
@@ -905,6 +943,25 @@ class TestConvergeAnyStrategy:
         mock_task.cancel.assert_called_once()
         assert "node_a" not in pending
 
+    @pytest.mark.asyncio
+    async def test_cancel_skipped_pending_tasks_uses_loop_body_activity_id(self) -> None:
+        """Skipped-node cleanup cancels the dispatched loop-body work item."""
+        wf = _make_workflow(skipped_nodes={"node_a"})
+        wf.execution_id = "11111111-2222-3333-4444-555555555555"
+        wf._active_ep_nodes = {"node_a": "node_a_iter_2"}
+        mock_task = MagicMock()
+        pending: dict[str, asyncio.Task[Any]] = {"node_a": mock_task}
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            new=AsyncMock(return_value={}),
+        ) as mock_execute_activity:
+            await wf._cancel_skipped_pending_tasks(pending, reason="branch skipped")
+
+        assert mock_execute_activity.await_args is not None
+        assert mock_execute_activity.await_args.kwargs["args"][1] == ["node_a_iter_2"]
+        assert wf._active_ep_nodes == {}
+
     def test_cancel_skipped_pending_tasks_noop_when_none_skipped(self) -> None:
         wf = _make_workflow()
         pending: dict[str, asyncio.Task[Any]] = {"node_a": MagicMock()}
@@ -915,7 +972,7 @@ class TestConvergeAnyStrategy:
     async def test_remove_detached_tasks_cancels_execution_plane_work(self) -> None:
         wf = _make_workflow()
         wf._detached_nodes = {"node_b"}
-        wf._active_ep_nodes = {"node_b"}
+        wf._active_ep_nodes = {"node_b": "node_b"}
         pending: dict[str, asyncio.Task[Any]] = {"node_b": MagicMock()}
 
         with patch.object(
@@ -929,11 +986,30 @@ class TestConvergeAnyStrategy:
         assert "node_b" not in pending
 
     @pytest.mark.asyncio
+    async def test_remove_detached_tasks_uses_loop_body_activity_id(self) -> None:
+        """Detached-predecessor cleanup cancels the dispatched loop-body work item."""
+        wf = _make_workflow()
+        wf.execution_id = "11111111-2222-3333-4444-555555555555"
+        wf._detached_nodes = {"node_b"}
+        wf._active_ep_nodes = {"node_b": "node_b_iter_2"}
+        pending: dict[str, asyncio.Task[Any]] = {"node_b": MagicMock()}
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            new=AsyncMock(return_value={}),
+        ) as mock_execute_activity:
+            await wf._remove_detached_tasks(pending, reason="converge detached")
+
+        assert mock_execute_activity.await_args is not None
+        assert mock_execute_activity.await_args.kwargs["args"][1] == ["node_b_iter_2"]
+        assert wf._active_ep_nodes == {}
+
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("_mock_temporal_workflow")
     async def test_cancel_execution_plane_work_nodes_executes_activity_and_clears_active(self) -> None:
         wf = _make_workflow()
         wf.execution_id = "11111111-2222-3333-4444-555555555555"
-        wf._active_ep_nodes = {"node_a", "node_b"}
+        wf._active_ep_nodes = {"node_a": "node_a", "node_b": "node_b"}
         with patch(
             "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
             new=AsyncMock(return_value={}),
@@ -946,7 +1022,24 @@ class TestConvergeAnyStrategy:
             ["node_a"],
             "Workflow cancelled",
         ]
-        assert wf._active_ep_nodes == {"node_b"}
+        assert wf._active_ep_nodes == {"node_b": "node_b"}
+
+    @pytest.mark.asyncio
+    async def test_cancel_execution_plane_work_nodes_uses_loop_body_activity_id(self) -> None:
+        """Workflow cancellation sends the dispatched loop-body work-item ID."""
+        wf = _make_workflow()
+        wf.execution_id = "11111111-2222-3333-4444-555555555555"
+        wf._active_ep_nodes = {"node_a": "node_a_iter_2"}
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            new=AsyncMock(return_value={}),
+        ) as mock_execute_activity:
+            await wf._cancel_execution_plane_work_nodes(["node_a"], reason="Workflow cancelled")
+
+        assert mock_execute_activity.await_args is not None
+        assert mock_execute_activity.await_args.kwargs["args"][1] == ["node_a_iter_2"]
+        assert wf._active_ep_nodes == {}
 
     def test_skip_incomplete_predecessors_marks_and_propagates(self) -> None:
         graph = _build_fanin_graph()

@@ -75,6 +75,24 @@ async def test_unrelated_activity_identity_is_not_cancelled():
     client.cancel_work_items.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+async def test_reconciliation_matches_loop_body_temporal_activity_id():
+    execution_id = uuid4()
+    item_id = uuid5(execution_id, "node_iter_2")
+    session = AsyncMock()
+
+    def exec_side_effect(statement) -> Mock:
+        identity = "node_iter_2" if "temporal_activity_id" in str(statement) else "node"
+        return Mock(all=lambda: [(item_id, execution_id, identity)])
+
+    session.exec.side_effect = exec_side_effect
+    client = AsyncMock()
+    client.list_work_items.return_value = {"resources": [{"id": str(item_id)}], "next": None}
+
+    assert await reconcile_work_item_cancellations(session, client) == 1
+    client.cancel_work_items.assert_awaited_once()
+
+
 def test_periodic_cancellation_defaults_and_configuration(monkeypatch):
     from syntara.core.config.base import get_settings
     from syntara.execution_plane.reconciliation import get_cancellation_reconciliation_worker

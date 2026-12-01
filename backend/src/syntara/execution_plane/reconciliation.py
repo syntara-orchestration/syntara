@@ -7,7 +7,7 @@ from uuid import UUID
 
 import structlog
 from execution_plane_client.commands.bulk_work import WorkItemSelector
-from sqlmodel import col, or_, select
+from sqlmodel import col, select
 
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import AsyncSessionLocal
@@ -42,18 +42,17 @@ async def reconcile_work_item_cancellations(session: AsyncSession, client: Execu
         item_ids = [UUID(item["id"]) for item in page["resources"]]
         if item_ids:
             rows = await session.exec(
-                select(ActivityExecution.id, ActivityExecution.execution_id, ActivityExecution.activity_name)
+                select(ActivityExecution.id, ActivityExecution.execution_id, ActivityExecution.temporal_activity_id)
                 .join(Execution, col(Execution.id) == col(ActivityExecution.execution_id))
                 .where(
                     col(ActivityExecution.id).in_(item_ids),
                     Execution.status == ExecutionStatus.CANCELLED,
-                    or_(col(ActivityExecution.iteration).is_(None), col(ActivityExecution.iteration) == 0),
                 )
             )
             eligible = [
                 item_id
-                for item_id, execution_id, activity_name in rows.all()
-                if item_id == execution_plane_work_item_id(execution_id, activity_name)
+                for item_id, execution_id, temporal_activity_id in rows.all()
+                if item_id == execution_plane_work_item_id(execution_id, temporal_activity_id)
             ]
             if eligible:
                 try:
