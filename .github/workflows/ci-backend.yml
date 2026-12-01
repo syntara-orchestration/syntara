@@ -322,17 +322,16 @@ jobs:
         run: ./scripts/openapi/resolve-merge-group-pr-labels.py
         working-directory: backend
 
+      - name: Install oasdiff
+        run: ./scripts/openapi/install-oasdiff.sh
+        working-directory: backend
+
       - name: Check OpenAPI breaking changes against devel
         if: github.event_name != 'merge_group'
         run: make check-openapi-breaking-pre-commit
         working-directory: backend
         env:
           OPENAPI_PR_LABELS: ${{ steps.pr-labels.outputs.labels }}
-
-      - name: Install oasdiff
-        if: github.event_name == 'merge_group'
-        run: ./scripts/openapi/install-oasdiff.sh
-        working-directory: backend
 
       - name: Check merge-group OpenAPI changes for current PR
         if: github.event_name == 'merge_group'
