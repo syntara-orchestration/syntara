@@ -25,7 +25,7 @@ from syntara.eventstreams.core.envelope import RawEvent, WorkflowEventEnvelope
 from syntara.eventstreams.core.handler import BlockedDelivery, EventLaunchError, ResolvedDelivery, SchedulingFailureCode
 from syntara.eventstreams.core.preparation import AcceptedWorkflow, PreparedExecution
 from syntara.eventstreams.core.processing import HeldRecord, SkippedRecord
-from syntara.eventstreams.exceptions import EventSubscriptionControlConflictError, EventSubscriptionInUseError
+from syntara.eventstreams.exceptions import EventSubscriptionInUseError
 from syntara.eventstreams.models.source import EventSubscriptionSource
 from syntara.eventstreams.models.subscription import EventSubscription
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
@@ -216,7 +216,7 @@ async def test_delete_guard_preserves_an_accepted_run_without_an_execution(sched
         assert workflow is not None
         workflow.is_enabled = False
         workflow.published_version_id = None
-    with pytest.raises(EventSubscriptionControlConflictError, match="handoff_drain_pending"):
+    with pytest.raises(EventSubscriptionInUseError, match="still bound"):
         async with context.delivery.session_factory() as session, session.begin():
             workflow = await session.get(Workflow, snapshot.workflow_id)
             assert workflow is not None
