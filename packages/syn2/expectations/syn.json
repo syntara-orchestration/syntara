@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "tool": "syn",
+  "settingsClass": "syntara.core.config.base:Settings",
+  "settingsVariables": [
+    "APP_ADMIN_PASSWORD_PATH",
+    "APP_CACHE_HOST",
+    "APP_CACHE_PORT",
+    "APP_CORS_ALLOW_ORIGINS",
+    "APP_DB_HOST",
+    "APP_DB_NAME",
+    "APP_DB_PORT",
+    "APP_INTEGRATION_URL_ALLOWED_HOSTS",
+    "APP_S3_BUCKET_NAME",
+    "APP_S3_ENDPOINT_URL",
+    "APP_SERVER_HOST",
+    "APP_SERVER_PORT",
+    "APP_SERVER_PUBLIC_URL",
+    "APP_TEMPORAL_ADDRESS",
+    "APP_TEMPORAL_NAMESPACE"
+  ],
+  "nonSettingsVariables": ["APP_AUDIT_EXPORT_DIR"],
+  "composeVariables": [
+    "APP_DB_PORT",
+    "APP_TEMPORAL_PORT",
+    "APP_TEMPORAL_UI_PORT",
+    "APP_MOTO_PORT",
+    "MCP_PORT",
+    "MCP_AUTH_PORT",
+    "MCP_FORBIDDEN_PORT"
+  ],
+  "composeServices": [
+    "database",
+    "redis",
+    "temporal",
+    "temporal-ui",
+    "moto",
+    "mcp-server",
+    "mcp-server-scenarios",
+    "syntara",
+    "temporal-worker",
+    "temporal-background-worker"
+  ],
+  "modules": [],
+  "moduleServices": ["syntara", "temporal-worker", "temporal-background-worker"],
+  "makeTargets": [
+    { "directory": "backend", "target": "_ensure-secrets" },
+    { "directory": "backend", "target": "_ensure-certs" }
+  ],
+  "values": [],
+  "upstreamEnvironment": {
+    "services": ["syntara", "temporal-worker", "temporal-background-worker"],
+    "intentionallyUnset": [],
+    "forwardAll": true
+  }
+}

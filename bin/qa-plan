@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+package_root="$repo_root/packages/skill-tools"
+loader="$package_root/node_modules/tsx/dist/loader.mjs"
+if [[ ! -f "$loader" ]]; then
+  printf 'QA tooling dependencies are missing; run npm ci in packages/skill-tools\n' >&2
+  exit 3
+fi
+exec node --import "$loader" "$package_root/src/qa-plan-cli.ts" "$@"

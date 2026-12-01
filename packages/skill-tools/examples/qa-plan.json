@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 2,
+  "pr": {
+    "number": 123,
+    "title": "Example change",
+    "branch": "example/change",
+    "headSha": "0123456789abcdef0123456789abcdef01234567",
+    "url": {
+      "label": "PR #123",
+      "url": "https://github.com/example/project/pull/123"
+    }
+  },
+  "sources": [
+    {
+      "id": "source.diff",
+      "kind": "pull-request-diff",
+      "identity": "Current pull request diff",
+      "retrievalStatus": "complete",
+      "evidence": "Read the diff and changed-file list at the recorded head.",
+      "requirementIds": [],
+      "links": []
+    }
+  ],
+  "sections": [
+    {
+      "title": "Example checks",
+      "checks": [
+        {
+          "id": "example.first",
+          "text": "Open the changed page.",
+          "links": [],
+          "criteriaMapping": ["The page is available"],
+          "state": { "kind": "self-contained", "evidence": "No persisted state is required." }
+        },
+        {
+          "id": "example.second",
+          "text": "Confirm the main action is available.",
+          "links": [],
+          "criteriaMapping": ["The main action is available"],
+          "state": { "kind": "self-contained", "evidence": "No persisted state is required." }
+        },
+        {
+          "id": "example.third",
+          "text": "Confirm invalid input is handled.",
+          "links": [],
+          "criteriaMapping": ["Invalid input is handled"],
+          "state": { "kind": "self-contained", "evidence": "No persisted state is required." }
+        },
+        {
+          "id": "example.fourth",
+          "text": "Reload and confirm the saved state remains.",
+          "links": [],
+          "criteriaMapping": ["Saved state remains"],
+          "state": { "kind": "self-contained", "evidence": "No persisted state is required." }
+        }
+      ]
+    }
+  ]
+}
