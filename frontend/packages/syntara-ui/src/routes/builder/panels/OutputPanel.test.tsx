@@ -167,6 +167,46 @@ describe('OutputPanel', () => {
     expect(screen.getByText(/"result": "success"/)).toBeInTheDocument()
   })
 
+  it('finds in output JSON without hiding other lines', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<OutputPanel outputData={sampleOutput} nodeId={testNodeId} />)
+
+    const findInput = screen.getByRole('textbox', { name: 'Find in output JSON' })
+    await user.type(findInput, 'success')
+
+    expect(findInput).toHaveFocus()
+    expect(screen.getByText('success', { selector: 'mark' })).toBeInTheDocument()
+    expect(screen.getByText(/count/)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('1 match')
+
+    await user.clear(findInput)
+    await user.type(findInput, 'zzzz-missing')
+
+    expect(findInput).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('No matches')
+    expect(screen.getByText(/success/)).toBeInTheDocument()
+    expect(screen.getByText(/count/)).toBeInTheDocument()
+  })
+
+  it('keeps the output find query when switching schema and JSON views', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<OutputPanel outputData={sampleOutput} nodeId={testNodeId} />)
+
+    const findInput = screen.getByRole('textbox', { name: 'Find in output JSON' })
+    await user.type(findInput, 'success')
+    await user.click(screen.getByRole('button', { name: 'Schema' }))
+
+    const schemaFind = screen.getByRole('textbox', { name: 'Search output fields' })
+    expect(schemaFind).toHaveValue('success')
+    expect(screen.getByText('success', { selector: 'mark' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'JSON' }))
+
+    const jsonFind = screen.getByRole('textbox', { name: 'Find in output JSON' })
+    expect(jsonFind).toHaveValue('success')
+    expect(screen.getByText('success', { selector: 'mark' })).toBeInTheDocument()
+  })
+
   it('has no accessibility violations', async () => {
     const { container } = renderWithProviders(<OutputPanel nodeId={testNodeId} />)
 
