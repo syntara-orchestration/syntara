@@ -1,4 +1,5 @@
 import noLocaleDateFormat from './rules/no-locale-date-format.js'
+import noRouteNavigationCallbacks from './rules/no-route-navigation-callbacks.js'
 import preferConfirmationDialog from './rules/prefer-confirmation-dialog.js'
 import preferSynSelect from './rules/prefer-syn-select.js'
 import preferPfListComponents from './rules/prefer-pf-list-components.js'
@@ -11,6 +12,7 @@ export default {
   meta: { name: 'eslint-plugin-syntara', version: '0.1.0' },
   rules: {
     'no-locale-date-format': noLocaleDateFormat,
+    'no-route-navigation-callbacks': noRouteNavigationCallbacks,
     'prefer-confirmation-dialog': preferConfirmationDialog,
     'prefer-syn-select': preferSynSelect,
     'prefer-pf-list-components': preferPfListComponents,

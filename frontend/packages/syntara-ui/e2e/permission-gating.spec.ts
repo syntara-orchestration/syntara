@@ -584,9 +584,9 @@ test.describe('Permission gating — Workflow actions', () => {
       await expect(projectAdminApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
       await expect(projectAdminApp.getByPlaceholder('All projects')).toBeVisible()
 
-      const createButton = projectAdminApp.getByRole('button', { name: /Create workflow/i })
-      await expect(createButton).toBeVisible()
-      await expect(createButton).not.toHaveAttribute('aria-disabled', 'true')
+      const createLink = projectAdminApp.getByRole('link', { name: /Create workflow/i })
+      await expect(createLink).toBeVisible()
+      await expect(createLink).not.toHaveAttribute('aria-disabled', 'true')
 
       await filterWorkflowsByName(projectAdminApp, workflow.name)
 
@@ -1031,7 +1031,7 @@ test.describe('Permission gating — Detail page header actions', () => {
       await expect(auditorApp.getByRole('heading', { level: 1, name: username })).toBeVisible()
 
       // aria-disabled is set after the permissions API resolves — give it extra time
-      await expect(auditorApp.getByRole('button', { name: 'Edit user' })).toHaveAttribute('aria-disabled', 'true', {
+      await expect(auditorApp.getByRole('link', { name: 'Edit user' })).toHaveAttribute('aria-disabled', 'true', {
         timeout: 30_000,
       })
 
@@ -1122,7 +1122,7 @@ test.describe('Permission gating — Detail page header actions', () => {
       await expect(auditorApp.getByRole('heading', { level: 1, name: idpName })).toBeVisible()
 
       // aria-disabled is set after the permissions API resolves — give it extra time
-      await expect(auditorApp.getByRole('button', { name: 'Edit provider' })).toHaveAttribute('aria-disabled', 'true', {
+      await expect(auditorApp.getByRole('link', { name: 'Edit provider' })).toHaveAttribute('aria-disabled', 'true', {
         timeout: 30_000,
       })
 
