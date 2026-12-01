@@ -118,7 +118,11 @@ def _validate_input_schema(inputs: dict[str, Any], schema: dict[str, Any]) -> No
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
 
-async def _work_runtime_context(execution_id: uuid.UUID, temporal_activity_id: str) -> dict[str, object]:
+async def _work_runtime_context(
+    execution_id: uuid.UUID,
+    canvas_node_id: str,
+    temporal_activity_id: str,
+) -> dict[str, object]:
     """Build plugin-visible context from the persisted Execution and its owner IDs.
 
     Values are UUID strings for Execution.id, Project.id, and Workflow.id,
@@ -137,6 +141,7 @@ async def _work_runtime_context(execution_id: uuid.UUID, temporal_activity_id: s
         "execution_id": str(execution_id),
         "project_id": str(row[0]),
         "workflow_id": str(row[1]),
+        "canvas_node_id": canvas_node_id,
         "temporal_activity_id": temporal_activity_id,
     }
 
@@ -181,6 +186,7 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: uuid.UUID,
+    canvas_node_id: str,
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
 ) -> dict[str, Any] | None:
@@ -211,7 +217,7 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
     try:
         message = WorkExecute(
             work_item_id=work_item_id,
-            runtime_context=await _work_runtime_context(execution_id, info.activity_id),
+            runtime_context=await _work_runtime_context(execution_id, canvas_node_id, info.activity_id),
             invocation=WorkloadInvocation.model_validate(
                 _build_invocation(input_config, step_identity, credential_recipe_ids)
             ),
@@ -283,6 +289,7 @@ async def _execute_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
+    canvas_node_id: str,
     *,
     parameters_model: type[ScriptExecutorParametersBase],
     plugin_name: str,
@@ -306,6 +313,7 @@ async def _execute_script_activity(
         input_config,
         output_config,
         execution_uuid,
+        canvas_node_id,
         _execution_target_id(config.execution_profile),
         plugin_name,
     )
@@ -321,12 +329,14 @@ async def execute_python_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
+    canvas_node_id: str,
 ) -> dict[str, Any]:
     """Submit a Python script to the registered Python Action image."""
     return await _execute_script_activity(
         input_config,
         output_config,
         execution_id,
+        canvas_node_id,
         parameters_model=PythonScriptExecutorParameters,
         plugin_name="script-python",
     )
@@ -337,12 +347,14 @@ async def execute_bash_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
+    canvas_node_id: str,
 ) -> dict[str, Any]:
     """Submit a Bash script to the registered Bash Action image."""
     return await _execute_script_activity(
         input_config,
         output_config,
         execution_id,
+        canvas_node_id,
         parameters_model=BashScriptExecutorParameters,
         plugin_name="script-bash",
     )

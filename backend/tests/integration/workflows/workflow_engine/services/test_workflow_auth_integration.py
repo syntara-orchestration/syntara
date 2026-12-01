@@ -182,6 +182,7 @@ class TestWorkflowAuthIntegration:
             launcher_result = await asyncio.wait_for(handle.result(), timeout=60)
             assert "execution_id" in launcher_result
 
+    @pytest.mark.parametrize("test_workflow_definition", [SIMPLE_WORKFLOW], indirect=True)
     async def test_schedule_baked_auth_header_accepted(
         self, temporal_env: WorkflowEnvironment, test_execution: Execution
     ) -> None:
@@ -225,6 +226,7 @@ class TestWorkflowAuthIntegration:
             workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
             assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
 
+    @pytest.mark.parametrize("test_workflow_definition", [SIMPLE_WORKFLOW], indirect=True)
     async def test_authorized_workflow_succeeds(
         self, temporal_env: WorkflowEnvironment, test_execution: Execution
     ) -> None:
