@@ -23,6 +23,7 @@ from syntara_api_client.models.form_prompt_status import FormPromptStatus
 
 from ._helpers import (
     CANCEL_POLL_TIMEOUT,
+    EXECUTION_POLL_TIMEOUT,
     assert_and_get_response,
     assert_consumer_completed,
     get_form_prompt,
@@ -104,6 +105,70 @@ def test_retry_waits_for_new_form_prompt_response(
 
     original_prompt = get_form_prompt(syntara_api, prompt_id)
     assert original_prompt.to_dict().get("response_data") == first_response
+
+
+def test_retry_after_form_prompt_timeout_creates_new_prompt(
+    syntara_api: SyntaraApiRegistry,
+    workflow_factory: Callable[[WorkflowCreate], WorkflowRead],
+    first_project_id: UUID,
+    form_execution_cleanup: Callable[[UUID], None],
+) -> None:
+    """Retrying a timed-out run creates a new prompt that accepts a fresh response.
+
+    Procedure:
+    1. Start a workflow and let its form prompt expire without a response.
+    2. Retry the failed execution and wait for the new prompt.
+    3. Submit a response to the new prompt and inspect the completed execution.
+
+    Expected:
+    - The retry creates a distinct pending prompt with no previous response.
+    - The retry completes with only the new response; the expired prompt remains unchanged.
+    """
+    execution_id, prompt_row = start_pending_form_prompt(
+        syntara_api,
+        workflow_factory,
+        first_project_id,
+        track_execution=form_execution_cleanup,
+        workflow_name_prefix="e2e-form-prompt-timeout-retry",
+        description="E2E: retry a timed-out form prompt",
+        producer_output={"ready": True},
+        form_fields=_FORM_FIELDS,
+        continue_on_failure=False,
+        response_window=10,
+    )
+    prompt_id = UUID(str(prompt_row.id))
+
+    expired_prompt = wait_for_form_prompt_status(syntara_api, prompt_id, FormPromptStatus.EXPIRED)
+    assert expired_prompt.to_dict().get("response_data") is None
+
+    original_final = poll_execution(syntara_api, str(execution_id), timeout=EXECUTION_POLL_TIMEOUT)
+    assert original_final.status == ExecutionStatus.FAILED
+
+    retry_response = syntara_api.executions.retry(execution_id=execution_id)
+    assert retry_response.status_code == HTTPStatus.CREATED
+    retried = retry_response.assert_and_get()
+    retried_execution_id = UUID(str(retried.id))
+    form_execution_cleanup(retried_execution_id)
+    assert retried.retried_from_execution_id == execution_id
+
+    retried_prompt_row = poll_for_pending_form_prompt(syntara_api, retried_execution_id)
+    retried_prompt_id = UUID(str(retried_prompt_row.id))
+    wait_for_form_prompt_paused(syntara_api, retried_execution_id)
+
+    assert retried_prompt_id != prompt_id
+    retried_prompt = get_form_prompt(syntara_api, retried_prompt_id)
+    assert retried_prompt.status == FormPromptStatus.PENDING
+    assert retried_prompt.to_dict().get("response_data") is None
+
+    retried_response = {"answer": "new answer"}
+    submitted = submit_form_prompt(syntara_api, retried_prompt_id, retried_response)
+    assert submitted.status_code == HTTPStatus.OK
+    retried_final = assert_consumer_completed(syntara_api, retried_execution_id)
+    _assert_prompt_activity_response(syntara_api, retried_final, retried_response)
+
+    original_prompt = get_form_prompt(syntara_api, prompt_id)
+    assert original_prompt.status == FormPromptStatus.EXPIRED
+    assert original_prompt.to_dict().get("response_data") is None
 
 
 def test_submission_uses_execution_version_after_node_is_removed_from_current_version(
