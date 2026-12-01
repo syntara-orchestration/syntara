@@ -6,7 +6,6 @@ import { detachPromise } from '../../utils/detachPromise'
 import { buildAssignmentBody, RolePrincipalType } from '../access-management/RoleAssignmentTypes'
 
 import { accessClient } from './accessClient'
-import type { AssignRoleFormBodyProps } from './AssignRoleFormBody'
 import { assignRoleSchema } from './assignRoleSchema'
 import type { AssignRoleFormData } from './assignRoleSchema'
 import { assignmentAddedDescription } from './assignRoleSuccessMessage'
@@ -109,7 +108,7 @@ export function useAssignRoleDialog({ onClose, onSuccess }: UseAssignRoleDialogO
     }
   }
 
-  const formBodyProps: AssignRoleFormBodyProps = {
+  const formBodyProps = {
     form,
     principalType: queries.principalType,
     isProjectScoped: queries.isProjectScoped,

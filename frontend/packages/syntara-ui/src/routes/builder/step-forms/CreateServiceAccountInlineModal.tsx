@@ -182,9 +182,9 @@ export function CreateServiceAccountInlineModal({ isOpen, onClose, onCreated, pr
   const projectOptions = useMemo(
     () =>
       projects
-        .filter((p): p is typeof p & { id: string } => typeof p.id === 'string')
+        .filter((p): p is typeof p & { id: string } => typeof p.id === 'string' && (!projectId || p.id === projectId))
         .map((p) => ({ id: p.id, name: p.name })),
-    [projects]
+    [projectId, projects]
   )
 
   const {

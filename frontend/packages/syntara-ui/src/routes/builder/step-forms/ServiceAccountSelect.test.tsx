@@ -254,6 +254,12 @@ describe('ServiceAccountSelect', () => {
     expect(onChange).toHaveBeenCalledWith(['sa-1', 'new-sa-id'])
   })
 
+  it('checks inline creation in the workflow project', () => {
+    setupMocks()
+    render(<ServiceAccountSelect selectedIds={[]} onChange={vi.fn()} />, { wrapper })
+    expect(useCanI).toHaveBeenCalledWith('create', 'service_account', { resourceProject: 'project-123' })
+  })
+
   it('hides "Create new" option when user lacks permission', async () => {
     vi.mocked(useCanI).mockReturnValue({ allowed: false, isChecking: false, isError: false })
     setupMocks()

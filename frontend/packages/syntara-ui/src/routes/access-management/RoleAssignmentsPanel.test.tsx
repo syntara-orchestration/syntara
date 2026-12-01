@@ -42,6 +42,8 @@ vi.mock('../access/useAssignmentPermissions', () => ({
   useAssignmentPermissions: vi.fn(() => ({
     canAssign: true,
     canRevoke: true,
+    canAssignSystem: true,
+    canRevokeSystem: true,
     isLoading: false,
     tooltips: { assign: '', revoke: '' },
   })),
@@ -257,6 +259,8 @@ describe('RoleAssignmentsPanel', () => {
     vi.mocked(useAssignmentPermissions).mockReturnValue({
       canAssign: true,
       canRevoke: true,
+      canAssignSystem: true,
+      canRevokeSystem: true,
       isLoading: false,
       tooltips: { assign: '', revoke: '' },
     })
@@ -1211,6 +1215,8 @@ describe('RoleAssignmentsPanel', () => {
       vi.mocked(useAssignmentPermissions).mockReturnValue({
         canAssign: false,
         canRevoke: true,
+        canAssignSystem: false,
+        canRevokeSystem: true,
         isLoading: false,
         tooltips: { assign: 'Missing permission', revoke: '' },
       })
@@ -1225,6 +1231,8 @@ describe('RoleAssignmentsPanel', () => {
       vi.mocked(useAssignmentPermissions).mockReturnValue({
         canAssign: true,
         canRevoke: false,
+        canAssignSystem: true,
+        canRevokeSystem: false,
         isLoading: false,
         tooltips: { assign: '', revoke: 'Missing permission' },
       })
@@ -1236,6 +1244,27 @@ describe('RoleAssignmentsPanel', () => {
 
       const unassignItem = await screen.findByRole('menuitem', { name: /Unassign/i })
       expect(unassignItem).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('does not allow a project-only assigner to unassign system roles', async () => {
+      const user = userEvent.setup()
+      vi.mocked(useAssignmentPermissions).mockReturnValue({
+        canAssign: true,
+        canRevoke: true,
+        canAssignSystem: false,
+        canRevokeSystem: false,
+        isLoading: false,
+        tooltips: { assign: '', revoke: 'Missing system permission' },
+      })
+
+      setupMocks({
+        serviceAccountAssignments: [
+          { ...mockSaAssignments[0], role_name: 'auditor', project_id: null, project_name: null },
+        ],
+      })
+      render(<RoleAssignmentsPanel principalType="service_account" principalId="sa-1" />, { wrapper })
+      await user.click(screen.getByRole('button', { name: 'Actions for auditor (System)' }))
+      expect(await screen.findByRole('menuitem', { name: /Unassign/i })).toHaveAttribute('aria-disabled', 'true')
     })
   })
 })

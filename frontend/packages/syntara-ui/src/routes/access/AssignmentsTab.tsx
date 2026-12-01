@@ -93,20 +93,22 @@ function getAssignmentRowActions(
   onEdit: (row: PermissionRow) => void,
   onDelete: (row: PermissionRow) => void
 ): IAction[] {
+  const canManageAssignment = row.scopeType === 'system' ? permissions.canAssignSystem : permissions.canAssign
+  const canRevokeAssignment = row.scopeType === 'system' ? permissions.canRevokeSystem : permissions.canRevoke
   return [
     {
       title: <IconLabel icon={<RhUiEditFillIcon />}>Edit assignment</IconLabel>,
-      isAriaDisabled: !permissions.canAssign,
-      tooltipProps: permissions.canAssign ? undefined : { content: permissions.tooltips.assign },
-      onClick: permissions.canAssign ? () => onEdit(row) : undefined,
+      isAriaDisabled: !canManageAssignment,
+      tooltipProps: canManageAssignment ? undefined : { content: permissions.tooltips.assign },
+      onClick: canManageAssignment ? () => onEdit(row) : undefined,
     },
     { isSeparator: true },
     {
       title: <IconLabel icon={<RhUiTrashIcon />}>Delete assignment</IconLabel>,
       isDanger: true,
-      isAriaDisabled: !permissions.canRevoke,
-      tooltipProps: permissions.canRevoke ? undefined : { content: permissions.tooltips.revoke },
-      onClick: permissions.canRevoke ? () => onDelete(row) : undefined,
+      isAriaDisabled: !canRevokeAssignment,
+      tooltipProps: canRevokeAssignment ? undefined : { content: permissions.tooltips.revoke },
+      onClick: canRevokeAssignment ? () => onDelete(row) : undefined,
     },
   ]
 }
@@ -293,7 +295,8 @@ export function AssignmentsTab() {
     }
   }
 
-  const openAddDialog = permissions.canAssign ? () => setIsAddDialogOpen(true) : undefined
+  const canOpenAssign = permissions.canAssign && !permissions.isLoading
+  const openAddDialog = canOpenAssign ? () => setIsAddDialogOpen(true) : undefined
   const showToolbar = rows.length > 0 || hasActiveFilters
   const deleteItem = deleteDialog.item
   const editItem = editDialog.item
@@ -326,11 +329,11 @@ export function AssignmentsTab() {
               onFilterChange={handleFilterChange}
               clearAllFilters={handleClearAllFilters}
               actions={
-                <DisabledWithTooltip isDisabled={!permissions.canAssign} content={permissions.tooltips.assign}>
+                <DisabledWithTooltip isDisabled={!canOpenAssign} content={permissions.tooltips.assign}>
                   <Button
                     variant="primary"
                     icon={<RhUiAddIcon />}
-                    isAriaDisabled={!permissions.canAssign}
+                    isAriaDisabled={!canOpenAssign}
                     onClick={openAddDialog}
                   >
                     Add assignment
@@ -365,7 +368,14 @@ export function AssignmentsTab() {
         }
       />
 
-      {isAddDialogOpen && <AssignRoleDialog onClose={() => setIsAddDialogOpen(false)} onSuccess={refetch} />}
+      {isAddDialogOpen && canOpenAssign && (
+        <AssignRoleDialog
+          key={String(permissions.canAssignSystem)}
+          canAssignSystem={permissions.canAssignSystem}
+          onClose={() => setIsAddDialogOpen(false)}
+          onSuccess={refetch}
+        />
+      )}
 
       {deleteItem != null && (
         <SynConfirmationDialog
