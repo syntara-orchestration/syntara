@@ -242,6 +242,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         self._timed_out_converge_nodes: set[str] = set()
         self._detached_nodes: set[str] = set()
         self._active_ep_nodes: set[str] = set()
+        self._active_ep_activity_ids: dict[str, set[str]] = {}
         self._converge_branch_nodes: dict[str, set[str]] = {}
         self._cof_failed_nodes: set[str] = set()
         self._secret_values: set[str] = set()
@@ -898,15 +899,22 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if not active_node_ids:
             return
 
+        activity_ids = sorted(
+            {
+                activity_id
+                for node_id in active_node_ids
+                for activity_id in getattr(self, "_active_ep_activity_ids", {}).get(node_id, {node_id})
+            }
+        )
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
-                f"cancel-execution-plane:{','.join(sorted(active_node_ids))}",
+                f"cancel-execution-plane:{','.join(activity_ids)}",
             )
             await asyncio.shield(
                 workflow.execute_activity(
                     cancel_execution_plane_work_activity,
-                    args=[self.execution_id, active_node_ids, reason],
+                    args=[self.execution_id, activity_ids, reason],
                     activity_id=f"__internal__cancel_ep_{cleanup_activity_id}",
                     start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
                     retry_policy=RetryPolicy(maximum_attempts=1),
@@ -2371,6 +2379,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             ):
                 extra_args = [self.execution_id]
                 self._active_ep_nodes.add(node_id)
+                if workflow.patched("http-ep-cancellation-identity-v1"):
+                    activity_ids = getattr(self, "_active_ep_activity_ids", None)
+                    if activity_ids is None:
+                        activity_ids = self._active_ep_activity_ids = {}
+                    activity_ids.setdefault(node_id, set()).add(
+                        loop_body_temporal_activity_id(
+                            node_id, getattr(self, "loop_body_map", {}), getattr(self, "node_control_data", {})
+                        )
+                    )
             elif node_type in self._AAP_NODE_TYPES:
                 extra_args = [self.execution_id, self._created_by_user_id]
             elif node_type == NodeType.AGENTIC:

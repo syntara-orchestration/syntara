@@ -33,3 +33,17 @@ async def test_http_placement_controls_activity_identity_and_cancellation_tracki
     assert execute.await_args is not None
     assert execute.await_args.kwargs["extra_args"] == ([wf.execution_id] if uses_ep else None)
     assert ("http" in wf._active_ep_nodes) is uses_ep
+
+
+@pytest.mark.asyncio
+async def test_http_loop_cleanup_cancels_runtime_activity_ids() -> None:
+    wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
+    wf.execution_id = str(uuid4())
+    wf._active_ep_nodes = {"http"}
+    wf._active_ep_activity_ids = {"http": {"http_iter_1", "http_iter_2"}}
+    with patch(
+        "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity", AsyncMock()
+    ) as cancel:
+        await wf._cancel_execution_plane_work_nodes(["http"], reason="Loop detached")
+    assert cancel.await_args.kwargs["args"] == [wf.execution_id, ["http_iter_1", "http_iter_2"], "Loop detached"]
+    assert not wf._active_ep_nodes
