@@ -27,6 +27,7 @@ logger = structlog.stdlib.get_logger(__name__)
 
 # Identity Temporal's history service uses when it terminates a workflow on its own
 # (history size / event-count limits), as opposed to a user, CLI or scheduler.
+# Defined by the Temporal server as IdentityHistoryService in service/history/consts.
 TEMPORAL_HISTORY_SERVICE_IDENTITY = "history-service"
 _COMPOSITE_ITER_SEP = "#iter-"
 

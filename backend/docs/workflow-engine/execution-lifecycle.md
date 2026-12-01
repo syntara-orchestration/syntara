@@ -33,6 +33,17 @@ This means all lifecycle operations (cancel, retry, completion) are **eventually
 
 **Why this pattern?** Temporal is the source of truth for workflow state. Writing status directly to the DB would create split-brain scenarios where the DB says "cancelled" but Temporal is still running activities. By letting the sync service be the sole writer, we guarantee DB state always reflects Temporal reality.
 
+### Terminated workflows
+
+A workflow closed with `WorkflowExecutionTerminated` maps to an execution status by who terminated it:
+
+| Terminated by | Status | `error_details` |
+|---|---|---|
+| Temporal's history service (identity `history-service`), e.g. history size or event-count limit | `failed` | `Terminated by Temporal: <reason>` |
+| Anyone else (`temporal workflow terminate`, an operator, a scheduler) | `cancelled` | `Workflow was forcibly terminated: <reason>`, or without `: <reason>` when none was given |
+
+The same status mapping applies when `reconcile_stale_executions` closes an execution after a worker restart. On the live monitor path, running activities are marked `cancelled` and pending ones `skipped` in both cases.
+
 ## Cancel Execution
 
 ### How It Works
