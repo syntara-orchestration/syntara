@@ -25,7 +25,7 @@ import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import type { PendingImportData } from './useWorkflowImportExport'
 import { ValidationBanner } from './ValidationBanner'
-import { StepFormReadOnlyContext, VersionViewPendingContext } from './VersionViewContext'
+import { StepFormReadOnlyContext, StepActionsPendingContext } from './VersionViewContext'
 import { VersionViewProvider } from './VersionViewProvider'
 
 export function BuilderContent(props: BuilderContentProps) {
@@ -96,7 +96,9 @@ export function BuilderContent(props: BuilderContentProps) {
       <SynStepExpandedAllContext.Provider value={session.expandAllEvents}>
         <StepFormReadOnlyContext.Provider value={!builderPermissions.canEdit && builderPermissions.tooltips.edit}>
           <VersionViewProvider value={versionPanel.isViewingVersion}>
-            <VersionViewPendingContext.Provider value={versionPanel.isVersionViewPending}>
+            <StepActionsPendingContext.Provider
+              value={versionPanel.isVersionViewPending || builderPermissions.isLoading}
+            >
               <SynPage>
                 <SynReactFlowViewportGuard>
                   <StackItem>
@@ -193,7 +195,7 @@ export function BuilderContent(props: BuilderContentProps) {
                   buttonLabel="Open without saving"
                 />
               </SynPage>
-            </VersionViewPendingContext.Provider>
+            </StepActionsPendingContext.Provider>
           </VersionViewProvider>
         </StepFormReadOnlyContext.Provider>
       </SynStepExpandedAllContext.Provider>
