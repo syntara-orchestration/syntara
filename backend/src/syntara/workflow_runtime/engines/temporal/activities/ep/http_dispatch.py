@@ -108,7 +108,6 @@ async def dispatch_http_to_ep(
         ]
     # Use validated model defaults and enum values, not the unvalidated activity payload.
     workload_inputs.update(url=config.url, method=config.method.value, body=config.body)
-    dispatch_options = {"runtime_context_additions": {"httpEndpoint": endpoint}} if endpoint is not None else {}
     result = await _dispatch_to_ep(
         workload_inputs,
         output_config,
@@ -116,7 +115,7 @@ async def dispatch_http_to_ep(
         canvas_node_id or activity.info().activity_id,
         config.execution_profile.execution_target_id,
         "http-request",
-        **dispatch_options,
+        runtime_context_additions={"httpEndpoint": endpoint} if endpoint is not None else None,
     )
     if result is None:
         activity.raise_complete_async()

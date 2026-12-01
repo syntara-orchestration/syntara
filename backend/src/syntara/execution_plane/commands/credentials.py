@@ -171,7 +171,7 @@ class CredentialResolveWorkloadCommandHandler:
             raise CommandResourceStateError
         if not await self._recipe_is_plugin_reachable(context.session, resolution.node, payload.credential_recipe_id):
             raise CommandResourceStateError
-        is_http = resolution.node.type == NodeType.HTTP_REQUEST
+        is_http = resolution.node.type == NodeType.HTTP_REQUEST.value
         if is_http:
             if payload.credential_recipe_id != HTTP_BEARER_RECIPE or not isinstance(
                 resolution.node.parameters, APIExecutorParameters
