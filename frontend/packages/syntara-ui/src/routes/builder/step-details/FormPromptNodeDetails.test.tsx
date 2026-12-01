@@ -147,16 +147,16 @@ describe('FormPromptNodeDetails Component', () => {
       fallback_decision: 'submit',
     })
 
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
     expect(mockUpdateActivity).toHaveBeenCalledWith(
       'form-1',
       expect.objectContaining({
         name: 'Updated survey',
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        parameters: expect.objectContaining({
+        parameters: {
           form_definition,
           message: 'Please respond',
           fallback_decision: 'submit',
-        }),
+        },
       })
     )
     expect(onFormDefinitionCommitted).toHaveBeenCalledWith('form-1', form_definition)

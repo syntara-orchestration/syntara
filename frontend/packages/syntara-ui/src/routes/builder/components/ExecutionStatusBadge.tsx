@@ -14,6 +14,8 @@ import type { ActivityStatus } from '../../../routes/workflows/execution/types'
 import { formatElapsedTime } from '../../../utils/dateUtils'
 import { activityStatusColors, getActivityStatusDisplayLabel } from '../executionStatusConstants'
 
+import styles from './ExecutionStatusBadge.module.css'
+
 export const EXECUTION_BADGE_DATA_ATTR = 'data-execution-badge'
 export const EXECUTION_BADGE_SELECTOR = `[${EXECUTION_BADGE_DATA_ATTR}]`
 
@@ -23,28 +25,6 @@ type ExecutionStatusBadgeProps = {
   nodeType?: string
   /** When a form prompt is waiting, elapsed time is shown under the badge icon. */
   startedAt?: string
-}
-
-const BADGE_ANCHOR_STYLE: React.CSSProperties = {
-  position: 'absolute',
-  bottom: '-20px',
-  right: '-20px',
-  width: '48px',
-  height: '48px',
-  zIndex: 10,
-  overflow: 'visible',
-}
-
-const BADGE_CIRCLE_STYLE: React.CSSProperties = {
-  width: '100%',
-  height: '100%',
-  borderRadius: '50%',
-  backgroundColor: 'var(--pf-t--global--background--color--primary--default)',
-  borderWidth: '2px',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  boxSizing: 'border-box',
 }
 
 const WAITING_ELAPSED_LABEL_STYLE: React.CSSProperties = {
@@ -150,12 +130,10 @@ export function ExecutionStatusBadge({ status, retryCount, nodeType, startedAt }
   const accessibleLabel = showWaitingElapsed && elapsedLabel ? `${title}, elapsed ${elapsedLabel}` : title
 
   return (
-    // eslint-disable-next-line syntara/prefer-pf-text-components -- fixed-size anchor for canvas status badge placement
-    <div style={BADGE_ANCHOR_STYLE}>
-      {/* eslint-disable-next-line syntara/prefer-pf-text-components -- circular canvas status icon container, not text */}
+    <div className={styles.badgeAnchor} data-testid="execution-status-badge-anchor">
       <div
+        className={styles.badgeCircle}
         style={{
-          ...BADGE_CIRCLE_STYLE,
           borderColor: config.color,
           borderStyle: config.borderStyle ?? 'solid',
         }}
