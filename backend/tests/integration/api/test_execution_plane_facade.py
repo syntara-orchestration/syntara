@@ -52,7 +52,6 @@ _TARGET_1: dict[str, Any] = {
     "status_message": None,
     "labels": {},
     "created_at": "2026-10-01T00:00:00Z",
-    "last_ran_at": None,
 }
 
 _TARGET_2: dict[str, Any] = {
@@ -238,13 +237,27 @@ class TestExecutionTargetsPagination:
         auth_client: AsyncClient,
     ) -> None:
         """Validate sort field against EP sortable fields metadata."""
-        # last_ran_at is filterable but NOT sortable
+        # Removed target fields are not sortable
         resp = await auth_client.get(
             "/api/execution_plane/v1/execution_targets",
             params={"sort": "last_ran_at"},
         )
         assert resp.status_code == 422
         assert "Invalid sort field: last_ran_at" in resp.json()["detail"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("field", ["last_ran_at", "last_ran_at[gte]"])
+    async def test_removed_last_ran_at_filter_returns_422(
+        self,
+        auth_client: AsyncClient,
+        field: str,
+    ) -> None:
+        resp = await auth_client.get(
+            "/api/execution_plane/v1/execution_targets",
+            params={field: "2026-01-01T00:00:00Z"},
+        )
+        assert resp.status_code == 422
+        assert "Invalid filter field: last_ran_at" in resp.json()["detail"]
 
     @pytest.mark.asyncio
     async def test_invalid_filter_field_returns_422(

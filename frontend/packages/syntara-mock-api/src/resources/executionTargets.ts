@@ -80,7 +80,6 @@ function buildExtraTargets(count: number): ExecutionTargetRead[] {
         ...(id === HEALTH_FAILURE_TARGET_ID ? { [MOCK_HEALTH_FAILURE_LABEL]: 'unreachable' } : {}),
       },
       created_at: mockDate.daysAgo1,
-      last_ran_at: index % 4 === 0 ? mockDate.hoursAgo2 : null,
     }
   })
 }
@@ -109,7 +108,6 @@ export const executionTargets: ExecutionTargetRead[] = [
       integration_id: INSTALLED_EXECUTION_PLANE_CLUSTER_ID,
     },
     created_at: mockDate.daysAgo7,
-    last_ran_at: mockDate.minutesAgo30,
   },
   {
     id: 'a1000000-0000-4000-8000-000000000002',
@@ -133,7 +131,6 @@ export const executionTargets: ExecutionTargetRead[] = [
       integration_id: INSTALLED_EXECUTION_PLANE_CLUSTER_ID,
     },
     created_at: mockDate.daysAgo2,
-    last_ran_at: null,
   },
   ...buildExtraTargets(23),
 ]
