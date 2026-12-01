@@ -21,10 +21,10 @@ import warnings
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Self
+from typing import Annotated, Any, Self
 from urllib.parse import urlparse
 
-from pydantic import Field, HttpUrl, SecretStr, computed_field, field_validator, model_validator
+from pydantic import AnyUrl, Field, HttpUrl, SecretStr, UrlConstraints, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
@@ -1759,6 +1759,11 @@ class MetricsSettings(BaseSettings):
 # =============================================================================
 
 
+# An https-only URL: rejects http:// and malformed values at settings load,
+# where plain HttpUrl would accept both schemes.
+HttpsUrl = Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"])]
+
+
 class WorkflowClientSettings(BaseSettings):
     """Workflow API client configuration settings.
 
@@ -1797,9 +1802,10 @@ class WorkflowClientSettings(BaseSettings):
         gt=0,
     )
 
-    ep_api_url: str | None = Field(
+    ep_api_url: HttpsUrl | None = Field(
         default=None,
-        description="Base URL for the independently deployed Execution Plane API.",
+        description="Base URL for the independently deployed Execution Plane API. "
+        "Must be https; configuring it requires S2S TLS (APP_S2S_TLS_ENABLED).",
     )
 
     ep_cluster_reconciliation_interval_seconds: float = Field(
@@ -2030,6 +2036,27 @@ class Settings(
         """Derive otel_service_name from product_name when not explicitly set."""
         if "otel_service_name" not in self.model_fields_set:
             self.otel_service_name = self.product_name.lower().replace(" ", "-")
+        return self
+
+    @model_validator(mode="after")
+    def _require_s2s_tls_for_execution_plane(self) -> "Settings":
+        """Refuse a configured Execution Plane without S2S TLS.
+
+        The AO-to-EP transport carries a short-lived ES256 service token with
+        destructive scopes in the Authorization header; command integrity and
+        replay protection rely on TLS. Requiring s2s_tls_enabled here also
+        makes the existing S2S certificate-path validation fail at startup on
+        incomplete configuration, and the EP-to-AO callback direction already
+        fails closed.
+        """
+        if self.ep_api_url and not self.s2s_tls_enabled:
+            msg = (
+                "ep_api_url is configured but S2S TLS is disabled: the Execution Plane "
+                "transport would send the service bearer token over an unverified channel. "
+                "Set APP_S2S_TLS_ENABLED=true with the S2S certificate paths, or unset "
+                "APP_EP_API_URL."
+            )
+            raise ValueError(msg)
         return self
 
     @model_validator(mode="after")
