@@ -150,9 +150,11 @@ function processValidateResponse(
 
 type UseWorkflowVerificationOptions = Readonly<{
   dispatch: (action: BuilderAction) => void
+  /** Id of the workflow being edited; enables the self-reference verify rule (undefined for a new workflow). */
+  currentWorkflowId?: string
 }>
 
-export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOptions) {
+export function useWorkflowVerification({ dispatch, currentWorkflowId }: UseWorkflowVerificationOptions) {
   const { showError, showSuccess } = useAlerts()
   const [isVerifying, setIsVerifying] = useState(false)
   const validationErrorCount = useWorkflowStore((state) => state.validationErrorCount)
@@ -194,7 +196,7 @@ export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOpt
 
       dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
 
-      const frontendResult = validateWorkflow(activities, edges, { triggers })
+      const frontendResult = validateWorkflow(activities, edges, { triggers, currentWorkflowId })
       const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
       const allFrontendErrors: ValidationError[] = [...frontendResult.errors, ...minimumErrors].map((e) => ({
         message: e.message,
@@ -227,7 +229,7 @@ export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOpt
         })
         .finally(() => setIsVerifying(false))
     },
-    [dispatch, showError, showSuccess]
+    [dispatch, showError, showSuccess, currentWorkflowId]
   )
 
   const handleVerifySilent = useCallback(

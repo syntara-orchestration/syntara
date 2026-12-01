@@ -234,6 +234,9 @@ export function EmbedWorkflowDialog({ isOpen, onClose, projectId, currentWorkflo
     return (
       <SynSelect
         id="embed-workflow-select"
+        // Render the menu inline so its options stay in the dialog's accessibility tree
+        // (PatternFly's default portal lands under aria-hidden). Mirrors RotateDialogBody.
+        popperProps={{ appendTo: 'inline' }}
         isOpen={isSelectOpen}
         selected={selectedId || undefined}
         onSelect={(_event, value) => {

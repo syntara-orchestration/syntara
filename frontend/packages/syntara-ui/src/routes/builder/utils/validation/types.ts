@@ -47,6 +47,8 @@ export type ValidationResult = {
 export type ValidationContext = {
   /** Trigger nodes — their parameters.input_schema defines valid ${trigger.*} references */
   triggers?: Activity[]
+  /** DB id of the workflow being edited; enables the self-reference check (undefined for a new, unsaved workflow). */
+  currentWorkflowId?: string
 }
 
 /**

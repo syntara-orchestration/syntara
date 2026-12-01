@@ -93,9 +93,10 @@ test.describe('Embed published workflow', () => {
 
       // Pick the published source.
       await dialog.getByRole('button', { name: 'Select a published workflow' }).click()
-      // PatternFly renders the select menu in a portal outside the dialog, so locate the
-      // option at page level rather than scoping it to the dialog.
-      await app.getByRole('option', { name: new RegExp(sourceName) }).click()
+      // The select menu renders inline within the dialog (SynSelect popperProps
+      // appendTo: 'inline'), so its options are in the dialog's accessibility tree and the
+      // role-based locator scopes cleanly to the dialog.
+      await dialog.getByRole('option', { name: new RegExp(sourceName) }).click()
 
       // Preview: the copy summary plus the sub-workflow reference note (the source has a
       // sub_workflow step, so the copy keeps calling the same child workflow). The trigger
