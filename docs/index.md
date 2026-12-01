@@ -14,6 +14,7 @@ Contributor guidance, local setup, and CI references for working on Syntara.
 - [Windows setup guide](windows-setup-guide.md)
 - [Test quarantine workflow](ci/test-quarantine.md)
 - [Contributor QA tools](contributor-qa-tools.md)
+- [Contributor QA tooling refactor plan](contributor-qa-tooling-refactor-plan.md)
 
 ## Backend
 
