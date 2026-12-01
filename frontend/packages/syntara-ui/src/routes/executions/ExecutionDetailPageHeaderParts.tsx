@@ -64,7 +64,7 @@ export type ExecutionDetailHeaderToolbarProps = Readonly<{
   onReviewClick: () => void
   historyCardOpen: boolean
   onToggleHistory: () => void
-  onBackToEditor: () => void
+  editorTo?: string
   onCopyToEditor: () => void
   isCancellable: boolean
   executionId: string
@@ -80,7 +80,7 @@ export function ExecutionDetailHeaderToolbar({
   onReviewClick,
   historyCardOpen,
   onToggleHistory,
-  onBackToEditor,
+  editorTo,
   onCopyToEditor,
   isCancellable,
   executionId,
@@ -131,9 +131,11 @@ export function ExecutionDetailHeaderToolbar({
       <Button variant="secondary" onClick={onCopyToEditor}>
         Copy to editor
       </Button>
-      <Button variant={showApprovalActionStrip ? 'secondary' : 'primary'} onClick={onBackToEditor}>
-        Back to editor
-      </Button>
+      {editorTo && (
+        <SynLink to={editorTo} variant={showApprovalActionStrip ? 'secondary' : 'primary'}>
+          Back to editor
+        </SynLink>
+      )}
       <RunHistoryToggleButton onClick={onToggleHistory} isActive={historyCardOpen} />
     </>
   )

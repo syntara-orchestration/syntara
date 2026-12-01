@@ -80,6 +80,11 @@ function useActivityMapsForExecution(
 type ActivityData = ExecutionsAPI.components['schemas']['ActivityData']
 type ActivityExecution = ExecutionsAPI.components['schemas']['ActivityExecution']
 
+function getWorkflowEditorRoute(workflowId: string | undefined): string | undefined {
+  if (!workflowId) return undefined
+  return AppRoute.WorkflowBuilder.Edit.replace(':workflowId', workflowId)
+}
+
 // Inner component that has access to React Flow context
 export default function ExecutionDetail() {
   const executionsDocLink = useDocLink('executions')
@@ -165,12 +170,6 @@ export default function ExecutionDetail() {
     )
   }
 
-  const backToEditor = () => {
-    if (execution?.workflow_id) {
-      detachPromise(navigate({ to: '/workflow-builder/$workflowId', params: { workflowId: execution.workflow_id } }))
-    }
-  }
-
   const replaceExecution = () => {
     copyToEditorDialog.close()
     if (execution?.workflow_id && executionId) {
@@ -229,7 +228,7 @@ export default function ExecutionDetail() {
               onReviewClick={approval.open}
               historyCardOpen={historyCardOpen}
               onToggleHistory={toggleHistoryCard}
-              onBackToEditor={backToEditor}
+              editorTo={getWorkflowEditorRoute(execution?.workflow_id)}
               onCopyToEditor={() => copyToEditorDialog.open(undefined)}
               isCancellable={isCancellable}
               executionId={executionId}
