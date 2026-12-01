@@ -763,6 +763,15 @@ async def test_delete_referenced_requires_confirm_and_audits(
     assert deleted[0].actor_id == actor_id
     assert deleted[0].referencing_parent_ids is not None
     assert set(deleted[0].referencing_parent_ids) == {parent_a, parent_b}
+    assert deleted[0].referencing_parent_names is not None
+    parent_a_workflow = await test_db_session.get(Workflow, parent_a)
+    parent_b_workflow = await test_db_session.get(Workflow, parent_b)
+    assert parent_a_workflow is not None
+    assert parent_b_workflow is not None
+    assert set(deleted[0].referencing_parent_names) == {
+        parent_a_workflow.name,
+        parent_b_workflow.name,
+    }
 
     unreferenced = await _publish(
         test_db_session,

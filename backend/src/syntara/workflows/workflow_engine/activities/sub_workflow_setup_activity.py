@@ -29,6 +29,7 @@ from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.workflows.audit.subworkflow_invocation import (
     SubWorkflowAuthorizationDeniedEvent,
     SubWorkflowInvocationEvent,
+    SubWorkflowRestrictionDeniedEvent,
 )
 from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName, NodeType
 
@@ -56,6 +57,7 @@ async def authorize_child_invocation(
     actor_id: UUID,
     child_workflow: Workflow,
     parent_workflow_id: UUID | None = None,
+    parent_workflow_name: str | None = None,
     parent_execution_id: UUID | None = None,
     parent_node_id: str | None = None,
 ) -> None:
@@ -102,10 +104,13 @@ async def authorize_child_invocation(
             project_id=str(child_workflow.project_id),
             denial_reason=denial_reason,
         )
-        _emit_authorization_denial(
+        await _emit_authorization_denial(
+            session=session,
             actor_id=actor_id,
             child_workflow_id=child_workflow.id,
+            child_workflow_name=child_workflow.name,
             parent_workflow_id=parent_workflow_id,
+            parent_workflow_name=parent_workflow_name,
             parent_execution_id=parent_execution_id,
             parent_node_id=parent_node_id,
             denial_reason=denial_reason,
@@ -136,10 +141,13 @@ async def authorize_child_invocation(
             denial_reason="policy_deny",
             denied_by=authz_result.denied_by,
         )
-        _emit_authorization_denial(
+        await _emit_authorization_denial(
+            session=session,
             actor_id=actor_id,
             child_workflow_id=child_workflow.id,
+            child_workflow_name=child_workflow.name,
             parent_workflow_id=parent_workflow_id,
+            parent_workflow_name=parent_workflow_name,
             parent_execution_id=parent_execution_id,
             parent_node_id=parent_node_id,
             denial_reason="policy_deny",
@@ -148,11 +156,14 @@ async def authorize_child_invocation(
         raise ApplicationError(msg, type="SubWorkflowAuthorizationError", non_retryable=True)
 
 
-def _emit_authorization_denial(
+async def _emit_authorization_denial(
     *,
+    session: AsyncSession,
     actor_id: UUID,
     child_workflow_id: UUID,
+    child_workflow_name: str,
     parent_workflow_id: UUID | None,
+    parent_workflow_name: str | None,
     parent_execution_id: UUID | None,
     parent_node_id: str | None,
     denial_reason: str,
@@ -164,12 +175,16 @@ def _emit_authorization_denial(
         SubWorkflowAuthorizationDeniedEvent(
             actor_id=actor_id,
             parent_workflow_id=parent_workflow_id,
+            parent_workflow_name=parent_workflow_name or str(parent_workflow_id),
             parent_execution_id=parent_execution_id,
             parent_node_id=parent_node_id,
             child_workflow_id=child_workflow_id,
+            child_workflow_name=child_workflow_name,
             denial_reason=denial_reason,
-        )
+        ),
+        session=session,
     )
+    await session.commit()
 
 
 class SubWorkflowSetupActivity:
@@ -347,6 +362,8 @@ class SubWorkflowSetupActivity:
                 child_project_id=child_workflow.project_id,
                 child_execution_id_str=child_execution_id_str,
             )
+            parent_workflow = await session.get(Workflow, parent_workflow_id)
+            parent_workflow_name = parent_workflow.name if parent_workflow is not None else str(parent_workflow_id)
 
             # Execute-permission enforcement runs whenever an evaluator is wired
             # (always in the worker process); it is skipped only when the activity
@@ -358,6 +375,7 @@ class SubWorkflowSetupActivity:
                     actor_id=created_by_uuid,
                     child_workflow=child_workflow,
                     parent_workflow_id=parent_workflow_id,
+                    parent_workflow_name=parent_workflow_name,
                     parent_execution_id=UUID(parent_execution_id),
                     parent_node_id=parent_node_id,
                 )
@@ -369,7 +387,30 @@ class SubWorkflowSetupActivity:
                 )
                 raise ApplicationError(msg, type="WorkflowDisabledError", non_retryable=True)
 
-            self._validate_trigger(child_version.workflow_definition, trigger_node_id)
+            try:
+                self._validate_trigger(child_version.workflow_definition, trigger_node_id)
+            except ApplicationError as exc:
+                restriction_type = {
+                    "TriggerNotFoundError": "trigger_not_found",
+                    "InvalidTriggerType": "trigger_type_invalid",
+                }.get(exc.type or "")
+                if restriction_type is not None:
+                    AuditEventDispatcher.dispatch(
+                        SubWorkflowRestrictionDeniedEvent(
+                            actor_id=created_by_uuid,
+                            parent_workflow_id=parent_workflow_id,
+                            parent_workflow_name=parent_workflow_name,
+                            parent_execution_id=UUID(parent_execution_id),
+                            parent_node_id=parent_node_id,
+                            child_workflow_id=child_workflow.id,
+                            child_workflow_name=child_workflow.name,
+                            trigger_node_id=trigger_node_id,
+                            restriction_type=restriction_type,
+                        ),
+                        session=session,
+                    )
+                    await session.commit()
+                raise
             self._validate_input(child_version.workflow_definition, trigger_node_id, input_mapping)
 
             author_name = await resolve_user_display_name(session, child_workflow.created_by)
@@ -421,18 +462,20 @@ class SubWorkflowSetupActivity:
                 },
             )
             session.add(execution)
-            await session.commit()
-
-        AuditEventDispatcher.dispatch(
-            SubWorkflowInvocationEvent(
-                actor_id=created_by_uuid,
-                parent_workflow_id=parent_workflow_id,
-                parent_execution_id=UUID(parent_execution_id),
-                parent_node_id=parent_node_id,
-                child_workflow_id=child_wf_id,
-                child_execution_id=child_execution_id,
+            AuditEventDispatcher.dispatch(
+                SubWorkflowInvocationEvent(
+                    actor_id=created_by_uuid,
+                    parent_workflow_id=parent_workflow_id,
+                    parent_workflow_name=parent_workflow_name,
+                    parent_execution_id=UUID(parent_execution_id),
+                    parent_node_id=parent_node_id,
+                    child_workflow_id=child_wf_id,
+                    child_workflow_name=child_wf_name,
+                    child_execution_id=child_execution_id,
+                ),
+                session=session,
             )
-        )
+            await session.commit()
 
         logger.info(
             "Child execution created for sub-workflow",

@@ -138,6 +138,7 @@ def test_workflow_deleted_records_referencing_parent_ids() -> None:
         actor_id=ACTOR_ID,
         project_id=PROJECT_ID,
         referencing_parent_ids=[parent_a, parent_b],
+        referencing_parent_names=["Parent A", "Parent B"],
     )
 
     result = WorkflowLifecycleHandler().handle(event)
@@ -148,6 +149,7 @@ def test_workflow_deleted_records_referencing_parent_ids() -> None:
     assert result.workflow_id == WORKFLOW_ID
     assert set(result.structured_data.referencing_parent_ids) == {str(parent_a), str(parent_b)}
     assert result.structured_data.referencing_parent_count == 2
+    assert result.structured_data.referencing_parent_names == ["Parent A", "Parent B"]
 
 
 def test_workflow_deleted_attributes_are_available_to_otel(override_settings) -> None:

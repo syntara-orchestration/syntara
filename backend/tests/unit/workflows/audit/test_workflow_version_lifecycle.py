@@ -47,6 +47,7 @@ class TestWorkflowVersionCreatedHandler:
 
         assert audit_event.structured_data.data_type == "workflow-version-created"
         assert audit_event.structured_data.version == 5
+        assert audit_event.structured_data.workflow_name == "test-wf"
 
     def test_change_summary_included_in_structured_data(self) -> None:
         """AC1-4: Auto-generated change summary appears in audit log structured data."""

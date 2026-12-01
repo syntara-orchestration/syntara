@@ -47,6 +47,11 @@ class WorkflowLifecycleEvent:
     project_id: UUID | None = field(default=None)
     error_type: str | None = field(default=None)
     referencing_parent_ids: list[UUID] | None = field(default=None)
+    referencing_parent_names: list[str] | None = field(default=None)
+    referencing_parent_total_count: int | None = field(default=None)
+    referencing_parent_batch_id: UUID | None = field(default=None)
+    referencing_parent_chunk_index: int | None = field(default=None)
+    referencing_parent_chunk_count: int | None = field(default=None)
 
 
 class WorkflowLifecycleHandler(AuditEventHandler[WorkflowLifecycleEvent]):
@@ -55,6 +60,7 @@ class WorkflowLifecycleHandler(AuditEventHandler[WorkflowLifecycleEvent]):
     def handle(self, event: WorkflowLifecycleEvent) -> AuditEvent:
         """Map a WorkflowLifecycleEvent to a normalized AuditEvent."""
         is_error = event.error_type is not None
+        is_parent_reference_chunk = event.referencing_parent_chunk_index not in (None, 1)
 
         data = AuditContextData(
             data_type="workflow-lifecycle",
@@ -71,14 +77,28 @@ class WorkflowLifecycleHandler(AuditEventHandler[WorkflowLifecycleEvent]):
             # Internal audit record of which published parents referenced a deleted workflow.
             # Unfiltered by visibility on purpose; this is the audit log, not a public API response.
             data.referencing_parent_ids = [str(parent_id) for parent_id in event.referencing_parent_ids]
-            data.referencing_parent_count = len(event.referencing_parent_ids)
+            if event.referencing_parent_names is not None:
+                data.referencing_parent_names = event.referencing_parent_names
+            data.referencing_parent_count = event.referencing_parent_total_count or len(event.referencing_parent_ids)
+            if event.referencing_parent_batch_id is not None:
+                data.referencing_parent_batch_id = str(event.referencing_parent_batch_id)
+                data.referencing_parent_chunk_index = event.referencing_parent_chunk_index
+                data.referencing_parent_chunk_count = event.referencing_parent_chunk_count
 
         return AuditEvent(
             event_category=EventCategory.USER_ACTION,
             event_severity=EventSeverity.ERROR if is_error else EventSeverity.INFO,
             event_status=EventStatus.ERROR if is_error else EventStatus.SUCCESS,
-            event_action=f"workflow_{event.action}",
-            event_message=f"Workflow {event.action}: {event.workflow_name}",
+            event_action=(
+                f"workflow_{event.action}_parent_reference_chunk"
+                if is_parent_reference_chunk
+                else f"workflow_{event.action}"
+            ),
+            event_message=(
+                f"Additional parent-reference chunk for workflow {event.action}: {event.workflow_name}"
+                if is_parent_reference_chunk
+                else f"Workflow {event.action}: {event.workflow_name}"
+            ),
             source_component="syntara.workflows",
             structured_data=data,
             actor_id=event.actor_id,
