@@ -14,7 +14,7 @@ vi.mock('@xyflow/react', async () => {
 })
 
 import { ExecutionViewContext } from '../../../../builder/ExecutionViewContext'
-import { VersionViewContext, VersionViewPendingContext } from '../../../../builder/VersionViewContext'
+import { VersionViewContext, StepActionsPendingContext } from '../../../../builder/VersionViewContext'
 
 import { StandardStepHeader } from './StandardStepHeader'
 
@@ -250,15 +250,33 @@ describe('StandardStepHeader', () => {
   it('offers no View button while the previous version is still loading', () => {
     render(
       <VersionViewContext.Provider value={true}>
-        <VersionViewPendingContext.Provider value={true}>
+        <StepActionsPendingContext.Provider value={true}>
           <StandardStepHeader title="Test Step" subtitle="Task" menuActions={builderMenuActions()} />
-        </VersionViewPendingContext.Provider>
+        </StepActionsPendingContext.Provider>
       </VersionViewContext.Provider>
     )
 
     expect(screen.queryByRole('button', { name: 'View Test Step' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit Test Step' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /step actions menu/i })).not.toBeInTheDocument()
+  })
+
+  it('offers no View button while the permission checks are still running', () => {
+    mockNodesConnectable.value = false
+
+    try {
+      render(
+        <StepActionsPendingContext.Provider value={true}>
+          <StandardStepHeader title="Test Step" subtitle="Task" menuActions={builderMenuActions()} />
+        </StepActionsPendingContext.Provider>
+      )
+
+      expect(screen.queryByRole('button', { name: 'View Test Step' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Edit Test Step' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /step actions menu/i })).not.toBeInTheDocument()
+    } finally {
+      mockNodesConnectable.value = true
+    }
   })
 
   it('offers no View button on a read-only canvas without a view-details action', () => {
