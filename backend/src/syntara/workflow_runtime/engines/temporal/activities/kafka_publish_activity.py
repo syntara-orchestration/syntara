@@ -26,6 +26,7 @@ from syntara.workflow_runtime.engines.models.kafka_publish import (
 )
 from syntara.workflow_runtime.engines.temporal.activities.common import HEARTBEAT_STOP_MONITOR
 from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import (
+    MTLS_PUBLISH_REVISION_PREFIX,
     _session_factory,
     current_publish_resources,
 )
@@ -101,9 +102,13 @@ def _reuse_profile(config: KafkaConfiguration, options: dict[str, Any]) -> str:
 async def _recheck_connection(
     parameters: KafkaPublishParameters, config: KafkaConfiguration, project_id: str, prepared_revision: str
 ) -> None:
+    has_versioned_mtls_revision = prepared_revision.startswith(MTLS_PUBLISH_REVISION_PREFIX)
     async with _session_factory() as session:
-        current, revision, credential_type_name = await current_publish_resources(session, parameters, project_id)
-    identity_changed = credential_type_name == MTLS_CLIENT_IDENTITY_TYPE_NAME and revision != prepared_revision
+        current, revision, credential_type_name = await current_publish_resources(
+            session, parameters, project_id, legacy_mtls_revision=not has_versioned_mtls_revision
+        )
+    checks_identity = has_versioned_mtls_revision or credential_type_name == MTLS_CLIENT_IDENTITY_TYPE_NAME
+    identity_changed = checks_identity and revision != prepared_revision
     if identity_changed or current.model_dump(mode="json") != config.model_dump(mode="json"):
         fail_publish("kafka_connection_settings_changed")
 

@@ -18,6 +18,7 @@ from temporalio.exceptions import ApplicationError
 from syntara.integrations.adapters.kafka_tls import KafkaMTLSContext
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
 from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_activity as module
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import MTLS_PUBLISH_REVISION_PREFIX
 from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import publish_failure
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
 from syntara.workflow_runtime.engines.temporal.services.kafka_publish_pool import (
@@ -235,8 +236,9 @@ async def test_rotating_mtls_identity_blocks_prepared_publish(
             "mtls_client_private_key": private_key.read_text(),
         },
     }
+    publisher.inputs["_kafka_revision"] = f"{MTLS_PUBLISH_REVISION_PREFIX}original"
     prepared = (config, publisher.inputs["_kafka_revision"], "mTLS Client Identity")
-    rotated = (config, "rotated-identity-revision", "mTLS Client Identity")
+    rotated = (config, f"{MTLS_PUBLISH_REVISION_PREFIX}rotated", "mTLS Client Identity")
     publisher.resources.side_effect = [prepared, rotated] if rotate_before_send else [rotated]
     try:
         with pytest.raises(ApplicationError) as error:
@@ -346,7 +348,7 @@ async def test_pending_delivery_holds_capacity_for_subsequent_invocation(
         expire_publish_attempt()
         return cast("asyncio.Future[RecordMetadata]", publisher.future)
 
-    def check_before_capacity(*_args: object) -> object:
+    def check_before_capacity(*_args: object, **_kwargs: object) -> object:
         expire_publish_attempt()
         return DEFAULT
 

@@ -1,5 +1,7 @@
 """Check Publish references against the same database scope used by other actions."""
 
+from contextlib import nullcontext
+from datetime import timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -9,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio.exceptions import ApplicationError
 
 from syntara.core.models import User
+from syntara.core.models.secret import EncryptedSecret
 from syntara.core.services.secret_service import create_secret_service
 from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME, preseed_credential_types
 from syntara.credentials.models.credential import Credential, CredentialCreate, CredentialUpdate
@@ -19,9 +22,12 @@ from syntara.integrations.models.integration import (
     IntegrationProjectAssignment,
     IntegrationScope,
     IntegrationType,
+    IntegrationUpdate,
 )
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
+from syntara.integrations.services.integration_service import IntegrationService
 from syntara.workflow_runtime.engines.models.kafka_publish import KafkaPublishParameters
+from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_activity
 from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import current_publish_resources
 from tests.fixtures.tls import generate_self_signed_cert
 
@@ -94,8 +100,12 @@ async def test_project_scope_and_disabling_are_checked_without_management_fallba
     assert error.value.non_retryable
 
 
-async def test_publish_identity_revision_tracks_rotation_disable_and_delete(
-    test_db_session: AsyncSession, test_user: User, test_project_id: UUID, tmp_path: Path
+async def test_publish_identity_revision_ignores_renames_and_tracks_rotation_disable_and_delete(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await preseed_credential_types(test_db_session)
     identity_type = (
@@ -124,11 +134,33 @@ async def test_publish_identity_revision_tracks_rotation_disable_and_delete(
     )
     test_db_session.add(integration)
     await test_db_session.flush()
+    # The test session uses savepoints in one outer transaction. Give the existing
+    # secret an earlier timestamp so its next update is visible through PostgreSQL now().
+    runtime_row = await test_db_session.get(Credential, runtime.id)
+    assert runtime_row is not None
+    secret = (
+        await test_db_session.exec(select(EncryptedSecret).where(EncryptedSecret.secret_id == runtime_row.secret_id))
+    ).one()
+    secret.updated_at -= timedelta(seconds=1)
+    await test_db_session.flush()
     parameters = KafkaPublishParameters(
         integration_id=str(integration.id), credential_id=str(runtime.id), topic="outcomes", payload=None
     )
-    _, before, credential_type_name = await current_publish_resources(test_db_session, parameters, str(test_project_id))
+    project_id = str(test_project_id)
+    config, before, credential_type_name = await current_publish_resources(test_db_session, parameters, project_id)
     assert credential_type_name == MTLS_CLIENT_IDENTITY_TYPE_NAME
+    monkeypatch.setattr(kafka_publish_activity, "_session_factory", lambda: nullcontext(test_db_session))
+    _, legacy_revision, _ = await current_publish_resources(
+        test_db_session, parameters, project_id, legacy_mtls_revision=True
+    )
+    assert len(legacy_revision) == 64
+    await kafka_publish_activity._recheck_connection(parameters, config, project_id, legacy_revision)
+
+    integration_service = IntegrationService(test_db_session, test_user)
+    await integration_service.update_integration(integration.id, IntegrationUpdate(name="Renamed broker"))
+    await kafka_publish_activity._recheck_connection(parameters, config, project_id, before)
+    await service.update_credential(runtime.id, CredentialUpdate(name="Renamed runtime identity"))
+    await kafka_publish_activity._recheck_connection(parameters, config, project_id, before)
 
     certificate, private_key = generate_self_signed_cert(tmp_path, "rotated publish", "rotated")
     await service.update_credential(
@@ -137,16 +169,17 @@ async def test_publish_identity_revision_tracks_rotation_disable_and_delete(
             inputs={"client_certificate": certificate.read_text(), "client_private_key": private_key.read_text()}
         ),
     )
-    _, after, _ = await current_publish_resources(test_db_session, parameters, str(test_project_id))
-    assert before != after
+    with pytest.raises(ApplicationError) as rotated:
+        await kafka_publish_activity._recheck_connection(parameters, config, project_id, before)
+    assert rotated.value.type == "kafka_connection_settings_changed"
 
     await service.update_credential(runtime.id, CredentialUpdate(enabled=False))
     with pytest.raises(ApplicationError) as disabled:
-        await current_publish_resources(test_db_session, parameters, str(test_project_id))
+        await current_publish_resources(test_db_session, parameters, project_id)
     assert disabled.value.type == "kafka_invalid_reference"
 
     await service.delete_credential(runtime.id)
     with pytest.raises(ApplicationError) as deleted:
-        await current_publish_resources(test_db_session, parameters, str(test_project_id))
+        await current_publish_resources(test_db_session, parameters, project_id)
     assert deleted.value.type == "kafka_invalid_reference"
     assert (await service.get_credential(management.id)).enabled
