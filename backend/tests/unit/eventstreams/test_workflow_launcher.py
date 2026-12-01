@@ -258,3 +258,42 @@ async def test_describe_failure_is_sanitized_and_never_starts(launcher_context, 
     )
     assert captured.value.code == expected
     context.client.start_workflow.assert_not_awaited()
+
+
+@pytest.mark.parametrize("invalid", [object(), float("nan")])
+async def test_invalid_input_serialization_is_rejected_before_start(launcher_context, invalid) -> None:
+    """Deterministic local argument errors are positive proof no start was sent."""
+    context = launcher_context
+    prepared = context.prepared.model_copy(update={"input_data": {"invalid": invalid}})
+    with pytest.raises(EventLaunchError) as raised:
+        await context.launcher.start(prepared)
+    assert raised.value.code == SchedulingFailureCode.EVIDENCE_MISMATCH
+    assert raised.value.start_rejected
+    assert not raised.value.transient
+    context.client.start_workflow.assert_not_awaited()
+
+
+async def test_retained_history_with_normalized_data_still_recovers(launcher_context) -> None:
+    """A size fix must not invalidate signed arguments accepted by earlier workers."""
+    context = launcher_context
+    arguments = context.prepared.workflow_arguments()
+    arguments[3]["cloudevents"] = {
+        "specversion": "1.0",
+        "id": "retained",
+        "source": "/orders",
+        "type": "order.created",
+        "data": {"count": 2},
+    }
+    started = context.event.workflow_execution_started_event_attributes
+    started.input.CopyFrom(Payloads(payloads=DataConverter.default.payload_converter.to_payloads(arguments)))
+    started.header.CopyFrom(
+        Header(
+            fields=workflow_auth.build_auth_header(
+                context.prepared.temporal_workflow_id, "orchestrator_workflow", arguments
+            )
+        )
+    )
+    accepted = await context.launcher.lookup(context.prepared.identity)
+    assert accepted.preparation().workflow_arguments() == arguments
+    assert accepted.preparation().input_data["cloudevents"]["data"] == {"count": 2}
+    context.client.start_workflow.assert_not_awaited()

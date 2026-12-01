@@ -307,3 +307,121 @@ def test_body_shape_does_not_reclassify_ordinary_json(headers: list[tuple[str, b
     assert isinstance(result, EventDecodeSuccess)
     assert result.envelope.payload == body
     assert result.envelope.cloudevents is None
+
+
+@pytest.mark.parametrize("data", [None, False, 123, "text", [1, None], {"status": "FAILED"}])
+@pytest.mark.parametrize("mode", ["data", "message"])
+def test_base64_json_and_payload_projection(data, mode) -> None:
+    body = {
+        **_attributes(),
+        "datacontenttype": "application/json; charset=UTF-8",
+        "data_base64": base64.b64encode(json.dumps(data).encode()).decode(),
+    }
+    event = _event(json.dumps(body).encode())
+    result = JsonEventDecoder().decode(event, payload_mode=mode)
+    assert isinstance(result, EventDecodeSuccess)
+    assert result.envelope.payload == (body if mode == "message" else data)
+    assert result.envelope.cloudevents is not None
+    assert result.filter_cloudevents is not None
+    assert result.filter_cloudevents.data == data
+    assert "data" not in result.envelope.cloudevents.model_dump(mode="json")
+    assert base64.b64decode(result.envelope.original.value_base64) == event.value
+
+
+@pytest.mark.parametrize(
+    ("encoded", "content_type", "code"),
+    [
+        ("%%%", "application/json", EventFailureCode.malformed_cloudevents),
+        ("e30=\n", "application/json", EventFailureCode.malformed_cloudevents),
+        ("e31=", "application/json", EventFailureCode.malformed_cloudevents),
+        ("e30=", None, EventFailureCode.unsupported_cloudevents_data),
+        ("e30=", "text/plain", EventFailureCode.unsupported_cloudevents_data),
+        (base64.b64encode(b"not json").decode(), "application/json", EventFailureCode.invalid_json),
+        (base64.b64encode(b"\xff").decode(), "application/json", EventFailureCode.invalid_utf8),
+        (base64.b64encode(b'{"a":1,"a":2}').decode(), "application/json", EventFailureCode.duplicate_member),
+        (base64.b64encode(b"NaN").decode(), "application/json", EventFailureCode.non_finite_number),
+    ],
+)
+def test_base64_rejections_follow_the_existing_json_policy(encoded, content_type, code) -> None:
+    event = _event(json.dumps({**_attributes(), "datacontenttype": content_type, "data_base64": encoded}).encode())
+    result = JsonEventDecoder().decode(event, payload_mode="message")
+    assert isinstance(result, EventDecodeFailure)
+    assert result.code == code
+
+
+def test_base64_size_and_nesting_are_bounded() -> None:
+    event = _event(
+        json.dumps(
+            {
+                **_attributes(),
+                "datacontenttype": "application/json",
+                "data_base64": base64.b64encode(b'"' + b"x" * 300 + b'"').decode(),
+            }
+        ).encode()
+    )
+    result = JsonEventDecoder(max_value_bytes=256).decode(event)
+    assert isinstance(result, EventDecodeFailure)
+    assert result.code == EventFailureCode.value_too_large
+    deeply_nested = b"[" * 2000 + b"0" + b"]" * 2000
+    event = _event(
+        json.dumps(
+            {
+                **_attributes(),
+                "datacontenttype": "application/json",
+                "data_base64": base64.b64encode(deeply_nested).decode(),
+            }
+        ).encode()
+    )
+    result = JsonEventDecoder().decode(event)
+    assert isinstance(result, EventDecodeFailure)
+    assert result.code == EventFailureCode.excessive_nesting
+
+
+@pytest.mark.parametrize("binding", ["structured", "base64", "binary"])
+@pytest.mark.parametrize("mode", ["data", "message"])
+def test_near_limit_unicode_event_does_not_duplicate_data_in_durable_envelope(binding, mode) -> None:
+    """A filter-only data view must not reject values the original envelope could carry."""
+    from syntara.core.constants import EventStreamLimits
+    from syntara.eventstreams.core.filter_input import EventFilterInput
+
+    data: dict[str, JsonValue] = {"text": "☃" * (65_000 if binding == "base64" else 85_000)}
+    body: dict[str, JsonValue] = {**_attributes(), "data": data} if binding != "binary" else data
+    if binding == "base64":
+        body = {
+            **_attributes(),
+            "datacontenttype": "application/json",
+            "data_base64": base64.b64encode(json.dumps(data, ensure_ascii=False).encode()).decode(),
+        }
+    headers: list[tuple[str, bytes | None]] = (
+        [("content-type", b"application/cloudevents+json")]
+        if binding != "binary"
+        else [("ce_" + name, str(value).encode()) for name, value in _attributes().items()]
+    )
+    raw = json.dumps(body, ensure_ascii=False).encode()
+    assert len(raw) > 0.95 * EventStreamLimits.DEFAULT_MAX_VALUE_BYTES
+    event = _event(raw.ljust(EventStreamLimits.DEFAULT_MAX_VALUE_BYTES, b" "), headers)
+    if binding == "base64":
+        event = event.model_copy(update={"key": b"k" * 90_000})
+    assert event.value is not None
+    assert len(event.value) > 0.95 * EventStreamLimits.DEFAULT_MAX_VALUE_BYTES
+    assert len(event.value) <= EventStreamLimits.DEFAULT_MAX_VALUE_BYTES
+    result = JsonEventDecoder().decode(event, payload_mode=mode)
+    assert isinstance(result, EventDecodeSuccess)
+    wire = json.loads(encode_envelope(result.envelope))
+    assert "data" not in wire["cloudevents"]
+    assert result.encoded_envelope_bytes <= EventStreamLimits.DEFAULT_MAX_ENVELOPE_BYTES
+    assert result.envelope.payload == (body if binding != "binary" and mode == "message" else data)
+    view = EventFilterInput.from_event(event, result)
+    assert view.cloudevents is not None
+    assert view.cloudevents.model_dump(mode="json")["data"] == data
+    converter = DataConverter.default.payload_converter
+    encoded = converter.to_payloads([result.envelope])
+    assert encoded[0].data == encode_envelope(result.envelope)
+    assert converter.from_payloads(encoded, [WorkflowEventEnvelope])[0] == result.envelope
+    assert isinstance(
+        JsonEventDecoder(max_envelope_bytes=result.encoded_envelope_bytes).decode(event, payload_mode=mode),
+        EventDecodeSuccess,
+    )
+    over = JsonEventDecoder(max_envelope_bytes=result.encoded_envelope_bytes - 1).decode(event, payload_mode=mode)
+    assert isinstance(over, EventDecodeFailure)
+    assert over.code == EventFailureCode.envelope_too_large

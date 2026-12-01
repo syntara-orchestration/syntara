@@ -6,9 +6,10 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.eventstreams.adapters.kafka_initial_position import KafkaPartitionInitialPosition
 from syntara.eventstreams.exceptions import EventSubscriptionControlConflictError
+from syntara.eventstreams.models.handoff import EventSourceHandoff
 from syntara.eventstreams.models.source import EventSubscriptionSource
 from syntara.eventstreams.models.subscription import EventSubscription
-from syntara.workflows.models.execution import Execution
+from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution
 
 
 class EventRetirementService:
@@ -19,16 +20,16 @@ class EventRetirementService:
         self.session = session
 
     async def release_empty_source(self, source: EventSubscriptionSource) -> None:
-        """Release only never-started sources with no live assigned consumer.
+        """Release fenced sources only when every tracked handoff has settled.
 
-        Lease expiry cannot prove that an accepted Temporal run has its normal
-        Execution. Without a handoff ledger or scanner, retain initialized
-        sources and their workflow/version resources rather than guess.
+        Legacy initialized sources lack pre-start evidence and stay protected.
+        Lease expiry alone never proves that Temporal has no accepted run.
         """
         subscription = await self.session.get(EventSubscription, source.subscription_id)
         now = (await self.session.exec(select(func.clock_timestamp()))).one()
         if source.retired_at is None or (
             subscription is not None
+            and subscription.active_source_generation == source.generation
             and subscription.assigned_worker_id is not None
             and subscription.assignment_lease_until is not None
             and subscription.assignment_lease_until > now
@@ -49,7 +50,38 @@ class EventRetirementService:
                 .limit(1)
             )
         ).first()
-        if source.initialized_at is not None or positions or retained_execution is not None:
+        if not source.handoff_tracking and (
+            source.initialized_at is not None or positions or retained_execution is not None
+        ):
             msg = "source_handoff_safety_unproven"
             raise EventSubscriptionControlConflictError(msg)
+        pending = (
+            await self.session.exec(
+                select(EventSourceHandoff.id).where(col(EventSourceHandoff.source_id) == source.id).limit(1)
+            )
+        ).first()
+        active = (
+            (
+                await self.session.exec(
+                    select(Execution.id)
+                    .where(
+                        col(Execution.execution_metadata)["event"]["identity"]["source_id"].as_string()
+                        == str(source.id),
+                        col(Execution.status).not_in(TERMINAL_EXECUTION_STATUSES),
+                    )
+                    .limit(1)
+                )
+            ).first()
+            if subscription is not None
+            else None
+        )
+        if pending is not None or active is not None:
+            msg = "source_handoff_drain_pending"
+            raise EventSubscriptionControlConflictError(msg)
+        for position in positions:
+            await self.session.delete(position)
+        if positions:
+            # Position rows deliberately RESTRICT deletion; release them only
+            # after the consumer and handoff safety checks have passed.
+            await self.session.flush()
         await self.session.delete(source)

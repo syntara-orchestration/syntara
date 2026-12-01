@@ -1,6 +1,6 @@
 """Draft-only bindings; never accepted by runtime or preflight entry points."""
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 from uuid import UUID
 
 from pydantic import ConfigDict, Field, field_validator
@@ -15,6 +15,7 @@ class EventSubscribeDraftParameters(SQLModel):
     integration_id: UUID | None = None
     credential_id: UUID | None = None
     topic: str | None = Field(default=None, min_length=1, max_length=1024)
+    payload_mode: Literal["data", "message"] = "data"
     input_schema: dict[str, Any] | None = None
     filter: FilterConfiguration | None = None
 

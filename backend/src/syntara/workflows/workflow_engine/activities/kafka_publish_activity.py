@@ -178,6 +178,8 @@ async def execute_kafka_publish_activity(
     except (ValidationError, ValueError, TypeError, KeyError):
         fail_publish("kafka_invalid_message", uncertain=attempt.uncertain)
     except Exception as exc:  # noqa: BLE001 - sanitize unknown SDK/driver errors without exposing their contents
+        if isinstance(exc, TimeoutError) and attempt.send is not None:
+            attempt.send.cancel_before_enqueue()
         code, retryable, fatal = classify_publish_error(exc)
         if isinstance(exc, TimeoutError) and attempt.waiting_for_capacity:
             code, retryable = "kafka_capacity_unavailable", True

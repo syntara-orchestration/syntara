@@ -67,8 +67,10 @@ class TemporalWorkflowLauncher:
         # Validate references before submitting, even when an adapter is called directly.
         try:
             self._acceptance(prepared, "validation")
-        except EventLaunchError as exc:
-            raise EventLaunchError(exc.code, transient=False, start_rejected=True) from None
+        except (EventLaunchError, TypeError, ValueError):
+            raise EventLaunchError(
+                SchedulingFailureCode.EVIDENCE_MISMATCH, transient=False, start_rejected=True
+            ) from None
         try:
             async with asyncio.timeout(self._timeout.total_seconds()):
                 handle = await self._client.start_workflow(

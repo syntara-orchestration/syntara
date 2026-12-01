@@ -291,3 +291,59 @@ def test_expression_is_not_subject_to_the_old_filter_length_limit(definition: di
     config = validate_event_subscribe_parameters(definition["triggers"][0]["parameters"])
     assert config.filter is not None
     assert config.filter.expression == expression
+
+
+@pytest.mark.parametrize("binding", ["structured", "base64", "binary"])
+@pytest.mark.parametrize("mode", ["data", "message"])
+async def test_cloudevents_filter_and_downstream_mapping_share_normalized_data(binding, mode) -> None:
+    import base64
+
+    from syntara.eventstreams.models.filter_configuration import FilterConfiguration
+    from syntara.filtering.evaluator import PreparedFilter
+    from tests.unit.eventstreams.test_structured_cloudevents import _attributes, _event
+
+    data = {"status": "FAILED"}
+    structured = {**_attributes(), "datacontenttype": "application/json", "data": data}
+    if binding == "base64":
+        del structured["data"]
+        structured["data_base64"] = base64.b64encode(json.dumps(data).encode()).decode()
+    event = (
+        _event(json.dumps(structured).encode())
+        if binding != "binary"
+        else _event(
+            json.dumps(data).encode(),
+            [
+                ("content-type", b"application/json"),
+                ("ce_specversion", b"1.0"),
+                ("ce_id", b"order-123"),
+                ("ce_source", b"/orders"),
+                ("ce_type", b"order.created"),
+            ],
+        )
+    )
+    expected_payload = structured if binding != "binary" and mode == "message" else data
+    schema = (
+        {"type": "object", "required": ["specversion"]}
+        if binding != "binary" and mode == "message"
+        else {"required": ["status"]}
+    )
+    decoded = JsonEventDecoder().decode(event, payload_mode=mode, schema=schema)
+    assert isinstance(decoded, EventDecodeSuccess)
+    expression = 'input.cloudevents.type == "order.created" && input.cloudevents.data.status == "FAILED"'
+    runtime = PreparedSubscriptionFilter(FilterConfiguration(expression=expression))
+    assert runtime.evaluate(EventFilterInput.from_event(event, decoded)).outcome == FilterOutcome.MATCH
+    sample = {"cloudevents": {"type": "order.created", "data": data}}
+    assert PreparedFilter(expression).evaluate(sample).outcome == FilterOutcome.MATCH
+    assert decoded.envelope.payload == expected_payload
+    envelope = decoded.envelope.model_dump(mode="json")
+    assert "data" not in envelope["cloudevents"]
+    assert await event_subscribe_trigger(envelope, {"message": "${result.payload}"}) == {
+        "output": {"message": expected_payload}
+    }
+    if binding != "base64" or mode == "data":
+        path = (
+            "result.payload.data.status" if binding == "structured" and mode == "message" else "result.payload.status"
+        )
+        assert await event_subscribe_trigger(envelope, {"status": "${" + path + "}"}) == {
+            "output": {"status": "FAILED"}
+        }

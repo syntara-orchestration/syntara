@@ -22,7 +22,7 @@ from syntara.eventstreams.core.envelope import RawEvent, WorkflowEventEnvelope
 from syntara.eventstreams.core.handler import BlockedDelivery, EventLaunchError, ResolvedDelivery, SchedulingFailureCode
 from syntara.eventstreams.core.preparation import AcceptedWorkflow, PreparedExecution
 from syntara.eventstreams.core.processing import HeldRecord, SkippedRecord
-from syntara.eventstreams.exceptions import EventSubscriptionControlConflictError
+from syntara.eventstreams.exceptions import EventSubscriptionInUseError
 from syntara.eventstreams.models.source import EventSubscriptionSource
 from syntara.eventstreams.models.subscription import EventSubscription
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
@@ -174,10 +174,18 @@ async def test_accepted_write_failure_retries_same_arguments_without_another_sta
     assert len(context.temporal.starts) == 1
 
 
-async def test_delete_guard_preserves_an_accepted_run_without_an_execution(scheduling_context) -> None:
+async def test_delete_guard_preserves_an_accepted_run_without_an_execution(scheduling_context, monkeypatch) -> None:
     context = scheduling_context
     snapshot = context.delivery.snapshot
-    await context.temporal.start(context.prepared)
+    original = EventExecutionStore.persist
+    monkeypatch.setattr(
+        EventExecutionStore,
+        "persist",
+        AsyncMock(side_effect=OperationalError("unavailable", {}, RuntimeError("offline"))),
+    )
+    assert isinstance(await context.admission.schedule(context.prepared), BlockedDelivery)
+    monkeypatch.setattr(EventExecutionStore, "persist", original)
+    assert context.temporal.accepted is not None
     async with context.delivery.session_factory() as session, session.begin():
         lifecycle = await lock_source_lifecycle(session, snapshot.source_id)
         assert lifecycle is not None
@@ -188,7 +196,7 @@ async def test_delete_guard_preserves_an_accepted_run_without_an_execution(sched
         assert workflow is not None
         workflow.is_enabled = False
         workflow.published_version_id = None
-    with pytest.raises(EventSubscriptionControlConflictError, match="handoff_safety_unproven"):
+    with pytest.raises(EventSubscriptionInUseError, match="still bound"):
         async with context.delivery.session_factory() as session, session.begin():
             workflow = await session.get(Workflow, snapshot.workflow_id)
             assert workflow is not None
@@ -367,4 +375,223 @@ async def test_conflicting_execution_evidence_does_not_allow_another_start(sched
     result = await context.admission.recover_accepted(context.prepared.identity)
     assert isinstance(result, BlockedDelivery)
     assert result.error_code == SchedulingFailureCode.EVIDENCE_MISMATCH
+    assert len(context.temporal.starts) == 1
+
+
+@pytest.mark.parametrize("completed_execution", [False, True])
+async def test_initialized_drained_source_can_be_released(scheduling_context, completed_execution) -> None:
+    from datetime import UTC, datetime
+
+    from syntara.eventstreams.adapters.kafka_initial_position import KafkaPartitionInitialPosition
+    from syntara.eventstreams.models.handoff import EventSourceHandoff
+
+    context = scheduling_context
+    if completed_execution:
+        assert isinstance(await context.admission.schedule(context.prepared), ResolvedDelivery)
+    async with context.delivery.session_factory() as session, session.begin():
+        lifecycle = await lock_source_lifecycle(session, context.delivery.snapshot.source_id)
+        assert lifecycle is not None
+        subscription, source = lifecycle
+        source.initialized_at = datetime.now(UTC)
+        session.add(KafkaPartitionInitialPosition(source_id=source.id, partition=0, initial_next_offset=0))
+        subscription.desired_enabled = False
+        workflow = await session.get(Workflow, subscription.workflow_id)
+        workflow.is_enabled = False
+        workflow.published_version_id = None
+        if completed_execution:
+            execution = await session.get(Execution, context.prepared.execution_id)
+            execution.status = ExecutionStatus.COMPLETED
+        user = await session.get(User, workflow.created_by)
+        await session.flush()
+        await EventSubscriptionService(session, user).assert_workflow_not_bound(workflow.id, workflow.name)
+    async with context.delivery.session_factory() as session:
+        assert await session.get(EventSubscriptionSource, context.delivery.snapshot.source_id) is None
+        assert not (await session.exec(select(EventSourceHandoff))).all()
+
+
+async def test_pending_handoff_is_committed_before_temporal_start_and_cleared_with_execution(
+    scheduling_context: SchedulingContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from syntara.eventstreams.models.handoff import EventSourceHandoff
+
+    context = scheduling_context
+    original = context.temporal.start
+
+    async def start(prepared: PreparedExecution) -> TemporalAcceptance:
+        async with context.delivery.session_factory() as session:
+            pending = (await session.exec(select(EventSourceHandoff))).all()
+            assert len(pending) == 1
+            assert pending[0].source_id == context.delivery.snapshot.source_id
+            assert pending[0].execution_id == prepared.execution_id
+            assert await session.get(Execution, prepared.execution_id) is None
+        return await original(prepared)
+
+    monkeypatch.setattr(context.temporal, "start", start)
+    assert isinstance(await context.admission.schedule(context.prepared), ResolvedDelivery)
+    async with context.delivery.session_factory() as session:
+        assert not (await session.exec(select(EventSourceHandoff))).all()
+
+
+@pytest.mark.parametrize("protocol", ["SSL", "PLAINTEXT"])
+async def test_service_created_empty_credential_publishes_and_matching_record_starts_workflow(
+    delivery_context, protocol
+) -> None:
+    from syntara.core.lib.encryption import SecretEncryptor
+    from syntara.core.services.secret_service import create_secret_service
+    from syntara.credentials.models.credential import Credential, CredentialCreate
+    from syntara.credentials.models.credential_type import CredentialType
+    from syntara.credentials.services.credential_service import CredentialService
+    from syntara.eventstreams.adapters.runner_factory import ManagedRunnerFactory
+    from syntara.eventstreams.services.worker_resources import EventWorkerResources
+    from syntara.integrations.models.integration import Integration
+
+    context = delivery_context
+    async with context.session_factory() as session:
+        workflow = await session.get(Workflow, context.snapshot.workflow_id)
+        user = await session.get(User, workflow.created_by)
+        old_credential = await session.get(Credential, context.snapshot.runtime_credential_id)
+        credential_type = await session.get(CredentialType, old_credential.credential_type_id)
+        created = await CredentialService(session, user, create_secret_service(session)).create_credential(
+            CredentialCreate(
+                name="empty-runtime",
+                project_id=context.snapshot.project_id,
+                credential_type_id=credential_type.id,
+                inputs={},
+            )
+        )
+        credential = await session.get(Credential, created.id)
+        assert credential.secret_id is None
+        integration = await session.get(Integration, context.snapshot.integration_id)
+        integration.configuration = integration.configuration.model_copy(
+            update={"security_protocol": protocol, "allow_plaintext": protocol == "PLAINTEXT"}
+        )
+        version = await session.get(WorkflowVersion, context.snapshot.published_version_id)
+        definition = deepcopy(version.workflow_definition)
+        definition["triggers"][0]["parameters"]["credential_id"] = str(created.id)
+        version.workflow_definition = definition
+        await EventSubscriptionService(session, user).sync_from_published_definition(workflow, version, enabled=True)
+        subscription = await session.get(EventSubscription, context.snapshot.subscription_id)
+        source = await session.get(EventSubscriptionSource, context.snapshot.source_id)
+        context.snapshot = SubscriptionSnapshot.from_models(subscription, source)
+        await session.commit()
+    factory = ManagedRunnerFactory(
+        context.session_factory,
+        Mock(),
+        Mock(),
+        EventWorkerResources(),
+        SecretEncryptor(b"a" * 32),
+        owner_worker_id="test-worker",
+    )
+    connection = await factory.resolve_connection(context.snapshot)
+    assert connection.sasl_plain_username is None
+    assert connection.security_protocol == protocol
+    temporal = IsolatedTemporal(context)
+    admission = EventAdmissionService(context.session_factory, temporal)
+    processing = EventRecordProcessingService(
+        context.session_factory, EventExecutionPreparationService(context.session_factory), admission
+    )
+    event_envelope = await envelope(context)
+    event = RawEvent(value=b'{"count":2}', source_metadata=event_envelope.source_metadata)
+    assert isinstance(await processing.process(context.snapshot, context.identity(), event), ResolvedDelivery)
+    async with context.session_factory() as session:
+        execution = await session.get(Execution, context.identity().execution_id)
+        assert execution.input_data["payload"] == {"count": 2}
+    assert len(temporal.starts) == 1
+
+
+@pytest.mark.parametrize("resource", ["integration", "credential"])
+@pytest.mark.parametrize("completed", [False, True])
+async def test_historical_resource_cleanup_requires_terminal_execution(scheduling_context, resource, completed) -> None:
+    from datetime import UTC, datetime
+
+    context = scheduling_context
+    assert isinstance(await context.admission.schedule(context.prepared), ResolvedDelivery)
+    async with context.delivery.session_factory() as session, session.begin():
+        lifecycle = await lock_source_lifecycle(session, context.delivery.snapshot.source_id)
+        assert lifecycle is not None
+        subscription, source = lifecycle
+        subscription.retired = True
+        subscription.desired_enabled = False
+        source.retired_at = datetime.now(UTC)
+        if completed:
+            execution = await session.get(Execution, context.prepared.execution_id)
+            execution.status = ExecutionStatus.COMPLETED
+        workflow = await session.get(Workflow, subscription.workflow_id)
+        user = await session.get(User, workflow.created_by)
+        await session.flush()
+        service = EventSubscriptionService(session, user)
+        assert source.integration_id is not None
+        assert subscription.runtime_credential_id is not None
+        operation = (
+            service.assert_integration_not_bound(source.integration_id, "history")
+            if resource == "integration"
+            else service.assert_credential_not_bound(subscription.runtime_credential_id, "history")
+        )
+        if completed:
+            await operation
+            assert await session.get(EventSubscriptionSource, source.id) is None
+        else:
+            with pytest.raises(EventSubscriptionInUseError):
+                await operation
+
+
+@pytest.mark.parametrize("invalid", [object(), float("nan")])
+@pytest.mark.parametrize("older_uncertain_attempt", [False, True])
+async def test_local_validation_releases_only_its_own_handoff(
+    scheduling_context, invalid, older_uncertain_attempt
+) -> None:
+    from unittest.mock import MagicMock
+
+    from syntara.eventstreams.handlers.workflow_launcher import TemporalWorkflowLauncher
+    from syntara.eventstreams.models.handoff import EventSourceHandoff
+    from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
+
+    context = scheduling_context
+    previous = await context.admission._reserve(context.prepared) if older_uncertain_attempt else None
+    client = MagicMock()
+    client.start_workflow = AsyncMock()
+    admission = EventAdmissionService(
+        context.delivery.session_factory,
+        TemporalWorkflowLauncher(TemporalExecutionService(client, "user", background_task_queue="builtin")),
+    )
+    prepared = context.prepared.model_copy(update={"input_data": {"invalid": invalid}})
+    result = await admission.schedule(prepared)
+    assert isinstance(result, BlockedDelivery)
+    assert result.error_code == SchedulingFailureCode.EVIDENCE_MISMATCH
+    assert result.start_rejected
+    client.start_workflow.assert_not_awaited()
+    async with context.delivery.session_factory() as session:
+        pending = (await session.exec(select(EventSourceHandoff))).all()
+        assert {row.id for row in pending} == ({previous} if older_uncertain_attempt else set())
+        assert await session.get(Execution, prepared.execution_id) is None
+
+
+@pytest.mark.parametrize("error_type", [TypeError, ValueError])
+async def test_unclassified_error_after_acceptance_keeps_fence_until_recovered(
+    scheduling_context, monkeypatch, error_type
+) -> None:
+    from syntara.eventstreams.models.handoff import EventSourceHandoff
+
+    context = scheduling_context
+    original = context.temporal.start
+
+    async def accepted_then_failed(prepared: PreparedExecution) -> TemporalAcceptance:
+        await original(prepared)
+        message = "The start outcome is uncertain"
+        raise error_type(message)
+
+    monkeypatch.setattr(context.temporal, "start", accepted_then_failed)
+    result = await context.admission.schedule(context.prepared)
+    assert isinstance(result, BlockedDelivery)
+    assert not result.start_rejected
+    async with context.delivery.session_factory() as session:
+        pending = (await session.exec(select(EventSourceHandoff))).all()
+        assert len(pending) == 1
+        assert pending[0].execution_id == context.prepared.execution_id
+        assert await session.get(Execution, context.prepared.execution_id) is None
+    assert isinstance(await context.admission.recover_accepted(context.prepared.identity), ResolvedDelivery)
+    async with context.delivery.session_factory() as session:
+        assert not (await session.exec(select(EventSourceHandoff))).all()
+        assert await session.get(Execution, context.prepared.execution_id) is not None
     assert len(context.temporal.starts) == 1

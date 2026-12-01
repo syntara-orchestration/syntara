@@ -17,7 +17,7 @@ from syntara.workflows.validators.workflow_definition import collect_event_subsc
 @pytest.mark.parametrize("parameters", [{}, {"topic": "orders"}, {"integration_id": str(uuid4())}])
 def test_draft_omissions_stay_invalid_for_execution(parameters: dict[str, Any]) -> None:
     config = validate_event_subscribe_draft_parameters(parameters)
-    assert config.model_dump(mode="json", exclude_none=True) == parameters
+    assert config.model_dump(mode="json", exclude_none=True, exclude_defaults=True) == parameters
     with pytest.raises(ValidationError):
         validate_event_subscribe_parameters(parameters)
     definition = {"triggers": [{"id": "draft", "type": "event_subscribe_trigger", "parameters": parameters}]}

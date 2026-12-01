@@ -1307,9 +1307,8 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
 
         integration_name = integration.name
 
-        # Conservatively block deletion while event-subscription source evidence is
-        # bound; the RESTRICT FK is the DB backstop. Recovery-aware release is a
-        # later story.
+        # Release eligible retired source references before deleting; current or
+        # unresolved subscriptions remain protected by the guard and RESTRICT FK.
         from syntara.eventstreams.services.subscription_service import EventSubscriptionService  # noqa: PLC0415
 
         subscription_service = EventSubscriptionService(self.session, self.user)

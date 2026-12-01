@@ -60,6 +60,15 @@
             "type": "null"
           }
         ]
+      },
+      "payload_mode": {
+        "type": "string",
+        "enum": [
+          "data",
+          "message"
+        ],
+        "default": "data",
+        "description": "Structured CloudEvents payload projection. message preserves the complete event; data preserves legacy data-only mappings. New builder subscriptions select message. JSON and binary-mode payloads are unchanged."
       }
     },
     "additionalProperties": false
