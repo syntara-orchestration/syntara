@@ -13,7 +13,7 @@ metadata:
     build.appstudio.redhat.com/pull_request_number: '{{pull_request_number}}'
     build.appstudio.redhat.com/target_branch: '{{target_branch}}'
     pipelinesascode.tekton.dev/cancel-in-progress: "true"
-    pipelinesascode.tekton.dev/max-keep-runs: "3"
+    pipelinesascode.tekton.dev/max-keep-runs: "10"
     pipelinesascode.tekton.dev/on-cel-expression: >-
       event == "pull_request" && target_branch == "feat/ANSTRAT-1803" &&
       ".tekton/ci-provision-smoke-0.4-baseline-pull-request.yaml".pathChanged()
