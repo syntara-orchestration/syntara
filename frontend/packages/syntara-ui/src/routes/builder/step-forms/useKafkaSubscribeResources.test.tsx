@@ -79,7 +79,8 @@ describe('Kafka resource validation', () => {
     {
       protocol: 'SSL',
       skipVerification: true,
-      error: 'Turn on TLS certificate verification to use an mTLS Client Identity.',
+      error:
+        'Go back to Integration details, open Security, and clear Disable TLS certificate verification to use an mTLS Client Identity.',
     },
     { protocol: 'PLAINTEXT', skipVerification: false, error: 'Select SSL to use an mTLS Client Identity.' },
     { protocol: 'SASL_SSL', skipVerification: false, error: 'Select SSL to use an mTLS Client Identity.' },

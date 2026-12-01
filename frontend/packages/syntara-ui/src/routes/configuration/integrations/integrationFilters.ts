@@ -93,7 +93,8 @@ export function getKafkaCredentialCompatibilityError(
 ): string | undefined {
   if (credentialType !== MTLS_CLIENT_IDENTITY_TYPE_NAME || protocol == null) return undefined
   if (protocol !== 'SSL') return 'Select SSL to use an mTLS Client Identity.'
-  if (skipTlsVerification) return 'Turn on TLS certificate verification to use an mTLS Client Identity.'
+  if (skipTlsVerification)
+    return 'Go back to Integration details, open Security, and clear Disable TLS certificate verification to use an mTLS Client Identity.'
   return undefined
 }
 

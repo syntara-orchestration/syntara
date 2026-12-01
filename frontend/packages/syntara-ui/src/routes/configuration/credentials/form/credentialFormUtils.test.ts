@@ -679,12 +679,12 @@ describe('setMtlsCredentialError', () => {
     ['MTLS_INVALID_PRIVATE_KEY', 'inputs.client_private_key'],
     ['MTLS_WRONG_PASSPHRASE', 'inputs.client_key_passphrase'],
     ['MTLS_CERTIFICATE_KEY_MISMATCH', 'inputs.client_private_key'],
-  ])('sends %s to %s', (code, field) => {
+  ])('shows %s on %s and focuses the field', (code, field) => {
     const setError = makeSetError()
     const detail = 'Check the client identity.'
 
     expect(setMtlsCredentialError({ code, detail }, setError)).toBe(true)
-    expect(setError).toHaveBeenCalledWith(field, { type: 'server', message: detail })
+    expect(setError).toHaveBeenCalledWith(field, { type: 'server', message: detail }, { shouldFocus: true })
   })
 
   it('leaves unrelated errors for the form to report', () => {
