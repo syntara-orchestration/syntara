@@ -104,3 +104,7 @@ Non-empty mapping expressions also need parity with native output mapping; EP
 currently selects keys rather than evaluating those expressions. Resolve this
 shared completion/mapping contract before promoting the HTTP runtime draft.
 The five initial live cases above use the default full output contract.
+
+For a required HTTP acceptance run, set `E2E_HTTP_REQUIRED=1` along with
+`E2E_HTTP_BASE_URL` and `E2E_HTTP_TARGET_ID`. Missing fixture configuration then
+fails setup instead of skipping HTTP acceptance cases.
