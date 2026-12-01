@@ -7,9 +7,11 @@
 # the PR head). This scheduled sweep is the un-suppressible backstop: scheduled
 # workflows always run the DEFAULT-BRANCH definition, which no PR can edit. It
 # scans every open PR carrying the label and removes it from any PR whose
-# labeler is not an active `syntara-leads` member. Removing the label re-triggers
-# the OpenAPI gate via `unlabeled`, so an unauthorized override cannot survive a
-# sweep interval.
+# labeler is not an active `syntara-leads` member. On removal it re-runs the
+# PR's latest CI Backend run so the required gate re-evaluates against the
+# label-removed state; that re-run uses the PR's own workflow definition. The
+# sweep can be disabled by GitHub (60 days of inactivity) or abort on a missing
+# token, so label removal is guaranteed only for runs that complete.
 #
 # Note: GitHub disables scheduled workflows on repositories with 60 days of no
 # activity; this is a backstop, not the primary path (the guard + gate are).
@@ -25,7 +27,8 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  issues: read
+  issues: write
+  actions: write
 
 concurrency:
   group: breaking-change-label-sweep
@@ -86,26 +89,35 @@ jobs:
               const labeled = events.filter(
                 (e) => e.event === 'labeled' && e.label && e.label.name === label
               );
-              if (labeled.length === 0) {
-                core.warning(`PR #${number}: label present but no 'labeled' event found; skipping (investigate manually).`);
-                continue;
-              }
-              const actor = labeled[labeled.length - 1].actor.login;
-
+              let actor;
               let isMember = false;
-              try {
-                const res = await leads.rest.teams.getMembershipForUserInOrg({
-                  org,
-                  team_slug: team,
-                  username: actor,
-                });
-                isMember = res.data.state === 'active';
-              } catch (err) {
+              if (labeled.length === 0) {
+                // Present label with unknown provenance: treat as unauthorized.
+                actor = 'unknown (no labeled event)';
                 core.warning(
-                  `PR #${number}: could not verify '${actor}' membership ` +
-                  `(${err.status || ''} ${err.message}); leaving the label for the next sweep.`
+                  `PR #${number}: label present but no 'labeled' event found; treating it as unauthorized.`
                 );
-                continue;
+              } else {
+                actor = labeled[labeled.length - 1].actor.login;
+                try {
+                  const res = await leads.rest.teams.getMembershipForUserInOrg({
+                    org,
+                    team_slug: team,
+                    username: actor,
+                  });
+                  isMember = res.data.state === 'active';
+                } catch (err) {
+                  // 404 means "not a member": take the removal path, as the
+                  // guard does. Defer on other errors, but surface them.
+                  if (err.status !== 404) {
+                    core.setFailed(
+                      `PR #${number}: could not verify '${actor}' membership ` +
+                      `(${err.status || ''} ${err.message}); leaving the label for the next sweep.`
+                    );
+                    continue;
+                  }
+                  isMember = false;
+                }
               }
 
               if (isMember) {
@@ -113,8 +125,7 @@ jobs:
                 continue;
               }
 
-              // Unauthorized: strip the label and explain. Removing the label
-              // re-triggers the OpenAPI gate (unlabeled), blocking the merge.
+              // Unauthorized. A failed removal must fail the run, not warn.
               try {
                 await github.rest.issues.removeLabel({
                   owner: org,
@@ -122,6 +133,18 @@ jobs:
                   issue_number: number,
                   name: label,
                 });
+              } catch (err) {
+                core.setFailed(
+                  `PR #${number}: failed to remove '${label}' ` +
+                  `(${err.status || ''} ${err.message}); the backstop did not remove it.`
+                );
+                continue;
+              }
+              removed += 1;
+              core.info(`PR #${number}: removed '${label}' applied by '${actor}'.`);
+
+              // Best-effort explanation; its failure must not skip the re-run.
+              try {
                 await github.rest.issues.createComment({
                   owner: org,
                   repo,
@@ -133,10 +156,50 @@ jobs:
                     `only \`${team}\` members may apply it. If this override is warranted, ask a ` +
                     `member of ${team} to re-apply the label.`,
                 });
-                removed += 1;
-                core.info(`PR #${number}: removed '${label}' applied by '${actor}'.`);
               } catch (err) {
-                core.warning(`PR #${number}: failed to remove label (${err.status || ''} ${err.message}).`);
+                core.setFailed(
+                  `PR #${number}: removed '${label}' but failed to comment ` +
+                  `(${err.status || ''} ${err.message}).`
+                );
+              }
+
+              // Re-run the latest CI Backend run for the PR head SHA so the
+              // required gate re-evaluates. The gate reads labels from the API,
+              // so it sees the label is gone and fails when the change is
+              // breaking; the re-run creates a new check suite for that SHA,
+              // which is what branch protection evaluates.
+              try {
+                const { data: prData } = await github.rest.pulls.get({
+                  owner: org,
+                  repo,
+                  pull_number: number,
+                });
+                const { data: runs } = await github.rest.actions.listWorkflowRuns({
+                  owner: org,
+                  repo,
+                  workflow_id: 'ci-backend.yml',
+                  head_sha: prData.head.sha,
+                  event: 'pull_request',
+                  per_page: 1,
+                });
+                const latestRun = (runs.workflow_runs || [])[0];
+                if (!latestRun) {
+                  core.setFailed(
+                    `PR #${number}: no CI Backend pull_request run found for ${prData.head.sha}; ` +
+                    `cannot re-evaluate the merge gate.`
+                  );
+                } else {
+                  await github.rest.actions.reRunWorkflow({
+                    owner: org,
+                    repo,
+                    run_id: latestRun.id,
+                  });
+                }
+              } catch (err) {
+                core.setFailed(
+                  `PR #${number}: removed '${label}' but failed to re-run CI Backend ` +
+                  `(${err.status || ''} ${err.message}).`
+                );
               }
             }
             core.info(`Sweep complete: removed the label from ${removed} PR(s).`);

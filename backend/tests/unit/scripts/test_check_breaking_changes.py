@@ -1372,9 +1372,12 @@ class TestLabelInjectionSafety:
 
     def test_ci_backend_keeps_labels_in_a_shell_safe_environment(self):
         workflow = (REPO_ROOT / ".github" / "workflows" / "ci-backend.yml").read_text()
-        assert "toJSON(github.event.pull_request.labels.*.name)" in workflow
-        assert 'labels="$(jq -c . <<< "$PR_LABELS_FROM_EVENT")"' in workflow
+        # Labels are read from the API (so a re-run sees current state) and
+        # forwarded as a step output, never interpolated into a shell.
+        assert "issues.listLabelsOnIssue" in workflow
+        assert "core.setOutput('labels'" in workflow
         assert "OPENAPI_PR_LABELS: ${{ steps.pr-labels.outputs.labels }}" in workflow
+        assert 'labels="$(jq -c . <<< "$PR_LABELS_FROM_EVENT")"' not in workflow
 
     def test_ci_backend_wires_merge_group_resolver_labels_to_the_checker(self):
         workflow = (REPO_ROOT / ".github" / "workflows" / "ci-backend.yml").read_text()
@@ -1397,9 +1400,8 @@ class TestBreakingChangeLabelGuard:
     finisher (``breaking-change-label-guard.yml``, inline JS, no PR code
     executed). These tests lock the finisher to verify syntara-leads membership
     and, on failure, remove the label, comment, and fail the check; lock the
-    trigger to the ``labeled`` event for the privileged label; and lock the
-    OpenAPI gate to verify the label's authority at the point the label is
-    consumed.
+    trigger to the ``labeled`` event; and lock the OpenAPI gate to consume the
+    head-SHA-bound authority check at the point the label is consumed.
     """
 
     def test_workflow_exists(self):
@@ -1413,10 +1415,12 @@ class TestBreakingChangeLabelGuard:
         assert "workflow_run:" in guard
         assert 'workflows: ["Breaking Change Label Detect"]' in guard
         assert "pull_request_target:" not in guard
-        # The read-only trigger fires only on the privileged label's `labeled`.
+        # The trigger fires only on the privileged label's `labeled`; a push
+        # must not silently re-record authority.
         assert "pull_request:" in detect
         assert "types: [labeled]" in detect
         assert "github.event.label.name == 'breaking-change-approved'" in detect
+        assert "synchronize" not in detect
 
     def test_guard_does_not_gate_on_fork_controlled_artifact(self):
         # An absent artifact is fork-controlled and must not be read as "no label
@@ -1425,15 +1429,23 @@ class TestBreakingChangeLabelGuard:
         text = LABEL_GUARD_WORKFLOW.read_text()
         assert "download-artifact" not in text
         assert "steps.download.outcome" not in text
+        # A present label with no resolvable labeling event is unauthorized, not
+        # a no-op: the label must be removed rather than left in place.
+        assert "treating it as unauthorized" in text
+        assert "unknown (no labeled event)" in text
 
-    def test_gate_verifies_approval_authority(self):
-        # Authority is verified where the label is consumed, so a label present
-        # without a verified syntara-leads labeler fails the required job.
+    def test_gate_consumes_recorded_authority_check(self):
+        # The gate runs from a PR-derived workflow, so it must not receive the
+        # org-read secret; it consumes the head-SHA-bound check the guard
+        # finisher records in the base-repo context.
         text = CI_BACKEND_WORKFLOW.read_text()
         assert "Verify breaking-change approval authority" in text
-        assert "getMembershipForUserInOrg" in text
-        assert "secrets.SYNTARA_LEADS_READ_TOKEN" in text
-        assert "issues: read" in text
+        assert "./scripts/openapi/verify-breaking-change-authority.py" in text
+        # The verifier consumes the same label snapshot the gate does.
+        assert "PR_LABELS: ${{ github.event_name == 'pull_request'" in text
+        assert "checks: read" in text
+        assert "getMembershipForUserInOrg" not in text
+        assert "secrets.SYNTARA_LEADS_READ_TOKEN" not in text
 
     def test_scheduled_sweep_backstop_exists(self):
         # A scheduled workflow (runs the default-branch definition, which no PR
@@ -1447,6 +1459,21 @@ class TestBreakingChangeLabelGuard:
         assert "getMembershipForUserInOrg" in text
         assert "issues.removeLabel" in text
         assert "secrets.SYNTARA_LEADS_READ_TOKEN" in text
+        # A non-member lookup 404s; it must take the removal path, not defer.
+        assert "err.status !== 404" in text
+        # A labeled PR with no resolvable labeling event is treated as
+        # unauthorized and removed, not skipped.
+        assert "treating it as unauthorized" in text
+        # Removal re-runs CI so a stale gate result is re-evaluated. It does not
+        # fabricate a check run: required-check semantics for API-created runs in
+        # another workflow's suite are undocumented.
+        assert "actions.reRunWorkflow" in text
+        assert "actions: write" in text
+        assert "checks.create" not in text
+        # Removal is the guaranteed invariant: a failed removeLabel fails the
+        # run instead of warning.
+        assert "the backstop did not remove it" in text
+        assert "failed to remove label (${err.status" not in text
 
     def test_verifies_syntara_leads_membership(self):
         text = LABEL_GUARD_WORKFLOW.read_text()
@@ -1473,6 +1500,41 @@ class TestBreakingChangeLabelGuard:
     def test_membership_check_uses_only_org_read_token(self):
         text = LABEL_GUARD_WORKFLOW.read_text()
         assert "github-token: ${{ secrets.SYNTARA_LEADS_READ_TOKEN }}" in text
+
+    def test_finisher_does_not_trust_pusher_controlled_commit_dates(self):
+        # Freshness is the gate's job: it requires a success check for the
+        # current head SHA. The finisher must not compare committer or author
+        # dates, which the pusher controls, to decide whether an approval is
+        # current.
+        text = LABEL_GUARD_WORKFLOW.read_text()
+        assert "repos.getCommit" not in text
+        assert "committer.date" not in text
+        assert "author.date" not in text
+        assert "approval_current" not in text
+
+
+class TestKonfluxRequirementsSync:
+    """The privileged Konflux sync must not run PR-supplied code."""
+
+    def test_finisher_runs_from_the_default_branch(self):
+        text = (REPO_ROOT / ".github" / "workflows" / "konflux-requirements-sync.yml").read_text()
+        assert "workflow_run:" in text
+        assert 'workflows: ["Konflux Requirements Detect"]' in text
+        assert "pull_request:" not in text
+        assert "pull_request_target:" not in text
+        assert "persist-credentials: false" in text
+        assert "github.event.repository.default_branch" in text
+        # Matches the stated contract: inline export + tracked filter script,
+        # not a Makefile target.
+        assert "uv export --frozen" in text
+        assert "tools/ci/filter_requirements_hashes.py" in text
+        assert "make -C backend sync-requirements" not in text
+
+    def test_producer_is_read_only(self):
+        text = (REPO_ROOT / ".github" / "workflows" / "konflux-requirements-sync-detect.yml").read_text()
+        assert "pull_request:" in text
+        assert "contents: read" in text
+        assert "contents: write" not in text
 
 
 class TestOpenapiBreakingChangesWorkflow:

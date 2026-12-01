@@ -284,6 +284,7 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
+      checks: read
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
@@ -306,86 +307,24 @@ jobs:
       - name: Resolve pull-request labels
         if: github.event_name != 'merge_group'
         id: pr-labels
-        env:
-          PR_LABELS_FROM_EVENT: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.labels.*.name) || '[]' }}
-        run: |
-          set -euo pipefail
-          labels="$(jq -c . <<< "$PR_LABELS_FROM_EVENT")"
-          printf 'labels=%s\n' "$labels" >> "$GITHUB_OUTPUT"
-
-      # The gate below accepts a breaking change whenever the privileged label is
-      # present. Verify that the label was actually applied by a `syntara-leads`
-      # member, at the point the label is consumed — so a label present without
-      # verified authority fails this required job. The actor is read from the
-      # PR's own timeline (not from any PR-controlled input), and the guard
-      # workflow remains the immediate, user-facing enforcement path.
-      - name: Verify breaking-change approval authority
-        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'breaking-change-approved')
         uses: actions/github-script@373c709c69115d41ff229c7e5df9f8788daa9553 # v9
-        env:
-          SYNTARA_LEADS_READ_TOKEN: ${{ secrets.SYNTARA_LEADS_READ_TOKEN }}
         with:
-          # Default token reads the PR timeline; a separate read:org client
-          # verifies team membership (the default token cannot).
+          # Read labels from the API, not the event payload: a re-run keeps the
+          # original event payload, so the payload can show a label the sweep has
+          # since removed.
           script: |
-            const { getOctokit } = require('@actions/github');
-            const label = 'breaking-change-approved';
-            const team = 'syntara-leads';
-            const org = context.repo.owner;
-            const repo = context.repo.repo;
-            const prNumber = context.payload.pull_request.number;
-
-            if (!process.env.SYNTARA_LEADS_READ_TOKEN) {
-              core.setFailed(
-                `SYNTARA_LEADS_READ_TOKEN is not configured; refusing to accept the '${label}' ` +
-                'override without verifying the labeler is a syntara-leads member.'
-              );
+            const pullRequest = context.payload.pull_request;
+            if (!pullRequest) {
+              core.setOutput('labels', '[]');
               return;
             }
-
-            const events = await github.paginate(github.rest.issues.listEvents, {
-              owner: org,
-              repo,
-              issue_number: prNumber,
+            const { data: labels } = await github.rest.issues.listLabelsOnIssue({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pullRequest.number,
               per_page: 100,
             });
-            const labeled = events.filter(
-              (e) => e.event === 'labeled' && e.label && e.label.name === label
-            );
-            if (labeled.length === 0) {
-              core.setFailed(
-                `The '${label}' label is present on PR #${prNumber} but no 'labeled' ` +
-                'timeline event records who applied it; refusing to accept the override.'
-              );
-              return;
-            }
-            const actor = labeled[labeled.length - 1].actor.login;
-
-            let isMember = false;
-            try {
-              const leads = getOctokit(process.env.SYNTARA_LEADS_READ_TOKEN);
-              const res = await leads.rest.teams.getMembershipForUserInOrg({
-                org,
-                team_slug: team,
-                username: actor,
-              });
-              isMember = res.data.state === 'active';
-            } catch (err) {
-              core.setFailed(
-                `Could not verify that '${actor}' is an active member of '${org}/${team}': ` +
-                `${err.status || ''} ${err.message}. Refusing to accept the '${label}' override.`
-              );
-              return;
-            }
-
-            if (!isMember) {
-              core.setFailed(
-                `The '${label}' label was applied by '${actor}', who is not an active ` +
-                `member of '${org}/${team}'. Breaking changes are blocked.`
-              );
-              return;
-            }
-            core.info(`'${actor}' is an active member of '${org}/${team}'; '${label}' override accepted.`)
+            core.setOutput('labels', JSON.stringify(labels.map((label) => label.name)));
 
       - name: Resolve merge-group pull-request labels
         if: github.event_name == 'merge_group'
@@ -395,6 +334,25 @@ jobs:
           MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
           MERGE_GROUP_BASE_REF: ${{ github.event.merge_group.base_ref }}
         run: ./scripts/openapi/resolve-merge-group-pr-labels.py
+        working-directory: backend
+
+      # The authority decision is made in the privileged `workflow_run` finisher
+      # (breaking-change-label-guard.yml), which runs from the default branch and
+      # records a `Breaking Change Label Authority` check on the head SHA present
+      # at that time. This job is PR-derived and holds no secret: it accepts the
+      # override only when that check succeeded for the SHA it is gating. Works
+      # for fork PRs and the merge-queue path.
+      - name: Verify breaking-change approval authority
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref || '' }}
+          # Authority is verified against this PR's own labels: a label inherited
+          # from a queue predecessor has no authority check on this head. Both
+          # lists come from the same snapshot the gate below consumes.
+          PR_LABELS: ${{ github.event_name == 'pull_request' && steps.pr-labels.outputs.labels || steps.merge-group-pr.outputs.own_labels }}
+        run: ./scripts/openapi/verify-breaking-change-authority.py
         working-directory: backend
 
       - name: Check OpenAPI breaking changes against devel

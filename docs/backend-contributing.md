@@ -194,7 +194,7 @@ This is the handbook for the AO REST API Versioning and Deprecation Policy as en
    - engineering and BU leadership (Senior Director or above) have approved
    - a member of `syntara-leads` applies the `breaking-change-approved` label
    - `info.version` is incremented by a **minor** version (never major — a new major version is a new spec at a new path)
-4. **Label restriction.** GitHub has no native per-label permission. Two checks verify the actor who added the label is in `syntara-leads`: the **Breaking Change Label Guard** (immediate — it fails, removes the label, and comments on the PR) and the **(Backend) Check OpenAPI Breaking Changes** job, which re-verifies the labeler whenever the label is present and fails the required check otherwise. Provision `SYNTARA_LEADS_READ_TOKEN` (org Members: read); both fail closed without it.
+4. **Label restriction.** GitHub has no native per-label permission. The **Breaking Change Label Guard** verifies the actor who added the label is in `syntara-leads` and records the decision as a `Breaking Change Label Authority` check on the head SHA present when it runs; with the default trigger, a later push requires the label to be re-applied by a lead; when not authorized it removes the label and comments on the PR. The **(Backend) Check OpenAPI Breaking Changes** job fails the required check whenever `breaking-change-approved` is present without a successful authority check for the current head SHA, including on merge-queue runs. Provision `SYNTARA_LEADS_READ_TOKEN` (org Members: read); the guard fails closed without it.
 
 ### Submitting a Pull Request
 

@@ -10,11 +10,16 @@
 # remediation, after escalation to engineering and BU leadership.
 #
 # This is the privileged half of the guard. The read-only
-# "Breaking Change Label Detect" workflow runs on the `labeled` event (safe for
-# forks, no secrets) and acts only as a trigger; this workflow runs as a
-# `workflow_run` finisher in the base-repo context, where it has the org-read
-# token and write access. This split replaces an earlier `pull_request_target`
-# trigger, which GitHub blocks by default on public repositories from 2026-12-02.
+# "Breaking Change Label Detect" workflow runs on `labeled` (safe for forks, no
+# secrets) and acts only as a trigger; this workflow runs as a `workflow_run`
+# finisher in the base-repo context, where it has the org-read token and write
+# access. It records the decision on the head SHA present when it runs, and the
+# merge gate accepts that check only for the SHA it gates. With the default
+# detector a later push has no check and blocks until a lead re-applies the
+# label; a PR that edits the detector can make this finisher run for a later
+# head, which is why the detector is not trusted for anything. This split
+# replaces an earlier `pull_request_target` trigger, which GitHub blocks by
+# default on public repositories from 2026-12-02.
 #
 # SECURITY: the detector runs on `pull_request`, so a fork controls that file.
 # This finisher therefore trusts NOTHING the detector produces — it does not read
@@ -23,8 +28,9 @@
 # the target PR and head SHA from the trusted `workflow_run` head SHA via the
 # API, reads the actor who applied the label from the PR's own timeline, and
 # no-ops only when the privileged label is genuinely not present on the PR.
-# The label's authority is also verified at the point the label is consumed, in
-# the `check-openapi-breaking` job of ci-backend.yml.
+# The merge gate consumes this decision: the `check-openapi-breaking` job in
+# ci-backend.yml reads the `Breaking Change Label Authority` check recorded here
+# on the PR head SHA, and holds no secret of its own.
 #
 # Team membership requires a `read:org` scoped token. Provision the
 # `SYNTARA_LEADS_READ_TOKEN` secret (a fine-grained PAT or GitHub App token with
@@ -121,8 +127,16 @@ jobs:
               (e) => e.event === 'labeled' && e.label && e.label.name === label
             );
             if (labeledEvents.length === 0) {
-              core.info(`No 'labeled' event found for '${label}' on PR #${pr.number} — nothing to enforce.`);
-              core.setOutput('proceed', 'false');
+              // The label is present but its provenance is unknown. Treat it as
+              // unauthorized rather than leaving the privileged label in place;
+              // the membership step fails closed for an unknown actor.
+              core.warning(
+                `PR #${pr.number}: '${label}' is present but no 'labeled' event was found; treating it as unauthorized.`
+              );
+              core.setOutput('proceed', 'true');
+              core.setOutput('pr_number', String(pr.number));
+              core.setOutput('head_sha', pr.head.sha);
+              core.setOutput('actor', 'unknown (no labeled event)');
               return;
             }
             const actor = labeledEvents[labeledEvents.length - 1].actor.login;

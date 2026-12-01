@@ -70,8 +70,13 @@ def run_gh_api(command: list[str]) -> subprocess.CompletedProcess[str]:
     return result
 
 
-def fetch_merge_group_labels(owner: str, repository: str, branch: str, pull_number: int) -> list[str]:
-    """Fetch labels for the current and preceding merge-queue entries."""
+def fetch_merge_group_labels(owner: str, repository: str, branch: str, pull_number: int) -> tuple[list[str], list[str]]:
+    """Fetch the queued PR's own labels and the union with preceding entries.
+
+    The union lets an inheriting entry keep an approval inherited from a PR ahead
+    of it. Authority must be verified against the current PR's own labels, since
+    a label inherited from a predecessor has no authority check on this head.
+    """
     command = [
         "gh",
         "api",
@@ -130,6 +135,7 @@ def fetch_merge_group_labels(owner: str, repository: str, branch: str, pull_numb
         raise ValueError(message)
 
     labels: list[str] = []
+    own_labels: list[str] = []
     for entry in entries:
         if (
             not isinstance(entry, dict)
@@ -148,15 +154,20 @@ def fetch_merge_group_labels(owner: str, repository: str, branch: str, pull_numb
         ):
             message = f"gh returned labels with an invalid shape for PR #{pull_number}"
             raise ValueError(message)
-        labels.extend(label["name"] for label in label_nodes)
-    return labels
+        entry_labels = [label["name"] for label in label_nodes]
+        labels.extend(entry_labels)
+        if pull_request.get("number") == pull_number:
+            own_labels.extend(entry_labels)
+    return labels, own_labels
 
 
-def write_labels(labels: list[str], output_path: Path) -> None:
-    """Write labels as a GitHub Actions step output."""
+def write_outputs(labels: list[str], own_labels: list[str], output_path: Path) -> None:
+    """Write the union and own-label snapshots as GitHub Actions step outputs."""
     serialized_labels = json.dumps(labels, separators=(",", ":"))
+    serialized_own_labels = json.dumps(own_labels, separators=(",", ":"))
     with output_path.open("a", encoding="utf-8") as output:
         output.write(f"labels={serialized_labels}\n")
+        output.write(f"own_labels={serialized_own_labels}\n")
 
 
 def require_environment(name: str) -> str:
@@ -175,8 +186,8 @@ def main() -> int:
         pull_number = extract_pr_number(require_environment("MERGE_GROUP_HEAD_REF"))
         owner, repository = split_repository(require_environment("GITHUB_REPOSITORY"))
         branch = merge_queue_branch(require_environment("MERGE_GROUP_BASE_REF"))
-        labels = fetch_merge_group_labels(owner, repository, branch, pull_number)
-        write_labels(labels, Path(require_environment("GITHUB_OUTPUT")))
+        labels, own_labels = fetch_merge_group_labels(owner, repository, branch, pull_number)
+        write_outputs(labels, own_labels, Path(require_environment("GITHUB_OUTPUT")))
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
