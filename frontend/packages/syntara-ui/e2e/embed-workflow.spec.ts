@@ -9,7 +9,7 @@ import {
 import { createWorkflowViaApi, deleteWorkflowViaApi } from './utils/api'
 
 /**
- * Full embed-with-reference flow (AAP-91236): a published source workflow whose steps
+ * Full embed-with-reference flow: a published source workflow whose steps
  * include a sub-workflow reference is embedded into another workflow. The copied steps —
  * including the preserved sub-workflow reference — must land on the target canvas, and the
  * dialog must surface that the copy keeps calling the same child workflow.

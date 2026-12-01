@@ -6,16 +6,14 @@ import { workflowClient } from '../../../client'
 import { useTriggerRemovalPublishConfirm } from '../../../hooks/useTriggerRemovalPublishConfirm'
 import { useAlerts } from '../../../providers/alerts'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
-import {
-  extractVersionConflictInfo,
-  getErrorMessage,
-  getPublishValidationMessage,
-  isWorkflowVersionConflictError,
-} from '../../../utils/apiErrors'
+import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
+import type { ValidationError } from '../builderReducer'
+import { extractValidationErrorsFromUnknown } from '../useWorkflowVerification'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
 import type { ConflictInfo } from '../VersionConflictDialog'
 
+import { formatSaveFailureDescription } from './useBuilderSaveWorkflow'
 import { useOutputContractReview } from './useOutputContractReview'
 
 export function isWorkflowQuery(query: Query): boolean {
@@ -69,13 +67,15 @@ type UsePublishWorkflowOptions = {
   expectedVersion?: number | null
   onConflict?: (info: ConflictInfo) => void
   onVersionUpdated?: (version: number) => void
+  onValidationFindings?: (errors: ValidationError[]) => void
 }
 
 function usePublishMutation({
   workflowId,
   onConflict,
   onVersionUpdated,
-}: Pick<UsePublishWorkflowOptions, 'workflowId' | 'onConflict' | 'onVersionUpdated'>) {
+  onValidationFindings,
+}: Pick<UsePublishWorkflowOptions, 'workflowId' | 'onConflict' | 'onVersionUpdated' | 'onValidationFindings'>) {
   const queryClient = useQueryClient()
   const { showSuccess, showError, showWarning } = useAlerts()
   const { guardPublishError, triggerRemovalConfirmDialog } = useTriggerRemovalPublishConfirm()
@@ -118,10 +118,16 @@ function usePublishMutation({
                 return
               }
               if (guardPublishError(error, () => attempt(true))) return
+              // Surface publish-validation findings the way save does: a bulleted toast plus the
+              // canvas ValidationBanner (with step names), rather than a flat message.
+              const findings = extractValidationErrorsFromUnknown(error)
               showError({
                 title: 'Failed to publish workflow',
-                description: getPublishValidationMessage(error) ?? getErrorMessage(error),
+                description: formatSaveFailureDescription(error, 'publish'),
               })
+              if (findings && findings.length > 0) {
+                onValidationFindings?.(findings)
+              }
             },
             onSettled: pending.onSettled,
           }
@@ -139,6 +145,7 @@ function usePublishMutation({
       onConflict,
       showError,
       guardPublishError,
+      onValidationFindings,
     ]
   )
 
@@ -153,11 +160,13 @@ export function usePublishWorkflow({
   expectedVersion: optionsExpectedVersion,
   onConflict,
   onVersionUpdated,
+  onValidationFindings,
 }: UsePublishWorkflowOptions) {
   const { publishNow, isPublishing, showError, triggerRemovalConfirmDialog } = usePublishMutation({
     workflowId,
     onConflict,
     onVersionUpdated,
+    onValidationFindings,
   })
   const {
     breakingChanges,

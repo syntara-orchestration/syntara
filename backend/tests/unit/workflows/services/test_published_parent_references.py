@@ -77,7 +77,7 @@ async def test_published_parent_references_recognizes_an_embedded_origin_referen
 
     A copied (embedded) sub-workflow reference is indistinguishable from a hand-authored one in
     the published graph, so Used-By must list every published parent that references the child.
-    Scenario (ANSTRAT-2347 embed preserve-references): A references child B; C embeds A and
+    Scenario (embed preserve-references): A references child B; C embeds A and
     preserves the reference to B; both A and C are published. Expected published parents of B
     are {A, C}. get_published_parent_references scans node type + workflow_id, so provenance
     (manual vs embedded) is irrelevant.

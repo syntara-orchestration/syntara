@@ -82,10 +82,14 @@ function autoLayoutClearOfExisting(
 
   const rank = rankCopiedNodes(copiedIds, edges)
   const rowInRank = new Map<number, number>()
-  const existingVals = Object.values(existing)
+  // Existing nodes not yet in nodePositions render at (0,0) — useNodePositioning's "unplaced"
+  // sentinel — so anchor the occupied set on the origin. This clears those unpositioned nodes
+  // AND guarantees the copied block never lands on (0,0) itself (baseX is always >= NODE_WIDTH +
+  // PLACEMENT_GAP), which useNodePositioning would otherwise yank to the viewport, splitting the block.
+  const existingVals = [...Object.values(existing), { x: 0, y: 0 }]
   // Clear the full width of the farthest-right existing node, not just its origin point.
-  const baseX = existingVals.length > 0 ? Math.max(...existingVals.map((p) => p.x)) + NODE_WIDTH + PLACEMENT_GAP : 0
-  const baseY = existingVals.length > 0 ? Math.min(...existingVals.map((p) => p.y)) : 0
+  const baseX = Math.max(...existingVals.map((p) => p.x)) + NODE_WIDTH + PLACEMENT_GAP
+  const baseY = Math.min(...existingVals.map((p) => p.y))
 
   const placed: Record<string, { x: number; y: number }> = {}
   for (const id of copiedIds) {
