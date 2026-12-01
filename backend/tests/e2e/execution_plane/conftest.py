@@ -14,7 +14,7 @@ import ssl
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import httpx
 import pytest
@@ -104,6 +104,16 @@ class AoClient:
         if not isinstance(created, dict) or not created.get("id"):
             pytest.fail(f"failed to create workflow: {created!r}")
         return created
+
+    def get_http_integration_binding(self, integration_id: str) -> tuple[str, str]:
+        body = self._json(self._client.get(f"{self.api}/integrations/{integration_id}", headers=self._headers()))
+        if (
+            not isinstance(body, dict)
+            or body.get("integration_type") != "http"
+            or not body.get("management_credential_id")
+        ):
+            pytest.fail("HTTP acceptance requires a stored HTTP integration with an enabled bearer credential")
+        return integration_id, str(body["management_credential_id"])
 
     def create_execution(self, workflow_id: str, trigger_node_id: str = "trigger") -> dict[str, Any]:
         created = self._json(
@@ -249,11 +259,18 @@ def _mint_ep_service_token() -> str:
     return token
 
 
+def _missing_live_configuration(message: str) -> NoReturn:
+    """Required HTTP acceptance must never pass through optional fixture skips."""
+    if os.environ.get("E2E_HTTP_REQUIRED") == "1":
+        pytest.fail(message)
+    pytest.skip(message)
+
+
 @pytest.fixture(scope="session")
 def ao_base_url() -> str:
     url = _optional_env("AO_API_BASE", "BASE", "APP_BASE_URL")
     if not url:
-        pytest.skip("AO_API_BASE, BASE, or APP_BASE_URL must be set for live e2e tests")
+        _missing_live_configuration("AO_API_BASE, BASE, or APP_BASE_URL must be set for live e2e tests")
     return url.rstrip("/")
 
 
@@ -265,7 +282,7 @@ def ao_admin_password() -> str:
     path = os.environ.get("APP_ADMIN_PASSWORD_PATH")
     if path and Path(path).is_file():
         return Path(path).read_text(encoding="utf-8").strip()
-    pytest.skip("ADMIN_PASSWORD or APP_ADMIN_PASSWORD_PATH must be set for live e2e tests")
+    _missing_live_configuration("ADMIN_PASSWORD or APP_ADMIN_PASSWORD_PATH must be set for live e2e tests")
 
 
 @pytest.fixture(scope="session")
@@ -281,7 +298,7 @@ def ao_client(ao_base_url: str, ao_admin_password: str) -> Iterator[AoClient]:
 def ep_base_url() -> str:
     url = _optional_env("EP_API_URL")
     if not url:
-        pytest.skip(
+        _missing_live_configuration(
             "EP_API_URL is not set; skipping the Execution Plane proof "
             "(set it, plus EP_API_CA_FILE / EP_SERVICE_TOKEN or EP_AO_JWT_PRIVATE_KEY_FILE, "
             "against a deployment with an Execution Plane to activate it)"

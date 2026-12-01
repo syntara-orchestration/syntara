@@ -23,8 +23,14 @@ _NODE_ID = "http_acceptance"
 _TERMINAL = {"completed", "failed", "cancelled", "completed_with_errors"}
 
 
-@pytest.fixture
+@pytest.fixture(scope="session", autouse=True)
 def http_fixture() -> tuple[str, str]:
+    if os.environ.get("E2E_HTTP_REQUIRED") == "1":
+        missing = [
+            name for name in ("EP_API_URL", "E2E_HTTP_BASE_URL", "E2E_HTTP_TARGET_ID") if not os.environ.get(name)
+        ]
+        if missing:
+            pytest.fail("Required HTTP acceptance configuration missing: " + ", ".join(missing))
     base = os.environ.get("E2E_HTTP_BASE_URL")
     target = os.environ.get("E2E_HTTP_TARGET_ID")
     if not base or not target:
@@ -57,14 +63,24 @@ def _start(
     *,
     use_ep: bool = True,
     timeout: int = 60,
+    outputs: dict[str, str] | None = None,
+    method: str = "GET",
+    max_retries: int = 0,
+    loop: bool = False,
+    binding: tuple[str, str] | None = None,
 ) -> tuple[str, str]:
     base, target = fixture
     marker = uuid4().hex
-    parameters: dict[str, Any] = {"method": "GET", "url": base + path, "query_params": {"marker": marker}}
+    parameters: dict[str, Any] = {"method": method, "url": base + path, "query_params": {"marker": marker}}
     if use_ep:
         parameters["execution_profile"] = {"type": "execution_target", "execution_target_id": target}
+    if binding is not None:
+        parameters["integration_id"] = binding[0]
+        parameters["credential_bindings"] = [
+            {"credential_recipe_id": "syntara.http.bearer", "credential_ref": binding[1]}
+        ]
     name = f"http-acceptance-{marker[:8]}"
-    definition = {
+    definition: dict[str, Any] = {
         "name": name,
         "schema_version": "2.0.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
@@ -73,11 +89,21 @@ def _start(
                 "id": _NODE_ID,
                 "type": "http_request",
                 "parameters": parameters,
-                "settings": {"timeout": timeout, "retry_policy": {"max_retries": 0}},
+                **({"outputs": outputs} if outputs is not None else {}),
+                "settings": {"timeout": timeout, "retry_policy": {"max_retries": max_retries, "initial_interval": 1}},
             }
         ],
         "edges": [{"from": "trigger", "to": _NODE_ID}],
     }
+    if loop:
+        definition["nodes"].insert(
+            0, {"id": "loop", "type": "loop", "parameters": {"type": "for_each", "items": '["alpha", "bravo"]'}}
+        )
+        definition["edges"] = [
+            {"from": "trigger", "to": "loop"},
+            {"from": "loop", "to": _NODE_ID, "from_port": "iterate"},
+            {"from": _NODE_ID, "to": "loop", "to_port": "iterate"},
+        ]
     workflow = ao.create_workflow(
         {"name": name, "project_id": ao.default_project_id(), "workflow_definition": definition}
     )
@@ -100,8 +126,8 @@ def _wait_terminal(ao: AoClient, execution_id: str) -> dict[str, Any]:
     pytest.fail(f"HTTP execution {execution_id} did not reach a terminal state")
 
 
-def _work(ep: EpClient, execution_id: str) -> dict[str, Any] | None:
-    return ep.get_work_item(str(uuid5(UUID(execution_id), _NODE_ID)))
+def _work(ep: EpClient, execution_id: str, activity_id: str = _NODE_ID) -> dict[str, Any] | None:
+    return ep.get_work_item(str(uuid5(UUID(execution_id), activity_id)))
 
 
 def _wait_work(ep: EpClient, execution_id: str, statuses: set[str]) -> dict[str, Any]:
@@ -156,3 +182,90 @@ def test_http_cancellation_reaches_ep(ao_client, ep_client, http_fixture, http_w
     assert _wait_terminal(ao_client, execution_id)["status"] == "cancelled"
     item = _wait_work(ep_client, execution_id, {"cancelled"})
     assert item["cancellation_requested"] is True
+
+
+@pytest.mark.parametrize(
+    "outputs",
+    [{}, {"code": "${result.status_code}", "marker": "${result.body.args.marker}"}],
+    ids=["suppress-output", "map-output"],
+)
+def test_http_ep_maps_output_after_validating_full_result(ao_client, ep_client, http_fixture, http_workflows, outputs):
+    execution_id, marker = _start(ao_client, http_workflows, http_fixture, "/get", outputs=outputs)
+    execution = _wait_terminal(ao_client, execution_id)
+    assert execution["status"] == "completed", execution.get("error_details")
+    activity = next(
+        a
+        for a in ao_client.list_activities(execution_id)
+        if (a.get("activity_name") or a.get("activity_id")) == _NODE_ID
+    )
+    output = activity["output_data"]
+    output = output.get("output", output)
+    assert output == ({"code": 200, "marker": marker} if outputs else {})
+    # EP must retain the full Action contract, independently of the AO projection.
+    item = _wait_work(ep_client, execution_id, {"completed"})
+    assert item["claimed_at"]
+    assert item["result"]["output"]["status_code"] == 200
+    assert item["result"]["output"]["body"]["args"]["marker"] == marker
+
+
+@pytest.mark.parametrize(("method", "attempts"), [("GET", 3), ("POST", 1)])
+def test_http_ep_retries_only_safe_transient_requests(
+    ao_client, ep_client, http_fixture, http_workflows, method, attempts
+):
+    execution_id, _ = _start(ao_client, http_workflows, http_fixture, "/status/503", method=method, max_retries=2)
+    assert _wait_terminal(ao_client, execution_id)["status"] in {"failed", "completed_with_errors"}
+    for attempt in range(1, attempts + 1):
+        activity_id = _NODE_ID if attempt == 1 else f"__internal__http_retry_{attempt}::{_NODE_ID}"
+        item = _work(ep_client, execution_id, activity_id)
+        assert item is not None, f"Missing work for HTTP attempt {attempt}"
+        assert item["status"] == "failed"
+        assert item["claimed_at"]
+        assert item["runtime_context"]["temporal_activity_id"] == activity_id
+        assert item["runtime_context"]["canvas_node_id"] == _NODE_ID
+    assert _work(ep_client, execution_id, f"__internal__http_retry_{attempts + 1}::{_NODE_ID}") is None
+
+
+def test_http_ep_loop_correlates_each_occurrence(ao_client, ep_client, http_fixture, http_workflows):
+    execution_id, marker = _start(ao_client, http_workflows, http_fixture, "/get", loop=True)
+    execution = _wait_terminal(ao_client, execution_id)
+    assert execution["status"] == "completed", execution.get("error_details")
+    work_ids = set()
+    for index in range(2):
+        activity_id = f"{_NODE_ID}_iter_{index}"
+        item = _work(ep_client, execution_id, activity_id)
+        assert item is not None, f"Missing loop occurrence {index}"
+        assert item["status"] == "completed"
+        assert item["claimed_at"]
+        assert item["runtime_context"]["canvas_node_id"] == _NODE_ID
+        assert item["runtime_context"]["temporal_activity_id"] == activity_id
+        assert item["result"]["output"]["body"]["args"]["marker"] == marker
+        work_ids.add(item["id"])
+    assert len(work_ids) == 2
+    assert _work(ep_client, execution_id) is None
+
+
+@pytest.mark.parametrize("loop", [False, True], ids=["flat", "loop"])
+def test_http_ep_bearer_callback_reaches_authorized_fixture(
+    ao_client, ep_client, http_fixture, http_workflows, *, loop
+):
+    integration_id = os.environ.get("E2E_HTTP_INTEGRATION_ID")
+    if not integration_id:
+        if os.environ.get("E2E_HTTP_REQUIRED") == "1":
+            pytest.fail("Set E2E_HTTP_INTEGRATION_ID for required bearer acceptance")
+        pytest.skip("Set E2E_HTTP_INTEGRATION_ID for live bearer acceptance")
+    binding = ao_client.get_http_integration_binding(str(UUID(integration_id)))
+    execution_id, marker = _start(ao_client, http_workflows, http_fixture, "/bearer-check", loop=loop, binding=binding)
+    execution = _wait_terminal(ao_client, execution_id)
+    assert execution["status"] == "completed", "Credentialed HTTP execution did not complete"
+    activity_ids = [f"{_NODE_ID}_iter_{i}" for i in range(2)] if loop else [_NODE_ID]
+    for activity_id in activity_ids:
+        item = _work(ep_client, execution_id, activity_id)
+        assert item is not None
+        assert item["status"] == "completed"
+        assert item["claimed_at"]
+        assert item["runtime_context"]["canvas_node_id"] == _NODE_ID
+        body = item["result"]["output"]["body"]
+        # The operator fixture verifies the token and must never echo it back.
+        assert set(body) <= {"authenticated", "args"}
+        assert body.get("authenticated") is True
+        assert body.get("args", {}).get("marker") == marker

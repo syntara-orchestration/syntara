@@ -56,11 +56,11 @@ sequenceDiagram
 
 ## Scope and acceptance
 
-The implementation uses the existing HTTP bearer handler contract from step-types PR #38. It does not need a change to that handler or to the AAP PRs. Configuration is available through the API; a dedicated HTTP integration picker in the workflow UI is outside this change.
+The implementation uses the existing HTTP bearer handler contract from step-types PR #38. It does not need a change to that handler or to the AAP PRs. The runtime PR exposes configuration through the API. The stacked designer PR reuses existing integration administration forms and the workflow integration picker.
 
-The initial binding must match the integration's selected management credential. Arbitrary credentials from the same project are not accepted. The destination uses HTTPS with system certificate verification; basic authentication, custom CA configuration, private destinations and output selection are outside this first HTTP EP contract.
+The initial binding must match the integration's selected management credential. Arbitrary credentials from the same project are not accepted. The destination uses HTTPS with system certificate verification; basic authentication, custom CA configuration, and private destinations are outside this HTTP EP contract. AO validates the complete HTTP result before applying native-compatible output expressions or suppression.
 
-The new PR is stacked on AO HTTP dispatch PR #1450. Loop activity credential correlation is shared work tracked by AO PR #1439 and is not copied into this branch. Credentialed loop execution needs that dependency integrated and tested. Live credentialed execution on an EP/OpenShift deployment remains an acceptance requirement before promotion from draft.
+The new PR is stacked on AO HTTP dispatch PR #1450. The shared loop activity correlation from AO PR #1439 is integrated with its ancestry preserved. Legacy callbacks without canvas identity require matching persisted activity evidence for loop resolution. Live credentialed execution on an EP/OpenShift deployment remains an acceptance requirement before promotion from draft.
 
 ## Local verification
 
@@ -69,3 +69,16 @@ The new PR is stacked on AO HTTP dispatch PR #1450. Loop activity credential cor
 - OpenAPI drift check passed. Alembic generated the expected enum-upgrade SQL; this is not a live database migration result.
 - The repository-wide `make -C backend test-all` command failed during collection because the existing unit and integration conftest files define `pytest_plugins` below the top-level test directory. This is distinct from the focused test results.
 - Live HTTP bearer execution and credentialed loop acceptance remain unverified. No production-readiness percentage is inferred from local test coverage.
+
+
+## Runtime completion follow-up
+
+HTTP result projection now runs after full-schema validation in both completion
+paths. Classified safe retries use separate EP request identities, honor node
+limits/backoff, retain one logical monitoring occurrence, and preserve the old
+workflow-history behavior. Regression suites cover output suppression, mappings,
+transient classification, callback authorization, loop correlation and replay.
+Live bearer, loop, revocation and request-count acceptance against a seeded
+AO/EP deployment still need deployment evidence. Local tests do not establish
+those outcomes. `make -C backend test-e2e-http-required` fails instead of skipping
+when deployment inputs are absent.

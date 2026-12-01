@@ -1,0 +1,92 @@
+---
+name: HTTP EP acceptance
+on:
+  workflow_call:
+    inputs:
+      ao_url:
+        type: string
+        required: true
+      ep_url:
+        type: string
+        required: true
+      fixture_url:
+        type: string
+        required: true
+      execution_target_id:
+        type: string
+        required: true
+      integration_id:
+        type: string
+        required: true
+    secrets:
+      HTTP_EP_ADMIN_PASSWORD:
+        required: true
+      HTTP_EP_SERVICE_TOKEN:
+        required: true
+      HTTP_EP_CA_PEM:
+        required: true
+  workflow_dispatch:
+    inputs:
+      ao_url:
+        description: Deployed AO HTTPS base URL
+        type: string
+        required: true
+      ep_url:
+        description: Deployed EP HTTPS base URL
+        type: string
+        required: true
+      fixture_url:
+        description: Operator-owned public HTTPS httpbin-compatible fixture
+        type: string
+        required: true
+      execution_target_id:
+        description: Ready HTTP execution target UUID
+        type: string
+        required: true
+      integration_id:
+        description: HTTP integration UUID with the fixture bearer credential
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    name: HTTP EP live acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      UV_PYTHON: "3.12"
+      APP_BASE_URL: ${{ inputs.ao_url }}
+      EP_API_URL: ${{ inputs.ep_url }}
+      E2E_HTTP_BASE_URL: ${{ inputs.fixture_url }}
+      E2E_HTTP_TARGET_ID: ${{ inputs.execution_target_id }}
+      E2E_HTTP_INTEGRATION_ID: ${{ inputs.integration_id }}
+      ADMIN_PASSWORD: ${{ secrets.HTTP_EP_ADMIN_PASSWORD }}
+      EP_SERVICE_TOKEN: ${{ secrets.HTTP_EP_SERVICE_TOKEN }}
+      EP_CA_PEM: ${{ secrets.HTTP_EP_CA_PEM }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf # v3
+
+      - name: Prepare deployment authentication
+        run: |
+          umask 077
+          test -n "$ADMIN_PASSWORD"
+          test -n "$EP_SERVICE_TOKEN"
+          test -n "$EP_CA_PEM"
+          printf '%s' "$ADMIN_PASSWORD" > "$RUNNER_TEMP/http-admin-password"
+          printf '%s' "$EP_CA_PEM" > "$RUNNER_TEMP/http-ep-ca.pem"
+          echo "APP_ADMIN_PASSWORD_PATH=$RUNNER_TEMP/http-admin-password" >> "$GITHUB_ENV"
+          echo "EP_API_CA_FILE=$RUNNER_TEMP/http-ep-ca.pem" >> "$GITHUB_ENV"
+      - name: Validate deployment inputs
+        run: uv run --no-project python tools/ci/require_http_acceptance_env.py
+      - name: Install dependencies
+        run: make install
+      - name: Require HTTP acceptance
+        run: make test-e2e-http-required
+      - name: Remove deployment authentication
+        if: always()
+        run: rm -f "$RUNNER_TEMP/http-admin-password" "$RUNNER_TEMP/http-ep-ca.pem"
