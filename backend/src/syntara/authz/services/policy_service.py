@@ -440,7 +440,7 @@ class PolicyService(BaseService):
             await self._check_name_conflict(name, policy.project_id)
             old_name = policy.name
             policy.name = name
-            await self._propagate_policy_rename(old_name, name)
+            await self._propagate_policy_rename(old_name, name, policy.project_id)
         if description is not None:
             policy.description = description
         if statements is not None:
@@ -481,7 +481,12 @@ class PolicyService(BaseService):
             msg = "Cannot delete builtin policy"
             raise BuiltinProtectionError(msg)
 
-        result = await self.session.exec(select(Role).where(Role.policy_names.contains([policy.name])))  # type: ignore[attr-defined]
+        result = await self.session.exec(
+            select(Role).where(
+                Role.policy_names.contains([policy.name]),  # type: ignore[attr-defined]
+                self._same_scope(Role.project_id, policy.project_id),
+            )
+        )
         affected_roles = result.all()
         affected_count = len(affected_roles)
         for role in affected_roles:
@@ -502,11 +507,26 @@ class PolicyService(BaseService):
             ),
         )
 
-    async def _propagate_policy_rename(self, old_name: str, new_name: str) -> None:
-        """Update all roles that reference the old policy name."""
+    @staticmethod
+    def _same_scope(column: Any, project_id: UUID | None) -> Any:  # noqa: ANN401
+        """Filter clause matching rows in the same scope as *project_id*.
+
+        Roles only reference policies of their own scope (see
+        ``RoleService._validate_policy_names``), so a policy's name is only
+        meaningful to roles with the same ``project_id``.
+        """
+        return column.is_(None) if project_id is None else column == project_id
+
+    async def _propagate_policy_rename(self, old_name: str, new_name: str, project_id: UUID | None) -> None:
+        """Update the roles in the policy's scope that reference the old policy name."""
         from syntara.authz.models.role import Role  # noqa: PLC0415
 
-        result = await self.session.exec(select(Role).where(Role.policy_names.contains([old_name])))  # type: ignore[attr-defined]
+        result = await self.session.exec(
+            select(Role).where(
+                Role.policy_names.contains([old_name]),  # type: ignore[attr-defined]
+                self._same_scope(Role.project_id, project_id),
+            )
+        )
         for role in result.all():
             role.policy_names = [new_name if n == old_name else n for n in role.policy_names]
             self.session.add(role)
