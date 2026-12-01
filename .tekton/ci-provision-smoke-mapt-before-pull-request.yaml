@@ -20,14 +20,59 @@ metadata:
   name: ci-provision-smoke-mapt-before-pull-request
   namespace: nexus-tenant
 spec:
-  pipelineRef:
-    resolver: kustomize
-    params:
-      - name: path
-        value: pipelines/ci-provision-smoke/0.1
-  params:
-    - name: mapt-git-revision
-      value: c05ae2327e7b0d96b152912121911336612933be^1
+  pipelineSpec:
+    description: Dummy pipeline that only provisions and deprovisions a Kind cluster (mapt smoke).
+    tasks:
+      - name: provision-kind-cluster
+        taskRef:
+          resolver: git
+          params:
+            - name: url
+              value: https://github.com/konflux-ci/tekton-integration-catalog.git
+            - name: revision
+              value: dde7931a319b104a4d9750402a044058c0f4f469
+            - name: pathInRepo
+              value: tasks/mapt-oci/kind-aws-spot/provision/0.4/kind-aws-provision.yaml
+        params:
+          - name: id
+            value: $(context.pipelineRun.name)
+          - name: secret-aws-credentials
+            value: aws-mapt-credentials
+          - name: ownerKind
+            value: PipelineRun
+          - name: ownerName
+            value: $(context.pipelineRun.name)
+          - name: ownerUid
+            value: $(context.pipelineRun.uid)
+      - name: noop
+        runAfter: [provision-kind-cluster]
+        taskSpec:
+          steps:
+            - name: noop
+              image: registry.access.redhat.com/ubi9/ubi-minimal
+              script: echo ok
+    finally:
+      - name: deprovision-kind-cluster
+        taskRef:
+          resolver: git
+          params:
+            - name: url
+              value: https://github.com/konflux-ci/tekton-integration-catalog.git
+            - name: revision
+              value: dde7931a319b104a4d9750402a044058c0f4f469
+            - name: pathInRepo
+              value: tasks/mapt-oci/kind-aws-spot/deprovision/0.1/kind-aws-deprovision.yaml
+        params:
+          - name: id
+            value: $(context.pipelineRun.name)
+          - name: secret-aws-credentials
+            value: aws-mapt-credentials
+          - name: ownerKind
+            value: PipelineRun
+          - name: ownerName
+            value: $(context.pipelineRun.name)
+          - name: ownerUid
+            value: $(context.pipelineRun.uid)
   taskRunTemplate:
     serviceAccountName: konflux-integration-runner
   timeouts:
