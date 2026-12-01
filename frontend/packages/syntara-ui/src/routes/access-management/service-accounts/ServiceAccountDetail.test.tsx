@@ -25,15 +25,10 @@ vi.mock('../../../client', () => ({
   authMiddleware: { onRequest: vi.fn() },
 }))
 
-vi.mock('../../access/accessClient', () => ({
-  accessClient: {
-    useQuery: vi.fn(),
-    useMutation: vi.fn(),
-  },
-  accessFetchClient: {
-    POST: vi.fn(),
-  },
-}))
+vi.mock('../../access/accessClient', () => {
+  const client = { useQuery: vi.fn(), useMutation: vi.fn() }
+  return { accessClient: client, accessFetchClient: { POST: vi.fn() } }
+})
 
 vi.mock('./useServiceAccountPermissions')
 
@@ -137,6 +132,8 @@ describe('ServiceAccountDetail', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: true,
+      canEnable: true,
+      canDisable: true,
       canDelete: true,
       canRotateSecret: true,
       isLoading: false,
@@ -424,6 +421,8 @@ describe('ServiceAccountDetail', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: false,
+      canEnable: false,
+      canDisable: false,
       canDelete: true,
       canRotateSecret: true,
       isLoading: false,
@@ -441,6 +440,8 @@ describe('ServiceAccountDetail', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: true,
+      canEnable: true,
+      canDisable: true,
       canDelete: false,
       canRotateSecret: true,
       isLoading: false,

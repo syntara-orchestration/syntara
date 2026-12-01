@@ -18,7 +18,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.core.models import User
 from syntara.core.services import BaseService
-from syntara.service_accounts.models.service_account import ServiceAccount
+from syntara.service_accounts.models.service_account import ServiceAccount, available_in_workflow_project
 from syntara.workflow_core.models import NodeType, WebhookTriggerParameters
 from syntara.workflows.exceptions import (
     TriggerValidationError,
@@ -278,8 +278,7 @@ class WebhookTriggerService(BaseService):
             workflow = await self.session.get(Workflow, workflow_id)
             project_id = workflow.project_id if workflow else None
             query = select(ServiceAccount.id).where(col(ServiceAccount.id).in_(desired_sa_ids))
-            if project_id:
-                query = query.where(ServiceAccount.project_id == project_id)
+            query = query.where(available_in_workflow_project(project_id))
             result = await self.session.exec(query)
             found_ids = set(result.all())
             missing = desired_sa_ids - found_ids

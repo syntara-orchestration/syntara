@@ -10,7 +10,12 @@ async function fetchAllServiceAccounts(projectId?: string | null): Promise<Servi
   return fetchAllPages<ServiceAccountRead>((cursor) =>
     accessFetchClient.GET('/service_accounts', {
       params: {
-        query: { sort: 'name', limit: MAX_PAGE_SIZE, cursor, ...(projectId ? { project_id: projectId } : {}) },
+        query: {
+          sort: 'name',
+          limit: MAX_PAGE_SIZE,
+          cursor,
+          ...(projectId ? { workflow_project_id: projectId } : {}),
+        },
       },
     })
   )

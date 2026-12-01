@@ -60,14 +60,15 @@ function getAssignmentActions(
   onUnassign: (row: RoleAssignmentRow) => void,
   permissions: ReturnType<typeof useAssignmentPermissions>
 ): KebabAction[] {
+  const canRevoke = row.scopeType === 'system' ? permissions.canRevokeSystem : permissions.canRevoke
   return [
     {
       key: 'unassign',
       title: <IconLabel icon={<RhUiTrashIcon />}>Unassign role</IconLabel>,
       isDanger: true,
-      isAriaDisabled: !permissions.canRevoke,
-      tooltipProps: permissions.canRevoke ? undefined : { content: permissions.tooltips.revoke },
-      onClick: permissions.canRevoke ? () => onUnassign(row) : undefined,
+      isAriaDisabled: !canRevoke,
+      tooltipProps: canRevoke ? undefined : { content: permissions.tooltips.revoke },
+      onClick: canRevoke ? () => onUnassign(row) : undefined,
     },
   ]
 }
@@ -222,7 +223,8 @@ export function RoleAssignmentsPanel({
 
   const assignmentPermissions = useAssignmentPermissions()
   const [assignModalOpen, setAssignModalOpen] = useState(false)
-  const openAssignIfAllowed = assignmentPermissions.canAssign ? () => setAssignModalOpen(true) : undefined
+  const canOpenAssign = assignmentPermissions.canAssign && !assignmentPermissions.isLoading
+  const openAssignIfAllowed = canOpenAssign ? () => setAssignModalOpen(true) : undefined
   const [rowToUnassign, setRowToUnassign] = useState<RoleAssignmentRow | null>(null)
   const { filters, setAllFilters, clearAllFilters } = useFilterState()
   const hasActiveFilters = filters.length > 0
@@ -367,15 +369,12 @@ export function RoleAssignmentsPanel({
                 onFilterChange={handleFilterChange}
                 clearAllFilters={handleClearAllFiltersWithReset}
                 actions={
-                  <DisabledWithTooltip
-                    isDisabled={!assignmentPermissions.canAssign}
-                    content={assignmentPermissions.tooltips.assign}
-                  >
+                  <DisabledWithTooltip isDisabled={!canOpenAssign} content={assignmentPermissions.tooltips.assign}>
                     <Button
                       variant="primary"
                       icon={<RhUiAddIcon />}
-                      isAriaDisabled={!assignmentPermissions.canAssign}
-                      onClick={assignmentPermissions.canAssign ? () => setAssignModalOpen(true) : undefined}
+                      isAriaDisabled={!canOpenAssign}
+                      onClick={openAssignIfAllowed}
                     >
                       Assign role
                     </Button>
@@ -388,13 +387,17 @@ export function RoleAssignmentsPanel({
         body={listBody}
       />
 
-      <AssignRoleModal
-        principalType={principalType}
-        principalId={principalId}
-        isOpen={assignModalOpen}
-        onClose={() => setAssignModalOpen(false)}
-        onSuccess={refetchAndInvalidateAuthz}
-      />
+      {assignModalOpen && canOpenAssign && (
+        <AssignRoleModal
+          key={String(assignmentPermissions.canAssignSystem)}
+          principalType={principalType}
+          principalId={principalId}
+          isOpen
+          canAssignSystem={assignmentPermissions.canAssignSystem}
+          onClose={() => setAssignModalOpen(false)}
+          onSuccess={refetchAndInvalidateAuthz}
+        />
+      )}
 
       <SynConfirmationDialog
         isOpen={!!rowToUnassign}

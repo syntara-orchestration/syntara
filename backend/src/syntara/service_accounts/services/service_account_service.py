@@ -1,6 +1,7 @@
 """Service account service layer for business logic."""
 
 from collections.abc import Iterable
+from typing import Any
 from uuid import UUID
 
 import structlog
@@ -13,18 +14,35 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.authz.engine import AllowedProjectsResult
 from syntara.authz.models.assignments import RoleAssignment
 from syntara.authz.models.project import Project
-from syntara.core.exceptions import assert_project_id_unchanged
+from syntara.core.exceptions import SafeValueError, assert_project_id_unchanged
 from syntara.core.models import User
 from syntara.core.services import BaseService
 from syntara.core.services.extensions import ConvertResourceMixin
 from syntara.core.services.user_reference_resolution import UserReferenceResolverMixin
+from syntara.core.utils.filters import Filter, FilterOperator
 from syntara.service_accounts.exceptions import ServiceAccountNameConflictError, ServiceAccountNotFoundError
-from syntara.service_accounts.models.service_account import ServiceAccount, ServiceAccountStatus
+from syntara.service_accounts.models.service_account import (
+    ServiceAccount,
+    ServiceAccountStatus,
+    available_in_workflow_project,
+)
 from syntara.service_accounts.models.service_account_credential import ServiceAccountCredential
 from syntara.service_accounts.schemas import ServiceAccountListResponse, ServiceAccountRead
 from syntara.settings.cache.settings_cache import get_runtime_settings
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+def _filter_workflow_project(query: Any, field: Filter, _model: type[ServiceAccount]) -> Any:  # noqa: ANN401
+    if field.operator != FilterOperator.EQ:
+        msg = "workflow_project_id only supports equality"
+        raise SafeValueError(msg)
+    try:
+        project_id = UUID(str(field.value))
+    except ValueError as exc:
+        msg = "workflow_project_id must be a valid project UUID"
+        raise SafeValueError(msg) from exc
+    return query.where(available_in_workflow_project(project_id))
 
 
 class ServiceAccountConvertMixin(ConvertResourceMixin):
@@ -45,7 +63,7 @@ class ServiceAccountService(UserReferenceResolverMixin, BaseService):
     async def create_service_account(
         self,
         name: str,
-        project_id: UUID,
+        project_id: UUID | None = None,
         *,
         description: str | None = None,
     ) -> ServiceAccount:
@@ -87,7 +105,7 @@ class ServiceAccountService(UserReferenceResolverMixin, BaseService):
         logger.info(
             "Service account created",
             service_account_id=str(service_account.id),
-            project_id=str(project_id),
+            project_id=str(project_id) if project_id else None,
         )
 
         return service_account
@@ -95,9 +113,8 @@ class ServiceAccountService(UserReferenceResolverMixin, BaseService):
     async def to_read(self, service_account: ServiceAccount) -> ServiceAccountRead:
         """Convert a ServiceAccount to a read response (no secret)."""
         read = ServiceAccountRead.model_validate(service_account)
-        project_name = await self._resolve_project_info(service_account.project_id)
-        if project_name:
-            read.project_name = project_name
+        if service_account.project_id is not None:
+            read.project_name = await self._resolve_project_info(service_account.project_id)
         await self.resolve_user_references([read])
         return read
 
@@ -158,11 +175,12 @@ class ServiceAccountService(UserReferenceResolverMixin, BaseService):
             query_params_items=query_params_items,
             include_total=include_total,
             allowed_projects=allowed_projects,
+            special_field_handlers={"workflow_project_id": _filter_workflow_project},
         )
-        project_ids = {r.project_id for r in response.resources}
+        project_ids = {r.project_id for r in response.resources if r.project_id is not None}
         project_infos = await self._resolve_project_infos(project_ids)
         for resource in response.resources:
-            name = project_infos.get(resource.project_id)
+            name = project_infos.get(resource.project_id) if resource.project_id is not None else None
             if name:
                 resource.project_name = name
         response.max_lifetime_days = await get_runtime_settings().get_int(
@@ -175,6 +193,7 @@ class ServiceAccountService(UserReferenceResolverMixin, BaseService):
         service_account_id: UUID,
         *,
         project_id: UUID | None = None,
+        clear_project: bool = False,
         name: str | None = None,
         description: str | None = None,
     ) -> ServiceAccount:
@@ -187,6 +206,9 @@ class ServiceAccountService(UserReferenceResolverMixin, BaseService):
         """
         service_account = await self.get_service_account(service_account_id)
 
+        if clear_project and service_account.project_id is not None:
+            msg = "project_id is immutable after creation"
+            raise SafeValueError(msg)
         assert_project_id_unchanged(service_account.project_id, project_id)
 
         if name is not None:

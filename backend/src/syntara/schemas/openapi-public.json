@@ -24697,6 +24697,25 @@
             "description": "Include total count in response (expensive)"
           },
           {
+            "name": "workflow_project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter to global accounts or accounts owned by the workflow's project",
+              "title": "Workflow Project Id"
+            },
+            "description": "Filter to global accounts or accounts owned by the workflow's project"
+          },
+          {
             "name": "status",
             "in": "query",
             "required": false,
@@ -47379,16 +47398,22 @@
             "description": "Optional description of the service account's purpose"
           },
           "project_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Project Id",
-            "description": "Project to create the service account in"
+            "description": "Owning project, or null for a global service account"
           }
         },
         "type": "object",
         "required": [
-          "name",
-          "project_id"
+          "name"
         ],
         "title": "ServiceAccountCreate",
         "description": "Schema for creating a new service account."
@@ -47491,8 +47516,15 @@
             "$ref": "#/components/schemas/ServiceAccountStatus"
           },
           "project_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Project Id"
           },
           "project_name": {

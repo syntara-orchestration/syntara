@@ -121,6 +121,8 @@ describe('ServiceAccountsTab', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: true,
+      canEnable: true,
+      canDisable: true,
       canDelete: true,
       canRotateSecret: true,
       isLoading: false,
@@ -349,6 +351,8 @@ describe('ServiceAccountsTab', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: false,
+      canEnable: false,
+      canDisable: false,
       canDelete: true,
       canRotateSecret: true,
       isLoading: false,
@@ -366,6 +370,8 @@ describe('ServiceAccountsTab', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: false,
       canUpdate: true,
+      canEnable: true,
+      canDisable: true,
       canDelete: true,
       canRotateSecret: true,
       isLoading: false,
@@ -382,6 +388,8 @@ describe('ServiceAccountsTab', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: true,
+      canEnable: true,
+      canDisable: true,
       canDelete: false,
       canRotateSecret: true,
       isLoading: false,
@@ -403,6 +411,8 @@ describe('ServiceAccountsTab', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: false,
+      canEnable: false,
+      canDisable: false,
       canDelete: true,
       canRotateSecret: true,
       isLoading: false,

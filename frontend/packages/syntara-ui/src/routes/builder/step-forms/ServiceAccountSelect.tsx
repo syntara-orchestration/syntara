@@ -48,9 +48,9 @@ type ServiceAccountSelectProps = Readonly<{
 export function ServiceAccountSelect({ id, selectedIds, onChange, isDisabled }: ServiceAccountSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-  const { allowed: canCreate } = useCanI('create', 'service_account')
   const projectId = useWorkflowStore((s) => s.projectId)
 
+  const { allowed: canCreate } = useCanI('create', 'service_account', { resourceProject: projectId ?? undefined })
   const { serviceAccounts, isLoading, refetch } = useAllServiceAccounts(projectId)
 
   const selectedSAs = useMemo(

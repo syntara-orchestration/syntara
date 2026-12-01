@@ -44,7 +44,7 @@ The `ServiceAccount` model (`src/syntara/service_accounts/models/service_account
 | `name` | VARCHAR(255) | Human-readable name |
 | `description` | VARCHAR(2000) | Optional description |
 | `status` | CHECK constraint (`active`, `disabled`) | Operational status |
-| `project_id` | UUID (FK → `projects`) | Project namespace for resource isolation |
+| `project_id` | UUID (FK → `projects`), nullable | Owning project. A null value identifies a global account. |
 | `token_version` | INT, default 0 | Incremented on disable to invalidate issued tokens |
 | `last_authenticated_at` | TIMESTAMPTZ, nullable | Timestamp of the most recent successful authentication |
 | `created_by` | UUID (FK → `principals`) | User who created the service account |
@@ -385,6 +385,10 @@ Service accounts are registered as an authz resource type in `src/syntara/authz/
 
 ### Role assignments for service accounts
 
+In Access Management, role assignments for a service account start in **Project** scope. Callers with `role-assignment:assign:any` can choose **System** in either the account's Assignments tab or the hub's Add assignment dialog. Revoking a system assignment requires `role-assignment:revoke:any`. These grants control what the account can do with its credentials. Its owning project stays the same.
+
+Access Management also supports creating a global account by leaving the project blank. The v1 API accepts the same choice in its ordinary JSON request. [Global service accounts on v1](service-account-global-ownership-proposal.md)
+
 Service accounts can receive role assignments via the standard role assignment API. The `RoleAssignment` model uses `principal_id` (FK → `principals`), which supports both users and service accounts. The authz resolver (`src/syntara/authz/resolver.py`) resolves effective policies generically via `principal_id`.
 
 The role assignment service (`src/syntara/authz/services/role_assignment_service.py`) handles the `"service_account"` principal type: it validates the SA exists, resolves its name for display, and outer-joins the `ServiceAccount` table in queries.
@@ -412,7 +416,7 @@ Each webhook/EDA trigger has an explicit list of authorized service accounts. Th
 
 - `WebhookTriggerParameters` includes an `authorized_service_account_ids` field
 - During workflow save, `_sync_trigger_sa_bindings()` syncs the desired SA IDs against existing bindings (computes add/remove sets)
-- All bound SAs must exist in the same project as the workflow
+- Bound accounts must be global or owned by the workflow’s project. Adding a global account requires system-wide service-account read permission.
 - The `webhook_trigger_service_accounts` association table stores the bindings
 
 ### Authentication flow
@@ -446,7 +450,7 @@ External system (e.g., EDA rulebook action) sends:
 
 For Event-Driven Ansible integration, the typical setup is:
 
-1. Create a service account in the same project as the workflow
+1. Create a global service account or one owned by the workflow’s project
 2. Create a credential for the SA and store the `client_id` / `client_secret`
 3. Configure the workflow's EDA trigger node with the SA in `authorized_service_account_ids`
 4. In the EDA rulebook, use `run_workflow_template` (or a webhook URL action) that:

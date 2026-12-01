@@ -90,7 +90,7 @@ function ServiceAccountRow({
   onDelete: (sa: ServiceAccountRead) => void
 }>) {
   const permissions = useServiceAccountPermissions({
-    resourceProject: sa.project_id || sa.project_name || undefined,
+    resourceProject: sa.project_id,
   })
 
   return (
@@ -101,10 +101,10 @@ function ServiceAccountRow({
         </SynLink>
       </Td>
       <Td dataLabel="Owning project">
-        {sa.project_name ? (
+        {sa.project_id && sa.project_name ? (
           <SynLink to={getProjectDetailPath(sa.project_id)}>{sa.project_name}</SynLink>
         ) : (
-          sa.project_id
+          (sa.project_id ?? 'Global')
         )}
       </Td>
       <Td dataLabel="Created">
@@ -120,7 +120,7 @@ function ServiceAccountRow({
           isChecked={sa.status === 'active'}
           // Gate with isDisabled (not a missing onChange) so useCanI's safe-false
           // window can't swallow clicks before permission resolves.
-          isDisabled={!permissions.canUpdate}
+          isDisabled={sa.status === 'active' ? !permissions.canDisable : !permissions.canEnable}
           onChange={() => onToggleStatus(sa)}
           aria-label={`Toggle ${sa.name} status`}
         />
@@ -153,6 +153,21 @@ function ServiceAccountTableBody({
       ))}
     </Tbody>
   )
+}
+
+function useDeleteServiceAccount(onSuccess: () => void, onSettled: () => void) {
+  const { mutate: deleteServiceAccount } = accessClient.useMutation('delete', '/service_accounts/{service_account_id}')
+
+  return useDeleteAction({
+    deleteFn: deleteServiceAccount,
+    buildParams: (sa: ServiceAccountRead) => ({
+      params: { path: { service_account_id: sa.id } },
+    }),
+    entityLabel: 'service account',
+    getItemName: (sa: ServiceAccountRead) => sa.name,
+    onSuccess,
+    onSettled,
+  })
 }
 
 export function ServiceAccountsTab() {
@@ -198,16 +213,7 @@ export function ServiceAccountsTab() {
   const editDialog = useDialogState<ServiceAccountRead>()
   const disableDialog = useDialogState<ServiceAccountRead>()
 
-  const { mutate: deleteServiceAccount } = accessClient.useMutation('delete', '/service_accounts/{service_account_id}')
-
-  const handleDelete = useDeleteAction({
-    deleteFn: deleteServiceAccount,
-    buildParams: (sa: ServiceAccountRead) => ({ params: { path: { service_account_id: sa.id } } }),
-    entityLabel: 'service account',
-    getItemName: (sa: ServiceAccountRead) => sa.name,
-    onSuccess: refetch,
-    onSettled: deleteDialog.close,
-  })
+  const handleDelete = useDeleteServiceAccount(refetch, deleteDialog.close)
 
   const handleMutationError = useMutationErrorHandler()
 
