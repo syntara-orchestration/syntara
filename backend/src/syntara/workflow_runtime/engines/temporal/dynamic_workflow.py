@@ -2380,9 +2380,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 extra_args = [self.execution_id]
                 self._active_ep_nodes.add(node_id)
                 if workflow.patched("http-ep-cancellation-identity-v1"):
-                    activity_ids = getattr(self, "_active_ep_activity_ids", None)
-                    if activity_ids is None:
-                        activity_ids = self._active_ep_activity_ids = {}
+                    activity_ids = getattr(self, "_active_ep_activity_ids", {})
+                    self._active_ep_activity_ids = activity_ids
                     activity_ids.setdefault(node_id, set()).add(
                         loop_body_temporal_activity_id(
                             node_id, getattr(self, "loop_body_map", {}), getattr(self, "node_control_data", {})
