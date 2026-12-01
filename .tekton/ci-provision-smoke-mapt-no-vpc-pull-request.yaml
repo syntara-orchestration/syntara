@@ -42,6 +42,8 @@ spec:
             value: managed_by=konflux
           - name: PARAM_DEBUG
             value: 'true'
+          - name: CLUSTER_INFO_PATH
+            value: /opt/cluster-info
           volumeMounts:
           - name: aws-credentials
             mountPath: /opt/aws-credentials
