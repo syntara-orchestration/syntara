@@ -1,0 +1,32 @@
+{
+  "name": "@syntara/qa-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0 <25",
+    "npm": ">=10 <13"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts && npm run test:qa-runner",
+    "test:qa-runner": "node --test ../../.agents/skills/my-qa-pr-run/tests/*.test.mjs",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.10.1",
+    "eslint": "10.13.0",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-plugin-boundaries": "7.4.0",
+    "eslint-plugin-slop": "0.1.3",
+    "jiti": "2.6.1",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.72.1"
+  }
+}

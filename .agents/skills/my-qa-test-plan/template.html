@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Test Plan — PLAN_TITLE</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>" />
+  <script>
+    document.documentElement.setAttribute('data-theme',
+      localStorage.getItem('test-plan-theme') ||
+      (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    )
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:               #f0f0f0;
+      --surface:          #f8f8f8;
+      --toolbar-bg:       #f5f5f5;
+      --border:           #b4b4b4;
+      --border-soft:      #e8e8e8;
+      --text:             #1a1a1a;
+      --text-muted:       #444;
+      --text-dim:         #888;
+      --highlight:        #1e82d8;
+      --highlight-hover:  #eef4fc;
+      --btn-bg:           linear-gradient(180deg, #f8f8f8 0%, #e4e4e4 100%);
+      --btn-bg-hover:     linear-gradient(180deg, #e8f2fd 0%, #c8def8 100%);
+      --btn-bg-active:    linear-gradient(180deg, #c8def8 0%, #a8c8f0 100%);
+      --btn-border:       #adadad;
+      --progress-track:   #fff;
+      --done-border:      #7bbf7b;
+      --done-bg:          #f5fbf5;
+      --done-text:        #2e7d32;
+      --done-num-bg:      #2e7d32;
+      --title-bg:         #f8f8f8;
+      --title-done-bg:    #f5fbf5;
+      --status-inset:     #fff;
+      --cb-bg:            #fff;
+      --cb-border:        #7a7a7a;
+      --pass-bg:          #e8f5e9;
+      --pass-border:      #66bb6a;
+      --pass-text:        #2e7d32;
+      --fail-bg:          #fbe9e7;
+      --fail-border:      #ef5350;
+      --fail-text:        #c62828;
+      --verdict-btn-bg:   #fff;
+      --verdict-btn-hover:#f5f5f5;
+      --has-fail-border:  #ef5350;
+      --has-fail-bg:      #fff8f7;
+    }
+
+    [data-theme="dark"] {
+      --bg:               #2b2b2b;
+      --surface:          #313335;
+      --toolbar-bg:       #2d2f31;
+      --border:           #555;
+      --border-soft:      #3d3d3d;
+      --text:             #bbbec4;
+      --text-muted:       #909090;
+      --text-dim:         #606060;
+      --highlight:        #2d7fc1;
+      --highlight-hover:  #1a3050;
+      --btn-bg:           linear-gradient(180deg, #3c3f41 0%, #323436 100%);
+      --btn-bg-hover:     linear-gradient(180deg, #1d3a57 0%, #18304d 100%);
+      --btn-bg-active:    linear-gradient(180deg, #18304d 0%, #132844 100%);
+      --btn-border:       #555;
+      --progress-track:   #1e1e1e;
+      --done-border:      #2e5a2e;
+      --done-bg:          #1e301e;
+      --done-text:        #5cb85c;
+      --done-num-bg:      #3a7a3a;
+      --title-bg:         #313335;
+      --title-done-bg:    #1e301e;
+      --status-inset:     #1e1e1e;
+      --cb-bg:            #45484a;
+      --cb-border:        #888;
+      --pass-bg:          #1e301e;
+      --pass-border:      #2e5a2e;
+      --pass-text:        #5cb85c;
+      --fail-bg:          #3a1e1e;
+      --fail-border:      #8b2020;
+      --fail-text:        #ef6b6b;
+      --verdict-btn-bg:   #3c3f41;
+      --verdict-btn-hover:#45484a;
+      --has-fail-border:  #8b2020;
+      --has-fail-bg:      #3a1e1e;
+    }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Title bar ── */
+    .title-bar {
+      background: linear-gradient(180deg, #2a82d8 0%, #1b6bbf 100%);
+      color: #fff;
+      padding: 7px 14px;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) minmax(0, 2fr);
+      align-items: start;
+      gap: 6px 10px;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    [data-theme="dark"] .title-bar {
+      background: linear-gradient(180deg, #1a5fa8 0%, #134d90 100%);
+    }
+    .title-bar-icon {
+      width: 16px; height: 16px;
+      background: #fff3; border: 1px solid #fff5; border-radius: 2px;
+      display: flex; align-items: center; justify-content: center; font-size: 10px;
+    }
+    .title-bar h1 {
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 400;
+      overflow-wrap: anywhere;
+    }
+    .title-bar-meta {
+      min-width: 0;
+      font-size: 11px;
+      opacity: 0.85;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+    }
+    .title-bar-meta span { opacity: 0.7; }
+    .title-bar-meta strong { opacity: 1; }
+    .title-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+    .title-bar-links a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      overflow-wrap: anywhere;
+    }
+    .title-bar-links a:hover { opacity: 1; }
+
+    @media (max-width: 760px) {
+      .title-bar { grid-template-columns: auto minmax(0, 1fr); }
+      .title-bar-meta { grid-column: 1 / -1; }
+    }
+
+    /* ── Toolbar ── */
+    .toolbar {
+      background: var(--toolbar-bg);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .progress-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .progress-wrap {
+      flex: 1; height: 16px;
+      border: 1px solid var(--btn-border);
+      background: var(--progress-track);
+      border-radius: 2px; overflow: hidden;
+      display: flex;
+    }
+    .progress-fill-pass {
+      height: 100%;
+      background: linear-gradient(180deg, #66bb6a 0%, #43a047 100%);
+      transition: width 0.25s ease; width: 0%;
+    }
+    .progress-fill-fail {
+      height: 100%;
+      background: linear-gradient(180deg, #ef5350 0%, #d32f2f 100%);
+      transition: width 0.25s ease; width: 0%;
+    }
+    [data-theme="dark"] .progress-fill-pass {
+      background: linear-gradient(180deg, #388e3c 0%, #2e7d32 100%);
+    }
+    [data-theme="dark"] .progress-fill-fail {
+      background: linear-gradient(180deg, #c62828 0%, #b71c1c 100%);
+    }
+
+    .btn {
+      border: 1px solid var(--btn-border);
+      background: var(--btn-bg);
+      color: var(--text);
+      font-size: 12px; font-family: inherit;
+      padding: 3px 12px; border-radius: 3px;
+      cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { background: var(--btn-bg-hover); border-color: var(--highlight); }
+    .btn:active { background: var(--btn-bg-active); }
+
+    .toast {
+      position: fixed; bottom: 40px; left: 50%;
+      transform: translateX(-50%);
+      background: var(--highlight); color: #fff;
+      padding: 6px 18px; border-radius: 4px;
+      font-size: 12px; opacity: 0;
+      transition: opacity 0.2s ease;
+      pointer-events: none; z-index: 100;
+    }
+    .toast.show { opacity: 1; }
+
+    /* ── Sections / GroupBox ── */
+    .sections {
+      flex: 1; overflow-y: auto; padding: 14px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+
+    .section {
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 10px 12px;
+      position: relative;
+      background: var(--surface);
+    }
+    .section.all-pass { border-color: var(--done-border); background: var(--done-bg); }
+    .section.has-fail { border-color: var(--has-fail-border); background: var(--has-fail-bg); }
+
+    .section-header {
+      display: flex; align-items: center; gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .section-title {
+      position: absolute; top: -8px; left: 10px;
+      background: var(--title-bg);
+      padding: 0 5px; font-size: 12px; font-weight: 600;
+      color: var(--text);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .section.all-pass .section-title {
+      color: var(--done-text);
+      background: var(--title-done-bg);
+    }
+    .section.has-fail .section-title {
+      color: var(--fail-text);
+      background: var(--has-fail-bg);
+    }
+
+    .section-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 16px; height: 16px;
+      background: var(--highlight); color: #fff;
+      font-size: 10px; font-weight: 700; border-radius: 2px;
+    }
+    .section.all-pass .section-num { background: var(--done-num-bg); }
+    .section.has-fail .section-num { background: var(--fail-border); }
+
+    .section-actions {
+      position: absolute; top: -8px; right: 10px;
+      display: flex; gap: 4px;
+    }
+    .section-actions .btn {
+      font-size: 11px; padding: 0 6px; line-height: 16px;
+      background: var(--title-bg);
+    }
+    .section.all-pass .section-actions .btn { background: var(--title-done-bg); }
+    .section.has-fail .section-actions .btn { background: var(--has-fail-bg); }
+
+    .items { display: flex; flex-direction: column; margin-top: 4px; }
+
+    .item {
+      display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+      padding: 4px 2px; border-bottom: 1px solid var(--border-soft);
+    }
+    .item:last-child { border-bottom: none; }
+
+    .item-content { flex: 1; min-width: 0; }
+    .item-text {
+      font-size: 12px; color: var(--text); line-height: 1.5; flex: 1;
+      padding-top: 1px;
+    }
+    .item-content code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.95em;
+      background: var(--cb-bg);
+      border: 1px solid var(--cb-border);
+      border-radius: 2px;
+      padding: 0 3px;
+      overflow-wrap: anywhere;
+    }
+    .item-steps {
+      margin: 5px 0 0 18px; padding-left: 14px;
+      color: var(--text); font-size: 12px; line-height: 1.5;
+    }
+    .item-steps li { padding-left: 2px; }
+    .item-steps li + li { margin-top: 2px; }
+    .item-expected { margin: 6px 0 0; color: var(--text); font-size: 12px; line-height: 1.5; }
+    .item-expected strong { font-weight: 600; }
+    .item.is-pass .item-text, .item.is-pass .item-steps, .item.is-pass .item-expected { color: var(--pass-text); }
+    .item.is-fail .item-text, .item.is-fail .item-steps, .item.is-fail .item-expected { color: var(--fail-text); }
+    .item-text a {
+      color: var(--highlight); text-decoration: underline; text-underline-offset: 2px;
+    }
+    .item-text a:hover { text-decoration-thickness: 2px; }
+    .item-text a:focus-visible {
+      outline: 2px solid var(--highlight); outline-offset: 2px; border-radius: 2px;
+    }
+
+    .item-note {
+      width: calc(100% - 32px); margin-left: 32px; min-height: 42px;
+      padding: 4px 6px; border: 1px solid var(--cb-border); border-radius: 2px;
+      background: var(--cb-bg); color: var(--text); font: inherit; resize: vertical;
+    }
+
+    .findings-preview {
+      margin: 0 14px 14px; padding: 10px 12px;
+      border: 1px solid var(--border); border-radius: 3px; background: var(--surface);
+    }
+    .findings-preview summary { cursor: pointer; font-weight: 600; }
+    .findings-output {
+      width: 100%; min-height: 150px; margin-top: 10px; padding: 8px;
+      border: 1px solid var(--cb-border); border-radius: 2px;
+      background: var(--cb-bg); color: var(--text); font: 12px ui-monospace, monospace; resize: vertical;
+    }
+    .recommendations { margin: 0 14px 14px; }
+    .recommendations label { display: block; margin-bottom: 5px; font-weight: 600; }
+    .recommendations textarea { width: 100%; min-height: 76px; }
+
+    .verdict-btns {
+      display: flex; gap: 2px; flex-shrink: 0;
+    }
+
+    .verdict-btn {
+      width: 24px; height: 22px;
+      border: 1px solid var(--cb-border);
+      background: var(--verdict-btn-bg);
+      border-radius: 2px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; line-height: 1;
+      color: var(--text-dim);
+      transition: all 0.1s ease;
+      user-select: none;
+    }
+    .verdict-btn:hover {
+      border-color: var(--highlight);
+      background: var(--verdict-btn-hover);
+    }
+    .verdict-btn.pass-active {
+      background: var(--pass-bg);
+      border-color: var(--pass-border);
+      color: var(--pass-text);
+    }
+    .verdict-btn.fail-active {
+      background: var(--fail-bg);
+      border-color: var(--fail-border);
+      color: var(--fail-text);
+    }
+    .verdict-btn.verdict-text { width: auto; padding: 0 5px; font-size: 10px; }
+    .verdict-btn.other-active { border-color: var(--highlight); color: var(--highlight); font-weight: 700; }
+
+    .source-status { padding: 8px 14px; color: var(--text); background: var(--surface); border-bottom: 1px solid var(--border-soft); }
+    .source-status summary { cursor: pointer; font-weight: 600; }
+    .source-record { margin: 7px 0 0; padding: 7px; border-left: 3px solid var(--border); background: var(--bg); overflow-wrap: anywhere; }
+    .source-record[data-status="complete"] { border-left-color: var(--done-border); }
+    .source-record[data-status="partial"], .source-record[data-status="blocked"], .source-record[data-status="unavailable"], .source-record[data-status="unknown"] { border-left-color: var(--fail-border); }
+    .source-record p { margin-top: 3px; color: var(--text-muted); }
+
+  </style>
+</head>
+<body>
+
+<div class="title-bar">
+  <div class="title-bar-icon">&#9632;</div>
+  <h1>Test Plan &mdash; PLAN_TITLE</h1>
+  <div class="title-bar-meta">
+    <span class="title-bar-links" id="header-links"></span>
+    <span>Branch: <strong>PLAN_BRANCH</strong></span>
+    <span>Manual QA</span>
+  </div>
+</div>
+
+<details class="source-status">
+  <summary>Sources and retrieval status</summary>
+  <div id="source-status"></div>
+</details>
+
+<details class="source-status">
+  <summary>Requirements and coverage basis</summary>
+  <div id="requirement-status"></div>
+</details>
+
+<div class="toolbar">
+  <span class="progress-label" id="progress-label">0 / 0</span>
+  <div class="progress-wrap">
+    <div class="progress-fill-pass" id="bar-pass"></div>
+    <div class="progress-fill-fail" id="bar-fail"></div>
+  </div>
+  <button class="btn" onclick="copyAll()">Copy All</button>
+  <button class="btn" onclick="copyFindings()">Copy Findings</button>
+  <button class="btn" id="theme-btn" onclick="toggleTheme()">&#9790; Dark</button>
+  <button class="btn" onclick="resetAll()">Reset All</button>
+</div>
+
+<div class="sections" id="sections"></div>
+
+<div class="recommendations">
+  <label for="recommendations">Overall recommendations</label>
+  <textarea id="recommendations" placeholder="Optional broader feedback or follow-up ideas"></textarea>
+</div>
+
+<details class="findings-preview">
+  <summary>Findings Markdown</summary>
+  <textarea class="findings-output" id="findings-output" readonly></textarea>
+</details>
+
+<div class="toast" id="toast"></div>
+
+<script>
+function normalizePlanItem(item) {
+  if (typeof item === 'string') return { text: item, links: [] }
+  if (!item || typeof item !== 'object' || typeof item.text !== 'string') {
+    throw new TypeError('Plan items must be strings or objects with text and optional links.')
+  }
+  const rawLinks = item.links === undefined ? [] : item.links
+  if (!Array.isArray(rawLinks)) throw new TypeError('Plan item links must be an array.')
+  const links = rawLinks.map(link => {
+    if (!link || typeof link !== 'object' || typeof link.label !== 'string' || !link.label.trim() || typeof link.url !== 'string') {
+      throw new TypeError('Each plan link must have a non-empty label and URL.')
+    }
+    let parsedUrl
+    try {
+      parsedUrl = new URL(link.url)
+    } catch {
+      throw new TypeError(`Invalid plan link URL: ${link.url}`)
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      throw new TypeError(`Plan links must use HTTP or HTTPS: ${link.url}`)
+    }
+    return { label: link.label.trim(), url: parsedUrl.href }
+  })
+  const hasSteps = Array.isArray(item.steps) && item.steps.length > 0
+  const hasExpected = typeof item.expected === 'string' && item.expected.trim().length > 0
+  if (hasSteps !== hasExpected) {
+    throw new TypeError('Structured plan items require both steps and expected.')
+  }
+  return hasSteps
+    ? { text: item.text, steps: item.steps, expected: item.expected, links }
+    : { text: item.text, links }
+}
+
+const plan = PLAN_DATA.map(section => ({
+  ...section,
+  items: section.items.map(normalizePlanItem),
+}))
+
+const STORAGE_KEY = 'PLAN_STORAGE_KEY'
+const RECOMMENDATIONS_KEY = `${STORAGE_KEY}-recommendations`
+const THEME_KEY   = 'test-plan-theme'
+const planTitle  = 'PLAN_TITLE'
+const headerLinks = {
+  pr: PLAN_PR_LINK,
+  sources: PLAN_SOURCE_LINKS,
+}
+const sourceCoverage = PLAN_SOURCE_COVERAGE
+const requirementCoverage = PLAN_REQUIREMENT_COVERAGE
+
+function renderHeaderLinks() {
+  const container = document.getElementById('header-links')
+  const addLink = linkInfo => {
+    if (!linkInfo) return
+    const { url, label } = linkInfo
+    if (!url || !label) return
+    const link = document.createElement('a')
+    link.href = url
+    link.target = '_blank'
+    link.rel = 'noopener noreferrer'
+    link.textContent = label
+    container.appendChild(link)
+  }
+  addLink(headerLinks.pr)
+  headerLinks.sources.forEach(addLink)
+}
+
+renderHeaderLinks()
+
+function renderSourceCoverage() {
+  const container = document.getElementById('source-status')
+  for (const source of sourceCoverage) {
+    const record = document.createElement('article')
+    record.className = 'source-record'
+    record.dataset.status = source.retrievalStatus
+    const heading = document.createElement('strong')
+    heading.textContent = `${source.kind}: ${source.identity} — ${source.retrievalStatus.toUpperCase()}`
+    record.appendChild(heading)
+    const contribution = document.createElement('p')
+    contribution.textContent = source.requirementIds.length
+      ? `Requirements contributed: ${source.requirementIds.join(', ')}`
+      : 'No requirements were recovered from this source.'
+    record.appendChild(contribution)
+    for (const detail of [source.evidence, source.gap]) {
+      if (!detail) continue
+      const paragraph = document.createElement('p')
+      paragraph.textContent = detail
+      record.appendChild(paragraph)
+    }
+    container.appendChild(record)
+  }
+}
+
+renderSourceCoverage()
+
+function renderRequirementCoverage() {
+  const container = document.getElementById('requirement-status')
+  if (requirementCoverage.length === 0) {
+    const empty = document.createElement('p')
+    empty.className = 'source-record'
+    empty.textContent = 'This plan has no structured requirement coverage data.'
+    container.appendChild(empty)
+    return
+  }
+  for (const requirement of requirementCoverage) {
+    const record = document.createElement('article')
+    record.className = 'source-record'
+    const heading = document.createElement('strong')
+    heading.textContent = `${requirement.id} — ${requirement.basis === 'formal' ? 'FORMAL CRITERION' : 'INFERRED FROM DIFF'}`
+    record.appendChild(heading)
+    const body = document.createElement('p')
+    body.textContent = requirement.text
+    record.appendChild(body)
+    const source = document.createElement('p')
+    source.textContent = `Sources: ${requirement.sourceIds.join(', ')}`
+    record.appendChild(source)
+    const checks = document.createElement('p')
+    checks.textContent = requirement.checkIds.length ? `Planned checks: ${requirement.checkIds.join(', ')}` : 'No planned check is mapped.'
+    record.appendChild(checks)
+    container.appendChild(record)
+  }
+}
+
+renderRequirementCoverage()
+
+function loadState() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') } catch { return {} } }
+function saveState(s) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)) } catch { /* file previews may not provide storage */ } }
+function k(si, ii) { return `${si}-${ii}` }
+function entry(key) {
+  const value = state[key]
+  return typeof value === 'string' ? { verdict: value, notes: '' } : (value || { verdict: '', notes: '' })
+}
+
+let state = loadState()
+let recommendations = localStorage.getItem(RECOMMENDATIONS_KEY) || ''
+
+let theme = document.documentElement.getAttribute('data-theme') || 'light'
+
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', theme)
+  document.getElementById('theme-btn').innerHTML = theme === 'dark' ? '&#9728; Light' : '&#9790; Dark'
+}
+
+function toggleTheme() {
+  theme = theme === 'dark' ? 'light' : 'dark'
+  try { localStorage.setItem(THEME_KEY, theme) } catch { /* file previews may not provide storage */ }
+  applyTheme()
+}
+
+applyTheme()
+
+function showToast(msg) {
+  const el = document.getElementById('toast')
+  el.textContent = msg
+  el.classList.add('show')
+  setTimeout(() => el.classList.remove('show'), 1500)
+}
+
+function setVerdict(si, ii, verdict) {
+  const key = k(si, ii)
+  const current = entry(key)
+  const nextVerdict = current.verdict === verdict ? '' : verdict
+  if (!nextVerdict && !current.notes) delete state[key]
+  else state[key] = { ...current, verdict: nextVerdict }
+  saveState(state)
+  render()
+}
+
+function setNotes(si, ii, notes) {
+  const key = k(si, ii)
+  const current = entry(key)
+  if (!current.verdict && !notes.trim()) delete state[key]
+  else state[key] = { ...current, notes }
+  saveState(state)
+  updateFindingsPreview()
+}
+
+function markdownCodeSpan(source) {
+  const runs = source.match(/`+/g) || []
+  const delimiter = '`'.repeat(Math.max(1, ...runs.map(run => run.length + 1)))
+  const needsPadding =
+    source.startsWith('`') || source.endsWith('`') || (source.startsWith(' ') && source.endsWith(' '))
+  const padding = needsPadding ? ' ' : ''
+  return delimiter + padding + source + padding + delimiter
+}
+
+function formatPlanText(text) {
+  return text.replace(/<code>([\s\S]*?)<\/code>/g, (_, source) => markdownCodeSpan(source))
+}
+
+function plainPlanText(text) {
+  return text.replace(/<\/?code>/g, '')
+}
+
+function formatPlanItem(item) {
+  const links = item.links.map(({ label, url }) => `[${label}](${url})`)
+  const text = formatPlanText(item.text)
+  return links.length ? links.join(' · ') + ' — ' + text : text
+}
+
+function formatPlanDetails(item) {
+  if (!item.steps || !item.expected) return []
+  return [
+    ...item.steps.map((step, index) => `  ${index + 1}. ${formatPlanText(step)}`),
+    '  **Expected:** ' + formatPlanText(item.expected),
+  ]
+}
+
+function formatSection(si) {
+  const section = plan[si]
+  let lines = ['## ' + (si + 1) + '. ' + section.title]
+  section.items.forEach((item, ii) => {
+    const { verdict, notes } = entry(k(si, ii))
+    const marker = verdict === 'pass' ? '✅ **PASS**' : verdict === 'fail' ? '❌ **FAIL**' : verdict === 'blocked' ? '⚠️ **BLOCKED**' : verdict === 'needs-human' ? '👤 **NEEDS HUMAN**' : '⬜ **NOT RUN**'
+    const comment = notes.trim()
+    lines.push('- ' + marker + ' — ' + formatPlanItem(item) + (verdict !== 'pass' && comment ? '  ' : ''))
+    lines.push(...formatPlanDetails(item))
+    if (verdict !== 'pass' && comment) {
+      const commentLines = comment.split(/\r?\n/)
+      lines.push('  **Comment:** ' + commentLines[0] + (commentLines.length > 1 ? '  ' : ''))
+      commentLines.slice(1).forEach((line, index) => {
+        lines.push('  ' + line + (index < commentLines.length - 2 ? '  ' : ''))
+      })
+    }
+  })
+  return lines.join('\n')
+}
+
+function formatAll() {
+  let lines = [`# Test Plan: ${planTitle}`, '']
+  plan.forEach((_, si) => {
+    lines.push(formatSection(si))
+    lines.push('')
+  })
+  const total = plan.reduce((n, s) => n + s.items.length, 0)
+  const passCount = Object.values(state).filter(v => entryValue(v).verdict === 'pass').length
+  const failCount = Object.values(state).filter(v => entryValue(v).verdict === 'fail').length
+  const blockedCount = Object.values(state).filter(v => entryValue(v).verdict === 'blocked').length
+  const humanCount = Object.values(state).filter(v => entryValue(v).verdict === 'needs-human').length
+  const remaining = total - passCount - failCount - blockedCount - humanCount
+  lines.push(`---`)
+  lines.push(`Pass: ${passCount} | Fail: ${failCount} | Blocked: ${blockedCount} | Needs human: ${humanCount} | Remaining: ${remaining} | Total: ${total}`)
+  return lines.join('\n')
+}
+
+function copySection(si) {
+  navigator.clipboard.writeText(formatSection(si))
+    .then(() => showToast('Section copied'))
+}
+
+function copyAll() {
+  navigator.clipboard.writeText(formatAll())
+    .then(() => showToast('Test plan copied'))
+}
+
+function entryValue(value) {
+  return typeof value === 'string' ? { verdict: value, notes: '' } : value
+}
+
+function formatFindings() {
+  const lines = ['# QA findings: ' + planTitle, '']
+  let count = 0
+  plan.forEach((section, si) => {
+    const findings = section.items.flatMap((item, ii) => {
+      const { verdict, notes } = entry(k(si, ii))
+      if (verdict !== 'fail') return []
+      count += 1
+      const comment = notes.trim()
+      return [
+        '### ❌ FAIL — ' + formatPlanItem(item),
+        ...formatPlanDetails(item),
+        ...(comment ? ['', '**Comment:**', '', comment] : []),
+        ''
+      ]
+    })
+    if (findings.length) lines.push('## ' + section.title, '', ...findings, '')
+  })
+  if (recommendations.trim()) lines.push('## Overall recommendations', '', recommendations.trim(), '')
+  return { count, hasRecommendations: !!recommendations.trim(), text: lines.join('\n').trim() }
+}
+
+function copyFindings() {
+  const { count, hasRecommendations, text } = formatFindings()
+  if (!count && !hasRecommendations) { showToast('No findings or recommendations to copy'); return }
+  navigator.clipboard.writeText(text).then(() => showToast(`${count} findings${hasRecommendations ? ' plus recommendations' : ''} copied`))
+}
+
+function updateFindingsPreview() {
+  const { count, hasRecommendations, text } = formatFindings()
+  document.getElementById('findings-output').value = count || hasRecommendations ? text : 'No failed checks or recommendations yet.'
+}
+
+function setRecommendations(value) {
+  recommendations = value
+  try { localStorage.setItem(RECOMMENDATIONS_KEY, value) } catch { /* file previews may not provide storage */ }
+  updateFindingsPreview()
+}
+
+function initializeRecommendationsInput() {
+  const input = document.getElementById('recommendations')
+  input.value = recommendations
+  input.addEventListener('input', () => setRecommendations(input.value))
+}
+
+// ── Render ──
+function appendPlanText(container, text) {
+  const codeSpan = /<code>([\s\S]*?)<\/code>/g
+  let offset = 0
+  let match
+
+  while ((match = codeSpan.exec(text)) !== null) {
+    container.appendChild(document.createTextNode(text.slice(offset, match.index)))
+    const code = document.createElement('code')
+    code.textContent = match[1]
+    container.appendChild(code)
+    offset = codeSpan.lastIndex
+  }
+
+  container.appendChild(document.createTextNode(text.slice(offset)))
+}
+
+function render() {
+  const container = document.getElementById('sections')
+  container.innerHTML = ''
+  plan.forEach((section, si) => {
+    const verdicts = section.items.map((_, ii) => entry(k(si, ii)).verdict)
+    const allJudged = verdicts.every(v => v === 'pass' || v === 'fail' || v === 'blocked' || v === 'needs-human')
+    const hasFail = verdicts.some(v => v === 'fail')
+    const allPass = allJudged && !hasFail
+
+    const div = document.createElement('div')
+    div.className = 'section' + (allPass ? ' all-pass' : '') + (hasFail ? ' has-fail' : '')
+
+    const titleEl = document.createElement('div')
+    titleEl.className = 'section-title'
+    titleEl.innerHTML = `<span class="section-num">${si + 1}</span>${section.title}`
+    div.appendChild(titleEl)
+
+    const actionsEl = document.createElement('div')
+    actionsEl.className = 'section-actions'
+    const copyBtn = document.createElement('button')
+    copyBtn.className = 'btn'
+    copyBtn.textContent = 'Copy'
+    copyBtn.addEventListener('click', () => copySection(si))
+    actionsEl.appendChild(copyBtn)
+    div.appendChild(actionsEl)
+
+    const itemsEl = document.createElement('div')
+    itemsEl.className = 'items'
+    section.items.forEach((planItem, ii) => {
+      const { verdict, notes } = entry(k(si, ii))
+      const item = document.createElement('div')
+      item.className = 'item' + (verdict === 'pass' ? ' is-pass' : '') + (verdict === 'fail' ? ' is-fail' : '')
+
+      const btns = document.createElement('div')
+      btns.className = 'verdict-btns'
+
+      const passBtn = document.createElement('button')
+      passBtn.className = 'verdict-btn' + (verdict === 'pass' ? ' pass-active' : '')
+      passBtn.innerHTML = '&#10003;'
+      passBtn.title = 'Pass'
+      passBtn.addEventListener('click', () => setVerdict(si, ii, 'pass'))
+
+      const failBtn = document.createElement('button')
+      failBtn.className = 'verdict-btn' + (verdict === 'fail' ? ' fail-active' : '')
+      failBtn.innerHTML = '&#10005;'
+      failBtn.title = 'Fail'
+      failBtn.addEventListener('click', () => setVerdict(si, ii, 'fail'))
+
+      btns.appendChild(passBtn)
+      btns.appendChild(failBtn)
+      for (const [value, text] of [['blocked', 'Blocked'], ['needs-human', 'Human']]) {
+        const button = document.createElement('button')
+        button.className = 'verdict-btn verdict-text' + (verdict === value ? ' other-active' : '')
+        button.textContent = text
+        button.title = value === 'blocked' ? 'Blocked' : 'Needs human'
+        button.setAttribute('aria-label', button.title)
+        button.addEventListener('click', () => setVerdict(si, ii, value))
+        btns.appendChild(button)
+      }
+
+      const label = document.createElement('span')
+      label.className = 'item-text'
+      planItem.links.forEach((fixtureLink, index) => {
+        if (index) label.appendChild(document.createTextNode(' · '))
+        const anchor = document.createElement('a')
+        anchor.href = fixtureLink.url
+        anchor.target = '_blank'
+        anchor.rel = 'noopener noreferrer'
+        anchor.textContent = fixtureLink.label
+        label.appendChild(anchor)
+      })
+      if (planItem.links.length) label.appendChild(document.createTextNode(' — '))
+      appendPlanText(label, planItem.text)
+      const itemContent = document.createElement('div')
+      itemContent.className = 'item-content'
+      itemContent.appendChild(label)
+      if (planItem.steps) {
+        const steps = document.createElement('ol')
+        steps.className = 'item-steps'
+        planItem.steps.forEach(step => {
+          const listItem = document.createElement('li')
+          appendPlanText(listItem, step)
+          steps.appendChild(listItem)
+        })
+        itemContent.appendChild(steps)
+        const expected = document.createElement('p')
+        expected.className = 'item-expected'
+        const expectedLabel = document.createElement('strong')
+        expectedLabel.textContent = 'Expected: '
+        expected.appendChild(expectedLabel)
+        appendPlanText(expected, planItem.expected)
+        itemContent.appendChild(expected)
+      }
+      const itemDescription = [
+        ...planItem.links.map(fixtureLink => fixtureLink.label),
+        plainPlanText(planItem.text),
+        ...(planItem.steps || []).map(plainPlanText),
+        ...(planItem.expected ? [plainPlanText(planItem.expected)] : []),
+      ].join(' — ')
+
+      const note = document.createElement('textarea')
+      note.className = 'item-note'
+      note.placeholder = 'Observation or reason'
+      note.value = notes
+      note.setAttribute('aria-label', `Observation or reason for: ${itemDescription}`)
+      note.addEventListener('input', () => setNotes(si, ii, note.value))
+
+      item.appendChild(btns)
+      item.appendChild(itemContent)
+      if (verdict === 'fail' || verdict === 'blocked' || verdict === 'needs-human') item.appendChild(note)
+      itemsEl.appendChild(item)
+    })
+
+    div.appendChild(itemsEl)
+    container.appendChild(div)
+  })
+  updateFindingsPreview()
+  updateProgress()
+}
+
+function updateProgress() {
+  const total = plan.reduce((n, s) => n + s.items.length, 0)
+  const passCount = Object.values(state).filter(v => entryValue(v).verdict === 'pass').length
+  const failCount = Object.values(state).filter(v => entryValue(v).verdict === 'fail').length
+  const blockedCount = Object.values(state).filter(v => entryValue(v).verdict === 'blocked').length
+  const humanCount = Object.values(state).filter(v => entryValue(v).verdict === 'needs-human').length
+  const remaining = total - passCount - failCount - blockedCount - humanCount
+
+  document.getElementById('bar-pass').style.width = `${(passCount / total) * 100}%`
+  document.getElementById('bar-fail').style.width = `${(failCount / total) * 100}%`
+  document.getElementById('progress-label').textContent =
+    `${passCount} pass / ${failCount} fail / ${blockedCount} blocked / ${humanCount} needs human / ${remaining} remaining`
+
+}
+
+function resetAll() {
+  if (confirm('Reset all verdicts?')) { state = {}; saveState(state); render() }
+}
+
+initializeRecommendationsInput()
+render()
+</script>
+</body>
+</html>

@@ -13,6 +13,7 @@ Contributor guidance, local setup, and CI references for working on Syntara.
 - [Frontend contributor guide](frontend-contributing.md)
 - [Windows setup guide](windows-setup-guide.md)
 - [Test quarantine workflow](ci/test-quarantine.md)
+- [Contributor QA tools](contributor-qa-tools.md)
 
 ## Backend
 
