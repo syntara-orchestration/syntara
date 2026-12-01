@@ -152,4 +152,6 @@ authentication selection so native and EP credential contracts remain distinct.
 
 Target, integration and bearer binding survive save/reopen. Unedited HTTP query
 parameters are retained when editing the step. Create the trusted HTTP integration
-through the integration API before selecting it in the designer.
+in Configuration → Integrations by choosing HTTP, entering its HTTPS origin and
+selecting an HTTP Bearer Token credential. The same configuration is also
+available through the integrations API.
