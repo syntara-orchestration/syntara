@@ -19,6 +19,14 @@ await test('public launcher exposes the syn command name', () => {
   assert.doesNotMatch(result.stdout, /success rate|service objective/i);
 });
 
+await test('the local launcher works through a symlink on PATH', async () => {
+  const link = join(await mkdtemp(join(tmpdir(), 'syn-launcher-')), 'syn');
+  await symlink(launcher, link);
+  const result = spawnSync(link, ['--help'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^Usage: syn /);
+});
+
 type Checkout = { workerModule: string; composeWorkerModule: string; settingsSource?: string };
 
 /** A minimal syntara-shaped checkout: Compose file, Makefile, and an importable package with a pydantic-like Settings. */

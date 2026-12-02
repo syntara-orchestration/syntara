@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Thin launcher: select Node 24 and hand off to the typed CLI.
 set -euo pipefail
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source_path="${BASH_SOURCE[0]}"
+while [[ -L "$source_path" ]]; do
+  source_dir="$(cd -P "$(dirname "$source_path")" && pwd)"
+  source_path="$(readlink "$source_path")"
+  [[ "$source_path" != /* ]] && source_path="$source_dir/$source_path"
+done
+repo_root="$(cd -P "$(dirname "$source_path")/.." && pwd)"
 package_root="$repo_root/packages/syn"
 loader="$package_root/node_modules/tsx/dist/loader.mjs"
 
