@@ -131,7 +131,7 @@ def _valid_input_config() -> dict[str, object]:
 
 
 @pytest.fixture(autouse=True)
-def mock_activity_context() -> Generator[MagicMock, None, None]:
+def mock_activity_context(monkeypatch: pytest.MonkeyPatch) -> Generator[MagicMock, None, None]:
     """Provide stable Temporal metadata without an activity worker."""
     info = MagicMock()
     info.attempt = 1
@@ -156,8 +156,8 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
             AsyncMock(return_value={"execution_id": EXECUTION_ID, "project_id": "test-project"}),
         ),
     ):
-        _FakeEPClient.responses = []
-        _FakeEPClient.submissions = []
+        monkeypatch.setattr(_FakeEPClient, "responses", [])
+        monkeypatch.setattr(_FakeEPClient, "submissions", [])
         yield activity_info
 
 
@@ -222,24 +222,30 @@ class TestAAPWorkflowDispatch:
     """Exercise the integration projection and result translation."""
 
     @pytest.mark.asyncio
-    async def test_completed_result_projects_integration_into_runtime_context(self) -> None:
-        _FakeEPClient.responses = [
-            {
-                "status": "completed",
-                "result": {
-                    "output": {
-                        "status": "completed",
-                        "workflow_job_id": 42,
-                        "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
-                        "workflow_job_status": "successful",
-                        "artifacts": {"key": "value"},
-                        "created": "2026-01-01T00:00:00Z",
-                        "started": "2026-01-01T00:00:01Z",
-                        "finished": "2026-01-01T00:00:02Z",
-                    }
-                },
-            }
-        ]
+    async def test_completed_result_projects_integration_into_runtime_context(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "completed",
+                            "workflow_job_id": 42,
+                            "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
+                            "workflow_job_status": "successful",
+                            "artifacts": {"key": "value"},
+                            "created": "2026-01-01T00:00:00Z",
+                            "started": "2026-01-01T00:00:01Z",
+                            "finished": "2026-01-01T00:00:02Z",
+                        }
+                    },
+                }
+            ],
+        )
 
         result = await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID)
 
@@ -261,7 +267,9 @@ class TestAAPWorkflowDispatch:
         assert runtime_context["aapCaCertificate"] == "-----BEGIN CERTIFICATE-----"
 
     @pytest.mark.asyncio
-    async def test_ca_certificate_is_dropped_when_verification_is_disabled(self) -> None:
+    async def test_ca_certificate_is_dropped_when_verification_is_disabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The container step rejects CA + verify off; mirror the in-process helper."""
         input_config = _valid_input_config()
         input_config["_resolved_integration"] = {
@@ -269,20 +277,24 @@ class TestAAPWorkflowDispatch:
             "verify_ssl": False,
             "ca_certificate": "-----BEGIN CERTIFICATE-----",
         }
-        _FakeEPClient.responses = [
-            {
-                "status": "completed",
-                "result": {
-                    "output": {
-                        "status": "completed",
-                        "workflow_job_id": 42,
-                        "created": "2026-01-01T00:00:00Z",
-                        "started": "2026-01-01T00:00:01Z",
-                        "finished": "2026-01-01T00:00:02Z",
-                    }
-                },
-            }
-        ]
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "completed",
+                            "workflow_job_id": 42,
+                            "created": "2026-01-01T00:00:00Z",
+                            "started": "2026-01-01T00:00:01Z",
+                            "finished": "2026-01-01T00:00:02Z",
+                        }
+                    },
+                }
+            ],
+        )
 
         await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID)
 
@@ -291,21 +303,25 @@ class TestAAPWorkflowDispatch:
         assert "aapCaCertificate" not in runtime_context
 
     @pytest.mark.asyncio
-    async def test_ao_only_identifiers_are_not_forwarded_as_inputs(self) -> None:
-        _FakeEPClient.responses = [
-            {
-                "status": "completed",
-                "result": {
-                    "output": {
-                        "status": "completed",
-                        "workflow_job_id": 1,
-                        "created": "2026-01-01T00:00:00Z",
-                        "started": "2026-01-01T00:00:01Z",
-                        "finished": "2026-01-01T00:00:02Z",
-                    }
-                },
-            }
-        ]
+    async def test_ao_only_identifiers_are_not_forwarded_as_inputs(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "completed",
+                            "workflow_job_id": 1,
+                            "created": "2026-01-01T00:00:00Z",
+                            "started": "2026-01-01T00:00:01Z",
+                            "finished": "2026-01-01T00:00:02Z",
+                        }
+                    },
+                }
+            ],
+        )
 
         await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID)
 
@@ -323,22 +339,26 @@ class TestAAPWorkflowDispatch:
         ]
 
     @pytest.mark.asyncio
-    async def test_runtime_context_carries_callback_projection_inputs(self) -> None:
+    async def test_runtime_context_carries_callback_projection_inputs(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """The callback path re-derives its projection from the echoed context."""
-        _FakeEPClient.responses = [
-            {
-                "status": "completed",
-                "result": {
-                    "output": {
-                        "status": "completed",
-                        "workflow_job_id": 42,
-                        "created": "2026-01-01T00:00:00Z",
-                        "started": "2026-01-01T00:00:01Z",
-                        "finished": "2026-01-01T00:00:02Z",
-                    }
-                },
-            }
-        ]
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "completed",
+                            "workflow_job_id": 42,
+                            "created": "2026-01-01T00:00:00Z",
+                            "started": "2026-01-01T00:00:01Z",
+                            "finished": "2026-01-01T00:00:02Z",
+                        }
+                    },
+                }
+            ],
+        )
 
         await execute_aap_workflow_ep_activity(_valid_input_config(), {"job_id": "workflow_job_id"}, EXECUTION_ID)
 
@@ -348,20 +368,24 @@ class TestAAPWorkflowDispatch:
         assert runtime_context["aapOutputConfig"] == {"job_id": "workflow_job_id"}
 
     @pytest.mark.asyncio
-    async def test_failed_status_raises_non_retryable_with_output(self) -> None:
-        _FakeEPClient.responses = [
-            {
-                "status": "completed",
-                "result": {
-                    "output": {
-                        "status": "failed",
-                        "error": "workflow job failed",
-                        "workflow_job_id": 42,
-                        "workflow_job_status": "failed",
-                    }
-                },
-            }
-        ]
+    async def test_failed_status_raises_non_retryable_with_output(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "failed",
+                            "error": "workflow job failed",
+                            "workflow_job_id": 42,
+                            "workflow_job_status": "failed",
+                        }
+                    },
+                }
+            ],
+        )
 
         input_config = _valid_input_config()
 
@@ -459,24 +483,28 @@ class TestAAPWorkflowAuditEvents:
     """Audit events are derived from the projected result."""
 
     @pytest.mark.asyncio
-    async def test_completed_result_emits_launched_and_completed(self) -> None:
-        _FakeEPClient.responses = [
-            {
-                "status": "completed",
-                "result": {
-                    "output": {
-                        "status": "completed",
-                        "workflow_job_id": 42,
-                        "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
-                        "workflow_job_status": "successful",
-                        "artifacts": {"key": "value"},
-                        "created": "2026-01-01T00:00:00Z",
-                        "started": "2026-01-01T00:00:01Z",
-                        "finished": "2026-01-01T00:00:02Z",
-                    }
-                },
-            }
-        ]
+    async def test_completed_result_emits_launched_and_completed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "completed",
+                            "workflow_job_id": 42,
+                            "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
+                            "workflow_job_status": "successful",
+                            "artifacts": {"key": "value"},
+                            "created": "2026-01-01T00:00:00Z",
+                            "started": "2026-01-01T00:00:01Z",
+                            "finished": "2026-01-01T00:00:02Z",
+                        }
+                    },
+                }
+            ],
+        )
 
         with (
             patch.object(aap_result_module, "emit_launched") as emit_launched,
@@ -495,20 +523,24 @@ class TestAAPWorkflowAuditEvents:
         assert emit_completed.call_args.kwargs["final_status"] == "successful"
 
     @pytest.mark.asyncio
-    async def test_failed_result_emits_launched_and_failed(self) -> None:
-        _FakeEPClient.responses = [
-            {
-                "status": "completed",
-                "result": {
-                    "output": {
-                        "status": "failed",
-                        "error": "child job failed",
-                        "workflow_job_id": 42,
-                        "workflow_job_status": "failed",
-                    }
-                },
-            }
-        ]
+    async def test_failed_result_emits_launched_and_failed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "failed",
+                            "error": "child job failed",
+                            "workflow_job_id": 42,
+                            "workflow_job_status": "failed",
+                        }
+                    },
+                }
+            ],
+        )
 
         with (
             patch.object(aap_result_module, "emit_launched") as emit_launched,
@@ -525,26 +557,30 @@ class TestAAPWorkflowAuditEvents:
         assert emit_completed.call_count == 0
 
     @pytest.mark.asyncio
-    async def test_name_based_template_skips_audit_events(self) -> None:
+    async def test_name_based_template_skips_audit_events(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Emitters no-op without a template ID, matching in-process behavior."""
         input_config = _valid_input_config()
         input_config.pop("workflow_job_template_id")
         input_config["workflow_job_template_name"] = "deploy"
         input_config["organization_name"] = "org"
-        _FakeEPClient.responses = [
-            {
-                "status": "completed",
-                "result": {
-                    "output": {
-                        "status": "completed",
-                        "workflow_job_id": 42,
-                        "created": "2026-01-01T00:00:00Z",
-                        "started": "2026-01-01T00:00:01Z",
-                        "finished": "2026-01-01T00:00:02Z",
-                    }
-                },
-            }
-        ]
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "completed",
+                            "workflow_job_id": 42,
+                            "created": "2026-01-01T00:00:00Z",
+                            "started": "2026-01-01T00:00:01Z",
+                            "finished": "2026-01-01T00:00:02Z",
+                        }
+                    },
+                }
+            ],
+        )
 
         with (
             patch.object(aap_result_module, "emit_launched") as emit_launched,
