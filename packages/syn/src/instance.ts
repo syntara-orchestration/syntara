@@ -968,7 +968,7 @@ export async function startInstance(ctx: Context, repo: string, request: StartRe
       if (previous !== null) {
         await stopProcesses(previous);
         if (await recordedConnectionRunning(previous)) await removeRedis(previous);
-        else
+        else if (previous.mode === 'full')
           ctx.report(
             `instance ${previous.id}: Podman connection ${previous.connection ?? 'none'} is not running; Redis will be replaced when it starts`,
           );
@@ -1005,7 +1005,7 @@ async function stopLocked(ctx: Context, id: string): Promise<InstanceRecord | nu
   if (record === null) return null;
   await stopProcesses(record);
   if (await recordedConnectionRunning(record)) await removeRedis(record);
-  else
+  else if (record.mode === 'full')
     ctx.report(
       `instance ${record.id}: Podman connection ${record.connection ?? 'none'} is not running; Redis is not running either`,
     );
