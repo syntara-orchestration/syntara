@@ -54,13 +54,12 @@ or private source configuration in committed examples.
 ## Checks
 
 ```sh
-npm --prefix packages/syn run check
-npm --prefix packages/skill-tools run check
+npm --prefix packages run check
 python3 -m unittest discover -s .agents/skills/qa-test-plan/tests -p 'test_*.py'
 ```
 
-Each package `check` runs ESLint, TypeScript, knip, and the package tests. CI
-runs the same checks plus the Python bridge tests.
+The workspace `check` runs ESLint, TypeScript, knip, and tests in both
+packages. CI runs the same check plus the Python bridge tests.
 
 ## State and data
 

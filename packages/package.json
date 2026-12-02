@@ -22,6 +22,10 @@
     "typescript-eslint": "8.72.1"
   },
   "scripts": {
-    "knip": "npm run knip --workspaces --if-present"
+    "check": "npm run check --workspaces --if-present",
+    "knip": "npm run knip --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
   }
 }
