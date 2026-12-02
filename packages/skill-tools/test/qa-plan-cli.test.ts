@@ -10,7 +10,65 @@ import { QaPlanSchema } from '../src/qa-plan/plan.js';
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = join(packageRoot, 'src/qa-plan/cli.ts');
 const loaderPath = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
-const examplePath = join(packageRoot, 'examples/qa-plan.json');
+const examplePath = join(packageRoot, 'examples/qa-plan-multiple-sources.json');
+
+/** A minimal plan without structured execution, used for fixture-blocker rendering. */
+const minimalPlan = {
+  schemaVersion: 2,
+  pr: {
+    number: 123,
+    title: 'Example change',
+    branch: 'example/change',
+    headSha: '0123456789abcdef0123456789abcdef01234567',
+    url: { label: 'PR #123', url: 'https://github.com/example/project/pull/123' },
+  },
+  sources: [
+    {
+      id: 'source.diff',
+      kind: 'pull-request-diff',
+      identity: 'Current pull request diff',
+      retrievalStatus: 'complete',
+      evidence: 'Read the diff and changed-file list at the recorded head.',
+      requirementIds: [],
+      links: [],
+    },
+  ],
+  sections: [
+    {
+      title: 'Example checks',
+      checks: [
+        {
+          id: 'example.first',
+          text: 'Open the changed page.',
+          links: [],
+          criteriaMapping: ['The page is available'],
+          state: { kind: 'self-contained', evidence: 'No persisted state is required.' },
+        },
+        {
+          id: 'example.second',
+          text: 'Confirm the main action is available.',
+          links: [],
+          criteriaMapping: ['The main action is available'],
+          state: { kind: 'self-contained', evidence: 'No persisted state is required.' },
+        },
+        {
+          id: 'example.third',
+          text: 'Confirm invalid input is handled.',
+          links: [],
+          criteriaMapping: ['Invalid input is handled'],
+          state: { kind: 'self-contained', evidence: 'No persisted state is required.' },
+        },
+        {
+          id: 'example.fourth',
+          text: 'Reload and confirm the saved state remains.',
+          links: [],
+          criteriaMapping: ['Saved state remains'],
+          state: { kind: 'self-contained', evidence: 'No persisted state is required.' },
+        },
+      ],
+    },
+  ],
+};
 
 function invoke(args: string[]): SpawnSyncReturns<string> {
   return spawnSync(process.execPath, ['--import', loaderPath, cliPath, ...args], { encoding: 'utf8' });
@@ -45,7 +103,7 @@ await test('CLI validates, renders with distinct generation IDs, and rejects bad
 await test('CLI reports blocked fixture prerequisites without publishing output', async (context) => {
   const directory = await mkdtemp(join(tmpdir(), 'qa-plan-blocked-'));
   context.after(async () => rm(directory, { recursive: true, force: true }));
-  const source = QaPlanSchema.parse(JSON.parse(await readFile(examplePath, 'utf8')));
+  const source = QaPlanSchema.parse(structuredClone(minimalPlan));
   const firstSection = source.sections[0];
   if (firstSection === undefined) throw new Error('Example plan has no sections.');
   const firstCheck = firstSection.checks[0];
