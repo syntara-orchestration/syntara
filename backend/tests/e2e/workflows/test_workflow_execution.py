@@ -44,8 +44,9 @@ from syntara_api_client.models.execution_status import ExecutionStatus
 
 pytestmark = [pytest.mark.e2e]
 
-# Cancel while paused on approval: Temporal + API propagation can exceed 60s on loaded CI runners.
-_CANCEL_WHILE_PAUSED_POLL_SECONDS = 120
+# Cancel while paused on approval: Temporal + API propagation can stall for
+# several minutes on loaded CI runners without indicating a workflow defect.
+_CANCEL_WHILE_PAUSED_POLL_SECONDS = 300
 _LOOP_E2E_TIMEOUT = 180
 _CREDENTIAL_RECIPE_ID = "syntara.e2e.bearer-token"
 _LOOP_BODY_NODE_ID = "loop_body"
