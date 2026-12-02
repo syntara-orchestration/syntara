@@ -3,13 +3,12 @@ import { useState, type ReactNode } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
 import { SynLink } from '../../components/SynLink'
-import type { BlockedStepType } from '../workflows/useStepTypePermissions'
 
 type BuilderReadOnlyBannerProps = Readonly<{
   canEdit: boolean
   isLoading: boolean
   isBuiltin: boolean
-  blockedStepTypes?: BlockedStepType[]
+  hasBlockedStepTypes?: boolean
   permissionCheckError?: boolean
   onRetryPermissionCheck?: () => void
   runUsesSavedVersion?: boolean
@@ -42,7 +41,7 @@ export function BuilderReadOnlyBanner({
   canEdit,
   isLoading,
   isBuiltin,
-  blockedStepTypes = [],
+  hasBlockedStepTypes = false,
   permissionCheckError = false,
   onRetryPermissionCheck,
   runUsesSavedVersion = false,
@@ -56,10 +55,10 @@ export function BuilderReadOnlyBanner({
   } else if (isBuiltin) {
     title = 'This is a built-in workflow.'
     description = 'Built-in workflows cannot be modified.'
-  } else if (blockedStepTypes.length > 0) {
+  } else if (hasBlockedStepTypes) {
     description = (
       <>
-        This workflow contains step types that your assigned policies don’t allow you to edit. Check your{' '}
+        This workflow contains step types that your assigned policies don&apos;t allow you to edit. Check your{' '}
         <SynLink to={`${AppRoute.MyProfile.Root}/permissions`}>permissions</SynLink>.
       </>
     )

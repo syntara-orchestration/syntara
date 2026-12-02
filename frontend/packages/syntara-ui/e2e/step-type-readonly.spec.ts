@@ -82,12 +82,11 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
         'Editing is unavailable. This workflow is read-only.'
       )
       await expect(app.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
-      await expect(
-        app.getByText('This workflow contains step types that your assigned policies don’t allow you to edit.', {
-          exact: false,
-        })
-      ).toBeVisible()
-      await expect(app.getByRole('link', { name: 'permissions' })).toHaveAttribute('href', '/my-profile/permissions')
+      const permissionsLink = app.getByRole('link', { name: 'permissions', exact: true })
+      await expect(permissionsLink.locator('..')).toHaveText(
+        "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
+      )
+      await expect(permissionsLink).toHaveAttribute('href', '/my-profile/permissions')
       await expect(app.getByRole('textbox', { name: 'Workflow name' })).toBeDisabled()
       await expect(app.getByRole('button', { name: 'Add step' })).toHaveAttribute('aria-disabled', 'true')
       await expect(app.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
@@ -118,9 +117,10 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       await expect(app.getByRole('tooltip')).toHaveText(reason)
 
       await back.click()
-      await app.getByRole('link', { name: 'permissions' }).press('Enter')
+      await permissionsLink.press('Enter')
       await expect(app).toHaveURL(toAppUrl('/my-profile/permissions'))
       await expect(app.getByRole('heading', { level: 1, name: 'My Profile' })).toBeVisible()
+      await expect(app.getByRole('tab', { name: 'Permissions', exact: true, selected: true })).toBeVisible()
     } finally {
       if (workflowId) await deleteWorkflowViaApi(app, workflowId)
     }

@@ -9,11 +9,6 @@ import { BuilderReadOnlyBanner } from './BuilderReadOnlyBanner'
 
 vi.mock('@tanstack/react-router', async () => vi.importActual('@tanstack/react-router'))
 
-const blockedStepTypes = [
-  { kind: 'script', label: 'Script' },
-  { kind: 'http_request', label: 'REST API' },
-]
-
 describe('BuilderReadOnlyBanner', () => {
   it('keeps an empty status region mounted when editing is available', () => {
     render(<BuilderReadOnlyBanner canEdit={true} isLoading={false} isBuiltin={false} />)
@@ -65,9 +60,7 @@ describe('BuilderReadOnlyBanner', () => {
   })
 
   it('renders built-in messaging when a built-in workflow includes blocked step types', () => {
-    render(
-      <BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={true} blockedStepTypes={blockedStepTypes} />
-    )
+    render(<BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={true} hasBlockedStepTypes />)
     expect(screen.getByText('Built-in workflows cannot be modified.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'permissions' })).not.toBeInTheDocument()
   })
@@ -86,13 +79,10 @@ describe('BuilderReadOnlyBanner', () => {
     ).toBeInTheDocument()
   })
 
-  it.each([
-    { scenario: 'one blocked step type', blocked: blockedStepTypes.slice(0, 1) },
-    { scenario: 'multiple blocked step types', blocked: blockedStepTypes },
-  ])('links to profile permissions with the same message for $scenario', async ({ blocked }) => {
+  it('links to profile permissions when step types are blocked', async () => {
     const user = userEvent.setup()
     const { container } = render(
-      <BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={false} blockedStepTypes={blocked} />,
+      <BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={false} hasBlockedStepTypes />,
       { wrapper: createTestRouter() }
     )
 
@@ -106,7 +96,7 @@ describe('BuilderReadOnlyBanner', () => {
       screen.getByText(
         (_, element) =>
           element?.textContent ===
-          'This workflow contains step types that your assigned policies don’t allow you to edit. Check your permissions.'
+          "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
       )
     ).toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
