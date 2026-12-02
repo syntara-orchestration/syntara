@@ -1018,6 +1018,50 @@ describe('Executions Component', () => {
       // Falls back to project ID string when project is not in the list
       expect(screen.getByText('unknown-proj-id')).toBeInTheDocument()
     })
+
+    it('lists older runs from other projects when the built-in project has many newer runs', () => {
+      mockUseProjectSelector.mockReturnValue({
+        selectedProject: null,
+        isAllProjects: true,
+        projects: [
+          { id: 'proj-1', name: 'Project Alpha' },
+          { id: 'builtin-proj', name: 'built-in', is_builtin: true } as { id: string; name: string },
+        ],
+        ProjectSelector: null,
+      })
+
+      const newerBuiltinRuns = Array.from({ length: 20 }, (_, i) => ({
+        ...mockExecutions[0],
+        id: `builtin-run-${i}`,
+        workflow_name: 'Integration Health Check',
+        project_id: 'builtin-proj',
+        created_at: '2025-01-02T10:00:00Z',
+      }))
+      const olderProjectRun = { ...mockExecutions[0], project_id: 'proj-1' }
+
+      // Like the API: newest first, 20 per page. Built-in runs are left out only
+      // when the request asks for it.
+      vi.mocked(executionsClient.useQuery).mockImplementation(((
+        _method: string,
+        _path: string,
+        options: { params: { query: Record<string, string | undefined> } }
+      ) => {
+        const excluded = (options.params.query['project_id[not_in]'] ?? '').split(',')
+        const resources = excluded.includes('builtin-proj') ? [olderProjectRun] : newerBuiltinRuns
+        return {
+          data: { resources, total: resources.length, next: null, prev: null },
+          isPending: false,
+          isFetching: false,
+          error: null,
+        }
+      }) as never)
+
+      render(<Executions />, { wrapper: TestWrapper })
+
+      expect(screen.queryByText('No executions yet')).not.toBeInTheDocument()
+      expect(screen.getByText('Project Alpha')).toBeInTheDocument()
+      expect(screen.getByText('Hello World Workflow')).toBeInTheDocument()
+    })
   })
 
   describe('Project filtering', () => {

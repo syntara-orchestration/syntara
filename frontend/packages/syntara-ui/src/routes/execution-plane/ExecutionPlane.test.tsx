@@ -11,7 +11,6 @@ import { useCanI } from '../../hooks/useCanI'
 import { AlertProvider } from '../../providers/alerts/AlertProvider'
 import { assertUrlParam } from '../../test/filter-test-helpers'
 import { expectPageTitle } from '../../test/pageTitle'
-import { routerTestState } from '../../test/setup'
 
 import ExecutionPlane from './ExecutionPlane'
 
@@ -143,14 +142,16 @@ describe('ExecutionPlane', () => {
     expect(screen.getByRole('button', { name: 'Actions for Staging OpenShift' })).toBeInTheDocument()
   })
 
-  it('navigates to the edit page from the row actions menu', async () => {
+  it('links to the edit page from the row actions menu', async () => {
     const user = userEvent.setup()
     render(<ExecutionPlane />, { wrapper })
 
     await user.click(await screen.findByRole('button', { name: 'Actions for Staging OpenShift' }))
-    await user.click(screen.getByRole('menuitem', { name: /Edit execution target/i }))
 
-    expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/execution-plane/et-002/edit' })
+    expect(screen.getByRole('menuitem', { name: /Edit execution target/i })).toHaveAttribute(
+      'href',
+      '/execution-plane/et-002/edit'
+    )
   })
 
   it('opens delete confirmation from the row actions menu', async () => {
@@ -395,15 +396,14 @@ describe('ExecutionPlane', () => {
     expect(screen.queryByRole('button', { name: 'Configure execution target' })).not.toBeInTheDocument()
   })
 
-  it('navigates to create from the toolbar configure action', async () => {
-    const user = userEvent.setup()
+  it('links to create from the toolbar configure action', async () => {
     render(<ExecutionPlane />, { wrapper })
 
     expect(await screen.findByRole('link', { name: 'Prod OpenShift West' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Configure execution target' }))
 
-    expect(routerTestState.navigate).toHaveBeenCalledWith(
-      expect.objectContaining({ to: AppRoute.ExecutionPlane.Create })
+    expect(screen.getByRole('link', { name: 'Configure execution target' })).toHaveAttribute(
+      'href',
+      AppRoute.ExecutionPlane.Create
     )
   })
 
