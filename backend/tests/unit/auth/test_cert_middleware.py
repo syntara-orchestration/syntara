@@ -452,6 +452,14 @@ class TestUserFromCert:
 class TestAllowlistDriftWarning:
     """Tests for startup warning when KNOWN_SERVICE_CNS ⊄ allowlist."""
 
+    def test_rejects_execution_plane_callback_cn_matching_internal_service_cn(
+        self,
+        override_settings: Callable[..., AbstractContextManager[object]],
+    ) -> None:
+        with override_settings(ep_callback_service_cn="backend.ao.svc", s2s_tls_enabled=True):
+            with pytest.raises(ValueError, match="Execution Plane callback CN must not match an internal service CN"):
+                ClientCertAuthMiddleware(AsyncMock())
+
     def test_warns_when_known_cns_missing_from_allowlist(self) -> None:
         with (
             patch("syntara.auth.cert_middleware.get_settings") as mock,
