@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { ComposeFile } from './compat-contracts.js';
-import { composeEnvironment } from './compat-decide.js';
+import { composeEnvironment } from './compose.js';
+import type { ComposeFile } from './compose.js';
 import {
   INSTANCE_PORT_BASE,
   LOCK_PORT_BASE,

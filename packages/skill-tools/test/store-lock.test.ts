@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,12 +14,7 @@ await test('a lock left by a dead process is reclaimed', async () => {
     const finished = spawnSync(process.execPath, ['-e', '']);
     assert.equal(finished.status, 0);
     writeFileSync(lock, String(finished.pid), { mode: 0o600 });
-    const fd = acquireWriterLock(lock);
-    try {
-      writeFileSync(fd, String(process.pid), { flush: true });
-    } finally {
-      closeSync(fd);
-    }
+    acquireWriterLock(lock);
     assert.equal((await readFile(lock, 'utf8')).trim(), String(process.pid));
   } finally {
     await rm(directory, { force: true, recursive: true });
@@ -42,9 +37,8 @@ await test('an empty or corrupt lock is treated as stale', async () => {
   const lock = join(directory, 'writer.lock');
   try {
     writeFileSync(lock, 'not-a-pid', { mode: 0o600 });
-    const fd = acquireWriterLock(lock);
-    closeSync(fd);
-    assert.equal((await readFile(lock, 'utf8')).length, 0);
+    acquireWriterLock(lock);
+    assert.equal((await readFile(lock, 'utf8')).trim(), String(process.pid));
   } finally {
     await rm(directory, { force: true, recursive: true });
   }

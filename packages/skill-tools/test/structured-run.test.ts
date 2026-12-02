@@ -12,7 +12,7 @@ import { validateQaPlan } from '../src/qa-plan/plan.js';
 import type { QaPlan } from '../src/qa-plan/plan.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const loader = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const loader = join(packageRoot, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs');
 const qaRunCli = join(packageRoot, 'src/qa-run-cli.ts');
 const example = join(packageRoot, 'examples/qa-plan-multiple-sources.json');
 

@@ -113,8 +113,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   let sharedState: SharedState = store !== null ? resultState() : {};
   let sharedRecommendations = store?.snapshot().recommendations ?? '';
   let version = 0;
-  let saveFault = false;
-  const conflictedWriters = new Set<string>();
   let liveFrame: Buffer | null = null;
   let liveVersion = 0;
   let liveMessage = 'Waiting for the isolated browser';
@@ -515,7 +513,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     request: IncomingMessage,
     limit: number,
     response: ServerResponse,
-    onTooLarge: () => void = () => undefined,
   ): Promise<string | null> {
     const source: AsyncIterable<unknown> = request;
     const chunks: Buffer[] = [];
@@ -525,7 +522,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       size += buffer.length;
       if (size > limit) {
         request.resume();
-        onTooLarge();
         send(response, 413, JSON.stringify({ error: 'too_large' }));
         return null;
       }
@@ -712,8 +708,6 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           }),
         );
       try {
-        if (saveFault || conflictedWriters.size > 0)
-          throw new Error('A shared edit conflicted or failed; reload, reconcile, and save the plan before export');
         const startedAt = new Date().toISOString();
         const started = performance.now();
         store.assertComplete();
@@ -846,9 +840,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
         return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
       try {
-        const body = await readBody(request, 500000, response, () => {
-          saveFault = true;
-        });
+        const body = await readBody(request, 500000, response);
         if (body === null) return;
         const value: unknown = JSON.parse(body);
         const record = isRecord(value) ? value : null;
@@ -878,11 +870,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           typeof writer !== 'string' ||
           !/^[A-Za-z0-9-]{8,80}$/.test(writer)
         ) {
-          saveFault = true;
           return send(response, 400, JSON.stringify({ error: 'invalid_state' }));
         }
         if (requestVersion !== version) {
-          conflictedWriters.add(writer);
           return send(response, 409, JSON.stringify({ error: 'stale_version', version }));
         }
         if (store !== null) {
@@ -897,12 +887,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           );
         }
         sharedRecommendations = recommendations;
-        conflictedWriters.delete(writer);
-        saveFault = false;
         version += 1;
         return send(response, 200, JSON.stringify({ version }));
       } catch (error) {
-        saveFault = true;
         return send(
           response,
           400,

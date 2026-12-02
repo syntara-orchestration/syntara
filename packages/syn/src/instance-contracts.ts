@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** User-facing CLI name. */
+export const TOOL_NAME = 'syn';
+
 export const SHARED_NETWORK = 'syn-shared';
 export const SHARED_PREFIX = 'syn-shared-';
 export const OWNER_LABEL = 'syn.owner';

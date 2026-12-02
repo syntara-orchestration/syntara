@@ -21,7 +21,6 @@ Commands:
   admin-password   Sync the stored admin password into the instance database
   pw-copy          Copy the admin password to the clipboard
   doctor           Read-only host diagnostics; never starts a VM
-  doctor compat    Check a checkout against what Syn relies on
   help             Show this help
 
 Selection (stop, destroy, logs, url, admin-password, pw-copy):
@@ -37,7 +36,6 @@ Flags:
   nuke            --yes              perform the removal printed by the dry run
   logs            -f                 follow; -n N lines (default 200)
   status, list, doctor   --json
-  doctor compat   [--repo PATH] [--expectations syn|FILE] [--python CMD] [--timeout-ms N] [--json]
 
 Ports: shared services 41000-41999; instance slot N (0-99) uses 42000+10N; locks 43000-43999
 (api +0, ui +1, redis +2, mock +3, storybook +4).
@@ -48,4 +46,3 @@ Environment:
   SYN_PODMAN_MACHINE    Podman machine to use (default: running machine, else the default)
 
 Exit status: 0 success, 1 failure, 64 usage error, 130 cancelled.
-doctor compat: 0 compatible, 1 warnings, 2 incompatible, 3 unknown.

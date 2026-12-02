@@ -17,12 +17,12 @@ The supported installation path is the repository root:
 
 ```sh
 make install
+make qa-tools-install
 ```
 
-It installs the backend, frontend, Syn, and QA tooling, and regenerates the
-browser overlay. To install only the tooling packages, run
-`npm ci --prefix packages/syn` and `npm ci --prefix packages/skill-tools`,
-then `npm --prefix packages/skill-tools run build:overlay`.
+`make install` installs the backend, frontend, and repository scripts.
+`make qa-tools-install` installs the Syn and QA tooling workspace. To install
+only the tooling, run `npm ci --prefix packages`.
 
 Run the repository Syn CLI through Make and pass its arguments with `ARGS`:
 
@@ -33,10 +33,10 @@ make syn ARGS="start"
 ```
 
 `make syn` runs the checkout's own `packages/syn` against the current directory.
-It requires Node 24 to be active. An installed global `syn` command is separate
-and is not used by this target.
+It requires Node 24 to be active and `make qa-tools-install` to have run. An
+installed global `syn` command is separate and is not used by this target.
 
-Run the QA tools through Make and pass arguments with `ARGS`:
+Run the QA tools through their npm scripts:
 
 ```sh
 npm --prefix packages/skill-tools run -s qa-plan -- validate --input <plan.json>

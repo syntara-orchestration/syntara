@@ -10,7 +10,7 @@ import { exportRun } from '../src/qa-run/export.js';
 import type { ExportExecution } from '../src/qa-run/export.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const loader = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const loader = join(packageRoot, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs');
 const qaPlanCli = join(packageRoot, 'src/qa-plan/cli.ts');
 const qaRunCli = join(packageRoot, 'src/qa-run-cli.ts');
 const planPath = join(packageRoot, 'examples/qa-plan-multiple-sources.json');
@@ -120,6 +120,8 @@ try {
     assert.equal(attention.includes(plan.sections[0]?.checks[1]?.id ?? 'MISSING'), false);
     assert.equal(prComment.stdout.includes('Completed plan:'), false);
     assert.match(prComment.stdout, /source gaps across/);
+    assert.match(prComment.stdout, /## Source retrieval/);
+    assert.match(prComment.stdout, /## Requirement coverage/);
     assert.match(prComment.stdout, /!\[&lt;\/script&gt; evidence\.png\]\(evidence\/0001-0-1\.png\)/);
   });
 

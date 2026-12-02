@@ -34,6 +34,7 @@ export default tseslint.config(
       'import/resolver': { typescript: { project: `${import.meta.dirname}/tsconfig.json` } },
       'boundaries/files': [
         { pattern: 'src/*-contracts.ts', category: 'contract' },
+        { pattern: 'src/compose.ts', category: 'contract' },
         { pattern: 'src/*-decide.ts', category: 'decision' },
         { pattern: 'src/*-adapters.ts', category: 'adapter' },
         { pattern: 'src/{compat,instance}.ts', category: 'workflow' },

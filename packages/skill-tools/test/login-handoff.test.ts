@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const loader = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const loader = join(packageRoot, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs');
 const qaRunCli = join(packageRoot, 'src/qa-run-cli.ts');
 
 type JsonRecord = Record<string, unknown>;

@@ -5,11 +5,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { classifyScriptPath, HANDOFF_STATUSES, isAppOrigin, sanitizeHandoffResult } from '../src/browser/policy.js';
+import {
+  classifyScriptPath,
+  HANDOFF_STATUSES,
+  isAppOrigin,
+  isRecoverableNavigationError,
+  sanitizeHandoffResult,
+} from '../src/browser/policy.js';
 import { overlayScriptPath, renderInputOverlay } from '../src/browser/overlay.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const loader = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const loader = join(packageRoot, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs');
 const qaRunCli = join(packageRoot, 'src/qa-run-cli.ts');
 const overlayScript = overlayScriptPath();
 
@@ -35,6 +41,12 @@ await test('only the configured app origin and a blank starting page are actiona
   assert.equal(isAppOrigin('http://localhost:5174/', 'http://localhost:5173'), false);
   assert.equal(isAppOrigin('https://example.com/', 'http://localhost:5173'), false);
   assert.equal(isAppOrigin('not a url', 'http://localhost:5173'), false);
+});
+
+await test('Chromium error pages are recoverable navigation states', () => {
+  assert.equal(isRecoverableNavigationError('chrome-error://chromewebdata/'), true);
+  assert.equal(isRecoverableNavigationError('http://localhost:5173/'), false);
+  assert.equal(isRecoverableNavigationError('https://example.com/'), false);
 });
 
 await test('the bundled overlay is the only non-handoff script source', async () => {

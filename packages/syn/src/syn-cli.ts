@@ -2,11 +2,6 @@ import { spawn } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
-import { checkCompatibility, DEFAULT_PROBE_TIMEOUT_MS, DEFAULT_PYTHON_COMMAND } from './compat.js';
-import { EXIT_CODES, ExpectationsSchema, TOOL_NAME } from './compat-contracts.js';
-import type { CompatResult, Expectations } from './compat-contracts.js';
-import { describeFinding } from './compat-decide.js';
 import {
   adminPassword,
   createContext,
@@ -24,7 +19,7 @@ import {
   track,
 } from './instance.js';
 import type { Context, InstanceStatus } from './instance.js';
-import { CancelledError, ModeSchema, SHARED_PORTS, SynError, UsageError } from './instance-contracts.js';
+import { CancelledError, ModeSchema, SHARED_PORTS, SynError, TOOL_NAME, UsageError } from './instance-contracts.js';
 import type { InstanceRecord } from './instance-contracts.js';
 
 /** Printed by the CLI for --help. */
@@ -136,30 +131,7 @@ function renderStatus(statuses: readonly InstanceStatus[], onlyUp: boolean): str
     .join('\n\n');
 }
 
-function renderCompat(result: CompatResult, repo: string, tool: string): string {
-  const header = `${TOOL_NAME}: ${tool} compatibility with ${repo}: ${result.outcome}`;
-  if (result.outcome === 'unknown') return `${header}\n  reason: ${result.reason}\n  ${result.detail}`;
-  return [
-    header,
-    ...result.findings.map((finding) => `  ${finding.severity === 'breaking' ? '✗' : '⚠'} ${describeFinding(finding)}`),
-  ].join('\n');
-}
-
 /* ------------------------------------------------------------- utilities */
-
-function expectationsPath(name: string): string {
-  if (name === 'syn') return fileURLToPath(new URL('../expectations/syn.json', import.meta.url));
-  return resolve(name);
-}
-
-function loadExpectations(name: string): Expectations | string {
-  const path = expectationsPath(name);
-  try {
-    return ExpectationsSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
-  } catch (error) {
-    return `invalid expectations ${path}: ${error instanceof Error ? error.message : String(error)}`;
-  }
-}
 
 function runInherited(command: readonly string[]): Promise<number> {
   const [executable, ...args] = command;
@@ -368,7 +340,6 @@ const commands: Record<string, Handler> = {
   },
 
   async doctor(argv, ctx) {
-    if (argv[0] === 'compat') return doctorCompat(argv.slice(1), ctx.signal);
     const flags = parseFlags(argv, [], ['--json']);
     if (typeof flags === 'string') return usageError(flags);
     const checks = await doctor(ctx);
@@ -380,53 +351,6 @@ const commands: Record<string, Handler> = {
     return checks.every((check) => check.ok) ? EXIT.ok : EXIT.failed;
   },
 };
-
-const CompatArgumentsSchema = z.strictObject({
-  repo: z.string().min(1),
-  expectations: z.string().min(1),
-  python: z.array(z.string().min(1)).min(1),
-  timeoutMs: z.number().int().min(1_000).max(600_000),
-  json: z.boolean(),
-});
-
-/** Any failure to gather evidence is 'unknown' (3), never exit 1, which means 'compatible with warnings'. */
-async function doctorCompat(argv: readonly string[], signal: AbortSignal): Promise<number> {
-  const flags = parseFlags(argv, ['--repo', '--expectations', '--python', '--timeout-ms'], ['--json']);
-  if (typeof flags === 'string') return usageError(flags);
-  const checked = CompatArgumentsSchema.safeParse({
-    repo: defaultRepo(flags),
-    expectations: flags.values.get('--expectations') ?? 'syn',
-    python: (flags.values.get('--python')?.split(' ') ?? [...DEFAULT_PYTHON_COMMAND]).filter((part) => part !== ''),
-    timeoutMs: integer(flags.values.get('--timeout-ms'), DEFAULT_PROBE_TIMEOUT_MS, 1_000, 600_000),
-    json: flags.switches.has('--json'),
-  });
-  if (!checked.success)
-    return usageError(checked.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '));
-  const args = checked.data;
-  const expectations = loadExpectations(args.expectations);
-  if (typeof expectations === 'string') return usageError(expectations);
-  let result: CompatResult;
-  try {
-    result = await checkCompatibility(args.repo, expectations, {
-      pythonCommand: args.python,
-      timeoutMs: args.timeoutMs,
-      signal,
-    });
-  } catch (error) {
-    result = {
-      outcome: 'unknown',
-      reason: 'probe-failed',
-      detail: `doctor compat failed: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
-  if (signal.aborted) return EXIT.cancelled;
-  write(
-    args.json
-      ? JSON.stringify({ tool: expectations.tool, repo: args.repo, ...result }, null, 2)
-      : renderCompat(result, args.repo, expectations.tool),
-  );
-  return EXIT_CODES[result.outcome];
-}
 
 /* ------------------------------------------------------------------- main */
 

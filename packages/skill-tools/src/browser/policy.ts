@@ -29,6 +29,11 @@ export type ClassifyOptions = {
  * A page may only be acted on while it is blank (before the first navigation) or
  * on the configured local app origin.
  */
+/** Chromium error pages are recoverable: a later goto can return to the app origin. */
+export function isRecoverableNavigationError(pageUrl: string): boolean {
+  return pageUrl.startsWith('chrome-error://');
+}
+
 export function isAppOrigin(pageUrl: string, appOrigin: string): boolean {
   if (pageUrl === 'about:blank') return true;
   let origin: string;

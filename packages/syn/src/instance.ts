@@ -1,8 +1,8 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
-import { ComposeFileSchema } from './compat-contracts.js';
-import type { ComposeFile } from './compat-contracts.js';
+import { ComposeFileSchema } from './compose.js';
+import type { ComposeFile } from './compose.js';
 import {
   CancelledError,
   CORE_SHARED_SERVICES,
@@ -501,9 +501,10 @@ async function ensureShared(
       for (const record of (await allRecords(ctx)).records) {
         // A lock port is a hash and can collide with this start's own lock.
         if (record.id === self || record.mode !== 'full') continue;
-        if (lockPort({ kind: 'instance', id: record.id }) === selfLock) continue;
+        const port = lockPort({ kind: 'instance', id: record.id });
         // A 'starting' record left by a killed start holds no lock and no processes, so it does not count.
-        const starting = record.state === 'starting' && (await lockHeld(lockPort({ kind: 'instance', id: record.id })));
+        // A colliding lock port belongs to this start, so it cannot prove another start is active.
+        const starting = record.state === 'starting' && port !== selfLock && (await lockHeld(port));
         if (starting || ((record.state === 'running' || record.state === 'starting') && (await anyGroupOwned(record))))
           users.push(record);
       }

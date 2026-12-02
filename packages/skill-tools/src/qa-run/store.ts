@@ -1,11 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   appendFileSync,
+  linkSync,
   chmodSync,
-  closeSync,
   existsSync,
   mkdirSync,
-  openSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -55,24 +54,34 @@ function processAlive(pid: number): boolean {
 }
 
 /** Acquire the run's writer lock, clearing a lock left by a process that no longer exists. */
-export function acquireWriterLock(lock: string): number {
-  try {
-    return openSync(lock, 'wx', 0o600);
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
-    let pid: number | undefined;
+export function acquireWriterLock(lock: string): void {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const temp = `${lock}.${randomUUID()}.tmp`;
     try {
-      const raw = readFileSync(lock, 'utf8').trim();
-      if (/^\d+$/.test(raw)) pid = Number(raw);
-    } catch {
-      /* An unreadable or empty lock is stale. */
+      // Write the PID first, then publish the lock atomically so no reader sees an empty lock.
+      writeFileSync(temp, String(process.pid), { mode: 0o600, flag: 'wx', flush: true });
+      try {
+        linkSync(temp, lock);
+        return;
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+        let pid: number | undefined;
+        try {
+          const raw = readFileSync(lock, 'utf8').trim();
+          if (/^\d+$/.test(raw)) pid = Number(raw);
+        } catch {
+          /* An unreadable or empty lock is stale. */
+        }
+        if (pid !== undefined && pid > 0 && processAlive(pid)) {
+          throw new Error(`Run directory is locked by another process (${String(pid)}).`, { cause: error });
+        }
+        rmSync(lock, { force: true });
+      }
+    } finally {
+      rmSync(temp, { force: true });
     }
-    if (pid !== undefined && pid > 0 && processAlive(pid)) {
-      throw new Error(`Run directory is locked by another process (${String(pid)}).`, { cause: error });
-    }
-    rmSync(lock, { force: true });
-    return openSync(lock, 'wx', 0o600);
   }
+  throw new Error(`Could not acquire the run writer lock: ${lock}`);
 }
 
 export function openRun(options: OpenRunOptions) {
@@ -129,12 +138,7 @@ export function openRun(options: OpenRunOptions) {
     saveFile(join(directory, 'plan.json'), raw);
   }
   const lock = join(directory, 'writer.lock');
-  const fd = acquireWriterLock(lock);
-  try {
-    writeFileSync(fd, String(process.pid), { flush: true });
-  } finally {
-    closeSync(fd);
-  }
+  acquireWriterLock(lock);
   const release = (): void => {
     rmSync(lock, { force: true });
   };
