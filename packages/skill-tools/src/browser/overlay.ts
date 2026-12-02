@@ -6,7 +6,6 @@ declare global {
   }
 }
 
-const OVERLAY_ID = 'qa-agent-input-overlay';
 
 /** Install the visible input indicator into the current app page. */
 export function installInputOverlay(): void {
@@ -229,4 +228,3 @@ export function overlayScriptPath(): string {
   return fileURLToPath(new URL('../../../../.agents/skills/qa-pr-run/scripts/agent-input-overlay.js', import.meta.url));
 }
 
-export { OVERLAY_ID };

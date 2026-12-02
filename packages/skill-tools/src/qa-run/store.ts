@@ -19,7 +19,7 @@ import type { Leg, QaEvent, QaRunIdentity } from './contracts.js';
 import { QaEventSchema, QaJournalEntrySchema, QaRunIdentitySchema } from './contracts.js';
 import { createQaRun } from './engine.js';
 
-export const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
+const sha256 = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex');
 const timestamp = (): string => new Date().toISOString();
 
 type AssetEvent = Extract<QaEvent, { type: 'asset' }>;

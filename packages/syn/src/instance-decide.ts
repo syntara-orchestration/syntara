@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { composeEnvironment } from './compose.js';
-import type { ComposeFile } from './compose.js';
+import type { ComposeService } from './compose.js';
 import {
   INSTANCE_PORT_BASE,
   LOCK_PORT_BASE,
@@ -13,7 +13,7 @@ import {
 } from './instance-contracts.js';
 import type { HostRole, InstanceNames, InstancePorts, SecretPaths } from './instance-contracts.js';
 
-export type ComposeService = ComposeFile['services'][string];
+export type { ComposeService } from './compose.js';
 
 /** Stable identity for a worktree's real path. Branch names are display metadata, never identity. */
 export function instanceId(worktreeRealPath: string): string {

@@ -60,7 +60,6 @@ frontend/**/*.local
 # Local contributor packages
 packages/*/node_modules/
 packages/*/dist/
-packages/*/.qa-test-tmp/
 qa-plan-preview.html
 
 # Test artifacts
