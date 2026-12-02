@@ -4,12 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { credentialsClient, integrationsClient } from '../../../client'
+import { credentialsClient } from '../../../client'
 import { SynForm } from '../../../components/forms/SynForm'
 import { useSynForm } from '../../../hooks/useSynForm'
 import { useAllProjects, useSelectableProjects } from '../../access/useAllProjects'
 import { useExecutionTargetPermissions } from '../../execution-plane/useExecutionTargetPermissions'
 import { useAllCredentials } from '../components/useAllCredentials'
+import { useIntegrationOptions } from '../components/useIntegrationOptions'
 import { ScriptAffinityEnum } from '../utils/scriptExecutionProfile'
 
 import { actionFormSchema } from './actionFormSchema'
@@ -19,6 +20,8 @@ import { useAllEnabledExecutionTargets } from './useAllEnabledExecutionTargets'
 
 // Mock credentialsClient used by CredentialSelector (now only for /credential_types
 // and the single-credential read-only lookup — the credentials list comes from useAllCredentials)
+vi.mock('../components/useIntegrationOptions', () => ({ useIntegrationOptions: vi.fn() }))
+
 vi.mock('../../../client', () => ({
   integrationsClient: { useQuery: vi.fn() },
   credentialsClient: {
@@ -86,7 +89,7 @@ describe('ActionStepForm', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(integrationsClient.useQuery).mockReturnValue({
+    vi.mocked(useIntegrationOptions).mockReturnValue({
       data: {
         resources: [
           {
@@ -99,7 +102,7 @@ describe('ActionStepForm', () => {
       isPending: false,
       isError: false,
       refetch: vi.fn(),
-    })
+    } as unknown as ReturnType<typeof useIntegrationOptions>)
     vi.mocked(credentialsClient.useQuery).mockReturnValue({
       data: { resources: [] },
       isPending: false,

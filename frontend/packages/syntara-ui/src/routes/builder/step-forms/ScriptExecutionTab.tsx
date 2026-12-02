@@ -330,7 +330,11 @@ function UnavailableTargetWarning({ isDisabled, onClear }: Readonly<{ isDisabled
  * Mounted only when Affinity is Required target and the user can read targets,
  * so the list query does not run on the default None path or without permission.
  */
-function RequiredTargetFields({ isDisabled, canConfigure }: Readonly<{ isDisabled: boolean; canConfigure: boolean }>) {
+function RequiredTargetFields({
+  isDisabled,
+  canConfigure,
+  isHttp = false,
+}: Readonly<{ isDisabled: boolean; canConfigure: boolean; isHttp?: boolean }>) {
   const { targets, isLoading, isError, error, refetch } = useAllEnabledExecutionTargets()
   const { getValues, setValue } = useFormContext<ActionFormValues>()
   const watchedTargetId = useWatch<ActionFormValues, 'execution_target_id'>({ name: 'execution_target_id' })
@@ -345,9 +349,14 @@ function RequiredTargetFields({ isDisabled, canConfigure }: Readonly<{ isDisable
   // leaves REQUIRED_TARGET with a missing/errored field, and Save/Update then fails silently
   // when the Execution tab (the only place that shows the message) is not visible.
   const handleClearUnavailableTarget = useCallback(() => {
+    if (isHttp) {
+      setValue('credential_id', undefined, { shouldDirty: true, shouldValidate: true })
+      setValue('integration_id', undefined, { shouldDirty: true, shouldValidate: true })
+      setValue('credential_bindings', undefined, { shouldDirty: true, shouldValidate: true })
+    }
     setValue('execution_target_id', undefined, { shouldDirty: true, shouldValidate: true })
     setValue('affinity', ScriptAffinityEnum.NONE, { shouldDirty: true, shouldValidate: true })
-  }, [setValue])
+  }, [setValue, isHttp])
 
   if (isError) {
     return (
@@ -420,7 +429,9 @@ export function ScriptExecutionTab({ isHttp = false }: Readonly<{ isHttp?: boole
     if (permissions.isLoading) {
       requiredTargetContent = <Spinner size="md" aria-label="Checking execution target permissions" />
     } else if (permissions.canRead) {
-      requiredTargetContent = <RequiredTargetFields isDisabled={isVersionView} canConfigure={permissions.canCreate} />
+      requiredTargetContent = (
+        <RequiredTargetFields isDisabled={isVersionView} canConfigure={permissions.canCreate} isHttp={isHttp} />
+      )
     } else {
       requiredTargetContent = <RequiredTargetAccessDenied message={requiredTargetAccessMessage} />
     }

@@ -12,13 +12,12 @@ import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationStatusEnum, IntegrationTypeEnum } from '@syntara/contracts'
 import React, { type ReactElement, useCallback, useMemo, useState } from 'react'
 
-import { integrationsClient } from '../../../client'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynSelect } from '../../../components/SynSelect'
 import { detachPromise } from '../../../utils/detachPromise'
-import { projectIdParam } from '../../../utils/queryParams'
 
 import { resolveFormGroupLabelHelp } from './resolveFormGroupLabelHelp'
+import { useIntegrationOptions } from './useIntegrationOptions'
 
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 type IntegrationStatus = (typeof IntegrationStatusEnum)[keyof typeof IntegrationStatusEnum]
@@ -121,15 +120,7 @@ export function IntegrationSelector({
 }: Readonly<IntegrationSelectorProps>) {
   const [isOpen, setIsOpen] = useState(false)
 
-  const { data, isPending, isError, refetch } = integrationsClient.useQuery('get', '/integrations', {
-    params: {
-      query: {
-        integration_type: integrationType,
-        enabled: true,
-        ...projectIdParam(projectId),
-      },
-    },
-  })
+  const { data, isPending, isError, refetch } = useIntegrationOptions(integrationType, projectId)
 
   const integrations: IntegrationRead[] = useMemo(() => data?.resources ?? [], [data?.resources])
 
@@ -138,7 +129,7 @@ export function IntegrationSelector({
   const toggleLabel = useMemo(() => {
     if (isPending) return 'Loading integrations...'
     if (isError) return 'Error loading integrations'
-    return selectedIntegration?.name ?? value ?? placeholder
+    return selectedIntegration?.name ?? (value ? `Unavailable integration (${value})` : placeholder)
   }, [isPending, isError, selectedIntegration?.name, placeholder, value])
 
   const handleSelect = useCallback(
