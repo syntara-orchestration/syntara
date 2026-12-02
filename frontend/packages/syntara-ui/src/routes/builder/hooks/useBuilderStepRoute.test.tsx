@@ -300,10 +300,7 @@ describe('useBuilderStepRoute', () => {
       getNode: vi.fn().mockReturnValue(node),
     } as unknown as ReactFlowInstance
 
-    const { rerender } = renderHook<
-      ReturnType<typeof useBuilderStepRoute>,
-      { routeStepId: string | undefined }
-    >(
+    const { rerender } = renderHook<ReturnType<typeof useBuilderStepRoute>, { routeStepId: string | undefined }>(
       (props) =>
         useBuilderStepRoute({
           workflowId: 'wf-1',
