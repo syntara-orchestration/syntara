@@ -29,6 +29,7 @@ class FormPromptCreatedEvent:
     prompt_node_id: str
     initiated_by: UUID
     created_at: datetime
+    field_count: int
 
 
 @dataclass
@@ -57,7 +58,22 @@ class FormPromptExpiredEvent:
     prompt_node_id: str
     initiated_by: UUID | None
     expired_at: datetime
+    created_at: datetime
+    field_count: int
     timeout_at: datetime | None = None
+
+
+@dataclass
+class FormPromptAccessDeniedEvent:
+    """Fired when a user who is not a configured responder submits a prompt."""
+
+    prompt_id: UUID
+    execution_id: UUID
+    prompt_node_id: str
+    user_id: UUID
+    username: str
+    action: str = "submit"
+    principal_type: PrincipalType | None = None
 
 
 class FormPromptCreatedHandler(AuditEventHandler[FormPromptCreatedEvent]):
@@ -69,6 +85,7 @@ class FormPromptCreatedHandler(AuditEventHandler[FormPromptCreatedEvent]):
             data_type="form-prompt-created",
             initiated_by=event.initiated_by,
             created_at=event.created_at,
+            field_count=event.field_count,
         )
         return AuditEvent(
             event_category=EventCategory.WORKFLOW_EVENT,
@@ -126,6 +143,9 @@ class FormPromptExpiredHandler(AuditEventHandler[FormPromptExpiredEvent]):
             data_type="form-prompt-expired",
             initiated_by=event.initiated_by,
             expired_at=event.expired_at,
+            created_at=event.created_at,
+            field_count=event.field_count,
+            wait_time_ms=max(0, int((event.expired_at - event.created_at).total_seconds() * 1000)),
             timeout_at=event.timeout_at,
         )
         return AuditEvent(
@@ -138,6 +158,34 @@ class FormPromptExpiredHandler(AuditEventHandler[FormPromptExpiredEvent]):
             structured_data=data,
             actor_type=PrincipalType.SYSTEM,
             workflow_id=event.workflow_id,
+            execution_id=event.execution_id,
+            activity_id=event.prompt_node_id,
+            resource_urn=f"urn:syntara:form_prompt:{event.prompt_id}",
+            resource_name=event.prompt_node_id,
+        )
+
+
+class FormPromptAccessDeniedHandler(AuditEventHandler[FormPromptAccessDeniedEvent]):
+    """Map a responder denial to a SECURITY_EVENT audit record."""
+
+    def handle(self, event: FormPromptAccessDeniedEvent) -> AuditEvent:
+        """Convert a responder denial into its persisted audit representation."""
+        data = AuditContextData(
+            data_type="authorization-denied",
+            resource_type="form_prompt",
+            action=event.action,
+        )
+        return AuditEvent(
+            event_category=EventCategory.SECURITY_EVENT,
+            event_severity=EventSeverity.WARNING,
+            event_status=EventStatus.ERROR,
+            event_action="authorization_denied",
+            event_message=f"Authorization denied: {event.action} on form prompt",
+            source_component=_SOURCE_COMPONENT,
+            structured_data=data,
+            actor_id=event.user_id,
+            actor_type=resolve_actor_type(actor_id=event.user_id, principal_type=event.principal_type),
+            actor_username=event.username,
             execution_id=event.execution_id,
             activity_id=event.prompt_node_id,
             resource_urn=f"urn:syntara:form_prompt:{event.prompt_id}",

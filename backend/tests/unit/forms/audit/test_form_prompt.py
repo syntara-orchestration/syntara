@@ -7,6 +7,8 @@ from syntara.audit.handler import AuditEventHandler
 from syntara.audit.models.audit_event import AuditEvent, EventCategory, EventSeverity, EventStatus
 from syntara.core.models.principal import PrincipalType
 from syntara.forms.audit.form_prompt import (
+    FormPromptAccessDeniedEvent,
+    FormPromptAccessDeniedHandler,
     FormPromptCreatedEvent,
     FormPromptCreatedHandler,
     FormPromptExpiredEvent,
@@ -49,7 +51,12 @@ def _assert_audit_envelope(
 
 
 def test_handlers_follow_the_audit_handler_contract() -> None:
-    handlers = (FormPromptCreatedHandler, FormPromptSubmittedHandler, FormPromptExpiredHandler)
+    handlers = (
+        FormPromptCreatedHandler,
+        FormPromptSubmittedHandler,
+        FormPromptExpiredHandler,
+        FormPromptAccessDeniedHandler,
+    )
 
     assert all(issubclass(handler, AuditEventHandler) for handler in handlers)
 
@@ -62,6 +69,7 @@ def test_created_handler_maps_initiator_and_creation_time() -> None:
         prompt_node_id="collect_input",
         initiated_by=uuid4(),
         created_at=datetime.now(UTC),
+        field_count=2,
     )
 
     result = FormPromptCreatedHandler().handle(event)
@@ -69,10 +77,11 @@ def test_created_handler_maps_initiator_and_creation_time() -> None:
 
     data = result.structured_data.model_dump()
     assert (result.actor_id, result.actor_type) == (None, PrincipalType.SYSTEM)
-    assert (data["data_type"], data["initiated_by"], data["created_at"]) == (
+    assert (data["data_type"], data["initiated_by"], data["created_at"], data["field_count"]) == (
         "form-prompt-created",
         event.initiated_by,
         event.created_at,
+        2,
     )
 
 
@@ -106,6 +115,7 @@ def test_submitted_handler_maps_responder_and_omits_response_values() -> None:
 
 def test_expired_handler_maps_system_actor_and_timeout_metadata() -> None:
     expired_at = datetime.now(UTC)
+    created_at = expired_at - timedelta(seconds=3)
     event = FormPromptExpiredEvent(
         prompt_id=uuid4(),
         workflow_id=uuid4(),
@@ -113,6 +123,8 @@ def test_expired_handler_maps_system_actor_and_timeout_metadata() -> None:
         prompt_node_id="collect_input",
         initiated_by=uuid4(),
         expired_at=expired_at,
+        created_at=created_at,
+        field_count=2,
         timeout_at=expired_at - timedelta(seconds=1),
     )
 
@@ -121,9 +133,61 @@ def test_expired_handler_maps_system_actor_and_timeout_metadata() -> None:
 
     data = result.structured_data.model_dump()
     assert (result.actor_id, result.actor_type) == (None, PrincipalType.SYSTEM)
-    assert (data["data_type"], data["initiated_by"], data["expired_at"], data["timeout_at"]) == (
+    assert (
+        data["data_type"],
+        data["initiated_by"],
+        data["expired_at"],
+        data["created_at"],
+        data["field_count"],
+        data["wait_time_ms"],
+        data["timeout_at"],
+    ) == (
         "form-prompt-expired",
         event.initiated_by,
         event.expired_at,
+        event.created_at,
+        2,
+        3000,
         event.timeout_at,
+    )
+
+
+def test_access_denied_handler_maps_security_event_and_responder() -> None:
+    event = FormPromptAccessDeniedEvent(
+        prompt_id=uuid4(),
+        execution_id=uuid4(),
+        prompt_node_id="collect_input",
+        user_id=uuid4(),
+        username="alice",
+        principal_type=PrincipalType.USER,
+    )
+
+    result = FormPromptAccessDeniedHandler().handle(event)
+
+    assert (
+        result.event_category,
+        result.event_severity,
+        result.event_status,
+        result.event_action,
+        result.source_component,
+    ) == (
+        EventCategory.SECURITY_EVENT,
+        EventSeverity.WARNING,
+        EventStatus.ERROR,
+        "authorization_denied",
+        "syntara.forms",
+    )
+    assert (result.actor_id, result.actor_type, result.actor_username) == (
+        event.user_id,
+        PrincipalType.USER,
+        "alice",
+    )
+    assert (result.execution_id, result.activity_id) == (event.execution_id, event.prompt_node_id)
+    assert result.resource_urn == f"urn:syntara:form_prompt:{event.prompt_id}"
+    assert result.resource_name == event.prompt_node_id
+    data = result.structured_data.model_dump()
+    assert (data["data_type"], data["resource_type"], data["action"]) == (
+        "authorization-denied",
+        "form_prompt",
+        "submit",
     )
