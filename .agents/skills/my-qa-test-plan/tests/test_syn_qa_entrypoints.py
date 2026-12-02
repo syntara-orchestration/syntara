@@ -37,7 +37,7 @@ def status_for(repo: Path, *, branch: str = "feature/qa", worktree: Path | None 
             "state": "running",
             "mode": "full",
             "ports": {"ui": 5273, "api": 5274},
-            "names": {"database": "syn2_0123456789_g1"},
+            "names": {"database": "syn_0123456789_g1"},
         },
         "processes": [
             {"name": "ui", "alive": True},
@@ -60,7 +60,7 @@ class SynTargetTests(unittest.TestCase):
                 target = SEED.resolve_syn_target(repo)
             self.assertEqual(target["runtime"], "syn")
             self.assertEqual(target["instance_name"], "0123456789")
-            self.assertEqual(target["database"], "syn2_0123456789_g1")
+            self.assertEqual(target["database"], "syn_0123456789_g1")
 
     def test_syn_refuses_a_status_record_for_another_checkout(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -98,23 +98,23 @@ class EntrypointTests(unittest.TestCase):
         ):
             self.assertEqual(SEED.find_syn(), ROOT / "bin/syn")
 
-    def test_seed_entry_point_defaults_to_syn_and_rejects_syn2_selection(self) -> None:
+    def test_seed_entry_point_defaults_to_syn_and_rejects_unknown_selection(self) -> None:
         self.assertEqual(SEED.build_parser().parse_args([]).runtime, "syn")
         self.assertEqual(SEED.build_parser().parse_args(["--runtime", "syn"]).runtime, "syn")
         with self.assertRaises(SystemExit):
-            SEED.build_parser().parse_args(["--runtime", "syn2"])
+            SEED.build_parser().parse_args(["--runtime", "legacy"])
 
     def test_fixture_database_override_mismatch_is_rejected_before_connecting(self) -> None:
         target = {
             "instance_name": "0123456789",
             "mode": "full",
-            "database": "syn2_0123456789_g1",
+            "database": "syn_0123456789_g1",
         }
         with patch.object(SEED, "resolve_syn_target", return_value=target), patch.object(
             SEED.socket, "create_connection", side_effect=AssertionError("must not connect")
         ):
             with self.assertRaisesRegex(SEED.PreflightError, "does not match"):
-                SEED.resolve_database_port(Path("/checkout"), "syn2_wrong_g1")
+                SEED.resolve_database_port(Path("/checkout"), "syn_wrong_g1")
 
 
 if __name__ == "__main__":

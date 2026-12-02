@@ -2,7 +2,7 @@
 # Thin launcher: select Node 24 and hand off to the typed CLI.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-package_root="$repo_root/packages/syn2"
+package_root="$repo_root/packages/syn"
 loader="$package_root/node_modules/tsx/dist/loader.mjs"
 
 # Help needs neither Node nor dependencies, so the docs build can always read it.
@@ -32,4 +32,4 @@ if [[ ! -f "$loader" ]]; then
   printf 'syn dependencies are missing; run: (cd %s && npm ci)\n' "$package_root" >&2
   exit 64
 fi
-exec "$node_bin" --import "$loader" "$package_root/src/syn2-cli.ts" "$@"
+exec "$node_bin" --import "$loader" "$package_root/src/syn-cli.ts" "$@"

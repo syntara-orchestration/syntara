@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { ComposeFileSchema } from './compat-contracts.js';
 import type { ComposeFile } from './compat-contracts.js';
 import {
-  CancelledError, CORE_SHARED_SERVICES, GenerationSchema, HOST_SERVICES, InstanceRecordSchema, MCP_SHARED_SERVICES, OWNER_LABEL, ProcessNameSchema, SHARED_NETWORK, SHARED_PREFIX, SPEC_LABEL, Syn2Error, UsageError
+  CancelledError, CORE_SHARED_SERVICES, GenerationSchema, HOST_SERVICES, InstanceRecordSchema, MCP_SHARED_SERVICES, OWNER_LABEL, ProcessNameSchema, SHARED_NETWORK, SHARED_PREFIX, SPEC_LABEL, SynError, UsageError
 } from './instance-contracts.js';
 import type { HostRole, InstanceRecord, JournalEvent, MachineInfo, Mode, Operation, ProcessName, ProcessRecord, StartOptions } from './instance-contracts.js';
 import { buildPlan, composeValue, containerPlan, firstFreeSlot, hostCommand, instanceId, instanceNames, lockLabel, lockPort, pollerPids, processEnvironment, SHARED_VARIABLES, slotPorts } from './instance-decide.js';
@@ -23,9 +23,9 @@ export function createContext(report: (line: string) => void, signal: AbortSigna
   return { layout: layout(stateRoot()), report, signal };
 }
 
-const upstream = (message: string) => new Syn2Error('upstream', message);
-const environment = (message: string) => new Syn2Error('environment', message);
-const tool = (message: string) => new Syn2Error('tool', message);
+const upstream = (message: string) => new SynError('upstream', message);
+const environment = (message: string) => new SynError('environment', message);
+const tool = (message: string) => new SynError('tool', message);
 
 function checkCancelled(ctx: Context): void {
   if (ctx.signal.aborted) throw new CancelledError();
@@ -159,7 +159,7 @@ export async function track<T>(ctx: Context, operation: Operation, instance: str
   } catch (error) {
     if (error instanceof UsageError) throw error;
     if (error instanceof CancelledError || ctx.signal.aborted) await record({ outcome: 'cancelled', category: null, detail: null });
-    else await record({ outcome: 'failed', category: error instanceof Syn2Error ? error.category : 'tool', detail: (error instanceof Error ? error.message : String(error)).slice(0, 4000) });
+    else await record({ outcome: 'failed', category: error instanceof SynError ? error.category : 'tool', detail: (error instanceof Error ? error.message : String(error)).slice(0, 4000) });
     throw error;
   }
 }
@@ -246,16 +246,16 @@ async function waitFor(ctx: Context, record: InstanceRecord, label: ProcessName,
 
 /* ------------------------------------------------------------------ podman */
 
-/** Use SYN2_PODMAN_MACHINE, else the running machine, else the default one. Only one applehv VM can run at a time. */
+/** Use SYN_PODMAN_MACHINE, else the running machine, else the default one. Only one applehv VM can run at a time. */
 async function selectConnection(ctx: Context): Promise<string> {
-  const wanted = process.env['SYN2_PODMAN_MACHINE'];
+  const wanted = process.env['SYN_PODMAN_MACHINE'];
   const machines = await listMachines();
   if (typeof machines === 'string') throw environment(machines);
   const running = machines.find((machine) => machine.Running);
   const target: MachineInfo | undefined = wanted === undefined ? running ?? machines.find((machine) => machine.Default) ?? machines[0] : machines.find((machine) => machine.Name === wanted);
   if (target === undefined) throw environment(wanted === undefined ? 'no Podman machine exists; create one with: podman machine init' : `no Podman machine named ${wanted}`);
   if (!target.Running) {
-    if (running !== undefined) throw environment(`Podman machine ${running.Name} is running and only one can run at a time; stop it or set SYN2_PODMAN_MACHINE=${running.Name}`);
+    if (running !== undefined) throw environment(`Podman machine ${running.Name} is running and only one can run at a time; stop it or set SYN_PODMAN_MACHINE=${running.Name}`);
     ctx.report(`podman: starting machine ${target.Name}`);
     const started = await startMachine(target.Name, ctx.signal);
     checkCancelled(ctx);

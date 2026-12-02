@@ -44,8 +44,8 @@ Ports: shared services 41000-41999; instance slot N (0-99) uses 42000+10N; locks
 
 Environment:
   SYNTARA_DIR            checkout used when the current directory is not one
-  SYN2_STATE_DIR         state directory (default: ~/.local/state/syn2; retained for state compatibility)
-  SYN2_PODMAN_MACHINE    Podman machine to use (retained setting; default: running machine, else the default)
+  SYN_STATE_DIR         state directory (default: ~/.local/state/syn)
+  SYN_PODMAN_MACHINE    Podman machine to use (default: running machine, else the default)
 
 Exit status: 0 success, 1 failure, 64 usage error, 130 cancelled.
 doctor compat: 0 compatible, 1 warnings, 2 incompatible, 3 unknown.

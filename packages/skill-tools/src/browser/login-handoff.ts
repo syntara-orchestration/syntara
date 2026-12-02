@@ -32,7 +32,7 @@ const SynStatusSchema = z.array(z.object({
       api: z.number().int().min(1).max(65535).optional(),
       mock: z.number().int().min(1).max(65535).optional()
     }).loose(),
-    names: z.object({ database: z.string().regex(/^syn2_[0-9a-f]{10}_g\d+$/) }).loose().optional()
+    names: z.object({ database: z.string().regex(/^syn_[0-9a-f]{10}_g\d+$/) }).loose().optional()
   }).loose(),
   processes: z.array(z.object({ name: z.string(), alive: z.boolean() }).loose())
 }).loose());

@@ -130,7 +130,7 @@ function runBounded(command: readonly string[], input: string, options: ProbeOpt
 }
 
 export async function runProbe(request: { readonly modules: readonly string[]; readonly settingsClass: string }, options: ProbeOptions): Promise<Gathered<ProbeFacts>> {
-  const directory = await mkdtemp(join(tmpdir(), 'syn2-probe-'));
+  const directory = await mkdtemp(join(tmpdir(), 'syn-probe-'));
   const output = join(directory, 'facts.json');
   try {
     const outcome = await runBounded([...options.pythonCommand, PROBE_PATH, output], JSON.stringify(request), options);

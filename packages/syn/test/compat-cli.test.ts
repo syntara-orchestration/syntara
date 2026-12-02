@@ -9,14 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { ExpectationsSchema } from '../src/compat-contracts.js';
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const cli = join(packageRoot, 'src/syn2-cli.ts');
+const cli = join(packageRoot, 'src/syn-cli.ts');
 const launcher = join(packageRoot, '..', '..', 'bin', 'syn');
 
 await test('public launcher exposes the syn command name', () => {
   const result = spawnSync(launcher, ['--help'], { cwd: packageRoot, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^Usage: syn /);
-  assert.doesNotMatch(result.stdout, /^Usage: syn2 /);
   assert.doesNotMatch(result.stdout, /success rate|service objective/i);
 });
 
@@ -24,7 +23,7 @@ type Checkout = { workerModule: string; composeWorkerModule: string; settingsSou
 
 /** A minimal syntara-shaped checkout: Compose file, Makefile, and an importable package with a pydantic-like Settings. */
 async function checkout(options: Checkout): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'syn2-checkout-'));
+  const root = await mkdtemp(join(tmpdir(), 'syn-checkout-'));
   const pkg = join(root, 'backend/src/app');
   await mkdir(join(pkg, ...options.workerModule.split('.').slice(1, -1)), { recursive: true });
   await writeFile(join(pkg, '__init__.py'), '');
@@ -85,7 +84,7 @@ await test('matching checkout exits 0 compatible', async () => {
   assert.match(JSON.stringify(json), /"outcome":"compatible","findings":\[\]/);
 });
 
-await test('syn2 pass-through environment does not produce false unset warnings', async () => {
+await test('syn pass-through environment does not produce false unset warnings', async () => {
   const root = await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker' });
   await writeFile(join(root, 'podman-compose.yml'), readFileSync(join(root, 'podman-compose.yml'), 'utf8').replace('      - APP_DB_PORT=5432', '      - APP_DB_PORT=5432\n      - APP_UPSTREAM_ONLY=forwarded'));
   const expectations = ExpectationsSchema.parse(JSON.parse(readFileSync(join(root, 'expectations.json'), 'utf8')));
@@ -96,7 +95,7 @@ await test('syn2 pass-through environment does not produce false unset warnings'
   assert.doesNotMatch(JSON.stringify(json), /upstream-variable-unset/);
 });
 
-await test('syn2 derives host modules from Compose commands', async () => {
+await test('syn derives host modules from Compose commands', async () => {
   const root = await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker' });
   const expectations = ExpectationsSchema.parse(JSON.parse(readFileSync(join(root, 'expectations.json'), 'utf8')));
   await writeFile(join(root, 'expectations.json'), JSON.stringify({ ...expectations, modules: [], moduleServices: ['worker'] }));
@@ -104,7 +103,7 @@ await test('syn2 derives host modules from Compose commands', async () => {
   assert.equal(status, 0, JSON.stringify(json));
 });
 
-await test('syn2 rejects a configured host service with no command', async () => {
+await test('syn rejects a configured host service with no command', async () => {
   const root = await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker' });
   await writeFile(join(root, 'podman-compose.yml'), readFileSync(join(root, 'podman-compose.yml'), 'utf8').replace('    command: [python, -m, app.worker]\n', ''));
   const expectations = ExpectationsSchema.parse(JSON.parse(readFileSync(join(root, 'expectations.json'), 'utf8')));
@@ -198,9 +197,9 @@ await test('a failure to gather evidence exits 3 unknown, never 1', async () => 
 
 await test('the CLI runs when reached through a symlinked directory', async () => {
   const root = await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker' });
-  const link = join(await mkdtemp(join(tmpdir(), 'syn2-link-')), 'syn2');
+  const link = join(await mkdtemp(join(tmpdir(), 'syn-link-')), 'syn');
   await symlink(packageRoot, link);
-  const result = spawnSync(process.execPath, ['--import', 'tsx', join(link, 'src/syn2-cli.ts'), 'doctor', 'compat', '--repo', root, '--expectations', join(root, 'expectations.json'), '--python', 'python3', '--json'], {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', join(link, 'src/syn-cli.ts'), 'doctor', 'compat', '--repo', root, '--expectations', join(root, 'expectations.json'), '--python', 'python3', '--json'], {
     cwd: packageRoot,
     encoding: 'utf8',
     env: { ...process.env, PYTHONPATH: join(root, 'backend/src') }

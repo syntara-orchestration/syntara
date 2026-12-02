@@ -23,7 +23,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 SYN_DATABASE_PORT = 41432
-SYN_DATABASE_NAME = re.compile(r"^syn2_[0-9a-f]{10}_g\d+$")
+SYN_DATABASE_NAME = re.compile(r"^syn_[0-9a-f]{10}_g\d+$")
 
 DATABASE_PREFLIGHT = r"""
 import asyncio

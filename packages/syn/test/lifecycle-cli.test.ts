@@ -8,7 +8,7 @@ import { instanceId, instanceNames, slotPorts } from '../src/instance-decide.js'
 import { GenerationSchema, InstanceRecordSchema, JournalEventSchema } from '../src/instance-contracts.js';
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const cli = join(packageRoot, 'src/syn2-cli.ts');
+const cli = join(packageRoot, 'src/syn-cli.ts');
 
 type DatabaseMode = 'missing' | 'running' | 'stays-after-drop';
 
@@ -37,7 +37,7 @@ async function fixture(): Promise<{ readonly repo: string; readonly state: strin
     'fi',
     'if [ "$1" = --connection ] && [ "$3" = container ] && [ "$4" = inspect ]; then',
     '  if [ "$PODMAN_DATABASE" = missing ]; then printf "[]"; exit 0; fi',
-    '  printf \'[{"State":{"Running":true},"Config":{"Labels":{"syn2.owner":"shared"}}}]\'',
+    '  printf \'[{"State":{"Running":true},"Config":{"Labels":{"syn.owner":"shared"}}}]\'',
     '  exit 0',
     'fi',
     'if [ "$1" = --connection ] && [ "$3" = exec ]; then',
@@ -61,7 +61,7 @@ await test('stop fails closed when the recorded Podman connection is not running
       cwd: packageRoot,
       encoding: 'utf8',
       timeout: 15_000,
-      env: { ...process.env, PATH: `${join(input.repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN2_STATE_DIR: input.state, PODMAN_MACHINE: 'other-machine', PODMAN_DATABASE: 'missing', PODMAN_LOG: input.podmanLog }
+      env: { ...process.env, PATH: `${join(input.repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN_STATE_DIR: input.state, PODMAN_MACHINE: 'other-machine', PODMAN_DATABASE: 'missing', PODMAN_LOG: input.podmanLog }
     });
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stderr, /recorded Podman connection recorded-machine is unavailable/);
@@ -88,7 +88,7 @@ await test('stop rejects a full-mode record without a recorded Podman connection
       cwd: packageRoot,
       encoding: 'utf8',
       timeout: 15_000,
-      env: { ...process.env, PATH: `${join(input.repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN2_STATE_DIR: input.state, PODMAN_MACHINE: 'recorded-machine', PODMAN_DATABASE: 'missing', PODMAN_LOG: input.podmanLog }
+      env: { ...process.env, PATH: `${join(input.repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN_STATE_DIR: input.state, PODMAN_MACHINE: 'recorded-machine', PODMAN_DATABASE: 'missing', PODMAN_LOG: input.podmanLog }
     });
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stderr, /instance record .* is invalid/);
@@ -106,7 +106,7 @@ async function assertDestroyFailure(database: DatabaseMode, expected: RegExp): P
       cwd: packageRoot,
       encoding: 'utf8',
       timeout: 15_000,
-      env: { ...process.env, PATH: `${join(input.repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN2_STATE_DIR: input.state, PODMAN_MACHINE: 'recorded-machine', PODMAN_DATABASE: database, PODMAN_LOG: input.podmanLog }
+      env: { ...process.env, PATH: `${join(input.repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN_STATE_DIR: input.state, PODMAN_MACHINE: 'recorded-machine', PODMAN_DATABASE: database, PODMAN_LOG: input.podmanLog }
     });
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stderr, expected);
@@ -137,7 +137,7 @@ await test('destroy retires the record after verifying database removal', async 
       cwd: packageRoot,
       encoding: 'utf8',
       timeout: 15_000,
-      env: { ...process.env, PATH: `${join(input.repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN2_STATE_DIR: input.state, PODMAN_MACHINE: 'recorded-machine', PODMAN_DATABASE: 'running', PODMAN_LOG: input.podmanLog }
+      env: { ...process.env, PATH: `${join(input.repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN_STATE_DIR: input.state, PODMAN_MACHINE: 'recorded-machine', PODMAN_DATABASE: 'running', PODMAN_LOG: input.podmanLog }
     });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /destroyed \(database dropped\)/);

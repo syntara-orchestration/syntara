@@ -58,7 +58,7 @@ await test('interpolation follows Compose variable semantics', () => {
 });
 
 function spec(service: ComposeService, owner = 'shared'): ContainerSpec {
-  return { name: 'syn2-shared-database', service, network: 'syn2-shared', alias: 'database', variables: new Map([['APP_DB_PORT', '41432']]), sharedDirectory: '/state/shared', owner };
+  return { name: 'syn-shared-database', service, network: 'syn-shared', alias: 'database', variables: new Map([['APP_DB_PORT', '41432']]), sharedDirectory: '/state/shared', owner };
 }
 
 await test('container plans translate Compose services and label ownership', () => {
@@ -76,7 +76,7 @@ await test('container plans translate Compose services and label ownership', () 
   assert.match(args, /-p 41432:5432/);
   assert.match(args, /-e POSTGRES_PASSWORD=secret/);
   assert.doesNotMatch(args, /UNSET/);
-  assert.match(args, /-v syn2-shared-pgdata:\/var\/lib\/postgresql\/data/);
+  assert.match(args, /-v syn-shared-pgdata:\/var\/lib\/postgresql\/data/);
   assert.match(args, /-v \/state\/shared\/certs\/ca\.crt:\/certs\/ca\.crt:ro/);
   assert.match(args, /-v \/abs\/init\.sql:\/init\.sql/);
   assert.match(args, /--network-alias database/);
@@ -97,7 +97,7 @@ await test('container fingerprints change with the definition and with mounted c
 });
 
 await test('container plans refuse definitions that would leak between instances or worktrees', () => {
-  assert.deepEqual(containerPlan(spec({ command: ['x'] })), { kind: 'error', message: 'syn2-shared-database: upstream service has no image' });
+  assert.deepEqual(containerPlan(spec({ command: ['x'] })), { kind: 'error', message: 'syn-shared-database: upstream service has no image' });
   const worktreeMount = containerPlan(spec({ image: 'x', volumes: ['./backend/data:/data'] }));
   assert.equal(worktreeMount.kind, 'error');
   const namedPerInstance = containerPlan(spec({ image: 'x', volumes: ['cache:/cache'] }, 'instance-abc'));
