@@ -69,10 +69,11 @@ type MarkCommand = Extract<BrowserCommand, { op: 'mark' }>;
 type VideoStopCommand = Extract<BrowserCommand, { op: 'videoStop' }>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  // @playwright/test exports a callable test function with properties.
+  return (typeof value === 'object' || typeof value === 'function') && value !== null && !Array.isArray(value);
 }
 
-function isChromiumModule(value: unknown): value is { chromium: Chromium } {
+export function isChromiumModule(value: unknown): value is { chromium: Chromium } {
   if (!isRecord(value)) return false;
   const chromium = value['chromium'];
   return isRecord(chromium) && typeof chromium['launch'] === 'function';
