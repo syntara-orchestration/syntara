@@ -25,6 +25,7 @@ export function JsonFindControl({ label, ariaLabel, value, onChange, matchStatus
         onChange={(_event, nextValue) => onChange(nextValue)}
         onClear={() => onChange('')}
         resultsCount={matchStatus}
+        resultsCountContext=""
       />
       <span className="pf-v6-u-screen-reader" role="status" aria-live="polite" aria-atomic="true">
         {matchStatus ?? ''}
