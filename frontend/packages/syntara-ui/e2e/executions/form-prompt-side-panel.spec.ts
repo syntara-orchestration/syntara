@@ -5,6 +5,7 @@
  * - Deep link, activity row, and toolbar entry into the respond panel
  * - Required-field validation, dynamic dropdown options, expired response window
  * - Submit success/error, read-only submitted state, viewer without submit permission
+ * - Submit through the panel resumes the workflow to completion
  * - Previous/next navigation between prompts on the same execution
  *
  * Mock seed: syntara-mock-api/src/resources/formPrompts.ts (exec-form-prompt).
@@ -29,6 +30,7 @@ import {
 } from '../helpers/formResponses'
 import { clickWhenEnabled, pfWidget } from '../helpers/patternfly'
 import { apiRequest, deleteWorkflowViaApi } from '../utils/api'
+import { pollExecutionStatus } from '../utils/api-executions'
 
 test.describe('Execution detail — Form step side panel', { tag: '@pr-check' }, () => {
   test.describe.configure({ mode: 'serial' })
@@ -307,6 +309,46 @@ test.describe('Execution detail — Form step submit (API-created)', { tag: '@pr
       await expect(app.getByText('Submitted response', { exact: true })).toBeVisible({ timeout: 15_000 })
       await expect(app.getByText(answer)).toBeVisible()
       await expect(app.getByRole('button', { name: MOCK_FORM_RESPONSE_SEED.customSubmitLabel })).not.toBeVisible()
+    } finally {
+      await deleteWorkflowViaApi(app, created.workflowId)
+    }
+  })
+})
+
+test.describe('Execution detail — Form step submit resumes workflow', () => {
+  test.beforeEach(async ({ app }) => {
+    // The mock API marks the prompt submitted but never resumes the execution, so only a real
+    // backend with a live Temporal worker can show the run continuing after submission.
+    test.skip(!isRealBackendE2e, 'Workflow continuation after submit requires the real backend')
+    test.skip(
+      !process.env['SYNTARA_E2E_HAS_TEMPORAL_WORKER'],
+      'Temporal worker required to resume the workflow after submit'
+    )
+    test.skip(await isMockFormPromptSidePanelSeedAvailable(app), 'Mock seed detected; real backend required')
+  })
+
+  test('submitting a pending form step from the panel completes the execution', async ({ app }) => {
+    const created = await createPendingFormPromptLight(app, 'e2e-panel-submit-resume')
+
+    try {
+      await openExecutionFormPromptDeepLink(app, created.executionId, created.formPromptId)
+
+      await app.getByRole('textbox', { name: 'Answer' }).fill('E2E panel submit resumes')
+      await app.getByRole('button', { name: MOCK_FORM_RESPONSE_SEED.customSubmitLabel }).click()
+      await expect(pfWidget(app, 'Alert').filter({ hasText: 'Form submitted' })).toBeVisible({ timeout: 15_000 })
+
+      // Wait for any terminal state so a failed run reports its status instead of a bare timeout.
+      await pollExecutionStatus(
+        app,
+        created.executionId,
+        ['completed', 'completed_with_errors', 'failed', 'cancelled'],
+        {
+          timeout: 90_000,
+        }
+      )
+      const execResp = await apiRequest(app, 'get', `/executions/${created.executionId}`)
+      const execution = (await execResp.json()) as { status: string }
+      expect(execution.status, 'execution should complete after the form step is submitted').toBe('completed')
     } finally {
       await deleteWorkflowViaApi(app, created.workflowId)
     }
