@@ -696,7 +696,7 @@ async def cmd_clean(args: argparse.Namespace) -> None:
 def _sample_workflow_definition(name: str, description: str) -> dict:
     """Build a minimal V2 workflow definition."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": name,
         "description": description,
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],

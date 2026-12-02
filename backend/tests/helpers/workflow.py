@@ -39,7 +39,7 @@ def create_minimal_workflow_definition(
         node["parameters"] = {}
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": name,
         "description": description,
         "triggers": [{"id": trigger_id, "type": "manual_trigger", "parameters": {}}],
@@ -71,7 +71,7 @@ def create_workflow_definition_with_activities(
         edges.append({"from": str(activities[i]["id"]), "to": str(activities[i + 1]["id"])})
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": name,
         "description": description,
         "triggers": [{"id": trigger_id, "type": "manual_trigger", "parameters": {}}],

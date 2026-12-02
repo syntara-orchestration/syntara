@@ -32,7 +32,7 @@ pytestmark = [pytest.mark.e2e]
 def _script_workflow_def(name: str, code: str) -> dict[str, object]:
     return {
         "name": name,
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
@@ -113,7 +113,7 @@ class TestRetryExecution:
                 workflow_definition=WorkflowDefinition.from_dict(
                     {
                         "name": name,
-                        "schema_version": "2.0.0",
+                        "schema_version": "2.1.0",
                         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                         "nodes": [
                             {

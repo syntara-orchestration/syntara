@@ -98,7 +98,7 @@ async def _test_multi_approval_activity(
 
 def _create_multi_approval_workflow_yaml() -> dict[str, Any]:
     workflow_yaml = """
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: multi-approval-completion-test
 description: Integration test - other pending approvals expire on workflow completion
 triggers:
@@ -144,7 +144,7 @@ edges:
 
 def _create_approval_workflow_yaml(decision_window: int = 5) -> dict[str, Any]:
     workflow_yaml = f"""
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: approval-timeout-test
 description: Integration test for approval timeout and expiry
 triggers:
@@ -187,7 +187,7 @@ def _create_approval_cof_workflow_yaml(
     fallback_decision: str = "reject",
 ) -> dict[str, Any]:
     workflow_yaml = f"""
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: approval-cof-test
 description: Integration test for approval timeout with continue_on_failure
 triggers:

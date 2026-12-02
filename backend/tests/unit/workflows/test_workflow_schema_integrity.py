@@ -161,6 +161,16 @@ class TestWorkflowSchemaReferenceIntegrity:
         missing = required_props - actual_props
         assert not missing, f"Missing required workflow properties: {missing}"
 
+    def test_node_catalog_records_script_split_version(self) -> None:
+        """Catalog version metadata must identify the schema that introduced each node."""
+        catalog_path = Path("src/syntara/schemas/workflows/v2/catalog/node_type_catalog.json")
+        catalog = json.loads(catalog_path.read_text())
+        node_types = {node["type"]: node for node in catalog["node_types"]}
+
+        assert node_types["script_python"]["since"] == "2.1.0"
+        assert node_types["script_bash"]["since"] == "2.1.0"
+        assert node_types["manual_trigger"]["since"] == "2.0.0"
+
     def test_node_schemas_reference_valid_settings_tiers(self) -> None:
         """All node schemas must reference a valid settings tier.
 

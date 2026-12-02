@@ -26,6 +26,9 @@ from syntara.workflow_runtime.engines.temporal.dynamic_workflow import Orchestra
 
 logger = structlog.stdlib.get_logger(__name__)
 
+_SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
+_SPLIT_SCRIPT_NODE_TYPES = frozenset({"script_python", "script_bash"})
+
 
 def _is_async_activity_already_closed(error: RPCError) -> bool:
     message = str(error).lower()
@@ -107,7 +110,7 @@ class TemporalExecutionService:
         Example:
             >>> service = TemporalExecutionService(client)
             >>> result = await service.start_workflow(
-            ...     workflow_def={'schema_version': '2.0.0', 'triggers': [...], 'nodes': [...], 'edges': [...]},
+            ...     workflow_def={'schema_version': '2.1.0', 'triggers': [...], 'nodes': [...], 'edges': [...]},
             ...     workflow_name='my-workflow',
             ...     input_data={'user_id': 123}
             ... )
@@ -121,12 +124,24 @@ class TemporalExecutionService:
             # Validate V2 workflow structure (basic check)
             logger.info("Validating V2 workflow definition", workflow_name=workflow_name)
             schema_version = workflow_def.get("schema_version")
-            if schema_version != "2.0.0":
+            if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
                 msg = (
                     f"Unsupported schema_version: {schema_version}. "
-                    "Only V2 workflows (schema_version=2.0.0) are supported."
+                    "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
                 )
                 raise SafeValueError(msg)  # noqa: TRY301
+
+            for node in workflow_def.get("nodes", []):
+                node_type = node.get("type")
+                if node_type == "script":
+                    msg = (
+                        "Unsupported node type 'script' in workflow definition. "
+                        "Use 'script_python' or 'script_bash' instead."
+                    )
+                    raise SafeValueError(msg)  # noqa: TRY301
+                if schema_version == "2.0.0" and node_type in _SPLIT_SCRIPT_NODE_TYPES:
+                    msg = f"Node type '{node_type}' requires schema_version=2.1.0; current schema_version=2.0.0."
+                    raise SafeValueError(msg)  # noqa: TRY301
 
             if not workflow_def.get("triggers"):
                 msg = "V2 workflow must have at least one trigger"

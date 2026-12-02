@@ -189,23 +189,26 @@ class TestIsUnreachable:
 
 
 class TestExecuteExecutorNodeUnknownType:
-    """Test the executor fallback for unknown node types."""
+    """Test handling of unknown node types."""
 
     @pytest.mark.asyncio
-    async def test_unknown_executor_type_returns_skipped(self) -> None:
-        """An unknown executor type should return a skipped result."""
+    async def test_unknown_executor_type_raises_config_error(self) -> None:
+        """An unknown executor type must fail instead of becoming a successful skip."""
         wf = _make_workflow()
         node = ActivityNode("bad_node", "totally_unknown", {})
-        result = await wf._execute_executor_node(
-            node=node,
-            node_type="totally_unknown",
-            resolved_parameters={"some": "parameters"},
-            outputs=None,
-            timeout_seconds=30,
-        )
-        assert result["output"]["status"] == "skipped"
-        assert "Unknown executor type" in result["output"]["reason"]
-        assert "totally_unknown" in result["output"]["reason"]
+
+        with pytest.raises(ApplicationError) as exc_info:
+            await wf._execute_executor_node(
+                node=node,
+                node_type="totally_unknown",
+                resolved_parameters={"some": "parameters"},
+                outputs=None,
+                timeout_seconds=30,
+            )
+
+        assert exc_info.value.type == "ConfigError"
+        assert exc_info.value.non_retryable is True
+        assert "Unknown executor type" in exc_info.value.message
 
 
 class TestExecuteExecutorNodeHeartbeatTimeout:

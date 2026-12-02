@@ -36,7 +36,7 @@ async def test_workflow_definition(request: pytest.FixtureRequest) -> dict[str, 
         definition.setdefault("name", "test-workflow")
         return definition
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test-workflow",
         "description": "Test workflow",
         "triggers": [
@@ -85,7 +85,7 @@ async def test_workflow(
     version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=test_workflow_definition,
         created_by=test_user.id,
     )

@@ -50,7 +50,7 @@ class _PublishEventsTestBase:
     def _create_workflow_definition(self, **overrides: dict[str, Any]) -> dict[str, Any]:
         """Create a minimal valid V2 workflow definition."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "description": "Test workflow",
             "triggers": [

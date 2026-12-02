@@ -6,6 +6,8 @@ This guide provides practical examples for defining V2 graph-based workflows wit
 
 V2 workflows use a graph structure with `triggers`, `nodes`, and `edges` (replacing the V1 nested `workflow.activities` format). All field names use `snake_case`.
 
+Schema version `2.1.0` introduces the `script_python` and `script_bash` node types. Version `2.0.0` definitions can still execute when they use no script node, but they cannot use either split script node type.
+
 ## Table of Contents
 
 1. [API Integration with Rate Limiting](#api-integration-with-rate-limiting)
@@ -19,6 +21,7 @@ V2 workflows use a graph structure with `triggers`, `nodes`, and `edges` (replac
 **Use Case**: Calling a third-party API that implements rate limiting and may experience occasional server errors.
 
 **Goals**:
+
 - Automatically retry on rate limiting (429)
 - Retry on transient server errors (5xx)
 - Fail fast on auth errors (401, 403)
@@ -27,7 +30,7 @@ V2 workflows use a graph structure with `triggers`, `nodes`, and `edges` (replac
 ### Example Workflow
 
 ```yaml
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: api-integration-with-rate-limiting
 description: Fetch user data from third-party API with rate limiting
 
@@ -100,6 +103,7 @@ edges:
 ```
 
 **Retry Behavior**:
+
 - **429 error**: Retries with 5s → 10s → 20s → 40s → 80s (capped at 5m)
 - **5xx errors**: Same retry pattern
 - **401 error**: Fails immediately (auth issue)
@@ -107,6 +111,7 @@ edges:
 - **400 error**: Fails immediately (bad request)
 
 **Key Points**:
+
 - Exponential backoff prevents overwhelming the API during rate limits
 - `max_interval` cap prevents excessive delays
 - Only transient errors trigger retries
@@ -117,6 +122,7 @@ edges:
 **Use Case**: Running a bash script that checks external service availability and returns custom exit codes.
 
 **Goals**:
+
 - Retry on specific exit codes that indicate transient failures
 - Fail fast on permanent errors
 - Support custom exit codes for domain-specific logic
@@ -124,7 +130,7 @@ edges:
 ### Example Workflow
 
 ```yaml
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: script-execution-custom-exit-codes
 description: Health check script with custom retry logic
 
@@ -202,12 +208,14 @@ edges:
 ```
 
 **Retry Behavior**:
+
 - **Exit code 2**: Retries with 10s → 10s → 10s intervals
 - **Exit code 3**: Same retry pattern
 - **Exit code 0**: Success (no retry)
 - **Exit code 1**: Fails immediately (permanent error)
 
 **Key Points**:
+
 - Custom exit codes clearly document script behavior
 - Fixed backoff is appropriate for known transient issues
 - Only specific transient exit codes trigger retries
@@ -218,6 +226,7 @@ edges:
 **Use Case**: Workflow that orchestrates multiple services, each with different reliability characteristics and retry requirements.
 
 **Goals**:
+
 - Critical services: aggressive retry with exponential backoff
 - Optional services: limited retries
 - Notification services: no retries (fail-fast)
@@ -225,7 +234,7 @@ edges:
 ### Example Workflow
 
 ```yaml
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: multi-service-workflow
 description: Process payment with multiple service dependencies
 
@@ -325,13 +334,14 @@ edges:
 
 **Retry Behavior by Service**:
 
-| Service | Max Attempts | Strategy | Retryable Errors | Rationale |
-|---------|-------------|----------|------------------|-----------|
-| **process_payment** | 10 | Exponential | All transient (408, 429, 5xx) | Critical - must succeed |
-| **fraud_check** | 2 | Fixed | 503 only | Optional - limited time budget |
-| **send_email** | 1 | None | None | Idempotency concern |
+| Service             | Max Attempts | Strategy    | Retryable Errors              | Rationale                      |
+| ------------------- | ------------ | ----------- | ----------------------------- | ------------------------------ |
+| **process_payment** | 10           | Exponential | All transient (408, 429, 5xx) | Critical - must succeed        |
+| **fraud_check**     | 2            | Fixed       | 503 only                      | Optional - limited time budget |
+| **send_email**      | 1            | None        | None                          | Idempotency concern            |
 
 **Key Points**:
+
 - Different services have different criticality and retry needs
 - Payment service: idempotency key allows safe retries
 - Notification services: no retries to avoid duplicates
@@ -342,6 +352,7 @@ edges:
 **Use Case**: Standard API integration with no special requirements.
 
 **Goals**:
+
 - Use sensible defaults for retry behavior
 - Minimize configuration
 - Follow industry best practices (Kubernetes patterns)
@@ -349,7 +360,7 @@ edges:
 ### Example Workflow
 
 ```yaml
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: simple-api-integration
 description: Fetch and update data from standard REST API
 
@@ -401,6 +412,7 @@ edges:
 ```
 
 **Retry Behavior** (using defaults `[408, 429, 500, 502, 503, 504]`):
+
 - **408 (Request Timeout)**: Retries
 - **429 (Too Many Requests)**: Retries
 - **500 (Internal Server Error)**: Retries
@@ -411,6 +423,7 @@ edges:
 - **Network errors without codes**: Fails immediately
 
 **Key Points**:
+
 - Defaults cover most common transient errors
 - No need to specify `retryable_errors` for standard APIs
 - Follows Kubernetes retry patterns
@@ -557,6 +570,7 @@ nodes:
 ### 3. Configure max_interval
 
 Always set `max_interval` to prevent unbounded delays:
+
 - **Standard APIs**: 60 - 300 (1-5 minutes)
 - **Rate-limited APIs**: 300 - 1800 (5-30 minutes)
 - **Critical operations**: 600 - 3600 (10 minutes - 1 hour)
@@ -564,6 +578,7 @@ Always set `max_interval` to prevent unbounded delays:
 ### 4. Customize retryable_errors When Needed
 
 **Use defaults** (`[408, 429, 500, 502, 503, 504]`) unless:
+
 - You need to retry only specific codes (e.g., only 429 for rate limiting)
 - You're using custom exit codes in scripts
 - You need strict fail-fast behavior (empty list)
@@ -586,12 +601,14 @@ config:
 ### 6. Consider Idempotency
 
 For non-idempotent operations:
+
 - Add idempotency keys to API requests
 - Or disable retries entirely (`max_attempts: 1`, `retryable_errors: []`)
 
 ### 7. Test Retry Behavior
 
 Always test:
+
 - Transient errors trigger retries
 - Permanent errors fail fast
 - Retry intervals match configuration

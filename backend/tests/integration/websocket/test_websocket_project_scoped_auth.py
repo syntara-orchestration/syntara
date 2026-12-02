@@ -86,7 +86,7 @@ async def _create_execution(
         id=uuid4(),
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name=workflow.name),
         created_by=created_by,
     )

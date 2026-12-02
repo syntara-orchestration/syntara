@@ -88,7 +88,7 @@ async def stub_setup_scheduled_execution(workflow_id_str: str, trigger_node_id: 
 _SCHEDULE_TEST_ACTIVITIES.append(stub_setup_scheduled_execution)
 
 SIMPLE_WORKFLOW = {
-    "schema_version": "2.0.0",
+    "schema_version": "2.1.0",
     "name": "auth-test",
     "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
     "nodes": [
