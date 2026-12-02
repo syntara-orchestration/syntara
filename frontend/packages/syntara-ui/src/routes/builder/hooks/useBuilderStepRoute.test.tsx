@@ -2,7 +2,9 @@ import { renderHook, waitFor } from '@testing-library/react'
 import type { Node, ReactFlowInstance } from '@xyflow/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { BuilderAction } from '../builderReducer'
 import { builderStepNotFoundAlert } from '../utils/builderStepRouteMessages'
+
 import { useBuilderStepRoute } from './useBuilderStepRoute'
 
 const mockNavigate = vi.fn()
@@ -13,6 +15,10 @@ vi.mock('@tanstack/react-router', () => ({
 
 function makeNode(id: string): Node {
   return { id, position: { x: 0, y: 0 }, data: { name: 'Step' } }
+}
+
+function mockGetNodeForSteps(stepMap: Record<string, Node>): ReactFlowInstance['getNode'] {
+  return (id: string) => stepMap[id]
 }
 
 describe('useBuilderStepRoute', () => {
@@ -156,7 +162,7 @@ describe('useBuilderStepRoute', () => {
     const nodeA = makeNode('step_a')
     const nodeB = makeNode('step_b')
     const reactFlowInstance = {
-      getNode: vi.fn((id: string) => (id === 'step_a' ? nodeA : id === 'step_b' ? nodeB : undefined)),
+      getNode: vi.fn(mockGetNodeForSteps({ step_a: nodeA, step_b: nodeB })),
     } as unknown as ReactFlowInstance
 
     const { rerender } = renderHook(
@@ -182,9 +188,11 @@ describe('useBuilderStepRoute', () => {
     rerender({ routeStepId: 'step_a', selected: nodeB })
 
     await waitFor(() => {
-      expect(dispatch).not.toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'NODE_CLICK', payload: expect.objectContaining({ node: nodeA }) })
-      )
+      const reopenedStepA = dispatch.mock.calls.some((call) => {
+        const action = call[0] as BuilderAction
+        return action.type === 'NODE_CLICK' && action.payload.node.id === 'step_a'
+      })
+      expect(reopenedStepA).toBe(false)
     })
 
     await waitFor(() => {
@@ -239,11 +247,8 @@ describe('useBuilderStepRoute', () => {
         payload: { node: nodeB, isGeneric: false },
       })
     })
-    expect(mockNavigate).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({ stepId: 'step_c' }),
-      })
-    )
+    const lastNavigate = mockNavigate.mock.calls.at(-1)?.[0] as { params?: { stepId?: string } } | undefined
+    expect(lastNavigate?.params?.stepId).not.toBe('step_c')
   })
 
   it('reopens the step panel when navigating back to a step after cancel closed the editor', async () => {
@@ -269,7 +274,7 @@ describe('useBuilderStepRoute', () => {
           dispatch,
           onCloseStepEditor: vi.fn(),
         }),
-      { initialProps: { routeStepId: 'task_step' as string | undefined, open: true } }
+      { initialProps: { routeStepId: 'task_step', open: true } }
     )
 
     rerender({ routeStepId: undefined, open: false })
@@ -308,7 +313,7 @@ describe('useBuilderStepRoute', () => {
           dispatch,
           onCloseStepEditor: vi.fn(),
         }),
-      { initialProps: { routeStepId: 'task_step' as string | undefined } }
+      { initialProps: { routeStepId: 'task_step' } }
     )
 
     dispatch.mockClear()

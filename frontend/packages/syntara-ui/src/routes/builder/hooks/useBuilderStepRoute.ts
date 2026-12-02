@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import type { Node, ReactFlowInstance } from '@xyflow/react'
-import { useCallback, useEffect, useMemo, useRef, type Dispatch } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRefObject, type RefObject } from 'react'
 
 import { getActivityMetadata } from '../../../stores/useWorkflowStore'
 import { detachPromise } from '../../../utils/detachPromise'
@@ -44,6 +44,18 @@ function stepEditorShowsStableStep(
   return resolveStableStepId(selectedNode.id, triggers) === stableStepId
 }
 
+function getEditSelectedStableStepId(
+  isStepEditorOpen: boolean,
+  stepEditorMode: 'add' | 'edit' | null,
+  selectedNode: Node<NodeType['data']> | null,
+  triggers: Array<{ id: string }>
+): string | null {
+  if (!isStepEditorOpen || stepEditorMode !== 'edit' || !selectedNode) {
+    return null
+  }
+  return resolveStableStepId(selectedNode.id, triggers)
+}
+
 /** Panel moved via next/prev controls; URL has not updated yet. */
 function isUiAheadOfRouteStep(
   selectedStableStepId: string,
@@ -55,6 +67,88 @@ function isUiAheadOfRouteStep(
     previousRouteStepIdInUrl !== undefined &&
     previousRouteStepIdInUrl === currentRouteStepId
   )
+}
+
+function applyCanvasRouteExit(params: {
+  previousRouteStepIdRef: MutableRefObject<string | undefined>
+  leavingStepRouteRef: MutableRefObject<boolean>
+  isStepEditorOpen: boolean
+  stepEditorMode: 'add' | 'edit' | null
+  routeSyncRef: MutableRefObject<boolean>
+  dispatch: Dispatch<BuilderAction>
+  lastCanvasFocusNodeIdRef: RefObject<string | null>
+}): void {
+  const leftStepRouteViaBrowser = params.previousRouteStepIdRef.current !== undefined
+  params.previousRouteStepIdRef.current = undefined
+  if (
+    leftStepRouteViaBrowser &&
+    params.isStepEditorOpen &&
+    params.stepEditorMode === 'edit' &&
+    !params.routeSyncRef.current
+  ) {
+    params.leavingStepRouteRef.current = true
+    params.dispatch({ type: 'CLOSE_NODE_EDITOR' })
+    if (params.lastCanvasFocusNodeIdRef.current) {
+      focusWorkflowCanvasStep(params.lastCanvasFocusNodeIdRef.current)
+    }
+    return
+  }
+  if (params.leavingStepRouteRef.current) {
+    params.leavingStepRouteRef.current = false
+  }
+}
+
+function syncOpenPanelFromRouteStep(params: {
+  routeStepId: string
+  previousRouteStepIdInUrl: string | undefined
+  priorRouteStepIdForSyncRef: MutableRefObject<string | undefined>
+  previousRouteStepIdRef: MutableRefObject<string | undefined>
+  leavingStepRouteRef: MutableRefObject<boolean>
+  addStepPanelOpen: boolean
+  selectedStableStepId: string | null
+  isStepEditorOpen: boolean
+  selectedNode: Node<NodeType['data']> | null
+  stepEditorMode: 'add' | 'edit' | null
+  triggers: Array<{ id: string }>
+  reactFlowInstance: ReactFlowInstance
+  routeSyncRef: MutableRefObject<boolean>
+  dispatch: Dispatch<BuilderAction>
+  lastCanvasFocusNodeIdRef: MutableRefObject<string | null>
+}): void {
+  params.priorRouteStepIdForSyncRef.current = params.previousRouteStepIdInUrl
+  params.previousRouteStepIdRef.current = params.routeStepId
+
+  if (params.leavingStepRouteRef.current || params.addStepPanelOpen) {
+    return
+  }
+
+  if (
+    params.selectedStableStepId !== null &&
+    isUiAheadOfRouteStep(params.selectedStableStepId, params.routeStepId, params.previousRouteStepIdInUrl)
+  ) {
+    return
+  }
+
+  const flowNodeId = resolveFlowNodeIdForStableStep(params.routeStepId, params.triggers)
+  const node = params.reactFlowInstance.getNode(flowNodeId)
+  if (!node) {
+    if (params.isStepEditorOpen) {
+      params.dispatch({ type: 'CLOSE_NODE_EDITOR' })
+    }
+    return
+  }
+
+  if (stepEditorShowsStableStep(params.selectedNode, params.stepEditorMode, params.routeStepId, params.triggers)) {
+    return
+  }
+
+  params.routeSyncRef.current = true
+  const isGeneric = getActivityMetadata(node.data)?.__isGeneric === true
+  params.lastCanvasFocusNodeIdRef.current = flowNodeId
+  params.dispatch({ type: 'NODE_CLICK', payload: { node, isGeneric } })
+  queueMicrotask(() => {
+    params.routeSyncRef.current = false
+  })
 }
 
 export function useBuilderStepRoute(options: UseBuilderStepRouteOptions) {
@@ -148,68 +242,34 @@ export function useBuilderStepRoute(options: UseBuilderStepRouteOptions) {
     }
 
     if (!routeStepId) {
-      const leftStepRouteViaBrowser = previousRouteStepIdRef.current !== undefined
-      previousRouteStepIdRef.current = undefined
-      if (
-        leftStepRouteViaBrowser &&
-        isStepEditorOpen &&
-        stepEditorMode === 'edit' &&
-        !routeSyncRef.current
-      ) {
-        leavingStepRouteRef.current = true
-        dispatch({ type: 'CLOSE_NODE_EDITOR' })
-        if (lastCanvasFocusNodeIdRef.current) {
-          focusWorkflowCanvasStep(lastCanvasFocusNodeIdRef.current)
-        }
-      } else if (leavingStepRouteRef.current) {
-        leavingStepRouteRef.current = false
-      }
+      applyCanvasRouteExit({
+        previousRouteStepIdRef,
+        leavingStepRouteRef,
+        isStepEditorOpen,
+        stepEditorMode,
+        routeSyncRef,
+        dispatch,
+        lastCanvasFocusNodeIdRef,
+      })
       return
     }
 
-    const previousRouteStepIdInUrl = previousRouteStepIdRef.current
-    priorRouteStepIdForSyncRef.current = previousRouteStepIdInUrl
-    previousRouteStepIdRef.current = routeStepId
-
-    if (leavingStepRouteRef.current) {
-      return
-    }
-
-    if (addStepPanelOpen) {
-      return
-    }
-
-    const selectedStableStepId =
-      isStepEditorOpen && stepEditorMode === 'edit' && selectedNode
-        ? resolveStableStepId(selectedNode.id, triggers)
-        : null
-
-    if (
-      selectedStableStepId !== null &&
-      isUiAheadOfRouteStep(selectedStableStepId, routeStepId, previousRouteStepIdInUrl)
-    ) {
-      return
-    }
-
-    const flowNodeId = resolveFlowNodeIdForStableStep(routeStepId, triggers)
-    const node = reactFlowInstance.getNode(flowNodeId)
-    if (!node) {
-      if (isStepEditorOpen) {
-        dispatch({ type: 'CLOSE_NODE_EDITOR' })
-      }
-      return
-    }
-
-    if (stepEditorShowsStableStep(selectedNode, stepEditorMode, routeStepId, triggers)) {
-      return
-    }
-
-    routeSyncRef.current = true
-    const isGeneric = getActivityMetadata(node.data)?.__isGeneric === true
-    lastCanvasFocusNodeIdRef.current = flowNodeId
-    dispatch({ type: 'NODE_CLICK', payload: { node, isGeneric } })
-    queueMicrotask(() => {
-      routeSyncRef.current = false
+    syncOpenPanelFromRouteStep({
+      routeStepId,
+      previousRouteStepIdInUrl: previousRouteStepIdRef.current,
+      priorRouteStepIdForSyncRef,
+      previousRouteStepIdRef,
+      leavingStepRouteRef,
+      addStepPanelOpen,
+      selectedStableStepId: getEditSelectedStableStepId(isStepEditorOpen, stepEditorMode, selectedNode, triggers),
+      isStepEditorOpen,
+      selectedNode,
+      stepEditorMode,
+      triggers,
+      reactFlowInstance,
+      routeSyncRef,
+      dispatch,
+      lastCanvasFocusNodeIdRef,
     })
   }, [
     addStepPanelOpen,
