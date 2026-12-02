@@ -22,6 +22,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.core.database.session import get_db
 from syntara.core.models import User
 from syntara.core.models.principal import PrincipalType
+from syntara.service_accounts.models.service_account import ServiceAccount
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.webhook_trigger import WebhookTrigger
 from syntara.workflows.models.workflow import Workflow
@@ -69,14 +70,20 @@ def _skip_sa_authorization() -> Generator[None]:
         yield
 
 
-@pytest.fixture(autouse=True)
-def _skip_sa_binding_sync() -> Generator[None]:
-    """Skip SA binding sync during publish — test SA IDs don't exist in the DB."""
-    with patch(
-        "syntara.workflows.services.webhook_trigger_service.WebhookTriggerService._sync_trigger_sa_bindings",
-        new_callable=AsyncMock,
-    ):
-        yield
+@pytest_asyncio.fixture
+async def webhook_service_account_id(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+    _mock_webhook_caller: tuple[User, UUID],
+) -> str:
+    """Persist the mocked webhook caller as a service account in the workflow's project."""
+    _, account_id = _mock_webhook_caller
+    test_db_session.add(
+        ServiceAccount(id=account_id, name="test-sa", project_id=test_project_id, created_by=test_user.id)
+    )
+    await test_db_session.flush()
+    return str(account_id)
 
 
 @pytest.fixture
@@ -92,6 +99,7 @@ async def eda_workflow(
     test_db_session: AsyncSession,
     test_user: User,
     test_project_id: UUID,
+    webhook_service_account_id: str,
 ) -> Workflow:
     """Create a published workflow with an EDA trigger and bind the mock SA."""
     workflow_definition = {
@@ -103,7 +111,7 @@ async def eda_workflow(
                 "type": "eda_trigger",
                 "parameters": {
                     "webhook_path": "github-deployments",
-                    "authorized_service_account_ids": [str(uuid4())],
+                    "authorized_service_account_ids": [webhook_service_account_id],
                 },
             }
         ],
@@ -131,6 +139,7 @@ async def eda_workflow_with_schema(
     test_db_session: AsyncSession,
     test_user: User,
     test_project_id: UUID,
+    webhook_service_account_id: str,
 ) -> Workflow:
     """Create a published EDA workflow with input_schema and bind the mock SA."""
     input_schema = {
@@ -152,7 +161,7 @@ async def eda_workflow_with_schema(
                 "parameters": {
                     "webhook_path": "validated-events",
                     "input_schema": input_schema,
-                    "authorized_service_account_ids": [str(uuid4())],
+                    "authorized_service_account_ids": [webhook_service_account_id],
                 },
             }
         ],
@@ -430,6 +439,7 @@ class TestCrossTypePathIsolation:
         test_db_session: AsyncSession,
         test_user: User,
         test_project_id: UUID,
+        webhook_service_account_id: str,
     ) -> tuple[Workflow, Workflow]:
         """Create a generic and an EDA workflow sharing the same webhook_path."""
         shared_path = "shared-path"
@@ -446,7 +456,10 @@ class TestCrossTypePathIsolation:
                     {
                         "id": "wh_1",
                         "type": "webhook_trigger",
-                        "parameters": {"webhook_path": shared_path, "authorized_service_account_ids": [str(uuid4())]},
+                        "parameters": {
+                            "webhook_path": shared_path,
+                            "authorized_service_account_ids": [webhook_service_account_id],
+                        },
                     },
                 ],
                 "nodes": [
@@ -469,7 +482,10 @@ class TestCrossTypePathIsolation:
                     {
                         "id": "eda_1",
                         "type": "eda_trigger",
-                        "parameters": {"webhook_path": shared_path, "authorized_service_account_ids": [str(uuid4())]},
+                        "parameters": {
+                            "webhook_path": shared_path,
+                            "authorized_service_account_ids": [webhook_service_account_id],
+                        },
                     },
                 ],
                 "nodes": [
