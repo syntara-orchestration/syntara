@@ -497,8 +497,11 @@ async function ensureShared(
       if (state.labels[SPEC_LABEL] === plan.spec) continue;
       // Users: a start in progress (it holds its instance lock) or a running instance with a live process group.
       const users: InstanceRecord[] = [];
+      const selfLock = lockPort({ kind: 'instance', id: self });
       for (const record of (await allRecords(ctx)).records) {
+        // A lock port is a hash and can collide with this start's own lock.
         if (record.id === self || record.mode !== 'full') continue;
+        if (lockPort({ kind: 'instance', id: record.id }) === selfLock) continue;
         // A 'starting' record left by a killed start holds no lock and no processes, so it does not count.
         const starting = record.state === 'starting' && (await lockHeld(lockPort({ kind: 'instance', id: record.id })));
         if (starting || ((record.state === 'running' || record.state === 'starting') && (await anyGroupOwned(record))))
@@ -904,6 +907,14 @@ async function launchFrontend(
  * removal: the resource is still owned by this instance and must remain in
  * the record for a later cleanup attempt.
  */
+/** True when the record's Podman machine is currently running and can reach its Redis container. */
+async function recordedConnectionRunning(record: InstanceRecord): Promise<boolean> {
+  if (record.connection === null) return false;
+  const machines = await listMachines();
+  if (typeof machines === 'string') return false;
+  return machines.some((machine) => machine.Running && machine.Name === record.connection);
+}
+
 async function removeRedis(record: InstanceRecord): Promise<void> {
   if (record.connection === null) {
     if (record.mode === 'mock') return;
@@ -956,7 +967,11 @@ export async function startInstance(ctx: Context, repo: string, request: StartRe
     try {
       if (previous !== null) {
         await stopProcesses(previous);
-        await removeRedis(previous);
+        if (await recordedConnectionRunning(previous)) await removeRedis(previous);
+        else
+          ctx.report(
+            `instance ${previous.id}: Podman connection ${previous.connection ?? 'none'} is not running; Redis will be replaced when it starts`,
+          );
         await saveRecord(ctx, { ...previous, state: 'stopped', processes: {} });
       }
       if (mode === 'full') await prepareBackend(ctx, checkout);
@@ -989,7 +1004,11 @@ async function stopLocked(ctx: Context, id: string): Promise<InstanceRecord | nu
   const record = await loadRecord(ctx, id);
   if (record === null) return null;
   await stopProcesses(record);
-  await removeRedis(record);
+  if (await recordedConnectionRunning(record)) await removeRedis(record);
+  else
+    ctx.report(
+      `instance ${record.id}: Podman connection ${record.connection ?? 'none'} is not running; Redis is not running either`,
+    );
   return saveRecord(ctx, { ...record, state: 'stopped', processes: {} });
 }
 

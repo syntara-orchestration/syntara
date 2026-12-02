@@ -73,7 +73,7 @@ jobs:
           python-version: "3.12"
 
       - name: Test Python bridges
-        run: python3 -m unittest discover -s .agents/skills/my-qa-test-plan/tests -p "test_*.py"
+        run: python3 -m unittest discover -s .agents/skills/qa-test-plan/tests -p "test_*.py"
 
   language-boundaries:
     name: Language boundaries

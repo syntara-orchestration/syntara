@@ -23,7 +23,7 @@ Example command shape (replace the query with one verified against the current
 schema):
 
 ```sh
-python3 .agents/skills/my-qa-test-plan/scripts/seed_syntara_qa.py \
+python3 .agents/skills/qa-test-plan/scripts/seed_syntara_qa.py \
   --seeder qa_sample \
   --verify-sql "SELECT id FROM example_table WHERE fixture_name = 'qa_sample'" \
   --expect-rows 1 \

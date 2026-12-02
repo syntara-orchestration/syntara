@@ -27,7 +27,7 @@ await test('prepares a private login handoff and cleans it up', async () => {
   await mkdir(secrets, { recursive: true });
   await mkdir(bin, { recursive: true });
   await writeFile(join(backend, 'pyproject.toml'), '[project]\nname = "fixture"\n', 'utf8');
-  await writeFile(join(secrets, 'admin-password'), 'fixture-password\n', { mode: 0o600 });
+  await writeFile(join(secrets, 'admin-password'), 'fixture-password\n', { mode: 0o644 });
   await chmod(secrets, 0o700);
   spawnSync('git', ['init', '-q'], { cwd: checkout });
   spawnSync('git', ['checkout', '-q', '-b', 'feature/login'], { cwd: checkout });
@@ -110,7 +110,7 @@ await test('refuses a UI origin that does not match syn status', async () => {
   await mkdir(secrets, { recursive: true });
   await mkdir(bin, { recursive: true });
   await writeFile(join(backend, 'pyproject.toml'), '[project]\nname = "fixture"\n', 'utf8');
-  await writeFile(join(secrets, 'admin-password'), 'fixture-password\n', { mode: 0o600 });
+  await writeFile(join(secrets, 'admin-password'), 'fixture-password\n', { mode: 0o644 });
   await chmod(secrets, 0o700);
   spawnSync('git', ['init', '-q'], { cwd: checkout });
   spawnSync('git', ['checkout', '-q', '-b', 'feature/login'], { cwd: checkout });

@@ -91,7 +91,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
   indexChecks();
   const template =
-    store !== null ? await readFile(join(repoDir, '.agents/skills/my-qa-test-plan/template.html'), 'utf8') : null;
+    store !== null ? await readFile(join(repoDir, '.agents/skills/qa-test-plan/template.html'), 'utf8') : null;
   let baseHtml: string;
   if (store !== null) {
     baseHtml = renderQaPlan(plan, template ?? '', runId, 'run');
@@ -609,12 +609,15 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         height > 1200
       )
         return send(response, 400, JSON.stringify({ error: 'invalid_viewport' }));
-      if (requestedViewport !== null && requestId === requestedViewport.id) {
-        const preset = findLiveViewport(requestedViewport.preset);
-        if (preset === undefined || width !== preset.width || height !== preset.height)
-          return send(response, 409, JSON.stringify({ error: 'viewport_mismatch' }));
-        requestedViewport = null;
-      }
+      const completedViewportRequest =
+        requestedViewport !== null && requestId === requestedViewport.id
+          ? findLiveViewport(requestedViewport.preset)
+          : undefined;
+      if (
+        completedViewportRequest !== undefined &&
+        (width !== completedViewportRequest.width || height !== completedViewportRequest.height)
+      )
+        return send(response, 409, JSON.stringify({ error: 'viewport_mismatch' }));
       const chunks: Buffer[] = [];
       let size = 0;
       const source: AsyncIterable<unknown> = request;
@@ -631,6 +634,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       liveMessage = message;
       liveViewport = { width, height };
       liveVersion += 1;
+      if (completedViewportRequest !== undefined) requestedViewport = null;
       return send(response, 200, JSON.stringify({ version: liveVersion }));
     }
     if (store !== null && request.method === 'GET' && url.pathname === '/run') {

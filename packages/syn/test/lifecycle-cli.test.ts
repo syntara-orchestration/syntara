@@ -77,7 +77,7 @@ async function fixture(): Promise<{
   return { repo: root, state, podmanLog, id };
 }
 
-await test('stop fails closed when the recorded Podman connection is not running', async () => {
+await test('stop succeeds when the recorded Podman connection is not running', async () => {
   const input = await fixture();
   try {
     const result = spawnSync(process.execPath, ['--import', 'tsx', cli, 'stop', '--instance', input.id], {
@@ -93,14 +93,14 @@ await test('stop fails closed when the recorded Podman connection is not running
         PODMAN_LOG: input.podmanLog,
       },
     });
-    assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.match(result.stderr, /recorded Podman connection recorded-machine is unavailable/);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stderr, /Podman connection recorded-machine is not running/);
     const record = InstanceRecordSchema.parse(
       JSON.parse(await readFile(join(input.state, 'instances', `${instanceId(input.repo)}.json`), 'utf8')),
     );
-    assert.equal(record.state, 'running', 'ownership record must remain for a later cleanup attempt');
+    assert.equal(record.state, 'stopped');
     const journal = (await readFile(join(input.state, 'journal.jsonl'), 'utf8')).trim();
-    assert.match(journal, /"operation":"stop".*"outcome":"failed"/);
+    assert.match(journal, /"operation":"stop".*"outcome":"ok"/);
     assert.doesNotMatch(await readFile(input.podmanLog, 'utf8'), /rm -f/);
   } finally {
     await rm(input.repo, { recursive: true, force: true });

@@ -84,7 +84,7 @@ const examplePlan = {
   ],
 } as const;
 
-const templatePath = new URL('../../../.agents/skills/my-qa-test-plan/template.html', import.meta.url);
+const templatePath = new URL('../../../.agents/skills/qa-test-plan/template.html', import.meta.url);
 const template = await readFile(templatePath, 'utf8');
 const multiSourcePlan: unknown = JSON.parse(
   await readFile(new URL('../examples/qa-plan-multiple-sources.json', import.meta.url), 'utf8'),

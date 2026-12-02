@@ -163,22 +163,33 @@ def discover_repo(requested_repo: Path | None) -> Path:
     return repo
 
 
-def find_syn() -> Path:
+def syn_status_command(repo: Path) -> list[str]:
+    """Return the command that prints syn status for this checkout."""
     configured = os.environ.get("SYN_BIN")
-    command = configured or shutil.which("syn")
-    if command is None:
-        raise PreflightError("Cannot find syn; set SYN_BIN or add syn to PATH")
-    path = Path(command).expanduser()
-    if not path.is_file():
-        raise PreflightError(f"syn script does not exist: {path}")
-    return path.resolve()
+    if configured:
+        path = Path(configured).expanduser()
+        if not path.is_file():
+            raise PreflightError(f"syn script does not exist: {path}")
+        return [str(path.resolve()), "status", "--json"]
+    makefile = repo / "Makefile"
+    if (
+        makefile.is_file()
+        and shutil.which("make") is not None
+        and re.search(r"^syn:", makefile.read_text(encoding="utf-8"), re.MULTILINE) is not None
+    ):
+        return ["make", "-s", "-C", str(repo), "syn", "ARGS=status --json"]
+    installed = shutil.which("syn")
+    if installed is not None:
+        return [installed, "status", "--json"]
+    raise PreflightError(
+        "Cannot find syn; set SYN_BIN, add syn to PATH, or run from a checkout with the make syn target"
+    )
 
 
 def resolve_syn_target(repo: Path) -> dict[str, Any]:
     """Resolve the running syn instance for this exact checkout without changing it."""
-    syn = find_syn()
     try:
-        statuses = json.loads(run_text([str(syn), "status", "--json"], cwd=repo))
+        statuses = json.loads(run_text(syn_status_command(repo), cwd=repo))
     except json.JSONDecodeError as exc:
         raise PreflightError("syn status --json did not return valid JSON") from exc
     if not isinstance(statuses, list):
