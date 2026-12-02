@@ -9,6 +9,8 @@
     "start:mock-api": "npm run start --prefix packages/syntara-mock-api",
     "build": "npm run build --workspace=packages/syntara-ui",
     "test": "npm run build && concurrently --group npm:test:* npm:format:check -c auto && if [ $? -eq 0 ]; then echo 'All Tests Passed: Success' && exit 0; else echo 'Checks failed: Failure' && exit 1; fi",
+    "test:new-source-filenames": "node --test scripts/lint-new-source-filenames.test.mjs",
+    "lint:new-source-filenames": "node scripts/lint-new-source-filenames.mjs",
     "test:ui": "npm run test --prefix packages/syntara-ui",
     "test:mock-api": "npm run test --prefix packages/syntara-mock-api",
     "test:coverage": "npm run test:coverage --prefix packages/syntara-ui",

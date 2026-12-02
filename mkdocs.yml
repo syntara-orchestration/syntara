@@ -168,6 +168,7 @@ nav:
       - API Error Handling: frontend/error-handling.md
       - 'Data Flow: From OpenAPI to Canvas Steps': frontend/data-flow.md
       - Execution Visualizer - Protocol & Data Spec: frontend/execution-visualizer-protocol.md
+      - Filename Standard (Syntara Phase One): frontend/filename-standard.md
       - Features:
           - Approval Node — Builder Integration: frontend/features/approval-builder-integration.md
           - Approval UI Architecture: frontend/features/approval-ui-architecture.md

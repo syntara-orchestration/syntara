@@ -149,6 +149,7 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
@@ -157,6 +158,18 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - run: npm ci
+        working-directory: frontend
+
+      - name: Test new source filename policy
+        run: npm run test:new-source-filenames
+        working-directory: frontend
+
+      - name: Check added source filenames
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npm run lint:new-source-filenames -- --base "$BASE_SHA" --head "$HEAD_SHA"
         working-directory: frontend
 
       - name: Static analysis
