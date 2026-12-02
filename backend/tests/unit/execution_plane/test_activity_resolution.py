@@ -162,6 +162,21 @@ async def test_completion_rejects_unknown_canvas_nodes() -> None:
 
 
 @pytest.mark.asyncio
+async def test_completion_rejects_activity_ids_from_other_nodes() -> None:
+    value = execution()
+    session = AsyncMock()
+    session.exec.return_value = execution_result(value)
+
+    resolution = await CompletionRuntimeContextResolutionStrategy().resolve(
+        AOCommandContext(session, None),
+        execution_plane_work_item_id(value.id, "other-node"),
+        _runtime_context(value, "other-node", canvas_node_id="script"),
+    )
+
+    assert resolution is None
+
+
+@pytest.mark.asyncio
 async def test_credential_resolution_accepts_an_active_temporal_activity() -> None:
     value = execution()
     temporal_activity_id = "script_iter_1"
