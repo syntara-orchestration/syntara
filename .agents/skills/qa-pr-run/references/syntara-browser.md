@@ -99,7 +99,7 @@ appears, use the one-use local handoff:
 1. Confirm the worktree is on the PR head branch and the page URL is the exact
    `http://localhost:<ui-port>` reported for that manager's matching instance.
 2. Prepare a one-use script with
-   `npm --prefix packages/skill-tools run -s qa-run -- login-handoff --repo <Syntara-worktree> --expected-branch <PR-branch> --origin <exact-UI-origin>`. The command verifies
+   `npm --prefix packages/qa-tools run -s qa-run -- login-handoff --repo <Syntara-worktree> --expected-branch <PR-branch> --origin <exact-UI-origin>`. The command verifies
    the matching `syn` instance's running UI/API and exact origin (`syn` is matched by
    checkout path and branch). It returns JSON containing
    `source_path` and `cleanup_directory`; it never prints the password. The
@@ -120,7 +120,7 @@ appears, use the one-use local handoff:
    `login_fields_not_found`, `login_button_not_found`, `login_not_confirmed`,
    or `handoff_failed`; no other value or field is returned. Wait for this
    reply before cleanup or any later command.
-4. Immediately run `npm --prefix packages/skill-tools run -s qa-run -- login-handoff --cleanup <cleanup_directory>`,
+4. Immediately run `npm --prefix packages/qa-tools run -s qa-run -- login-handoff --cleanup <cleanup_directory>`,
    even if evaluation fails. Automatic expiry is a fallback. Never inspect the login
    request or response body, credential field values, cookies, browser storage,
    or token values.

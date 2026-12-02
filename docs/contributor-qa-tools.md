@@ -36,11 +36,11 @@ make syn ARGS="start"
 QA plan and run tooling:
 
 ```sh
-npm --prefix packages/skill-tools run -s qa-plan -- validate --input <plan.json>
-npm --prefix packages/skill-tools run -s qa-plan -- render --input <plan.json> --output ./qa-plan-preview.html
-npm --prefix packages/skill-tools run -s qa-run -- serve <plan.json> <local-app-url>
-npm --prefix packages/skill-tools run -s qa-run -- browser <shared-view-origin> <local-app-origin>
-npm --prefix packages/skill-tools run -s qa-run -- login-handoff --repo <checkout> --expected-branch <branch> --origin <url>
+npm --prefix packages/qa-tools run -s qa-plan -- validate --input <plan.json>
+npm --prefix packages/qa-tools run -s qa-plan -- render --input <plan.json> --output ./qa-plan-preview.html
+npm --prefix packages/qa-tools run -s qa-run -- serve <plan.json> <local-app-url>
+npm --prefix packages/qa-tools run -s qa-run -- browser <shared-view-origin> <local-app-origin>
+npm --prefix packages/qa-tools run -s qa-run -- login-handoff --repo <checkout> --expected-branch <branch> --origin <url>
 ```
 
 `make syn` runs the checkout's own `packages/syn` against the current
