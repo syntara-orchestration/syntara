@@ -103,7 +103,7 @@ def _loop_definition(name: str, marker: str, *, credential_ref: str | None = Non
         ]
     return {
         "name": name,
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
