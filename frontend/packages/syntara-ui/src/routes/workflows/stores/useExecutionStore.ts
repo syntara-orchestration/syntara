@@ -14,6 +14,7 @@
 import type { ExecutionsAPI } from '@syntara/contracts'
 import { create } from 'zustand'
 
+import { resolveRetryReplayBaseline } from '../../builder/utils/replayedNodes'
 import type {
   Execution,
   ExecutionStatus,
@@ -58,6 +59,11 @@ const STATUS_ORDER: Record<string, number> = {
  * Merge incoming activity states with existing, preserving the most advanced
  * status per-activity. This prevents stale REST/snapshot data from regressing
  * state that WebSocket patches have already advanced.
+ *
+ * A higher rank always wins, including REST `completed`/`failed` over a local
+ * `running` row. Rank order already blocks a later `running` poll from wiping
+ * a terminal badge. Blocking terminal REST rows left canvas badges stuck when
+ * the completion patch never arrived.
  *
  * Limitation: full retry cycles (completed→pending) are not handled here.
  * A proper solution requires sequence numbers or generation IDs from the backend.
@@ -111,6 +117,16 @@ type ExecutionStoreState = {
   activityErrors: Map<string, string>
   /** Execution metadata (includes mode, pre_resolved_nodes for test runs, etc.) */
   executionMetadata: ExecutionMetadata | null
+  /**
+   * Timestamp replayed steps predate, resolved from REST execution data.
+   *
+   * Terminal executions never stream, so the WebSocket `initial_snapshot` that
+   * normally fills `visualization` (and with it the retry replay baseline)
+   * never arrives. The ExecutionDetail page sets this from the REST execution so
+   * retry replay indicators resolve for completed/failed retried runs too.
+   * `null` when the execution is not a retry.
+   */
+  retryReplayBaseline: string | null
 
   // === WebSocket State ===
   /** WebSocket connection state */
@@ -196,6 +212,13 @@ type ExecutionStoreActions = {
    * Set execution metadata (mode, pre_resolved_nodes for test runs, etc.)
    */
   setExecutionMetadata: (metadata: ExecutionMetadata | null) => void
+
+  /**
+   * Set the retry replay baseline from REST execution data.
+   * Used by the ExecutionDetail page so terminal retried runs — which never
+   * stream a `visualization` — still surface replay indicators.
+   */
+  setRetryReplayBaseline: (baseline: string | null) => void
 
   // === Reset ===
   /**
@@ -317,6 +340,7 @@ const initialState: ExecutionStoreState = {
   activityStates: new Map(),
   activityErrors: new Map(),
   executionMetadata: null,
+  retryReplayBaseline: null,
 
   // WebSocket State
   isConnected: false,
@@ -390,6 +414,7 @@ export const useExecutionStore = create<ExecutionStore>((set, get) => ({
       createdAt: execution.created_at,
       startedAt: execution.created_at,
       completedAt: execution.completed_at,
+      retriedFromExecutionId: execution.retried_from_execution_id ?? null,
     }
 
     // Extract execution metadata for test runs (mode, pre_resolved_nodes, etc.)
@@ -482,7 +507,6 @@ export const useExecutionStore = create<ExecutionStore>((set, get) => ({
 
   setActivityExecutions: (activities: ActivityInput[]) => {
     if (activities.length === 0) {
-      set({ activityStates: new Map(), activityErrors: new Map() })
       return
     }
 
@@ -527,6 +551,11 @@ export const useExecutionStore = create<ExecutionStore>((set, get) => ({
 
   setExecutionMetadata: (metadata: Record<string, unknown> | null) => {
     set({ executionMetadata: metadata })
+  },
+
+  setRetryReplayBaseline: (baseline: string | null) => {
+    if (get().retryReplayBaseline === baseline) return
+    set({ retryReplayBaseline: baseline })
   },
 
   // === Reset ===
@@ -595,6 +624,18 @@ export const selectError = (state: ExecutionStore) => state.error
  * Select whether execution is loaded
  */
 export const selectIsLoaded = (state: ExecutionStore) => state.visualization !== null
+
+/**
+ * Select the timestamp replayed steps predate, or `null` when this execution is
+ * not a retry. Returns a primitive so the selector stays referentially stable.
+ *
+ * @see resolveRetryReplayBaseline
+ */
+export const selectRetryReplayBaseline = (state: ExecutionStore): string | null =>
+  // Streaming visualization is authoritative when present; terminal runs fall
+  // back to the baseline the ExecutionDetail page resolved from REST data.
+  resolveRetryReplayBaseline(state.visualization?.createdAt, state.visualization?.retriedFromExecutionId) ??
+  state.retryReplayBaseline
 
 // ============================================================================
 // Action Accessors - Use these to access actions without subscribing to state
