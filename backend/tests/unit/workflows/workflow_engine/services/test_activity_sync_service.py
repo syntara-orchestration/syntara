@@ -1629,9 +1629,54 @@ class TestExecutionStatusUpdates:
         assert execution.status == ExecutionStatus.FAILED
         assert execution.error_details == "Terminated by Temporal: Workflow history size exceeds limit."
         assert running_activity.status == ActivityStatus.CANCELLED
+        assert running_activity.error_details == execution.error_details
         assert pending_activity.status == ActivityStatus.SKIPPED
+        assert pending_activity.error_details is None
         publish_patches.assert_awaited_once()
         mock_session.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_update_execution_status_on_manual_termination(self) -> None:
+        """TERMINATED by someone else: CANCELLED, and in-flight activities carry the same reason."""
+        from syntara.workflows.models.execution import ExecutionStatus
+
+        execution = self._create_mock_execution(self.execution_id, status="RUNNING")
+        running_activity = ActivityExecution(
+            id=uuid4(),
+            execution_id=self.execution_id,
+            activity_name="body",
+            node_type="script",
+            temporal_activity_id="body",
+            status=ActivityStatus.RUNNING,
+            started_at=datetime.now(UTC),
+        )
+        execution.activities = [running_activity]
+
+        mock_result = Mock()
+        mock_result.one_or_none.return_value = execution
+        mock_session = Mock()
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.commit = AsyncMock()
+        mock_session.rollback = AsyncMock()
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=None)
+        self.mock_session_factory.return_value = mock_session
+
+        event = self._create_workflow_event(
+            EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TERMINATED,
+            event_id=100,
+            failure_message="manual stop from CLI",
+        )
+        event.workflow_execution_terminated_event_attributes.identity = "ops@host"
+        metadata = create_test_metadata(execution_id=self.execution_id)
+
+        with patch.object(self.service, "_publish_activity_patches", new=AsyncMock()):
+            await self.service._update_execution_status_from_event(metadata, event)
+
+        assert execution.status == ExecutionStatus.CANCELLED
+        assert execution.error_details == "Workflow was forcibly terminated: manual stop from CLI"
+        assert running_activity.status == ActivityStatus.CANCELLED
+        assert running_activity.error_details == execution.error_details
 
     @pytest.mark.asyncio
     async def test_update_execution_status_skips_if_already_terminal(self) -> None:
@@ -4548,6 +4593,52 @@ class TestPendingSyncEventIds:
 
 class TestUpdateNonTerminalActivitiesOnCancel:
     """Test _update_non_terminal_activities_on_cancel method."""
+
+    def test_termination_details_replace_the_cancellation_message(self) -> None:
+        """With termination_details, in-flight activities record it; PENDING stays without one."""
+        service = ActivitySyncService(Mock(), Mock())
+        execution_id = uuid4()
+        cancelled_at = datetime.now(UTC)
+        execution = Execution(
+            id=execution_id,
+            workflow_id=uuid4(),
+            workflow_version_id=uuid4(),
+            temporal_workflow_id=f"workflow-{execution_id}",
+            status=ExecutionStatus.FAILED,
+            created_by=uuid4(),
+            input_data={},
+            labels={},
+            project_id=uuid4(),
+        )
+        running_activity = ActivityExecution(
+            id=uuid4(),
+            execution_id=execution_id,
+            activity_name="running_activity",
+            node_type="script",
+            temporal_activity_id="temporal-running",
+            status=ActivityStatus.RUNNING,
+            started_at=datetime.now(UTC),
+        )
+        pending_activity = ActivityExecution(
+            id=uuid4(),
+            execution_id=execution_id,
+            activity_name="pending_activity",
+            node_type="script",
+            temporal_activity_id="temporal-pending",
+            status=ActivityStatus.PENDING,
+        )
+        execution.activities = [running_activity, pending_activity]
+        details = "Terminated by Temporal: Workflow history size exceeds limit."
+
+        updated = service._update_non_terminal_activities_on_cancel(
+            execution, cancelled_at, termination_details=details
+        )
+
+        assert len(updated) == 2
+        assert running_activity.status == ActivityStatus.CANCELLED
+        assert running_activity.error_details == details
+        assert pending_activity.status == ActivityStatus.SKIPPED
+        assert pending_activity.error_details is None
 
     def test_in_flight_cancelled_pending_skipped(self) -> None:
         """In-flight activities (RUNNING, WAITING) are CANCELLED; PENDING is SKIPPED."""

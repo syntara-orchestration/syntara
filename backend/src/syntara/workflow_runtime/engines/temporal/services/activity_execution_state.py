@@ -300,11 +300,13 @@ class ActivityExecutionStateMixin:
                 # If the workflow was cancelled or terminated, mark running activities as
                 # cancelled and pending as skipped (a termination by the Temporal server maps
                 # to FAILED, but its in-flight activities were still cut short, not skipped).
+                # On a termination the activities carry the same reason as the execution.
                 updated_activities: list[tuple[ActivityExecution, dict[str, Any]]] = []
-                if (
-                    status == ExecutionStatus.CANCELLED
-                    or event.event_type == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TERMINATED
-                ):
+                if event.event_type == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TERMINATED:
+                    updated_activities = self._update_non_terminal_activities_on_cancel(
+                        execution, completed_at, termination_details=error_details
+                    )
+                elif status == ExecutionStatus.CANCELLED:
                     updated_activities = self._update_non_terminal_activities_on_cancel(execution, completed_at)
 
                 # Safety net: mid-workflow sync (via _sync_skipped_nodes on converge/condition
@@ -388,12 +390,17 @@ class ActivityExecutionStateMixin:
         self,
         execution: Execution,
         cancelled_at: datetime,
+        termination_details: str | None = None,
     ) -> list[tuple[ActivityExecution, dict[str, Any]]]:
-        """Mark unfinished activities when workflow is cancelled.
+        """Mark unfinished activities when workflow is cancelled or terminated.
 
         In-flight activities (RUNNING, RETRYING, WAITING) are marked
         CANCELLED; PENDING activities are marked SKIPPED since they
         never started executing.
+
+        ``termination_details`` is set when the workflow was terminated rather
+        than cancelled: in-flight activities then record that message instead
+        of the cancellation one, so they agree with the execution.
 
         Modifies activity objects already loaded in execution.activities.
         Returns list of (activity, old_values) tuples for JSON patch generation.
@@ -424,7 +431,7 @@ class ActivityExecutionStateMixin:
                     skipped_count += 1
                 else:
                     activity.status = ActivityStatus.CANCELLED
-                    activity.error_details = "Workflow was cancelled"
+                    activity.error_details = termination_details or "Workflow was cancelled"
                     cancelled_count += 1
                 activity.completed_at = cancelled_at
                 activity.updated_at = datetime.now(UTC)
@@ -432,7 +439,9 @@ class ActivityExecutionStateMixin:
 
         if updated_activities:
             logger.info(
-                "Updated activities due to workflow cancellation",
+                "Updated activities due to workflow termination"
+                if termination_details
+                else "Updated activities due to workflow cancellation",
                 cancelled_count=cancelled_count,
                 skipped_count=skipped_count,
                 execution_id=execution.id,

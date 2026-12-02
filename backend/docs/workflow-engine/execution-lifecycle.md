@@ -42,7 +42,7 @@ A workflow closed with `WorkflowExecutionTerminated` maps to an execution status
 | Temporal's history service (identity `history-service`), e.g. history size or event-count limit | `failed` | `Terminated by Temporal: <reason>` |
 | Anyone else (`temporal workflow terminate`, an operator, a scheduler) | `cancelled` | `Workflow was forcibly terminated: <reason>`, or without `: <reason>` when none was given |
 
-The same status mapping applies when `reconcile_stale_executions` closes an execution after a worker restart. On the live monitor path, running activities are marked `cancelled` and pending ones `skipped` in both cases.
+The same status mapping applies when `reconcile_stale_executions` closes an execution after a worker restart. On the live monitor path, running activities are marked `cancelled` and pending ones `skipped` in both cases. The running activities record the same `error_details` as the execution, so the two agree on why the workflow stopped.
 
 ## Cancel Execution
 
