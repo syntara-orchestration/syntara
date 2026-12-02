@@ -49,7 +49,8 @@ def callback(monkeypatch: pytest.MonkeyPatch) -> tuple[FastAPI, AsyncMock, Magic
 
     @app.middleware("http")
     async def certificate(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-        request.state.is_cert_authenticated = True
+        request.state.is_cert_authenticated = False
+        request.state.is_allowlisted_client_cert = True
         request.state.cert_cn = get_settings().ep_callback_service_cn
         return await call_next(request)
 
@@ -140,6 +141,21 @@ def test_router_only_exposes_the_command_ingress():
 
 def test_command_ingress_is_not_published_in_openapi():
     assert all(not route.include_in_schema for route in bridge.router.routes)
+
+
+@pytest.mark.asyncio
+async def test_callback_identity_accepts_scoped_certificate_without_service_authentication():
+    request = MagicMock()
+    request.state.is_cert_authenticated = False
+    request.state.is_allowlisted_client_cert = True
+    request.state.cert_cn = get_settings().ep_callback_service_cn
+    message = SimpleNamespace(
+        source_id="execution-plane",
+        destination_id="syntara-orchestration",
+        scope=SimpleNamespace(client_id="syntara-orchestration"),
+    )
+
+    await bridge.ExecutionPlaneCallbackIdentity()(request, message)
 
 
 @pytest.mark.asyncio
