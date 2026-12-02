@@ -18,14 +18,13 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandDependencyUnavailableError, CommandResourceNotFoundError
+from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_output_schema,
     get_execution_plane_plugin_by_node_type,
 )
-from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import project_aap_workflow_result
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
 from syntara.workflows.models.activity_execution import ActivityExecution
 from syntara.workflows.models.execution import Execution
 
@@ -255,34 +254,29 @@ class CompletionCommandHandler:
         work_id: UUID,
         runtime_context: Mapping[str, object] | None,
     ) -> tuple[str, str, NodeType, datetime | None, UUID, UUID | None] | None:
-        """Resolve loop-body work whose canvas row uses a different primary key."""
-        execution_id = runtime_context.get("execution_id") if runtime_context else None
-        temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context else None
-        if not isinstance(execution_id, str) or not isinstance(temporal_activity_id, str):
-            return None
-        try:
-            execution_uuid = UUID(execution_id)
-        except ValueError:
-            return None
-        if work_id != execution_plane_work_item_id(execution_uuid, temporal_activity_id):
-            return None
+        """Resolve loop-body work whose canvas row uses a different primary key.
 
-        base_activity_id = strip_loop_iteration_suffixes(temporal_activity_id)
-        row = (
-            await context.session.exec(
-                select(*_ACTIVITY_TARGET_COLUMNS)
-                .join(Execution, col(ActivityExecution.execution_id) == col(Execution.id))
-                .where(
-                    col(ActivityExecution.execution_id) == execution_uuid,
-                    col(ActivityExecution.activity_name) == base_activity_id,
-                )
-            )
-        ).first()
-        if row is None:
+        Correlates the *current* iteration row (the running composite
+        ``{canvas}#iter-N`` row) through the shared loop correlation, so the
+        audit duration is measured from this iteration's start rather than
+        iteration 0. The Temporal activity is still addressed by the echoed
+        suffixed activity ID, which is what the async activity is scheduled
+        under.
+        """
+        temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context else None
+        if not isinstance(temporal_activity_id, str):
             return None
-        return cast(
-            "tuple[str, str, NodeType, datetime | None, UUID, UUID | None]",
-            (row[0], temporal_activity_id, row[2], row[3], row[4], row[5]),
+        activity = await correlate_loop_activity(context.session, work_id, runtime_context)
+        if activity is None:
+            return None
+        execution = activity.execution
+        return (
+            execution.temporal_workflow_id,
+            temporal_activity_id,
+            NodeType(activity.node_type),
+            activity.started_at,
+            execution.id,
+            execution.created_by,
         )
 
     async def handle(

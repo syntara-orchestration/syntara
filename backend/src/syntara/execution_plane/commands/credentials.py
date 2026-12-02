@@ -23,6 +23,7 @@ from syntara.core.services.secret_service import create_secret_service
 from syntara.credentials.lib.injector_resolver import InjectorResolver
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceNotFoundError, CommandResourceStateError
+from syntara.execution_plane.commands.loop_correlation import COMPOSITE_ITER_SEP, correlate_loop_activity
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     get_execution_plane_plugin_by_node_type,
@@ -30,17 +31,12 @@ from syntara.execution_plane.registry.repository import (
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import WorkflowDefinition, WorkflowNode
 
 if TYPE_CHECKING:
     from syntara.workflow_core.models import CredentialBinding
-
-# Wire-format separator for per-iteration composite activity names
-# (e.g. "body-1#iter-2"); mirrors activity_execution_sync.
-_COMPOSITE_ITER_SEP = "#iter-"
 
 
 class CredentialResolveClusterCommandHandler:
@@ -102,48 +98,17 @@ class CredentialResolveWorkloadCommandHandler:
         work_item_id: UUID,
         runtime_context: Mapping[str, object] | None,
     ) -> ActivityExecution | None:
-        """Load loop-body work whose canvas row uses a different primary key.
+        """Load the current iteration row for loop-body work.
 
         Loop iterations dispatch under a work-item ID derived from Temporal's
         suffixed activity ID, while the activity sync layer stores the first
         iteration under the canvas row and each later iteration under a
         composite ``{canvas}#iter-N`` row with a generated ID (N is the sync
-        layer's re-schedule counter, not the Temporal loop index). Mirror the
-        completion command's correlation through the echoed runtime context,
-        then select the current iteration row: the running row with the
-        highest iteration number, falling back to the base row.
+        layer's re-schedule counter, not the Temporal loop index). Share the
+        runtime-context correlation with the completion command so both
+        select the same current iteration row.
         """
-        execution_id = runtime_context.get("execution_id") if runtime_context else None
-        temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context else None
-        if not isinstance(execution_id, str) or not isinstance(temporal_activity_id, str):
-            return None
-        try:
-            execution_uuid = UUID(execution_id)
-        except ValueError:
-            return None
-        if work_item_id != execution_plane_work_item_id(execution_uuid, temporal_activity_id):
-            return None
-        base_activity_id = strip_loop_iteration_suffixes(temporal_activity_id)
-        result = await session.exec(
-            select(ActivityExecution)
-            .where(
-                col(ActivityExecution.execution_id) == execution_uuid,
-                (col(ActivityExecution.activity_name) == base_activity_id)
-                | (col(ActivityExecution.activity_name).startswith(f"{base_activity_id}{_COMPOSITE_ITER_SEP}")),
-            )
-            .options(
-                selectinload(ActivityExecution.execution).selectinload(Execution.workflow_version),  # type: ignore[arg-type]
-            )
-        )
-        rows = result.all()
-        if not rows:
-            return None
-        # The current iteration is the running row; once every row is
-        # terminal, return the latest so the caller's terminal-status check
-        # rejects with a state error instead of a spurious not-found.
-        running = [row for row in rows if row.status not in TERMINAL_ACTIVITY_STATUSES]
-        candidates = running or rows
-        return max(candidates, key=lambda row: row.iteration or 0)
+        return await correlate_loop_activity(session, work_item_id, runtime_context)
 
     def _node_for_activity(self, activity: ActivityExecution) -> WorkflowNode:
         """Return the workflow node whose deterministic UUID matches the activity."""
@@ -157,7 +122,7 @@ class CredentialResolveWorkloadCommandHandler:
         # activity_name (``{canvas}#iter-N``); match the node by the canvas ID
         # with the iteration suffix stripped. Non-loop rows also match through
         # their derived work-item primary key.
-        canvas_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
+        canvas_name = activity.activity_name.split(COMPOSITE_ITER_SEP)[0]
         for node in definition.nodes:
             if node.id == canvas_name or execution_plane_work_item_id(execution.id, node.id) == activity.id:
                 return node
