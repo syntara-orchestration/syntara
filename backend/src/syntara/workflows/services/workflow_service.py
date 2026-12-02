@@ -35,6 +35,10 @@ from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     get_execution_plane_plugin_by_node_type,
 )
+from syntara.integrations.lib.infrastructure_credentials import (
+    INFRASTRUCTURE_CREDENTIAL_MESSAGE,
+    find_infrastructure_credential_ids,
+)
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
 from syntara.workflow_core.models import TEMPLATE_PATTERN
@@ -450,6 +454,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if missing or wrong_project:
             msg = "One or more credential references are invalid or belong to a different project."
             raise SafeValueError(msg)
+
+        if await find_infrastructure_credential_ids(self.session, [row[0] for row in rows]):
+            raise SafeValueError(INFRASTRUCTURE_CREDENTIAL_MESSAGE)
 
         await self._check_credential_use_permission(credential_ids, previous_credential_ids, project_id)
 
