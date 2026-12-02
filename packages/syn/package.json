@@ -8,10 +8,12 @@
     "npm": ">=10 <13"
   },
   "scripts": {
+    "check": "npm run lint && npm run typecheck && npm test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",
-    "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/**/*.test.ts",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "yaml": "2.8.1",
@@ -24,6 +26,7 @@
     "eslint-import-resolver-typescript": "4.4.5",
     "eslint-plugin-boundaries": "7.4.0",
     "jiti": "2.6.1",
+    "prettier": "3.9.10",
     "tsx": "4.20.6",
     "typescript": "5.9.3",
     "typescript-eslint": "8.72.1"

@@ -17,7 +17,9 @@ export type FileInfo = {
 export type FileChooserLike = { setFiles(files: { name: string; mimeType: string; buffer: Buffer }): Promise<void> };
 export type DownloadLike = { suggestedFilename(): string; saveAs(path: string): Promise<void> };
 export type LocatorLike = { click(): Promise<void> };
-export type PageLike = { waitForEvent(event: 'download' | 'filechooser', options?: { timeout?: number }): Promise<unknown> };
+export type PageLike = {
+  waitForEvent(event: 'download' | 'filechooser', options?: { timeout?: number }): Promise<unknown>;
+};
 
 export type FileSystem = {
   mkdtemp(prefix: string): Promise<string>;
@@ -44,7 +46,11 @@ type Record_ = { readonly path: string; readonly filename: string; readonly byte
 function displayFilename(value: string): string {
   if (value.length < 1 || value.length > 512) throw new Error('Downloaded file name is invalid');
   const leaf = value.replaceAll('\\', '/').split('/').at(-1) ?? '';
-  const safe = leaf.normalize('NFKC').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+$/, '').slice(0, 120);
+  const safe = leaf
+    .normalize('NFKC')
+    .replace(/[^A-Za-z0-9._-]+/g, '_')
+    .replace(/^\.+$/, '')
+    .slice(0, 120);
   return safe.length > 0 ? safe : 'download';
 }
 
@@ -62,14 +68,18 @@ function storageMimeType(filename: string): string {
 }
 
 function isDownloadLike(value: unknown): value is DownloadLike {
-  return typeof value === 'object' && value !== null
-    && 'suggestedFilename' in value && typeof value.suggestedFilename === 'function'
-    && 'saveAs' in value && typeof value.saveAs === 'function';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'suggestedFilename' in value &&
+    typeof value.suggestedFilename === 'function' &&
+    'saveAs' in value &&
+    typeof value.saveAs === 'function'
+  );
 }
 
 function isFileChooserLike(value: unknown): value is FileChooserLike {
-  return typeof value === 'object' && value !== null
-    && 'setFiles' in value && typeof value.setFiles === 'function';
+  return typeof value === 'object' && value !== null && 'setFiles' in value && typeof value.setFiles === 'function';
 }
 
 function isLocatorLike(value: unknown): value is LocatorLike {
@@ -83,12 +93,18 @@ export async function createRunFileTransfer(config: FileTransferConfig = {}) {
     maxFileBytes = DEFAULT_MAX_FILE_BYTES,
     maxTotalBytes = DEFAULT_MAX_TOTAL_BYTES,
     idFactory = randomUUID,
-    fileSystem = FILE_SYSTEM
+    fileSystem = FILE_SYSTEM,
   } = config;
-  if (temporaryRoot.length === 0
-    || !Number.isSafeInteger(maxFiles) || maxFiles < 1 || maxFiles > 50
-    || !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 1
-    || !Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < maxFileBytes) {
+  if (
+    temporaryRoot.length === 0 ||
+    !Number.isSafeInteger(maxFiles) ||
+    maxFiles < 1 ||
+    maxFiles > 50 ||
+    !Number.isSafeInteger(maxFileBytes) ||
+    maxFileBytes < 1 ||
+    !Number.isSafeInteger(maxTotalBytes) ||
+    maxTotalBytes < maxFileBytes
+  ) {
     throw new Error('Browser file-transfer configuration is invalid');
   }
 
@@ -112,10 +128,7 @@ export async function createRunFileTransfer(config: FileTransferConfig = {}) {
   async function download(page: PageLike, locator: LocatorLike): Promise<TransferredFile> {
     assertOpen();
     if (files.size >= maxFiles) throw new Error('This browser session reached its downloaded-file limit');
-    const [downloaded] = await Promise.all([
-      page.waitForEvent('download', { timeout: 10000 }),
-      locator.click()
-    ]);
+    const [downloaded] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), locator.click()]);
     if (!isDownloadLike(downloaded)) throw new Error('The app did not produce a usable file download');
 
     const filename = displayFilename(downloaded.suggestedFilename());
@@ -148,10 +161,7 @@ export async function createRunFileTransfer(config: FileTransferConfig = {}) {
     if (info.isSymbolicLink() || !info.isFile() || info.size !== record.bytes || info.size > maxFileBytes) {
       throw new Error('The downloaded file changed; export it again before importing');
     }
-    const [chooser] = await Promise.all([
-      page.waitForEvent('filechooser', { timeout: 10000 }),
-      locator.click()
-    ]);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), locator.click()]);
     if (!isFileChooserLike(chooser)) throw new Error('The visible app control did not open a file chooser');
     const buffer = await fileSystem.readFile(record.path);
     await chooser.setFiles({ name: record.filename, mimeType: storageMimeType(record.filename), buffer });
@@ -173,7 +183,9 @@ export type RunFileTransfer = Awaited<ReturnType<typeof createRunFileTransfer>>;
 
 /** Narrow an unknown value to the structural page surface used by the transfer helper. */
 export function isPageLike(value: unknown): value is PageLike {
-  return typeof value === 'object' && value !== null && 'waitForEvent' in value && typeof value.waitForEvent === 'function';
+  return (
+    typeof value === 'object' && value !== null && 'waitForEvent' in value && typeof value.waitForEvent === 'function'
+  );
 }
 
 export { isLocatorLike };

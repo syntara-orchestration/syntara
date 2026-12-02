@@ -18,12 +18,15 @@ export function layout(root: string) {
     logs: join(root, 'logs'),
     audit: join(root, 'audit'),
     shared: join(root, 'shared'),
-    journal: join(root, 'journal.jsonl')
+    journal: join(root, 'journal.jsonl'),
   };
 }
 export type Layout = ReturnType<typeof layout>;
 
-export type JsonRead = { readonly kind: 'missing' } | { readonly kind: 'ok'; readonly value: unknown } | { readonly kind: 'invalid'; readonly error: string };
+export type JsonRead =
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'ok'; readonly value: unknown }
+  | { readonly kind: 'invalid'; readonly error: string };
 
 export async function readJson(path: string): Promise<JsonRead> {
   let text: string;
@@ -103,7 +106,9 @@ export async function appendJournal(path: string, event: JournalEvent): Promise<
 }
 
 /** Invalid lines are counted and reported, never dropped silently. */
-export async function readJournal(path: string): Promise<{ readonly events: JournalEvent[]; readonly invalid: number }> {
+export async function readJournal(
+  path: string,
+): Promise<{ readonly events: JournalEvent[]; readonly invalid: number }> {
   const text = await readText(path);
   if (text === null) return { events: [], invalid: 0 };
   const events: JournalEvent[] = [];
@@ -129,7 +134,10 @@ export type Release = () => Promise<void>;
  * stale and nothing has to judge whether an owner is alive. Returns null on timeout or
  * cancel. If an unrelated program holds the port, the caller times out with the port named.
  */
-export async function acquireLock(port: number, options: { readonly timeoutMs: number; readonly signal: AbortSignal }): Promise<Release | null> {
+export async function acquireLock(
+  port: number,
+  options: { readonly timeoutMs: number; readonly signal: AbortSignal },
+): Promise<Release | null> {
   const until = Date.now() + options.timeoutMs;
   while (!options.signal.aborted) {
     const server = createServer((socket) => socket.destroy());

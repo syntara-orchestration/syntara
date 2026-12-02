@@ -16,23 +16,42 @@ const planInput: unknown = JSON.parse(await readFile(planPath, 'utf8'));
 const plan = validateQaPlan(planInput);
 const scratch = await mkdtemp(join(tmpdir(), 'qa-export-test-'));
 const htmlPath = join(scratch, 'plan.html');
-const rendered = spawnSync(join(repo, 'bin/qa-plan'), ['render', '--input', planPath, '--output', htmlPath], { encoding: 'utf8' });
+const rendered = spawnSync(join(repo, 'bin/qa-plan'), ['render', '--input', planPath, '--output', htmlPath], {
+  encoding: 'utf8',
+});
 assert.equal(rendered.status, 0, rendered.stderr);
 const baseHtml = await readFile(htmlPath, 'utf8');
 
 const results = ['pass', 'fail', 'blocked', 'needs-human'] as const;
-const state = Object.fromEntries(plan.sections.flatMap((section, si) => section.checks.map((_, ii) => [`${si}-${ii}`, {
-  verdict: results[ii % results.length],
-  notes: ii === 1 ? 'Click did not respond' : ii === 2 ? 'Fixture unavailable' : ii === 3 ? 'Visual judgment is needed' : ''
-}])));
+const state = Object.fromEntries(
+  plan.sections.flatMap((section, si) =>
+    section.checks.map((_, ii) => [
+      `${si}-${ii}`,
+      {
+        verdict: results[ii % results.length],
+        notes:
+          ii === 1
+            ? 'Click did not respond'
+            : ii === 2
+              ? 'Fixture unavailable'
+              : ii === 3
+                ? 'Visual judgment is needed'
+                : '',
+      },
+    ]),
+  ),
+);
 
 const requirements = plan.execution?.requirements ?? {};
 const execution: ExportExecution = {
   results: {},
   coverage: Object.entries(requirements).map(([id, requirement]) => ({
-    id, ...requirement, status: 'gap', decision: { kind: 'gap', reason: 'This report test does not record check evidence.' }
+    id,
+    ...requirement,
+    status: 'gap',
+    decision: { kind: 'gap', reason: 'This report test does not record check evidence.' },
   })),
-  sourceGaps: plan.execution?.sourceGaps ?? []
+  sourceGaps: plan.execution?.sourceGaps ?? [],
 };
 
 try {
@@ -44,10 +63,18 @@ try {
   });
 
   await test('exports the filled plan UI, all result states, and evidence into one ZIP', async () => {
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64');
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==',
+      'base64',
+    );
     const result = await exportRun({
-      baseHtml, plan, state, execution, recommendations: 'Review the failure.', runId: 'test-run-123',
-      assets: [{ checkKey: '0-1', name: '</script> evidence.png', type: 'image/png', bytes: png }]
+      baseHtml,
+      plan,
+      state,
+      execution,
+      recommendations: 'Review the failure.',
+      runId: 'test-run-123',
+      assets: [{ checkKey: '0-1', name: '</script> evidence.png', type: 'image/png', bytes: png }],
     });
     assert.deepEqual(result.counts, { pass: 1, fail: 1, blocked: 1, 'needs-human': 1 });
     const archive = join(scratch, 'bundle.zip');
@@ -91,13 +118,46 @@ try {
   });
 
   await test('refuses to call an unfilled plan completed', async () => {
-    await assert.rejects(exportRun({ baseHtml, plan, state: { '0-0': state['0-0'] }, execution, recommendations: '', assets: [], runId: 'test-run-123' }), /Unrun checks/);
-    await assert.rejects(exportRun({ baseHtml, plan, state: { ...state, '0-2': { verdict: 'blocked', notes: '' } }, execution, recommendations: '', assets: [], runId: 'test-run-123' }), /Observations required/);
+    await assert.rejects(
+      exportRun({
+        baseHtml,
+        plan,
+        state: { '0-0': state['0-0'] },
+        execution,
+        recommendations: '',
+        assets: [],
+        runId: 'test-run-123',
+      }),
+      /Unrun checks/,
+    );
+    await assert.rejects(
+      exportRun({
+        baseHtml,
+        plan,
+        state: { ...state, '0-2': { verdict: 'blocked', notes: '' } },
+        execution,
+        recommendations: '',
+        assets: [],
+        runId: 'test-run-123',
+      }),
+      /Observations required/,
+    );
   });
 
   await test('refuses export when the plan template no longer supports state injection', async () => {
     const changedHtml = baseHtml.replace('function loadState() {', 'function readState() {');
-    await assert.rejects(exportRun({ baseHtml: changedHtml, plan, state, execution, recommendations: '', assets: [], runId: 'test-run-123' }), /template marker is missing or repeated/);
+    await assert.rejects(
+      exportRun({
+        baseHtml: changedHtml,
+        plan,
+        state,
+        execution,
+        recommendations: '',
+        assets: [],
+        runId: 'test-run-123',
+      }),
+      /template marker is missing or repeated/,
+    );
   });
 } finally {
   await rm(scratch, { recursive: true, force: true });

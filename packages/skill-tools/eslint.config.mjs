@@ -17,12 +17,24 @@ const correctnessRules = {
   '@typescript-eslint/only-throw-error': 'error',
   '@typescript-eslint/use-unknown-in-catch-callback-variable': 'error',
   '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: false }],
-  '@typescript-eslint/strict-boolean-expressions': ['error', { allowString: false, allowNumber: false, allowNullableObject: false }],
+  '@typescript-eslint/strict-boolean-expressions': [
+    'error',
+    { allowString: false, allowNumber: false, allowNullableObject: false },
+  ],
   '@typescript-eslint/no-unnecessary-condition': 'error',
   '@typescript-eslint/no-non-null-assertion': 'error',
   '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
   '@typescript-eslint/no-unnecessary-type-assertion': 'error',
-  '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description', 'ts-ignore': true, 'ts-nocheck': true, 'ts-check': false, minimumDescriptionLength: 10 }],
+  '@typescript-eslint/ban-ts-comment': [
+    'error',
+    {
+      'ts-expect-error': 'allow-with-description',
+      'ts-ignore': true,
+      'ts-nocheck': true,
+      'ts-check': false,
+      minimumDescriptionLength: 10,
+    },
+  ],
   'no-unreachable': 'error',
   'no-fallthrough': 'error',
   'no-constant-binary-expression': 'error',
@@ -30,7 +42,7 @@ const correctnessRules = {
   'no-unsafe-finally': 'error',
   'no-async-promise-executor': 'error',
   'require-atomic-updates': 'error',
-  'slop/no-chained-type-assertions': 'error'
+  'slop/no-chained-type-assertions': 'error',
 };
 
 export default tseslint.config(
@@ -51,22 +63,49 @@ export default tseslint.config(
         { pattern: 'src/qa-plan/cli.ts', category: 'cli' },
         { pattern: 'src/qa-run-cli.ts', category: 'cli' },
         { pattern: 'scripts/**/*.ts', category: 'cli' },
-        { pattern: 'test/**/*.ts', category: 'test' }
-      ]
+        { pattern: 'test/**/*.ts', category: 'test' },
+      ],
     },
     rules: {
       ...correctnessRules,
       'boundaries/no-unknown-files': 'error',
       'boundaries/no-unknown-dependencies': 'error',
-      'boundaries/dependencies': ['error', {
-        default: 'disallow', checkAllOrigins: true, checkUnknownLocals: true, checkInternals: true,
-        policies: [
-          { from: { file: { categories: 'contract' } }, allow: { to: { module: { origin: 'external', source: 'zod' } } } },
-          { from: { file: { categories: 'workflow' } }, allow: { to: [ { file: { categories: ['contract', 'workflow'] } }, { module: { origin: ['external', 'core'] } } ] } },
-          { from: { file: { categories: 'cli' } }, allow: { to: [ { file: { categories: ['contract', 'workflow'] } }, { module: { origin: ['external', 'core'] } } ] } },
-          { from: { file: { categories: 'test' } }, allow: { to: [ { file: { categories: ['contract', 'workflow', 'cli', 'test'] } }, { module: { origin: ['external', 'core'] } } ] } }
-        ]
-      }]
-    }
-  }
+      'boundaries/dependencies': [
+        'error',
+        {
+          default: 'disallow',
+          checkAllOrigins: true,
+          checkUnknownLocals: true,
+          checkInternals: true,
+          policies: [
+            {
+              from: { file: { categories: 'contract' } },
+              allow: { to: { module: { origin: 'external', source: 'zod' } } },
+            },
+            {
+              from: { file: { categories: 'workflow' } },
+              allow: {
+                to: [{ file: { categories: ['contract', 'workflow'] } }, { module: { origin: ['external', 'core'] } }],
+              },
+            },
+            {
+              from: { file: { categories: 'cli' } },
+              allow: {
+                to: [{ file: { categories: ['contract', 'workflow'] } }, { module: { origin: ['external', 'core'] } }],
+              },
+            },
+            {
+              from: { file: { categories: 'test' } },
+              allow: {
+                to: [
+                  { file: { categories: ['contract', 'workflow', 'cli', 'test'] } },
+                  { module: { origin: ['external', 'core'] } },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

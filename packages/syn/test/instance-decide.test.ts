@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INSTANCE_PORT_STRIDE, LOCK_PORT_BASE, LOCK_PORT_COUNT, MAX_SLOTS, NamesSchema, OWNER_LABEL, SHARED_PORTS, SPEC_LABEL } from '../src/instance-contracts.js';
+import {
+  INSTANCE_PORT_STRIDE,
+  LOCK_PORT_BASE,
+  LOCK_PORT_COUNT,
+  MAX_SLOTS,
+  NamesSchema,
+  OWNER_LABEL,
+  SHARED_PORTS,
+  SPEC_LABEL,
+} from '../src/instance-contracts.js';
 import type { ComposeService, ContainerSpec } from '../src/instance-decide.js';
 import {
   buildPlan,
@@ -14,7 +23,7 @@ import {
   lockPort,
   pollerPids,
   processEnvironment,
-  slotPorts
+  slotPorts,
 } from '../src/instance-decide.js';
 
 await test('instance identity is stable per path and names satisfy the persisted schema', () => {
@@ -35,12 +44,22 @@ await test('slots allocate the lowest free slot and never overlap ports', () => 
   const all = Array.from({ length: MAX_SLOTS }, (_, slot) => Object.values(slotPorts(slot))).flat();
   assert.equal(new Set(all).size, all.length, 'no two slots share a port');
   assert.ok(Object.values(slotPorts(0)).length <= INSTANCE_PORT_STRIDE);
-  const reserved = [...Object.values(SHARED_PORTS), ...Array.from({ length: LOCK_PORT_COUNT }, (_, offset) => LOCK_PORT_BASE + offset)];
-  assert.deepEqual(all.filter((port) => reserved.includes(port)), [], 'slot ports never reach shared or lock ports');
+  const reserved = [
+    ...Object.values(SHARED_PORTS),
+    ...Array.from({ length: LOCK_PORT_COUNT }, (_, offset) => LOCK_PORT_BASE + offset),
+  ];
+  assert.deepEqual(
+    all.filter((port) => reserved.includes(port)),
+    [],
+    'slot ports never reach shared or lock ports',
+  );
 });
 
 await test('interpolation follows Compose variable semantics', () => {
-  const variables = new Map([['SET', 'value'], ['EMPTY', '']]);
+  const variables = new Map([
+    ['SET', 'value'],
+    ['EMPTY', ''],
+  ]);
   assert.equal(interpolate('${SET}', variables), 'value');
   assert.equal(interpolate('${MISSING}', variables), '');
   assert.equal(interpolate('${MISSING:-fallback}', variables), 'fallback');
@@ -50,7 +69,11 @@ await test('interpolation follows Compose variable semantics', () => {
   assert.equal(interpolate('cost $$5 ${SET}', variables), 'cost $5 value');
   assert.equal(interpolate('$SET:5432 $MISSING.', variables), 'value:5432 .', 'unbraced names are resolved');
   assert.equal(interpolate('${SET:+alt}|${EMPTY:+alt}|${EMPTY+alt}|${MISSING+alt}', variables), 'alt||alt|');
-  assert.equal(interpolate('${MISSING:?required}', variables), '${MISSING:?required}', 'required forms are left for the caller');
+  assert.equal(
+    interpolate('${MISSING:?required}', variables),
+    '${MISSING:?required}',
+    'required forms are left for the caller',
+  );
   const service: ComposeService = { environment: ['A=${SET:-x}', 'B'] };
   assert.equal(composeValue(service, 'A', variables), 'value');
   assert.equal(composeValue(service, 'B', variables), null);
@@ -58,18 +81,32 @@ await test('interpolation follows Compose variable semantics', () => {
 });
 
 function spec(service: ComposeService, owner = 'shared'): ContainerSpec {
-  return { name: 'syn-shared-database', service, network: 'syn-shared', alias: 'database', variables: new Map([['APP_DB_PORT', '41432']]), sharedDirectory: '/state/shared', owner };
+  return {
+    name: 'syn-shared-database',
+    service,
+    network: 'syn-shared',
+    alias: 'database',
+    variables: new Map([['APP_DB_PORT', '41432']]),
+    sharedDirectory: '/state/shared',
+    owner,
+  };
 }
 
 await test('container plans translate Compose services and label ownership', () => {
-  const plan = containerPlan(spec({
-    image: 'postgres:${PG_VERSION:-16}',
-    ports: ['${APP_DB_PORT}:5432'],
-    environment: { POSTGRES_PASSWORD: 'secret', UNSET: null },
-    volumes: ['pgdata:/var/lib/postgresql/data', './backend/.secrets/certs/ca.crt:/certs/ca.crt:ro', '/abs/init.sql:/init.sql'],
-    healthcheck: { test: ['CMD', 'pg_isready'] },
-    command: 'sh -c "postgres -c fsync=off"'
-  }));
+  const plan = containerPlan(
+    spec({
+      image: 'postgres:${PG_VERSION:-16}',
+      ports: ['${APP_DB_PORT}:5432'],
+      environment: { POSTGRES_PASSWORD: 'secret', UNSET: null },
+      volumes: [
+        'pgdata:/var/lib/postgresql/data',
+        './backend/.secrets/certs/ca.crt:/certs/ca.crt:ro',
+        '/abs/init.sql:/init.sql',
+      ],
+      healthcheck: { test: ['CMD', 'pg_isready'] },
+      command: 'sh -c "postgres -c fsync=off"',
+    }),
+  );
   assert.ok(plan.kind === 'ok');
   assert.equal(plan.image, 'postgres:16');
   const args = plan.args.join(' ');
@@ -97,7 +134,10 @@ await test('container fingerprints change with the definition and with mounted c
 });
 
 await test('container plans refuse definitions that would leak between instances or worktrees', () => {
-  assert.deepEqual(containerPlan(spec({ command: ['x'] })), { kind: 'error', message: 'syn-shared-database: upstream service has no image' });
+  assert.deepEqual(containerPlan(spec({ command: ['x'] })), {
+    kind: 'error',
+    message: 'syn-shared-database: upstream service has no image',
+  });
   const worktreeMount = containerPlan(spec({ image: 'x', volumes: ['./backend/data:/data'] }));
   assert.equal(worktreeMount.kind, 'error');
   const namedPerInstance = containerPlan(spec({ image: 'x', volumes: ['cache:/cache'] }, 'instance-abc'));
@@ -107,10 +147,23 @@ await test('container plans refuse definitions that would leak between instances
 
 await test('build plans and host commands come from the upstream service', () => {
   assert.equal(buildPlan({ image: 'x' }, '/w'), null);
-  assert.deepEqual(buildPlan({ build: { context: './backend' } }, '/w'), { context: '/w/backend', file: '/w/backend/Containerfile' });
-  assert.deepEqual(buildPlan({ build: { context: 'mcp', dockerfile: 'Dockerfile' } }, '/w'), { context: '/w/mcp', file: '/w/mcp/Dockerfile' });
+  assert.deepEqual(buildPlan({ build: { context: './backend' } }, '/w'), {
+    context: '/w/backend',
+    file: '/w/backend/Containerfile',
+  });
+  assert.deepEqual(buildPlan({ build: { context: 'mcp', dockerfile: 'Dockerfile' } }, '/w'), {
+    context: '/w/mcp',
+    file: '/w/mcp/Dockerfile',
+  });
   assert.equal(hostCommand({}), null);
-  assert.deepEqual(hostCommand({ command: ['python', '-m', 'app.worker'] }), ['uv', 'run', '--no-sync', 'python', '-m', 'app.worker']);
+  assert.deepEqual(hostCommand({ command: ['python', '-m', 'app.worker'] }), [
+    'uv',
+    'run',
+    '--no-sync',
+    'python',
+    '-m',
+    'app.worker',
+  ]);
   assert.deepEqual(hostCommand({ command: 'make run' }), ['sh', '-c', 'make run']);
 });
 
@@ -133,10 +186,13 @@ await test('host process environment rewrites addresses, names and secret paths 
         APP_CALLBACK_URL: 'https://syntara:8000/callback',
         APP_OPTIONAL: '${UNSET_INTEGRATION}',
         APP_INTEGRATION_URL_ALLOWED_HOSTS: '["mcp-server"]',
-        NOT_APP: 'ignored'
+        NOT_APP: 'ignored',
       },
-      volumes: ['./backend/.secrets/jwt.key:/run/secrets/jwt.key:ro', './backend/.secrets/certs/api.crt:/run/secrets/certs/api.crt:ro']
-    }
+      volumes: [
+        './backend/.secrets/jwt.key:/run/secrets/jwt.key:ro',
+        './backend/.secrets/certs/api.crt:/run/secrets/certs/api.crt:ro',
+      ],
+    },
   });
   const ports = slotPorts(2);
   assert.equal(environment['APP_DB_HOST'], '127.0.0.1');
@@ -145,7 +201,10 @@ await test('host process environment rewrites addresses, names and secret paths 
   assert.equal(environment['APP_TLS_CERT'], '/state/certs/api.crt');
   assert.equal(environment['APP_CALLBACK_URL'], `https://localhost:${String(ports.api)}/callback`);
   assert.equal(environment['APP_INTEGRATION_URL_ALLOWED_HOSTS'], '["localhost","127.0.0.1"]');
-  assert.equal(environment['APP_CORS_ALLOW_ORIGINS'], JSON.stringify([`http://localhost:${String(ports.ui)}`, `http://127.0.0.1:${String(ports.ui)}`]));
+  assert.equal(
+    environment['APP_CORS_ALLOW_ORIGINS'],
+    JSON.stringify([`http://localhost:${String(ports.ui)}`, `http://127.0.0.1:${String(ports.ui)}`]),
+  );
   assert.equal('APP_OPTIONAL' in environment, false, 'unset upstream integrations keep application defaults');
   assert.equal('NOT_APP' in environment, false);
 });

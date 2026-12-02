@@ -8,7 +8,20 @@ import { EXIT_CODES, ExpectationsSchema, TOOL_NAME } from './compat-contracts.js
 import type { CompatResult, Expectations } from './compat-contracts.js';
 import { describeFinding } from './compat-decide.js';
 import {
-  adminPassword, createContext, destroyInstance, doctor, instanceStatuses, logSource, nuke, nukePlan, pruneInstances, selectRecord, startInstance, stopInstance, syncAdminPassword, track
+  adminPassword,
+  createContext,
+  destroyInstance,
+  doctor,
+  instanceStatuses,
+  logSource,
+  nuke,
+  nukePlan,
+  pruneInstances,
+  selectRecord,
+  startInstance,
+  stopInstance,
+  syncAdminPassword,
+  track,
 } from './instance.js';
 import type { Context, InstanceStatus } from './instance.js';
 import { CancelledError, ModeSchema, SHARED_PORTS, SynError, UsageError } from './instance-contracts.js';
@@ -21,9 +34,18 @@ const EXIT = { ok: 0, failed: 1, usage: 64, cancelled: 130 } as const;
 
 /* ---------------------------------------------------------------- parsing */
 
-type Flags = { readonly values: ReadonlyMap<string, string>; readonly switches: ReadonlySet<string>; readonly positionals: readonly string[] };
+type Flags = {
+  readonly values: ReadonlyMap<string, string>;
+  readonly switches: ReadonlySet<string>;
+  readonly positionals: readonly string[];
+};
 
-function parseFlags(argv: readonly string[], valued: readonly string[], switches: readonly string[], maxPositionals = 0): Flags | string {
+function parseFlags(
+  argv: readonly string[],
+  valued: readonly string[],
+  switches: readonly string[],
+  maxPositionals = 0,
+): Flags | string {
   const values = new Map<string, string>();
   const set = new Set<string>();
   const positionals: string[] = [];
@@ -56,7 +78,9 @@ function defaultRepo(flags: Flags): string {
   const explicit = flags.values.get('--repo');
   if (explicit !== undefined) return resolve(explicit);
   const fromEnv = process.env['SYNTARA_DIR'];
-  return fromEnv !== undefined && fromEnv !== '' && !looksLikeCheckout(process.cwd()) ? resolve(fromEnv) : process.cwd();
+  return fromEnv !== undefined && fromEnv !== '' && !looksLikeCheckout(process.cwd())
+    ? resolve(fromEnv)
+    : process.cwd();
 }
 
 function looksLikeCheckout(path: string): boolean {
@@ -81,7 +105,9 @@ function urls(record: InstanceRecord): string[] {
   const lines = [`  UI           http://localhost:${String(record.ports.ui)}`];
   if (record.mode === 'full') {
     lines.push(`  API          https://localhost:${String(record.ports.api)}/docs`);
-    lines.push(`  Temporal UI  http://localhost:${String(SHARED_PORTS.temporalUi)}/namespaces/${record.names.namespace}/workflows`);
+    lines.push(
+      `  Temporal UI  http://localhost:${String(SHARED_PORTS.temporalUi)}/namespaces/${record.names.namespace}/workflows`,
+    );
   } else {
     lines.push(`  Mock API     http://localhost:${String(record.ports.mock)}`);
   }
@@ -92,20 +118,31 @@ function urls(record: InstanceRecord): string[] {
 function renderStatus(statuses: readonly InstanceStatus[], onlyUp: boolean): string {
   const shown = statuses.filter((status) => !onlyUp || status.up);
   if (shown.length === 0) return `${TOOL_NAME}: ${onlyUp ? 'no running instances' : 'no instances'}`;
-  return shown.map((status) => {
-    const record = status.record;
-    const marker = status.up ? '●' : '○';
-    const header = `${marker} ${record.id}  ${record.branch ?? '(detached)'}  ${record.mode}  ${status.up ? 'up' : record.state}  ${record.worktree}`;
-    const processes = status.processes.length === 0 ? '' : `\n  processes    ${status.processes.map((entry) => `${entry.name}=${entry.alive ? 'up' : 'down'}`).join(' ')}`;
-    const failure = record.state === 'failed' && record.lastError !== null ? `\n  last error   ${record.lastError.split('\n')[0] ?? ''}` : '';
-    return `${header}\n${urls(record).join('\n')}${processes}${failure}`;
-  }).join('\n\n');
+  return shown
+    .map((status) => {
+      const record = status.record;
+      const marker = status.up ? '●' : '○';
+      const header = `${marker} ${record.id}  ${record.branch ?? '(detached)'}  ${record.mode}  ${status.up ? 'up' : record.state}  ${record.worktree}`;
+      const processes =
+        status.processes.length === 0
+          ? ''
+          : `\n  processes    ${status.processes.map((entry) => `${entry.name}=${entry.alive ? 'up' : 'down'}`).join(' ')}`;
+      const failure =
+        record.state === 'failed' && record.lastError !== null
+          ? `\n  last error   ${record.lastError.split('\n')[0] ?? ''}`
+          : '';
+      return `${header}\n${urls(record).join('\n')}${processes}${failure}`;
+    })
+    .join('\n\n');
 }
 
 function renderCompat(result: CompatResult, repo: string, tool: string): string {
   const header = `${TOOL_NAME}: ${tool} compatibility with ${repo}: ${result.outcome}`;
   if (result.outcome === 'unknown') return `${header}\n  reason: ${result.reason}\n  ${result.detail}`;
-  return [header, ...result.findings.map((finding) => `  ${finding.severity === 'breaking' ? '✗' : '⚠'} ${describeFinding(finding)}`)].join('\n');
+  return [
+    header,
+    ...result.findings.map((finding) => `  ${finding.severity === 'breaking' ? '✗' : '⚠'} ${describeFinding(finding)}`),
+  ].join('\n');
 }
 
 /* ------------------------------------------------------------- utilities */
@@ -159,15 +196,22 @@ const startFlags = ['--repo', '--mode'] as const;
 async function start(argv: readonly string[], ctx: Context, operation: 'start' | 'restart'): Promise<number> {
   const flags = parseFlags(argv, [...startFlags], ['--storybook', '--no-storybook', '--mcp', '--no-mcp']);
   if (typeof flags === 'string') return usageError(flags);
-  if (flags.switches.has('--storybook') && flags.switches.has('--no-storybook')) return usageError('--storybook and --no-storybook conflict');
+  if (flags.switches.has('--storybook') && flags.switches.has('--no-storybook'))
+    return usageError('--storybook and --no-storybook conflict');
   if (flags.switches.has('--mcp') && flags.switches.has('--no-mcp')) return usageError('--mcp and --no-mcp conflict');
   const toggle = (on: string, off: string) => (flags.switches.has(on) ? true : flags.switches.has(off) ? false : null);
   const modeText = flags.values.get('--mode');
   const mode = modeText === undefined ? null : ModeSchema.safeParse(modeText);
   if (mode !== null && !mode.success) return usageError('--mode must be full or mock');
-  const request = { mode: mode?.data ?? null, storybook: toggle('--storybook', '--no-storybook'), mcp: toggle('--mcp', '--no-mcp') };
+  const request = {
+    mode: mode?.data ?? null,
+    storybook: toggle('--storybook', '--no-storybook'),
+    mcp: toggle('--mcp', '--no-mcp'),
+  };
   const record = await track(ctx, operation, null, () => startInstance(ctx, defaultRepo(flags), request));
-  write(`${TOOL_NAME}: instance ${record.id} (${record.branch ?? 'detached'}, ${record.mode}) is up\n${urls(record).join('\n')}\n  Admin        admin / ${TOOL_NAME} pw-copy\n  Logs         ${TOOL_NAME} logs api|worker|background-worker|ui`);
+  write(
+    `${TOOL_NAME}: instance ${record.id} (${record.branch ?? 'detached'}, ${record.mode}) is up\n${urls(record).join('\n')}\n  Admin        admin / ${TOOL_NAME} pw-copy\n  Logs         ${TOOL_NAME} logs api|worker|background-worker|ui`,
+  );
   return EXIT.ok;
 }
 
@@ -178,7 +222,9 @@ const commands: Record<string, Handler> = {
   async stop(argv, ctx) {
     const flags = parseFlags(argv, ['--repo', '--instance'], ['--all']);
     if (typeof flags === 'string') return usageError(flags);
-    const targets = flags.switches.has('--all') ? (await instanceStatuses(ctx)).map((status) => status.record) : [await selectRecord(ctx, selection(flags))];
+    const targets = flags.switches.has('--all')
+      ? (await instanceStatuses(ctx)).map((status) => status.record)
+      : [await selectRecord(ctx, selection(flags))];
     let failed = false;
     for (const record of targets) {
       try {
@@ -207,8 +253,16 @@ const commands: Record<string, Handler> = {
     if (argv.length > 0) return usageError(`unknown argument: ${argv[0] ?? ''}`);
     const outcome = await track(ctx, 'prune', null, async () => {
       const result = await pruneInstances(ctx);
-      write(result.destroyed.length === 0 ? `${TOOL_NAME}: nothing destroyed` : result.destroyed.map((entry) => `${TOOL_NAME}: destroyed ${entry.id}`).join('\n'));
-      if (result.problems.length > 0) throw new SynError('environment', `could not prune ${String(result.problems.length)} instance(s):\n${result.problems.join('\n')}`);
+      write(
+        result.destroyed.length === 0
+          ? `${TOOL_NAME}: nothing destroyed`
+          : result.destroyed.map((entry) => `${TOOL_NAME}: destroyed ${entry.id}`).join('\n'),
+      );
+      if (result.problems.length > 0)
+        throw new SynError(
+          'environment',
+          `could not prune ${String(result.problems.length)} instance(s):\n${result.problems.join('\n')}`,
+        );
       return result;
     });
     return outcome.problems.length === 0 ? EXIT.ok : EXIT.failed;
@@ -223,10 +277,12 @@ const commands: Record<string, Handler> = {
       `podman machine: ${plan.connection ?? 'none running (containers and volumes cannot be listed)'}`,
       `containers: ${orNone(plan.containers)}`,
       `volumes: ${orNone(plan.volumes)}`,
-      `state: ${plan.stateDirectory} (instances, shared, audit, locks; the journal is kept)`
+      `state: ${plan.stateDirectory} (instances, shared, audit, locks; the journal is kept)`,
     ];
     if (!flags.switches.has('--yes')) {
-      write(`${TOOL_NAME} nuke would remove only Syn-owned resources:\n${summary.map((line) => `  ${line}`).join('\n')}\nRun '${TOOL_NAME} nuke --yes' to remove them.`);
+      write(
+        `${TOOL_NAME} nuke would remove only Syn-owned resources:\n${summary.map((line) => `  ${line}`).join('\n')}\nRun '${TOOL_NAME} nuke --yes' to remove them.`,
+      );
       return EXIT.ok;
     }
     let problems: readonly string[] = [];
@@ -273,7 +329,16 @@ const commands: Record<string, Handler> = {
     const follow = flags.switches.has('-f') ? ['-f'] : [];
     return source.kind === 'file'
       ? runInherited(['tail', '-n', String(lines), ...follow, source.path])
-      : runInherited(['podman', '--connection', source.connection, 'logs', '--tail', String(lines), ...follow, source.name]);
+      : runInherited([
+          'podman',
+          '--connection',
+          source.connection,
+          'logs',
+          '--tail',
+          String(lines),
+          ...follow,
+          source.name,
+        ]);
   },
 
   async url(argv, ctx) {
@@ -307,10 +372,13 @@ const commands: Record<string, Handler> = {
     const flags = parseFlags(argv, [], ['--json']);
     if (typeof flags === 'string') return usageError(flags);
     const checks = await doctor(ctx);
-    write(flags.switches.has('--json') ? JSON.stringify(checks, null, 2) : checks.map((check) => `${check.ok ? '✓' : '✗'} ${check.name.padEnd(22)} ${check.detail}`).join('\n'));
+    write(
+      flags.switches.has('--json')
+        ? JSON.stringify(checks, null, 2)
+        : checks.map((check) => `${check.ok ? '✓' : '✗'} ${check.name.padEnd(22)} ${check.detail}`).join('\n'),
+    );
     return checks.every((check) => check.ok) ? EXIT.ok : EXIT.failed;
   },
-
 };
 
 const CompatArgumentsSchema = z.strictObject({
@@ -318,7 +386,7 @@ const CompatArgumentsSchema = z.strictObject({
   expectations: z.string().min(1),
   python: z.array(z.string().min(1)).min(1),
   timeoutMs: z.number().int().min(1_000).max(600_000),
-  json: z.boolean()
+  json: z.boolean(),
 });
 
 /** Any failure to gather evidence is 'unknown' (3), never exit 1, which means 'compatible with warnings'. */
@@ -330,20 +398,33 @@ async function doctorCompat(argv: readonly string[], signal: AbortSignal): Promi
     expectations: flags.values.get('--expectations') ?? 'syn',
     python: (flags.values.get('--python')?.split(' ') ?? [...DEFAULT_PYTHON_COMMAND]).filter((part) => part !== ''),
     timeoutMs: integer(flags.values.get('--timeout-ms'), DEFAULT_PROBE_TIMEOUT_MS, 1_000, 600_000),
-    json: flags.switches.has('--json')
+    json: flags.switches.has('--json'),
   });
-  if (!checked.success) return usageError(checked.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '));
+  if (!checked.success)
+    return usageError(checked.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '));
   const args = checked.data;
   const expectations = loadExpectations(args.expectations);
   if (typeof expectations === 'string') return usageError(expectations);
   let result: CompatResult;
   try {
-    result = await checkCompatibility(args.repo, expectations, { pythonCommand: args.python, timeoutMs: args.timeoutMs, signal });
+    result = await checkCompatibility(args.repo, expectations, {
+      pythonCommand: args.python,
+      timeoutMs: args.timeoutMs,
+      signal,
+    });
   } catch (error) {
-    result = { outcome: 'unknown', reason: 'probe-failed', detail: `doctor compat failed: ${error instanceof Error ? error.message : String(error)}` };
+    result = {
+      outcome: 'unknown',
+      reason: 'probe-failed',
+      detail: `doctor compat failed: ${error instanceof Error ? error.message : String(error)}`,
+    };
   }
   if (signal.aborted) return EXIT.cancelled;
-  write(args.json ? JSON.stringify({ tool: expectations.tool, repo: args.repo, ...result }, null, 2) : renderCompat(result, args.repo, expectations.tool));
+  write(
+    args.json
+      ? JSON.stringify({ tool: expectations.tool, repo: args.repo, ...result }, null, 2)
+      : renderCompat(result, args.repo, expectations.tool),
+  );
   return EXIT_CODES[result.outcome];
 }
 

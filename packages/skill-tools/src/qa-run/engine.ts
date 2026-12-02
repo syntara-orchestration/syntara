@@ -32,22 +32,26 @@ export function createQaRun(initial: QaExecution, headSha: string) {
   }
 
   function missingDependencies(checkId: string) {
-    return (execution.checks[checkId]?.prerequisites ?? []).filter(id => prerequisites.get(id)?.outcome !== 'ready');
+    return (execution.checks[checkId]?.prerequisites ?? []).filter((id) => prerequisites.get(id)?.outcome !== 'ready');
   }
 
   function getResult(checkId: string, leg: Leg): Result | undefined {
-    const failed = missingDependencies(checkId).filter(id => prerequisites.has(id));
+    const failed = missingDependencies(checkId).filter((id) => prerequisites.has(id));
     if (failed.length > 0) {
       return {
-        checkId, leg, viewport: null, evidenceIds: [], verdict: 'blocked',
-        observation: failed.map(id => `${id}: ${prerequisites.get(id)?.evidence ?? ''}`).join('; ')
+        checkId,
+        leg,
+        viewport: null,
+        evidenceIds: [],
+        verdict: 'blocked',
+        observation: failed.map((id) => `${id}: ${prerequisites.get(id)?.evidence ?? ''}`).join('; '),
       };
     }
     return results.get(key(checkId, leg));
   }
 
   function resultsFor(checkId: string) {
-    return required(checkId).flatMap(leg => {
+    return required(checkId).flatMap((leg) => {
       const result = getResult(checkId, leg);
       return result === undefined ? [] : [result];
     });
@@ -55,9 +59,11 @@ export function createQaRun(initial: QaExecution, headSha: string) {
 
   function combined(checkId: string) {
     const legs = resultsFor(checkId);
-    const verdict = priority.find(candidate => legs.some(result => result.verdict === candidate));
-    const notes = legs.map(result => `${result.leg}: ${result.verdict.toUpperCase()} — ${result.observation}`).join('\n');
-    return { verdict: legs.length === required(checkId).length ? verdict ?? '' : '', notes };
+    const verdict = priority.find((candidate) => legs.some((result) => result.verdict === candidate));
+    const notes = legs
+      .map((result) => `${result.leg}: ${result.verdict.toUpperCase()} — ${result.observation}`)
+      .join('\n');
+    return { verdict: legs.length === required(checkId).length ? (verdict ?? '') : '', notes };
   }
 
   function apply(event: QaEvent, persist: () => void) {
@@ -82,19 +88,27 @@ export function createQaRun(initial: QaExecution, headSha: string) {
       case 'result': {
         const { checkId, leg, viewport, evidenceIds, verdict } = event;
         checkLeg(checkId, leg);
-        const unrun = viewport === null && evidenceIds.length === 0 && (verdict === 'blocked' || verdict === 'needs-human');
+        const unrun =
+          viewport === null && evidenceIds.length === 0 && (verdict === 'blocked' || verdict === 'needs-human');
         if (missingDependencies(checkId).length > 0 && !unrun) {
           throw new Error('Resolve the shared prerequisite before recording individual evidence.');
         }
-        if (leg === 'backend' ? viewport !== null : viewport === null
-          ? !['blocked', 'needs-human'].includes(verdict)
-          : viewport.width !== viewports[leg].width || viewport.height !== viewports[leg].height) {
+        if (
+          leg === 'backend'
+            ? viewport !== null
+            : viewport === null
+              ? !['blocked', 'needs-human'].includes(verdict)
+              : viewport.width !== viewports[leg].width || viewport.height !== viewports[leg].height
+        ) {
           throw new Error(`Invalid observed viewport for ${checkId}/${leg}`);
         }
-        if (evidenceIds.some(id => {
-          const asset = media.get(id);
-          return asset?.checkId !== checkId || asset.leg !== leg;
-        })) throw new Error('Evidence must belong to this check leg and run.');
+        if (
+          evidenceIds.some((id) => {
+            const asset = media.get(id);
+            return asset?.checkId !== checkId || asset.leg !== leg;
+          })
+        )
+          throw new Error('Evidence must belong to this check leg and run.');
         persist();
         results.set(key(checkId, leg), event);
         reviewed.delete(key(checkId, leg));
@@ -104,8 +118,11 @@ export function createQaRun(initial: QaExecution, headSha: string) {
         for (const finding of event.findings) {
           checkLeg(finding.checkId, finding.leg);
           const observed = getResult(finding.checkId, finding.leg);
-          if (observed?.verdict !== finding.verdict || observed.observation !== finding.observation ||
-              !['blocked', 'needs-human'].includes(finding.verdict)) {
+          if (
+            observed?.verdict !== finding.verdict ||
+            observed.observation !== finding.observation ||
+            !['blocked', 'needs-human'].includes(finding.verdict)
+          ) {
             throw new Error('Fresh-eyes review must identify the current blocked or needs-human result.');
           }
         }
@@ -113,11 +130,17 @@ export function createQaRun(initial: QaExecution, headSha: string) {
         for (const finding of event.findings) reviewed.set(key(finding.checkId, finding.leg), event);
         break;
       case 'supplement': {
-        const requirement = Object.hasOwn(execution.requirements, event.requirementId) ? execution.requirements[event.requirementId] : undefined;
-        if (requirement === undefined || supplemented.has(event.requirementId) ||
-            Object.hasOwn(execution.checks, event.check.id) ||
-            event.check.criteriaMapping.length !== 1 || event.check.criteriaMapping[0] !== event.requirementId ||
-            event.prerequisites.some(id => !Object.hasOwn(execution.prerequisites, id))) {
+        const requirement = Object.hasOwn(execution.requirements, event.requirementId)
+          ? execution.requirements[event.requirementId]
+          : undefined;
+        if (
+          requirement === undefined ||
+          supplemented.has(event.requirementId) ||
+          Object.hasOwn(execution.checks, event.check.id) ||
+          event.check.criteriaMapping.length !== 1 ||
+          event.check.criteriaMapping[0] !== event.requirementId ||
+          event.prerequisites.some((id) => !Object.hasOwn(execution.prerequisites, id))
+        ) {
           throw new Error('A follow-up requires a unique check ID, one known criterion, and declared prerequisites.');
         }
         persist();
@@ -126,15 +149,21 @@ export function createQaRun(initial: QaExecution, headSha: string) {
         execution = {
           ...execution,
           checks: { ...execution.checks, [event.check.id]: { kind: event.kind, prerequisites: event.prerequisites } },
-          requirements: { ...execution.requirements, [event.requirementId]: { ...requirement, checkIds: [...requirement.checkIds, event.check.id] } }
+          requirements: {
+            ...execution.requirements,
+            [event.requirementId]: { ...requirement, checkIds: [...requirement.checkIds, event.check.id] },
+          },
         };
         break;
       }
       case 'coverage': {
-        const requirement = Object.hasOwn(execution.requirements, event.requirementId) ? execution.requirements[event.requirementId] : undefined;
+        const requirement = Object.hasOwn(execution.requirements, event.requirementId)
+          ? execution.requirements[event.requirementId]
+          : undefined;
         if (requirement === undefined) throw new Error('Unknown acceptance requirement.');
         const decision = event.decision;
-        if (decision.kind === 'ci' && decision.headSha !== headSha) throw new Error('CI evidence is for a different PR revision.');
+        if (decision.kind === 'ci' && decision.headSha !== headSha)
+          throw new Error('CI evidence is for a different PR revision.');
         if (decision.kind === 'checks') {
           for (const id of decision.checkIds) required(id);
         }
@@ -150,7 +179,7 @@ export function createQaRun(initial: QaExecution, headSha: string) {
         media.set(event.id, event);
         break;
       case 'remove-asset':
-        if (!media.has(event.id) || [...results.values()].some(result => result.evidenceIds.includes(event.id))) {
+        if (!media.has(event.id) || [...results.values()].some((result) => result.evidenceIds.includes(event.id))) {
           throw new Error('Evidence is in use or is missing.');
         }
         persist();
@@ -172,21 +201,25 @@ export function createQaRun(initial: QaExecution, headSha: string) {
         break;
       case 'export':
         assertComplete();
-        if (bundleSha256 !== undefined && bundleSha256 !== event.bundleSha256) throw new Error('The current checkpoint already has an export.');
+        if (bundleSha256 !== undefined && bundleSha256 !== event.bundleSha256)
+          throw new Error('The current checkpoint already has an export.');
         persist();
         bundleSha256 = event.bundleSha256;
         break;
       case 'publication':
-        if (bundleSha256 !== event.bundleSha256) throw new Error('Publication receipt must match the current exported bundle.');
+        if (bundleSha256 !== event.bundleSha256)
+          throw new Error('Publication receipt must match the current exported bundle.');
         if (selectedPublicationTargets.get(event.targetId)?.targetIdentity !== event.targetIdentity) {
           throw new Error('Publication target was not selected for this bundle.');
         }
-        if (publication.get(event.targetId)?.result.outcome === 'verified') throw new Error('Publication target is already verified.');
+        if (publication.get(event.targetId)?.result.outcome === 'verified')
+          throw new Error('Publication target is already verified.');
         persist();
         publication.set(event.targetId, event);
         break;
       case 'publication-selection':
-        if (bundleSha256 !== event.bundleSha256) throw new Error('Publication selection must match the current exported bundle.');
+        if (bundleSha256 !== event.bundleSha256)
+          throw new Error('Publication selection must match the current exported bundle.');
         if (publication.size > 0) throw new Error('Publication targets are frozen after a write attempt.');
         persist();
         selectedPublicationTargets.clear();
@@ -207,8 +240,8 @@ export function createQaRun(initial: QaExecution, headSha: string) {
       if (decision?.kind === 'gap') status = 'gap';
       if (decision?.kind === 'ci') status = 'pass';
       if (decision?.kind === 'checks') {
-        const verdicts = ids.map(id => combined(id).verdict);
-        status = verdicts.includes('') ? 'pending' : priority.find(value => verdicts.includes(value)) ?? 'gap';
+        const verdicts = ids.map((id) => combined(id).verdict);
+        status = verdicts.includes('') ? 'pending' : (priority.find((value) => verdicts.includes(value)) ?? 'gap');
       }
       return { id, ...requirement, checkIds: ids, status, decision };
     });
@@ -224,16 +257,16 @@ export function createQaRun(initial: QaExecution, headSha: string) {
         }
       }
     }
-    const unreviewed = audit().filter(item => item.status === 'unreviewed');
-    if (unreviewed.length > 0) throw new Error(`Audit coverage for: ${unreviewed.map(item => item.id).join(', ')}`);
+    const unreviewed = audit().filter((item) => item.status === 'unreviewed');
+    if (unreviewed.length > 0) throw new Error(`Audit coverage for: ${unreviewed.map((item) => item.id).join(', ')}`);
   }
 
   function publicationStatus() {
-    const statuses = [...publication.values()].map(receipt => receipt.result.outcome);
+    const statuses = [...publication.values()].map((receipt) => receipt.result.outcome);
     if (selectedPublicationTargets.size === 0) return 'local-only';
     if (statuses.length === 0) return 'not-started';
     if (statuses.includes('unknown')) return 'unknown';
-    const verified = statuses.filter(status => status === 'verified').length;
+    const verified = statuses.filter((status) => status === 'verified').length;
     if (publication.size < selectedPublicationTargets.size) return 'partial';
     if (verified === selectedPublicationTargets.size) return 'complete';
     return verified === 0 ? 'blocked' : 'partial';
@@ -241,23 +274,35 @@ export function createQaRun(initial: QaExecution, headSha: string) {
 
   function snapshot() {
     return {
-      results: Object.fromEntries(Object.keys(execution.checks).map(id => [id, resultsFor(id).map(({ checkId, leg, verdict, viewport, evidenceIds, observation }) => ({
-        checkId, leg, verdict, viewport, evidenceIds, observation, reviewed: reviewed.has(key(checkId, leg))
-      }))])),
+      results: Object.fromEntries(
+        Object.keys(execution.checks).map((id) => [
+          id,
+          resultsFor(id).map(({ checkId, leg, verdict, viewport, evidenceIds, observation }) => ({
+            checkId,
+            leg,
+            verdict,
+            viewport,
+            evidenceIds,
+            observation,
+            reviewed: reviewed.has(key(checkId, leg)),
+          })),
+        ]),
+      ),
       prerequisites: Object.fromEntries(prerequisites),
-      reviews: [...new Set(reviewed.values())].map(review => ({
+      reviews: [...new Set(reviewed.values())].map((review) => ({
         ...review,
-        findings: review.findings.filter(finding => reviewed.get(key(finding.checkId, finding.leg)) === review)
+        findings: review.findings.filter((finding) => reviewed.get(key(finding.checkId, finding.leg)) === review),
       })),
       recommendations,
       assets: [...media.values()],
-      coverage: audit(), sourceGaps: execution.sourceGaps,
+      coverage: audit(),
+      sourceGaps: execution.sourceGaps,
       bundleSha256,
       publication: {
         status: publicationStatus(),
         selectedTargets: [...selectedPublicationTargets.values()],
-        receipts: Object.fromEntries(publication)
-      }
+        receipts: Object.fromEntries(publication),
+      },
     };
   }
 
@@ -276,15 +321,27 @@ export function createQaRun(initial: QaExecution, headSha: string) {
       if (event.outcome === 'timeout') timeoutMs += event.durationMs;
       if (event.outcome === 'retry') retryMs += event.durationMs;
     }
-    const startedAt = timings.reduce((first, event) => Math.min(first, Date.parse(event.startedAt)), Date.parse(createdAt));
-    const lastMeasured = timings.reduce((last, event) => Math.max(last, Date.parse(event.endedAt)), Date.parse(createdAt));
+    const startedAt = timings.reduce(
+      (first, event) => Math.min(first, Date.parse(event.startedAt)),
+      Date.parse(createdAt),
+    );
+    const lastMeasured = timings.reduce(
+      (last, event) => Math.max(last, Date.parse(event.endedAt)),
+      Date.parse(createdAt),
+    );
     const endedAt = bundleSha256 === undefined ? Date.parse(now) : lastMeasured;
     const measuredActiveMs = unionDuration(active);
     return QaTimingSummarySchema.parse({
-      schemaVersion: 1, runId, elapsedMs: Math.max(0, endedAt - startedAt),
-      measuredActiveMs, overlappingPhaseMs: active.reduce((sum, [start, end]) => sum + end - start, 0) - measuredActiveMs,
-      humanApprovalMs: unionDuration(approval), timeoutMs, retryMs, phases: Object.fromEntries(phases),
-      completedCheckLegs: Object.keys(execution.checks).reduce((sum, id) => sum + resultsFor(id).length, 0)
+      schemaVersion: 1,
+      runId,
+      elapsedMs: Math.max(0, endedAt - startedAt),
+      measuredActiveMs,
+      overlappingPhaseMs: active.reduce((sum, [start, end]) => sum + end - start, 0) - measuredActiveMs,
+      humanApprovalMs: unionDuration(approval),
+      timeoutMs,
+      retryMs,
+      phases: Object.fromEntries(phases),
+      completedCheckLegs: Object.keys(execution.checks).reduce((sum, id) => sum + resultsFor(id).length, 0),
     });
   }
   return { apply, snapshot, summary, assertComplete, combined };
