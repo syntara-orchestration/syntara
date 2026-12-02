@@ -53,7 +53,7 @@ class ExecutionPlaneCallbackIdentity:
         """Reject requests that do not present every required EP identity."""
         settings = get_settings()
         if (
-            not getattr(request.state, "is_cert_authenticated", False)
+            not getattr(request.state, "is_allowlisted_client_cert", False)
             or getattr(request.state, "cert_cn", None) != settings.ep_callback_service_cn
             or message.source_id != EP_AUDIENCE
             or message.destination_id != EP_CLIENT_ID
