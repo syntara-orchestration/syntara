@@ -29,6 +29,7 @@ import { getErrorMessage } from '../../../../utils/apiErrors'
 import { detachPromise } from '../../../../utils/detachPromise'
 import { useDocLink } from '../../../../utils/docs/useDocLink'
 import {
+  getIntegrationCredentialLabel,
   getKafkaCredentialCompatibilityError,
   getKafkaTlsMode,
   isIntegrationCredentialRequired,
@@ -409,7 +410,11 @@ export function IntegrationForm() {
                 <IntegrationDetailsStep setValue={setValue} onTypeChange={onTypeChange} />
               </WizardStep>
 
-              <WizardStep name="Connection credential" id="credential" navItem={{ isDisabled: !isDetailsStepValid }}>
+              <WizardStep
+                name={getIntegrationCredentialLabel(integrationTypeValue)}
+                id="credential"
+                navItem={{ isDisabled: !isDetailsStepValid }}
+              >
                 <CredentialStep
                   setValue={setValue}
                   credentialId={credentialId}

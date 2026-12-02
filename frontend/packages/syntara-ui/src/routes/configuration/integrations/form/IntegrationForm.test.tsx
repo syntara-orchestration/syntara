@@ -577,6 +577,8 @@ describe('IntegrationForm', () => {
       await user.click(screen.getByRole('option', { name: 'SSL — TLS with optional client identity' }))
       await user.click(screen.getByRole('button', { name: 'Next' }))
 
+      expect(screen.getByRole('heading', { name: 'Health check credential' })).toBeVisible()
+      expect(screen.getByText('TLS mode')).toBeVisible()
       expect(screen.getByText('Server-only TLS')).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Select client identity' }))
       expect(screen.getByText('Mutual TLS')).toBeInTheDocument()
@@ -619,7 +621,7 @@ describe('IntegrationForm', () => {
       await user.click(screen.getByTestId('select-credential'))
       await user.click(screen.getByRole('button', { name: 'Back' }))
       await user.clear(screen.getByRole('textbox', { name: 'Bootstrap servers' }))
-      await user.click(screen.getByRole('button', { name: /Connection credential/i }))
+      await user.click(screen.getByRole('button', { name: 'Health check credential' }))
       await user.click(screen.getByRole('button', { name: 'Save integration' }))
 
       await waitFor(() => {

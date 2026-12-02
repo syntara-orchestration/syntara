@@ -41,7 +41,13 @@ import { useDocLink } from '../../../utils/docs/useDocLink'
 
 import styles from './IntegrationDetail.module.css'
 import { IntegrationDialogs } from './IntegrationDialogs'
-import { INTEGRATION_TYPE_LABELS, PROVIDER_HINT_LABELS } from './integrationFilters'
+import {
+  getIntegrationCredentialLabel,
+  getKafkaCredentialCompatibilityError,
+  getKafkaTlsMode,
+  INTEGRATION_TYPE_LABELS,
+  PROVIDER_HINT_LABELS,
+} from './integrationFilters'
 import type { IntegrationRead } from './integrationTypes'
 import {
   getIntegrationPaths,
@@ -81,16 +87,43 @@ function IntegrationProjectsList({ integrationId }: Readonly<{ integrationId: st
   )
 }
 
+function KafkaTlsModeDetail({
+  integration,
+  credentialTypeId,
+}: Readonly<{ integration: IntegrationRead; credentialTypeId?: string }>) {
+  const credentialId = integration.management_credential_id
+  const kafkaConfiguration =
+    integration.integration_type === IntegrationTypeEnum.KAFKA ? integration.configuration : undefined
+  const protocol = kafkaConfiguration?.security_protocol
+  const { data: credentialTypes } = credentialsClient.useQuery('get', '/credential_types', undefined, {
+    enabled: protocol === 'SSL' && Boolean(credentialTypeId),
+  })
+  const credentialType = credentialTypeId
+    ? credentialTypes?.resources.find((type) => type.id === credentialTypeId)?.name
+    : undefined
+  const credentialError = getKafkaCredentialCompatibilityError(
+    credentialType,
+    protocol,
+    kafkaConfiguration?.insecure_skip_tls_verify
+  )
+  const tlsMode =
+    !credentialError && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
+
+  return <SynDetail label="TLS mode">{tlsMode}</SynDetail>
+}
+
 function IntegrationDetailsTab({
   integration,
   enabledResourceCount,
   credentialName,
   credentialEnabled,
+  credentialTypeId,
 }: Readonly<{
   integration: IntegrationRead
   enabledResourceCount: number
   credentialName: string | undefined
   credentialEnabled: boolean
+  credentialTypeId: string | undefined
 }>) {
   const credentialId = integration.management_credential_id
   const resourceNoun = getResourceNoun(integration)
@@ -127,7 +160,7 @@ function IntegrationDetailsTab({
           <SynDetail label={integration.integration_type === IntegrationTypeEnum.KAFKA ? 'Bootstrap servers' : 'URL'}>
             {getBaseUrl(integration) || '—'}
           </SynDetail>
-          <SynDetail label="Connection credential">
+          <SynDetail label={getIntegrationCredentialLabel(integration.integration_type)}>
             {!credentialId || !credentialName ? (
               <>None</>
             ) : (
@@ -147,6 +180,7 @@ function IntegrationDetailsTab({
               </Flex>
             )}
           </SynDetail>
+          <KafkaTlsModeDetail integration={integration} credentialTypeId={credentialTypeId} />
           {(isLLMProvider(integration) || integration.integration_type === IntegrationTypeEnum.MCP_SERVER) && (
             <SynDetail label={`Enabled ${resourceNoun}`}>{String(enabledResourceCount)}</SynDetail>
           )}
@@ -423,6 +457,7 @@ export function IntegrationDetail() {
                 enabledResourceCount={enabledResourceCount}
                 credentialName={credentialName}
                 credentialEnabled={credentialEnabled}
+                credentialTypeId={credentialQuery.data?.credential_type_id}
               />
             </Tab>
 
