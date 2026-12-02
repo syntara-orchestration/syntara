@@ -1,0 +1,19 @@
+---
+apiVersion: syntara.io/v1alpha1
+kind: IntegrationType
+metadata:
+  name: aap
+  displayName: Ansible Automation Platform
+  description: Connection settings for an Ansible Automation Platform controller.
+spec:
+  credentialTypes:
+    - syntara.aap.auth
+  endpoint:
+    properties:
+      baseUrl:
+        type: string
+        format: uri
+      verifySSL:
+        type: boolean
+      caCertificate:
+        type: string

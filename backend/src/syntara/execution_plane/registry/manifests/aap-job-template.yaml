@@ -1,0 +1,107 @@
+---
+apiVersion: syntara.io/v1alpha1
+kind: Action
+metadata:
+  name: aap-job-template
+  displayName: AAP Job Template
+  description: Launches an Ansible Automation Platform job template and waits for completion.
+spec:
+  runtime:
+    kind: custom-runner
+    entryPoint: "syntara_node_aap_job_template:AAPJobTemplateStep"
+  integrationType: ansible_automation_platform
+  input:
+    kind: inline
+    value:
+      type: object
+      additionalProperties: false
+      anyOf:
+        - required: [job_template_id]
+        - required: [job_template_name, organization_name]
+      properties:
+        job_template_id:
+          type: integer
+          minimum: 1
+        job_template_name:
+          type: string
+          minLength: 1
+        organizationId:
+          type: integer
+          minimum: 1
+        organization_name:
+          type: string
+        inventory_id:
+          type: integer
+          minimum: 1
+        inventory_name:
+          type: string
+        extra_vars:
+          type: object
+        limit:
+          type: string
+        tags:
+          type: string
+        skip_tags:
+          type: string
+        labels:
+          type: array
+          items:
+            type: string
+        job_credentials:
+          type: array
+          items:
+            type: integer
+        credentialNames:
+          type: array
+          items:
+            type: string
+        verbosity:
+          type: integer
+          minimum: 0
+          maximum: 5
+        job_type:
+          type: string
+          enum: [run, check]
+        forks:
+          type: integer
+          minimum: 0
+        job_slicing:
+          type: integer
+          minimum: 1
+        diff_mode:
+          type: boolean
+        execution_environment:
+          type: string
+        instance_group_id:
+          type: integer
+          minimum: 1
+        instance_group_name:
+          type: string
+        timeout_seconds:
+          type: integer
+          minimum: 1
+  output:
+    kind: inline
+    value:
+      type: object
+      additionalProperties: false
+      properties:
+        job_id:
+          type: integer
+        job_url:
+          type: string
+        job_status:
+          type: string
+        artifacts:
+          type: object
+        created:
+          type: string
+        started:
+          type: string
+        finished:
+          type: string
+  error:
+    kind: inline
+    value:
+      type: object
+      additionalProperties: true

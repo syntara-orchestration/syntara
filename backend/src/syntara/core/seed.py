@@ -214,7 +214,7 @@ def _register_all() -> None:
         SeederRegistration(
             name="execution_plane_plugins",
             func=seed_execution_plane_plugins,
-            description="Seed Action manifests and workload images for script step types",
+            description="Seed Execution Plane Action manifests, workload images, and AAP credential metadata",
         )
     )
     _register(

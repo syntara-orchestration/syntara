@@ -183,8 +183,13 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
     execution_id: uuid.UUID,
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
+    runtime_context_additions: dict[str, object] | None = None,
 ) -> dict[str, Any] | None:
-    """Submit a stable work command and recover existing work after an ambiguous retry."""
+    """Submit stable work and recover it after an ambiguous retry.
+
+    ``runtime_context_additions`` carries trusted plugin context, such as a
+    resolved integration endpoint. It cannot override execution correlation.
+    """
     settings = get_settings()
     info = activity.info()
     work_item_id = execution_plane_work_item_id(execution_id, info.activity_id)
@@ -209,9 +214,16 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
         msg = f"No Execution Plane image is configured for Action '{plugin_name}'"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True)
     try:
+        runtime_context = await _work_runtime_context(execution_id, info.activity_id)
+        if runtime_context_additions:
+            collision = runtime_context.keys() & runtime_context_additions.keys()
+            if collision:
+                msg = "Execution Plane runtime context cannot override execution correlation fields"
+                raise ApplicationError(msg, type="ConfigError", non_retryable=True)
+            runtime_context.update(runtime_context_additions)
         message = WorkExecute(
             work_item_id=work_item_id,
-            runtime_context=await _work_runtime_context(execution_id, info.activity_id),
+            runtime_context=runtime_context,
             invocation=WorkloadInvocation.model_validate(
                 _build_invocation(input_config, step_identity, credential_recipe_ids)
             ),

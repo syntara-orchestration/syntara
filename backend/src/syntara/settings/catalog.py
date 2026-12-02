@@ -761,6 +761,19 @@ SETTINGS_CATALOG: list[SettingDefinition] = [
         validation_schema={"min": 1},
     ),
     SettingDefinition(
+        key="workflow_engine.aap_job_template_ep_dispatch_enabled",
+        name="Dispatch AAP job template nodes to the Execution Plane",
+        category=SettingCategory.WORKFLOW_EXECUTION,
+        value_type=SettingValueType.BOOLEAN,
+        default_value=False,
+        description=(
+            "When true, AAP job template nodes run as the containerized AAP Job Template Action "
+            "on the Execution Plane instead of the in-process control-plane executor."
+        ),
+        helper_text="Default: false (in-process executor).",
+        group=WorkflowEngineGroup.EXECUTION,
+    ),
+    SettingDefinition(
         key="workflow_engine.approval_decision_window_seconds",
         name="Approval decision window (seconds)",
         category=SettingCategory.WORKFLOW_EXECUTION,

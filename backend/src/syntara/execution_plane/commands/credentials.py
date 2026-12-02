@@ -63,7 +63,7 @@ class CredentialResolveClusterCommandHandler:
         except (EncryptionError, KeyError) as error:
             raise CommandResourceStateError from error
         resolved = InjectorResolver.resolve(credential_type.injectors or {}, secret_data).extra_vars
-        document = {str(key): str(value) for key, value in resolved.items() if value is not None}
+        document = {str(key): str(value) for key, value in resolved.items() if value is not None and value != ""}
         if not document:
             raise CommandResourceStateError
         return document
@@ -133,6 +133,21 @@ class CredentialResolveWorkloadCommandHandler:
             for binding in bindings
         )
 
+    async def _legacy_binding_matches(
+        self, session: AsyncSession, node: WorkflowNode, payload: CredentialResolveWorkload
+    ) -> bool:
+        """Accept the legacy single credential field when its plugin has one recipe."""
+        if str(getattr(node.parameters, "credential_id", "")) != str(payload.credential_ref):
+            return False
+        plugin = await get_execution_plane_plugin_by_node_type(session, NodeType(node.type))
+        if plugin is None:
+            return False
+        try:
+            recipe_ids = await execution_plane_plugin_credential_recipe_ids(session, plugin)
+        except ValueError:
+            return False
+        return len(recipe_ids) == 1 and recipe_ids[0] == payload.credential_recipe_id
+
     async def _recipe_is_plugin_reachable(self, session: AsyncSession, node: WorkflowNode, recipe_id: str) -> bool:
         """Check whether the node's plugin can request the bound recipe."""
         plugin = await get_execution_plane_plugin_by_node_type(session, NodeType(node.type))
@@ -163,7 +178,7 @@ class CredentialResolveWorkloadCommandHandler:
         except (EncryptionError, KeyError) as error:
             raise CommandResourceStateError from error
         resolved = InjectorResolver.resolve(credential_type.injectors or {}, secret_data).extra_vars
-        document = {str(key): str(value) for key, value in resolved.items() if value is not None}
+        document = {str(key): str(value) for key, value in resolved.items() if value is not None and value != ""}
         if not document:
             raise CommandResourceStateError
         return document
@@ -184,7 +199,9 @@ class CredentialResolveWorkloadCommandHandler:
         if activity.status in TERMINAL_ACTIVITY_STATUSES:
             raise CommandResourceStateError
         node = self._node_for_activity(activity)
-        if not self._binding_matches(node, payload):
+        if not self._binding_matches(node, payload) and not await self._legacy_binding_matches(
+            context.session, node, payload
+        ):
             raise CommandResourceStateError
         if not await self._recipe_is_plugin_reachable(context.session, node, payload.credential_recipe_id):
             raise CommandResourceStateError
