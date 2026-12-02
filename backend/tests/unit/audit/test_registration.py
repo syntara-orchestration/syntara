@@ -5,6 +5,7 @@ from __future__ import annotations
 from syntara.audit.discovery import discover_handlers
 from syntara.audit.registration import _handler_packages
 from syntara.forms.audit.form_prompt import (
+    FormPromptAccessDeniedEvent,
     FormPromptCreatedEvent,
     FormPromptExpiredEvent,
     FormPromptSubmittedEvent,
@@ -36,3 +37,4 @@ class TestHandlerPackagesRegistration:
         assert FormPromptCreatedEvent in event_types
         assert FormPromptSubmittedEvent in event_types
         assert FormPromptExpiredEvent in event_types
+        assert FormPromptAccessDeniedEvent in event_types
