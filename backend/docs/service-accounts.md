@@ -387,7 +387,7 @@ Service accounts are registered as an authz resource type in `src/syntara/authz/
 
 In Access Management, role assignments for a service account start in **Project** scope. Callers with `role-assignment:assign:any` can choose **System** in either the account's Assignments tab or the hub's Add assignment dialog. Revoking a system assignment requires `role-assignment:revoke:any`. These grants control what the account can do with its credentials. Its owning project stays the same.
 
-Access Management also supports creating a global account by leaving the project blank. The v1 API accepts the same choice in its ordinary JSON request. [Global service accounts on v1](service-account-global-ownership-proposal.md)
+Access Management also supports creating a global account by leaving the project blank. The v1 API accepts the same choice in its ordinary JSON request.
 
 Service accounts can receive role assignments via the standard role assignment API. The `RoleAssignment` model uses `principal_id` (FK → `principals`), which supports both users and service accounts. The authz resolver (`src/syntara/authz/resolver.py`) resolves effective policies generically via `principal_id`.
 
