@@ -61,12 +61,17 @@ def _aap_runtime_context(input_config: dict[str, Any]) -> dict[str, object]:
         msg = "AAP host not configured. Attach an AAP integration to this node."
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
+    verify_ssl = bool(resolved_integration.get("verify_ssl", True))
     context: dict[str, object] = {
         _AAP_ENDPOINT_CONTEXT_KEY: base_url,
-        _AAP_VERIFY_SSL_CONTEXT_KEY: bool(resolved_integration.get("verify_ssl", True)),
+        _AAP_VERIFY_SSL_CONTEXT_KEY: verify_ssl,
     }
+    # The container step rejects a CA certificate combined with disabled
+    # verification, while the in-process TLS helper ignores the CA in that
+    # case. Mirror the in-process behavior: only forward the CA when
+    # verification is enabled.
     ca_certificate = resolved_integration.get("ca_certificate")
-    if ca_certificate:
+    if verify_ssl and ca_certificate:
         context[_AAP_CA_CERTIFICATE_CONTEXT_KEY] = ca_certificate
     return context
 
@@ -143,14 +148,22 @@ async def execute_aap_workflow_ep_activity(
         raise_complete_async()
         return {}
 
+    # The work-item result envelope carries the plugin's business fields
+    # under ``output`` — the same shape the completion handler validates.
+    envelope_output = result.get("output")
+    if not isinstance(envelope_output, dict):
+        msg = "Execution Plane result does not contain an output object"
+        raise ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True)
+    workload_result = envelope_output
+
     output = AAPWorkflowJobTemplateOutput(
-        workflow_job_id=result.get("workflow_job_id"),
-        workflow_job_url=result.get("workflow_job_url"),
-        workflow_job_status=result.get("workflow_job_status"),
-        artifacts=result.get("artifacts"),
-        created=result.get("created"),
-        started=result.get("started"),
-        finished=result.get("finished"),
+        workflow_job_id=workload_result.get("workflow_job_id"),
+        workflow_job_url=workload_result.get("workflow_job_url"),
+        workflow_job_status=workload_result.get("workflow_job_status"),
+        artifacts=workload_result.get("artifacts"),
+        created=workload_result.get("created"),
+        started=workload_result.get("started"),
+        finished=workload_result.get("finished"),
     )
     duration_ms = int((time.time() - start_time) * 1000)
 
@@ -167,7 +180,7 @@ async def execute_aap_workflow_ep_activity(
                 actor_id=actor_id,
             )
 
-    if result.get("status") == "failed":
+    if workload_result.get("status") == "failed":
         _emit_launched()
         emit_failed(
             execution_uuid,
@@ -177,15 +190,16 @@ async def execute_aap_workflow_ep_activity(
             node_type=_NODE_TYPE,
             job_id=output.workflow_job_id,
             job_url=output.workflow_job_url,
-            error_message=result.get("error"),
+            error_message=workload_result.get("error"),
             actor_id=actor_id,
         )
         msg = (
-            f"AAP workflow job {result.get('workflow_job_id')} failed with status: {result.get('workflow_job_status')}"
+            f"AAP workflow job {workload_result.get('workflow_job_id')} failed "
+            f"with status: {workload_result.get('workflow_job_status')}"
         )
         raise ApplicationError(
             msg,
-            {"output": dump_output(output, output_config), "error": result.get("error")},
+            {"output": dump_output(output, output_config), "error": workload_result.get("error")},
             type="AAPWorkflowJobExecutionError",
             non_retryable=True,
         )
