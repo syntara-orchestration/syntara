@@ -188,6 +188,19 @@ describe('OutputPanel', () => {
     expect(screen.getByText(/count/)).toBeInTheDocument()
   })
 
+  it('uses view-specific match counts when switching views', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<OutputPanel outputData={{ status: 'completed' }} nodeId={testNodeId} />)
+
+    const findInput = screen.getByRole('textbox', { name: 'Find in output JSON' })
+    await user.type(findInput, '"')
+    expect(screen.getByRole('status')).toHaveTextContent('4 matches')
+
+    await user.click(screen.getByRole('button', { name: 'Schema' }))
+    expect(screen.getByRole('status')).toHaveTextContent('No matches')
+    expect(screen.getByRole('textbox', { name: 'Search output fields' })).toHaveValue('"')
+  })
+
   it('keeps the output find query when switching schema and JSON views', async () => {
     const user = userEvent.setup()
     renderWithProviders(<OutputPanel outputData={sampleOutput} nodeId={testNodeId} />)

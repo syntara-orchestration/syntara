@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 
 import { countJsonMatches, formatMatchStatus } from '../../../../utils/highlightText'
 import type { WorkflowMetadata } from '../../types/workflowMetadata'
+import { countPanelViewMatches } from '../utils/panelViewSearch'
 import { countVariablesContextMatches } from '../utils/variablesContextSearch'
 import type { PanelView } from '../ViewToggle'
 
@@ -48,12 +49,26 @@ export function useInputJsonFind({
     return { sectionIds, count }
   }, [effectiveUpstream, mergedExecutionData, searchTerm])
 
+  const viewMatchBySection = useMemo(() => {
+    const byId: Record<string, number> = {}
+    if (!mergedExecutionData || !searchTerm.trim()) return byId
+    for (const node of effectiveUpstream) {
+      const matches = countPanelViewMatches(mergedExecutionData[node.id], searchTerm, activeView, 'input')
+      if (matches > 0) byId[node.id] = matches
+    }
+    return byId
+  }, [activeView, effectiveUpstream, mergedExecutionData, searchTerm])
+
+  const variablesMatchCount = useMemo(
+    () => countVariablesContextMatches(workflowMetadata, searchTerm),
+    [searchTerm, workflowMetadata]
+  )
+
   const inputMatchCount = useMemo(() => {
     if (!searchTerm.trim()) return 0
-    const upstreamCount = jsonMatchSummary.count
-    const variablesCount = countVariablesContextMatches(workflowMetadata, searchTerm)
-    return upstreamCount + variablesCount
-  }, [jsonMatchSummary.count, searchTerm, workflowMetadata])
+    const upstreamCount = Object.values(viewMatchBySection).reduce((sum, n) => sum + n, 0)
+    return upstreamCount + variablesMatchCount
+  }, [searchTerm, variablesMatchCount, viewMatchBySection])
 
   const jsonFindActive = activeView === 'json' && searchTerm.trim().length > 0
 
@@ -94,6 +109,12 @@ export function useInputJsonFind({
     return Boolean(jsonFindBaseline[id]) || jsonMatchSummary.sectionIds.has(id)
   }
 
+  function formatSectionToggleLabel(sectionTitle: string, matchCount: number): string {
+    if (!searchTerm.trim() || matchCount <= 0) return sectionTitle
+    const status = formatMatchStatus(searchTerm, matchCount)
+    return status ? `${sectionTitle} (${status})` : sectionTitle
+  }
+
   return {
     activeView,
     searchTerm,
@@ -102,5 +123,8 @@ export function useInputJsonFind({
     isUpstreamSectionExpanded,
     toggleUpstreamSection,
     jsonMatchStatus: formatMatchStatus(searchTerm, inputMatchCount),
+    formatSectionToggleLabel,
+    getUpstreamSectionMatchCount: (id: string) => viewMatchBySection[id] ?? 0,
+    variablesSectionMatchCount: variablesMatchCount,
   }
 }

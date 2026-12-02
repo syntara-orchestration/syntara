@@ -19,4 +19,8 @@ describe('countVariablesContextMatches', () => {
   it('counts matches in context path labels', () => {
     expect(countVariablesContextMatches(undefined, 'workflow_context')).toBeGreaterThan(0)
   })
+
+  it('counts only visible tree labels for runtime fields', () => {
+    expect(countVariablesContextMatches(undefined, 'now')).toBe(1)
+  })
 })

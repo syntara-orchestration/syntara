@@ -113,6 +113,50 @@ function getInputMockSkeleton(
   return buildMockJsonSkeleton(node.type, getTriggerInputSchemaFields(predecessorId, triggers))
 }
 
+type InputPanelMockEditorProps = {
+  editingPredecessorId: string
+  effectiveUpstream: UpstreamStepInfo[]
+  nodeInputMocks: Record<string, Record<string, unknown>> | undefined
+  executionData: Record<string, Record<string, unknown>> | null | undefined
+  upstreamOutputMocks: Record<string, Record<string, unknown>>
+  triggers: { id: string; parameters?: Record<string, unknown> }[] | undefined
+  nodeId: string
+  pinInputMock: (nodeId: string, predecessorId: string, data: Record<string, unknown>) => void
+  onClose: () => void
+}
+
+function InputPanelMockEditor({
+  editingPredecessorId,
+  effectiveUpstream,
+  nodeInputMocks,
+  executionData,
+  upstreamOutputMocks,
+  triggers,
+  nodeId,
+  pinInputMock,
+  onClose,
+}: Readonly<InputPanelMockEditorProps>) {
+  const editingNode = effectiveUpstream.find((n) => n.id === editingPredecessorId)
+  const existingMock = nodeInputMocks?.[editingPredecessorId]
+  const executionOrUpstreamData = executionData?.[editingPredecessorId] ?? upstreamOutputMocks[editingPredecessorId]
+  const dataToStringify = existingMock ?? executionOrUpstreamData
+  const initialJson = dataToStringify
+    ? JSON.stringify(dataToStringify, null, 2)
+    : getInputMockSkeleton(editingPredecessorId, effectiveUpstream, triggers)
+
+  return (
+    <MockDataEditor
+      predecessorName={getUpstreamStepDisplayName(editingNode ?? { id: editingPredecessorId, type: 'unknown' })}
+      initialJson={initialJson}
+      onPin={(parsed) => {
+        pinInputMock(nodeId, editingPredecessorId, parsed)
+        onClose()
+      }}
+      onCancel={onClose}
+    />
+  )
+}
+
 /** Track which upstream node sections are expanded, syncing when the upstream set changes. */
 function useExpandedSections(effectiveUpstream: UpstreamStepInfo[]) {
   const upstreamIdsSerialized = effectiveUpstream.map((n) => n.id).join(',')
@@ -312,6 +356,9 @@ export function InputPanel({
     isUpstreamSectionExpanded,
     toggleUpstreamSection,
     jsonMatchStatus,
+    formatSectionToggleLabel,
+    getUpstreamSectionMatchCount,
+    variablesSectionMatchCount,
   } = useInputJsonFind({
     effectiveUpstream,
     mergedExecutionData,
@@ -334,23 +381,17 @@ export function InputPanel({
   }
 
   if (editingPredecessorId) {
-    const editingNode = effectiveUpstream.find((n) => n.id === editingPredecessorId)
-    const existingMock = nodeInputMocks?.[editingPredecessorId]
-    const executionOrUpstreamData = executionData?.[editingPredecessorId] ?? upstreamOutputMocks[editingPredecessorId]
-    const dataToStringify = existingMock ?? executionOrUpstreamData
-    const initialJson = dataToStringify
-      ? JSON.stringify(dataToStringify, null, 2)
-      : getInputMockSkeleton(editingPredecessorId, effectiveUpstream, triggers)
-
     return (
-      <MockDataEditor
-        predecessorName={getUpstreamStepDisplayName(editingNode ?? { id: editingPredecessorId, type: 'unknown' })}
-        initialJson={initialJson}
-        onPin={(parsed) => {
-          pinInputMock(nodeId, editingPredecessorId, parsed)
-          setEditingPredecessorId(null)
-        }}
-        onCancel={() => setEditingPredecessorId(null)}
+      <InputPanelMockEditor
+        editingPredecessorId={editingPredecessorId}
+        effectiveUpstream={effectiveUpstream}
+        nodeInputMocks={nodeInputMocks}
+        executionData={executionData}
+        upstreamOutputMocks={upstreamOutputMocks}
+        triggers={triggers}
+        nodeId={nodeId}
+        pinInputMock={pinInputMock}
+        onClose={() => setEditingPredecessorId(null)}
       />
     )
   }
@@ -427,7 +468,10 @@ export function InputPanel({
                 return (
                   <ExpandableSection
                     key={upstreamNode.id}
-                    toggleText={getUpstreamStepDisplayName(upstreamNode)}
+                    toggleText={formatSectionToggleLabel(
+                      getUpstreamStepDisplayName(upstreamNode),
+                      getUpstreamSectionMatchCount(upstreamNode.id)
+                    )}
                     isIndented
                     isExpanded={isExpanded}
                     onToggle={(_event, expanded) => toggleUpstreamSection(upstreamNode.id, expanded)}
@@ -453,7 +497,7 @@ export function InputPanel({
                 )
               })}
               <ExpandableSection
-                toggleText="Variables and context"
+                toggleText={formatSectionToggleLabel('Variables and context', variablesSectionMatchCount)}
                 isIndented
                 isExpanded={isVarsSectionExpanded}
                 onToggle={(_event, expanded) => setIsVarsSectionExpanded(expanded)}
