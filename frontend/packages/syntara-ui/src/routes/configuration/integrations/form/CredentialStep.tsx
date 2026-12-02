@@ -1,12 +1,14 @@
-import { Button, Content, ContentVariants, Form, FormGroup, Title } from '@patternfly/react-core'
+import { Button, Content, ContentVariants, DescriptionList, Form, FormGroup, Title } from '@patternfly/react-core'
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import { useWatch, type UseFormSetValue } from 'react-hook-form'
 
+import { SynDetail } from '../../../../components/details/SynDetail'
 import { SynFormField } from '../../../../components/forms/SynFormField'
 import { CredentialSelector } from '../../../builder/components/CredentialSelector'
 import { integrationHelp } from '../integrationFieldHelp'
 import {
   CREDENTIAL_TYPES_BY_INTEGRATION,
+  getIntegrationCredentialLabel,
   getKafkaCredentialTypes,
   isIntegrationCredentialRequired,
 } from '../integrationFilters'
@@ -59,7 +61,7 @@ export function CredentialStep({
   return (
     <>
       <Title headingLevel="h2" size="lg" className={styles.stepTitle}>
-        Connection credential
+        {getIntegrationCredentialLabel(integrationTypeValue)}
       </Title>
       <Content component={ContentVariants.p} className={styles.stepDescription}>
         {STEP_DESCRIPTION[integrationTypeValue] ?? STEP_DESCRIPTION[IntegrationTypeEnum.MCP_SERVER]}
@@ -92,7 +94,11 @@ export function CredentialStep({
             />
           )}
         </SynFormField>
-        {!credentialError && tlsMode && <Content component={ContentVariants.small}>{tlsMode}</Content>}
+        {!credentialError && tlsMode && (
+          <DescriptionList isCompact isHorizontal>
+            <SynDetail label="TLS mode">{tlsMode}</SynDetail>
+          </DescriptionList>
+        )}
         <FormGroup fieldId="test-connection">
           <Button
             variant="secondary"

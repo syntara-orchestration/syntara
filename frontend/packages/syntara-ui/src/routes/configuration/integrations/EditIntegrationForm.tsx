@@ -45,6 +45,7 @@ import { EditSecurityFields } from './EditSecurityFields'
 import { ScopeFields } from './form/ScopeFields'
 import { integrationHelp } from './integrationFieldHelp'
 import {
+  getIntegrationCredentialLabel,
   getKafkaCredentialCompatibilityError,
   getKafkaCredentialTypes,
   getKafkaTlsMode,
@@ -216,7 +217,7 @@ function EditIntegrationFormFields({
 
       <div>
         <Title headingLevel="h2" size="lg" className={styles.credentialHeading}>
-          Connection credential
+          {getIntegrationCredentialLabel(integration.integration_type)}
         </Title>
         <Content component={ContentVariants.p} className={styles.credentialDescription}>
           {credentialDescription}
@@ -247,7 +248,11 @@ function EditIntegrationFormFields({
           />
         )}
       </SynFormField>
-      {tlsMode && <Content component={ContentVariants.small}>{tlsMode}</Content>}
+      {tlsMode && (
+        <DescriptionList isCompact isHorizontal>
+          <SynDetail label="TLS mode">{tlsMode}</SynDetail>
+        </DescriptionList>
+      )}
 
       <FormGroup fieldId="test-connection">
         <Button
