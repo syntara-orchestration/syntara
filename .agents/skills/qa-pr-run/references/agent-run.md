@@ -49,7 +49,7 @@ driver as a substitute.
 ## Show agent input in the app
 
 Before the first check, send `script` with the path to
-the generated `scripts/agent_input_overlay.js`, then `resume`. For Syntara, follow the
+the generated `scripts/agent-input-overlay.js`, then `resume`. For Syntara, follow the
 [Syntara browser guide](syntara-browser.md) and inject the overlay only after
 the login handoff succeeds. The controller checks that the overlay exists
 before capturing evidence and restores it after full-page navigation.
