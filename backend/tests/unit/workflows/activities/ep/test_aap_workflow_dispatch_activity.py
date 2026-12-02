@@ -270,7 +270,18 @@ class TestAAPWorkflowDispatch:
             "ca_certificate": "-----BEGIN CERTIFICATE-----",
         }
         _FakeEPClient.responses = [
-            {"status": "completed", "result": {"output": {"status": "completed", "workflow_job_id": 42}}}
+            {
+                "status": "completed",
+                "result": {
+                    "output": {
+                        "status": "completed",
+                        "workflow_job_id": 42,
+                        "created": "2026-01-01T00:00:00Z",
+                        "started": "2026-01-01T00:00:01Z",
+                        "finished": "2026-01-01T00:00:02Z",
+                    }
+                },
+            }
         ]
 
         await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID)
@@ -282,7 +293,18 @@ class TestAAPWorkflowDispatch:
     @pytest.mark.asyncio
     async def test_ao_only_identifiers_are_not_forwarded_as_inputs(self) -> None:
         _FakeEPClient.responses = [
-            {"status": "completed", "result": {"output": {"status": "completed", "workflow_job_id": 1}}}
+            {
+                "status": "completed",
+                "result": {
+                    "output": {
+                        "status": "completed",
+                        "workflow_job_id": 1,
+                        "created": "2026-01-01T00:00:00Z",
+                        "started": "2026-01-01T00:00:01Z",
+                        "finished": "2026-01-01T00:00:02Z",
+                    }
+                },
+            }
         ]
 
         await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID)
@@ -304,7 +326,18 @@ class TestAAPWorkflowDispatch:
     async def test_runtime_context_carries_callback_projection_inputs(self) -> None:
         """The callback path re-derives its projection from the echoed context."""
         _FakeEPClient.responses = [
-            {"status": "completed", "result": {"output": {"status": "completed", "workflow_job_id": 42}}}
+            {
+                "status": "completed",
+                "result": {
+                    "output": {
+                        "status": "completed",
+                        "workflow_job_id": 42,
+                        "created": "2026-01-01T00:00:00Z",
+                        "started": "2026-01-01T00:00:01Z",
+                        "finished": "2026-01-01T00:00:02Z",
+                    }
+                },
+            }
         ]
 
         await execute_aap_workflow_ep_activity(_valid_input_config(), {"job_id": "workflow_job_id"}, EXECUTION_ID)
@@ -364,6 +397,63 @@ class TestAAPWorkflowDispatch:
         assert emit_launched.call_count == 0
         assert emit_completed.call_count == 0
 
+    @pytest.mark.asyncio
+    async def test_incomplete_completed_result_is_rejected_as_protocol_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A completed result missing the union's required fields must not succeed."""
+        # Same payload shape as the completed variant, minus every required
+        # field except the status discriminator.
+        monkeypatch.setattr(
+            _FakeEPClient, "responses", [{"status": "completed", "result": {"output": {"status": "completed"}}}]
+        )
+        input_config = _valid_input_config()
+
+        with (
+            patch.object(aap_result_module, "emit_launched") as emit_launched,
+            patch.object(aap_result_module, "emit_completed") as emit_completed,
+        ):
+            with pytest.raises(ApplicationError) as exc_info:
+                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID)
+
+        assert exc_info.value.type == "ExecutionPlaneProtocolError"
+        assert exc_info.value.non_retryable is True
+        assert "workflow_job_id" in str(exc_info.value.message)
+        # No audit events for an incomplete result: no completed event with job ID 0.
+        assert emit_launched.call_count == 0
+        assert emit_completed.call_count == 0
+
+    @pytest.mark.asyncio
+    async def test_completed_result_missing_one_required_field_is_rejected(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A single missing required field rejects the completed result."""
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "completed",
+                            "workflow_job_id": 42,
+                            "created": "2026-01-01T00:00:00Z",
+                            "started": "2026-01-01T00:00:01Z",
+                        }
+                    },
+                }
+            ],
+        )
+        input_config = _valid_input_config()
+
+        with pytest.raises(ApplicationError) as exc_info:
+            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID)
+
+        assert exc_info.value.type == "ExecutionPlaneProtocolError"
+        assert exc_info.value.non_retryable is True
+        assert "finished" in str(exc_info.value.message)
+
 
 class TestAAPWorkflowAuditEvents:
     """Audit events are derived from the projected result."""
@@ -380,6 +470,9 @@ class TestAAPWorkflowAuditEvents:
                         "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
                         "workflow_job_status": "successful",
                         "artifacts": {"key": "value"},
+                        "created": "2026-01-01T00:00:00Z",
+                        "started": "2026-01-01T00:00:01Z",
+                        "finished": "2026-01-01T00:00:02Z",
                     }
                 },
             }
@@ -439,7 +532,18 @@ class TestAAPWorkflowAuditEvents:
         input_config["workflow_job_template_name"] = "deploy"
         input_config["organization_name"] = "org"
         _FakeEPClient.responses = [
-            {"status": "completed", "result": {"output": {"status": "completed", "workflow_job_id": 42}}}
+            {
+                "status": "completed",
+                "result": {
+                    "output": {
+                        "status": "completed",
+                        "workflow_job_id": 42,
+                        "created": "2026-01-01T00:00:00Z",
+                        "started": "2026-01-01T00:00:01Z",
+                        "finished": "2026-01-01T00:00:02Z",
+                    }
+                },
+            }
         ]
 
         with (
