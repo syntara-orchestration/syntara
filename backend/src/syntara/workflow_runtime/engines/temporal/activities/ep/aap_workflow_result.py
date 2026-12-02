@@ -1,0 +1,118 @@
+"""Shared projection of an AAP workflow workload result.
+
+Used by both the dispatch activity's synchronous fast path and the
+Execution Plane completion handler's callback path, so the two paths apply
+identical output construction, failure translation, and audit events.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from temporalio.exceptions import ApplicationError
+
+from syntara.workflow_core.models import AAPWorkflowJobTemplateOutput
+from syntara.workflow_runtime.engines.temporal.activities.output_mapping import dump_output
+from syntara.workflows.audit.aap_job_execution import emit_completed, emit_failed, emit_launched
+
+if TYPE_CHECKING:
+    from uuid import UUID
+
+NODE_TYPE = "aap_workflow_job_template"
+
+
+@dataclass(frozen=True)
+class AAPWorkflowProjection:
+    """Normalized outcome of one AAP workflow workload result."""
+
+    output: AAPWorkflowJobTemplateOutput
+    result_payload: dict[str, Any]
+    error: ApplicationError | None
+
+
+def project_aap_workflow_result(
+    workload_result: dict[str, Any],
+    *,
+    execution_uuid: UUID,
+    template_id: int | None,
+    template_name: str | None,
+    actor_id: UUID | None,
+    base_url: str,
+    output_config: dict[str, str] | None,
+    duration_ms: int,
+) -> AAPWorkflowProjection:
+    """Project one workload result union into the node's output contract.
+
+    Emits the AAP job audit events (launched together with the terminal
+    event, since the dispatched path does not observe the launch moment)
+    and translates a ``failed`` status into the same non-retryable
+    activity error the in-process executor raises. The caller decides
+    whether to raise the error (activity) or fail the async activity
+    (completion handler).
+    """
+    output = AAPWorkflowJobTemplateOutput(
+        workflow_job_id=workload_result.get("workflow_job_id"),
+        workflow_job_url=workload_result.get("workflow_job_url"),
+        workflow_job_status=workload_result.get("workflow_job_status"),
+        artifacts=workload_result.get("artifacts"),
+        created=workload_result.get("created"),
+        started=workload_result.get("started"),
+        finished=workload_result.get("finished"),
+    )
+
+    def _emit_launched() -> None:
+        if output.workflow_job_id is not None:
+            emit_launched(
+                execution_uuid,
+                template_id,
+                job_id=output.workflow_job_id,
+                job_url=output.workflow_job_url or "",
+                base_url=base_url,
+                node_type=NODE_TYPE,
+                job_template_name=template_name,
+                actor_id=actor_id,
+            )
+
+    if workload_result.get("status") == "failed":
+        _emit_launched()
+        emit_failed(
+            execution_uuid,
+            template_id,
+            job_status=output.workflow_job_status or "failed",
+            duration_ms=duration_ms,
+            node_type=NODE_TYPE,
+            job_id=output.workflow_job_id,
+            job_url=output.workflow_job_url,
+            error_message=workload_result.get("error"),
+            actor_id=actor_id,
+        )
+        msg = (
+            f"AAP workflow job {workload_result.get('workflow_job_id')} failed "
+            f"with status: {workload_result.get('workflow_job_status')}"
+        )
+        error = ApplicationError(
+            msg,
+            {"output": dump_output(output, output_config), "error": workload_result.get("error")},
+            type="AAPWorkflowJobExecutionError",
+            non_retryable=True,
+        )
+        return AAPWorkflowProjection(output=output, result_payload={}, error=error)
+
+    _emit_launched()
+    emit_completed(
+        execution_uuid,
+        template_id,
+        job_id=output.workflow_job_id or 0,
+        job_url=output.workflow_job_url or "",
+        final_status=output.workflow_job_status or "successful",
+        duration_ms=duration_ms,
+        artifacts=output.artifacts,
+        node_type=NODE_TYPE,
+        actor_id=actor_id,
+    )
+    return AAPWorkflowProjection(
+        output=output,
+        result_payload={"output": dump_output(output, output_config)},
+        error=None,
+    )

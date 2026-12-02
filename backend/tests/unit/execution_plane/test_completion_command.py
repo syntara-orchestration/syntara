@@ -2,20 +2,26 @@
 
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import httpx
 import pytest
 from execution_plane_client.commands.control import Completion, CompletionStatus
+from execution_plane_client.protocol import MessageEnvelope
 from fastapi import FastAPI, Request, Response
 
 from syntara.authz.exceptions import AuthorizationDeniedError, authorization_denied_handler
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import get_db
 from syntara.execution_plane import bridge
+from syntara.execution_plane.commands import completion as completion_module
 from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.activities.ep import aap_workflow_result as aap_result_module
 from syntara.workflows.executions_router import get_temporal_execution_service
+
+EXECUTION_UUID = uuid4()
+ACTOR_UUID = uuid4()
 
 
 @pytest.fixture
@@ -29,7 +35,14 @@ def callback(monkeypatch: pytest.MonkeyPatch) -> tuple[FastAPI, AsyncMock, Magic
     monkeypatch.setattr(bridge, "authorize", authorize)
     session = AsyncMock()
     activity_rows = MagicMock()
-    activity_rows.first.return_value = ("workflow-id", "activity-id", NodeType.SCRIPT_BASH)
+    activity_rows.first.return_value = (
+        "workflow-id",
+        "activity-id",
+        NodeType.SCRIPT_BASH,
+        None,
+        EXECUTION_UUID,
+        ACTOR_UUID,
+    )
     plugin_rows = MagicMock()
     plugin_rows.first.return_value = SimpleNamespace(name="script-bash", manifest=_plugin_manifest())
     session.exec.side_effect = [activity_rows, plugin_rows]
@@ -52,6 +65,31 @@ def completion():
         status=CompletionStatus.COMPLETED,
         result={"output": {"return_code": 0, "stdout": "ok", "stderr": ""}},
         work_item_id=work_id,
+    ).to_message(
+        source_id="execution-plane",
+        destination_id="syntara-orchestration",
+        client_id="syntara-orchestration",
+    )
+
+
+def aap_completion(status: str = "completed", **workload_fields: object) -> MessageEnvelope:
+    """Build a Completion for a dispatched AAP workflow work item.
+
+    The runtime context mirrors what the dispatch activity stashed on the
+    work item and the Execution Plane echoes back on completion.
+    """
+    output: dict[str, object] = {"status": status, "workflow_job_id": 42, "workflow_job_status": status}
+    output.update(workload_fields)
+    return Completion(
+        status=CompletionStatus.COMPLETED,
+        result={"output": output},
+        work_item_id=uuid4(),
+        runtime_context={
+            "execution_id": str(EXECUTION_UUID),
+            "aapEndpoint": "https://aap.example.com",
+            "aapJobTemplateId": 7,
+            "aapJobTemplateName": "deploy",
+        },
     ).to_message(
         source_id="execution-plane",
         destination_id="syntara-orchestration",
@@ -301,3 +339,125 @@ async def test_validation_rejection_logs_locations_without_submitted_values(call
     assert "validation_errors" in kwargs
     assert all({"loc", "type"} <= set(error) for error in kwargs["validation_errors"])
     assert "super-secret-workflow-output" not in str(bridge_logger.warning.call_args)
+
+
+def _aap_plugin_manifest() -> dict[str, object]:
+    """Permissive output contract; the union shape is validated by unit tests."""
+    return {"spec": {"output": {"kind": "inline", "value": {"type": "object"}}}}
+
+
+@pytest.mark.asyncio
+async def test_aap_completion_routes_result_through_projection(callback, monkeypatch):
+    """The callback path applies the same projection as the dispatch activity."""
+    app, temporal, rows = callback
+    rows.first.return_value = (
+        "workflow-id",
+        "activity-id",
+        NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
+        None,
+        EXECUTION_UUID,
+        ACTOR_UUID,
+    )
+    monkeypatch.setattr(
+        completion_module,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow", manifest=_aap_plugin_manifest())),
+    )
+    message = aap_completion()
+
+    with (
+        patch.object(aap_result_module, "emit_launched") as emit_launched,
+        patch.object(aap_result_module, "emit_completed") as emit_completed,
+    ):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+            response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    temporal.complete_async_activity.assert_awaited_once()
+    completed = temporal.complete_async_activity.await_args.kwargs
+    assert completed["activity_id"] == "activity-id"
+    assert completed["result"]["output"]["workflow_job_id"] == 42
+    assert emit_launched.call_count == 1
+    assert emit_launched.call_args.args[0] == EXECUTION_UUID
+    assert emit_launched.call_args.args[1] == 7
+    assert emit_launched.call_args.kwargs["base_url"] == "https://aap.example.com"
+    assert emit_launched.call_args.kwargs["actor_id"] == ACTOR_UUID
+    assert emit_completed.call_count == 1
+    assert emit_completed.call_args.kwargs["final_status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_aap_failed_completion_fails_activity_with_translated_error(callback, monkeypatch):
+    """A failed AAP status must not complete the activity as a success."""
+    app, temporal, rows = callback
+    rows.first.return_value = (
+        "workflow-id",
+        "activity-id",
+        NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
+        None,
+        EXECUTION_UUID,
+        ACTOR_UUID,
+    )
+    monkeypatch.setattr(
+        completion_module,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow", manifest=_aap_plugin_manifest())),
+    )
+    message = aap_completion(status="failed", error="child job failed")
+
+    with (
+        patch.object(aap_result_module, "emit_launched") as emit_launched,
+        patch.object(aap_result_module, "emit_failed") as emit_failed,
+        patch.object(aap_result_module, "emit_completed") as emit_completed,
+    ):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+            response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    temporal.complete_async_activity.assert_not_awaited()
+    temporal.fail_async_activity.assert_awaited_once()
+    error = temporal.fail_async_activity.await_args.kwargs["error"]
+    assert error.type == "AAPWorkflowJobExecutionError"
+    assert error.non_retryable is True
+    assert error.details[0]["output"]["workflow_job_id"] == 42
+    assert error.details[0]["error"] == "child job failed"
+    assert emit_launched.call_count == 1
+    assert emit_failed.call_count == 1
+    assert emit_failed.call_args.kwargs["error_message"] == "child job failed"
+    assert emit_completed.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_aap_completion_without_echoed_context_skips_audit_events(callback, monkeypatch):
+    """A Completion that lost the echoed context degrades to unmapped output."""
+    app, temporal, rows = callback
+    rows.first.return_value = (
+        "workflow-id",
+        "activity-id",
+        NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
+        None,
+        EXECUTION_UUID,
+        ACTOR_UUID,
+    )
+    monkeypatch.setattr(
+        completion_module,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow", manifest=_aap_plugin_manifest())),
+    )
+    message = aap_completion()
+    body = message.model_dump(mode="json")
+    body["command"]["payload"]["runtime_context"] = {}
+
+    with (
+        patch.object(aap_result_module, "emit_launched") as emit_launched,
+        patch.object(aap_result_module, "emit_completed") as emit_completed,
+    ):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+            response = await client.post("/api/execution_plane/v1/commands", json=body)
+
+    assert response.status_code == 200, response.text
+    temporal.complete_async_activity.assert_awaited_once()
+    assert temporal.complete_async_activity.await_args.kwargs["result"]["output"]["workflow_job_id"] == 42
+    # Emitters no-op without a template ID, exactly like name-based dispatches.
+    assert emit_launched.call_args.args[1] is None
+    assert emit_completed.call_args.args[1] is None

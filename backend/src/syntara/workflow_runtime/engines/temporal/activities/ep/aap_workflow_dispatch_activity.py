@@ -19,18 +19,15 @@ import structlog
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflow_core.models import AAPWorkflowJobTemplateExecutorParameters, AAPWorkflowJobTemplateOutput
+from syntara.workflow_core.models import AAPWorkflowJobTemplateExecutorParameters
 from syntara.workflow_runtime.engines.temporal.activities.common import HEARTBEAT_STOP_MONITOR
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import project_aap_workflow_result
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import _dispatch_to_ep
-from syntara.workflow_runtime.engines.temporal.activities.output_mapping import dump_output
-from syntara.workflows.audit.aap_job_execution import emit_completed, emit_failed, emit_launched
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 logger = structlog.stdlib.get_logger(__name__)
-
-_NODE_TYPE = "aap_workflow_job_template"
 
 # Runtime-context keys consumed by the AAP Workflow container step. The step
 # validates the endpoint and TLS settings before touching the credential and
@@ -38,6 +35,13 @@ _NODE_TYPE = "aap_workflow_job_template"
 _AAP_ENDPOINT_CONTEXT_KEY = "aapEndpoint"
 _AAP_VERIFY_SSL_CONTEXT_KEY = "aapVerifySsl"
 _AAP_CA_CERTIFICATE_CONTEXT_KEY = "aapCaCertificate"
+# Context keys echoed back in the work item's Completion command and consumed
+# by the AO-owned callback normalization (see the completion command handler).
+# They carry no secrets: the template identifiers are node configuration and
+# the output config maps output field names to node output names.
+_AAP_TEMPLATE_ID_CONTEXT_KEY = "aapJobTemplateId"
+_AAP_TEMPLATE_NAME_CONTEXT_KEY = "aapJobTemplateName"
+_AAP_OUTPUT_CONFIG_CONTEXT_KEY = "aapOutputConfig"
 
 _RESOLVED_INTEGRATION_FIELD = "_resolved_integration"
 
@@ -126,6 +130,12 @@ async def execute_aap_workflow_ep_activity(
     runtime_context = _aap_runtime_context(input_config)
     base_url = str(runtime_context[_AAP_ENDPOINT_CONTEXT_KEY])
     template_id = config.workflow_job_template_id
+    # The callback path normalizes the Completion result with the same
+    # projection as the fast path below; it re-derives the projection inputs
+    # from these echoed context keys plus the persisted execution row.
+    runtime_context[_AAP_TEMPLATE_ID_CONTEXT_KEY] = config.workflow_job_template_id
+    runtime_context[_AAP_TEMPLATE_NAME_CONTEXT_KEY] = config.workflow_job_template_name
+    runtime_context[_AAP_OUTPUT_CONFIG_CONTEXT_KEY] = output_config
 
     # ``integration_id`` is an AO-only identifier: the resolved integration is
     # projected into the runtime context above, and the plugin's input schema
@@ -156,64 +166,16 @@ async def execute_aap_workflow_ep_activity(
         raise ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True)
     workload_result = envelope_output
 
-    output = AAPWorkflowJobTemplateOutput(
-        workflow_job_id=workload_result.get("workflow_job_id"),
-        workflow_job_url=workload_result.get("workflow_job_url"),
-        workflow_job_status=workload_result.get("workflow_job_status"),
-        artifacts=workload_result.get("artifacts"),
-        created=workload_result.get("created"),
-        started=workload_result.get("started"),
-        finished=workload_result.get("finished"),
-    )
-    duration_ms = int((time.time() - start_time) * 1000)
-
-    def _emit_launched() -> None:
-        if output.workflow_job_id is not None:
-            emit_launched(
-                execution_uuid,
-                template_id,
-                job_id=output.workflow_job_id,
-                job_url=output.workflow_job_url or "",
-                base_url=base_url,
-                node_type=_NODE_TYPE,
-                job_template_name=config.workflow_job_template_name,
-                actor_id=actor_id,
-            )
-
-    if workload_result.get("status") == "failed":
-        _emit_launched()
-        emit_failed(
-            execution_uuid,
-            template_id,
-            job_status=output.workflow_job_status or "failed",
-            duration_ms=duration_ms,
-            node_type=_NODE_TYPE,
-            job_id=output.workflow_job_id,
-            job_url=output.workflow_job_url,
-            error_message=workload_result.get("error"),
-            actor_id=actor_id,
-        )
-        msg = (
-            f"AAP workflow job {workload_result.get('workflow_job_id')} failed "
-            f"with status: {workload_result.get('workflow_job_status')}"
-        )
-        raise ApplicationError(
-            msg,
-            {"output": dump_output(output, output_config), "error": workload_result.get("error")},
-            type="AAPWorkflowJobExecutionError",
-            non_retryable=True,
-        )
-
-    _emit_launched()
-    emit_completed(
-        execution_uuid,
-        template_id,
-        job_id=output.workflow_job_id or 0,
-        job_url=output.workflow_job_url or "",
-        final_status=output.workflow_job_status or "successful",
-        duration_ms=duration_ms,
-        artifacts=output.artifacts,
-        node_type=_NODE_TYPE,
+    projection = project_aap_workflow_result(
+        workload_result,
+        execution_uuid=execution_uuid,
+        template_id=template_id,
+        template_name=config.workflow_job_template_name,
         actor_id=actor_id,
+        base_url=base_url,
+        output_config=output_config,
+        duration_ms=int((time.time() - start_time) * 1000),
     )
-    return {"output": dump_output(output, output_config)}
+    if projection.error is not None:
+        raise projection.error
+    return projection.result_payload
