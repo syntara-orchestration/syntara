@@ -292,6 +292,127 @@ async def test_workload_credential_command_rejects_unbound_recipe_or_reference(
 
 
 @pytest.mark.asyncio
+async def test_workload_credential_command_resolves_loop_iteration_via_runtime_context(
+    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Loop-body work dispatches under a derived ID but stores a composite row."""
+    app, _ = callback
+    message, payload = workload_command(credential_ref=uuid4())
+    row = activity(credential_ref=payload.credential_ref)
+    # The composite loop row carries a generated primary key and keeps the
+    # canvas node ID as its activity_name.
+    row.id = uuid4()
+    temporal_activity_id = "approval_iter_3"
+    loop_work_item_id = execution_plane_work_item_id(row.execution_id, temporal_activity_id)
+    runtime_context = {"execution_id": str(row.execution_id), "temporal_activity_id": temporal_activity_id}
+    message.command.payload["work_item_id"] = str(loop_work_item_id)
+    message.command.payload["runtime_context"] = runtime_context
+    payload = CredentialResolveWorkload.model_validate(message.command.payload)
+
+    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution | None:
+        return None
+
+    loaded: dict[str, object] = {}
+
+    async def load_loop_activity(
+        _handler: object,
+        _session: AsyncMock,
+        work_item_id: UUID,
+        runtime_context: dict[str, object],
+    ) -> ActivityExecution | None:
+        loaded["work_item_id"] = work_item_id
+        loaded["runtime_context"] = runtime_context
+        return row
+
+    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveWorkloadCommandHandler, "_load_loop_activity", load_loop_activity
+    )
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveWorkloadCommandHandler,
+        "_resolve_credential_document",
+        AsyncMock(return_value={"token": "resolved-token"}),
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    assert loaded["work_item_id"] == loop_work_item_id
+    assert loaded["runtime_context"] == payload.runtime_context
+    assert response.json()["result"]["credential"] == {"token": "resolved-token"}
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_correlates_the_canvas_row() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    session = AsyncMock()
+    result = MagicMock()
+    expected = object()
+    result.first.return_value = expected
+    session.exec.return_value = result
+    execution_id = uuid4()
+    temporal_activity_id = "approval_iter_1_iter_0"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await handler._load_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is expected
+    statement = session.exec.await_args.args[0]
+    compiled = str(statement.compile(compile_kwargs={"literal_binds": False}))
+    assert "activity_name" in compiled
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "runtime_context",
+    [
+        {},
+        {"execution_id": "not-a-uuid", "temporal_activity_id": "approval_iter_1"},
+        {"temporal_activity_id": "approval_iter_1"},
+    ],
+)
+async def test_load_loop_activity_rejects_unusable_context(runtime_context: dict[str, object]) -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    session = AsyncMock()
+
+    loaded = await handler._load_loop_activity(session, uuid4(), runtime_context)
+
+    assert loaded is None
+    session.exec.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_rejects_mismatched_work_item_id() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    session = AsyncMock()
+    execution_id = uuid4()
+
+    loaded = await handler._load_loop_activity(
+        session,
+        uuid4(),
+        {"execution_id": str(execution_id), "temporal_activity_id": "approval_iter_1"},
+    )
+
+    assert loaded is None
+    session.exec.assert_not_awaited()
+
+
+def test_node_lookup_matches_loop_rows_by_activity_name() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    row = activity()
+    row.id = uuid4()  # composite loop rows carry a generated primary key
+
+    node = handler._node_for_activity(row)
+
+    assert node.id == "approval"
+
+
+@pytest.mark.asyncio
 async def test_load_activity_returns_the_matching_row() -> None:
     handler = command_credentials.CredentialResolveWorkloadCommandHandler()
     session = AsyncMock()

@@ -1,5 +1,6 @@
 """Credential-reference resolution for Execution Plane commands."""
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -29,6 +30,7 @@ from syntara.execution_plane.registry.repository import (
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import WorkflowDefinition, WorkflowNode
@@ -90,6 +92,43 @@ class CredentialResolveWorkloadCommandHandler:
         )
         return result.one_or_none()
 
+    async def _load_loop_activity(
+        self,
+        session: AsyncSession,
+        work_item_id: UUID,
+        runtime_context: Mapping[str, object] | None,
+    ) -> ActivityExecution | None:
+        """Load loop-body work whose canvas row uses a different primary key.
+
+        Loop iterations dispatch under a work-item ID derived from Temporal's
+        suffixed activity ID, while the activity sync layer stores each
+        iteration under a composite row with a generated ID. Mirror the
+        completion command's correlation: the echoed runtime context carries
+        the execution and the suffixed Temporal activity ID, whose canvas ID
+        (iteration suffixes stripped) names the stored row.
+        """
+        execution_id = runtime_context.get("execution_id") if runtime_context else None
+        temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context else None
+        if not isinstance(execution_id, str) or not isinstance(temporal_activity_id, str):
+            return None
+        try:
+            execution_uuid = UUID(execution_id)
+        except ValueError:
+            return None
+        if work_item_id != execution_plane_work_item_id(execution_uuid, temporal_activity_id):
+            return None
+        result = await session.exec(
+            select(ActivityExecution)
+            .where(
+                col(ActivityExecution.execution_id) == execution_uuid,
+                col(ActivityExecution.activity_name) == strip_loop_iteration_suffixes(temporal_activity_id),
+            )
+            .options(
+                selectinload(ActivityExecution.execution).selectinload(Execution.workflow_version),  # type: ignore[arg-type]
+            )
+        )
+        return result.first()
+
     def _node_for_activity(self, activity: ActivityExecution) -> WorkflowNode:
         """Return the workflow node whose deterministic UUID matches the activity."""
         execution = activity.execution
@@ -99,7 +138,10 @@ class CredentialResolveWorkloadCommandHandler:
         except ValidationError as error:
             raise CommandResourceStateError from error
         for node in definition.nodes:
-            if execution_plane_work_item_id(execution.id, node.id) == activity.id:
+            # Loop-body rows carry a generated primary key, so match the node
+            # by its canvas ID (the row's activity_name); non-loop rows also
+            # match through their derived work-item primary key.
+            if node.id == activity.activity_name or execution_plane_work_item_id(execution.id, node.id) == activity.id:
                 return node
         raise CommandResourceStateError
 
@@ -177,6 +219,11 @@ class CredentialResolveWorkloadCommandHandler:
             raise ProtocolConflict
         work_item_id = payload.work_item_id
         activity = await self._load_activity(context.session, work_item_id)
+        if activity is None:
+            # Loop iterations dispatch under a work-item ID derived from the
+            # suffixed Temporal activity ID; correlate through the echoed
+            # runtime context before giving up.
+            activity = await self._load_loop_activity(context.session, work_item_id, payload.runtime_context)
         if activity is None:
             raise CommandResourceNotFoundError
         if activity.status in TERMINAL_ACTIVITY_STATUSES:
