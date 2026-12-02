@@ -95,6 +95,8 @@ OpenAI-compatible gateways without native `json_schema` support sometimes return
 
 If no candidate satisfies the schema but a response was parsed, the invocation fails with `StructuredOutputValidationError` (retryable — the gateway quirk is intermittent) rather than completing with empty content. If structured output cannot be parsed at all, execution falls back to standard (unstructured) output. The schema is wrapped in `OpaqueResponseSchema` (similar to `SecretStr`) to prevent it from appearing in logs.
 
+**Upgrade guidance:** agents with a response schema that produce schema-violating content now fail the node on both the toolless and the tool-present path. Previously such runs completed with `result.content == {}` while every step showed green, silently propagating empty values downstream — if a workflow relied on that behavior, those steps will now surface the failure instead. When a gateway intermittently returns the structured result as a tool call, the failing step's message names the response schema as the mismatch; re-running the step or attaching a tool typically resolves it, and the invocation is retried automatically before the step fails.
+
 ## MCP Tool Integration
 
 The `tool_selection_strategy` and `tool_selections` parameters control which MCP tools the agent can use:
