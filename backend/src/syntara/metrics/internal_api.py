@@ -24,7 +24,7 @@ from sqlmodel import Field, SQLModel
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.emission import reset_emission_trackers
 from syntara.metrics.kafka import KAFKA_METRIC_TYPES
-from syntara.metrics.kafka_observations import get_kafka_observation_collector
+from syntara.metrics.kafka_observations import PERF_TEST_MODE_SETTING, get_kafka_observation_collector
 from syntara.metrics.recorder import MetricsRecorder
 from syntara.metrics.types import (
     METRIC_CATEGORIES,
@@ -37,7 +37,7 @@ from syntara.settings.cache.settings_cache import get_runtime_settings
 
 logger = structlog.stdlib.get_logger(__name__)
 
-_SETTING_KEY = "metrics.perf_test_mode"
+_SETTING_KEY = PERF_TEST_MODE_SETTING
 
 
 async def _guard(recorder: MetricsRecorder) -> None:

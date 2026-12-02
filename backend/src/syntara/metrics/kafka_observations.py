@@ -28,13 +28,15 @@ if TYPE_CHECKING:
 
 logger = structlog.stdlib.get_logger(__name__)
 
+PERF_TEST_MODE_SETTING = "metrics.perf_test_mode"
+
 _KEY = "syntara:metrics:kafka-perf"
 _BUFFER_LIMIT = 8_192
 _BATCH_SIZE = 512
 _INTERVAL_SECONDS = 0.25
 _EPOCH_POLL_SECONDS = 1
 _WRITER_LEASE_SECONDS = 10
-_RESET_READY_TIMEOUT = 5
+_WRITERS_READY_TIMEOUT = 5
 _IO_TIMEOUT = 2
 _READ_RESPONSE_FIELDS = 5
 _CLOCK_RESPONSE_FIELDS = 3
@@ -45,37 +47,33 @@ _OPEN_RESPONSE_FIELDS = 2
 _NEW_EPOCH = """
 redis.replicate_commands()
 local current = redis.call('GET', KEYS[1])
-if current and ARGV[2] == 'open' then return {current, {}} end
-local active = {}
-if ARGV[2] == 'reset' then
-    local now = redis.call('TIME')
-    local seconds = tonumber(now[1]) + tonumber(now[2]) / 1000000
-    redis.call('ZREMRANGEBYSCORE', KEYS[4], '-inf', seconds - tonumber(ARGV[4]))
-    active = redis.call('ZRANGE', KEYS[4], 0, -1)
-end
+local now = redis.call('TIME')
+local seconds = tonumber(now[1]) + tonumber(now[2]) / 1000000
+redis.call('ZREMRANGEBYSCORE', KEYS[4], '-inf', seconds - tonumber(ARGV[4]))
+local active = redis.call('ZRANGE', KEYS[4], 0, -1)
+if current and ARGV[2] == 'open' then return {current, active} end
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3])
 redis.call('DEL', KEYS[2], KEYS[3], KEYS[5])
 return {ARGV[1], active}
 """
 _CURRENT_EPOCH = """
+redis.replicate_commands()
+local now = redis.call('TIME')
+local seconds = tonumber(now[1]) + tonumber(now[2]) / 1000000
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', seconds - tonumber(ARGV[2]))
+redis.call('ZADD', KEYS[2], seconds, ARGV[1])
+redis.call('EXPIRE', KEYS[2], ARGV[2])
 local epoch = redis.call('GET', KEYS[1])
 if not epoch then return nil end
-local now = redis.call('TIME')
 return {epoch, now[1], now[2]}
 """
 _ACK = """
-redis.replicate_commands()
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-local now = redis.call('TIME')
-local seconds = tonumber(now[1]) + tonumber(now[2]) / 1000000
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', seconds - tonumber(ARGV[3]))
-redis.call('ZADD', KEYS[2], seconds, ARGV[2])
+redis.call('SADD', KEYS[2], ARGV[2])
 redis.call('EXPIRE', KEYS[2], ARGV[3])
-redis.call('SADD', KEYS[3], ARGV[2])
-redis.call('EXPIRE', KEYS[3], ARGV[3])
 return 1
 """
-_RESET_READY = """
+_WRITERS_READY = """
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
 for i = 2, #ARGV do
     if redis.call('SISMEMBER', KEYS[2], ARGV[i]) == 0 then return 0 end
@@ -142,7 +140,7 @@ class KafkaObservationStream(BaseRedisClient):
         return await cast("Awaitable[object]", self._ensure_connected().eval(script, key_count, *keys_and_args))
 
     async def open(self, *, reset: bool = False) -> str:
-        """Start collection or rotate and synchronize the capture generation."""
+        """Open or rotate capture and wait for the registered workers to join."""
         ttl = max(self._settings.metrics_retention_seconds, 1)
         keys = (*self._keys, self._active_writers, self._ready_writers)
         async with asyncio.timeout(_IO_TIMEOUT):
@@ -164,20 +162,22 @@ class KafkaObservationStream(BaseRedisClient):
         return str(epoch)
 
     async def _wait_for_writers(self, epoch: str, writers: list[str]) -> None:
-        async with asyncio.timeout(_RESET_READY_TIMEOUT):
+        async with asyncio.timeout(_WRITERS_READY_TIMEOUT):
             while True:
-                ready = await self._eval(_RESET_READY, 2, self._keys[0], self._ready_writers, epoch, *writers)
+                ready = await self._eval(_WRITERS_READY, 2, self._keys[0], self._ready_writers, epoch, *writers)
                 if ready == 1:
                     return
                 if ready == -1:
-                    msg = "Kafka observation generation changed during reset"
+                    msg = "Kafka observation generation changed while waiting for workers"
                     raise RedisError(msg)
                 await asyncio.sleep(_INTERVAL_SECONDS)
 
-    async def current_window(self) -> KafkaObservationWindow | None:
-        """Read the generation and a shared clock sample in one Redis operation."""
+    async def current_window(self, writer: str) -> KafkaObservationWindow | None:
+        """Refresh the worker lease and read the generation and shared clock together."""
         async with asyncio.timeout(_IO_TIMEOUT):
-            result = await self._eval(_CURRENT_EPOCH, 1, self._keys[0])
+            result = await self._eval(
+                _CURRENT_EPOCH, 2, self._keys[0], self._active_writers, writer, _WRITER_LEASE_SECONDS
+            )
         if result is None:
             return None
         if not isinstance(result, list) or len(result) != _CLOCK_RESPONSE_FIELDS:
@@ -187,13 +187,12 @@ class KafkaObservationStream(BaseRedisClient):
         return KafkaObservationWindow(str(epoch), _redis_timestamp(seconds, micros), monotonic())
 
     async def acknowledge(self, epoch: str, writer: str) -> bool:
-        """Refresh the writer lease and acknowledge a locally adopted generation."""
+        """Acknowledge a locally adopted generation."""
         async with asyncio.timeout(_IO_TIMEOUT):
             result = await self._eval(
                 _ACK,
-                3,
+                2,
                 self._keys[0],
-                self._active_writers,
                 self._ready_writers,
                 epoch,
                 writer,
@@ -204,7 +203,7 @@ class KafkaObservationStream(BaseRedisClient):
     async def disable(self) -> None:
         """Stop accepting records and remove the previous run from the transport."""
         async with asyncio.timeout(_IO_TIMEOUT):
-            await self._ensure_connected().delete(*self._keys, self._active_writers, self._ready_writers)
+            await self._ensure_connected().delete(*self._keys, self._ready_writers)
 
     async def publish(self, epoch: str, records: list[MetricRecord], lost: int) -> bool:
         """Append a bounded batch only to the generation in which it was captured."""
@@ -284,7 +283,7 @@ class KafkaObservationWriter:
         self._window = window
 
     async def _synchronize(self) -> None:
-        window = await self._stream.current_window()
+        window = await self._stream.current_window(self._id)
         self._set_window(window)
         # Acknowledge only after local capture is using the new token.
         if window is not None and not await self._stream.acknowledge(window.epoch, self._id):
@@ -305,7 +304,7 @@ class KafkaObservationWriter:
 
     async def run(self) -> None:
         """Flush telemetry off the workflow path and refresh leases during sustained load."""
-        next_check = 0.0
+        next_check = monotonic() + _EPOCH_POLL_SECONDS
         while True:
             await asyncio.sleep(_INTERVAL_SECONDS)
             now = monotonic()
@@ -329,14 +328,18 @@ async def kafka_observation_writer() -> AsyncIterator[None]:
     recorder = get_metrics_recorder()
     writer = KafkaObservationWriter()
     recorder.set_kafka_observer(writer.observe, is_active=lambda: writer.active)
-    task = asyncio.create_task(writer.run())
     try:
-        yield
+        with contextlib.suppress(RedisError, OSError, TimeoutError):
+            await writer._synchronize()  # noqa: SLF001
+        task = asyncio.create_task(writer.run())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
     finally:
         recorder.set_kafka_observer(None)
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
         await writer.close()
 
 
@@ -351,18 +354,31 @@ class KafkaObservationCollector:
         self._cursor = ""
         self._lost = 0
         self._reset_failed = False
+        self._enable_failed = False
+
+    async def enable(self) -> None:
+        """Open capture immediately and wait for currently leased workers."""
+        async with self._lock:
+            try:
+                await self._stream.open()
+            except (RedisError, OSError, TimeoutError):
+                self._enable_failed = True
+                logger.warning("kafka_metrics_capture_enable_failed")
+            else:
+                self._enable_failed = False
 
     async def collect(self, recorder: MetricsRecorder) -> tuple[bool, int]:
         """Read the current observation generation and materialize its records."""
         async with self._lock:
-            if self._reset_failed:
+            if self._reset_failed or self._enable_failed:
                 return False, self._lost
             try:
-                await self._stream.open()
                 for _ in range(1 + recorder.store.max_records // _BATCH_SIZE):
                     generation, self._lost, rows = await self._stream.read(self._epoch, self._cursor)
                     if generation != self._epoch:
                         self._replace_generation(recorder, generation)
+                    if not generation:
+                        return False, self._lost
                     if not rows:
                         break
                     for self._cursor, record in rows:
@@ -384,6 +400,7 @@ class KafkaObservationCollector:
                 generation = ""
             else:
                 self._reset_failed = False
+                self._enable_failed = False
             recorder.store.clear()
             self._epoch, self._cursor = generation, ""
             self._lost = 0
@@ -397,6 +414,7 @@ class KafkaObservationCollector:
             self._replace_generation(recorder, "")
             self._lost = 0
             self._reset_failed = False
+            self._enable_failed = False
 
     async def close(self) -> None:
         """Release the API cache connection."""
