@@ -82,10 +82,6 @@ function isFileChooserLike(value: unknown): value is FileChooserLike {
   return typeof value === 'object' && value !== null && 'setFiles' in value && typeof value.setFiles === 'function';
 }
 
-function isLocatorLike(value: unknown): value is LocatorLike {
-  return typeof value === 'object' && value !== null && 'click' in value && typeof value.click === 'function';
-}
-
 export async function createRunFileTransfer(config: FileTransferConfig = {}) {
   const {
     temporaryRoot = tmpdir(),
@@ -188,4 +184,3 @@ export function isPageLike(value: unknown): value is PageLike {
   );
 }
 
-export { isLocatorLike };

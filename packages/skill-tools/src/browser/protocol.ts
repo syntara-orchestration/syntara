@@ -94,7 +94,6 @@ export const BrowserCommandSchema = z.discriminatedUnion('op', [
 ]);
 
 export type BrowserCommand = z.infer<typeof BrowserCommandSchema>;
-export type BrowserCommandId = z.infer<typeof commandId>;
 
 export type BrowserReply =
   | { readonly id: unknown; readonly ok: true; readonly result: unknown }
