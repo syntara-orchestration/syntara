@@ -12,8 +12,8 @@ import { validateQaPlan } from '../src/qa-plan/plan.js';
 import type { QaPlan } from '../src/qa-plan/plan.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const repo = resolve(packageRoot, '..', '..');
-const qaRun = join(repo, 'bin/qa-run');
+const loader = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const qaRunCli = join(packageRoot, 'src/qa-run-cli.ts');
 const example = join(packageRoot, 'examples/qa-plan-multiple-sources.json');
 
 type JsonRecord = Record<string, unknown>;
@@ -65,14 +65,18 @@ await test('structured live runs require both viewports, recover checkpoints, an
   let directory = '';
 
   async function start(...extra: string[]): Promise<void> {
-    const processHandle = spawn(qaRun, ['serve', input, 'http://127.0.0.1:5173/', ...extra], {
-      env: {
-        ...process.env,
-        QA_RUN_STATE_DIR: dir,
-        QA_RUN_RUNTIME_IDENTITY: 'fixture-revision',
-        QA_PLAN_PROTOTYPE_PORT: '0',
+    const processHandle = spawn(
+      process.execPath,
+      ['--import', loader, qaRunCli, 'serve', input, 'http://127.0.0.1:5173/', ...extra],
+      {
+        env: {
+          ...process.env,
+          QA_RUN_STATE_DIR: dir,
+          QA_RUN_RUNTIME_IDENTITY: 'fixture-revision',
+          QA_PLAN_PROTOTYPE_PORT: '0',
+        },
       },
-    });
+    );
     child = processHandle;
     let stderr = '';
     processHandle.stderr.on('data', (chunk: Buffer) => {

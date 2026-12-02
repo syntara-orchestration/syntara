@@ -72,7 +72,7 @@ requirements, and source gaps. Keep fixture and real-engine evidence distinct.
 Syn owns only its supported local development services; Execution Plane
 provisioning must be supplied separately and recorded as a prerequisite.
 
-Validate and render through `bin/qa-plan`. Persist the plan and generated HTML
+Validate and render through `make qa-plan ARGS="..."`. Persist the plan and generated HTML
 as local run artifacts. Do not publish results from this skill.
 
 ## Handoff

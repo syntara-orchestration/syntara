@@ -8,8 +8,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const repoRoot = resolve(packageRoot, '..', '..');
-const qaRun = join(repoRoot, 'bin/qa-run');
+const loader = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const qaRunCli = join(packageRoot, 'src/qa-run-cli.ts');
 
 type JsonRecord = Record<string, unknown>;
 
@@ -64,8 +64,11 @@ await test('prepares a private login handoff and cleans it up', async () => {
 
   try {
     const prepared = spawnSync(
-      qaRun,
+      process.execPath,
       [
+        '--import',
+        loader,
+        qaRunCli,
         'login-handoff',
         '--repo',
         checkout,
@@ -92,7 +95,11 @@ await test('prepares a private login handoff and cleans it up', async () => {
     assert.equal(existsSync(sourcePath), true);
     assert.equal(prepared.stdout.includes('fixture-password'), false);
 
-    const cleaned = spawnSync(qaRun, ['login-handoff', '--cleanup', cleanupDirectory], { encoding: 'utf8' });
+    const cleaned = spawnSync(
+      process.execPath,
+      ['--import', loader, qaRunCli, 'login-handoff', '--cleanup', cleanupDirectory],
+      { encoding: 'utf8' },
+    );
     assert.equal(cleaned.status, 0, cleaned.stderr);
     assert.equal(cleaned.stdout.trim(), 'handoff_cleaned=true');
     assert.equal(existsSync(cleanupDirectory), false);
@@ -141,8 +148,11 @@ await test('refuses a UI origin that does not match syn status', async () => {
 
   try {
     const prepared = spawnSync(
-      qaRun,
+      process.execPath,
       [
+        '--import',
+        loader,
+        qaRunCli,
         'login-handoff',
         '--repo',
         checkout,

@@ -36,15 +36,22 @@ make syn ARGS="start"
 It requires Node 24 to be active. An installed global `syn` command is separate
 and is not used by this target.
 
-The QA launchers remain `bin/qa-plan` and `bin/qa-run serve`,
-`bin/qa-run browser`, or `bin/qa-run login-handoff`. Do not invoke the
-TypeScript sources or internal `.mjs` files directly.
+Run the QA tools through Make and pass arguments with `ARGS`:
+
+```sh
+make qa-plan ARGS="validate --input <plan.json>"
+make qa-run ARGS="serve <plan.json> <local-app-url>"
+make qa-run ARGS="browser <shared-view-origin> <local-app-origin>"
+make qa-run ARGS="login-handoff --repo <checkout> --expected-branch <branch> --origin <url>"
+```
+
+Do not invoke the TypeScript sources or internal `.mjs` files directly.
 
 Validate and render a local plan with:
 
 ```sh
-bin/qa-plan validate --input packages/skill-tools/examples/qa-plan-multiple-sources.json
-bin/qa-plan render --input packages/skill-tools/examples/qa-plan-multiple-sources.json --output ./qa-plan-preview.html
+make qa-plan ARGS="validate --input packages/skill-tools/examples/qa-plan-multiple-sources.json"
+make qa-plan ARGS="render --input packages/skill-tools/examples/qa-plan-multiple-sources.json --output ./qa-plan-preview.html"
 ```
 
 Run package checks with:
