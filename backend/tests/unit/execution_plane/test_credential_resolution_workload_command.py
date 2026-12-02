@@ -31,8 +31,7 @@ from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
-from syntara.workflow_core.models import ConditionNodeParameters, NodeType
-from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
+from syntara.workflow_core.models import ConditionNodeParameters
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import BashScriptNode, ConditionNode, WorkflowDefinition
 from syntara.workflows.models.workflow_version import WorkflowVersion
@@ -611,29 +610,41 @@ async def test_workload_credential_command_requires_explicit_work_item(callback)
     assert response.status_code == 422
 
 
-def _aap_activity(credential_ref: UUID) -> ActivityExecution:
-    """Build a running AAP workflow node activity that carries a legacy credential_id."""
-    row = activity(
+def _aap_resolution(credential_id: UUID | None) -> CredentialResolution:
+    """Build a resolution whose AAP workflow node carries a legacy credential_id."""
+    execution = Execution(
+        id=uuid4(),
+        workflow_id=uuid4(),
+        workflow_version_id=uuid4(),
+        project_id=uuid4(),
+        temporal_workflow_id="workflow",
+    )
+    execution.workflow_version = WorkflowVersion(
+        id=execution.workflow_version_id,
+        workflow_id=execution.workflow_id,
+        version=1,
+        schema_version="2.1.0",
         workflow_definition={
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "workflow",
             "triggers": [{"id": "trigger", "type": "manual"}],
             "nodes": [
                 {
-                    "id": "approval",
+                    "id": "aap_node",
                     "type": "aap_workflow_job_template",
                     "parameters": {
-                        "credential_id": str(credential_ref),
+                        **({"credential_id": str(credential_id)} if credential_id is not None else {}),
                         "workflow_job_template_id": 21,
                         "organization_name": "org",
                     },
                 }
             ],
             "edges": [],
-        }
+        },
     )
-    row.node_type = NodeType.AAP_WORKFLOW_JOB_TEMPLATE
-    return row
+    definition = WorkflowDefinition.model_validate(execution.workflow_version.workflow_definition)
+    node = next(candidate for candidate in definition.nodes if candidate.id == "aap_node")
+    return CredentialResolution(execution=execution, node=node, temporal_activity_is_terminal=False)
 
 
 @pytest.mark.asyncio
@@ -643,11 +654,8 @@ async def test_workload_credential_command_resolves_legacy_credential_id(
     """A node configured with credential_id resolves through the plugin's single recipe."""
     app, _ = callback
     message, payload = workload_command(credential_recipe_id="syntara.aap.credential")
-    row = _aap_activity(payload.credential_ref)
+    expected = _aap_resolution(payload.credential_ref)
     resolved: dict[str, object] = {}
-
-    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution:
-        return row
 
     async def resolve_document(
         _handler: object,
@@ -658,7 +666,9 @@ async def test_workload_credential_command_resolves_legacy_credential_id(
         resolved["credential_ref"] = credential_ref
         return {"token": "resolved-token"}
 
-    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
     monkeypatch.setattr(
         command_credentials.CredentialResolveWorkloadCommandHandler, "_resolve_credential_document", resolve_document
     )
@@ -696,15 +706,12 @@ async def test_workload_credential_command_rejects_unresolvable_legacy_reference
     recipes: tuple[str, ...],
 ) -> None:
     app, _ = callback
-    message, payload = workload_command(credential_recipe_id="syntara.aap.credential")
-    row = _aap_activity(payload.credential_ref)
-    if legacy_ref is not None:
-        row.execution.workflow_version.workflow_definition["nodes"][0]["parameters"]["credential_id"] = str(legacy_ref)
+    message, _payload = workload_command(credential_recipe_id="syntara.aap.credential")
+    expected = _aap_resolution(legacy_ref)
 
-    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution:
-        return row
-
-    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
     monkeypatch.setattr(
         command_credentials,
         "get_execution_plane_plugin_by_node_type",

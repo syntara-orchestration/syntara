@@ -655,7 +655,7 @@ async def test_completion_rejects_completed_result_that_violates_output_schema(c
 async def test_validation_rejection_logs_locations_without_submitted_values(callback, monkeypatch):
     """A rejected command's log must not copy submitted values into service logs."""
     app, _temporal, _, _ = callback
-    message = completion()
+    message = completion(uuid4(), {"execution_id": str(uuid4()), "workflow_id": str(uuid4())})
     body = message.model_dump(mode="json")
     body["command"]["payload"]["result"]["output"]["stdout"] = "super-secret-workflow-output"
     body["command"]["payload"]["status"] = "running"
