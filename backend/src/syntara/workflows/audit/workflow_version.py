@@ -60,6 +60,11 @@ class WorkflowVersionPublishedEvent:
     user_id: UUID | None = field(default=None)
     error_type: str | None = field(default=None)
     referencing_parent_ids: list[UUID] | None = field(default=None)
+    referencing_parent_names: list[str] | None = field(default=None)
+    referencing_parent_total_count: int | None = field(default=None)
+    referencing_parent_batch_id: UUID | None = field(default=None)
+    referencing_parent_chunk_index: int | None = field(default=None)
+    referencing_parent_chunk_count: int | None = field(default=None)
 
 
 @dataclass
@@ -98,6 +103,7 @@ class WorkflowVersionCreatedHandler(AuditEventHandler[WorkflowVersionCreatedEven
         data = AuditContextData(
             data_type="workflow-version-created",
             version=event.version,
+            workflow_name=event.workflow_name,
         )
         if event.change_summary:
             data.change_summary = event.change_summary
@@ -110,6 +116,7 @@ class WorkflowVersionCreatedHandler(AuditEventHandler[WorkflowVersionCreatedEven
             event_message=f"Workflow version {event.version} created",
             source_component=_SOURCE_COMPONENT,
             structured_data=data,
+            actor_id=event.user_id,
             workflow_id=event.workflow_id,
             resource_urn=f"urn:syntara:workflow:{event.workflow_id}",
             resource_name=event.workflow_name,
@@ -122,6 +129,7 @@ class WorkflowVersionPublishedHandler(AuditEventHandler[WorkflowVersionPublished
     def handle(self, event: WorkflowVersionPublishedEvent) -> AuditEvent:
         """Map a WorkflowVersionPublishedEvent to an AuditEvent."""
         is_error = event.error_type is not None
+        is_parent_reference_chunk = event.referencing_parent_chunk_index not in (None, 1)
 
         data = AuditContextData(
             data_type="workflow-version-published",
@@ -136,16 +144,31 @@ class WorkflowVersionPublishedHandler(AuditEventHandler[WorkflowVersionPublished
             # Internal audit of the published parents affected by a confirmed trigger-removing publish.
             # Unfiltered by visibility on purpose; this is the audit log, not a public API response.
             data.referencing_parent_ids = [str(parent_id) for parent_id in event.referencing_parent_ids]
-            data.referencing_parent_count = len(event.referencing_parent_ids)
+            if event.referencing_parent_names is not None:
+                data.referencing_parent_names = event.referencing_parent_names
+            data.referencing_parent_count = event.referencing_parent_total_count or len(event.referencing_parent_ids)
+            if event.referencing_parent_batch_id is not None:
+                data.referencing_parent_batch_id = str(event.referencing_parent_batch_id)
+                data.referencing_parent_chunk_index = event.referencing_parent_chunk_index
+                data.referencing_parent_chunk_count = event.referencing_parent_chunk_count
 
         return AuditEvent(
             event_category=EventCategory.USER_ACTION,
             event_severity=EventSeverity.ERROR if is_error else EventSeverity.INFO,
             event_status=EventStatus.ERROR if is_error else EventStatus.SUCCESS,
-            event_action="workflow_version_published",
-            event_message=f"Workflow version {event.version} published",
+            event_action=(
+                "workflow_version_published_parent_reference_chunk"
+                if is_parent_reference_chunk
+                else "workflow_version_published"
+            ),
+            event_message=(
+                f"Additional parent-reference chunk for published workflow version {event.version}"
+                if is_parent_reference_chunk
+                else f"Workflow version {event.version} published"
+            ),
             source_component=_SOURCE_COMPONENT,
             structured_data=data,
+            actor_id=event.user_id,
             workflow_id=event.workflow_id,
             resource_urn=f"urn:syntara:workflow:{event.workflow_id}",
             resource_name=event.workflow_name,

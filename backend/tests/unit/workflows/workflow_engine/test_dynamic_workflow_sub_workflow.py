@@ -392,7 +392,11 @@ class TestSetupActivityExecution:
         mock_session_create = AsyncMock()
         mock_parent = MagicMock()
         mock_parent.project_id = mock_workflow.project_id
-        mock_session_create.get = AsyncMock(side_effect=[mock_workflow, mock_version, mock_parent])
+        mock_parent_workflow = MagicMock()
+        mock_parent_workflow.name = "parent-wf"
+        mock_session_create.get = AsyncMock(
+            side_effect=[mock_workflow, mock_version, mock_parent, mock_parent_workflow]
+        )
         mock_session_create.add = MagicMock()
 
         mock_session_persist = AsyncMock()
@@ -931,8 +935,10 @@ class TestSetupActivityDisabledWorkflow:
 
         mock_parent = MagicMock()
         mock_parent.project_id = mock_workflow.project_id
+        mock_parent_workflow = MagicMock()
+        mock_parent_workflow.name = "parent-wf"
         mock_session = AsyncMock()
-        mock_session.get = AsyncMock(side_effect=[None, mock_workflow, mock_version, mock_parent])
+        mock_session.get = AsyncMock(side_effect=[None, mock_workflow, mock_version, mock_parent, mock_parent_workflow])
 
         @contextlib.asynccontextmanager
         async def mock_factory() -> AsyncIterator[AsyncMock]:
