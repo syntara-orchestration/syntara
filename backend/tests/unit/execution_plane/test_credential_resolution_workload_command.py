@@ -416,6 +416,16 @@ def test_binding_match_rejects_nodes_without_credential_bindings() -> None:
     assert handler._binding_matches(node, payload) is False
 
 
+@pytest.fixture(autouse=True)
+def _credentials_are_not_infrastructure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default the infrastructure-credential guard to "not reserved" so tests opt in to it."""
+
+    async def is_infrastructure_credential(_session: object, _credential_ref: object) -> bool:
+        return False
+
+    monkeypatch.setattr(command_credentials, "is_infrastructure_credential", is_infrastructure_credential)
+
+
 @pytest.mark.asyncio
 async def test_credential_document_resolver_returns_the_full_document(
     monkeypatch: pytest.MonkeyPatch,
@@ -491,6 +501,37 @@ async def test_credential_document_resolver_rejects_out_of_scope_or_disabled_cre
 
     with pytest.raises(CommandResourceStateError):
         await handler._resolve_credential_document(session, credential_ref, project_id)
+
+
+@pytest.mark.asyncio
+async def test_credential_document_resolver_rejects_infrastructure_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    session = AsyncMock()
+    credential_ref = uuid4()
+    project_id = uuid4()
+    credential = SimpleNamespace(project_id=project_id, enabled=True, secret_id=uuid4())
+    credential_type = SimpleNamespace(injectors={"extra_vars": {"bearer_token": "{{token}}"}})
+    secret_service = SimpleNamespace(retrieve_secret=AsyncMock(return_value={"token": "dispatcher-token"}))
+
+    async def fetch_credential_with_type(
+        _session: AsyncMock,
+        _credential_ref: object,
+    ) -> tuple[SimpleNamespace, SimpleNamespace]:
+        return credential, credential_type
+
+    async def is_infrastructure_credential(_session: AsyncMock, reference: object) -> bool:
+        return reference == credential_ref
+
+    monkeypatch.setattr(command_credentials, "fetch_credential_with_type", fetch_credential_with_type)
+    monkeypatch.setattr(command_credentials, "is_infrastructure_credential", is_infrastructure_credential)
+    monkeypatch.setattr(command_credentials, "create_secret_service", lambda _session: secret_service)
+
+    with pytest.raises(CommandResourceStateError):
+        await handler._resolve_credential_document(session, credential_ref, project_id)
+
+    secret_service.retrieve_secret.assert_not_called()
 
 
 @pytest.mark.asyncio
