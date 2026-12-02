@@ -37,7 +37,7 @@ Use the current, verified runtime identity in the command:
 
 ```sh
 QA_RUN_RUNTIME_IDENTITY='<verified identity>' \
-  bin/qa-run serve <plan.json> <local-app-url>
+  make qa-run ARGS="serve <plan.json> <local-app-url>"
 ```
 
 The startup output gives the run directory and `/watch` URL. Set
@@ -107,7 +107,7 @@ Use the same URL and the original input, available as `plan.json` in the saved r
 
 ```sh
 QA_RUN_RUNTIME_IDENTITY='<freshly verified identity>' \
-  bin/qa-run serve <plan.json> <local-app-url> \
+  make qa-run ARGS="serve <plan.json> <local-app-url>" \
   --resume <run-directory>
 ```
 

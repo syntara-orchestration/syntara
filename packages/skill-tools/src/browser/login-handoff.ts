@@ -28,7 +28,8 @@ const TEMP_PREFIX = 'syn-qa-login-';
 const HANDOFF_FILE = 'login_once.js';
 const MAX_SECRET_BYTES = 4096;
 const DEFAULT_TTL_SECONDS = 180;
-const repoRoot = resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
+const cliPath = fileURLToPath(new URL('../qa-run-cli.ts', import.meta.url));
+const loaderPath = fileURLToPath(new URL('../../node_modules/tsx/dist/loader.mjs', import.meta.url));
 
 const SynStatusSchema = z.array(
   z
@@ -405,11 +406,11 @@ function prepare(repo: string, expectedBranch: string, origin: string, ttlSecond
 
   const directory = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   try {
-    const child = spawn(join(repoRoot, 'bin', 'qa-run'), ['login-handoff', '--expire', directory, String(ttlSeconds)], {
-      detached: true,
-      stdio: 'ignore',
-      env: process.env,
-    });
+    const child = spawn(
+      process.execPath,
+      ['--import', loaderPath, cliPath, 'login-handoff', '--expire', directory, String(ttlSeconds)],
+      { detached: true, stdio: 'ignore', env: process.env },
+    );
     child.unref();
   } catch {
     cleanupDirectory(directory);

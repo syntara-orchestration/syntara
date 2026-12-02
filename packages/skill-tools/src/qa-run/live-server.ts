@@ -9,10 +9,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findLiveViewport, LIVE_VIEWPORTS } from '../browser/viewports.js';
-import { renderQaPlan, validateQaPlan } from '../qa-plan/plan.js';
+import { renderQaPlan, renderQaPlanFile, validateQaPlan } from '../qa-plan/plan.js';
 import type { QaPlan } from '../qa-plan/plan.js';
 import { exportRun } from './export.js';
 import { openRun } from './store.js';
@@ -99,10 +98,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     const scratch = await mkdtemp(join(tmpdir(), 'qa-live-prototype-'));
     try {
       const output = join(scratch, 'plan.html');
-      const rendered = spawnSync(join(repoDir, 'bin/qa-plan'), ['render', '--input', input, '--output', output], {
-        encoding: 'utf8',
-      });
-      if (rendered.status !== 0) throw new Error(rendered.stderr === '' ? 'Could not render plan' : rendered.stderr);
+      await renderQaPlanFile(input, output);
       baseHtml = await readFile(output, 'utf8');
     } finally {
       await rm(scratch, { recursive: true, force: true });

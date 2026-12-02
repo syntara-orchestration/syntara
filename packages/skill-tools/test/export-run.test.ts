@@ -10,15 +10,19 @@ import { exportRun } from '../src/qa-run/export.js';
 import type { ExportExecution } from '../src/qa-run/export.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const repo = resolve(packageRoot, '..', '..');
+const loader = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const qaPlanCli = join(packageRoot, 'src/qa-plan/cli.ts');
+const qaRunCli = join(packageRoot, 'src/qa-run-cli.ts');
 const planPath = join(packageRoot, 'examples/qa-plan-multiple-sources.json');
 const planInput: unknown = JSON.parse(await readFile(planPath, 'utf8'));
 const plan = validateQaPlan(planInput);
 const scratch = await mkdtemp(join(tmpdir(), 'qa-export-test-'));
 const htmlPath = join(scratch, 'plan.html');
-const rendered = spawnSync(join(repo, 'bin/qa-plan'), ['render', '--input', planPath, '--output', htmlPath], {
-  encoding: 'utf8',
-});
+const rendered = spawnSync(
+  process.execPath,
+  ['--import', loader, qaPlanCli, 'render', '--input', planPath, '--output', htmlPath],
+  { encoding: 'utf8' },
+);
 assert.equal(rendered.status, 0, rendered.stderr);
 const baseHtml = await readFile(htmlPath, 'utf8');
 
@@ -56,7 +60,9 @@ const execution: ExportExecution = {
 
 try {
   await test('the typed login handoff exposes its preparation contract', () => {
-    const help = spawnSync(join(repo, 'bin/qa-run'), ['login-handoff', '--help'], { encoding: 'utf8' });
+    const help = spawnSync(process.execPath, ['--import', loader, qaRunCli, 'login-handoff', '--help'], {
+      encoding: 'utf8',
+    });
     assert.equal(help.status, 0, help.stderr);
     assert.match(help.stdout, /private, one-use browser login script/);
     assert.match(help.stdout, /--cleanup/);

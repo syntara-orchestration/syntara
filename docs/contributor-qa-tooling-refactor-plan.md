@@ -36,9 +36,6 @@ packages/
 .agents/skills/
   qa-pr-run/       # skill instructions, references, templates, fixtures
   qa-test-plan/    # skill instructions, references, templates, fixtures
-bin/
-  qa-plan            # thin launcher
-  qa-run             # thin launcher for local QA execution
 ```
 
 Move the QA runtime currently under
@@ -46,8 +43,7 @@ Move the QA runtime currently under
 the browser session, live plan server, run store, exporter, file transfer, and
 viewport helpers. Expose them through package entrypoints instead of importing
 TypeScript through a deep `tsx` path. Run Syn with `make syn ARGS="..."`. Keep
-`bin/qa-plan` as a stable user command and add `bin/qa-run` for the execution
-tools.
+`make qa-plan` and `make qa-run` as the QA entry points.
 
 Keep `.agents/skills/` focused on instructions and reviewable assets. Author
 the input overlay in TypeScript and generate the standalone JavaScript file
@@ -113,7 +109,7 @@ Before moving the browser code, fix the review findings:
 Move one module group at a time: run persistence and schemas, export, file
 transfer, live server, then the browser controller. Keep the current on-disk
 event journal and export formats unchanged. Use the same command names and
-one-line JSON request/response format while moving callers to `bin/qa-run`.
+one-line JSON request/response format while moving callers to `make qa-run`.
 
 Convert the current `.mjs` tests to TypeScript and add focused tests for
 origin changes, approved script sources, asynchronous login completion,

@@ -9,11 +9,14 @@ import { classifyScriptPath, HANDOFF_STATUSES, isAppOrigin, sanitizeHandoffResul
 import { overlayScriptPath, renderInputOverlay } from '../src/browser/overlay.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const repo = resolve(packageRoot, '..', '..');
+const loader = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const qaRunCli = join(packageRoot, 'src/qa-run-cli.ts');
 const overlayScript = overlayScriptPath();
 
 await test('the controller advertises its one-line JSON command surface', () => {
-  const result = spawnSync(join(repo, 'bin/qa-run'), ['browser', '--help'], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--import', loader, qaRunCli, 'browser', '--help'], {
+    encoding: 'utf8',
+  });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Commands:/);
   for (const command of ['goto', 'snapshot', 'script', 'resume', 'mark', 'capture', 'close']) {
