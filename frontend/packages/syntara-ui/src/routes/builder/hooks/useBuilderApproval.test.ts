@@ -223,7 +223,7 @@ describe('useBuilderApproval', () => {
 
   it('builds activityNameMap from currentWorkflow activities', () => {
     const workflow: WorkflowDefinition = {
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'test',
       workflow: {
         activities: [
@@ -263,7 +263,7 @@ describe('useBuilderApproval', () => {
     }
 
     const workflow: WorkflowDefinition = {
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'test',
       workflow: {
         activities: [
@@ -295,7 +295,7 @@ describe('useBuilderApproval', () => {
     }
 
     const workflow: WorkflowDefinition = {
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'test',
       workflow: {
         activities: [
@@ -351,7 +351,7 @@ describe('useBuilderApproval', () => {
     }
 
     const workflow: WorkflowDefinition = {
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'test',
       workflow: {
         activities: [{ id: 'a2', name: 'Approval', type: 'approval', parameters: {} }],

@@ -135,7 +135,7 @@ function ExecutionViewContentInner(props: ExecutionViewContentProps) {
 
       // Build store workflow from v2 definition
       const storeWorkflow = {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: (v2Def.name as string) ?? '',
         description: v2Def.description as string | undefined,
         triggers,

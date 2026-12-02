@@ -11,7 +11,7 @@ def test_execution_target_profile_is_json_serializable() -> None:
     target_id = uuid4()
     definition = WorkflowDefinition.model_validate(
         {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "target-profile",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [

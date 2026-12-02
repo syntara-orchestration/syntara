@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 
+from ..models.workflow_definition_schema_version import WorkflowDefinitionSchemaVersion
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -40,7 +41,7 @@ class WorkflowDefinition:
         edges: Directed edges connecting triggers and nodes in the workflow graph
 
         Attributes:
-            schema_version (Literal['2.0.0']): Schema version that this workflow definition conforms to
+            schema_version (WorkflowDefinitionSchemaVersion): Schema version that this workflow definition conforms to
             name (str): Workflow name
             triggers (list[WorkflowDefinitionTriggersItem]): Trigger nodes that define how the workflow is initiated. Must
                 contain at least one trigger. Trigger nodes must be graph entry points (no incoming edges) — enforced by
@@ -53,7 +54,7 @@ class WorkflowDefinition:
             description (None | str | Unset): Human-readable description of the workflow's purpose
     """
 
-    schema_version: Literal["2.0.0"]
+    schema_version: WorkflowDefinitionSchemaVersion
     name: str
     triggers: list[WorkflowDefinitionTriggersItem]
     nodes: list[
@@ -86,7 +87,7 @@ class WorkflowDefinition:
         from ..models.python_script_node import PythonScriptNode
         from ..models.switch_node import SwitchNode
 
-        schema_version = self.schema_version
+        schema_version = self.schema_version.value
 
         name = self.name
 
@@ -170,9 +171,7 @@ class WorkflowDefinition:
         from ..models.workflow_definition_triggers_item import WorkflowDefinitionTriggersItem
 
         d = dict(src_dict)
-        schema_version = cast(Literal["2.0.0"], d.pop("schema_version"))
-        if schema_version != "2.0.0":
-            raise ValueError(f"schema_version must match const '2.0.0', got '{schema_version}'")
+        schema_version = WorkflowDefinitionSchemaVersion(d.pop("schema_version"))
 
         name = d.pop("name")
 

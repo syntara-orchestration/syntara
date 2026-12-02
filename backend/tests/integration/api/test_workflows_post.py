@@ -55,7 +55,7 @@ async def test_post_workflow_invalid_definition(jwt_client: AsyncClient, test_pr
         "name": "invalid-workflow",
         "project_id": test_project_id,
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             # Missing required 'triggers', 'nodes', and 'edges' fields
         },
     }
@@ -159,7 +159,7 @@ async def test_post_workflow_missing_required_fields(jwt_client: AsyncClient, te
         "name": "incomplete-workflow",
         "project_id": test_project_id,
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             # Missing required 'triggers', 'nodes', and 'edges' fields
         },
     }

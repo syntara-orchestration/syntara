@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: aap-hello-world
 description: Simple AAP job template workflow that launches job template 7
 triggers:

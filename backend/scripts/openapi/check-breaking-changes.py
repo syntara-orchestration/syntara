@@ -112,9 +112,7 @@ def get_spec_from_git(ref: str, spec_path: str) -> str | None:
     fetched in CI), so a bad ref cannot be silently treated as "new spec,
     nothing to check". Also exits with code 2 on other git errors.
     """
-    ref_exists = run_command(
-        ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
-    )
+    ref_exists = run_command(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"])
     if ref_exists.returncode != 0:
         print(
             f"ERROR: Git ref '{ref}' could not be resolved. "
