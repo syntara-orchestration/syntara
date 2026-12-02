@@ -33,7 +33,7 @@ def test_script_node_bash(syntara_api: SyntaraApiRegistry):
         "e2e-script-bash",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -65,7 +65,7 @@ def test_script_node_python(syntara_api: SyntaraApiRegistry):
         "e2e-script-python",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -107,7 +107,7 @@ def test_http_request_node(syntara_api: SyntaraApiRegistry):
         "e2e-http-request",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -144,7 +144,7 @@ def test_condition_true_branch(syntara_api: SyntaraApiRegistry):
         "e2e-condition-true",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -192,7 +192,7 @@ def test_condition_false_branch(syntara_api: SyntaraApiRegistry):
         "e2e-condition-false",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -245,7 +245,7 @@ def test_loop_for_each(syntara_api: SyntaraApiRegistry):
         "e2e-loop-foreach",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -292,7 +292,7 @@ def test_loop_and_parallel_branch_converge(syntara_api: SyntaraApiRegistry):
         "e2e-loop-converge",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -364,7 +364,7 @@ def test_empty_loop_converges_with_parallel_branch(syntara_api: SyntaraApiRegist
         "e2e-empty-loop-converge",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -436,7 +436,7 @@ def test_loop_body_failure_blocks_converge(syntara_api: SyntaraApiRegistry):
         "e2e-loop-fail-converge",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -506,7 +506,7 @@ def test_parallel_paths_with_converge(syntara_api: SyntaraApiRegistry):
         "e2e-parallel-converge",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -567,7 +567,7 @@ def test_multi_node_workflow(syntara_api: SyntaraApiRegistry):
         "e2e-multi-node",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -651,7 +651,7 @@ def test_script_then_agentic(
         "e2e-script-to-agentic",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -704,7 +704,7 @@ def test_agentic_then_script(
         "e2e-agentic-to-script",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -757,7 +757,7 @@ def test_loop_with_agentic_body(
         "e2e-loop-agentic",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -815,7 +815,7 @@ def test_http_request_then_agentic(
         "e2e-http-to-agentic",
         {
             "name": "nodes",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -897,7 +897,7 @@ def _switch_workflow_definition(cases: list[dict[str, str]], default_port: str =
 
     return {
         "name": "test",
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": nodes,
         "edges": edges,
@@ -1116,7 +1116,7 @@ def test_switch_empty_cases_saves_with_validation_issues(syntara_api: SyntaraApi
     wf_def = WorkflowDefinition.from_dict(
         {
             "name": "test",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -1161,7 +1161,7 @@ def test_switch_after_script_node(syntara_api: SyntaraApiRegistry):
         "e2e-switch-after-script",
         {
             "name": "test",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],

@@ -1146,7 +1146,9 @@ components:
       properties:
         schema_version:
           type: string
-          const: 2.0.0
+          enum:
+            - 2.0.0
+            - 2.1.0
           title: Schema Version
           description: Schema version that this workflow definition conforms to
         name:

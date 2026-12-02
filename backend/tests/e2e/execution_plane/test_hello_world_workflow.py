@@ -30,7 +30,7 @@ _SCRIPT_NODE_ID = "script_node"
 def _hello_world_definition(name: str, marker: str) -> dict[str, Any]:
     return {
         "name": name,
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {

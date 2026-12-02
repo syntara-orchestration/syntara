@@ -47,7 +47,7 @@ async def test_validate_empty_triggers_rejected(jwt_client: AsyncClient) -> None
     """Definition with empty triggers is rejected by Pydantic (min_length=1)."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "incomplete",
             "triggers": [],
             "nodes": [],
@@ -69,7 +69,7 @@ async def test_validate_invalid_edge_reference(jwt_client: AsyncClient) -> None:
     """Edge referencing non-existent node returns 422 with error including node_id."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "bad-edges",
             "description": "Workflow with invalid edges",
             "triggers": [{"id": "trigger1", "type": "manual_trigger", "parameters": {}}],
@@ -104,7 +104,7 @@ async def test_validate_cycle_detection(jwt_client: AsyncClient) -> None:
     """Cyclic workflow definition returns 422 with cycle error."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "cyclic-workflow",
             "description": "Has a cycle",
             "triggers": [{"id": "trigger1", "type": "manual_trigger", "parameters": {}}],
@@ -214,7 +214,7 @@ async def test_validate_orphaned_node_error(jwt_client: AsyncClient) -> None:
     """Node unreachable from any trigger is an error that makes the definition invalid."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "orphan-workflow",
             "description": "Has an orphaned node",
             "triggers": [{"id": "trigger1", "type": "manual_trigger", "parameters": {}}],
@@ -252,7 +252,7 @@ async def test_validate_converge_no_predecessors(jwt_client: AsyncClient) -> Non
     """Converge node with no incoming edges is rejected."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "converge-no-preds",
             "description": "Converge with no branches",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
@@ -285,7 +285,7 @@ async def test_validate_converge_single_predecessor_error(jwt_client: AsyncClien
     """Converge node with 1 predecessor is rejected."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "converge-one-pred",
             "description": "Converge with single branch",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
@@ -322,7 +322,7 @@ async def test_validate_converge_n_required_exceeds_branches(jwt_client: AsyncCl
     """Converge with n_required > branch count is rejected."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "converge-bad-n-required",
             "description": "n_required too large",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
@@ -371,7 +371,7 @@ async def test_validate_converge_valid(jwt_client: AsyncClient) -> None:
     """Well-formed converge node passes validation."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "converge-valid",
             "description": "Valid converge",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
@@ -422,7 +422,7 @@ async def test_validate_invalid_iana_timezone(jwt_client: AsyncClient) -> None:
     """
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "scheduled-invalid-tz",
             "triggers": [
                 {
@@ -472,7 +472,7 @@ async def test_validate_invalid_iso8601_interval(jwt_client: AsyncClient) -> Non
     """
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "scheduled-invalid-interval",
             "triggers": [
                 {
@@ -562,7 +562,7 @@ async def test_validate_webhook_empty_service_accounts_rejected(jwt_client: Asyn
     """Webhook trigger with an empty authorized_service_account_ids list fails Verify."""
     payload = {
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "webhook-empty-sa",
             "description": "Imported webhook with no in-project service accounts",
             "triggers": [

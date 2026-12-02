@@ -194,7 +194,7 @@ def test_basic_prompt_completion(
         "e2e-agentic-basic-prompt",
         {
             "name": "agentic-basic",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 _agentic_node(
@@ -243,7 +243,7 @@ def test_agentic_with_selected_mcp_tool_completes(
             "e2e-agentic-mcp-tool",
             {
                 "name": "agentic-mcp-tool",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     _agentic_node(
@@ -308,7 +308,7 @@ def test_agentic_with_response_schema(
         "e2e-agentic-response-schema",
         {
             "name": "agentic-schema",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 _agentic_node(
@@ -371,7 +371,7 @@ def test_agentic_with_tool_selection_and_response_schema(
             "e2e-agentic-tools-and-schema",
             {
                 "name": "agentic-tools-schema",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     _agentic_node(
@@ -440,7 +440,7 @@ def test_agentic_input_from_upstream_node(
         "e2e-agentic-upstream-input",
         {
             "name": "agentic-upstream",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -509,7 +509,7 @@ def test_agentic_output_consumed_by_downstream(
         "e2e-agentic-downstream",
         {
             "name": "agentic-downstream",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 _agentic_node(
@@ -564,7 +564,7 @@ def test_agentic_with_tool_selection_none(
         "e2e-agentic-tool-none",
         {
             "name": "agentic-tool-none",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 _agentic_node(
@@ -656,7 +656,7 @@ def test_agentic_invalid_credential_fails(
             "e2e-agentic-invalid-cred",
             {
                 "name": "agentic-invalid-cred",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     _agentic_node(
@@ -714,7 +714,7 @@ def test_agentic_short_timeout_reaches_terminal_state(
         "e2e-agentic-timeout",
         {
             "name": "agentic-timeout",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 _agentic_node(
@@ -756,7 +756,7 @@ def test_agentic_in_loop(
         "e2e-agentic-in-loop",
         {
             "name": "agentic-loop",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -809,7 +809,7 @@ def test_agentic_in_condition_true_branch(
         "e2e-agentic-condition-true",
         {
             "name": "agentic-condition",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -872,7 +872,7 @@ def test_agentic_parallel_paths_converge(
         "e2e-agentic-parallel-converge",
         {
             "name": "agentic-parallel",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 _agentic_node(
@@ -968,7 +968,7 @@ def test_agentic_disabled_mcp_credential_fails_eagerly(
             "e2e-agentic-disabled-mcp-cred",
             {
                 "name": "agentic-disabled-mcp-cred",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     _agentic_node(
@@ -1080,7 +1080,7 @@ def test_unreachable_llm_endpoint_produces_identifiable_error(
             "e2e-agentic-unreachable-llm",
             {
                 "name": "agentic-unreachable-llm",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     _agentic_node(
@@ -1203,7 +1203,7 @@ def test_model_disabled_after_workflow_saved_fails_execution(
                 project_id=first_project_id,
                 workflow_definition=WorkflowDefinition.from_dict(
                     {
-                        "schema_version": "2.0.0",
+                        "schema_version": "2.1.0",
                         "name": workflow_name,
                         "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
                         "nodes": [

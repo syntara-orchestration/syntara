@@ -62,7 +62,7 @@ def _approval_workflow(name: str, *, with_approved_downstream: bool = True) -> W
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": nodes,
             "edges": edges,
@@ -248,7 +248,7 @@ def _approval_in_loop_workflow(name: str) -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {

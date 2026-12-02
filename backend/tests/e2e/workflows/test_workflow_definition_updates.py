@@ -20,7 +20,7 @@ def _minimal_workflow_definition(workflow_name: str) -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
             "name": workflow_name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -101,7 +101,7 @@ class TestWorkflowDefinitionUpdates:
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [
                         {
@@ -193,7 +193,7 @@ class TestWorkflowDefinitionUpdates:
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [
                         {
@@ -312,7 +312,7 @@ class TestWorkflowDefinitionUpdates:
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [
                         {

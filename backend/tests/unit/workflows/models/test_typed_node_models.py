@@ -129,7 +129,7 @@ class TestWorkflowNodeDiscriminatedUnion:
     def _make_workflow(self, nodes: list[dict[str, Any]]) -> WorkflowDefinition:
         return WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": nodes,
@@ -252,7 +252,7 @@ class TestModelDumpExcludeDefaults:
     def test_drops_none_defaults(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [{"id": "n1", "type": "script_bash", "parameters": {"code": "echo"}}],
@@ -269,7 +269,7 @@ class TestModelDumpExcludeDefaults:
     def test_preserves_user_set_fields(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
@@ -292,7 +292,7 @@ class TestModelDumpExcludeDefaults:
     def test_approval_approvers_preserved(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
@@ -322,7 +322,7 @@ class TestWorkflowNodeBaseFields:
     def test_accepts_position(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
@@ -342,7 +342,7 @@ class TestWorkflowNodeBaseFields:
     def test_accepts_outputs(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
@@ -384,7 +384,7 @@ class TestRoundTrip:
     def test_round_trip_no_data_loss(self, node_dict: dict[str, Any]) -> None:
         """Validate → dump → validate produces identical output for each node type."""
         wf_dict = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [node_dict],
@@ -404,7 +404,7 @@ class TestDiscriminatorErrorMessages:
         with pytest.raises(ValidationError, match="nonexistent"):
             WorkflowDefinition.model_validate(
                 {
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "name": "test",
                     "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [{"id": "n1", "type": "nonexistent", "parameters": {}}],
@@ -417,7 +417,7 @@ class TestDiscriminatorErrorMessages:
         with pytest.raises(ValidationError):
             WorkflowDefinition.model_validate(
                 {
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "name": "test",
                     "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [{"id": "n1", "parameters": {}}],
