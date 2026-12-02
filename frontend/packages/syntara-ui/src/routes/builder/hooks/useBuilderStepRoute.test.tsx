@@ -258,8 +258,11 @@ describe('useBuilderStepRoute', () => {
       getNode: vi.fn().mockReturnValue(node),
     } as unknown as ReactFlowInstance
 
-    const { rerender } = renderHook(
-      (props: { routeStepId: string | undefined; open: boolean }) =>
+    const { rerender } = renderHook<
+      ReturnType<typeof useBuilderStepRoute>,
+      { routeStepId: string | undefined; open: boolean }
+    >(
+      (props) =>
         useBuilderStepRoute({
           workflowId: 'wf-1',
           isNew: false,
@@ -297,8 +300,11 @@ describe('useBuilderStepRoute', () => {
       getNode: vi.fn().mockReturnValue(node),
     } as unknown as ReactFlowInstance
 
-    const { rerender } = renderHook(
-      (props: { routeStepId: string | undefined }) =>
+    const { rerender } = renderHook<
+      ReturnType<typeof useBuilderStepRoute>,
+      { routeStepId: string | undefined }
+    >(
+      (props) =>
         useBuilderStepRoute({
           workflowId: 'wf-1',
           isNew: false,
