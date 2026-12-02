@@ -38,6 +38,10 @@ from syntara.workflows.models.workflow_definition import WorkflowDefinition, Wor
 if TYPE_CHECKING:
     from syntara.workflow_core.models import CredentialBinding
 
+# Wire-format separator for per-iteration composite activity names
+# (e.g. "body-1#iter-2"); mirrors activity_execution_sync.
+_COMPOSITE_ITER_SEP = "#iter-"
+
 
 class CredentialResolveClusterCommandHandler:
     """Resolve one opaque cluster credential reference into its credential document."""
@@ -101,11 +105,13 @@ class CredentialResolveWorkloadCommandHandler:
         """Load loop-body work whose canvas row uses a different primary key.
 
         Loop iterations dispatch under a work-item ID derived from Temporal's
-        suffixed activity ID, while the activity sync layer stores each
-        iteration under a composite row with a generated ID. Mirror the
-        completion command's correlation: the echoed runtime context carries
-        the execution and the suffixed Temporal activity ID, whose canvas ID
-        (iteration suffixes stripped) names the stored row.
+        suffixed activity ID, while the activity sync layer stores the first
+        iteration under the canvas row and each later iteration under a
+        composite ``{canvas}#iter-N`` row with a generated ID (N is the sync
+        layer's re-schedule counter, not the Temporal loop index). Mirror the
+        completion command's correlation through the echoed runtime context,
+        then select the current iteration row: the running row with the
+        highest iteration number, falling back to the base row.
         """
         execution_id = runtime_context.get("execution_id") if runtime_context else None
         temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context else None
@@ -117,17 +123,27 @@ class CredentialResolveWorkloadCommandHandler:
             return None
         if work_item_id != execution_plane_work_item_id(execution_uuid, temporal_activity_id):
             return None
+        base_activity_id = strip_loop_iteration_suffixes(temporal_activity_id)
         result = await session.exec(
             select(ActivityExecution)
             .where(
                 col(ActivityExecution.execution_id) == execution_uuid,
-                col(ActivityExecution.activity_name) == strip_loop_iteration_suffixes(temporal_activity_id),
+                (col(ActivityExecution.activity_name) == base_activity_id)
+                | (col(ActivityExecution.activity_name).startswith(f"{base_activity_id}{_COMPOSITE_ITER_SEP}")),
             )
             .options(
                 selectinload(ActivityExecution.execution).selectinload(Execution.workflow_version),  # type: ignore[arg-type]
             )
         )
-        return result.first()
+        rows = result.all()
+        if not rows:
+            return None
+        # The current iteration is the running row; once every row is
+        # terminal, return the latest so the caller's terminal-status check
+        # rejects with a state error instead of a spurious not-found.
+        running = [row for row in rows if row.status not in TERMINAL_ACTIVITY_STATUSES]
+        candidates = running or rows
+        return max(candidates, key=lambda row: row.iteration or 0)
 
     def _node_for_activity(self, activity: ActivityExecution) -> WorkflowNode:
         """Return the workflow node whose deterministic UUID matches the activity."""
@@ -137,11 +153,13 @@ class CredentialResolveWorkloadCommandHandler:
             definition = WorkflowDefinition.model_validate(workflow_version.workflow_definition)
         except ValidationError as error:
             raise CommandResourceStateError from error
+        # Composite loop rows carry a generated primary key and a composite
+        # activity_name (``{canvas}#iter-N``); match the node by the canvas ID
+        # with the iteration suffix stripped. Non-loop rows also match through
+        # their derived work-item primary key.
+        canvas_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
         for node in definition.nodes:
-            # Loop-body rows carry a generated primary key, so match the node
-            # by its canvas ID (the row's activity_name); non-loop rows also
-            # match through their derived work-item primary key.
-            if node.id == activity.activity_name or execution_plane_work_item_id(execution.id, node.id) == activity.id:
+            if node.id == canvas_name or execution_plane_work_item_id(execution.id, node.id) == activity.id:
                 return node
         raise CommandResourceStateError
 

@@ -343,16 +343,27 @@ async def test_workload_credential_command_resolves_loop_iteration_via_runtime_c
     assert response.json()["result"]["credential"] == {"token": "resolved-token"}
 
 
-@pytest.mark.asyncio
-async def test_load_loop_activity_correlates_the_canvas_row() -> None:
-    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+def _loop_row(name: str, status: ActivityStatus, iteration: int | None) -> object:
+    return SimpleNamespace(activity_name=name, status=status, iteration=iteration)
+
+
+def _loop_session(rows: list[object]) -> AsyncMock:
     session = AsyncMock()
     result = MagicMock()
-    expected = object()
-    result.first.return_value = expected
+    result.all.return_value = rows
     session.exec.return_value = result
+    return session
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_prefers_the_running_iteration_row() -> None:
+    """Later iterations resolve against their composite row, not the base row."""
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    base = _loop_row("approval", ActivityStatus.COMPLETED, 0)
+    running = _loop_row("approval#iter-2", ActivityStatus.RUNNING, 2)
+    session = _loop_session([base, running])
     execution_id = uuid4()
-    temporal_activity_id = "approval_iter_1_iter_0"
+    temporal_activity_id = "approval_iter_2"
     work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
 
     loaded = await handler._load_loop_activity(
@@ -361,10 +372,67 @@ async def test_load_loop_activity_correlates_the_canvas_row() -> None:
         {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
     )
 
-    assert loaded is expected
+    assert loaded is running
     statement = session.exec.await_args.args[0]
-    compiled = str(statement.compile(compile_kwargs={"literal_binds": False}))
-    assert "activity_name" in compiled
+    params = statement.compile(compile_kwargs={"literal_binds": False}).params
+    assert "approval" in params.values()
+    assert any(isinstance(value, str) and value.startswith("approval#iter-") for value in params.values())
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_returns_the_base_row_while_it_runs() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    base = _loop_row("approval", ActivityStatus.RUNNING, None)
+    session = _loop_session([base])
+    execution_id = uuid4()
+    temporal_activity_id = "approval_iter_0"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await handler._load_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is base
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_returns_the_latest_row_when_all_are_terminal() -> None:
+    """A fully terminal loop surfaces the latest row so handle() rejects by state."""
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    base = _loop_row("approval", ActivityStatus.COMPLETED, 0)
+    latest = _loop_row("approval#iter-3", ActivityStatus.CANCELLED, 3)
+    earlier = _loop_row("approval#iter-2", ActivityStatus.COMPLETED, 2)
+    session = _loop_session([base, earlier, latest])
+    execution_id = uuid4()
+    temporal_activity_id = "approval_iter_3"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await handler._load_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is latest
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_returns_none_without_any_rows() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    session = _loop_session([])
+    execution_id = uuid4()
+    temporal_activity_id = "approval_iter_1"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await handler._load_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is None
 
 
 @pytest.mark.asyncio
@@ -406,6 +474,7 @@ def test_node_lookup_matches_loop_rows_by_activity_name() -> None:
     handler = command_credentials.CredentialResolveWorkloadCommandHandler()
     row = activity()
     row.id = uuid4()  # composite loop rows carry a generated primary key
+    row.activity_name = "approval#iter-2"  # and a composite activity_name
 
     node = handler._node_for_activity(row)
 
