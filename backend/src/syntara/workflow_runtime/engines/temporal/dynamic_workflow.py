@@ -981,6 +981,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             "failed_activities": self.failed_nodes,
         }
 
+    def _runs_on_execution_plane(self, node: ActivityNode) -> bool:
+        """Return whether this node is dispatched to the Execution Plane.
+
+        AAP workflow nodes are included only when container dispatch is enabled.
+        """
+        return node.type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES or (
+            node.type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and aap_workflow_ep_dispatch_enabled(self._runtime_settings)
+        )
+
     async def _schedule_successors(
         self,
         completed_node_id: str,
@@ -1046,10 +1055,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             workflow.logger.info(f"Scheduling node: {successor.id} (type: {successor.type})")
             task = asyncio.create_task(self._execute_node(node=successor, graph=graph))
             pending_tasks[successor.id] = task
-            if successor.type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES or (
-                successor.type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE
-                and aap_workflow_ep_dispatch_enabled(self._runtime_settings)
-            ):
+            if self._runs_on_execution_plane(successor):
                 self._active_ep_nodes.add(successor.id)
             self._handle_converge_timeout(successor.id, graph, pending_tasks)
 
