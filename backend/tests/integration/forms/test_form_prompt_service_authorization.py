@@ -26,6 +26,7 @@ from syntara.authz.models import RoleAssignment
 from syntara.authz.models.project import Project
 from syntara.core.models import Group, User
 from syntara.core.models.group import user_groups
+from syntara.forms.audit.form_prompt import FormPromptAccessDeniedEvent
 from syntara.forms.exceptions import FormPromptNotAuthorizedError
 from syntara.forms.models.api_models import FormPromptStatus
 from syntara.forms.models.form_prompt import FormPrompt
@@ -328,8 +329,18 @@ async def test_service_submit_raises_not_authorized_for_nonresponder(
     await form_prompt_setup.configure_responders(prompt, configured_mode, test_group, multiple_local_users)
 
     service = FormPromptService(session=form_prompt_setup.session, user=form_prompt_setup.user)
-    with pytest.raises(FormPromptNotAuthorizedError) as exc_info:
-        await service.submit(prompt.id, {})
+    with patch("syntara.forms.services.form_prompt_service.AuditEventDispatcher.dispatch") as mock_dispatch:
+        with pytest.raises(FormPromptNotAuthorizedError) as exc_info:
+            await service.submit(prompt.id, {})
+
+    mock_dispatch.assert_called_once()
+    event = mock_dispatch.call_args.args[0]
+    assert isinstance(event, FormPromptAccessDeniedEvent)
+    assert event.prompt_id == prompt.id
+    assert event.execution_id == prompt.execution_id
+    assert event.user_id == form_prompt_setup.user.id
+    assert event.username == form_prompt_setup.user.username
+    assert event.action == "submit"
 
     assert exc_info.value.form_prompt_id == prompt.id
     assert exc_info.value.user_id == form_prompt_setup.user.id
@@ -344,8 +355,16 @@ async def test_service_submit_fails_closed_when_all_responder_rows_are_gone(
     prompt = await form_prompt_setup.create_prompt(responders_configured=True)
     service = FormPromptService(session=form_prompt_setup.session, user=form_prompt_setup.user)
 
-    with pytest.raises(FormPromptNotAuthorizedError):
-        await service.submit(prompt.id, {"reason": "not allowed"})
+    with patch("syntara.forms.services.form_prompt_service.AuditEventDispatcher.dispatch") as mock_dispatch:
+        with pytest.raises(FormPromptNotAuthorizedError):
+            await service.submit(prompt.id, {"reason": "not allowed"})
+
+    mock_dispatch.assert_called_once()
+    event = mock_dispatch.call_args.args[0]
+    assert isinstance(event, FormPromptAccessDeniedEvent)
+    assert event.prompt_id == prompt.id
+    assert event.user_id == form_prompt_setup.user.id
+    assert event.action == "submit"
 
     await form_prompt_setup.session.refresh(prompt)
     assert prompt.status == FormPromptStatus.PENDING

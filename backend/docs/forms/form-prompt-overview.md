@@ -264,20 +264,21 @@ granting general introspection. Approvals have the equivalent carve-out.
 
 ## Observability
 
-Three audit events live in `forms/audit/form_prompt.py`, all workflow-category events keyed
-on a form prompt URN:
+Four audit events live in `forms/audit/form_prompt.py`. Lifecycle events use the workflow
+category and a form prompt URN; responder-list denials use the security category:
 
-| Event | Severity | Actor | Payload |
-|---|---|---|---|
-| `form_prompt_created` | INFO | SYSTEM | Dispatched **inside the create transaction** via the transactional outbox, so prompt and audit row commit atomically |
-| `form_prompt_submitted` | INFO | Resolved from the principal | `outcome`, `submitted_at`, `wait_time_ms`, `field_count` |
-| `form_prompt_expired` | WARNING | SYSTEM | `expired_at`, `timeout_at` |
+| Audit event | Severity | Actor | Audit payload | Segment event |
+|---|---|---|---|---|
+| `form_prompt_created` | INFO | SYSTEM | Dispatched **inside the create transaction** via the transactional outbox, so prompt and audit row commit atomically; includes `created_at`, `field_count` | `form_prompt_presented`: `workflow_execution_id`, `prompt_node_id`, `field_count` |
+| `form_prompt_submitted` | INFO | Resolved from the principal | `outcome`, `submitted_at`, `wait_time_ms`, `field_count` | `form_prompt_submitted`: `workflow_execution_id`, `prompt_node_id`, `wait_time_ms`, `field_count`, `outcome` |
+| `form_prompt_expired` | WARNING | SYSTEM | `created_at`, `expired_at`, `timeout_at`, `field_count`, `wait_time_ms` | `form_prompt_timed_out`: `workflow_execution_id`, `prompt_node_id`, `field_count`, `wait_time_ms` |
+| `authorization_denied` | WARNING | Resolved from the principal | `resource_type`, `action` | `form_prompt_access_denied`: `workflow_execution_id`, `prompt_node_id`, `action` |
 
 Submission audit events contain metadata, not submitted field values. Values are stored with
 the prompt and protected by normal form-prompt read permissions. `display: "masked"` is a
 rendering hint; submitted values are not encrypted or redacted.
 
-Telemetry errors are swallowed so they cannot affect a submission.
+Telemetry errors are swallowed so they cannot affect prompt lifecycle changes or a submission.
 
 Handoff latency uses a monotonic clock within one process; resume latency uses Temporal
 history timestamps. Neither metric compares clocks across hosts.

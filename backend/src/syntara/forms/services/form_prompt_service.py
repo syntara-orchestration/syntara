@@ -30,6 +30,7 @@ from syntara.core.services import BaseService, GroupMembershipService
 from syntara.core.services.extensions import EnrichQueryMixin
 from syntara.core.services.user_reference_resolution import DELETED_USER_NAME, UserReferenceResolverMixin
 from syntara.forms.audit.form_prompt import (
+    FormPromptAccessDeniedEvent,
     FormPromptCreatedEvent,
     FormPromptExpiredEvent,
     FormPromptSubmittedEvent,
@@ -146,6 +147,20 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
         result = await self.session.exec(query)
         return result.one_or_none()
 
+    def _dispatch_access_denied(self, prompt: FormPrompt) -> None:
+        """Record a responder-list denial before rejecting the submission."""
+        AuditEventDispatcher.dispatch(
+            FormPromptAccessDeniedEvent(
+                prompt_id=prompt.id,
+                execution_id=prompt.execution_id,
+                prompt_node_id=prompt.prompt_node_id,
+                user_id=self.user.id,
+                username=self.user.username,
+                action="submit",
+                principal_type=self.user.__dict__.get("__principal_type__"),
+            )
+        )
+
     async def _validate_responder(self, prompt: FormPrompt) -> None:
         """Ensure the current user is configured to respond to this prompt.
 
@@ -167,6 +182,7 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
             ):
                 return
 
+            self._dispatch_access_denied(prompt)
             raise FormPromptNotAuthorizedError(prompt.id, self.user.id)
 
         if prompt.responders_configured:
@@ -178,6 +194,7 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
                 project_id=prompt.project_id,
                 user_id=self.user.id,
             )
+            self._dispatch_access_denied(prompt)
             raise FormPromptNotAuthorizedError(prompt.id, self.user.id)
 
         # No responders were configured: the route's form_prompt:submit check is sufficient.
@@ -391,6 +408,7 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
                     prompt_node_id=request.prompt_node_id,
                     initiated_by=execution.created_by,
                     created_at=form_prompt.created_at,
+                    field_count=len(request.form_definition.fields),
                 ),
                 # AuditEventDispatcher is typed for sync Session; the transactional outbox only calls
                 # add(), which AsyncSession also supports synchronously.
@@ -603,6 +621,8 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
                 prompt_node_id=prompt.prompt_node_id,
                 initiated_by=execution.created_by if execution is not None else None,
                 expired_at=datetime.now(UTC),
+                created_at=prompt.created_at,
+                field_count=len(prompt.form_definition.fields),
                 timeout_at=prompt.timeout_at,
             )
         return BatchUpdateResult(prompt_id=str(update_request.prompt_id), success=True), True, expired_event
