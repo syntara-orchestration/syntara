@@ -493,7 +493,7 @@ test.describe('Retry from failure — real backend', () => {
     await expect(retryButton).toBeDisabled()
     await app.getByRole('button', { name: 'Save parameters for retry' }).click()
     await expect(app.getByText('Edited for retry')).toBeVisible()
-    await expect(app.getByText(/"code": "echo retry-recovered"/, { exact: false })).toBeVisible()
+    await expect(app.getByText(/"url": "https:\/\/httpbin\.org\/status\/200"/, { exact: false })).toBeVisible()
     await expect(retryButton).toBeEnabled()
 
     const retryResponsePromise = app.waitForResponse(
