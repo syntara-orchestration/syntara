@@ -4,6 +4,9 @@ Revision ID: 51b91cffe64c
 Revises: a3d4f6b8c9e0
 Create Date: 2026-12-01 12:38:40.563415
 
+Downgrade permanently deletes global service accounts and their credentials and
+grants because the previous schema requires every account to have an owner.
+
 """
 
 from collections.abc import Sequence
@@ -24,10 +27,21 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Restore mandatory ownership only when every account still has an owner."""
-    # CUSTOM: Assigning arbitrary owners during downgrade would change management authority.
-    if op.get_bind().scalar(sa.text("SELECT EXISTS (SELECT 1 FROM service_accounts WHERE project_id IS NULL)")):
-        msg = "Cannot downgrade while global service accounts exist."
-        raise RuntimeError(msg)
+    """Delete global accounts and restore mandatory ownership."""
+    # CUSTOM: Remove account dependencies before restoring mandatory ownership.
+    op.execute(
+        sa.text(
+            "DELETE FROM service_account_credentials WHERE service_account_id IN "
+            "(SELECT id FROM service_accounts WHERE project_id IS NULL)"
+        )
+    )
+    op.execute(
+        sa.text(
+            "DELETE FROM role_assignments WHERE principal_id IN "
+            "(SELECT id FROM service_accounts WHERE project_id IS NULL)"
+        )
+    )
+    # Keep principals for audit attribution. Webhook associations cascade.
+    op.execute(sa.text("DELETE FROM service_accounts WHERE project_id IS NULL"))
     # END CUSTOM
     op.alter_column("service_accounts", "project_id", existing_type=sa.UUID(), nullable=False)
