@@ -542,13 +542,15 @@ class TestAAPWorkflowAuditEvents:
             ],
         )
 
+        input_config = _valid_input_config()
+
         with (
             patch.object(aap_result_module, "emit_launched") as emit_launched,
             patch.object(aap_result_module, "emit_failed") as emit_failed,
             patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
             with pytest.raises(ApplicationError):
-                await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID)
+                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID)
 
         assert emit_launched.call_count == 1
         assert emit_failed.call_count == 1
