@@ -6,7 +6,7 @@ Playwright Chromium; it does not install either. The browser launches in a
 fresh isolated process. Keep its terminal session open while testing.
 
 ```sh
-QA_PLAYWRIGHT_PROJECT=<frontend-project-with-playwright> npm --prefix packages/skill-tools run -s qa-run -- browser http://127.0.0.1:<shared-port> http://localhost:<app-port>/
+QA_PLAYWRIGHT_PROJECT=<frontend-project-with-playwright> npm --prefix packages/qa-tools run -s qa-run -- browser http://127.0.0.1:<shared-port> http://localhost:<app-port>/
 ```
 
 Give the user the shared server's `/watch` URL before starting checks. The

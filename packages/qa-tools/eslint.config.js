@@ -1,7 +1,7 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import boundaries from 'eslint-plugin-boundaries';
-import { correctnessRules, eslintIgnores } from '../eslint.base.mjs';
+import { correctnessRules, eslintIgnores } from '../eslint.base.js';
 
 
 export default tseslint.config(
@@ -15,12 +15,13 @@ export default tseslint.config(
       'boundaries/root-path': import.meta.dirname,
       'import/resolver': { typescript: { project: `${import.meta.dirname}/tsconfig.json` } },
       'boundaries/files': [
-        { pattern: 'src/*-contracts.ts', category: 'contract' },
-        { pattern: 'src/compose.ts', category: 'contract' },
-        { pattern: 'src/*-decide.ts', category: 'decision' },
-        { pattern: 'src/*-adapters.ts', category: 'adapter' },
-        { pattern: 'src/instance.ts', category: 'workflow' },
-        { pattern: 'src/*-cli.ts', category: 'cli' },
+        { pattern: 'src/qa-run/contracts.ts', category: 'contract' },
+        { pattern: 'src/qa-plan/plan.ts', category: 'workflow' },
+        { pattern: 'src/qa-run/{engine,store,export,live-server}.ts', category: 'workflow' },
+        { pattern: 'src/browser/*.ts', category: 'workflow' },
+        { pattern: 'src/qa-plan/cli.ts', category: 'cli' },
+        { pattern: 'src/qa-run-cli.ts', category: 'cli' },
+        { pattern: 'scripts/**/*.ts', category: 'cli' },
         { pattern: 'test/**/*.ts', category: 'test' },
       ],
     },
@@ -41,43 +42,22 @@ export default tseslint.config(
               allow: { to: { module: { origin: 'external', source: 'zod' } } },
             },
             {
-              from: { file: { categories: 'decision' } },
-              allow: {
-                to: [
-                  { file: { categories: ['contract', 'decision'] } },
-                  { module: { origin: 'core', source: 'node:crypto' } },
-                ],
-              },
-            },
-            {
-              from: { file: { categories: 'adapter' } },
-              allow: {
-                to: [{ file: { categories: ['contract', 'adapter'] } }, { module: { origin: ['external', 'core'] } }],
-              },
-            },
-            {
               from: { file: { categories: 'workflow' } },
               allow: {
-                to: [
-                  { file: { categories: ['contract', 'decision', 'adapter', 'workflow'] } },
-                  { module: { origin: ['external', 'core'] } },
-                ],
+                to: [{ file: { categories: ['contract', 'workflow'] } }, { module: { origin: ['external', 'core'] } }],
               },
             },
             {
               from: { file: { categories: 'cli' } },
               allow: {
-                to: [
-                  { file: { categories: ['contract', 'decision', 'workflow'] } },
-                  { module: { origin: ['external', 'core'] } },
-                ],
+                to: [{ file: { categories: ['contract', 'workflow'] } }, { module: { origin: ['external', 'core'] } }],
               },
             },
             {
               from: { file: { categories: 'test' } },
               allow: {
                 to: [
-                  { file: { categories: ['contract', 'decision', 'adapter', 'workflow', 'cli', 'test'] } },
+                  { file: { categories: ['contract', 'workflow', 'cli', 'test'] } },
                   { module: { origin: ['external', 'core'] } },
                 ],
               },

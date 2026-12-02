@@ -1,9 +1,9 @@
 # Structured run record
 
 Use the version 2 schemas in
-[qa-run-contracts.ts](../../../../packages/skill-tools/src/qa-run/contracts.ts)
+[qa-run-contracts.ts](../../../../packages/qa-tools/src/qa-run/contracts.ts)
 and the plan schema in
-[qa-plan.ts](../../../../packages/skill-tools/src/qa-plan/plan.ts).
+[qa-plan.ts](../../../../packages/qa-tools/src/qa-plan/plan.ts).
 
 ## Prepare and start
 
@@ -37,7 +37,7 @@ Use the current, verified runtime identity in the command:
 
 ```sh
 QA_RUN_RUNTIME_IDENTITY='<verified identity>' \
-  npm --prefix packages/skill-tools run -s qa-run -- serve <plan.json> <local-app-url>
+  npm --prefix packages/qa-tools run -s qa-run -- serve <plan.json> <local-app-url>
 ```
 
 The startup output gives the run directory and `/watch` URL. Runs are scoped
@@ -109,7 +109,7 @@ Use the same URL and the original input, available as `plan.json` in the saved r
 
 ```sh
 QA_RUN_RUNTIME_IDENTITY='<freshly verified identity>' \
-  npm --prefix packages/skill-tools run -s qa-run -- serve <plan.json> <local-app-url> \
+  npm --prefix packages/qa-tools run -s qa-run -- serve <plan.json> <local-app-url> \
   --resume <run-directory>
 ```
 
