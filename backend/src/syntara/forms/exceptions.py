@@ -142,10 +142,10 @@ class FormPromptNotPendingError(FormError):
 class FormDefinitionError(FormError, SafeValueError):
     """Raised when a form definition is invalid. Carries structured per-field errors.
 
-    Subclasses ValueError so that, when raised from a pydantic validator, it is wrapped
-    in a ValidationError instead of escaping model parsing. Request models such as
-    ``WorkflowUpdate`` rely on that to fall back to the raw dict and report invalid
-    defaults as validation findings rather than failing with a 500.
+    Subclasses ValueError so pydantic reports it as a validation error rather than
+    letting it propagate out of ``model_validate``. Request models such as
+    ``WorkflowUpdate`` rely on that to fall back to the raw dict, so invalid defaults
+    are reported as findings instead of failing the request with a 500.
     """
 
     def __init__(self, errors: list[FormFieldError], form_id: str | None = None) -> None:
