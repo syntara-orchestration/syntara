@@ -4,7 +4,7 @@
   "builder": "__PLACEHOLDER__/builder",
   "executions": "__PLACEHOLDER__/executions",
   "approvals": "__PLACEHOLDER__/approvals",
-  "tasks": "__PLACEHOLDER__/tasks",
+  "approvalResponses": "__PLACEHOLDER__/approval-responses",
   "formResponses": "__PLACEHOLDER__/form-responses",
   "formsAndSteps": "__PLACEHOLDER__/develop-forms_and_steps",
   "credentials": "__PLACEHOLDER__/credentials",
