@@ -237,9 +237,8 @@ function findSyn(): string {
   const configured = process.env['SYN_BIN'];
   if (configured !== undefined && configured.length > 0) return resolve(configured);
   const probe = spawnSync('syn', ['--help'], { encoding: 'utf8' });
-  if (probe.error === undefined) return 'syn';
-  const fallback = join(repoRoot, 'bin', 'syn');
-  return resolve(fallback);
+  if (probe.error !== undefined) throw new HandoffError('Cannot find syn; set SYN_BIN or add syn to PATH');
+  return 'syn';
 }
 
 function resolveUiPort(repo: string, expectedBranch: string): number {
