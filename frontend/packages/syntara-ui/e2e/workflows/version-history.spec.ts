@@ -159,7 +159,9 @@ test.describe('Version History Panel @pr-check', () => {
       await view.focus()
       await app.keyboard.press('Shift+Tab')
       await expect(save).toBeFocused()
-      await expect(app.getByRole('tooltip')).toContainText('Script steps')
+      await expect(app.getByRole('tooltip')).toHaveText(
+        "This workflow contains step types that your assigned policies don't allow you to edit."
+      )
       await app.keyboard.press('Enter')
       await expect(prompt).toBeVisible()
 
