@@ -120,7 +120,7 @@ def _execution() -> Execution:
 
 
 def _completion_for_execution(execution: Execution) -> MessageEnvelope:
-    temporal_activity_id = "activity-id"
+    temporal_activity_id = "script"
     return cast(
         "MessageEnvelope",
         completion(
@@ -227,12 +227,12 @@ async def test_completion_command_resolves_temporal_activity_and_acknowledges(ca
     if outcome is CompletionStatus.COMPLETED:
         temporal.complete_async_activity.assert_awaited_once_with(
             temporal_workflow_id="workflow-id",
-            activity_id="activity-id",
+            activity_id="script",
             result={"output": {"return_code": 0, "stdout": "ok", "stderr": ""}},
         )
     elif outcome is CompletionStatus.CANCELLED:
         temporal.report_cancellation_async_activity.assert_awaited_once_with(
-            temporal_workflow_id="workflow-id", activity_id="activity-id"
+            temporal_workflow_id="workflow-id", activity_id="script"
         )
         temporal.fail_async_activity.assert_not_awaited()
     else:
@@ -307,7 +307,7 @@ async def test_completion_without_runtime_context_remains_retryable(callback):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
         response = await client.post(
             "/api/execution_plane/v1/commands",
-            json=completion(execution_plane_work_item_id(execution.id, "activity-id"), {}).model_dump(mode="json"),
+            json=completion(execution_plane_work_item_id(execution.id, "script"), {}).model_dump(mode="json"),
         )
     assert response.status_code == 404
 
@@ -393,6 +393,44 @@ async def test_completion_uses_injected_resolution_strategy() -> None:
         activity_id="activity-id",
         error=temporal.fail_async_activity.await_args.kwargs["error"],
     )
+
+
+@pytest.mark.asyncio
+async def test_completion_rejects_unsupported_node_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    execution = _execution()
+    execution.workflow_version.workflow_definition["nodes"][0]["type"] = "wait"
+    execution.workflow_version.workflow_definition["nodes"][0]["parameters"] = {"duration": 900}
+    definition = execution.workflow_version.workflow_definition
+    node = WorkflowDefinition.model_validate(definition).nodes[0]
+    resolution = CompletionResolution(
+        execution=execution,
+        node=node,
+        temporal_activity_id="activity-id",
+    )
+
+    class UnsupportedNodeStrategy:
+        async def resolve(self, context: object, work_item_id: object, runtime_context: object) -> CompletionResolution:
+            return resolution
+
+    async def no_plugin(session: object, node_type: object) -> None:
+        return None
+
+    monkeypatch.setattr(command_completion, "get_execution_plane_plugin_by_node_type", no_plugin)
+    temporal = AsyncMock()
+    handler = command_completion.CompletionCommandHandler()
+    handler._resolution_strategy = UnsupportedNodeStrategy()
+
+    delivered = await handler._complete_activity(
+        context=AOCommandContext(AsyncMock(), temporal),
+        work_id=uuid4(),
+        status=CompletionStatus.CANCELLED,
+        result={},
+        runtime_context={"execution_id": str(execution.id)},
+    )
+
+    assert delivered is False
+    temporal.report_cancellation_async_activity.assert_not_awaited()
+    temporal.fail_async_activity.assert_not_awaited()
 
 
 @pytest.mark.asyncio
