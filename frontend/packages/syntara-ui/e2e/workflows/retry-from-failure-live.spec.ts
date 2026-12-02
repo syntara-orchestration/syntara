@@ -240,7 +240,7 @@ async function expectWorkflowParameterUnchanged(app: Page, workflowId: string): 
   if (!isRecord(body) || !isRecord(body['version'])) {
     throw new Error('Workflow response did not contain its current version')
   }
-  expect(nodeParameters(body['version']['workflow_definition'], 'step2')['code']).toBe('exit 1')
+  expect(nodeParameters(body['version']['workflow_definition'], 'step2')['url']).toBe('https://httpbin.org/status/500')
 }
 
 async function expectRetryPanelHasNoA11yViolations(page: Page): Promise<void> {
@@ -261,27 +261,29 @@ test.describe('Retry from failure — real backend', () => {
       const project = await createProjectViaApi(page, buildUniqueName('e2e-retry-from-failure-project'))
       testProjectId = project.id
 
+      // Script execution is disabled in this CI persona; HTTP requests provide
+      // the success and failure responses needed by these retry scenarios.
       failedRun = await createRun(page, {
         name: buildUniqueName('e2e-retry-failure'),
         projectId: project.id,
         nodes: [
           {
             id: 'step1',
-            type: 'script',
+            type: 'http_request',
             name: 'First Step',
-            parameters: { language: 'bash', code: 'echo first-step' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/anything?step=first' },
           },
           {
             id: 'step2',
-            type: 'script',
+            type: 'http_request',
             name: 'Second Step',
-            parameters: { language: 'bash', code: 'exit 1' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/status/500' },
           },
           {
             id: 'step3',
-            type: 'script',
+            type: 'http_request',
             name: 'Third Step',
-            parameters: { language: 'bash', code: 'echo downstream-step' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/anything?step=downstream' },
           },
         ],
         edges: [
@@ -298,9 +300,9 @@ test.describe('Retry from failure — real backend', () => {
         nodes: [
           {
             id: 'completed_step',
-            type: 'script',
+            type: 'http_request',
             name: 'Completed Step',
-            parameters: { language: 'bash', code: 'echo completed' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/status/200' },
           },
         ],
         edges: [{ from: 'trigger_manual', to: 'completed_step' }],
@@ -313,15 +315,15 @@ test.describe('Retry from failure — real backend', () => {
         nodes: [
           {
             id: 'branch_a',
-            type: 'script',
+            type: 'http_request',
             name: 'Branch A',
-            parameters: { language: 'bash', code: 'exit 1' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/status/500' },
           },
           {
             id: 'branch_b',
-            type: 'script',
+            type: 'http_request',
             name: 'Branch B',
-            parameters: { language: 'bash', code: 'exit 1' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/status/500' },
           },
         ],
         edges: [
@@ -477,14 +479,16 @@ test.describe('Retry from failure — real backend', () => {
     await selectFailedStepInDetails(app, 'Second Step')
     await openRetryPanel(app)
 
-    await expect(app.getByText(/"code": "exit 1"/, { exact: false })).toBeVisible()
+    await expect(app.getByText(/"url": "https:\/\/httpbin\.org\/status\/500"/, { exact: false })).toBeVisible()
     await app.getByRole('button', { name: 'Edit parameters for retry' }).click()
     await expect(app.getByTestId('inline-code-editor').locator('.view-lines')).toBeVisible()
     await fillCodeEditor(app, {
-      value: '{"code":"echo retry-recovered"}',
+      value: '{"url":"https://httpbin.org/status/200"}',
       label: 'Input parameters for Second Step',
     })
-    await expect(app.getByTestId('inline-code-editor').locator('.view-lines')).toContainText('echo retry-recovered')
+    await expect(app.getByTestId('inline-code-editor').locator('.view-lines')).toContainText(
+      'https://httpbin.org/status/200'
+    )
     const retryButton = app.getByRole('button', { name: 'Retry 2 steps' })
     await expect(retryButton).toBeDisabled()
     await app.getByRole('button', { name: 'Save parameters for retry' }).click()
@@ -504,7 +508,7 @@ test.describe('Retry from failure — real backend', () => {
     if (!isRecord(payload) || !isRecord(payload['input_parameter_overrides'])) {
       throw new Error('Retry request did not include input_parameter_overrides')
     }
-    expect(payload['input_parameter_overrides']['step2']).toEqual({ code: 'echo retry-recovered' })
+    expect(payload['input_parameter_overrides']['step2']).toEqual({ url: 'https://httpbin.org/status/200' })
     expect(retryBody['retried_from_execution_id']).toBe(run.executionId)
 
     await expect(app.getByText('Retry started')).toBeVisible()
