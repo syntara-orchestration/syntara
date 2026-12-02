@@ -975,14 +975,14 @@ wheels = [
 
 [[package]]
 name = "execution-plane-client"
-version = "0.1.30"
+version = "0.1.31"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/30/90/930957d4f5010121aa00953cc2d49022f235c8d2aba91522835a32b8dba6/execution_plane_client-0.1.30.tar.gz", hash = "sha256:2b36c8e21027c141b27878b39b1099530203a2db4a00a3b1985eef894def7359", size = 21594, upload-time = "2026-12-01T19:45:25.362Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/64/2d2567946e1bce6be2fd3bc3a1072c406a11b4623c8845ad03622aae5561/execution_plane_client-0.1.31.tar.gz", hash = "sha256:de1c74abf12f26d9530bd0c41fc067b9cbbe7d4f5a7f01113ac203dad7e83653", size = 21596, upload-time = "2026-12-02T15:36:26.65Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/21/31/6b940c6c43f6766fac16b8489329dc94fad38f721e9b4f949ad00805572c/execution_plane_client-0.1.30-py3-none-any.whl", hash = "sha256:71553552a4014b1582f211331822b91ec341f4b1fbe44dff083775eca796adb7", size = 34164, upload-time = "2026-12-01T19:45:24.215Z" },
+    { url = "https://files.pythonhosted.org/packages/81/fe/4f86285b3b2b76b984b8c94e6b0a2bb55408b8c325698d0c4976774f7343/execution_plane_client-0.1.31-py3-none-any.whl", hash = "sha256:fba01b356dae6251b3c329359adc3c14a82fd65c5e3d5f6682aeadeac2141319", size = 34163, upload-time = "2026-12-02T15:36:25.694Z" },
 ]
 
 [[package]]
@@ -4455,7 +4455,7 @@ requires-dist = [
     { name = "boto3-stubs", extras = ["s3"], marker = "extra == 'dev'", specifier = ">=1.35.0" },
     { name = "cachetools", specifier = ">=5.0" },
     { name = "cryptography", specifier = ">=48.0.1" },
-    { name = "execution-plane-client", specifier = ">=0.1.30,<0.2.0" },
+    { name = "execution-plane-client", specifier = ">=0.1.31,<0.2.0" },
     { name = "fastapi", specifier = ">=0.135.0" },
     { name = "fastmcp", marker = "extra == 'dev'", specifier = ">=3.2.0,<4.0.0" },
     { name = "filelock", specifier = ">=4.2.1" },
