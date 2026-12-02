@@ -85,6 +85,19 @@ packages.
 Execution Plane provisioning is outside Syn's supported runtime. Supply it
 separately and record its readiness as a QA prerequisite.
 
+## State and data
+
+QA run state is scoped to the checkout. By default it lives under
+`<git-common-dir>/qa-runs/<repo>/<PR>/<run-id>/` (normally
+`.git/qa-runs/...`). Keeping it inside the Git directory means it is never
+committed and is not removed by `git clean`. Set `QA_RUN_STATE_DIR` to use a
+different root.
+
+Syn state is different. Syn manages shared containers, databases, and multiple
+worktrees, so its records, logs, and lifecycle journal belong to the user, not
+one checkout. They live under `~/.local/state/syn/` and can be moved with
+`SYN_STATE_DIR` or `XDG_STATE_HOME`.
+
 ## QA source and publication behavior
 
 At invocation, select the source list with the user. Sources can include
