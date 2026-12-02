@@ -41,7 +41,7 @@ _AAP_CA_CERTIFICATE_CONTEXT_KEY = "aapCaCertificate"
 
 _RESOLVED_INTEGRATION_FIELD = "_resolved_integration"
 
-_PLUGIN_NAME = "aap-workflow"
+_PLUGIN_NAME = "aap-wf"
 
 
 def _aap_runtime_context(input_config: dict[str, Any]) -> dict[str, object]:

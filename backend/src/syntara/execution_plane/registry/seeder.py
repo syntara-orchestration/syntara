@@ -42,12 +42,12 @@ _PLUGIN_SEEDS = (
         "quay.io/aap/ansible-automation-platform/ao-bash-rhel9:devel",
     ),
     (
-        "aap-workflow",
+        "aap-wf",
         NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
-        "syntara.aap.aap-workflow",
-        "aap-workflow.yaml",
-        "RELATED_IMAGE_AAP_WORKFLOW",
-        "quay.io/aap/ansible-automation-platform/ao-aap-workflow-rhel9:devel",
+        "syntara.aap.aap-wf",
+        "aap-wf.yaml",
+        "RELATED_IMAGE_AAP_WF",
+        "quay.io/aap/ansible-automation-platform/ao-aap-wf-rhel9:devel",
     ),
 )
 
