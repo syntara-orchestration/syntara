@@ -110,21 +110,6 @@ def approval_temporal_activity_id(
     return join_loop_iteration_id(node_id, loop_index_chain(node_id, loop_body_map, node_control_data))
 
 
-def loop_body_temporal_activity_id(
-    node_id: str,
-    loop_body_map: Mapping[str, str],
-    node_control_data: Mapping[str, Mapping[str, Any]],
-) -> str:
-    """Temporal ID for an ordinary activity, including its full loop path.
-
-    New executions use the loop-index chain. Pre-patch in-flight executions
-    keep the canvas node ID so replay schedules the same Temporal command.
-    """
-    if not use_unique_loop_iteration_ids():
-        return node_id
-    return join_loop_iteration_id(node_id, loop_index_chain(node_id, loop_body_map, node_control_data))
-
-
 def loop_control_activity_id(
     node_id: str,
     current_index: int,

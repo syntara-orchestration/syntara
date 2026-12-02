@@ -63,10 +63,7 @@ from syntara.workflow_core.models import (
 from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
 from syntara.workflow_runtime.engines.temporal.approval_mixin import WorkflowApprovalMixin
 from syntara.workflow_runtime.engines.temporal.converge_mixin import WorkflowConvergeMixin
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
-    loop_body_temporal_activity_id,
-    loop_control_activity_id,
-)
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import loop_control_activity_id
 from syntara.workflow_runtime.engines.unified_eval import safe_eval_with_namespace
 
 # Trigger types allowed for dynamic dispatch via Temporal activities.
@@ -219,7 +216,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         self._timeout_tasks: dict[str, asyncio.Task[Any]] = {}
         self._timed_out_converge_nodes: set[str] = set()
         self._detached_nodes: set[str] = set()
-        self._active_ep_nodes: dict[str, str] = {}
+        self._active_ep_nodes: set[str] = set()
         self._converge_branch_nodes: dict[str, set[str]] = {}
         self._cof_failed_nodes: set[str] = set()
         self._secret_values: set[str] = set()
@@ -341,7 +338,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             return
 
         del pending_tasks[completed_node_id]
-        self._active_ep_nodes.pop(completed_node_id, None)
+        self._active_ep_nodes.discard(completed_node_id)
 
         try:
             output = await task
@@ -357,10 +354,8 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             return
 
         self.resolver.set_namespace(completed_node_id, {**output, "status": "completed"})
-        self._append_activity_history(
-            self.activity_output_history,
-            completed_node_id,
-            {**output, "status": "completed"},
+        self.activity_output_history.setdefault(completed_node_id, []).append(
+            copy.deepcopy({**output, "status": "completed"})
         )
         completed_node = graph.get_node(completed_node_id)
         if completed_node.type == NodeType.APPROVAL:
@@ -460,7 +455,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         graph: WorkflowGraph,
     ) -> None:
         """Keep failed output available to iteration-specific sync queries."""
-        self._append_activity_history(self.activity_output_history, node_id, namespace_entry)
+        self.activity_output_history.setdefault(node_id, []).append(copy.deepcopy(namespace_entry))
         failed_node = graph.get_node(node_id)
         history_activity_id: str | None = None
         if failed_node.type == NodeType.LOOP:
@@ -473,19 +468,6 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             history_activity_id = self._approval_activity_id(node_id)
         if history_activity_id and history_activity_id != node_id:
             self.activity_output_history.setdefault(history_activity_id, []).append(copy.deepcopy(namespace_entry))
-
-    def _append_activity_history(
-        self,
-        history: dict[str, list[dict[str, Any]]],
-        node_id: str,
-        value: dict[str, Any],
-    ) -> None:
-        """Store node history under both the canvas and canonical Temporal IDs."""
-        entry = copy.deepcopy(value)
-        history.setdefault(node_id, []).append(entry)
-        temporal_activity_id = loop_body_temporal_activity_id(node_id, self.loop_body_map, self.node_control_data)
-        if temporal_activity_id != node_id:
-            history.setdefault(temporal_activity_id, []).append(copy.deepcopy(value))
 
     def _route_failure_after_recording(
         self,
@@ -702,19 +684,19 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
 
     async def _cancel_execution_plane_work_nodes(self, node_ids: list[str], *, reason: str) -> None:
         """Best-effort cancel Execution Plane work for active EP-capable nodes."""
-        activity_ids = [self._active_ep_nodes[node_id] for node_id in node_ids if node_id in self._active_ep_nodes]
-        if not activity_ids:
+        active_node_ids = [node_id for node_id in node_ids if node_id in self._active_ep_nodes]
+        if not active_node_ids:
             return
 
         try:
             cleanup_activity_id = uuid5(
                 UUID(self.execution_id),
-                f"cancel-execution-plane:{','.join(sorted(activity_ids))}",
+                f"cancel-execution-plane:{','.join(sorted(active_node_ids))}",
             )
             await asyncio.shield(
                 workflow.execute_activity(
                     cancel_execution_plane_work_activity,
-                    args=[self.execution_id, activity_ids, reason],
+                    args=[self.execution_id, active_node_ids, reason],
                     activity_id=f"__internal__cancel_ep_{cleanup_activity_id}",
                     start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
                     retry_policy=RetryPolicy(maximum_attempts=1),
@@ -723,11 +705,11 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         except Exception:  # noqa: BLE001
             workflow.logger.warning(
                 "Failed to cancel Execution Plane work (best-effort)",
-                extra={"activity_ids": activity_ids, "reason": reason},
+                extra={"node_ids": active_node_ids, "reason": reason},
             )
         finally:
-            for node_id in node_ids:
-                self._active_ep_nodes.pop(node_id, None)
+            for node_id in active_node_ids:
+                self._active_ep_nodes.discard(node_id)
 
     def _cleanup_timeout_tasks(self) -> None:
         """Cancel any remaining converge timeout background tasks."""
@@ -830,11 +812,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             task = asyncio.create_task(self._execute_node(node=successor, graph=graph))
             pending_tasks[successor.id] = task
             if successor.type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
-                self._active_ep_nodes[successor.id] = loop_body_temporal_activity_id(
-                    successor.id,
-                    self.loop_body_map,
-                    self.node_control_data,
-                )
+                self._active_ep_nodes.add(successor.id)
             self._handle_converge_timeout(successor.id, graph, pending_tasks)
 
         # Check if a loop body just completed and needs re-iteration
@@ -1336,7 +1314,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             await workflow.execute_activity(
                 activity_name,
                 args=args,
-                activity_id=loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data),
+                activity_id=node.id,
                 start_to_close_timeout=timedelta(seconds=timeout_seconds),
                 heartbeat_timeout=heartbeat_timeout,
                 retry_policy=retry_policy,
@@ -1360,13 +1338,11 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             msg = "Wait duration must be a positive integer (seconds)"
             raise ApplicationError(msg, type="ConfigError", non_retryable=True)
 
-        temporal_activity_id = loop_body_temporal_activity_id(node_id, self.loop_body_map, self.node_control_data)
-
         # Step 1: Start wait activity (validates config + global max, calls raise_complete_async)
         wait_handle = workflow.start_activity(
             ActivityName.WAIT,
             args=[resolved_parameters, outputs],
-            activity_id=temporal_activity_id,
+            activity_id=node_id,
             start_to_close_timeout=timedelta(seconds=total_seconds + self._TEMPORAL_MARGIN),
         )
 
@@ -1377,9 +1353,9 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         # Step 3: Complete the async wait activity via local activity
         await workflow.execute_local_activity(
             complete_wait,
-            args=[workflow.info().workflow_id, workflow.info().run_id, temporal_activity_id],
+            args=[workflow.info().workflow_id, workflow.info().run_id, node_id],
             start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
-            activity_id=f"__internal__complete_wait_{temporal_activity_id}",
+            activity_id=f"__internal__complete_wait_{node_id}",
         )
 
         # Await the handle to get the activity result
@@ -1422,7 +1398,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             await workflow.execute_activity(
                 ActivityName.CONVERGE,
                 args=[parameters_with_counts, outputs, predecessor_results],
-                activity_id=loop_body_temporal_activity_id(node_id, self.loop_body_map, self.node_control_data),
+                activity_id=node_id,
                 start_to_close_timeout=timedelta(seconds=timeout_seconds),
             ),
         )
@@ -1652,7 +1628,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
 
         timeout_seconds = resolve_timeout(node, self._runtime_settings)
         self.node_inputs[node.id] = copy.deepcopy(resolved_parameters)
-        self._append_activity_history(self.activity_input_history, node.id, resolved_parameters)
+        self.activity_input_history.setdefault(node.id, []).append(copy.deepcopy(resolved_parameters))
         if node.type == NodeType.APPROVAL:
             history_activity_id = self._approval_activity_id(node.id)
             if history_activity_id != node.id:
