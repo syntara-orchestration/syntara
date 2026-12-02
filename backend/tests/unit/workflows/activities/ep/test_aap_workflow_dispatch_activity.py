@@ -335,6 +335,28 @@ class TestAAPWorkflowDispatch:
         assert exc_info.value.non_retryable is True
         assert exc_info.value.details[0]["output"]["workflow_job_id"] == 42
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("result_status", ["running", None])
+    async def test_invalid_result_status_is_rejected_as_protocol_error(self, result_status: str | None) -> None:
+        """A non-terminal workload status must not complete the activity as success."""
+        output: dict[str, Any] = {"workflow_job_id": 42, "workflow_job_status": "running"}
+        if result_status is not None:
+            output["status"] = result_status
+        _FakeEPClient.responses = [{"status": "completed", "result": {"output": output}}]
+
+        with (
+            patch.object(aap_result_module, "emit_launched") as emit_launched,
+            patch.object(aap_result_module, "emit_completed") as emit_completed,
+        ):
+            with pytest.raises(ApplicationError) as exc_info:
+                await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID)
+
+        assert exc_info.value.type == "ExecutionPlaneProtocolError"
+        assert exc_info.value.non_retryable is True
+        # No audit events for an unvalidated result.
+        assert emit_launched.call_count == 0
+        assert emit_completed.call_count == 0
+
 
 class TestAAPWorkflowAuditEvents:
     """Audit events are derived from the projected result."""
