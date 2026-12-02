@@ -194,6 +194,9 @@ export function BuilderEditorToolbar({
       workflowName,
       workflowDescription,
       onPendingImport,
+      // Explicit Verify path only: enables the direct self-reference rule. Save-time
+      // (useBuilderValidation) is intentionally not threaded, so draft saving is unaffected.
+      currentWorkflowId: workflow?.id,
     })
 
   const hasNoSteps = useWorkflowStore((s) => (s.currentWorkflow?.workflow?.activities?.length ?? 0) === 0)
@@ -325,7 +328,11 @@ export function BuilderEditorToolbar({
       {embedOpen && (
         <EmbedWorkflowDialog
           isOpen
-          onClose={() => setEmbedOpen(false)}
+          onClose={() => {
+            setEmbedOpen(false)
+            // Return focus to the Workflow actions toggle so keyboard users continue where they opened it.
+            requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Workflow actions"]')?.focus())
+          }}
           projectId={projectId}
           currentWorkflowId={workflow?.id}
         />
