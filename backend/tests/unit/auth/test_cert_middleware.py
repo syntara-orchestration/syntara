@@ -190,6 +190,22 @@ class TestClientCertAuthMiddleware:
         assert scope["state"]["cert_cn"] == "worker.ao.svc"
         app.assert_called_once()
 
+    @pytest.mark.asyncio
+    async def test_execution_plane_cert_is_allowlisted_without_service_identity(self) -> None:
+        """The EP callback certificate is valid only for its scoped callback identity."""
+        with patch("syntara.auth.cert_middleware.get_settings") as mock:
+            mock.return_value.s2s_tls_enabled = True
+            mock.return_value.s2s_tls_cn_allowlist = ["worker.ao.svc", "execution-plane-callback.ao.svc"]
+            mock.return_value.s2s_tls_crl_path = None
+            middleware = ClientCertAuthMiddleware(AsyncMock())
+
+        scope = _make_scope(peercert=_make_peercert("execution-plane-callback.ao.svc"))
+        await middleware(scope, AsyncMock(), AsyncMock())
+
+        assert scope["state"]["is_cert_authenticated"] is False
+        assert scope["state"]["is_allowlisted_client_cert"] is True
+        assert scope["state"]["cert_cn"] == "execution-plane-callback.ao.svc"
+
     @pytest.mark.usefixtures("_tls_enabled")
     @pytest.mark.asyncio
     async def test_cert_without_allowlist_gets_no_service_identity(self) -> None:
