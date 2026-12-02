@@ -9,7 +9,7 @@ export async function createWorkflowViaApi(page: Page, name: string): Promise<{ 
       name,
       project_id: project.id,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
         nodes: [
@@ -32,7 +32,7 @@ export async function updateWorkflowViaApi(page: Page, workflowId: string, descr
   const resp = await apiRequest(page, 'patch', `/workflows/${workflowId}`, {
     data: {
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'updated',
         description,
         triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
@@ -63,7 +63,7 @@ export async function simulateConcurrentSave(page: Page, workflowId: string) {
   const resp = await apiRequest(page, 'patch', `/workflows/${workflowId}`, {
     data: {
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'concurrent-update',
         description: 'Simulated concurrent save',
         triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],

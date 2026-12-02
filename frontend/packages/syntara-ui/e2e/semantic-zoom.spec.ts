@@ -11,7 +11,7 @@ const IMPORTED_STEP_COUNT = 60
 
 function createLargeWorkflowDefinition(name: string): V2WorkflowDefinition {
   return {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name,
     description: 'Large workflow for semantic-zoom regression coverage',
     triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],

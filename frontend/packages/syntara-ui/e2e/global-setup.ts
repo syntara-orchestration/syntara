@@ -125,7 +125,7 @@ async function probeExecutionEngine(
         name: `__e2e_probe_${Date.now()}`,
         project_id: projectId,
         workflow_definition: {
-          schema_version: '2.0.0',
+          schema_version: '2.1.0',
           name: '__e2e_probe',
           triggers: [{ id: 't1', type: 'manual_trigger', name: 'Probe trigger', parameters: {} }],
           nodes: [

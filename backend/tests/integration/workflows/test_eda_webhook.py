@@ -95,7 +95,7 @@ async def eda_workflow(
 ) -> Workflow:
     """Create a published workflow with an EDA trigger and bind the mock SA."""
     workflow_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Test EDA Workflow",
         "triggers": [
             {
@@ -143,7 +143,7 @@ async def eda_workflow_with_schema(
     }
 
     workflow_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Test EDA Workflow With Schema",
         "triggers": [
             {
@@ -440,7 +440,7 @@ class TestCrossTypePathIsolation:
             description=None,
             labels={},
             workflow_definition={
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "Generic Webhook Workflow",
                 "triggers": [
                     {
@@ -463,7 +463,7 @@ class TestCrossTypePathIsolation:
             description=None,
             labels={},
             workflow_definition={
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "EDA Webhook Workflow",
                 "triggers": [
                     {

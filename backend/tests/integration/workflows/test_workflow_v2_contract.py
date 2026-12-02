@@ -36,7 +36,7 @@ from syntara.workflows.validators.workflow_definition import WorkflowValidator
 def _minimal_workflow(**overrides: object) -> dict[str, Any]:
     """Build a minimal valid V2 workflow definition."""
     base: dict[str, Any] = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test-workflow",
         "description": "A test workflow",
         "triggers": [
@@ -60,7 +60,7 @@ def _minimal_workflow(**overrides: object) -> dict[str, Any]:
 def _multi_node_workflow() -> dict[str, Any]:
     """Build a workflow with trigger -> condition -> script / converge."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "multi-node-workflow",
         "triggers": [
             {"id": "trigger_1", "type": "manual_trigger", "parameters": {}},
@@ -113,7 +113,7 @@ class TestWorkflowDefinitionStructure:
         self.validator.validate_workflow_definition(_minimal_workflow())
 
     def test_requires_schema_version_2(self) -> None:
-        """Workflow must declare schema_version '2.0.0'."""
+        """Workflow must declare schema_version '2.1.0'."""
         defn = _minimal_workflow(schema_version="1.0.0")
         with pytest.raises(SafeValueError, match="schema_version"):
             self.validator.validate_workflow_definition(defn)
@@ -166,7 +166,7 @@ class TestWorkflowGraphConstruction:
         """Graph stores schema_version, name, description as metadata."""
         defn = _minimal_workflow()
         graph = WorkflowGraph.from_dict(defn)
-        assert graph.metadata["schema_version"] == "2.0.0"
+        assert graph.metadata["schema_version"] == "2.1.0"
         assert graph.metadata["name"] == "test-workflow"
 
     def test_trigger_nodes_detected(self) -> None:
@@ -197,7 +197,7 @@ class TestWorkflowGraphConstruction:
         # The trigger is gone, so the edge from trigger_1 will also fail
         # Use a definition with no triggers and adjust edges
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "nodes": [
                 {"id": "script_1", "type": "script_python", "parameters": {"code": "x=1"}},
             ],
@@ -530,7 +530,7 @@ class TestNodeSettingsValidation:
     def test_script_node_with_settings_no_retry_tier(self) -> None:
         """Script nodes use nodeSettingsNoRetry tier (cof + timeout, no retry)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -549,7 +549,7 @@ class TestNodeSettingsValidation:
     def test_aap_job_template_with_settings_full_tier(self) -> None:
         """AAP job template nodes use nodeSettingsFull tier (cof + timeout + retry)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -574,7 +574,7 @@ class TestNodeSettingsValidation:
     def test_converge_node_with_settings_cof_tier(self) -> None:
         """Converge nodes use nodeSettingsCof tier (continue_on_failure only)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -608,7 +608,7 @@ class TestNodeSettingsValidation:
     def test_approval_node_with_settings_no_retry_tier(self) -> None:
         """Approval nodes use nodeSettingsNoRetry tier (cof + timeout, no retry)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -632,7 +632,7 @@ class TestNodeSettingsValidation:
     def test_http_request_with_settings_full_tier(self) -> None:
         """HTTP request nodes use nodeSettingsFull tier (cof + timeout + retry)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -663,7 +663,7 @@ class TestNodeSettingsValidation:
     def test_rejects_retry_policy_on_script_node(self) -> None:
         """Script nodes (NoRetry tier) should reject retry_policy."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -685,7 +685,7 @@ class TestNodeSettingsValidation:
     def test_rejects_timeout_on_converge_node(self) -> None:
         """Converge nodes (Cof tier) should reject timeout."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -715,7 +715,7 @@ class TestNodeSettingsValidation:
     def test_settings_field_is_optional(self) -> None:
         """Settings field is optional on all node types."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [

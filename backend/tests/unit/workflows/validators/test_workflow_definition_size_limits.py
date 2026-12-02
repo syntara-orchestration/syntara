@@ -26,7 +26,7 @@ def validator() -> WorkflowValidator:
 
 def _valid_definition() -> dict[str, Any]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test-workflow",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
         "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "print(1)"}}],
@@ -50,7 +50,7 @@ def _many_nodes_definition(node_count: int) -> dict[str, Any]:
         edges.append({"from": f"node_{i}", "to": f"node_{i + 1}"})
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": f"chain-{node_count}",
         "triggers": [{"id": trigger_id, "type": "manual_trigger", "parameters": {}}],
         "nodes": nodes,
@@ -66,7 +66,7 @@ def _many_edges_definition(edge_count: int) -> dict[str, Any]:
     """
     trigger_id = "t1"
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": f"edges-{edge_count}",
         "triggers": [{"id": trigger_id, "type": "manual_trigger", "parameters": {}}],
         "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],

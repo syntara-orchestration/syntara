@@ -56,7 +56,7 @@ async def _test_wait_activity(
 def _create_wait_workflow_yaml(wait_seconds: int = 5) -> dict[str, Any]:
     """Create a minimal workflow definition with a wait node."""
     workflow_yaml = f"""
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: wait-integration-test
 description: Integration test for wait node
 triggers:

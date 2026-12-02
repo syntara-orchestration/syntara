@@ -370,6 +370,7 @@ __all__ = (
     "WorkflowCreateWorkflowDefinitionType1",
     "WorkflowDefinition",
     "WorkflowDefinitionEdgesItem",
+    "WorkflowDefinitionSchemaVersion",
     "WorkflowDefinitionTriggersItem",
     "WorkflowListResponse",
     "WorkflowRead",

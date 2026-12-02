@@ -44,7 +44,7 @@ def _reject_only_workflow(name: str) -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -78,7 +78,7 @@ def _branched_workflow(name: str) -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {

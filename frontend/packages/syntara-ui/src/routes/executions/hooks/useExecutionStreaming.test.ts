@@ -157,7 +157,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -179,7 +179,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'pending' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -198,7 +198,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'paused' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -222,7 +222,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'paused' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -242,7 +242,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -266,7 +266,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -288,7 +288,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [{ id: 'manual-trigger' }],
         edges: [],
@@ -310,7 +310,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],

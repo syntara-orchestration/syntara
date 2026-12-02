@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: '2.1.0'
 name: task-agent-file-context-demo
 description: Task Agent workflow with context files and tool selection for testing file upload UI
 metadata:
