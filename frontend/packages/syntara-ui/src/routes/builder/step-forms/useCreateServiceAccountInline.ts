@@ -19,7 +19,10 @@ export function useCreateServiceAccountInline(expiresAt: string) {
   const isPending = isCreatingSA || isCreatingCred
 
   const submitForm = useCallback(
-    async (formData: CreateServiceAccountFormData, handleError: ReturnType<typeof useFormMutationErrorHandler>) => {
+    async (
+      formData: Omit<CreateServiceAccountFormData, 'project_id'> & { project_id: string | null },
+      handleError: ReturnType<typeof useFormMutationErrorHandler>
+    ) => {
       try {
         const saResponse = await createSA({
           body: {
