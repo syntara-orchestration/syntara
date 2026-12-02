@@ -10,6 +10,9 @@ import {
   publishWorkflowViaApi,
 } from './utils/api'
 
+const STEP_TYPE_DENIAL_MESSAGE =
+  "This workflow contains step types that your assigned policies don't allow you to edit."
+
 async function createWaitWorkflow(app: Page, name: string, projectId?: string) {
   const token = await getAuthToken(app)
   const project = projectId ? { id: projectId } : await ensureProject(app)
@@ -83,13 +86,14 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       )
       await expect(app.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
       const permissionsLink = app.getByRole('link', { name: 'permissions', exact: true })
-      await expect(permissionsLink.locator('..')).toHaveText(
-        "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
-      )
+      await expect(permissionsLink.locator('..')).toHaveText(`${STEP_TYPE_DENIAL_MESSAGE} Check your permissions.`)
       await expect(permissionsLink).toHaveAttribute('href', '/my-profile/permissions')
       await expect(app.getByRole('textbox', { name: 'Workflow name' })).toBeDisabled()
       await expect(app.getByRole('button', { name: 'Add step' })).toHaveAttribute('aria-disabled', 'true')
-      await expect(app.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
+      const save = app.getByRole('button', { name: 'Save workflow' })
+      await expect(save).toHaveAttribute('aria-disabled', 'true')
+      await save.hover()
+      await expect(app.getByRole('tooltip')).toHaveText(STEP_TYPE_DENIAL_MESSAGE)
       await expect(app.getByRole('button', { name: 'Publish workflow' })).toHaveAttribute('aria-disabled', 'true')
       await expect(app.getByRole('button', { name: 'Run', exact: true })).toBeEnabled()
 
@@ -190,6 +194,8 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       await expect(deniedEditAction).toHaveAttribute('aria-disabled', 'true')
       await app.keyboard.press('ArrowDown')
       await expect(deniedEditAction).toBeFocused()
+      await deniedEditAction.hover()
+      await expect(app.getByRole('tooltip')).toHaveText(STEP_TYPE_DENIAL_MESSAGE)
       await app.keyboard.press('Enter')
       await expect(app).toHaveURL(/\/workflows/)
 
