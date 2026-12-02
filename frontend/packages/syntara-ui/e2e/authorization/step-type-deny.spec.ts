@@ -56,7 +56,7 @@ const isRealBackend = isSkipWebServerForPlaywrightTests()
 const DENY_SCRIPT_IN_PROJECT = 'step_type:write:project:deny:script'
 const SCRIPT_BLOCKED_TOOLTIP = "You don't have permission to write Script steps."
 const STEP_TYPE_READ_ONLY_REASON =
-  'This workflow contains step types that your assigned policies don’t allow you to edit.'
+  "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
 
 type StepDef = { id: string; type: string; name: string; parameters: Record<string, unknown> }
 
@@ -309,7 +309,9 @@ test.describe('Step type deny with a real project role', () => {
 
       await openWorkflowInBuilder(page, scriptInA.name, scriptInA.id)
       await expect(page.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
-      await expect(page.getByText(STEP_TYPE_READ_ONLY_REASON, { exact: false })).toBeVisible()
+      const permissionsLink = page.getByRole('link', { name: 'permissions', exact: true })
+      await expect(permissionsLink.locator('..')).toHaveText(STEP_TYPE_READ_ONLY_REASON)
+      await expect(permissionsLink).toHaveAttribute('href', '/my-profile/permissions')
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeDisabled()
       await expect(page.getByRole('button', { name: 'Add step' })).toHaveAttribute('aria-disabled', 'true')
       await expect(page.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
