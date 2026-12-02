@@ -140,7 +140,9 @@ GA_CREDENTIAL_TYPES: list[dict[str, Any]] = [
         },
         "injectors": {
             "extra_vars": {
-                "auth_type": "aap",
+                "username": "{{username}}",
+                "password": "{{password}}",
+                "oauth_token": "{{oauth_token}}",
                 "aap_username": "{{username}}",
                 "aap_password": "{{password}}",
                 "aap_oauth_token": "{{oauth_token}}",

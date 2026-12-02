@@ -44,6 +44,7 @@ with workflow.unsafe.imports_passed_through():
         is_converge_timeout_reason,
     )
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
+        aap_job_template_ep_dispatch_enabled,
         resolve_continue_on_failure,
         resolve_max_iterations,
         resolve_max_output_bytes,
@@ -1034,7 +1035,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             workflow.logger.info(f"Scheduling node: {successor.id} (type: {successor.type})")
             task = asyncio.create_task(self._execute_node(node=successor, graph=graph))
             pending_tasks[successor.id] = task
-            if successor.type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
+            if successor.type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES or (
+                successor.type == NodeType.AAP_JOB_TEMPLATE
+                and aap_job_template_ep_dispatch_enabled(self._runtime_settings)
+            ):
                 self._active_ep_nodes.add(successor.id)
             self._handle_converge_timeout(successor.id, graph, pending_tasks)
 
@@ -1529,10 +1533,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         outputs: dict[str, str] | None,
         timeout_seconds: int,
         extra_args: list[Any] | None = None,
+        activity_name: str | None = None,
     ) -> dict[str, Any]:
         """Execute an executor node via the activity map."""
-        activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
-        if not activity_name:
+        resolved_activity_name = activity_name or self._EXECUTOR_ACTIVITY_MAP.get(node_type)
+        if not resolved_activity_name:
             message = f"Unknown executor type: {node_type}"
             raise ApplicationError(message, type="ConfigError", non_retryable=True)
         args: list[Any] = [resolved_parameters, outputs]
@@ -1554,7 +1559,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         return cast(
             "dict[str, Any]",
             await workflow.execute_activity(
-                activity_name,
+                resolved_activity_name,
                 args=args,
                 activity_id=loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data),
                 start_to_close_timeout=timedelta(seconds=timeout_seconds),
@@ -2384,6 +2389,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 if node_type in self._EXECUTOR_TIMEOUT_MARGIN_TYPES
                 else timeout_seconds
             )
+            activity_name = (
+                ActivityName.AAP_JOB_TEMPLATE_EP
+                if node_type == NodeType.AAP_JOB_TEMPLATE
+                and aap_job_template_ep_dispatch_enabled(self._runtime_settings)
+                else None
+            )
             return await self._execute_executor_node(
                 node,
                 node_type,
@@ -2391,6 +2402,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 node.outputs,
                 timeout_seconds=temporal_timeout,
                 extra_args=extra_args,
+                activity_name=activity_name,
             )
         if node_type == NodeType.APPROVAL:
             return await self._execute_approval_node(node, graph, resolved_parameters)
