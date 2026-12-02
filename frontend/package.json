@@ -63,13 +63,14 @@
       "lodash-es": "^4.18.1"
     },
     "monaco-editor": {
-      "dompurify": "3.4.16"
+      "dompurify": "3.4.17"
     },
     "vite": "^8.3.1",
     "playwright-core": "1.63.0",
     "playwright": "1.63.0",
     "qs": "^6.16.0",
-    "seroval": "^1.6.8"
+    "seroval": "^1.6.8",
+    "body-parser": "1.20.9"
   },
   "devDependencies": {
     "@emnapi/core": "2.0.0-alpha.3",
@@ -77,6 +78,7 @@
     "@testing-library/dom": "^10.4.2",
     "@vitest/coverage-v8": "^5.0.3",
     "concurrently": "^10.0.6",
+    "dompurify": "3.4.17",
     "eslint": "10.12.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-import-x": "^4.17.1",
