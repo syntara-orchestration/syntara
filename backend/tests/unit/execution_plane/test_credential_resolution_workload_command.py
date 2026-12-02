@@ -24,7 +24,7 @@ from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
-from syntara.workflow_core.models import ConditionNodeParameters
+from syntara.workflow_core.models import ConditionNodeParameters, NodeType
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import ConditionNode
@@ -521,7 +521,7 @@ def _aap_activity(credential_ref: UUID) -> ActivityExecution:
             "edges": [],
         }
     )
-    row.node_type = "aap_workflow_job_template"
+    row.node_type = NodeType.AAP_WORKFLOW_JOB_TEMPLATE
     return row
 
 
