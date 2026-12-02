@@ -28,6 +28,8 @@ _UPSERT_UPDATE_FIELDS = (
     "updated_at",
 )
 
+_PASSWORD_TEMPLATE = "{{password}}"  # noqa: S105
+
 GA_CREDENTIAL_TYPES: list[dict[str, Any]] = [
     {
         "name": "HTTP Bearer Token",
@@ -82,7 +84,7 @@ GA_CREDENTIAL_TYPES: list[dict[str, Any]] = [
             "extra_vars": {
                 "auth_type": "basic",
                 "basic_username": "{{username}}",
-                "basic_password": "{{password}}",
+                "basic_password": _PASSWORD_TEMPLATE,
             },
             "env": {},
             "file": {},
@@ -141,7 +143,7 @@ GA_CREDENTIAL_TYPES: list[dict[str, Any]] = [
         "injectors": {
             "extra_vars": {
                 "aap_username": "{{username}}",
-                "aap_password": "{{password}}",
+                "aap_password": _PASSWORD_TEMPLATE,
                 "aap_oauth_token": "{{oauth_token}}",
                 # Container step contract (syntara.aap.credential recipe): the
                 # dispatched AAP Workflow Action resolves authentication from
@@ -155,7 +157,7 @@ GA_CREDENTIAL_TYPES: list[dict[str, Any]] = [
                 # as a credential leak.
                 "token": "{{oauth_token}}",
                 "username": "{{username}}",
-                "password": "{{password}}",
+                "password": _PASSWORD_TEMPLATE,
             },
             "env": {},
             "file": {},
