@@ -143,12 +143,14 @@ git diff main...HEAD -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' | grep -iE '
 
 | Pattern in diff                                               | Why it blocks                                                                                          | What to do instead                                                                                                                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `eslint-disable` / `eslint-disable-next-line`                 | Suppresses a lint finding outside an exception documented by that rule's configuration.                 | Fix the code. The only current exception is strictly non-security `Math.random()` with a short justification, as documented in the UI ESLint configuration. Do not allow suppressions for accessibility, type-safety, test-quality, or other findings. |
+| `eslint-disable` / `eslint-disable-next-line`                 | Suppresses a lint finding outside the single visual-only `Math.random()` case in coding standards §28.  | Fix the code. Only a line-specific suppression directly above a visual jitter call may qualify; trace its value and require security-focused human review. Reject all other or unclear uses. |
 | `@ts-ignore` / `@ts-expect-error`                             | Suppresses a TypeScript error instead of fixing the type. Hides real bugs.                             | Fix the type, add a type guard, or update the contract.                                                                               |
 | `// TODO` / `// FIXME` / `// HACK` / `// XXX`                 | Deferred work buried in source. Invisible to sprint planning and never addressed.                      | Create an issue and reference it inline: `// Workaround until #12345 adds the endpoint`.                                              |
 | `rules: { 'rule-name': { enabled: false } }` in axe config    | Disables an accessibility rule to make a test pass instead of fixing the a11y bug.                     | Fix the component so it passes the axe rule. Only disable with a linked upstream PatternFly issue proving a false positive.           |
 | `useEffect` + `useState` for data that TanStack Query handles | Re-implements caching, dedup, retry, and error handling that `useQuery`/`useMutation` already provide. | Use the library API. See .agents/skills/frontend-coding-standards/SKILL.md "Prefer Library and Native Browser APIs Over Custom Code". |
 | Custom deep copy, URL parsing, UUID generation                | Re-implements what `structuredClone`, `URLSearchParams`, `generateUUID` already provide.               | Use the native API or existing project utility.                                                                                       |
+
+**`Math.random()` suppression review (mandatory):** Call out every new suppression for security-focused human review. Trace the value to all of its consumers and confirm that it affects only non-interactive decorative visuals. Reject it if it feeds an identifier, security decision, timing or retry behavior, request or cache behavior, data selection or order, persisted state, or anything beyond presentation. The suppression comment alone is not evidence. Any additional use case requires security-focused review and a coordinated change to the ESLint configuration and this guidance.
 
 **Pre-existing suppressions:** If a suppression appears in the diff context but was not added by the PR (no `+` prefix), ignore it. Only flag new additions; apply the configured exception above when reviewing them.
 
@@ -310,7 +312,7 @@ When reviewing your own implementation before committing, verify these gates pas
 2. All tests pass (`npm test`), new tests written for new features
 3. WCAG 2.1 AA accessibility standards met
 4. UI verified in browser for all states (loaded, empty, error, success)
-5. No `eslint-disable` outside the configured strictly non-security `Math.random()` exception; zero `@ts-ignore`, `@ts-expect-error`, or `// TODO` in new code
+5. No `eslint-disable` outside the single visual-only `Math.random()` case in coding standards §28; require security-focused human review of that case. Zero `@ts-ignore`, `@ts-expect-error`, or `// TODO` in new code
 6. Zero disabled axe rules in test files
 7. No re-implemented library functionality (TanStack Query, react-hook-form, Zod, PatternFly)
 8. New routes have `requiredPermissions` / `routePermission` set; new CRUD actions use `DisabledWithTooltip`

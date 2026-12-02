@@ -420,7 +420,7 @@ ESLint enforces readability, type safety, and code quality rules at `error` leve
 
 - **New files**: Zero warnings. Follow the rule as documented.
 - **Modified files**: Do not increase the warning count. When practical, fix nearby warnings as part of the change.
-- **Use only documented ESLint exceptions**: Add `eslint-disable` only when the matching rule's configuration explicitly permits it, and include the required justification. The only current exception is `Math.random()` for strictly non-security values such as visual jitter; it does not permit suppressing other `no-restricted-syntax` findings or any other rule. See §28.
+- **Use only documented ESLint exceptions**: Add `eslint-disable` only when the matching rule's configuration explicitly permits it, and include the required justification. The only permitted case is a `Math.random()` call used solely for decorative visual jitter; it does not permit suppressing other `no-restricted-syntax` findings or any other rule. See §28.
 
 Rules currently at `warn` that must still be followed in new code include: `testing-library/no-container`, `react-you-might-not-need-an-effect/*`, and `no-restricted-imports` (icon migration). These will be promoted to `error` once existing violations are resolved.
 
@@ -1293,16 +1293,16 @@ return groups.map(([id, { credentials }]) => {
 
 ## 28. Prefer Fixing Lint Issues to Suppressing Them
 
-Fix lint violations where possible. Add `eslint-disable`, `eslint-disable-next-line`, or `eslint-disable-line` comments only when the matching rule's configuration explicitly documents a suppression exception.
+Fix lint violations where possible. Add `eslint-disable`, `eslint-disable-next-line`, or `eslint-disable-line` comments only when the matching rule's configuration explicitly documents a suppression exception. The configuration's exception does not grant permission beyond the exact use documented here.
 
-The only current exception is the `Math.random()` restriction in `frontend/packages/syntara-ui/eslint.config.js`: a strictly non-security value (for example, visual jitter) may use a next-line suppression with a short justification.
+The only permitted case is a `Math.random()` call whose value is used solely to vary a non-interactive visual effect, such as decorative animation jitter. This narrows the rule configuration's generic non-security rationale. Use a line-specific `eslint-disable-next-line no-restricted-syntax` immediately above the call, with a brief justification; do not use file-level or broader suppressions. Do not use it for identifiers, tokens, security decisions, timing or retry behavior, request or cache keys, data selection or order, persisted state, or any other application behavior. Use cryptographic randomness when unpredictability matters; prefer deterministic values for ordinary cosmetic variation.
 
 ```typescript
-// eslint-disable-next-line no-restricted-syntax -- Non-security visual jitter.
-const jitter = Math.random()
+// eslint-disable-next-line no-restricted-syntax -- Decorative visual jitter only.
+const visualJitter = (Math.random() - 0.5) * 2
 ```
 
-This exception applies only to strictly non-security uses of `Math.random()`. It does not permit suppressing accessibility, type-safety, test-quality, or other lint findings, including other `no-restricted-syntax` violations.
+The suppression comment alone is not evidence that the use is safe. A human reviewer must trace the value to its consumers and confirm it only changes visual presentation. If its use is unclear or affects behavior, do not suppress the rule. This exception does not permit suppressing accessibility, type-safety, test-quality, or other lint findings, including other `no-restricted-syntax` violations. Any additional use case requires security-focused review and coordinated changes to the ESLint configuration and this guidance; do not treat this as a general precedent for rule suppressions.
 
 ```typescript
 // ❌ BAD — suppressing instead of fixing
