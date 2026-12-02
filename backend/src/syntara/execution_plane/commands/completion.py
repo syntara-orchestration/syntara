@@ -13,7 +13,6 @@ from execution_plane_client.handlers import HandlingResult
 from execution_plane_client.protocol import MessageEnvelope, ResourceReference
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
-from sqlmodel import col, select
 from temporalio.exceptions import ApplicationError
 
 from syntara.execution_plane.commands.activity_resolution import (
@@ -24,15 +23,15 @@ from syntara.execution_plane.commands.activity_resolution import (
 )
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandDependencyUnavailableError, CommandResourceNotFoundError
+from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.registry.models import ExecutionPlanePlugin
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_output_schema,
     get_execution_plane_plugin_by_node_type,
 )
+from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import project_aap_workflow_result
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
-from syntara.workflows.models.activity_execution import ActivityExecution
 
 if TYPE_CHECKING:
     from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
@@ -270,14 +269,22 @@ class CompletionCommandHandler:
 
     @staticmethod
     async def _aap_activity_started_at(context: AOCommandContext, resolution: CompletionResolution) -> datetime | None:
-        """Return the persisted start of the resolved activity's canvas row."""
-        started_at = await context.session.exec(
-            select(ActivityExecution.started_at).where(
-                col(ActivityExecution.execution_id) == resolution.execution.id,
-                col(ActivityExecution.activity_name) == strip_loop_iteration_suffixes(resolution.temporal_activity_id),
-            )
+        """Return the persisted start of the activity's current iteration row.
+
+        Loop iterations store each later iteration under a composite
+        ``{canvas}#iter-N`` row; the shared loop correlation selects the
+        current iteration so the audit duration is measured from this
+        iteration's start, not iteration 0.
+        """
+        activity = await correlate_loop_activity(
+            context.session,
+            execution_plane_work_item_id(resolution.execution.id, resolution.temporal_activity_id),
+            {
+                "execution_id": str(resolution.execution.id),
+                "temporal_activity_id": resolution.temporal_activity_id,
+            },
         )
-        return started_at.first()
+        return activity.started_at if activity is not None else None
 
     async def handle(
         self, message: MessageEnvelope, payload: CommandPayload, context: AOCommandContext
