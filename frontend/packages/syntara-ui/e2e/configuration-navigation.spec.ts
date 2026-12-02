@@ -33,13 +33,18 @@ test.describe('Configuration Navigation & Tabs', () => {
     const integrationsLink = mainNavigation(app).getByRole('link', { name: 'Integrations', exact: true })
     await expect(integrationsLink).toHaveAttribute('href', '/configuration/integrations')
 
-    const openedPagePromise = app.context().waitForEvent('page')
-    await integrationsLink.click({ modifiers: ['ControlOrMeta'] })
-    const integrationsPage = await openedPagePromise
+    const [integrationsPage] = await Promise.all([
+      app.context().waitForEvent('page'),
+      integrationsLink.click({ modifiers: ['ControlOrMeta'] }),
+    ])
 
-    await expect(integrationsPage).toHaveURL(toAppUrl('/configuration/integrations'))
-    await expect(integrationsPage.getByRole('heading', { level: 1, name: 'Integrations' })).toBeVisible()
-    await expect(app).toHaveURL(toAppUrl('/workflows'))
+    try {
+      await expect(integrationsPage).toHaveURL(toAppUrl('/configuration/integrations'))
+      await expect(integrationsPage.getByRole('heading', { level: 1, name: 'Integrations' })).toBeVisible()
+      await expect(app).toHaveURL(toAppUrl('/workflows'))
+    } finally {
+      await integrationsPage.close()
+    }
   })
 
   test('persists active tab after page refresh', async ({ app }) => {
