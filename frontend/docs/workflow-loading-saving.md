@@ -34,7 +34,7 @@ The only transformation between API and builder is **port name mapping** (e.g., 
 
 ```typescript
 {
-  schema_version: '2.0.0',
+  schema_version: '2.1.0',
   triggers: [
     { id: 'manual_trigger', type: 'manual_trigger', parameters: {} }
   ],
@@ -117,7 +117,7 @@ Every time edges change:
 3. **Resolves trigger display IDs** (`trigger-0` → definition ID)
 4. **Sanitizes names** (strips control characters, validates length)
 5. **Builds positive ID allowlist** and validates all edge endpoints against it
-6. **Returns** `{ schema_version: '2.0.0', triggers, nodes, edges }`
+6. **Returns** `{ schema_version: '2.1.0', triggers, nodes, edges }`
 
 ## Handle Types
 

@@ -115,7 +115,7 @@ class TestValidateCredentialProjectScope:  # noqa: D101
     @staticmethod
     def _def_with_cred(cred_id: str) -> dict[str, object]:
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "nodes": [{"id": "n1", "type": "http_request", "parameters": {"credential_id": cred_id}}],
             "edges": [],
             "triggers": [],
@@ -124,7 +124,7 @@ class TestValidateCredentialProjectScope:  # noqa: D101
     @pytest.mark.asyncio
     async def test_no_credentials_returns_early(self) -> None:
         svc, _ = _make_service()
-        empty_def = {"schema_version": "2.0.0", "nodes": [], "edges": [], "triggers": []}
+        empty_def = {"schema_version": "2.1.0", "nodes": [], "edges": [], "triggers": []}
         await svc._validate_credential_project_scope(empty_def, project_id=uuid4())
 
     @pytest.mark.asyncio
@@ -253,7 +253,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
     @staticmethod
     def _definition(recipe_id: object) -> dict[str, object]:
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "nodes": [
                 {
                     "id": "script",
@@ -480,7 +480,7 @@ class TestPublishWorkflowVersionCredentialCheck:  # noqa: D101
         mock_version.workflow_definition = {"nodes": [], "edges": [], "triggers": []}
 
         inline_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "nodes": [{"id": "n1", "type": "http_request", "parameters": {}}],
             "edges": [],
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
@@ -519,7 +519,7 @@ class TestValidateNoSecretUrlConflicts:  # noqa: D101
         if credential_id is not None:
             params["credential_id"] = credential_id
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "nodes": [{"id": "n1", "type": "http_request", "name": node_name, "parameters": params}],
             "edges": [],
             "triggers": [],
@@ -529,7 +529,7 @@ class TestValidateNoSecretUrlConflicts:  # noqa: D101
     async def test_no_http_nodes_returns_early(self) -> None:
         svc, _ = _make_service()
         definition: dict[str, object] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "nodes": [{"id": "n1", "type": "agentic", "parameters": {}}],
             "edges": [],
             "triggers": [],
@@ -588,7 +588,7 @@ class TestValidateNoSecretUrlConflicts:  # noqa: D101
         session.exec.return_value = db_result
 
         definition: dict[str, object] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "nodes": [
                 {
                     "id": "n1",

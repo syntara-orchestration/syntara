@@ -122,7 +122,7 @@ nodes:
 - Block the summary step until every fetch completes
 
 ```yaml
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: parallel-fan-out-fan-in
 description: Fetch data from three sources in parallel, then summarize
 
@@ -204,7 +204,7 @@ edges:
 - Cancel remaining checks to free resources
 
 ```yaml
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: health-check-any-2-of-3
 description: Continue after 2 of 3 health checks pass
 

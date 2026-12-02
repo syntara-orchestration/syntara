@@ -28,7 +28,7 @@ def test_converge_with_single_branch_rejected(syntara_api: SyntaraApiRegistry) -
     definition = WorkflowDefinition.from_dict(
         {
             "name": "converge-validation",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -93,7 +93,7 @@ def test_converge_any_2_of_3_strategy(syntara_api: SyntaraApiRegistry):
         "e2e-converge-any-2-of-3",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -174,7 +174,7 @@ def test_converge_timeout_continue_on_failure(syntara_api: SyntaraApiRegistry):
         "e2e-converge-timeout-cof",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -251,7 +251,7 @@ def test_converge_all_strategy(syntara_api: SyntaraApiRegistry):
         "e2e-converge-all-strategy",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -335,7 +335,7 @@ def test_converge_timeout_fail_and_skip_downstream(syntara_api: SyntaraApiRegist
         "e2e-converge-timeout-fail",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -417,7 +417,7 @@ def test_converge_cof_any_strategy_threshold_not_met(syntara_api: SyntaraApiRegi
         "e2e-converge-cof-any-threshold",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -488,7 +488,7 @@ def test_converge_no_timeout_when_all_complete(syntara_api: SyntaraApiRegistry):
         "e2e-converge-no-timeout",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -559,7 +559,7 @@ def test_converge_timeout_multihop_starts_at_fork(syntara_api: SyntaraApiRegistr
         "e2e-converge-timeout-multihop",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -646,7 +646,7 @@ def test_converge_one_branch_fails_all_strategy(syntara_api: SyntaraApiRegistry)
         "e2e-converge-branch-fail-all",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -721,7 +721,7 @@ def test_converge_branch_failure_any_strategy(syntara_api: SyntaraApiRegistry):
         "e2e-converge-branch-failure-any",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],
@@ -794,7 +794,7 @@ def test_converge_all_branches_fail(syntara_api: SyntaraApiRegistry):
         "e2e-converge-all-fail",
         {
             "name": "converge",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],

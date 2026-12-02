@@ -1,6 +1,6 @@
 # V2 Workflow Schema Migration Guide
 
-> **Status: COMPLETED.** The v2 migration is done. The UI now uses the v2 flat schema (`schema_version: '2.0.0'` with `triggers[]`, `nodes[]`, `edges[]`). The old nested format and `WorkflowTransform` class have been removed. This document is kept as historical reference.
+> **Status: COMPLETED.** The v2 migration is done. The UI now uses the v2 flat schema (`schema_version: '2.1.0'` with `triggers[]`, `nodes[]`, `edges[]`). The old nested format and `WorkflowTransform` class have been removed. This document is kept as historical reference.
 
 > **Current script node contract:** The original migration examples below describe an earlier generic script node. Current workflows use separate `script_python` and `script_bash` node types with `parameters.code` and no `language` parameter. The UI leaves legacy `script` nodes unsupported and does not rewrite saved workflows.
 
@@ -35,7 +35,7 @@ backend repo               @syntara/contracts    factory is updated          v2 
 | 1    | Backend v2 implementation complete                                  | v2 OpenAPI YAML specs in `syntara/backend/src/syntara/schemas/`                                                                 | None yet                                             |
 | 2    | `npm run gen`                                                       | Generated v2 TypeScript types in `packages/syntara-contracts/src/`                                                              | Types available to code against                      |
 | 3a   | Update factories (`workflowFactories.ts`) to produce v2 node shapes | Factories return `{ type: 'script', config: {...} }` instead of `{ type: 'task', task: { executor: 'script', config: {...} } }` | **Unit tests pass**                                  |
-| 3b   | Update save path (`getWorkflowDefinition()`) to build v2 payload    | Save sends `{ schema_version: '2.0.0', triggers: [], nodes: [], edges: [] }`                                                    | **E2E tests pass**                                   |
+| 3b   | Update save path (`getWorkflowDefinition()`) to build v2 payload    | Save sends `{ schema_version: '2.1.0', triggers: [], nodes: [], edges: [] }`                                                    | **E2E tests pass**                                   |
 | 4    | Delete `toV2Definition.ts` stub types                               | Only generated types remain                                                                                                     | No change — tests use factory output, not stub types |
 
 ### Test locations

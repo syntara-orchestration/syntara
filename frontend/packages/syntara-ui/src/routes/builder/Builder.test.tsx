@@ -194,7 +194,7 @@ describe('Builder Workflow Store Helpers', () => {
     it('sets workflow', () => {
       const store = useWorkflowStore
       const mockWorkflow = {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test',
         workflow: { activities: [] },
       }
@@ -211,7 +211,7 @@ describe('Builder Workflow Store Helpers', () => {
       const { createManualTrigger } = await import('../../stores/useWorkflowStore')
 
       store.getState().setWorkflow({
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test',
         workflow: { activities: [] },
       })
@@ -231,7 +231,7 @@ describe('Builder Workflow Store Helpers', () => {
       const { createManualTrigger } = await import('../../stores/useWorkflowStore')
 
       store.getState().setWorkflow({
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test',
         triggers: [createManualTrigger('test-trigger-9'), createManualTrigger('test-trigger-10')],
         workflow: { activities: [] },
@@ -250,7 +250,7 @@ describe('Builder Workflow Store Helpers', () => {
       const { createPythonScriptActivity } = await import('../../stores/useWorkflowStore')
 
       store.getState().setWorkflow({
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test',
         workflow: { activities: [] },
       })
@@ -277,7 +277,7 @@ describe('Builder Workflow Store Helpers', () => {
       const activity2 = createPythonScriptActivity({ id: 'task-2', name: 'Task 2', code: 'print("2")' })
 
       store.getState().setWorkflow({
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test',
         workflow: { activities: [activity1, activity2] },
       })
@@ -302,7 +302,7 @@ describe('Builder Workflow Store Helpers', () => {
       })
 
       store.getState().setWorkflow({
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test',
         workflow: { activities: [activity] },
       })

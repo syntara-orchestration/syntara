@@ -42,7 +42,7 @@ function createMockReactFlowInstance(overrides: { setNodes?: ReturnType<typeof v
 
 function minimalWorkflow(overrides: Partial<WorkflowDefinition> = {}): WorkflowDefinition {
   return {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name: 'test-wf',
     description: 'd',
     workflow: {

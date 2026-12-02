@@ -35,7 +35,7 @@ pytestmark = [pytest.mark.e2e]
 def _simple_definition(activity_id: str = "task1", description: str = "v1") -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "e2e-lifecycle",
             "description": description,
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
@@ -335,7 +335,7 @@ def _wait_definition(activity_id: str = "wait_step", wait_seconds: int = 3) -> W
     """Create a workflow definition with a wait node for in-flight testing."""
     return WorkflowDefinition.from_dict(
         {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "e2e-inflight",
             "description": "in-flight test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],

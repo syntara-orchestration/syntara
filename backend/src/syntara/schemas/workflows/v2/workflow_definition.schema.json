@@ -13,7 +13,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "2.0.0",
+      "enum": ["2.0.0", "2.1.0"],
       "description": "Schema version that this workflow definition conforms to"
     },
     "name": {
@@ -57,6 +57,32 @@
     }
   },
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "2.0.0"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "properties": {
+                "type": {
+                  "not": {
+                    "enum": ["script_python", "script_bash"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "node_base": {
       "type": "object",

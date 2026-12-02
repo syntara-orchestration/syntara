@@ -30,7 +30,7 @@ from syntara.workflow_core.models import (
 def _simple_workflow() -> dict[str, Any]:
     """Trigger -> script -> condition -> (true: action_a, false: action_b)."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "simple",
         "description": "test",
         "triggers": [{"id": "trigger1", "type": "manual_trigger", "parameters": {"method": "POST"}}],
@@ -57,7 +57,7 @@ def _simple_workflow() -> dict[str, Any]:
 def _loop_workflow() -> dict[str, Any]:
     """Trigger -> loop -> body, with iterate feedback edge."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "loop-wf",
         "description": "test loop",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
@@ -246,7 +246,7 @@ class TestWorkflowGraphFromDict:
 
     def test_stores_metadata(self) -> None:
         graph = WorkflowGraph.from_dict(_simple_workflow())
-        assert graph.metadata["schema_version"] == "2.0.0"
+        assert graph.metadata["schema_version"] == "2.1.0"
         assert graph.metadata["name"] == "simple"
 
     def test_unknown_backend_raises(self) -> None:
@@ -467,7 +467,7 @@ class TestWorkflowGraphValidation:
     def test_no_trigger_raises(self) -> None:
         """Graph with no trigger nodes fails validation."""
         data: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "bad",
             "description": "no trigger",
             "triggers": [],
@@ -483,7 +483,7 @@ class TestWorkflowGraphValidation:
     def test_orphan_node_raises(self) -> None:
         """Node with no edges (non-trigger) fails validation."""
         data: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "bad",
             "description": "orphan",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
@@ -499,7 +499,7 @@ class TestWorkflowGraphValidation:
     def test_trigger_only_graph_valid(self) -> None:
         """A graph with only a trigger (no other nodes) is valid."""
         data: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "minimal",
             "description": "trigger only",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
