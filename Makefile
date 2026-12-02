@@ -2,17 +2,20 @@ SHELL := /bin/bash
 
 .PHONY: help install format lint test test-all typecheck dev gen-contracts \
        services-up services-down services-logs secrets db-migrate db-seed admin-password setup sync \
-       pre-commit-install docs-serve docs-build
+       pre-commit-install docs-serve docs-build check-language-boundaries
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 # --- Development workflow ---
 
-install: ## Install backend and frontend dependencies
+install: ## Install backend, frontend, and tooling dependencies
 	$(MAKE) -C backend install
 	cd frontend && npm ci
 	cd .github/scripts && npm ci
+	npm ci --prefix packages/syn
+	npm ci --prefix packages/skill-tools
+	npm --prefix packages/skill-tools run build:overlay
 	$(MAKE) pre-commit-install
 
 pre-commit-install: ## Install pre-commit hooks
@@ -61,26 +64,36 @@ _ensure-env:
 
 # --- Code quality ---
 
-format: ## Format both codebases
+format: ## Format every codebase
 	$(MAKE) -C backend format
 	cd frontend && npm run format
 	npm --prefix .github/scripts run format
+	npm --prefix packages/syn run format
+	npm --prefix packages/skill-tools run format
 
-lint: ## Lint both codebases
+lint: ## Lint every codebase
 	$(MAKE) -C backend lint
 	cd frontend && npm run lint
+	npm --prefix packages/syn run lint
+	npm --prefix packages/skill-tools run lint
 
-test: ## Run backend and frontend tests
+test: ## Run backend, frontend, and tooling tests
 	$(MAKE) -C backend test
 	cd frontend && npm test
+	npm --prefix packages/syn test
+	npm --prefix packages/skill-tools test
 
 test-all: ## Run all tests including integration
 	$(MAKE) -C backend test-all
 	cd frontend && npm test
+	npm --prefix packages/syn test
+	npm --prefix packages/skill-tools test
 
-typecheck: ## Type-check both codebases
+typecheck: ## Type-check every codebase
 	$(MAKE) -C backend typecheck
 	cd frontend && npx tsc --noEmit
+	npm --prefix packages/syn run typecheck
+	npm --prefix packages/skill-tools run typecheck
 
 # --- Infrastructure services (delegated to backend which has the correct venv context) ---
 
@@ -151,7 +164,10 @@ run-standards-checks-backend: ## Run backend standards checks (API specs, code q
 	$(MAKE) -C backend check-openapi-breaking-pre-commit
 	$(MAKE) -C backend verify-test-structure
 
-run-standards-checks-all: run-standards-checks-frontend run-standards-checks-backend ## Run all standards checks (frontend + backend)
+run-standards-checks-all: run-standards-checks-frontend run-standards-checks-backend check-language-boundaries ## Run all standards checks (frontend + backend + tooling)
+
+check-language-boundaries: ## Flag unapproved runtime scripts outside the language boundaries
+	cd .github/scripts && npm run check:language-boundaries
 
 # --- Documentation ---
 

@@ -22,27 +22,48 @@ async function fixture(): Promise<{ readonly repo: string; readonly state: strin
   await writeFile(join(root, 'podman-compose.yml'), 'services: {}\n');
   const frontend = { name: 'fixture', version: '1.0.0', scripts: { postinstall: 'node ../install-vite.mjs' } };
   await writeFile(join(root, 'frontend/package.json'), JSON.stringify(frontend));
-  await writeFile(join(root, 'frontend/package-lock.json'), JSON.stringify({ name: frontend.name, version: frontend.version, lockfileVersion: 3, packages: { '': frontend } }));
-  await writeFile(join(root, 'frontend/packages/syntara-mock-api/package.json'), JSON.stringify({ name: 'fixture-mock-api', scripts: { start: 'node ../../../server.mjs' } }));
+  await writeFile(
+    join(root, 'frontend/package-lock.json'),
+    JSON.stringify({ name: frontend.name, version: frontend.version, lockfileVersion: 3, packages: { '': frontend } }),
+  );
+  await writeFile(
+    join(root, 'frontend/packages/syntara-mock-api/package.json'),
+    JSON.stringify({ name: 'fixture-mock-api', scripts: { start: 'node ../../../server.mjs' } }),
+  );
 
   const server = join(root, 'server.mjs');
-  await writeFile(server, [
-    '#!/usr/bin/env node',
-    "import http from 'node:http';",
-    "const server = http.createServer((_request, response) => { response.writeHead(200); response.end('ok'); });",
-    "server.listen(Number(process.env.PORT ?? process.argv[3]), '127.0.0.1');",
-    "process.on('SIGTERM', () => server.close(() => process.exit(0)));",
-    ''
-  ].join('\n'), { mode: 0o755 });
-  await writeFile(join(root, 'install-vite.mjs'), [
-    "import { mkdir, symlink } from 'node:fs/promises';",
-    "await mkdir('node_modules/.bin', { recursive: true });",
-    "await symlink('../../../server.mjs', 'node_modules/.bin/vite');",
-    ''
-  ].join('\n'));
+  await writeFile(
+    server,
+    [
+      '#!/usr/bin/env node',
+      "import http from 'node:http';",
+      "const server = http.createServer((_request, response) => { response.writeHead(200); response.end('ok'); });",
+      "server.listen(Number(process.env.PORT ?? process.argv[3]), '127.0.0.1');",
+      "process.on('SIGTERM', () => server.close(() => process.exit(0)));",
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  );
+  await writeFile(
+    join(root, 'install-vite.mjs'),
+    [
+      "import { mkdir, symlink } from 'node:fs/promises';",
+      "await mkdir('node_modules/.bin', { recursive: true });",
+      "await symlink('../../../server.mjs', 'node_modules/.bin/vite');",
+      '',
+    ].join('\n'),
+  );
   await mkdir(join(root, 'bin'));
   const git = join(root, 'bin/git');
-  await writeFile(git, ['#!/bin/sh', 'if [ "$1" = "rev-parse" ] && [ "$2" = "--abbrev-ref" ] && [ "$3" = "HEAD" ]; then printf "fixture\\n"; exit 0; fi', 'exit 1', ''].join('\n'));
+  await writeFile(
+    git,
+    [
+      '#!/bin/sh',
+      'if [ "$1" = "rev-parse" ] && [ "$2" = "--abbrev-ref" ] && [ "$3" = "HEAD" ]; then printf "fixture\\n"; exit 0; fi',
+      'exit 1',
+      '',
+    ].join('\n'),
+  );
   await chmod(git, 0o755);
   return { repo: root, state: join(root, 'state') };
 }
@@ -52,7 +73,14 @@ function runCli(repo: string, state: string, args: readonly string[]) {
     cwd: packageRoot,
     encoding: 'utf8',
     timeout: 45_000,
-    env: { ...process.env, PATH: `${join(repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN_STATE_DIR: state, npm_config_cache: join(repo, 'npm-cache'), npm_config_offline: 'true', npm_config_ignore_scripts: 'false' }
+    env: {
+      ...process.env,
+      PATH: `${join(repo, 'bin')}:${process.env['PATH'] ?? ''}`,
+      SYN_STATE_DIR: state,
+      npm_config_cache: join(repo, 'npm-cache'),
+      npm_config_offline: 'true',
+      npm_config_ignore_scripts: 'false',
+    },
   });
 }
 
@@ -86,9 +114,18 @@ await test('public mock start, restart and stop preserve the saved mock mode', a
     assert.equal(record.mode, 'mock');
     assert.equal(record.state, 'stopped');
     assert.deepEqual(record.processes, {});
-    const journal = (await readFile(join(input.state, 'journal.jsonl'), 'utf8')).trim().split('\n')
+    const journal = (await readFile(join(input.state, 'journal.jsonl'), 'utf8'))
+      .trim()
+      .split('\n')
       .map((line) => JournalEventSchema.parse(JSON.parse(line)));
-    assert.deepEqual(journal.map(({ operation, outcome }) => [operation, outcome]), [['start', 'ok'], ['restart', 'ok'], ['stop', 'ok']]);
+    assert.deepEqual(
+      journal.map(({ operation, outcome }) => [operation, outcome]),
+      [
+        ['start', 'ok'],
+        ['restart', 'ok'],
+        ['stop', 'ok'],
+      ],
+    );
   } finally {
     if (!stopped && existsSync(recordPath)) {
       const cleanup = runCli(input.repo, input.state, ['stop', '--repo', input.repo]);

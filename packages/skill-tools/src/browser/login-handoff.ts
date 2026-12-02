@@ -6,8 +6,17 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { constants } from 'node:fs';
 import {
-  closeSync, fstatSync, lstatSync, mkdtempSync, openSync, readFileSync, readdirSync,
-  realpathSync, rmdirSync, unlinkSync, writeFileSync
+  closeSync,
+  fstatSync,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -20,22 +29,33 @@ const MAX_SECRET_BYTES = 4096;
 const DEFAULT_TTL_SECONDS = 180;
 const repoRoot = resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 
-const SynStatusSchema = z.array(z.object({
-  record: z.object({
-    id: z.string().regex(/^[0-9a-f]{10}$/),
-    branch: z.string().nullable(),
-    worktree: z.string().min(1),
-    mode: z.enum(['full', 'mock']),
-    state: z.string(),
-    ports: z.object({
-      ui: z.number().int().min(1).max(65535),
-      api: z.number().int().min(1).max(65535).optional(),
-      mock: z.number().int().min(1).max(65535).optional()
-    }).loose(),
-    names: z.object({ database: z.string().regex(/^syn_[0-9a-f]{10}_g\d+$/) }).loose().optional()
-  }).loose(),
-  processes: z.array(z.object({ name: z.string(), alive: z.boolean() }).loose())
-}).loose());
+const SynStatusSchema = z.array(
+  z
+    .object({
+      record: z
+        .object({
+          id: z.string().regex(/^[0-9a-f]{10}$/),
+          branch: z.string().nullable(),
+          worktree: z.string().min(1),
+          mode: z.enum(['full', 'mock']),
+          state: z.string(),
+          ports: z
+            .object({
+              ui: z.number().int().min(1).max(65535),
+              api: z.number().int().min(1).max(65535).optional(),
+              mock: z.number().int().min(1).max(65535).optional(),
+            })
+            .loose(),
+          names: z
+            .object({ database: z.string().regex(/^syn_[0-9a-f]{10}_g\d+$/) })
+            .loose()
+            .optional(),
+        })
+        .loose(),
+      processes: z.array(z.object({ name: z.string(), alive: z.boolean() }).loose()),
+    })
+    .loose(),
+);
 
 export class HandoffError extends Error {
   constructor(message: string) {
@@ -48,7 +68,13 @@ type ParsedArgs =
   | { readonly kind: 'help' }
   | { readonly kind: 'cleanup'; readonly directory: string }
   | { readonly kind: 'expire'; readonly directory: string; readonly seconds: number }
-  | { readonly kind: 'prepare'; readonly repo: string; readonly expectedBranch: string; readonly origin: string; readonly ttlSeconds: number };
+  | {
+      readonly kind: 'prepare';
+      readonly repo: string;
+      readonly expectedBranch: string;
+      readonly origin: string;
+      readonly ttlSeconds: number;
+    };
 
 function parseArgs(argv: readonly string[]): ParsedArgs {
   if (argv.length === 1 && (argv[0] === 'help' || argv[0] === '--help' || argv[0] === '-h')) return { kind: 'help' };
@@ -64,7 +90,8 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     } else if (flag === '--expire') {
       const directory = argv[index + 1];
       const seconds = argv[index + 2];
-      if (directory === undefined || seconds === undefined) throw new HandoffError('--expire needs a directory and seconds');
+      if (directory === undefined || seconds === undefined)
+        throw new HandoffError('--expire needs a directory and seconds');
       expire = [directory, seconds];
       index += 2;
     } else if (flag === '--repo' || flag === '--expected-branch' || flag === '--origin' || flag === '--ttl-seconds') {
@@ -83,7 +110,8 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
   }
   if (expire !== undefined) {
     const seconds = Number(expire[1]);
-    if (!Number.isInteger(seconds) || seconds < 0) throw new HandoffError('--expire seconds must be a non-negative integer');
+    if (!Number.isInteger(seconds) || seconds < 0)
+      throw new HandoffError('--expire seconds must be a non-negative integer');
     return { kind: 'expire', directory: expire[0], seconds };
   }
   const repo = values.get('--repo');
@@ -110,7 +138,12 @@ function isPrivateFile(path: string, expectedMode: number): boolean {
   try {
     const info = lstatSync(path);
     const uid = process.getuid?.();
-    return !info.isSymbolicLink() && info.isFile() && (info.mode & 0o777) === expectedMode && (uid === undefined || info.uid === uid);
+    return (
+      !info.isSymbolicLink() &&
+      info.isFile() &&
+      (info.mode & 0o777) === expectedMode &&
+      (uid === undefined || info.uid === uid)
+    );
   } catch {
     return false;
   }
@@ -120,7 +153,12 @@ function isPrivateDirectory(path: string, expectedMode: number): boolean {
   try {
     const info = lstatSync(path);
     const uid = process.getuid?.();
-    return !info.isSymbolicLink() && info.isDirectory() && (info.mode & 0o777) === expectedMode && (uid === undefined || info.uid === uid);
+    return (
+      !info.isSymbolicLink() &&
+      info.isDirectory() &&
+      (info.mode & 0o777) === expectedMode &&
+      (uid === undefined || info.uid === uid)
+    );
   } catch {
     return false;
   }
@@ -133,9 +171,16 @@ function validateOrigin(value: string): string {
   } catch {
     throw new HandoffError('The login handoff requires the exact local http://localhost:<port> UI origin');
   }
-  if (parsed.protocol !== 'http:' || parsed.hostname !== 'localhost' || parsed.port === ''
-    || (parsed.pathname !== '' && parsed.pathname !== '/') || parsed.username !== ''
-    || parsed.password !== '' || parsed.search !== '' || parsed.hash !== '') {
+  if (
+    parsed.protocol !== 'http:' ||
+    parsed.hostname !== 'localhost' ||
+    parsed.port === '' ||
+    (parsed.pathname !== '' && parsed.pathname !== '/') ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.search !== '' ||
+    parsed.hash !== ''
+  ) {
     throw new HandoffError('The login handoff requires the exact local http://localhost:<port> UI origin');
   }
   return `http://localhost:${parsed.port}`;
@@ -150,7 +195,12 @@ function readSecret(secretPath: string): string {
     } catch {
       throw new HandoffError('Could not safely inspect the worktree password directory');
     }
-    if (info.isSymbolicLink() || !info.isDirectory() || (uid !== undefined && info.uid !== uid) || (info.mode & 0o022) !== 0) {
+    if (
+      info.isSymbolicLink() ||
+      !info.isDirectory() ||
+      (uid !== undefined && info.uid !== uid) ||
+      (info.mode & 0o022) !== 0
+    ) {
       throw new HandoffError('The worktree password directory is not privately owned');
     }
   }
@@ -163,12 +213,20 @@ function readSecret(secretPath: string): string {
   try {
     const info = fstatSync(fd);
     const uid = process.getuid?.();
-    if (!info.isFile() || (uid !== undefined && info.uid !== uid) || (info.mode & 0o777) !== 0o600
-      || info.size <= 0 || info.size > MAX_SECRET_BYTES) {
+    if (
+      !info.isFile() ||
+      (uid !== undefined && info.uid !== uid) ||
+      (info.mode & 0o777) !== 0o600 ||
+      info.size <= 0 ||
+      info.size > MAX_SECRET_BYTES
+    ) {
       throw new HandoffError('The worktree admin password file is not a safe private file');
     }
-    const value = readFileSync(fd).toString('utf8').replace(/[\r\n]+$/, '');
-    if (value.length === 0 || value.includes('\u0000')) throw new HandoffError('The worktree admin password file is empty or invalid');
+    const value = readFileSync(fd)
+      .toString('utf8')
+      .replace(/[\r\n]+$/, '');
+    if (value.length === 0 || value.includes('\u0000'))
+      throw new HandoffError('The worktree admin password file is empty or invalid');
     return value;
   } finally {
     closeSync(fd);
@@ -189,7 +247,11 @@ function resolveUiPort(repo: string, expectedBranch: string): number {
   try {
     statuses = SynStatusSchema.parse(JSON.parse(run(findSyn(), ['status', '--json'], repo)));
   } catch (error) {
-    throw new HandoffError(error instanceof z.ZodError ? 'syn status --json returned an unsupported instance list' : 'Could not read syn status --json');
+    throw new HandoffError(
+      error instanceof z.ZodError
+        ? 'syn status --json returned an unsupported instance list'
+        : 'Could not read syn status --json',
+    );
   }
   const worktree = realpathSync(repo);
   const matches = statuses.filter((status) => {
@@ -200,15 +262,20 @@ function resolveUiPort(repo: string, expectedBranch: string): number {
     }
   });
   if (matches.length !== 1) {
-    throw new HandoffError(matches.length === 0
-      ? `syn status has no instance for checkout ${worktree}`
-      : `syn status has multiple instances for checkout ${worktree}`);
+    throw new HandoffError(
+      matches.length === 0
+        ? `syn status has no instance for checkout ${worktree}`
+        : `syn status has multiple instances for checkout ${worktree}`,
+    );
   }
   const status = matches[0];
   if (status === undefined) throw new HandoffError('syn status did not return a matching instance');
-  if (status.record.branch !== expectedBranch) throw new HandoffError('The matching syn instance branch does not match the PR branch');
-  if (status.record.state !== 'running') throw new HandoffError(`The matching syn instance is not running; state=${status.record.state}`);
-  if (status.record.mode !== 'full') throw new HandoffError('The browser login handoff requires a full-mode syn instance');
+  if (status.record.branch !== expectedBranch)
+    throw new HandoffError('The matching syn instance branch does not match the PR branch');
+  if (status.record.state !== 'running')
+    throw new HandoffError(`The matching syn instance is not running; state=${status.record.state}`);
+  if (status.record.mode !== 'full')
+    throw new HandoffError('The browser login handoff requires a full-mode syn instance');
   const alive = new Map(status.processes.map((process) => [process.name, process.alive]));
   if (alive.get('ui') !== true) throw new HandoffError('The matching syn UI process is not running');
   if (alive.get('api') !== true) throw new HandoffError('The matching syn API process is not running');
@@ -280,7 +347,11 @@ function loginScript(origin: string, password: string): string {
 function cleanupDirectory(directory: string): void {
   const candidate = resolve(directory);
   const parent = dirname(candidate);
-  if (!isAbsolute(candidate) || realpathSync(parent) !== realpathSync(tmpdir()) || !basename(candidate).startsWith(TEMP_PREFIX)) {
+  if (
+    !isAbsolute(candidate) ||
+    realpathSync(parent) !== realpathSync(tmpdir()) ||
+    !basename(candidate).startsWith(TEMP_PREFIX)
+  ) {
     throw new HandoffError('Refusing to clean a path outside the QA handoff directory');
   }
   if (!isPrivateDirectory(candidate, 0o700)) {
@@ -288,7 +359,8 @@ function cleanupDirectory(directory: string): void {
   }
   const script = join(candidate, HANDOFF_FILE);
   if (readdirSync(candidate).includes(HANDOFF_FILE)) {
-    if (!isPrivateFile(script, 0o600)) throw new HandoffError('Refusing to clean a handoff script with unexpected ownership or mode');
+    if (!isPrivateFile(script, 0o600))
+      throw new HandoffError('Refusing to clean a handoff script with unexpected ownership or mode');
     unlinkSync(script);
   }
   rmdirSync(candidate);
@@ -310,13 +382,16 @@ function prepare(repo: string, expectedBranch: string, origin: string, ttlSecond
   if (branch !== expectedBranch) throw new HandoffError('The current worktree branch does not match the PR branch');
   const localOrigin = validateOrigin(origin);
   const uiPort = resolveUiPort(checkout, expectedBranch);
-  if (localOrigin !== `http://localhost:${uiPort}`) throw new HandoffError('The UI origin does not match the current syn status');
+  if (localOrigin !== `http://localhost:${uiPort}`)
+    throw new HandoffError('The UI origin does not match the current syn status');
   const secret = readSecret(join(checkout, 'backend', '.secrets', 'admin-password'));
 
   const directory = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   try {
     const child = spawn(join(repoRoot, 'bin', 'qa-run'), ['login-handoff', '--expire', directory, String(ttlSeconds)], {
-      detached: true, stdio: 'ignore', env: process.env
+      detached: true,
+      stdio: 'ignore',
+      env: process.env,
     });
     child.unref();
   } catch {
@@ -343,7 +418,7 @@ const helpText = [
   '  qa-run login-handoff --cleanup <handoff-directory>',
   '',
   'Prepare a private, one-use browser login script without printing credentials.',
-  'Machine-readable results are written as one JSON object to stdout.'
+  'Machine-readable results are written as one JSON object to stdout.',
 ].join('\n');
 
 export function main(argv: readonly string[] = process.argv.slice(2)): number {

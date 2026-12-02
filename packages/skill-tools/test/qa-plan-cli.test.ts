@@ -50,7 +50,10 @@ await test('CLI reports blocked fixture prerequisites without publishing output'
   if (firstSection === undefined) throw new Error('Example plan has no sections.');
   const firstCheck = firstSection.checks[0];
   if (firstCheck === undefined) throw new Error('Example plan has no check.');
-  firstCheck.state = { kind: 'persisted', fixture: { id: 'settings.saved', status: 'verified', evidence: 'Fixture record was verified.' } };
+  firstCheck.state = {
+    kind: 'persisted',
+    fixture: { id: 'settings.saved', status: 'verified', evidence: 'Fixture record was verified.' },
+  };
   firstCheck.state.fixture.status = 'blocked';
   const planPath = join(directory, 'blocked.json');
   const outputPath = join(directory, 'blocked.html');

@@ -1,7 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync,
-  renameSync, rmSync, truncateSync, writeFileSync
+  appendFileSync,
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -48,32 +57,40 @@ export function openRun(options: OpenRunOptions) {
     headSha: plan.pr.headSha,
     planSha256: sha256(raw),
     appUrl,
-    runtimeIdentity
+    runtimeIdentity,
   };
   const identity: QaRunIdentity = QaRunIdentitySchema.parse(
     resume === undefined
       ? { schemaVersion: 1, runId: randomUUID(), createdAt: timestamp(), ...expected }
-      : JSON.parse(readFileSync(join(resume, identityPath), 'utf8'))
+      : JSON.parse(readFileSync(join(resume, identityPath), 'utf8')),
   );
   const matches = {
     prUrl: identity.prUrl === expected.prUrl,
     headSha: identity.headSha === expected.headSha,
     planSha256: identity.planSha256 === expected.planSha256,
     appUrl: identity.appUrl === expected.appUrl,
-    runtimeIdentity: identity.runtimeIdentity === expected.runtimeIdentity
+    runtimeIdentity: identity.runtimeIdentity === expected.runtimeIdentity,
   };
   for (const [name, value] of Object.entries(matches)) {
     if (!value) throw new Error(`Cannot resume: ${name} differs from the saved run.`);
   }
 
   const prUrl = new URL(identity.prUrl);
-  const repo = prUrl.pathname.split('/').slice(1, 3).join('-').replace(/[^A-Za-z0-9_.-]/g, '-').slice(0, 100);
-  const directory = resolve(resume ?? join(
-    root ?? join(homedir(), '.local', 'state', 'qa-pr-run'),
-    `repo-${repo}-${sha256(`${prUrl.origin}${prUrl.pathname.split('/').slice(0, 3).join('/')}`).slice(0, 10)}`,
-    String(plan.pr.number),
-    identity.runId
-  ));
+  const repo = prUrl.pathname
+    .split('/')
+    .slice(1, 3)
+    .join('-')
+    .replace(/[^A-Za-z0-9_.-]/g, '-')
+    .slice(0, 100);
+  const directory = resolve(
+    resume ??
+      join(
+        root ?? join(homedir(), '.local', 'state', 'qa-pr-run'),
+        `repo-${repo}-${sha256(`${prUrl.origin}${prUrl.pathname.split('/').slice(0, 3).join('/')}`).slice(0, 10)}`,
+        String(plan.pr.number),
+        identity.runId,
+      ),
+  );
   if (resume === undefined) {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     chmodSync(directory, 0o700);
@@ -87,7 +104,9 @@ export function openRun(options: OpenRunOptions) {
   } finally {
     closeSync(fd);
   }
-  const release = (): void => { rmSync(lock, { force: true }); };
+  const release = (): void => {
+    rmSync(lock, { force: true });
+  };
   process.once('exit', release);
   const journal = join(directory, 'events.jsonl');
   const assetsDir = join(directory, 'evidence');
@@ -127,7 +146,12 @@ export function openRun(options: OpenRunOptions) {
   function record(input: unknown): QaEvent {
     if (failed) throw new Error('The journal write failed. Restart the run to reconcile the last checkpoint.');
     const event = QaEventSchema.parse(input);
-    const entry = QaJournalEntrySchema.parse({ schemaVersion: 1, runId: identity.runId, recordedAt: timestamp(), event });
+    const entry = QaJournalEntrySchema.parse({
+      schemaVersion: 1,
+      runId: identity.runId,
+      recordedAt: timestamp(),
+      event,
+    });
     apply(event, () => {
       try {
         appendFileSync(journal, `${JSON.stringify(entry)}\n`, { mode: 0o600, flush: true });
@@ -144,10 +168,22 @@ export function openRun(options: OpenRunOptions) {
     if (sha256(bytes) !== asset.sha256) throw new Error(`Evidence failed integrity verification: ${asset.id}`);
     return bytes;
   }
-  function addAsset(input: { id: string; checkId: string; leg: Leg | null; name: string; type: string; bytes: Buffer }): void {
+  function addAsset(input: {
+    id: string;
+    checkId: string;
+    leg: Leg | null;
+    name: string;
+    type: string;
+    bytes: Buffer;
+  }): void {
     const event = QaEventSchema.parse({
-      type: 'asset', id: input.id, checkId: input.checkId, leg: input.leg,
-      name: input.name, mediaType: input.type, sha256: sha256(input.bytes)
+      type: 'asset',
+      id: input.id,
+      checkId: input.checkId,
+      leg: input.leg,
+      name: input.name,
+      mediaType: input.type,
+      sha256: sha256(input.bytes),
     });
     saveFile(join(assetsDir, input.id), input.bytes);
     record(event);
@@ -170,8 +206,16 @@ export function openRun(options: OpenRunOptions) {
   }
 
   return {
-    ...run, identity, directory, record, readAsset, addAsset, readBundle, saveBundle, summary,
-    plan: () => currentPlan
+    ...run,
+    identity,
+    directory,
+    record,
+    readAsset,
+    addAsset,
+    readBundle,
+    saveBundle,
+    summary,
+    plan: () => currentPlan,
   };
 }
 

@@ -35,10 +35,24 @@ function killGroup(pid: number | undefined, signal: NodeJS.Signals): void {
 /** Run to completion in its own process group. The deadline and cancellation kill the whole group. */
 export function exec(command: readonly string[], options: ExecOptions): Promise<ExecResult> {
   const [executable, ...args] = command;
-  if (executable === undefined) return Promise.resolve({ ok: false, code: null, stdout: '', stderr: 'empty command', timedOut: false, aborted: false });
-  if (options.signal?.aborted === true) return Promise.resolve({ ok: false, code: null, stdout: '', stderr: 'cancelled', timedOut: false, aborted: true });
+  if (executable === undefined)
+    return Promise.resolve({
+      ok: false,
+      code: null,
+      stdout: '',
+      stderr: 'empty command',
+      timedOut: false,
+      aborted: false,
+    });
+  if (options.signal?.aborted === true)
+    return Promise.resolve({ ok: false, code: null, stdout: '', stderr: 'cancelled', timedOut: false, aborted: true });
   return new Promise((resolve) => {
-    const child = spawn(executable, args, { cwd: options.cwd, env: options.env ?? process.env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(executable, args, {
+      cwd: options.cwd,
+      env: options.env ?? process.env,
+      detached: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -61,7 +75,14 @@ export function exec(command: readonly string[], options: ExecOptions): Promise<
     const finish = (code: number | null, extra: string) => {
       clearTimeout(timer);
       options.signal?.removeEventListener('abort', onAbort);
-      resolve({ ok: code === 0 && !timedOut && !aborted, code, stdout, stderr: `${stderr}${extra}`, timedOut, aborted });
+      resolve({
+        ok: code === 0 && !timedOut && !aborted,
+        code,
+        stdout,
+        stderr: `${stderr}${extra}`,
+        timedOut,
+        aborted,
+      });
     };
     child.on('error', (error) => finish(null, error.message));
     child.on('close', (code) => finish(code, ''));
@@ -71,12 +92,20 @@ export function exec(command: readonly string[], options: ExecOptions): Promise<
 }
 
 /** Start a long-running process as its own group leader with output appended to a log file. */
-export function spawnDetached(command: readonly string[], options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly log: string }): { readonly pid: number } | { readonly error: string } {
+export function spawnDetached(
+  command: readonly string[],
+  options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly log: string },
+): { readonly pid: number } | { readonly error: string } {
   const [executable, ...args] = command;
   if (executable === undefined) return { error: 'empty command' };
   const fd = openSync(options.log, 'a', 0o600);
   try {
-    const child = spawn(executable, args, { cwd: options.cwd, env: options.env, detached: true, stdio: ['ignore', fd, fd] });
+    const child = spawn(executable, args, {
+      cwd: options.cwd,
+      env: options.env,
+      detached: true,
+      stdio: ['ignore', fd, fd],
+    });
     child.on('error', () => undefined);
     child.unref();
     return child.pid === undefined ? { error: `${executable} did not start` } : { pid: child.pid };
@@ -158,7 +187,9 @@ export function portOpen(port: number): Promise<boolean> {
 /** HTTP status of a GET, or null when nothing answers. Local development certificates are self-signed. */
 export function httpStatus(url: string, timeoutMs = 5_000): Promise<number | null> {
   return new Promise((resolve) => {
-    const request = url.startsWith('https:') ? httpsRequest(url, { method: 'GET', rejectUnauthorized: false, timeout: timeoutMs }) : httpRequest(url, { method: 'GET', timeout: timeoutMs });
+    const request = url.startsWith('https:')
+      ? httpsRequest(url, { method: 'GET', rejectUnauthorized: false, timeout: timeoutMs })
+      : httpRequest(url, { method: 'GET', timeout: timeoutMs });
     request.on('response', (response) => {
       response.resume();
       resolve(response.statusCode ?? null);

@@ -15,7 +15,8 @@
     "notify:visual-regression-pr": "tsx src/visual-regression-pr-notification.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "tsc": "tsc --noEmit"
+    "tsc": "tsc --noEmit",
+    "check:language-boundaries": "tsx src/check-language-boundaries.ts"
   },
   "dependencies": {
     "@octokit/graphql": "9.0.5",

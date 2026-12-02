@@ -2,7 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { getFixtureBlockers, renderQaPlanFile, validateQaPlan } from './plan.js';
 
-const RenderArgsSchema = z.strictObject({ command: z.literal('render'), input: z.string().min(1), output: z.string().min(1) });
+const RenderArgsSchema = z.strictObject({
+  command: z.literal('render'),
+  input: z.string().min(1),
+  output: z.string().min(1),
+});
 const ValidateArgsSchema = z.strictObject({ command: z.literal('validate'), input: z.string().min(1) });
 type Args = z.infer<typeof RenderArgsSchema> | z.infer<typeof ValidateArgsSchema> | { command: 'help' };
 
@@ -16,13 +20,22 @@ function parseArgs(argv: string[]): Args {
   for (let index = 0; index < tail.length; index += 1) {
     const option = tail[index];
     const value = tail[index + 1];
-    if ((option !== '--input' && option !== '--output') || value === undefined || value.startsWith('--') || values[option] !== undefined) {
+    if (
+      (option !== '--input' && option !== '--output') ||
+      value === undefined ||
+      value.startsWith('--') ||
+      values[option] !== undefined
+    ) {
       throw new Error(`Invalid or duplicate option: ${option ?? ''}`);
     }
     values[option] = value;
     index += 1;
   }
-  const packet = { command, input: values['--input'], ...(values['--output'] === undefined ? {} : { output: values['--output'] }) };
+  const packet = {
+    command,
+    input: values['--input'],
+    ...(values['--output'] === undefined ? {} : { output: values['--output'] }),
+  };
   if (command === 'render') return RenderArgsSchema.parse(packet);
   if (command === 'validate') return ValidateArgsSchema.parse(packet);
   throw new Error(`Unknown command: ${command ?? ''}`);
@@ -35,7 +48,7 @@ function helpText(): string {
     '  qa-plan render --input <plan.json> --output <plan.html>',
     '',
     'Validate a version 2 QA plan or render it into the repository template.',
-    'Machine-readable results are written as one JSON object to stdout.'
+    'Machine-readable results are written as one JSON object to stdout.',
   ].join('\n');
 }
 

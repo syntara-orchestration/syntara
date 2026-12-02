@@ -12,7 +12,7 @@ const usage = [
   'browser        Start the isolated browser controller; send one JSON command per line.',
   'login-handoff  Prepare or remove a private one-use local login script.',
   'Machine-readable results are written as one JSON object per line to stdout.',
-  ''
+  '',
 ].join('\n');
 
 async function main(argv: readonly string[]): Promise<number> {

@@ -5,9 +5,17 @@ import type { ExecResult } from './process-adapters.js';
 
 export type Connection = string | null;
 
-export function podman(connection: Connection, args: readonly string[], options: { readonly timeoutMs?: number; readonly signal?: AbortSignal; readonly input?: string } = {}): Promise<ExecResult> {
+export function podman(
+  connection: Connection,
+  args: readonly string[],
+  options: { readonly timeoutMs?: number; readonly signal?: AbortSignal; readonly input?: string } = {},
+): Promise<ExecResult> {
   const prefix = connection === null ? [] : ['--connection', connection];
-  return exec(['podman', ...prefix, ...args], { timeoutMs: options.timeoutMs ?? 120_000, ...(options.signal === undefined ? {} : { signal: options.signal }), ...(options.input === undefined ? {} : { input: options.input }) });
+  return exec(['podman', ...prefix, ...args], {
+    timeoutMs: options.timeoutMs ?? 120_000,
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+    ...(options.input === undefined ? {} : { input: options.input }),
+  });
 }
 
 export async function listMachines(): Promise<MachineInfo[] | string> {
@@ -40,15 +48,24 @@ export async function inspectContainer(connection: Connection, name: string): Pr
 }
 
 export async function containersWithLabel(connection: Connection, label: string): Promise<string[] | string> {
-  const result = await podman(connection, ['ps', '-a', '--filter', `label=${label}`, '--format', '{{.Names}}'], { timeoutMs: 30_000 });
+  const result = await podman(connection, ['ps', '-a', '--filter', `label=${label}`, '--format', '{{.Names}}'], {
+    timeoutMs: 30_000,
+  });
   if (!result.ok) return result.stderr.trim();
-  return result.stdout.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+  return result.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
 }
 
 export async function volumesWithPrefix(connection: Connection, prefix: string): Promise<string[] | string> {
   const result = await podman(connection, ['volume', 'ls', '--format', '{{.Name}}'], { timeoutMs: 30_000 });
-  if (!result.ok) return result.stderr.trim() === '' ? `podman volume ls exited ${String(result.code)}` : result.stderr.trim();
-  return result.stdout.split('\n').map((line) => line.trim()).filter((line) => line.startsWith(prefix));
+  if (!result.ok)
+    return result.stderr.trim() === '' ? `podman volume ls exited ${String(result.code)}` : result.stderr.trim();
+  return result.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith(prefix));
 }
 
 export async function imageExists(connection: Connection, image: string): Promise<boolean> {

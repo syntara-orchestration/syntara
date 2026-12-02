@@ -19,28 +19,32 @@ export const ExpectationsSchema = z.strictObject({
   /** Variables the launcher sets outside the application's Settings model. */
   nonSettingsVariables: z.array(variableName).default([]),
   composeServices: z.array(z.string().min(1)),
-  modules: z.array(z.strictObject({
-    name: moduleName,
-    /** Upstream Compose service whose command defines the canonical module, if any. */
-    composeService: z.string().min(1).nullable()
-  })),
+  modules: z.array(
+    z.strictObject({
+      name: moduleName,
+      /** Upstream Compose service whose command defines the canonical module, if any. */
+      composeService: z.string().min(1).nullable(),
+    }),
+  ),
   /** Compose services whose configured Python command supplies modules syn launches. */
   moduleServices: z.array(z.string().min(1)).default([]),
   makeTargets: z.array(z.strictObject({ directory: z.string().min(1), target: z.string().min(1) })),
-  values: z.array(z.strictObject({
-    variable: variableName,
-    composeService: z.string().min(1),
-    mode: z.enum(['json-array-set', 'jwt-key-ids']),
-    expected: z.array(z.string()),
-    severity
-  })),
+  values: z.array(
+    z.strictObject({
+      variable: variableName,
+      composeService: z.string().min(1),
+      mode: z.enum(['json-array-set', 'jwt-key-ids']),
+      expected: z.array(z.string()),
+      severity,
+    }),
+  ),
   /** Compose environment keys of these services that the launcher must either set or list as intentionally unset. */
   upstreamEnvironment: z.strictObject({
     services: z.array(z.string().min(1)),
     intentionallyUnset: z.array(variableName),
     /** syn forwards every APP_* value supplied by an upstream host service. */
-    forwardAll: z.boolean().default(false)
-  })
+    forwardAll: z.boolean().default(false),
+  }),
 });
 export type Expectations = z.infer<typeof ExpectationsSchema>;
 
@@ -50,28 +54,35 @@ export const ProbeFactsSchema = z.discriminatedUnion('status', [
     status: z.literal('ok'),
     schemaVersion: z.literal(1),
     modules: z.array(z.strictObject({ name: moduleName, found: z.boolean() })),
-    settingsVariables: z.array(variableName)
+    settingsVariables: z.array(variableName),
   }),
   z.strictObject({
     status: z.literal('error'),
     schemaVersion: z.literal(1),
     stage: z.enum(['arguments', 'settings-import', 'settings-shape']),
-    message: z.string().max(2000)
-  })
+    message: z.string().max(2000),
+  }),
 ]);
 export type ProbeFacts = z.infer<typeof ProbeFactsSchema>;
 
 const composeEnvironment = z.union([
   z.array(z.string()),
-  z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+  z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
 ]);
 
-export const ComposeFileSchema = z.object({
-  services: z.record(z.string(), z.object({
-    command: z.union([z.string(), z.array(z.string())]).optional(),
-    environment: composeEnvironment.optional()
-  }).loose())
-}).loose();
+export const ComposeFileSchema = z
+  .object({
+    services: z.record(
+      z.string(),
+      z
+        .object({
+          command: z.union([z.string(), z.array(z.string())]).optional(),
+          environment: composeEnvironment.optional(),
+        })
+        .loose(),
+    ),
+  })
+  .loose();
 export type ComposeFile = z.infer<typeof ComposeFileSchema>;
 
 /** Shapes of JSON-valued environment variables compared by `values`. */
@@ -87,14 +98,37 @@ export type StaticFacts = {
 
 export type Finding =
   | { readonly kind: 'module-missing'; readonly severity: 'breaking'; readonly module: string }
-  | { readonly kind: 'module-superseded'; readonly severity: 'warning'; readonly module: string; readonly composeService: string; readonly upstreamModules: readonly string[] }
+  | {
+      readonly kind: 'module-superseded';
+      readonly severity: 'warning';
+      readonly module: string;
+      readonly composeService: string;
+      readonly upstreamModules: readonly string[];
+    }
   | { readonly kind: 'service-missing'; readonly severity: 'breaking'; readonly service: string }
   | { readonly kind: 'host-command-missing'; readonly severity: 'breaking'; readonly service: string }
-  | { readonly kind: 'make-target-missing'; readonly severity: 'breaking'; readonly directory: string; readonly target: string }
+  | {
+      readonly kind: 'make-target-missing';
+      readonly severity: 'breaking';
+      readonly directory: string;
+      readonly target: string;
+    }
   | { readonly kind: 'settings-variable-unknown'; readonly severity: 'warning'; readonly variable: string }
   | { readonly kind: 'compose-variable-unused'; readonly severity: 'warning'; readonly variable: string }
-  | { readonly kind: 'value-mismatch'; readonly severity: 'breaking' | 'warning'; readonly variable: string; readonly composeService: string; readonly expected: readonly string[]; readonly upstream: readonly string[] | null }
-  | { readonly kind: 'upstream-variable-unset'; readonly severity: 'warning'; readonly variable: string; readonly composeServices: readonly string[] };
+  | {
+      readonly kind: 'value-mismatch';
+      readonly severity: 'breaking' | 'warning';
+      readonly variable: string;
+      readonly composeService: string;
+      readonly expected: readonly string[];
+      readonly upstream: readonly string[] | null;
+    }
+  | {
+      readonly kind: 'upstream-variable-unset';
+      readonly severity: 'warning';
+      readonly variable: string;
+      readonly composeServices: readonly string[];
+    };
 
 export type CompatResult =
   | { readonly outcome: 'compatible'; readonly findings: readonly [] }

@@ -6,7 +6,7 @@ const target = {
   selector: z.string().min(1).optional(),
   role: z.string().min(1).optional(),
   name: z.string().min(1).optional(),
-  exact: z.boolean().optional()
+  exact: z.boolean().optional(),
 };
 const markFields = {
   checkId: z.string().min(1).optional(),
@@ -16,24 +16,40 @@ const markFields = {
   observation: z.string().optional(),
   notes: z.string().optional(),
   notRun: z.boolean().optional(),
-  evidenceIds: z.array(z.string()).optional()
+  evidenceIds: z.array(z.string()).optional(),
 };
 
 const goto = z.object({ op: z.literal('goto'), url: z.string() }).loose();
 const snapshot = z.object({ op: z.literal('snapshot') }).loose();
-const waitFor = z.object({
-  op: z.literal('waitFor'), state: z.enum(['visible', 'hidden']).optional(), timeoutMs: z.number().optional(), ...target
-}).loose();
-const inspectValue = z.object({
-  op: z.literal('inspectValue'), expectedText: z.string().optional(), ...target
-}).loose();
+const waitFor = z
+  .object({
+    op: z.literal('waitFor'),
+    state: z.enum(['visible', 'hidden']).optional(),
+    timeoutMs: z.number().optional(),
+    ...target,
+  })
+  .loose();
+const inspectValue = z
+  .object({
+    op: z.literal('inspectValue'),
+    expectedText: z.string().optional(),
+    ...target,
+  })
+  .loose();
 const resize = z.object({ op: z.literal('resize'), width: z.number(), height: z.number() }).loose();
-const wheel = z.object({ op: z.literal('wheel'), deltaX: z.number().optional(), deltaY: z.number().optional(), ...target }).loose();
-const click = z.object({
-  op: z.literal('click'),
-  waitForResponse: z.object({ method: z.string(), path: z.string(), timeoutMs: z.number().optional() }).loose().optional(),
-  ...target
-}).loose();
+const wheel = z
+  .object({ op: z.literal('wheel'), deltaX: z.number().optional(), deltaY: z.number().optional(), ...target })
+  .loose();
+const click = z
+  .object({
+    op: z.literal('click'),
+    waitForResponse: z
+      .object({ method: z.string(), path: z.string(), timeoutMs: z.number().optional() })
+      .loose()
+      .optional(),
+    ...target,
+  })
+  .loose();
 const hover = z.object({ op: z.literal('hover'), ...target }).loose();
 const press = z.object({ op: z.literal('press'), key: z.string() }).loose();
 const download = z.object({ op: z.literal('download'), ...target }).loose();
@@ -52,8 +68,29 @@ const videoStop = z.object({ op: z.literal('videoStop'), name: z.string(), ...ma
 const close = z.object({ op: z.literal('close') }).loose();
 
 export const BrowserCommandSchema = z.discriminatedUnion('op', [
-  goto, snapshot, waitFor, inspectValue, resize, wheel, click, hover, press, download, upload,
-  fill, fillRepeat, type, script, pause, resume, status, mark, capture, videoStart, videoStop, close
+  goto,
+  snapshot,
+  waitFor,
+  inspectValue,
+  resize,
+  wheel,
+  click,
+  hover,
+  press,
+  download,
+  upload,
+  fill,
+  fillRepeat,
+  type,
+  script,
+  pause,
+  resume,
+  status,
+  mark,
+  capture,
+  videoStart,
+  videoStop,
+  close,
 ]);
 
 export type BrowserCommand = z.infer<typeof BrowserCommandSchema>;

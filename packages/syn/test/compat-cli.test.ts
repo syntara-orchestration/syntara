@@ -33,47 +33,76 @@ async function checkout(options: Checkout): Promise<string> {
     await writeFile(join(current, '__init__.py'), '');
   }
   await writeFile(join(current, `${options.workerModule.split('.').at(-1) ?? 'worker'}.py`), '');
-  await writeFile(join(pkg, 'config.py'), options.settingsSource ?? [
-    'class _Field:',
-    '    validation_alias = None',
-    '    alias = None',
-    'class Settings:',
-    '    model_config = {"env_prefix": "APP_"}',
-    '    model_fields = {"db_port": _Field()}',
-    ''
-  ].join('\n'));
+  await writeFile(
+    join(pkg, 'config.py'),
+    options.settingsSource ??
+      [
+        'class _Field:',
+        '    validation_alias = None',
+        '    alias = None',
+        'class Settings:',
+        '    model_config = {"env_prefix": "APP_"}',
+        '    model_fields = {"db_port": _Field()}',
+        '',
+      ].join('\n'),
+  );
   await writeFile(join(root, 'backend/Makefile'), '_ensure-secrets:\n\ttrue\n');
-  await writeFile(join(root, 'podman-compose.yml'), [
-    'services:',
-    '  database:',
-    '    ports: ["127.0.0.1:${APP_DB_PORT:-5432}:5432"]',
-    '  worker:',
-    `    command: [python, -m, ${options.composeWorkerModule}]`,
-    '    environment:',
-    '      - APP_DB_PORT=5432',
-    ''
-  ].join('\n'));
-  await writeFile(join(root, 'expectations.json'), JSON.stringify({
-    schemaVersion: 1,
-    tool: 'fixture',
-    settingsClass: 'app.config:Settings',
-    settingsVariables: ['APP_DB_PORT'],
-    composeVariables: ['APP_DB_PORT'],
-    composeServices: ['database'],
-    modules: [{ name: 'app.worker', composeService: 'worker' }],
-    makeTargets: [{ directory: 'backend', target: '_ensure-secrets' }],
-    values: [],
-    upstreamEnvironment: { services: ['worker'], intentionallyUnset: [] }
-  }));
+  await writeFile(
+    join(root, 'podman-compose.yml'),
+    [
+      'services:',
+      '  database:',
+      '    ports: ["127.0.0.1:${APP_DB_PORT:-5432}:5432"]',
+      '  worker:',
+      `    command: [python, -m, ${options.composeWorkerModule}]`,
+      '    environment:',
+      '      - APP_DB_PORT=5432',
+      '',
+    ].join('\n'),
+  );
+  await writeFile(
+    join(root, 'expectations.json'),
+    JSON.stringify({
+      schemaVersion: 1,
+      tool: 'fixture',
+      settingsClass: 'app.config:Settings',
+      settingsVariables: ['APP_DB_PORT'],
+      composeVariables: ['APP_DB_PORT'],
+      composeServices: ['database'],
+      modules: [{ name: 'app.worker', composeService: 'worker' }],
+      makeTargets: [{ directory: 'backend', target: '_ensure-secrets' }],
+      values: [],
+      upstreamEnvironment: { services: ['worker'], intentionallyUnset: [] },
+    }),
+  );
   return root;
 }
 
 function run(root: string, python = 'python3') {
-  const result = spawnSync(process.execPath, ['--import', 'tsx', cli, 'doctor', 'compat', '--repo', root, '--expectations', join(root, 'expectations.json'), '--python', python, '--timeout-ms', '5000', '--json'], {
-    cwd: packageRoot,
-    encoding: 'utf8',
-    env: { ...process.env, PYTHONPATH: join(root, 'backend/src') }
-  });
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      cli,
+      'doctor',
+      'compat',
+      '--repo',
+      root,
+      '--expectations',
+      join(root, 'expectations.json'),
+      '--python',
+      python,
+      '--timeout-ms',
+      '5000',
+      '--json',
+    ],
+    {
+      cwd: packageRoot,
+      encoding: 'utf8',
+      env: { ...process.env, PYTHONPATH: join(root, 'backend/src') },
+    },
+  );
   const parsed: unknown = JSON.parse(result.stdout);
   return { status: result.status, json: parsed };
 }
@@ -86,7 +115,13 @@ await test('matching checkout exits 0 compatible', async () => {
 
 await test('syn pass-through environment does not produce false unset warnings', async () => {
   const root = await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker' });
-  await writeFile(join(root, 'podman-compose.yml'), readFileSync(join(root, 'podman-compose.yml'), 'utf8').replace('      - APP_DB_PORT=5432', '      - APP_DB_PORT=5432\n      - APP_UPSTREAM_ONLY=forwarded'));
+  await writeFile(
+    join(root, 'podman-compose.yml'),
+    readFileSync(join(root, 'podman-compose.yml'), 'utf8').replace(
+      '      - APP_DB_PORT=5432',
+      '      - APP_DB_PORT=5432\n      - APP_UPSTREAM_ONLY=forwarded',
+    ),
+  );
   const expectations = ExpectationsSchema.parse(JSON.parse(readFileSync(join(root, 'expectations.json'), 'utf8')));
   expectations.upstreamEnvironment = { ...expectations.upstreamEnvironment, forwardAll: true };
   await writeFile(join(root, 'expectations.json'), JSON.stringify(expectations));
@@ -98,16 +133,25 @@ await test('syn pass-through environment does not produce false unset warnings',
 await test('syn derives host modules from Compose commands', async () => {
   const root = await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker' });
   const expectations = ExpectationsSchema.parse(JSON.parse(readFileSync(join(root, 'expectations.json'), 'utf8')));
-  await writeFile(join(root, 'expectations.json'), JSON.stringify({ ...expectations, modules: [], moduleServices: ['worker'] }));
+  await writeFile(
+    join(root, 'expectations.json'),
+    JSON.stringify({ ...expectations, modules: [], moduleServices: ['worker'] }),
+  );
   const { status, json } = run(root);
   assert.equal(status, 0, JSON.stringify(json));
 });
 
 await test('syn rejects a configured host service with no command', async () => {
   const root = await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker' });
-  await writeFile(join(root, 'podman-compose.yml'), readFileSync(join(root, 'podman-compose.yml'), 'utf8').replace('    command: [python, -m, app.worker]\n', ''));
+  await writeFile(
+    join(root, 'podman-compose.yml'),
+    readFileSync(join(root, 'podman-compose.yml'), 'utf8').replace('    command: [python, -m, app.worker]\n', ''),
+  );
   const expectations = ExpectationsSchema.parse(JSON.parse(readFileSync(join(root, 'expectations.json'), 'utf8')));
-  await writeFile(join(root, 'expectations.json'), JSON.stringify({ ...expectations, modules: [], moduleServices: ['worker'] }));
+  await writeFile(
+    join(root, 'expectations.json'),
+    JSON.stringify({ ...expectations, modules: [], moduleServices: ['worker'] }),
+  );
   const { status, json } = run(root);
   assert.equal(status, 2, JSON.stringify(json));
   assert.match(JSON.stringify(json), /host-command-missing/);
@@ -122,13 +166,24 @@ await test('upstream moved the worker and kept a shim: exits 1 and names the new
 });
 
 await test('upstream removed the module: exits 2 incompatible', async () => {
-  const { status, json } = run(await checkout({ workerModule: 'app.runtime.worker', composeWorkerModule: 'app.runtime.worker' }));
+  const { status, json } = run(
+    await checkout({ workerModule: 'app.runtime.worker', composeWorkerModule: 'app.runtime.worker' }),
+  );
   assert.equal(status, 2);
-  assert.match(JSON.stringify(json), /"outcome":"incompatible".*"kind":"module-missing","severity":"breaking","module":"app.worker"/);
+  assert.match(
+    JSON.stringify(json),
+    /"outcome":"incompatible".*"kind":"module-missing","severity":"breaking","module":"app.worker"/,
+  );
 });
 
 await test('settings that fail to import exit 3 unknown, never compatible', async () => {
-  const { status, json } = run(await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker', settingsSource: 'raise RuntimeError("needs secrets")\n' }));
+  const { status, json } = run(
+    await checkout({
+      workerModule: 'app.worker',
+      composeWorkerModule: 'app.worker',
+      settingsSource: 'raise RuntimeError("needs secrets")\n',
+    }),
+  );
   assert.equal(status, 3);
   assert.match(JSON.stringify(json), /"reason":"probe-reported-error".*settings-import: RuntimeError: needs secrets/);
 });
@@ -144,10 +199,20 @@ await test('a hung probe is stopped at the deadline and exits 3 unknown', async 
 });
 
 await test('Syn expectations cover variables introduced by the compatibility adapter', () => {
-  const expectations = ExpectationsSchema.parse(JSON.parse(readFileSync(join(packageRoot, 'expectations/syn.json'), 'utf8')));
+  const expectations = ExpectationsSchema.parse(
+    JSON.parse(readFileSync(join(packageRoot, 'expectations/syn.json'), 'utf8')),
+  );
   const text = readFileSync(join(packageRoot, 'src/instance-decide.ts'), 'utf8');
-  const declared = new Set([...expectations.settingsVariables, ...expectations.composeVariables, ...expectations.nonSettingsVariables]);
-  const assigned = new Set([...text.matchAll(/["'](APP_[A-Z0-9_]+)["']\s*[,\]]/g)].flatMap((match) => match[1] === undefined ? [] : [match[1]]));
+  const declared = new Set([
+    ...expectations.settingsVariables,
+    ...expectations.composeVariables,
+    ...expectations.nonSettingsVariables,
+  ]);
+  const assigned = new Set(
+    [...text.matchAll(/["'](APP_[A-Z0-9_]+)["']\s*[,\]]/g)].flatMap((match) =>
+      match[1] === undefined ? [] : [match[1]],
+    ),
+  );
   assert.deepEqual([...assigned].filter((name) => !declared.has(name)).sort(), []);
   assert.equal(expectations.tool, 'syn');
 });
@@ -172,8 +237,8 @@ await test('a field with a validation alias is read only under the alias', async
       'class Settings:',
       '    model_config = {"env_prefix": "APP_"}',
       '    model_fields = {"db_port": _Field()}',
-      ''
-    ].join('\n')
+      '',
+    ].join('\n'),
   });
   const { status, json } = run(root);
   assert.notEqual(status, 0, JSON.stringify(json));
@@ -186,11 +251,28 @@ await test('a failure to gather evidence exits 3 unknown, never 1', async () => 
   const readOnly = join(root, 'read-only-tmp');
   await mkdir(join(readOnly, `tsx-${String(process.getuid?.() ?? 0)}`), { recursive: true });
   await chmod(readOnly, 0o555);
-  const result = spawnSync(process.execPath, ['--import', 'tsx', cli, 'doctor', 'compat', '--repo', root, '--expectations', join(root, 'expectations.json'), '--python', 'python3', '--json'], {
-    cwd: packageRoot,
-    encoding: 'utf8',
-    env: { ...process.env, PYTHONPATH: join(root, 'backend/src'), TMPDIR: readOnly }
-  });
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      cli,
+      'doctor',
+      'compat',
+      '--repo',
+      root,
+      '--expectations',
+      join(root, 'expectations.json'),
+      '--python',
+      'python3',
+      '--json',
+    ],
+    {
+      cwd: packageRoot,
+      encoding: 'utf8',
+      env: { ...process.env, PYTHONPATH: join(root, 'backend/src'), TMPDIR: readOnly },
+    },
+  );
   assert.equal(result.status, 3, result.stdout + result.stderr);
   assert.match(result.stdout, /"outcome": "unknown"/);
 });
@@ -199,11 +281,28 @@ await test('the CLI runs when reached through a symlinked directory', async () =
   const root = await checkout({ workerModule: 'app.worker', composeWorkerModule: 'app.worker' });
   const link = join(await mkdtemp(join(tmpdir(), 'syn-link-')), 'syn');
   await symlink(packageRoot, link);
-  const result = spawnSync(process.execPath, ['--import', 'tsx', join(link, 'src/syn-cli.ts'), 'doctor', 'compat', '--repo', root, '--expectations', join(root, 'expectations.json'), '--python', 'python3', '--json'], {
-    cwd: packageRoot,
-    encoding: 'utf8',
-    env: { ...process.env, PYTHONPATH: join(root, 'backend/src') }
-  });
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      join(link, 'src/syn-cli.ts'),
+      'doctor',
+      'compat',
+      '--repo',
+      root,
+      '--expectations',
+      join(root, 'expectations.json'),
+      '--python',
+      'python3',
+      '--json',
+    ],
+    {
+      cwd: packageRoot,
+      encoding: 'utf8',
+      env: { ...process.env, PYTHONPATH: join(root, 'backend/src') },
+    },
+  );
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /"outcome": "compatible"/);
 });

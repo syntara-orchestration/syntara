@@ -3,7 +3,13 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { TOOL_NAME } from '../src/compat-contracts.js';
-import { InstanceRecordSchema, OWNER_LABEL, SHARED_NETWORK, SHARED_PREFIX, SPEC_LABEL } from '../src/instance-contracts.js';
+import {
+  InstanceRecordSchema,
+  OWNER_LABEL,
+  SHARED_NETWORK,
+  SHARED_PREFIX,
+  SPEC_LABEL,
+} from '../src/instance-contracts.js';
 import { instanceId, instanceNames } from '../src/instance-decide.js';
 import { stateRoot } from '../src/state-adapters.js';
 
@@ -49,7 +55,7 @@ await test('representative existing instance records still parse', () => {
     state: 'stopped',
     processes: {},
     updatedAt: '2025-01-02T03:04:05.000Z',
-    lastError: null
+    lastError: null,
   };
   const parsed = InstanceRecordSchema.parse(record);
   assert.equal(parsed.names.database, 'syn_0123456789_g3');

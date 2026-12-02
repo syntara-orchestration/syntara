@@ -1,7 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { ComposeFile } from './compat-contracts.js';
 import { composeEnvironment } from './compat-decide.js';
-import { INSTANCE_PORT_BASE, LOCK_PORT_BASE, LOCK_PORT_COUNT, INSTANCE_PORT_STRIDE, MAX_SLOTS, OWNER_LABEL, SHARED_PORTS, SPEC_LABEL } from './instance-contracts.js';
+import {
+  INSTANCE_PORT_BASE,
+  LOCK_PORT_BASE,
+  LOCK_PORT_COUNT,
+  INSTANCE_PORT_STRIDE,
+  MAX_SLOTS,
+  OWNER_LABEL,
+  SHARED_PORTS,
+  SPEC_LABEL,
+} from './instance-contracts.js';
 import type { HostRole, InstanceNames, InstancePorts, SecretPaths } from './instance-contracts.js';
 
 export type ComposeService = ComposeFile['services'][string];
@@ -13,7 +22,12 @@ export function instanceId(worktreeRealPath: string): string {
 
 /** Per-instance resource names. The generation advances on destroy so leftover data is never reattached. */
 export function instanceNames(id: string, generation: number): InstanceNames {
-  return { database: `syn_${id}_g${String(generation)}`, namespace: `syn-${id}-g${String(generation)}`, bucket: `syn-${id}-g${String(generation)}`, redis: `syn-${id}-redis` };
+  return {
+    database: `syn_${id}_g${String(generation)}`,
+    namespace: `syn-${id}-g${String(generation)}`,
+    bucket: `syn-${id}-g${String(generation)}`,
+    redis: `syn-${id}-redis`,
+  };
 }
 
 export function slotPorts(slot: number): InstancePorts {
@@ -31,20 +45,33 @@ export function firstFreeSlot(used: ReadonlySet<number>): number | null {
  * Unset variables without a default become ''. Required forms (${VAR:?err}) are left unchanged.
  */
 export function interpolate(value: string, variables: ReadonlyMap<string, string>): string {
-  return value.replace(/\$\$|\$([A-Za-z_][A-Za-z0-9_]*)|\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-+])([^}]*))?\}/g, (match, bare: string | undefined, name: string | undefined, operator: string | undefined, word: string | undefined) => {
-    if (match === '$$') return '$';
-    const key = bare ?? name;
-    if (key === undefined) return match;
-    const set = variables.get(key);
-    const present = set !== undefined && (operator === undefined || !operator.startsWith(':') || set !== '');
-    if (operator?.endsWith('+') === true) return present ? word ?? '' : '';
-    if (present) return set;
-    return word ?? '';
-  });
+  return value.replace(
+    /\$\$|\$([A-Za-z_][A-Za-z0-9_]*)|\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?[-+])([^}]*))?\}/g,
+    (
+      match,
+      bare: string | undefined,
+      name: string | undefined,
+      operator: string | undefined,
+      word: string | undefined,
+    ) => {
+      if (match === '$$') return '$';
+      const key = bare ?? name;
+      if (key === undefined) return match;
+      const set = variables.get(key);
+      const present = set !== undefined && (operator === undefined || !operator.startsWith(':') || set !== '');
+      if (operator?.endsWith('+') === true) return present ? (word ?? '') : '';
+      if (present) return set;
+      return word ?? '';
+    },
+  );
 }
 
 /** A service's environment value with Compose defaults applied. */
-export function composeValue(service: ComposeService, key: string, variables: ReadonlyMap<string, string> = new Map()): string | null {
+export function composeValue(
+  service: ComposeService,
+  key: string,
+  variables: ReadonlyMap<string, string> = new Map(),
+): string | null {
   const raw = composeEnvironment(service).get(key);
   return raw === undefined || raw === null ? null : interpolate(raw, variables);
 }
@@ -60,7 +87,7 @@ export const SHARED_VARIABLES: ReadonlyMap<string, string> = new Map([
   ['APP_MOTO_PORT', String(SHARED_PORTS.moto)],
   ['MCP_PORT', String(SHARED_PORTS.mcp)],
   ['MCP_AUTH_PORT', String(SHARED_PORTS.mcpAuth)],
-  ['MCP_FORBIDDEN_PORT', String(SHARED_PORTS.mcpForbidden)]
+  ['MCP_FORBIDDEN_PORT', String(SHARED_PORTS.mcpForbidden)],
 ]);
 
 export type ContainerSpec = {
@@ -75,7 +102,9 @@ export type ContainerSpec = {
   readonly extraSpec?: string;
 };
 
-export type ContainerPlan = { readonly kind: 'ok'; readonly image: string; readonly args: readonly string[]; readonly spec: string } | { readonly kind: 'error'; readonly message: string };
+export type ContainerPlan =
+  | { readonly kind: 'ok'; readonly image: string; readonly args: readonly string[]; readonly spec: string }
+  | { readonly kind: 'error'; readonly message: string };
 
 /**
  * Translate one upstream Compose service into `podman run` arguments, so no Compose
@@ -94,12 +123,19 @@ export function containerPlan(spec: ContainerSpec): ContainerPlan {
   for (const volume of stringList(service['volumes'])) {
     const [source = '', ...rest] = resolve(volume).split(':');
     let host: string;
-    if (source.startsWith('./backend/.secrets/certs/')) host = `${spec.sharedDirectory}/certs/${source.slice('./backend/.secrets/certs/'.length)}`;
-    else if (source.startsWith('./backend/containers/temporal-server/')) host = `${spec.sharedDirectory}/temporal-server/${source.slice('./backend/containers/temporal-server/'.length)}`;
-    else if (source.startsWith('./')) return { kind: 'error', message: `${spec.name}: unsupported worktree mount ${source}` };
+    if (source.startsWith('./backend/.secrets/certs/'))
+      host = `${spec.sharedDirectory}/certs/${source.slice('./backend/.secrets/certs/'.length)}`;
+    else if (source.startsWith('./backend/containers/temporal-server/'))
+      host = `${spec.sharedDirectory}/temporal-server/${source.slice('./backend/containers/temporal-server/'.length)}`;
+    else if (source.startsWith('./'))
+      return { kind: 'error', message: `${spec.name}: unsupported worktree mount ${source}` };
     else if (source.startsWith('/')) host = source;
     else if (spec.owner === 'shared') host = `syn-shared-${source}`;
-    else return { kind: 'error', message: `${spec.name}: per-instance named volume ${source} is not supported (it would be shared between instances)` };
+    else
+      return {
+        kind: 'error',
+        message: `${spec.name}: per-instance named volume ${source} is not supported (it would be shared between instances)`,
+      };
     body.push('-v', [host, ...rest].join(':'));
   }
   const health: unknown = service['healthcheck'];
@@ -118,8 +154,22 @@ export function containerPlan(spec: ContainerSpec): ContainerPlan {
   } else if (command !== undefined) {
     body.push(...command.map(resolve));
   }
-  const fingerprint = createHash('sha256').update(JSON.stringify(body) + (spec.extraSpec ?? '')).digest('hex').slice(0, 16);
-  const head = ['run', '-d', '--name', spec.name, '--network', spec.network, '--label', `${OWNER_LABEL}=${spec.owner}`, '--label', `${SPEC_LABEL}=${fingerprint}`];
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify(body) + (spec.extraSpec ?? ''))
+    .digest('hex')
+    .slice(0, 16);
+  const head = [
+    'run',
+    '-d',
+    '--name',
+    spec.name,
+    '--network',
+    spec.network,
+    '--label',
+    `${OWNER_LABEL}=${spec.owner}`,
+    '--label',
+    `${SPEC_LABEL}=${fingerprint}`,
+  ];
   if (spec.alias !== null) head.push('--network-alias', spec.alias);
   return { kind: 'ok', image, args: [...head, ...body], spec: fingerprint };
 }
@@ -128,9 +178,13 @@ export type BuildPlan = { readonly context: string; readonly file: string } | nu
 
 export function buildPlan(service: ComposeService, worktree: string): BuildPlan {
   const build: unknown = service['build'];
-  if (typeof build !== 'object' || build === null || !('context' in build) || typeof build.context !== 'string') return null;
+  if (typeof build !== 'object' || build === null || !('context' in build) || typeof build.context !== 'string')
+    return null;
   const context = `${worktree}/${build.context.replace(/^\.\//, '')}`;
-  const file = 'dockerfile' in build && typeof build.dockerfile === 'string' ? `${context}/${build.dockerfile}` : `${context}/Containerfile`;
+  const file =
+    'dockerfile' in build && typeof build.dockerfile === 'string'
+      ? `${context}/${build.dockerfile}`
+      : `${context}/Containerfile`;
   return { context, file };
 }
 
@@ -150,7 +204,12 @@ function secretPathMap(service: ComposeService, worktree: string, secrets: Secre
     const [source, target] = volume.split(':');
     if (source === undefined || target === undefined || !source.startsWith('./backend/.secrets/')) continue;
     const relative = source.slice('./backend/.secrets/'.length);
-    map.set(target, relative.startsWith('certs/') ? `${secrets.sharedCerts}/${relative.slice('certs/'.length)}` : `${worktree}/backend/.secrets/${relative}`);
+    map.set(
+      target,
+      relative.startsWith('certs/')
+        ? `${secrets.sharedCerts}/${relative.slice('certs/'.length)}`
+        : `${worktree}/backend/.secrets/${relative}`,
+    );
   }
   return map;
 }
@@ -186,14 +245,18 @@ export function processEnvironment(inputs: EnvironmentInputs): Record<string, st
     ['APP_SERVER_PORT', String(inputs.ports.api)],
     ['APP_SERVER_PUBLIC_URL', api],
     ['APP_AUDIT_EXPORT_DIR', inputs.auditDirectory],
-    ['APP_ADMIN_PASSWORD_PATH', `${inputs.worktree}/backend/.secrets/admin-password`]
+    ['APP_ADMIN_PASSWORD_PATH', `${inputs.worktree}/backend/.secrets/admin-password`],
   ]);
-  if (inputs.role === 'api') overrides.set('APP_CORS_ALLOW_ORIGINS', JSON.stringify([`http://localhost:${String(inputs.ports.ui)}`, `http://127.0.0.1:${String(inputs.ports.ui)}`]));
+  if (inputs.role === 'api')
+    overrides.set(
+      'APP_CORS_ALLOW_ORIGINS',
+      JSON.stringify([`http://localhost:${String(inputs.ports.ui)}`, `http://127.0.0.1:${String(inputs.ports.ui)}`]),
+    );
   const secretPaths = secretPathMap(inputs.service, inputs.worktree, inputs.secrets);
   const hostRewrites: [string, string][] = [
     ['https://syntara:8000', api],
     ['http://syntara:8000', api],
-    ['http://mcp-server:8765', `http://localhost:${String(SHARED_PORTS.mcp)}`]
+    ['http://mcp-server:8765', `http://localhost:${String(SHARED_PORTS.mcp)}`],
   ];
   const environment: Record<string, string> = {};
   for (const [key, raw] of composeEnvironment(inputs.service)) {
@@ -202,7 +265,8 @@ export function processEnvironment(inputs: EnvironmentInputs): Record<string, st
     if (value === '') continue; // Unset upstream integrations stay at application defaults.
     for (const [container, host] of secretPaths) value = value.replaceAll(container, host);
     for (const [from, to] of hostRewrites) value = value.replaceAll(from, to);
-    if (key === 'APP_INTEGRATION_URL_ALLOWED_HOSTS') value = JSON.stringify(['localhost', '127.0.0.1', ...(inputs.mcp ? ['mcp-server'] : [])]);
+    if (key === 'APP_INTEGRATION_URL_ALLOWED_HOSTS')
+      value = JSON.stringify(['localhost', '127.0.0.1', ...(inputs.mcp ? ['mcp-server'] : [])]);
     environment[key] = value;
   }
   for (const [key, value] of overrides) environment[key] = value;

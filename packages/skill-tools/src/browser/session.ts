@@ -53,8 +53,18 @@ type Context = { newPage(): Promise<Page>; close(): Promise<void> };
 type Browser = { newContext(options: { viewport: Dimensions }): Promise<Context>; close(): Promise<void> };
 type Chromium = { launch(options: { channel?: string; headless: boolean }): Promise<Browser> };
 
-type TargetCommand = { selector?: string | undefined; role?: string | undefined; name?: string | undefined; exact?: boolean | undefined };
-type AttachCommand = { checkId?: string | undefined; checkKey?: string | undefined; leg?: string | undefined; name?: string | undefined };
+type TargetCommand = {
+  selector?: string | undefined;
+  role?: string | undefined;
+  name?: string | undefined;
+  exact?: boolean | undefined;
+};
+type AttachCommand = {
+  checkId?: string | undefined;
+  checkKey?: string | undefined;
+  leg?: string | undefined;
+  name?: string | undefined;
+};
 type MarkCommand = Extract<BrowserCommand, { op: 'mark' }>;
 type VideoStopCommand = Extract<BrowserCommand, { op: 'videoStop' }>;
 
@@ -73,8 +83,9 @@ function requireProjectModule(project: string): unknown {
   return require('@playwright/test');
 }
 
-const usage = 'Usage: qa-run browser <shared-view-origin> <local-app-origin>\n'
-  + 'Commands: goto, snapshot, click, hover, press, fill, fillRepeat, inspectValue, waitFor, resize, wheel, type, download, upload, script, pause, resume, status, mark, capture, videoStart, videoStop, close. Send one JSON object per line.\n';
+const usage =
+  'Usage: qa-run browser <shared-view-origin> <local-app-origin>\n' +
+  'Commands: goto, snapshot, click, hover, press, fill, fillRepeat, inspectValue, waitFor, resize, wheel, type, download, upload, script, pause, resume, status, mark, capture, videoStart, videoStop, close. Send one JSON object per line.\n';
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const args = argv;
@@ -90,25 +101,36 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
   const server = new URL(serverArg);
   const app = new URL(appArg);
-  if (server.protocol !== 'http:' || server.hostname !== '127.0.0.1'
-    || !['localhost', '127.0.0.1'].includes(app.hostname) || app.protocol !== 'http:') {
+  if (
+    server.protocol !== 'http:' ||
+    server.hostname !== '127.0.0.1' ||
+    !['localhost', '127.0.0.1'].includes(app.hostname) ||
+    app.protocol !== 'http:'
+  ) {
     throw new Error('Both origins must be local HTTP URLs');
   }
   const stateResponse = await fetch(new URL('/state', server), { signal: AbortSignal.timeout(3000) });
   if (!stateResponse.ok) throw new Error('Shared plan state is unavailable');
   const statePayload: unknown = await stateResponse.json();
   const structured = isRecord(statePayload) && statePayload['structured'] === true;
-  const appOrigin = isRecord(statePayload) && typeof statePayload['appOrigin'] === 'string' ? statePayload['appOrigin'] : '';
-  if (structured && appOrigin !== app.origin) throw new Error('The browser target differs from the structured QA run origin');
+  const appOrigin =
+    isRecord(statePayload) && typeof statePayload['appOrigin'] === 'string' ? statePayload['appOrigin'] : '';
+  if (structured && appOrigin !== app.origin)
+    throw new Error('The browser target differs from the structured QA run origin');
 
   async function record(event: unknown): Promise<unknown> {
     const response = await fetch(new URL('/run/events', server), {
-      method: 'POST', headers: { origin: server.origin, 'content-type': 'application/json' },
-      body: JSON.stringify(event), signal: AbortSignal.timeout(5000)
+      method: 'POST',
+      headers: { origin: server.origin, 'content-type': 'application/json' },
+      body: JSON.stringify(event),
+      signal: AbortSignal.timeout(5000),
     });
     const payload: unknown = await response.json();
     if (!response.ok) {
-      const reason = isRecord(payload) && typeof payload['reason'] === 'string' ? payload['reason'] : `Run event rejected (HTTP ${response.status})`;
+      const reason =
+        isRecord(payload) && typeof payload['reason'] === 'string'
+          ? payload['reason']
+          : `Run event rejected (HTTP ${response.status})`;
       throw new Error(reason);
     }
     return payload;
@@ -160,14 +182,23 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     await applyRequestedViewport();
     const jpeg = await page.screenshot({ type: 'jpeg', quality: 65, scale: 'css' });
     const viewport = currentViewport();
-    if (recording && recordingViewport !== null && frames.length < 80 && viewport.width === recordingViewport.width && viewport.height === recordingViewport.height) frames.push(jpeg);
+    if (
+      recording &&
+      recordingViewport !== null &&
+      frames.length < 80 &&
+      viewport.width === recordingViewport.width &&
+      viewport.height === recordingViewport.height
+    )
+      frames.push(jpeg);
     const frameUrl = new URL('/live/frame', server);
     frameUrl.searchParams.set('message', message);
     frameUrl.searchParams.set('width', String(viewport.width));
     frameUrl.searchParams.set('height', String(viewport.height));
     if (appliedViewport.id !== null) frameUrl.searchParams.set('requestId', appliedViewport.id);
     const response = await fetch(frameUrl, {
-      method: 'POST', headers: { origin: server.origin, 'content-type': 'image/jpeg' }, body: new Uint8Array(jpeg)
+      method: 'POST',
+      headers: { origin: server.origin, 'content-type': 'image/jpeg' },
+      body: new Uint8Array(jpeg),
     });
     if (!response.ok) throw new Error(`Live frame rejected with HTTP ${response.status}`);
   }
@@ -179,7 +210,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (!isRecord(payload) || !('request' in payload)) throw new Error('Invalid live viewport response');
     const request = payload['request'];
     if (request === null) return;
-    if (!isRecord(request) || typeof request['id'] !== 'string' || !/^[0-9a-f-]{36}$/i.test(request['id']) || typeof request['preset'] !== 'string') {
+    if (
+      !isRecord(request) ||
+      typeof request['id'] !== 'string' ||
+      !/^[0-9a-f-]{36}$/i.test(request['id']) ||
+      typeof request['preset'] !== 'string'
+    ) {
       throw new Error('Invalid live viewport request');
     }
     if (request['id'] === appliedViewport.id) return;
@@ -210,7 +246,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     throw new Error('Supply a selector or an accessible role and name');
   }
 
-  async function attach(command: AttachCommand, name: string, type: string, bytes: Buffer, viewport: Dimensions | null): Promise<Record<string, unknown>> {
+  async function attach(
+    command: AttachCommand,
+    name: string,
+    type: string,
+    bytes: Buffer,
+    viewport: Dimensions | null,
+  ): Promise<Record<string, unknown>> {
     const { checkKey, checkId } = command;
     const stable = structured && typeof checkId === 'string';
     if (name.length < 1 || name.length > 120) throw new Error('Invalid evidence target');
@@ -225,11 +267,17 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (stable) {
       let leg: 'desktop' | 'phone' | 'backend' | undefined;
       if (command.leg === 'backend') leg = 'backend';
-      else if (viewport !== null) leg = LIVE_VIEWPORTS.find((preset) => preset.width === viewport.width && preset.height === viewport.height)?.id;
-      if (leg === undefined || (command.leg !== undefined && command.leg !== leg)) throw new Error('Capture dimensions must match the evidence leg');
+      else if (viewport !== null)
+        leg = LIVE_VIEWPORTS.find((preset) => preset.width === viewport.width && preset.height === viewport.height)?.id;
+      if (leg === undefined || (command.leg !== undefined && command.leg !== leg))
+        throw new Error('Capture dimensions must match the evidence leg');
       url.searchParams.set('leg', leg);
     }
-    const response = await fetch(url, { method: 'POST', headers: { origin: server.origin, 'content-type': type }, body: new Uint8Array(bytes) });
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { origin: server.origin, 'content-type': type },
+      body: new Uint8Array(bytes),
+    });
     if (!response.ok) throw new Error(`Evidence upload failed with HTTP ${response.status}`);
     const payload: unknown = await response.json();
     const id = isRecord(payload) && typeof payload['id'] === 'string' ? payload['id'] : undefined;
@@ -241,7 +289,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
 
   async function restoreOverlay(): Promise<void> {
-    if (overlayEnabled && !paused && page.url() !== 'about:blank' && new URL(page.url()).origin === app.origin && !await overlayPresent()) {
+    if (
+      overlayEnabled &&
+      !paused &&
+      page.url() !== 'about:blank' &&
+      new URL(page.url()).origin === app.origin &&
+      !(await overlayPresent())
+    ) {
       await page.addScriptTag({ path: overlayScript });
     }
   }
@@ -254,15 +308,27 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         throw new Error('A structured mark requires checkId, leg, verdict, and observation');
       }
       if (leg !== 'backend' && notRun !== true) ensureAppOrigin();
-      if (notRun === true && verdict !== 'blocked' && verdict !== 'needs-human') throw new Error('An unrun leg must be blocked or need human review');
+      if (notRun === true && verdict !== 'blocked' && verdict !== 'needs-human')
+        throw new Error('An unrun leg must be blocked or need human review');
       return record({
-        type: 'result', checkId, leg, verdict, observation, evidenceIds,
-        viewport: leg === 'backend' || notRun === true ? null : currentViewport()
+        type: 'result',
+        checkId,
+        leg,
+        verdict,
+        observation,
+        evidenceIds,
+        viewport: leg === 'backend' || notRun === true ? null : currentViewport(),
       });
     }
-    if (typeof command.checkKey !== 'string' || !/^\d+-\d+$/.test(command.checkKey)
-      || command.verdict === undefined || typeof command.notes !== 'string' || command.notes.length > 2000
-      || (command.verdict !== 'pass' && command.notes.trim().length === 0)) throw new Error('Invalid check result');
+    if (
+      typeof command.checkKey !== 'string' ||
+      !/^\d+-\d+$/.test(command.checkKey) ||
+      command.verdict === undefined ||
+      typeof command.notes !== 'string' ||
+      command.notes.length > 2000 ||
+      (command.verdict !== 'pass' && command.notes.trim().length === 0)
+    )
+      throw new Error('Invalid check result');
     const read = await fetch(new URL('/state', server));
     if (!read.ok) throw new Error(`Shared plan read failed with HTTP ${read.status}`);
     const current: unknown = await read.json();
@@ -270,8 +336,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     const currentState: Record<string, unknown> = isRecord(current['state']) ? current['state'] : {};
     const state = { ...currentState, [command.checkKey]: { verdict: command.verdict, notes: command.notes } };
     const saved = await fetch(new URL('/state', server), {
-      method: 'POST', headers: { origin: server.origin, 'content-type': 'application/json' },
-      body: JSON.stringify({ writer, version: current['version'], state, recommendations: current['recommendations'] })
+      method: 'POST',
+      headers: { origin: server.origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ writer, version: current['version'], state, recommendations: current['recommendations'] }),
     });
     if (saved.status === 409) throw new Error('Shared plan changed; inspect and retry this check');
     if (!saved.ok) throw new Error(`Shared plan save failed with HTTP ${saved.status}`);
@@ -279,8 +346,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     const after: unknown = await verified.json();
     const afterState: Record<string, unknown> = isRecord(after) && isRecord(after['state']) ? after['state'] : {};
     const result = afterState[command.checkKey];
-    if (!isRecord(result) || result['verdict'] !== command.verdict || result['notes'] !== command.notes) throw new Error('Shared plan did not retain the check result');
-    return { checkKey: command.checkKey, verdict: command.verdict, version: isRecord(after) ? after['version'] : undefined };
+    if (!isRecord(result) || result['verdict'] !== command.verdict || result['notes'] !== command.notes)
+      throw new Error('Shared plan did not retain the check result');
+    return {
+      checkKey: command.checkKey,
+      verdict: command.verdict,
+      version: isRecord(after) ? after['version'] : undefined,
+    };
   }
 
   async function stopVideo(command: VideoStopCommand): Promise<Record<string, unknown>> {
@@ -291,10 +363,35 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (captured.length < 2) throw new Error('Recording has too few frames');
     const scratch = await mkdtemp(join(tmpdir(), 'qa-agent-video-'));
     try {
-      await Promise.all(captured.map(async (frame, index) => writeFile(join(scratch, `frame-${String(index).padStart(4, '0')}.jpg`), frame)));
+      await Promise.all(
+        captured.map(async (frame, index) =>
+          writeFile(join(scratch, `frame-${String(index).padStart(4, '0')}.jpg`), frame),
+        ),
+      );
       const output = join(scratch, 'failure.mp4');
-      const run = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', '4', '-i', 'frame-%04d.jpg', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output], { cwd: scratch, encoding: 'utf8' });
-      if (run.status !== 0) throw new Error(`Video encoder failed: ${run.stderr === '' ? 'ffmpeg unavailable' : run.stderr}`);
+      const run = spawnSync(
+        'ffmpeg',
+        [
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-y',
+          '-framerate',
+          '4',
+          '-i',
+          'frame-%04d.jpg',
+          '-c:v',
+          'libx264',
+          '-pix_fmt',
+          'yuv420p',
+          '-movflags',
+          '+faststart',
+          output,
+        ],
+        { cwd: scratch, encoding: 'utf8' },
+      );
+      if (run.status !== 0)
+        throw new Error(`Video encoder failed: ${run.stderr === '' ? 'ffmpeg unavailable' : run.stderr}`);
       return attach(command, command.name, 'video/mp4', await readFile(output), recordingViewport);
     } finally {
       await rm(scratch, { recursive: true, force: true });
@@ -325,13 +422,21 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         } catch {
           /* older Playwright versions may lack ariaSnapshot */
         }
-        const focus = await page.evaluate(() => ({ tag: document.activeElement?.tagName ?? '', label: document.activeElement?.getAttribute('aria-label') ?? '' }));
+        const focus = await page.evaluate(() => ({
+          tag: document.activeElement?.tagName ?? '',
+          label: document.activeElement?.getAttribute('aria-label') ?? '',
+        }));
         return { url: page.url(), title: await page.title(), body, aria, focus, viewport: page.viewportSize() };
       }
       case 'waitFor': {
         const state = command.state ?? 'visible';
         const timeout = command.timeoutMs ?? 10000;
-        if (!['visible', 'hidden'].includes(state) || !Number.isSafeInteger(timeout) || timeout < 100 || timeout > 30000) {
+        if (
+          !['visible', 'hidden'].includes(state) ||
+          !Number.isSafeInteger(timeout) ||
+          timeout < 100 ||
+          timeout > 30000
+        ) {
           throw new Error('Wait state or timeout is invalid');
         }
         ensureAppOrigin();
@@ -341,16 +446,19 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         return { url: page.url(), state };
       }
       case 'inspectValue': {
-        if (command.expectedText !== undefined && command.expectedText.length > 16384) throw new Error('Expected text is invalid or too long');
+        if (command.expectedText !== undefined && command.expectedText.length > 16384)
+          throw new Error('Expected text is invalid or too long');
         ensureAppOrigin();
         const target = targetLocator(command);
-        if (!await target.isVisible() || !await target.isEditable()) throw new Error('Target must be a visible editable field');
+        if (!(await target.isVisible()) || !(await target.isEditable()))
+          throw new Error('Target must be a visible editable field');
         const inputType = await target.evaluate((element) => {
           if (element instanceof HTMLTextAreaElement) return 'textarea';
           if (element instanceof HTMLInputElement) return element.type;
           return '';
         });
-        if (!['textarea', 'text', 'search', 'url', 'tel', 'email'].includes(inputType)) throw new Error('Target must be a visible non-secret text field');
+        if (!['textarea', 'text', 'search', 'url', 'tel', 'email'].includes(inputType))
+          throw new Error('Target must be a visible non-secret text field');
         const value = await target.inputValue();
         await restoreOverlay();
         message = 'Inspected editable field length';
@@ -359,8 +467,14 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         return result;
       }
       case 'resize': {
-        if (!Number.isSafeInteger(command.width) || command.width < 320 || command.width > 1920
-          || !Number.isSafeInteger(command.height) || command.height < 240 || command.height > 1200) {
+        if (
+          !Number.isSafeInteger(command.width) ||
+          command.width < 320 ||
+          command.width > 1920 ||
+          !Number.isSafeInteger(command.height) ||
+          command.height < 240 ||
+          command.height > 1200
+        ) {
           throw new Error('Viewport dimensions are outside the supported range');
         }
         ensureAppOrigin();
@@ -372,8 +486,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       case 'wheel': {
         const deltaX = command.deltaX ?? 0;
         const deltaY = command.deltaY ?? 0;
-        if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)
-          || Math.abs(deltaX) > 2000 || Math.abs(deltaY) > 2000 || (deltaX === 0 && deltaY === 0)) {
+        if (
+          !Number.isFinite(deltaX) ||
+          !Number.isFinite(deltaY) ||
+          Math.abs(deltaX) > 2000 ||
+          Math.abs(deltaY) > 2000 ||
+          (deltaX === 0 && deltaY === 0)
+        ) {
           throw new Error('Wheel deltas are outside the supported range');
         }
         ensureAppOrigin();
@@ -392,17 +511,28 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           const method = wait.method;
           const path = wait.path;
           const timeout = wait.timeoutMs ?? 10000;
-          if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
-            || !path.startsWith('/api/') || path.includes('?') || path.includes('#') || path.includes('..') || path.length > 300
-            || !Number.isSafeInteger(timeout) || timeout < 100 || timeout > 30000) {
+          if (
+            !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) ||
+            !path.startsWith('/api/') ||
+            path.includes('?') ||
+            path.includes('#') ||
+            path.includes('..') ||
+            path.length > 300 ||
+            !Number.isSafeInteger(timeout) ||
+            timeout < 100 ||
+            timeout > 30000
+          ) {
             throw new Error('Response wait must use an app API path and a bounded method and timeout');
           }
           const [response] = await Promise.all([
-            page.waitForResponse((candidate) => {
-              const url = new URL(candidate.url());
-              return url.origin === app.origin && url.pathname === path && candidate.request().method() === method;
-            }, { timeout }),
-            target.click()
+            page.waitForResponse(
+              (candidate) => {
+                const url = new URL(candidate.url());
+                return url.origin === app.origin && url.pathname === path && candidate.request().method() === method;
+              },
+              { timeout },
+            ),
+            target.click(),
           ]);
           responseSummary = { method, status: response.status(), ok: response.ok() };
           message = `Clicked target and received HTTP ${response.status()}`;
@@ -449,7 +579,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         message = 'Filled field';
         return { url: page.url() };
       case 'fillRepeat': {
-        if (command.text.length < 1 || command.text.length > 256 || !Number.isSafeInteger(command.count) || command.count < 1) throw new Error('Repeated text or count is invalid');
+        if (
+          command.text.length < 1 ||
+          command.text.length > 256 ||
+          !Number.isSafeInteger(command.count) ||
+          command.count < 1
+        )
+          throw new Error('Repeated text or count is invalid');
         const characters = command.text.length * command.count;
         if (characters > 65536) throw new Error('Repeated text exceeds the 65,536-character limit');
         await targetLocator(command).fill(command.text.repeat(command.count));
@@ -487,7 +623,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           failed = true;
         }
         ensureAppOrigin();
-        return { paused: true, script: 'login-handoff', handoff: failed ? sanitizeHandoffResult(null) : sanitizeHandoffResult(evaluated) };
+        return {
+          paused: true,
+          script: 'login-handoff',
+          handoff: failed ? sanitizeHandoffResult(null) : sanitizeHandoffResult(evaluated),
+        };
       }
       case 'pause':
         paused = true;
@@ -505,15 +645,16 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       case 'mark':
         return markCheck(command);
       case 'capture': {
-        if (!await overlayPresent()) throw new Error('Add the input overlay after login before capturing evidence');
+        if (!(await overlayPresent())) throw new Error('Add the input overlay after login before capturing evidence');
         const viewport = currentViewport();
         const png = await page.screenshot({ type: 'png', scale: 'css' });
         const current = currentViewport();
-        if (viewport.width !== current.width || viewport.height !== current.height) throw new Error('Viewport changed while capturing evidence');
+        if (viewport.width !== current.width || viewport.height !== current.height)
+          throw new Error('Viewport changed while capturing evidence');
         return attach(command, command.name, 'image/png', png, viewport);
       }
       case 'videoStart':
-        if (!await overlayPresent()) throw new Error('Add the input overlay after login before recording');
+        if (!(await overlayPresent())) throw new Error('Add the input overlay after login before recording');
         frames = [];
         recordingViewport = currentViewport();
         recording = true;
@@ -526,7 +667,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     }
   }
 
-  process.stdout.write(`${JSON.stringify({ ready: true, app: app.origin, watch: new URL('/watch', server).toString() })}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ ready: true, app: app.origin, watch: new URL('/watch', server).toString() })}\n`,
+  );
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of input) {
     if (line.trim().length === 0) continue;
@@ -559,9 +702,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         await record({
           type: 'timing',
           phase: ['capture', 'videoStart', 'videoStop'].includes(command.op) ? 'evidence' : 'browser',
-          operation: command.op, outcome, startedAt, endedAt: new Date().toISOString(), durationMs: performance.now() - started,
+          operation: command.op,
+          outcome,
+          startedAt,
+          endedAt: new Date().toISOString(),
+          durationMs: performance.now() - started,
           ...(checkId !== undefined ? { checkId } : {}),
-          ...(checkId !== undefined && leg !== undefined ? { leg } : {})
+          ...(checkId !== undefined && leg !== undefined ? { leg } : {}),
         });
       } catch (error) {
         process.stderr.write(`Timing not recorded: ${error instanceof Error ? error.message : 'unknown error'}\n`);

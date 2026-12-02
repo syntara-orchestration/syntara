@@ -20,7 +20,7 @@ export function installInputOverlay(): void {
     position: 'fixed',
     inset: '0',
     zIndex: '2147483647',
-    pointerEvents: 'none'
+    pointerEvents: 'none',
   });
 
   const style = document.createElement('style');
@@ -226,7 +226,9 @@ export function renderInputOverlay(): string {
 
 /** The generated browser asset kept next to the skill instructions. */
 export function overlayScriptPath(): string {
-  return fileURLToPath(new URL('../../../../.agents/skills/my-qa-pr-run/scripts/agent_input_overlay.js', import.meta.url));
+  return fileURLToPath(
+    new URL('../../../../.agents/skills/my-qa-pr-run/scripts/agent_input_overlay.js', import.meta.url),
+  );
 }
 
 export { OVERLAY_ID };

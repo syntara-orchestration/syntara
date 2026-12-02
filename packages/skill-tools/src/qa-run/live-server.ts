@@ -24,7 +24,13 @@ type SharedState = Record<string, SharedEntry>;
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-type StoredAsset = { readonly id: string; readonly checkKey: string; readonly name: string; readonly type: string; readonly bytes: Buffer };
+type StoredAsset = {
+  readonly id: string;
+  readonly checkKey: string;
+  readonly name: string;
+  readonly type: string;
+  readonly bytes: Buffer;
+};
 
 const repoDir = resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 const usage = 'Usage: qa-run serve <plan.json> <local-app-url> [--resume <run-dir>]\n';
@@ -51,13 +57,19 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   } catch {
     return refuse(`Not a URL: ${appArg}`);
   }
-  if (site.protocol !== 'http:' || site.username !== '' || site.password !== ''
-    || !['localhost', '127.0.0.1'].includes(site.hostname)) refuse('The app URL must be local');
+  if (
+    site.protocol !== 'http:' ||
+    site.username !== '' ||
+    site.password !== '' ||
+    !['localhost', '127.0.0.1'].includes(site.hostname)
+  )
+    refuse('The app URL must be local');
   const siteUrl = site.toString();
   const siteAttr = siteUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
   const rawPlan = await readFile(input, 'utf8');
   let plan: QaPlan = validateQaPlan(JSON.parse(rawPlan));
-  if (resume !== undefined && plan.execution === undefined) return refuse('Resume requires a structured execution plan');
+  if (resume !== undefined && plan.execution === undefined)
+    return refuse('Resume requires a structured execution plan');
   const structured = plan.execution !== undefined;
   const store: RunStore | null = structured
     ? openRun({ plan, raw: rawPlan, appUrl: siteUrl, resume, runtimeIdentity: process.env['QA_RUN_RUNTIME_IDENTITY'] })
@@ -68,15 +80,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   const checkKeys = new Set<string>();
   const keysForIds = new Map<string, string>();
   function indexChecks(): void {
-    plan.sections.forEach((section, si) => section.checks.forEach((check, ii) => {
-      const key = `${si}-${ii}`;
-      checkIds.set(key, check.id);
-      checkKeys.add(key);
-      keysForIds.set(check.id, key);
-    }));
+    plan.sections.forEach((section, si) =>
+      section.checks.forEach((check, ii) => {
+        const key = `${si}-${ii}`;
+        checkIds.set(key, check.id);
+        checkKeys.add(key);
+        keysForIds.set(check.id, key);
+      }),
+    );
   }
   indexChecks();
-  const template = store !== null ? await readFile(join(repoDir, '.agents/skills/my-qa-test-plan/template.html'), 'utf8') : null;
+  const template =
+    store !== null ? await readFile(join(repoDir, '.agents/skills/my-qa-test-plan/template.html'), 'utf8') : null;
   let baseHtml: string;
   if (store !== null) {
     baseHtml = renderQaPlan(plan, template ?? '', runId, 'run');
@@ -84,16 +99,19 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     const scratch = await mkdtemp(join(tmpdir(), 'qa-live-prototype-'));
     try {
       const output = join(scratch, 'plan.html');
-      const rendered = spawnSync(join(repoDir, 'bin/qa-plan'), ['render', '--input', input, '--output', output], { encoding: 'utf8' });
+      const rendered = spawnSync(join(repoDir, 'bin/qa-plan'), ['render', '--input', input, '--output', output], {
+        encoding: 'utf8',
+      });
       if (rendered.status !== 0) throw new Error(rendered.stderr === '' ? 'Could not render plan' : rendered.stderr);
       baseHtml = await readFile(output, 'utf8');
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }
   }
-  const resultState = (): SharedState => Object.fromEntries(
-    [...checkIds].map(([key, id]) => [key, store === null ? { verdict: '', notes: '' } : store.combined(id)])
-  );
+  const resultState = (): SharedState =>
+    Object.fromEntries(
+      [...checkIds].map(([key, id]) => [key, store === null ? { verdict: '', notes: '' } : store.combined(id)]),
+    );
   let sharedState: SharedState = store !== null ? resultState() : {};
   let sharedRecommendations = store?.snapshot().recommendations ?? '';
   let version = 0;
@@ -109,21 +127,35 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     for (const asset of current.snapshot().assets) {
       const checkKey = keysForIds.get(asset.checkId);
       if (checkKey === undefined) continue;
-      result.push([asset.id, {
-        id: asset.id, checkKey, name: asset.name, type: asset.mediaType, bytes: current.readAsset(asset)
-      }]);
+      result.push([
+        asset.id,
+        {
+          id: asset.id,
+          checkKey,
+          name: asset.name,
+          type: asset.mediaType,
+          bytes: current.readAsset(asset),
+        },
+      ]);
     }
     return result;
   }
   const assets = new Map<string, StoredAsset>(store === null ? [] : initialAssets(store));
-  const attachmentList = (): Record<string, Array<{ id: string; name: string; type: string }>> => Object.fromEntries(
-    [...checkKeys].map((key) => [key, [...assets].filter(([, asset]) => asset.checkKey === key).map(([id, asset]) => ({ id, name: asset.name, type: asset.type }))])
-  );
+  const attachmentList = (): Record<string, Array<{ id: string; name: string; type: string }>> =>
+    Object.fromEntries(
+      [...checkKeys].map((key) => [
+        key,
+        [...assets]
+          .filter(([, asset]) => asset.checkKey === key)
+          .map(([id, asset]) => ({ id, name: asset.name, type: asset.type })),
+      ]),
+    );
   const mediaTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm']);
   function hasMediaSignature(type: string, bytes: Buffer): boolean {
     if (type === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     if (type === 'image/jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-    if (type === 'image/webp') return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+    if (type === 'image/webp')
+      return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
     if (type === 'video/mp4') return bytes.toString('ascii', 4, 8) === 'ftyp';
     return bytes.subarray(0, 4).equals(Buffer.from([26, 69, 223, 163]));
   }
@@ -313,9 +345,14 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   function sharedHtml(): string {
     const storageKeyLine = baseHtml.match(/^const STORAGE_KEY = '[^']*'$/m)?.[0];
     if (storageKeyLine === undefined) throw new Error('Rendered plan is missing its storage key');
-    return baseHtml.replace(storageKeyLine, `const STORAGE_KEY = 'qa-shared-${runId}'`).replace('</body>', `${injected}\n</body>`);
+    return baseHtml
+      .replace(storageKeyLine, `const STORAGE_KEY = 'qa-shared-${runId}'`)
+      .replace('</body>', `${injected}\n</body>`);
   }
-  const viewportButtons = LIVE_VIEWPORTS.map((viewport) => `<button type="button" data-viewport="${viewport.id}" aria-pressed="false">${viewport.label}<span>${viewport.width} × ${viewport.height}</span></button>`).join('');
+  const viewportButtons = LIVE_VIEWPORTS.map(
+    (viewport) =>
+      `<button type="button" data-viewport="${viewport.id}" aria-pressed="false">${viewport.label}<span>${viewport.width} × ${viewport.height}</span></button>`,
+  ).join('');
   const splitHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shared QA plan — split view</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <style>
@@ -372,7 +409,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
 </script></body></html>`;
   const watchHtml = splitHtml
     .replace('<title>Shared QA plan — split view</title>', '<title>Shared QA plan — live agent view</title>')
-    .replace('</style>', `
+    .replace(
+      '</style>',
+      `
   #live-view { min-width: 0; min-height: 0; overflow: hidden; display: grid; grid-template-rows: auto minmax(0,1fr); background: #20242a; color: white; font: 13px system-ui }
   #live-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 50px; padding: 6px 10px; background: #171a1f; }
   #live-toolbar-label { color: #d8dce0; font-weight: 600; white-space: nowrap; }
@@ -388,9 +427,15 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   #live-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: grid; place-items: center; background: #20242a; }
   #live-frame { min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain }
   #live-placeholder { color: #d8dce0; text-align: center; padding: 20px }
-  </style>`)
-    .replace(`<iframe title="Website under test" src="${siteAttr}"></iframe>`, `<section id="live-view" aria-label="Live isolated browser"><div id="live-toolbar"><span id="live-toolbar-label">Agent browser · Live view</span><div id="live-presets" role="group" aria-label="Isolated browser viewport">${viewportButtons}</div><span id="live-viewport-status" role="status">Waiting for browser</span><span id="live-status" role="status">Waiting for the isolated browser</span></div><div id="live-stage"><img id="live-frame" alt="Website under test in the isolated agent browser" hidden><p id="live-placeholder">Waiting for the isolated browser to start…</p></div></section>`)
-    .replace('</script></body></html>', `
+  </style>`,
+    )
+    .replace(
+      `<iframe title="Website under test" src="${siteAttr}"></iframe>`,
+      `<section id="live-view" aria-label="Live isolated browser"><div id="live-toolbar"><span id="live-toolbar-label">Agent browser · Live view</span><div id="live-presets" role="group" aria-label="Isolated browser viewport">${viewportButtons}</div><span id="live-viewport-status" role="status">Waiting for browser</span><span id="live-status" role="status">Waiting for the isolated browser</span></div><div id="live-stage"><img id="live-frame" alt="Website under test in the isolated agent browser" hidden><p id="live-placeholder">Waiting for the isolated browser to start…</p></div></section>`,
+    )
+    .replace(
+      '</script></body></html>',
+      `
   const frame = document.getElementById('live-frame')
   const status = document.getElementById('live-status')
   const placeholder = document.getElementById('live-placeholder')
@@ -450,12 +495,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
   void updateLive()
   setInterval(updateLive, 350)
-  </script></body></html>`);
+  </script></body></html>`,
+    );
 
   function send(response: ServerResponse, status: number, body: string | Buffer, type = 'application/json'): void {
     response.writeHead(status, {
       'content-type': type.startsWith('image/') || type.startsWith('video/') ? type : `${type}; charset=utf-8`,
-      'cache-control': 'no-store'
+      'cache-control': 'no-store',
     });
     response.end(body);
   }
@@ -467,7 +513,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     throw new Error('Unexpected request chunk');
   }
 
-  async function readBody(request: IncomingMessage, limit: number, response: ServerResponse, onTooLarge: () => void = () => undefined): Promise<string | null> {
+  async function readBody(
+    request: IncomingMessage,
+    limit: number,
+    response: ServerResponse,
+    onTooLarge: () => void = () => undefined,
+  ): Promise<string | null> {
     const source: AsyncIterable<unknown> = request;
     const chunks: Buffer[] = [];
     let size = 0;
@@ -494,40 +545,74 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       return send(response, 403, JSON.stringify({ error: 'invalid_host' }));
     }
     const sameOrigin = (): boolean => request.headers.origin === `http://${request.headers.host}`;
-    if (request.method === 'GET' && url.pathname === '/favicon.svg') return send(response, 200, "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>", 'image/svg+xml');
+    if (request.method === 'GET' && url.pathname === '/favicon.svg')
+      return send(
+        response,
+        200,
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>",
+        'image/svg+xml',
+      );
     if (request.method === 'GET' && url.pathname === '/') return send(response, 200, sharedHtml(), 'text/html');
     if (request.method === 'GET' && url.pathname === '/split') return send(response, 200, splitHtml, 'text/html');
     if (request.method === 'GET' && url.pathname === '/watch') return send(response, 200, watchHtml, 'text/html');
-    if (request.method === 'GET' && url.pathname === '/live/status') return send(response, 200, JSON.stringify({ version: liveVersion, message: liveMessage, ready: liveFrame !== null, viewport: liveViewport, requestedViewport }));
-    if (request.method === 'GET' && url.pathname === '/live/viewport') return send(response, 200, JSON.stringify({ request: requestedViewport }));
+    if (request.method === 'GET' && url.pathname === '/live/status')
+      return send(
+        response,
+        200,
+        JSON.stringify({
+          version: liveVersion,
+          message: liveMessage,
+          ready: liveFrame !== null,
+          viewport: liveViewport,
+          requestedViewport,
+        }),
+      );
+    if (request.method === 'GET' && url.pathname === '/live/viewport')
+      return send(response, 200, JSON.stringify({ request: requestedViewport }));
     if (request.method === 'POST' && url.pathname === '/live/viewport') {
-      if (!sameOrigin() || request.headers['content-type'] !== 'application/json') return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
+      if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
+        return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
       if (liveFrame === null) return send(response, 409, JSON.stringify({ error: 'browser_not_ready' }));
       try {
         const body = await readBody(request, 1024, response);
         if (body === null) return;
         const value: unknown = JSON.parse(body);
-        const preset = typeof value === 'object' && value !== null && 'preset' in value ? findLiveViewport(value.preset) : undefined;
+        const preset =
+          typeof value === 'object' && value !== null && 'preset' in value ? findLiveViewport(value.preset) : undefined;
         if (preset === undefined) return send(response, 400, JSON.stringify({ error: 'invalid_viewport' }));
-        if (requestedViewport !== null) return send(response, 409, JSON.stringify({ error: 'viewport_change_pending' }));
+        if (requestedViewport !== null)
+          return send(response, 409, JSON.stringify({ error: 'viewport_change_pending' }));
         requestedViewport = { id: randomUUID(), preset: preset.id, label: preset.label };
         return send(response, 202, JSON.stringify({ requestId: requestedViewport.id }));
       } catch {
         return send(response, 400, JSON.stringify({ error: 'invalid_json' }));
       }
     }
-    if (request.method === 'GET' && url.pathname === '/live/frame') return liveFrame !== null ? send(response, 200, liveFrame, 'image/jpeg') : send(response, 404, JSON.stringify({ error: 'no_frame' }));
+    if (request.method === 'GET' && url.pathname === '/live/frame')
+      return liveFrame !== null
+        ? send(response, 200, liveFrame, 'image/jpeg')
+        : send(response, 404, JSON.stringify({ error: 'no_frame' }));
     if (request.method === 'POST' && url.pathname === '/live/frame') {
-      if (!sameOrigin() || request.headers['content-type'] !== 'image/jpeg') return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
+      if (!sameOrigin() || request.headers['content-type'] !== 'image/jpeg')
+        return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
       const message = url.searchParams.get('message') ?? 'Viewing the isolated browser';
       if (message.length > 160) return send(response, 400, JSON.stringify({ error: 'invalid_message' }));
       const width = Number(url.searchParams.get('width'));
       const height = Number(url.searchParams.get('height'));
       const requestId = url.searchParams.get('requestId');
-      if (!Number.isSafeInteger(width) || width < 320 || width > 1920 || !Number.isSafeInteger(height) || height < 240 || height > 1200) return send(response, 400, JSON.stringify({ error: 'invalid_viewport' }));
+      if (
+        !Number.isSafeInteger(width) ||
+        width < 320 ||
+        width > 1920 ||
+        !Number.isSafeInteger(height) ||
+        height < 240 ||
+        height > 1200
+      )
+        return send(response, 400, JSON.stringify({ error: 'invalid_viewport' }));
       if (requestedViewport !== null && requestId === requestedViewport.id) {
         const preset = findLiveViewport(requestedViewport.preset);
-        if (preset === undefined || width !== preset.width || height !== preset.height) return send(response, 409, JSON.stringify({ error: 'viewport_mismatch' }));
+        if (preset === undefined || width !== preset.width || height !== preset.height)
+          return send(response, 409, JSON.stringify({ error: 'viewport_mismatch' }));
         requestedViewport = null;
       }
       const chunks: Buffer[] = [];
@@ -540,7 +625,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         chunks.push(buffer);
       }
       const bytes = Buffer.concat(chunks);
-      if (!hasMediaSignature('image/jpeg', bytes)) return send(response, 400, JSON.stringify({ error: 'invalid_frame' }));
+      if (!hasMediaSignature('image/jpeg', bytes))
+        return send(response, 400, JSON.stringify({ error: 'invalid_frame' }));
       liveFrame = bytes;
       liveMessage = message;
       liveViewport = { width, height };
@@ -558,13 +644,26 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       }
     }
     if (store !== null && request.method === 'POST' && url.pathname === '/run/events') {
-      if (!sameOrigin() || request.headers['content-type'] !== 'application/json') return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
+      if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
+        return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
       try {
         const body = await readBody(request, 500000, response);
         if (body === null) return;
         const value: unknown = JSON.parse(body);
         const type = typeof value === 'object' && value !== null && 'type' in value ? value.type : undefined;
-        if (typeof type !== 'string' || !['result', 'prerequisite', 'review', 'coverage', 'supplement', 'timing', 'publication-selection', 'publication'].includes(type)) {
+        if (
+          typeof type !== 'string' ||
+          ![
+            'result',
+            'prerequisite',
+            'review',
+            'coverage',
+            'supplement',
+            'timing',
+            'publication-selection',
+            'publication',
+          ].includes(type)
+        ) {
           return send(response, 400, JSON.stringify({ error: 'unsupported_event' }));
         }
         const event = store.record(value);
@@ -579,14 +678,40 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         }
         return send(response, 200, JSON.stringify({ version, event }));
       } catch (error) {
-        return send(response, 400, JSON.stringify({ error: 'invalid_event', reason: error instanceof Error ? error.message : 'Event refused' }));
+        return send(
+          response,
+          400,
+          JSON.stringify({ error: 'invalid_event', reason: error instanceof Error ? error.message : 'Event refused' }),
+        );
       }
     }
-    if (request.method === 'GET' && url.pathname === '/state') return send(response, 200, JSON.stringify({ structured, appOrigin: site.origin, version, checkCount: checkIds.size, state: sharedState, recommendations: sharedRecommendations, attachments: attachmentList() }));
+    if (request.method === 'GET' && url.pathname === '/state')
+      return send(
+        response,
+        200,
+        JSON.stringify({
+          structured,
+          appOrigin: site.origin,
+          version,
+          checkCount: checkIds.size,
+          state: sharedState,
+          recommendations: sharedRecommendations,
+          attachments: attachmentList(),
+        }),
+      );
     if (request.method === 'GET' && url.pathname === '/export') {
-      if (store === null) return send(response, 409, JSON.stringify({ error: 'export_blocked', reason: 'A pull request export requires a structured execution plan.' }));
+      if (store === null)
+        return send(
+          response,
+          409,
+          JSON.stringify({
+            error: 'export_blocked',
+            reason: 'A pull request export requires a structured execution plan.',
+          }),
+        );
       try {
-        if (saveFault || conflictedWriters.size > 0) throw new Error('A shared edit conflicted or failed; reload, reconcile, and save the plan before export');
+        if (saveFault || conflictedWriters.size > 0)
+          throw new Error('A shared edit conflicted or failed; reload, reconcile, and save the plan before export');
         const startedAt = new Date().toISOString();
         const started = performance.now();
         store.assertComplete();
@@ -603,7 +728,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
             recommendations: sharedRecommendations,
             assets: [...assets.values()],
             runId,
-            execution: store.snapshot()
+            execution: store.snapshot(),
           });
           if (versionAtStart !== version) throw new Error('The run changed during export. Download again.');
           const alreadyExported = store.snapshot().bundleSha256;
@@ -611,8 +736,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           if (alreadyExported === undefined) store.saveBundle(bytes);
         }
         store.record({
-          type: 'timing', phase: 'export', operation: existing !== undefined ? 'download' : 'build',
-          startedAt, endedAt: new Date().toISOString(), durationMs: performance.now() - started, outcome: 'ok'
+          type: 'timing',
+          phase: 'export',
+          operation: existing !== undefined ? 'download' : 'build',
+          startedAt,
+          endedAt: new Date().toISOString(),
+          durationMs: performance.now() - started,
+          outcome: 'ok',
         });
         store.summary();
         const name = `qa-pr-${plan.pr.number}-${plan.pr.headSha.slice(0, 8)}-${runId}.zip`;
@@ -620,11 +750,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           'content-type': 'application/zip',
           'content-disposition': `attachment; filename="${name}"`,
           'content-length': bytes.length,
-          'cache-control': 'no-store'
+          'cache-control': 'no-store',
         });
         return response.end(bytes);
       } catch (error) {
-        return send(response, 409, JSON.stringify({ error: 'export_blocked', reason: error instanceof Error ? error.message : 'Unknown export error' }));
+        return send(
+          response,
+          409,
+          JSON.stringify({
+            error: 'export_blocked',
+            reason: error instanceof Error ? error.message : 'Unknown export error',
+          }),
+        );
       }
     }
     if (url.pathname.startsWith('/asset/')) {
@@ -637,7 +774,14 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         try {
           store?.record({ type: 'remove-asset', id });
         } catch (error) {
-          return send(response, 409, JSON.stringify({ error: 'asset_in_use', reason: error instanceof Error ? error.message : 'Evidence is in use' }));
+          return send(
+            response,
+            409,
+            JSON.stringify({
+              error: 'asset_in_use',
+              reason: error instanceof Error ? error.message : 'Evidence is in use',
+            }),
+          );
         }
         assets.delete(id);
         version += 1;
@@ -647,10 +791,19 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (request.method === 'POST' && url.pathname === '/asset') {
       if (!sameOrigin()) return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
       const checkIdParam = url.searchParams.get('checkId');
-      const checkKey = checkIdParam !== null ? keysForIds.get(checkIdParam) : url.searchParams.get('check') ?? undefined;
+      const checkKey =
+        checkIdParam !== null ? keysForIds.get(checkIdParam) : (url.searchParams.get('check') ?? undefined);
       const name = url.searchParams.get('name');
       const type = request.headers['content-type'];
-      if (checkKey === undefined || !checkKeys.has(checkKey) || name === null || name.length > 120 || type === undefined || !mediaTypes.has(type) || assets.size >= 50) {
+      if (
+        checkKey === undefined ||
+        !checkKeys.has(checkKey) ||
+        name === null ||
+        name.length > 120 ||
+        type === undefined ||
+        !mediaTypes.has(type) ||
+        assets.size >= 50
+      ) {
         return send(response, 400, JSON.stringify({ error: 'invalid_asset' }));
       }
       const chunks: Buffer[] = [];
@@ -664,7 +817,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       }
       const bytes = Buffer.concat(chunks);
       if (!hasMediaSignature(type, bytes)) return send(response, 400, JSON.stringify({ error: 'invalid_media' }));
-      if ([...assets.values()].reduce((total, asset) => total + asset.bytes.length, bytes.length) > 100_000_000) return send(response, 413, JSON.stringify({ error: 'too_many_assets' }));
+      if ([...assets.values()].reduce((total, asset) => total + asset.bytes.length, bytes.length) > 100_000_000)
+        return send(response, 413, JSON.stringify({ error: 'too_many_assets' }));
       const id = randomUUID();
       const checkId = checkIds.get(checkKey);
       if (checkId === undefined) return send(response, 400, JSON.stringify({ error: 'invalid_asset' }));
@@ -673,33 +827,55 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       try {
         store?.addAsset({ id, checkId, leg, name, type, bytes });
       } catch (error) {
-        return send(response, 409, JSON.stringify({ error: 'asset_not_saved', reason: error instanceof Error ? error.message : 'Evidence was not saved' }));
+        return send(
+          response,
+          409,
+          JSON.stringify({
+            error: 'asset_not_saved',
+            reason: error instanceof Error ? error.message : 'Evidence was not saved',
+          }),
+        );
       }
       assets.set(id, { id, checkKey, name, type, bytes });
       version += 1;
       return send(response, 200, JSON.stringify({ id, version }));
     }
     if (request.method === 'POST' && url.pathname === '/state') {
-      if (!sameOrigin() || request.headers['content-type'] !== 'application/json') return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
+      if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
+        return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
       try {
-        const body = await readBody(request, 500000, response, () => { saveFault = true; });
+        const body = await readBody(request, 500000, response, () => {
+          saveFault = true;
+        });
         if (body === null) return;
         const value: unknown = JSON.parse(body);
         const record = isRecord(value) ? value : null;
         const stateValue = record !== null && isRecord(record['state']) ? record['state'] : null;
         const entries = stateValue !== null ? Object.entries(stateValue) : null;
-        const valid = entries !== null && entries.every(([key, candidate]) =>
-          checkKeys.has(key) && isRecord(candidate)
-          && typeof candidate['verdict'] === 'string'
-          && ['pass', 'fail', 'blocked', 'needs-human', ''].includes(candidate['verdict'])
-          && typeof candidate['notes'] === 'string' && (store !== null || candidate['notes'].length <= 2000));
+        const valid =
+          entries !== null &&
+          entries.every(
+            ([key, candidate]) =>
+              checkKeys.has(key) &&
+              isRecord(candidate) &&
+              typeof candidate['verdict'] === 'string' &&
+              ['pass', 'fail', 'blocked', 'needs-human', ''].includes(candidate['verdict']) &&
+              typeof candidate['notes'] === 'string' &&
+              (store !== null || candidate['notes'].length <= 2000),
+          );
         const recommendations = record?.['recommendations'];
         const requestVersion = record?.['version'];
         const writer = record?.['writer'];
         const savedState = record?.['state'];
-        if (!valid || typeof recommendations !== 'string' || recommendations.length > 2000
-          || typeof requestVersion !== 'number' || !Number.isInteger(requestVersion)
-          || typeof writer !== 'string' || !/^[A-Za-z0-9-]{8,80}$/.test(writer)) {
+        if (
+          !valid ||
+          typeof recommendations !== 'string' ||
+          recommendations.length > 2000 ||
+          typeof requestVersion !== 'number' ||
+          !Number.isInteger(requestVersion) ||
+          typeof writer !== 'string' ||
+          !/^[A-Za-z0-9-]{8,80}$/.test(writer)
+        ) {
           saveFault = true;
           return send(response, 400, JSON.stringify({ error: 'invalid_state' }));
         }
@@ -708,12 +884,15 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           return send(response, 409, JSON.stringify({ error: 'stale_version', version }));
         }
         if (store !== null) {
-          if (recommendations !== sharedRecommendations) store.record({ type: 'recommendations', text: recommendations });
+          if (recommendations !== sharedRecommendations)
+            store.record({ type: 'recommendations', text: recommendations });
         } else if (isRecord(savedState)) {
-          sharedState = Object.fromEntries(Object.entries(savedState).map(([key, candidate]) => {
-            if (!isRecord(candidate)) throw new Error('Invalid state');
-            return [key, { verdict: String(candidate['verdict']), notes: String(candidate['notes']) }];
-          }));
+          sharedState = Object.fromEntries(
+            Object.entries(savedState).map(([key, candidate]) => {
+              if (!isRecord(candidate)) throw new Error('Invalid state');
+              return [key, { verdict: String(candidate['verdict']), notes: String(candidate['notes']) }];
+            }),
+          );
         }
         sharedRecommendations = recommendations;
         conflictedWriters.delete(writer);
@@ -722,7 +901,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         return send(response, 200, JSON.stringify({ version }));
       } catch (error) {
         saveFault = true;
-        return send(response, 400, JSON.stringify({ error: 'invalid_state', reason: error instanceof Error ? error.message : 'Invalid state' }));
+        return send(
+          response,
+          400,
+          JSON.stringify({ error: 'invalid_state', reason: error instanceof Error ? error.message : 'Invalid state' }),
+        );
       }
     }
     send(response, 404, JSON.stringify({ error: 'not_found' }));
@@ -730,7 +913,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   server.listen(Number(process.env['QA_PLAN_PROTOTYPE_PORT'] ?? 0), '127.0.0.1', () => {
     const address = server.address();
     if (address !== null && typeof address !== 'string') {
-      process.stdout.write(`Split view: http://127.0.0.1:${address.port}/split\nLive view: http://127.0.0.1:${address.port}/watch\nCompleted bundle: http://127.0.0.1:${address.port}/export\n`);
+      process.stdout.write(
+        `Split view: http://127.0.0.1:${address.port}/split\nLive view: http://127.0.0.1:${address.port}/watch\nCompleted bundle: http://127.0.0.1:${address.port}/export\n`,
+      );
     }
   });
 }

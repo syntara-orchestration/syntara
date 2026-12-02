@@ -21,7 +21,9 @@ export function composeCommandModules(command: ComposeService['command']): strin
 }
 
 function shellModules(text: string): string[] {
-  return [...text.matchAll(/\bpython3?\s+-m\s+([A-Za-z_][\w.]*)/g)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
+  return [...text.matchAll(/\bpython3?\s+-m\s+([A-Za-z_][\w.]*)/g)].flatMap((match) =>
+    match[1] === undefined ? [] : [match[1]],
+  );
 }
 
 /** Compose environment as KEY -> raw value (null when only the key is listed). */
@@ -66,7 +68,11 @@ function sameSet(left: readonly string[], right: readonly string[]): boolean {
 }
 
 /** Compare a launcher's expectations with facts from one checkout. Pure. */
-export function decideCompatibility(expectations: Expectations, staticFacts: StaticFacts, probe: ProbeOk): CompatResult {
+export function decideCompatibility(
+  expectations: Expectations,
+  staticFacts: StaticFacts,
+  probe: ProbeOk,
+): CompatResult {
   const findings: Finding[] = [];
   const services = staticFacts.compose.services;
   const foundModules = new Map(probe.modules.map((entry) => [entry.name, entry.found]));
@@ -78,7 +84,8 @@ export function decideCompatibility(expectations: Expectations, staticFacts: Sta
 
   for (const serviceName of expectations.moduleServices) {
     const service = services[serviceName];
-    if (service !== undefined && composeCommandModules(service.command).length === 0) findings.push({ kind: 'host-command-missing', severity: 'breaking', service: serviceName });
+    if (service !== undefined && composeCommandModules(service.command).length === 0)
+      findings.push({ kind: 'host-command-missing', severity: 'breaking', service: serviceName });
   }
 
   for (const expected of expectations.modules) {
@@ -91,7 +98,13 @@ export function decideCompatibility(expectations: Expectations, staticFacts: Sta
     if (service === undefined) continue; // reported as service-missing when expected
     const upstreamModules = composeCommandModules(service.command);
     if (upstreamModules.length > 0 && !upstreamModules.includes(expected.name)) {
-      findings.push({ kind: 'module-superseded', severity: 'warning', module: expected.name, composeService: expected.composeService, upstreamModules });
+      findings.push({
+        kind: 'module-superseded',
+        severity: 'warning',
+        module: expected.name,
+        composeService: expected.composeService,
+        upstreamModules,
+      });
     }
   }
 
@@ -106,21 +119,41 @@ export function decideCompatibility(expectations: Expectations, staticFacts: Sta
   }
 
   for (const variable of expectations.composeVariables) {
-    if (!staticFacts.composeInterpolationVariables.has(variable)) findings.push({ kind: 'compose-variable-unused', severity: 'warning', variable });
+    if (!staticFacts.composeInterpolationVariables.has(variable))
+      findings.push({ kind: 'compose-variable-unused', severity: 'warning', variable });
   }
 
   for (const value of expectations.values) {
     const service = services[value.composeService];
     const raw = service === undefined ? undefined : composeEnvironment(service).get(value.variable);
-    const upstream = raw === undefined || raw === null ? null : value.mode === 'jwt-key-ids' ? parseKeyIds(raw) : parseStringArray(raw);
+    const upstream =
+      raw === undefined || raw === null
+        ? null
+        : value.mode === 'jwt-key-ids'
+          ? parseKeyIds(raw)
+          : parseStringArray(raw);
     if (upstream === null || !sameSet(upstream, value.expected)) {
-      findings.push({ kind: 'value-mismatch', severity: value.severity, variable: value.variable, composeService: value.composeService, expected: value.expected, upstream });
+      findings.push({
+        kind: 'value-mismatch',
+        severity: value.severity,
+        variable: value.variable,
+        composeService: value.composeService,
+        expected: value.expected,
+        upstream,
+      });
     }
   }
 
-  const launcherSets = new Set([...expectations.settingsVariables, ...expectations.composeVariables, ...expectations.nonSettingsVariables, ...expectations.upstreamEnvironment.intentionallyUnset]);
+  const launcherSets = new Set([
+    ...expectations.settingsVariables,
+    ...expectations.composeVariables,
+    ...expectations.nonSettingsVariables,
+    ...expectations.upstreamEnvironment.intentionallyUnset,
+  ]);
   const unset = new Map<string, string[]>();
-  for (const serviceName of expectations.upstreamEnvironment.forwardAll ? [] : expectations.upstreamEnvironment.services) {
+  for (const serviceName of expectations.upstreamEnvironment.forwardAll
+    ? []
+    : expectations.upstreamEnvironment.services) {
     const service = services[serviceName];
     if (service === undefined) continue;
     for (const key of composeEnvironment(service).keys()) {
@@ -133,7 +166,10 @@ export function decideCompatibility(expectations: Expectations, staticFacts: Sta
   }
 
   if (findings.length === 0) return { outcome: 'compatible', findings: [] };
-  return { outcome: findings.some((finding) => finding.severity === 'breaking') ? 'incompatible' : 'warning', findings };
+  return {
+    outcome: findings.some((finding) => finding.severity === 'breaking') ? 'incompatible' : 'warning',
+    findings,
+  };
 }
 
 export function describeFinding(finding: Finding): string {

@@ -33,7 +33,10 @@ await test('the bundled overlay is the only non-handoff script source', async ()
   assert.equal(classifyScriptPath(overlayScript, { overlayScript }), 'overlay');
   const directory = await mkdtemp(join(tmpdir(), 'qa-not-a-handoff-'));
   try {
-    assert.throws(() => classifyScriptPath(directory, { overlayScript }), /private regular file|bundled input overlay/i);
+    assert.throws(
+      () => classifyScriptPath(directory, { overlayScript }),
+      /private regular file|bundled input overlay/i,
+    );
   } finally {
     await rm(directory, { force: true, recursive: true });
   }

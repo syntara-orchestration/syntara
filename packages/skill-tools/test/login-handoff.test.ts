@@ -31,31 +31,61 @@ await test('prepares a private login handoff and cleans it up', async () => {
   await chmod(secrets, 0o700);
   spawnSync('git', ['init', '-q'], { cwd: checkout });
   spawnSync('git', ['checkout', '-q', '-b', 'feature/login'], { cwd: checkout });
-  spawnSync('git', ['-c', 'user.email=qa@example.test', '-c', 'user.name=QA', 'commit', '--allow-empty', '-q', '-m', 'init'], { cwd: checkout });
+  spawnSync(
+    'git',
+    ['-c', 'user.email=qa@example.test', '-c', 'user.name=QA', 'commit', '--allow-empty', '-q', '-m', 'init'],
+    { cwd: checkout },
+  );
 
   const fakeSyn = join(bin, 'syn');
-  const statuses = [{
-    record: {
-      id: '0123456789', branch: 'feature/login', worktree: checkout, mode: 'full', state: 'running',
-      ports: { api: 5274, ui: 5273, redis: 5275, mock: 5276, storybook: 5277 },
-      names: { database: 'syn_0123456789_g0', namespace: 'syn-0123456789-g0', bucket: 'syn-0123456789-g0', redis: 'syn-0123456789-redis' }
+  const statuses = [
+    {
+      record: {
+        id: '0123456789',
+        branch: 'feature/login',
+        worktree: checkout,
+        mode: 'full',
+        state: 'running',
+        ports: { api: 5274, ui: 5273, redis: 5275, mock: 5276, storybook: 5277 },
+        names: {
+          database: 'syn_0123456789_g0',
+          namespace: 'syn-0123456789-g0',
+          bucket: 'syn-0123456789-g0',
+          redis: 'syn-0123456789-redis',
+        },
+      },
+      processes: [
+        { name: 'ui', alive: true },
+        { name: 'api', alive: true },
+      ],
     },
-    processes: [{ name: 'ui', alive: true }, { name: 'api', alive: true }]
-  }];
+  ];
   await writeFile(fakeSyn, `#!/bin/sh\ncat <<'JSON'\n${JSON.stringify(statuses)}\nJSON\n`, { mode: 0o755 });
 
   try {
-    const prepared = spawnSync(qaRun, [
-      'login-handoff', '--repo', checkout, '--expected-branch', 'feature/login',
-      '--origin', 'http://localhost:5273', '--ttl-seconds', '30'
-    ], { encoding: 'utf8', env: { ...process.env, SYN_BIN: fakeSyn } });
+    const prepared = spawnSync(
+      qaRun,
+      [
+        'login-handoff',
+        '--repo',
+        checkout,
+        '--expected-branch',
+        'feature/login',
+        '--origin',
+        'http://localhost:5273',
+        '--ttl-seconds',
+        '30',
+      ],
+      { encoding: 'utf8', env: { ...process.env, SYN_BIN: fakeSyn } },
+    );
     assert.equal(prepared.status, 0, prepared.stderr);
     const result = requireRecord(JSON.parse(prepared.stdout));
     const sourcePath = result['source_path'];
     const cleanupDirectory = result['cleanup_directory'];
     assert.equal(typeof sourcePath, 'string');
     assert.equal(typeof cleanupDirectory, 'string');
-    if (typeof sourcePath !== 'string' || typeof cleanupDirectory !== 'string') throw new Error('Missing handoff paths');
+    if (typeof sourcePath !== 'string' || typeof cleanupDirectory !== 'string')
+      throw new Error('Missing handoff paths');
     assert.match(cleanupDirectory, /syn-qa-login-/);
     assert.equal((await stat(cleanupDirectory)).mode & 0o777, 0o700);
     assert.equal((await stat(sourcePath)).mode & 0o777, 0o600);
@@ -84,23 +114,47 @@ await test('refuses a UI origin that does not match syn status', async () => {
   await chmod(secrets, 0o700);
   spawnSync('git', ['init', '-q'], { cwd: checkout });
   spawnSync('git', ['checkout', '-q', '-b', 'feature/login'], { cwd: checkout });
-  spawnSync('git', ['-c', 'user.email=qa@example.test', '-c', 'user.name=QA', 'commit', '--allow-empty', '-q', '-m', 'init'], { cwd: checkout });
+  spawnSync(
+    'git',
+    ['-c', 'user.email=qa@example.test', '-c', 'user.name=QA', 'commit', '--allow-empty', '-q', '-m', 'init'],
+    { cwd: checkout },
+  );
   const fakeSyn = join(bin, 'syn');
-  const statuses = [{
-    record: {
-      id: '0123456789', branch: 'feature/login', worktree: checkout, mode: 'full', state: 'running',
-      ports: { api: 5274, ui: 5273, redis: 5275, mock: 5276, storybook: 5277 },
-      names: { database: 'syn_0123456789_g0' }
+  const statuses = [
+    {
+      record: {
+        id: '0123456789',
+        branch: 'feature/login',
+        worktree: checkout,
+        mode: 'full',
+        state: 'running',
+        ports: { api: 5274, ui: 5273, redis: 5275, mock: 5276, storybook: 5277 },
+        names: { database: 'syn_0123456789_g0' },
+      },
+      processes: [
+        { name: 'ui', alive: true },
+        { name: 'api', alive: true },
+      ],
     },
-    processes: [{ name: 'ui', alive: true }, { name: 'api', alive: true }]
-  }];
+  ];
   await writeFile(fakeSyn, `#!/bin/sh\ncat <<'JSON'\n${JSON.stringify(statuses)}\nJSON\n`, { mode: 0o755 });
 
   try {
-    const prepared = spawnSync(qaRun, [
-      'login-handoff', '--repo', checkout, '--expected-branch', 'feature/login',
-      '--origin', 'http://localhost:9999', '--ttl-seconds', '30'
-    ], { encoding: 'utf8', env: { ...process.env, SYN_BIN: fakeSyn } });
+    const prepared = spawnSync(
+      qaRun,
+      [
+        'login-handoff',
+        '--repo',
+        checkout,
+        '--expected-branch',
+        'feature/login',
+        '--origin',
+        'http://localhost:9999',
+        '--ttl-seconds',
+        '30',
+      ],
+      { encoding: 'utf8', env: { ...process.env, SYN_BIN: fakeSyn } },
+    );
     assert.equal(prepared.status, 2);
     assert.match(prepared.stderr, /does not match the current syn status/);
   } finally {

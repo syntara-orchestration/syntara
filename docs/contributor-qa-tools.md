@@ -11,18 +11,27 @@ specific publication destinations.
 
 Syn requires Node 24, `uv`, `make`, Git, Podman with a machine, and libmagic.
 The runtime is supported on macOS because it uses a Podman machine. The QA
-plan and run package requires Node 22.13 or newer and the supported TypeScript
-toolchain. Install each pinned package from the repository root:
+tooling requires Node 22.13 or newer and the supported TypeScript toolchain.
+
+The supported installation path is the repository root:
 
 ```sh
-npm ci --prefix packages/syn
-npm ci --prefix packages/skill-tools
+make install
 ```
 
-Add this checkout's `bin` directory to `PATH` to use `syn` and `qa-plan`.
-Run `syn doctor` to inspect local prerequisites. Install or update Syntara's
-application dependencies using the normal contributor setup before starting
-an instance.
+It installs the backend, frontend, Syn, and QA tooling, and regenerates the
+browser overlay. To install only the tooling packages, run
+`npm ci --prefix packages/syn` and `npm ci --prefix packages/skill-tools`,
+then `npm --prefix packages/skill-tools run build:overlay`.
+
+Add this checkout's `bin` directory to `PATH` to use `syn`, `qa-plan`, and
+`qa-run`. Run `syn doctor` to inspect local prerequisites. Install or update
+Syntara's application dependencies using the normal contributor setup before
+starting an instance.
+
+Use only the supported entry points: `bin/syn`, `bin/qa-plan`, and
+`bin/qa-run serve`, `bin/qa-run browser`, or `bin/qa-run login-handoff`. Do not
+invoke the TypeScript sources or internal `.mjs` files directly.
 
 Validate and render a local plan with:
 

@@ -25,10 +25,12 @@ export async function loadExpectations(path: string): Promise<Expectations> {
 
 /** Variables referenced as ${NAME…} for Compose interpolation; $${…} is an escaped container-side reference. */
 export function composeInterpolationVariables(text: string): Set<string> {
-  return new Set([...text.matchAll(/(?<!\$)\$(?:\{([A-Z][A-Z0-9_]*)|([A-Z][A-Z0-9_]*))/g)].flatMap((match) => {
-    const name = match[1] ?? match[2];
-    return name === undefined ? [] : [name];
-  }));
+  return new Set(
+    [...text.matchAll(/(?<!\$)\$(?:\{([A-Z][A-Z0-9_]*)|([A-Z][A-Z0-9_]*))/g)].flatMap((match) => {
+      const name = match[1] ?? match[2];
+      return name === undefined ? [] : [name];
+    }),
+  );
 }
 
 /**
@@ -39,40 +41,56 @@ export function composeInterpolationVariables(text: string): Set<string> {
  */
 function makeKnows(directory: string, target: string): Promise<boolean | string> {
   return new Promise((resolve) => {
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'MAKEFLAGS' && key !== 'MFLAGS' && key !== 'MAKELEVEL'));
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => key !== 'MAKEFLAGS' && key !== 'MFLAGS' && key !== 'MAKELEVEL'),
+    );
     execFile('make', ['-C', directory, '-n', target], { timeout: 30_000, env }, (error, _stdout, stderr) => {
       if (error === null) resolve(true);
       else if (stderr.includes('No rule to make target') && !stderr.includes('needed by')) resolve(false);
-      else resolve(`make -n ${target} failed: ${(stderr.trim() === '' ? error.message : stderr.trim()).slice(0, 1000)}`);
+      else
+        resolve(`make -n ${target} failed: ${(stderr.trim() === '' ? error.message : stderr.trim()).slice(0, 1000)}`);
     });
   });
 }
 
-export async function readStaticFacts(repo: string, expectedTargets: readonly { readonly directory: string; readonly target: string }[]): Promise<Gathered<StaticFacts>> {
+export async function readStaticFacts(
+  repo: string,
+  expectedTargets: readonly { readonly directory: string; readonly target: string }[],
+): Promise<Gathered<StaticFacts>> {
   let composeText: string;
   try {
     composeText = await readFile(join(repo, 'podman-compose.yml'), 'utf8');
   } catch (error) {
     return { ok: false, reason: 'compose-unreadable', detail: message(error) };
   }
-  const parsed = ComposeFileSchema.safeParse(((): unknown => {
-    try {
-      return parseYaml(composeText);
-    } catch {
-      return undefined;
-    }
-  })());
+  const parsed = ComposeFileSchema.safeParse(
+    ((): unknown => {
+      try {
+        return parseYaml(composeText);
+      } catch {
+        return undefined;
+      }
+    })(),
+  );
   if (!parsed.success) return { ok: false, reason: 'compose-invalid', detail: parsed.error.message.slice(0, 2000) };
 
   const makeTargets = new Map<string, Set<string>>();
   for (const { directory, target } of expectedTargets) {
     const known = await makeKnows(join(repo, directory), target);
-    if (typeof known === 'string') return { ok: false, reason: 'makefile-unreadable', detail: `${directory}: ${known}` };
+    if (typeof known === 'string')
+      return { ok: false, reason: 'makefile-unreadable', detail: `${directory}: ${known}` };
     const present = makeTargets.get(directory) ?? new Set<string>();
     if (known) present.add(target);
     makeTargets.set(directory, present);
   }
-  return { ok: true, value: { compose: parsed.data, composeInterpolationVariables: composeInterpolationVariables(composeText), makeTargets } };
+  return {
+    ok: true,
+    value: {
+      compose: parsed.data,
+      composeInterpolationVariables: composeInterpolationVariables(composeText),
+      makeTargets,
+    },
+  };
 }
 
 export type ProbeOptions = {
@@ -83,14 +101,23 @@ export type ProbeOptions = {
   readonly signal?: AbortSignal;
 };
 
-type ProcessOutcome = { readonly kind: 'exited'; readonly code: number | null; readonly stderr: string } | { readonly kind: 'timeout' } | { readonly kind: 'cancelled' } | { readonly kind: 'spawn-error'; readonly detail: string };
+type ProcessOutcome =
+  | { readonly kind: 'exited'; readonly code: number | null; readonly stderr: string }
+  | { readonly kind: 'timeout' }
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'spawn-error'; readonly detail: string };
 
 function runBounded(command: readonly string[], input: string, options: ProbeOptions): Promise<ProcessOutcome> {
   const [executable, ...args] = command;
   if (executable === undefined) return Promise.resolve({ kind: 'spawn-error', detail: 'empty python command' });
   return new Promise((resolve) => {
     // A separate process group lets a timeout stop uv and the interpreter it starts.
-    const child = spawn(executable, args, { cwd: options.cwd, env: options.env ?? process.env, detached: true, stdio: ['pipe', 'ignore', 'pipe'] });
+    const child = spawn(executable, args, {
+      cwd: options.cwd,
+      env: options.env ?? process.env,
+      detached: true,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
     let stderr = '';
     let settled = false;
     const finish = (outcome: ProcessOutcome) => {
@@ -129,7 +156,10 @@ function runBounded(command: readonly string[], input: string, options: ProbeOpt
   });
 }
 
-export async function runProbe(request: { readonly modules: readonly string[]; readonly settingsClass: string }, options: ProbeOptions): Promise<Gathered<ProbeFacts>> {
+export async function runProbe(
+  request: { readonly modules: readonly string[]; readonly settingsClass: string },
+  options: ProbeOptions,
+): Promise<Gathered<ProbeFacts>> {
   const directory = await mkdtemp(join(tmpdir(), 'syn-probe-'));
   const output = join(directory, 'facts.json');
   try {
@@ -149,10 +179,18 @@ export async function runProbe(request: { readonly modules: readonly string[]; r
       raw = JSON.parse(await readFile(output, 'utf8'));
     } catch (error) {
       const tail = outcome.stderr.trim().split('\n').slice(-5).join('\n');
-      return { ok: false, reason: 'probe-failed', detail: `exit ${String(outcome.code)}; ${message(error)}${tail === '' ? '' : `; stderr: ${tail}`}`.slice(0, 2000) };
+      return {
+        ok: false,
+        reason: 'probe-failed',
+        detail: `exit ${String(outcome.code)}; ${message(error)}${tail === '' ? '' : `; stderr: ${tail}`}`.slice(
+          0,
+          2000,
+        ),
+      };
     }
     const facts = ProbeFactsSchema.safeParse(raw);
-    if (!facts.success) return { ok: false, reason: 'probe-output-invalid', detail: facts.error.message.slice(0, 2000) };
+    if (!facts.success)
+      return { ok: false, reason: 'probe-output-invalid', detail: facts.error.message.slice(0, 2000) };
     return { ok: true, value: facts.data };
   } finally {
     await rm(directory, { recursive: true, force: true });
