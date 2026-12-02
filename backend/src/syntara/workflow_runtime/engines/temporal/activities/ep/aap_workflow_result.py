@@ -27,6 +27,12 @@ NODE_TYPE = "aap_workflow_job_template"
 # projector directly and must not complete the workflow as success.
 _TERMINAL_STATUSES = frozenset({"completed", "failed"})
 
+# Required fields of the completed-result variant in the plugin output's
+# discriminated union (aap-wf.yaml). The callback path validates the full
+# schema; this mirrors its required fields for the synchronous fast path,
+# which reaches the projector without that validation.
+_COMPLETED_REQUIRED_FIELDS = ("workflow_job_id", "created", "started", "finished")
+
 
 @dataclass(frozen=True)
 class AAPWorkflowProjection:
@@ -88,6 +94,17 @@ def project_aap_workflow_result(
         msg = f"AAP workflow workload result has invalid status: {status!r}"
         error = ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True)
         return AAPWorkflowProjection(output=output, result_payload={}, error=error)
+
+    if status == "completed":
+        # A completed result missing the union's required fields must not be
+        # returned as a successful node result: reject it as a protocol
+        # violation before any audit event is emitted. The failed variant
+        # only requires the status discriminator.
+        missing = [field for field in _COMPLETED_REQUIRED_FIELDS if workload_result.get(field) is None]
+        if missing:
+            msg = f"AAP workflow workload result is missing required completed fields: {', '.join(missing)}"
+            error = ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True)
+            return AAPWorkflowProjection(output=output, result_payload={}, error=error)
 
     if status == "failed":
         _emit_launched()

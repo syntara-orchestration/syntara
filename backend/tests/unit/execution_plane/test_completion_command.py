@@ -117,7 +117,14 @@ def aap_completion(
     The runtime context mirrors what the dispatch activity stashed on the
     work item and the Execution Plane echoes back on completion.
     """
-    output: dict[str, object] = {"status": status, "workflow_job_id": 42, "workflow_job_status": status}
+    output: dict[str, object] = {
+        "status": status,
+        "workflow_job_id": 42,
+        "workflow_job_status": status,
+        "created": "2026-01-01T00:00:00Z",
+        "started": "2026-01-01T00:00:01Z",
+        "finished": "2026-01-01T00:00:02Z",
+    }
     output.update(workload_fields)
     return Completion(
         status=CompletionStatus.COMPLETED,
