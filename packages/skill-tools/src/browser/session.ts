@@ -79,7 +79,7 @@ function isChromiumModule(value: unknown): value is { chromium: Chromium } {
 }
 
 function requireProjectModule(project: string): unknown {
-  const require = createRequire(join(resolve(project), 'package.json'));
+  const require = createRequire(join(resolve(process.env['INIT_CWD'] ?? process.cwd(), project), 'package.json'));
   return require('@playwright/test');
 }
 

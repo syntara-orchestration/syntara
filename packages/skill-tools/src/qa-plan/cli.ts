@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 import { getFixtureBlockers, renderQaPlanFile, validateQaPlan } from './plan.js';
 
@@ -64,8 +65,10 @@ async function main(): Promise<number> {
     process.stdout.write(`${JSON.stringify({ help: helpText() })}\n`);
     return 0;
   }
+  const base = process.env['INIT_CWD'] ?? process.cwd();
+  const input = resolve(base, args.input);
   try {
-    const raw = await readFile(args.input, 'utf8');
+    const raw = await readFile(input, 'utf8');
     let decoded: unknown;
     try {
       decoded = JSON.parse(raw);
@@ -79,7 +82,7 @@ async function main(): Promise<number> {
       process.stdout.write(`${JSON.stringify({ valid: true, renderable: blockers.length === 0, blockers })}\n`);
       return blockers.length === 0 ? 0 : 3;
     }
-    const result = await renderQaPlanFile(args.input, args.output);
+    const result = await renderQaPlanFile(input, resolve(base, args.output));
     process.stdout.write(`${JSON.stringify({ output: result.output, generationId: result.generationId })}\n`);
     return 0;
   } catch (error) {

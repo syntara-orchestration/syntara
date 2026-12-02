@@ -362,8 +362,12 @@ function loginScript(origin: string, password: string): string {
 })()`;
 }
 
+function userPath(value: string): string {
+  return resolve(process.env['INIT_CWD'] ?? process.cwd(), value);
+}
+
 function cleanupDirectory(directory: string): void {
-  const candidate = resolve(directory);
+  const candidate = userPath(directory);
   const parent = dirname(candidate);
   if (
     !isAbsolute(candidate) ||
@@ -390,7 +394,7 @@ function expireDirectory(directory: string, seconds: number): void {
 }
 
 function prepare(repo: string, expectedBranch: string, origin: string, ttlSeconds: number): string {
-  const checkout = realpathSync(repo);
+  const checkout = realpathSync(userPath(repo));
   try {
     if (!lstatSync(join(checkout, 'backend', 'pyproject.toml')).isFile()) throw new Error('not a file');
   } catch {

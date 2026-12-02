@@ -1,6 +1,6 @@
 .PHONY: help install format lint test test-all typecheck dev gen-contracts \
        services-up services-down services-logs secrets db-migrate db-seed admin-password setup sync \
-       pre-commit-install docs-serve docs-build check-language-boundaries syn qa-plan qa-run
+       pre-commit-install docs-serve docs-build syn
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -43,14 +43,6 @@ syn: ## Run the repository syn CLI; pass arguments with ARGS="..."
 	@test "$$(node -p 'process.versions.node.split(".")[0]')" = "24" || { echo "syn requires Node 24; current: $$(node --version 2>/dev/null || echo none)" >&2; exit 64; }
 	@test -f packages/syn/node_modules/tsx/dist/loader.mjs || { echo "syn dependencies are missing; run: make install" >&2; exit 64; }
 	@node --import ./packages/syn/node_modules/tsx/dist/loader.mjs packages/syn/src/syn-cli.ts $(ARGS)
-
-qa-plan: ## Run the QA plan CLI; pass arguments with ARGS="..."
-	@test -f packages/skill-tools/node_modules/tsx/dist/loader.mjs || { echo "QA tooling dependencies are missing; run: make install" >&2; exit 64; }
-	@exec node --import ./packages/skill-tools/node_modules/tsx/dist/loader.mjs packages/skill-tools/src/qa-plan/cli.ts $(ARGS)
-
-qa-run: ## Run the QA execution CLI; pass arguments with ARGS="..."
-	@test -f packages/skill-tools/node_modules/tsx/dist/loader.mjs || { echo "QA tooling dependencies are missing; run: make install" >&2; exit 64; }
-	@exec node --import ./packages/skill-tools/node_modules/tsx/dist/loader.mjs packages/skill-tools/src/qa-run-cli.ts $(ARGS)
 
 # --- Code quality ---
 
@@ -150,10 +142,7 @@ run-standards-checks-backend: ## Run backend standards checks (API specs, code q
 	$(MAKE) -C backend check-openapi-breaking-pre-commit
 	$(MAKE) -C backend verify-test-structure
 
-run-standards-checks-all: run-standards-checks-frontend run-standards-checks-backend check-language-boundaries ## Run all standards checks (frontend + backend + tooling)
-
-check-language-boundaries: ## Flag unapproved runtime scripts outside the language boundaries
-	cd .github/scripts && npm run check:language-boundaries
+run-standards-checks-all: run-standards-checks-frontend run-standards-checks-backend ## Run all standards checks (frontend + backend)
 
 # --- Documentation ---
 

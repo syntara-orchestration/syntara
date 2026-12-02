@@ -28,7 +28,9 @@
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",
     "test": "node --import tsx --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "qa-plan": "node --import tsx src/qa-plan/cli.ts",
+    "qa-run": "node --import tsx src/qa-run-cli.ts"
   },
   "dependencies": {
     "zod": "4.6.7"

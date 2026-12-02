@@ -39,10 +39,10 @@ and is not used by this target.
 Run the QA tools through Make and pass arguments with `ARGS`:
 
 ```sh
-make qa-plan ARGS="validate --input <plan.json>"
-make qa-run ARGS="serve <plan.json> <local-app-url>"
-make qa-run ARGS="browser <shared-view-origin> <local-app-origin>"
-make qa-run ARGS="login-handoff --repo <checkout> --expected-branch <branch> --origin <url>"
+npm --prefix packages/skill-tools run -s qa-plan -- validate --input <plan.json>
+npm --prefix packages/skill-tools run -s qa-run -- serve <plan.json> <local-app-url>
+npm --prefix packages/skill-tools run -s qa-run -- browser <shared-view-origin> <local-app-origin>
+npm --prefix packages/skill-tools run -s qa-run -- login-handoff --repo <checkout> --expected-branch <branch> --origin <url>
 ```
 
 Do not invoke the TypeScript sources or internal `.mjs` files directly.
@@ -50,8 +50,8 @@ Do not invoke the TypeScript sources or internal `.mjs` files directly.
 Validate and render a local plan with:
 
 ```sh
-make qa-plan ARGS="validate --input packages/skill-tools/examples/qa-plan-multiple-sources.json"
-make qa-plan ARGS="render --input packages/skill-tools/examples/qa-plan-multiple-sources.json --output ./qa-plan-preview.html"
+npm --prefix packages/skill-tools run -s qa-plan -- validate --input packages/skill-tools/examples/qa-plan-multiple-sources.json
+npm --prefix packages/skill-tools run -s qa-plan -- render --input packages/skill-tools/examples/qa-plan-multiple-sources.json --output ./qa-plan-preview.html
 ```
 
 Run package checks with:
