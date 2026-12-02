@@ -21,6 +21,12 @@ if TYPE_CHECKING:
 
 NODE_TYPE = "aap_workflow_job_template"
 
+# Terminal statuses of the plugin output's discriminated union (aap-wf.yaml).
+# The callback path validates the full schema before projecting; this guard
+# covers the synchronous fast path, where an unvalidated result reaches the
+# projector directly and must not complete the workflow as success.
+_TERMINAL_STATUSES = frozenset({"completed", "failed"})
+
 
 @dataclass(frozen=True)
 class AAPWorkflowProjection:
@@ -74,7 +80,16 @@ def project_aap_workflow_result(
                 actor_id=actor_id,
             )
 
-    if workload_result.get("status") == "failed":
+    status = workload_result.get("status")
+    if status not in _TERMINAL_STATUSES:
+        # A missing or unknown status (e.g. a stale Action still ``running``)
+        # must not be treated as success: reject it as a protocol violation
+        # before any audit event is emitted.
+        msg = f"AAP workflow workload result has invalid status: {status!r}"
+        error = ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True)
+        return AAPWorkflowProjection(output=output, result_payload={}, error=error)
+
+    if status == "failed":
         _emit_launched()
         emit_failed(
             execution_uuid,
