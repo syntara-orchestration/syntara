@@ -285,6 +285,36 @@ class TestLinearExecution:
         assert mock_execute_activity.await_args is not None
         assert mock_execute_activity.await_args.kwargs["activity_id"] == "script_node_iter_2"
 
+    @pytest.mark.asyncio
+    async def test_execute_node_records_input_history_for_loop_body_activity_id(self) -> None:
+        """Activity sync can query input under the dispatched Temporal ID."""
+        wf = _make_workflow()
+        graph = _build_loop_graph()
+        node = graph.get_node("script_node")
+        wf.loop_body_map = {"script_node": "loop_node"}
+        wf.node_control_data = {"loop_node": {"current_index": 2}}
+
+        with (
+            patch.object(wf, "_dispatch_node", AsyncMock(return_value={"output": {}})),
+            patch.object(wf, "_process_node_result", MagicMock(return_value={})),
+        ):
+            await wf._execute_node(node, graph)
+
+        assert wf.activity_input_history["script_node"] == [{}]
+        assert wf.activity_input_history["script_node_iter_2"] == [{}]
+
+    def test_output_history_is_available_for_loop_body_activity_id(self) -> None:
+        """Activity sync can query output under the dispatched Temporal ID."""
+        wf = _make_workflow()
+        wf.loop_body_map = {"script_node": "loop_node"}
+        wf.node_control_data = {"loop_node": {"current_index": 2}}
+        output = {"output": {"stdout": "done"}, "status": "completed"}
+
+        wf._append_activity_history(wf.activity_output_history, "script_node", output)
+
+        assert wf.activity_output_history["script_node"] == [output]
+        assert wf.activity_output_history["script_node_iter_2"] == [output]
+
     def test_schedule_successors_chains_to_next_node(self) -> None:
         """After node_a completes, node_b should be scheduled."""
         wf = _make_workflow()

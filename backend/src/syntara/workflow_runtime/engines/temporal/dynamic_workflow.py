@@ -357,8 +357,10 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             return
 
         self.resolver.set_namespace(completed_node_id, {**output, "status": "completed"})
-        self.activity_output_history.setdefault(completed_node_id, []).append(
-            copy.deepcopy({**output, "status": "completed"})
+        self._append_activity_history(
+            self.activity_output_history,
+            completed_node_id,
+            {**output, "status": "completed"},
         )
         completed_node = graph.get_node(completed_node_id)
         if completed_node.type == NodeType.APPROVAL:
@@ -458,7 +460,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         graph: WorkflowGraph,
     ) -> None:
         """Keep failed output available to iteration-specific sync queries."""
-        self.activity_output_history.setdefault(node_id, []).append(copy.deepcopy(namespace_entry))
+        self._append_activity_history(self.activity_output_history, node_id, namespace_entry)
         failed_node = graph.get_node(node_id)
         history_activity_id: str | None = None
         if failed_node.type == NodeType.LOOP:
@@ -471,6 +473,19 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             history_activity_id = self._approval_activity_id(node_id)
         if history_activity_id and history_activity_id != node_id:
             self.activity_output_history.setdefault(history_activity_id, []).append(copy.deepcopy(namespace_entry))
+
+    def _append_activity_history(
+        self,
+        history: dict[str, list[dict[str, Any]]],
+        node_id: str,
+        value: dict[str, Any],
+    ) -> None:
+        """Store node history under both the canvas and canonical Temporal IDs."""
+        entry = copy.deepcopy(value)
+        history.setdefault(node_id, []).append(entry)
+        temporal_activity_id = loop_body_temporal_activity_id(node_id, self.loop_body_map, self.node_control_data)
+        if temporal_activity_id != node_id:
+            history.setdefault(temporal_activity_id, []).append(copy.deepcopy(value))
 
     def _route_failure_after_recording(
         self,
@@ -1637,7 +1652,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
 
         timeout_seconds = resolve_timeout(node, self._runtime_settings)
         self.node_inputs[node.id] = copy.deepcopy(resolved_parameters)
-        self.activity_input_history.setdefault(node.id, []).append(copy.deepcopy(resolved_parameters))
+        self._append_activity_history(self.activity_input_history, node.id, resolved_parameters)
         if node.type == NodeType.APPROVAL:
             history_activity_id = self._approval_activity_id(node.id)
             if history_activity_id != node.id:
