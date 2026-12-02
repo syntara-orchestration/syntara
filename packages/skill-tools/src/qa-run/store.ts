@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   appendFileSync,
@@ -11,7 +12,6 @@ import {
   truncateSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { addCoverageCheck } from '../qa-plan/plan.js';
 import type { QaPlan } from '../qa-plan/plan.js';
@@ -84,9 +84,18 @@ export function acquireWriterLock(lock: string): void {
   throw new Error(`Could not acquire the run writer lock: ${lock}`);
 }
 
+/** QA run state belongs to the checkout, so keep it under the shared Git directory. */
+export function defaultRunRoot(base = process.env['INIT_CWD'] ?? process.cwd()): string {
+  const result = spawnSync('git', ['-C', base, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' });
+  if (result.status !== 0) {
+    throw new Error('QA run state requires a Git checkout; set QA_RUN_STATE_DIR to use another location.');
+  }
+  return join(resolve(base, result.stdout.trim()), 'qa-runs');
+}
+
 export function openRun(options: OpenRunOptions) {
   const { plan, raw, appUrl, runtimeIdentity, resume } = options;
-  const root = options.root ?? process.env['QA_RUN_STATE_DIR'];
+  const root = options.root ?? process.env['QA_RUN_STATE_DIR'] ?? defaultRunRoot();
   if (plan.execution === undefined) throw new Error('A run store requires a structured execution plan.');
   if (plan.execution.runtime.identity !== runtimeIdentity) {
     throw new Error('Set QA_RUN_RUNTIME_IDENTITY to the freshly verified runtime identity from the execution plan.');
@@ -125,7 +134,7 @@ export function openRun(options: OpenRunOptions) {
   const directory = resolve(
     resume ??
       join(
-        root ?? join(homedir(), '.local', 'state', 'qa-pr-run'),
+        root,
         `repo-${repo}-${sha256(`${prUrl.origin}${prUrl.pathname.split('/').slice(0, 3).join('/')}`).slice(0, 10)}`,
         String(plan.pr.number),
         identity.runId,

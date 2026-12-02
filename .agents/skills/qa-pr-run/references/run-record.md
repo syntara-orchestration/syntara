@@ -40,9 +40,11 @@ QA_RUN_RUNTIME_IDENTITY='<verified identity>' \
   npm --prefix packages/skill-tools run -s qa-run -- serve <plan.json> <local-app-url>
 ```
 
-The startup output gives the run directory and `/watch` URL. Set
-`QA_RUN_STATE_DIR` to put local run files under a different root. Otherwise
-they live under `~/.local/state/qa-pr-run/<repo>/<PR>/<run-id>/`.
+The startup output gives the run directory and `/watch` URL. Runs are scoped
+to the checkout: by default they live under
+`<git-common-dir>/qa-runs/<repo>/<PR>/<run-id>/` (normally
+`.git/qa-runs/<repo>/<PR>/<run-id>/`), so they are never committed and survive
+`git clean`. Set `QA_RUN_STATE_DIR` to use another root.
 
 ## Record evidence
 
