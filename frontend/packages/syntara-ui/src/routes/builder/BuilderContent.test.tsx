@@ -3533,11 +3533,7 @@ describe('BuilderContent', () => {
       ]
       const props = { workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' }
       const view = await renderBuilder(props)
-      expect(
-        screen.getByText(
-          "This workflow includes Script steps, but your assigned policies don't allow you to write them."
-        )
-      ).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'permissions' })).toHaveAttribute('href', '/my-profile/permissions')
       expect(screen.getByPlaceholderText('Workflow name')).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
       expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
