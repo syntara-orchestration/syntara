@@ -28,9 +28,9 @@ spec:
         max_output_bytes:
           type: integer
           minimum: 1
-          maximum: 1048576
+          maximum: 2097152
           default: 276480
-          description: Maximum bytes captured per output stream (1 to 1048576). Output beyond this limit is truncated. Defaults to ~270 KB per stream; the combined serialized result must not exceed the 1 MiB SDK ABI limit.
+          description: Maximum bytes captured per output stream (1 to 2097152). Output beyond this limit is truncated. Defaults to ~270 KB per stream; the combined serialized result is limited to 2000000 bytes.
   output:
     kind: inline
     value:
@@ -48,7 +48,7 @@ spec:
           type: string
           description: Standard error captured from the Python process.
         stdout_json:
-          description: Parsed JSON from the final non-empty line of stdout, when valid.
+          description: Parsed JSON from the final non-empty line of stdout, when valid and the combined output fits its result limit.
   error:
     kind: inline
     value:
