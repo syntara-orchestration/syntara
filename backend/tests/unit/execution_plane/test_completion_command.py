@@ -279,3 +279,25 @@ async def test_completion_rejects_completed_result_that_violates_output_schema(c
     error = temporal.fail_async_activity.await_args.kwargs["error"]
     assert error.type == "ExecutionPlaneProtocolError"
     assert error.non_retryable is True
+
+
+@pytest.mark.asyncio
+async def test_validation_rejection_logs_locations_without_submitted_values(callback, monkeypatch):
+    """A rejected command's log must not copy submitted values into service logs."""
+    app, _temporal, _ = callback
+    message = completion()
+    body = message.model_dump(mode="json")
+    body["command"]["payload"]["result"]["output"]["stdout"] = "super-secret-workflow-output"
+    body["command"]["payload"]["status"] = "running"
+    bridge_logger = MagicMock()
+    monkeypatch.setattr(bridge, "logger", bridge_logger)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=body)
+
+    assert response.status_code == 422
+    bridge_logger.warning.assert_called_once()
+    kwargs = bridge_logger.warning.call_args.kwargs
+    assert "validation_errors" in kwargs
+    assert all({"loc", "type"} <= set(error) for error in kwargs["validation_errors"])
+    assert "super-secret-workflow-output" not in str(bridge_logger.warning.call_args)

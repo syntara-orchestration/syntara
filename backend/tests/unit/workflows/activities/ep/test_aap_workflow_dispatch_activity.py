@@ -111,7 +111,7 @@ def _valid_input_config() -> dict[str, object]:
         "credential_id": "00000000-0000-0000-0000-000000000098",
         "_resolved_integration": {
             "base_url": "https://aap.example.com",
-            "verify_ssl": False,
+            "verify_ssl": True,
             "ca_certificate": "-----BEGIN CERTIFICATE-----",
         },
         "_resolved_credentials": {"extra_vars": {"aap_oauth_token": "secret"}},
@@ -213,14 +213,16 @@ class TestAAPWorkflowDispatch:
             {
                 "status": "completed",
                 "result": {
-                    "status": "completed",
-                    "workflow_job_id": 42,
-                    "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
-                    "workflow_job_status": "successful",
-                    "artifacts": {"key": "value"},
-                    "created": "2026-01-01T00:00:00Z",
-                    "started": "2026-01-01T00:00:01Z",
-                    "finished": "2026-01-01T00:00:02Z",
+                    "output": {
+                        "status": "completed",
+                        "workflow_job_id": 42,
+                        "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
+                        "workflow_job_status": "successful",
+                        "artifacts": {"key": "value"},
+                        "created": "2026-01-01T00:00:00Z",
+                        "started": "2026-01-01T00:00:01Z",
+                        "finished": "2026-01-01T00:00:02Z",
+                    }
                 },
             }
         ]
@@ -242,12 +244,33 @@ class TestAAPWorkflowDispatch:
         payload = _FakeEPClient.submissions[0].command.payload
         runtime_context = payload["runtime_context"]
         assert runtime_context["aapEndpoint"] == "https://aap.example.com"
-        assert runtime_context["aapVerifySsl"] is False
+        assert runtime_context["aapVerifySsl"] is True
         assert runtime_context["aapCaCertificate"] == "-----BEGIN CERTIFICATE-----"
 
     @pytest.mark.asyncio
+    async def test_ca_certificate_is_dropped_when_verification_is_disabled(self) -> None:
+        """The container step rejects CA + verify off; mirror the in-process helper."""
+        input_config = _valid_input_config()
+        input_config["_resolved_integration"] = {
+            "base_url": "https://aap.example.com",
+            "verify_ssl": False,
+            "ca_certificate": "-----BEGIN CERTIFICATE-----",
+        }
+        _FakeEPClient.responses = [
+            {"status": "completed", "result": {"output": {"status": "completed", "workflow_job_id": 42}}}
+        ]
+
+        await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID)
+
+        runtime_context = _FakeEPClient.submissions[0].command.payload["runtime_context"]
+        assert runtime_context["aapVerifySsl"] is False
+        assert "aapCaCertificate" not in runtime_context
+
+    @pytest.mark.asyncio
     async def test_ao_only_identifiers_are_not_forwarded_as_inputs(self) -> None:
-        _FakeEPClient.responses = [{"status": "completed", "result": {"status": "completed", "workflow_job_id": 1}}]
+        _FakeEPClient.responses = [
+            {"status": "completed", "result": {"output": {"status": "completed", "workflow_job_id": 1}}}
+        ]
 
         await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID)
 
@@ -270,10 +293,12 @@ class TestAAPWorkflowDispatch:
             {
                 "status": "completed",
                 "result": {
-                    "status": "failed",
-                    "error": "workflow job failed",
-                    "workflow_job_id": 42,
-                    "workflow_job_status": "failed",
+                    "output": {
+                        "status": "failed",
+                        "error": "workflow job failed",
+                        "workflow_job_id": 42,
+                        "workflow_job_status": "failed",
+                    }
                 },
             }
         ]
@@ -295,11 +320,13 @@ class TestAAPWorkflowAuditEvents:
             {
                 "status": "completed",
                 "result": {
-                    "status": "completed",
-                    "workflow_job_id": 42,
-                    "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
-                    "workflow_job_status": "successful",
-                    "artifacts": {"key": "value"},
+                    "output": {
+                        "status": "completed",
+                        "workflow_job_id": 42,
+                        "workflow_job_url": "https://aap.example.com/execution/jobs/workflow/42/output",
+                        "workflow_job_status": "successful",
+                        "artifacts": {"key": "value"},
+                    }
                 },
             }
         ]
@@ -326,10 +353,12 @@ class TestAAPWorkflowAuditEvents:
             {
                 "status": "completed",
                 "result": {
-                    "status": "failed",
-                    "error": "child job failed",
-                    "workflow_job_id": 42,
-                    "workflow_job_status": "failed",
+                    "output": {
+                        "status": "failed",
+                        "error": "child job failed",
+                        "workflow_job_id": 42,
+                        "workflow_job_status": "failed",
+                    }
                 },
             }
         ]
@@ -355,7 +384,9 @@ class TestAAPWorkflowAuditEvents:
         input_config.pop("workflow_job_template_id")
         input_config["workflow_job_template_name"] = "deploy"
         input_config["organization_name"] = "org"
-        _FakeEPClient.responses = [{"status": "completed", "result": {"status": "completed", "workflow_job_id": 42}}]
+        _FakeEPClient.responses = [
+            {"status": "completed", "result": {"output": {"status": "completed", "workflow_job_id": 42}}}
+        ]
 
         with (
             patch.object(aap_module, "emit_launched") as emit_launched,
