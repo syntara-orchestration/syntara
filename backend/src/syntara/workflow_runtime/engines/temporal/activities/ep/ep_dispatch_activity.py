@@ -332,6 +332,10 @@ async def _dispatch_to_ep(
     try:
         runtime_context = await _work_runtime_context(execution_id, canvas_node_id, info.activity_id)
         if runtime_context_additions:
+            collision = runtime_context.keys() & runtime_context_additions.keys()
+            if collision:
+                msg = "Execution Plane runtime context cannot override execution correlation fields"
+                raise ApplicationError(msg, type="ConfigError", non_retryable=True)
             runtime_context.update(runtime_context_additions)
         message = WorkExecute(
             work_item_id=work_item_id,

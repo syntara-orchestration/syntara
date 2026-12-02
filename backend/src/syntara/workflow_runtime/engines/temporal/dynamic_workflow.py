@@ -46,6 +46,7 @@ with workflow.unsafe.imports_passed_through():
         is_converge_timeout_reason,
     )
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
+        aap_job_template_ep_dispatch_enabled,
         aap_workflow_ep_dispatch_enabled,
         resolve_continue_on_failure,
         resolve_max_iterations,
@@ -1013,11 +1014,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     def _runs_on_execution_plane(self, node: ActivityNode) -> bool:
         """Return whether this node is dispatched to the Execution Plane.
 
-        AAP workflow nodes dispatch to the Execution Plane only on the
-        post-patch path with the catalog flag enabled; pre-patch replays
-        and opted-out executions keep the in-process executor and its
-        cancellation semantics.
+        AAP workflow and job-template nodes dispatch to the Execution Plane
+        only on the post-patch path with their catalog flag enabled.
         """
+        if node.type == NodeType.AAP_JOB_TEMPLATE:
+            return aap_job_template_ep_dispatch_enabled(self._runtime_settings)
         return _ep_supported_node_type(node.type, self._runtime_settings)
 
     async def _schedule_successors(
@@ -2417,13 +2418,17 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         Pre-patch replays keep the map's legacy in-process activity so the
         scheduled Activity type matches the existing history.
         """
+        if node_type == NodeType.AAP_JOB_TEMPLATE and aap_job_template_ep_dispatch_enabled(self._runtime_settings):
+            return ActivityName.AAP_JOB_TEMPLATE_EP
         if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch(self._runtime_settings):
             return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
         return None
 
     def _executor_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
         """Return the trailing positional arguments for a node's activity."""
-        if _ep_supported_node_type(node_type, self._runtime_settings):
+        if _ep_supported_node_type(node_type, self._runtime_settings) or (
+            node_type == NodeType.AAP_JOB_TEMPLATE and aap_job_template_ep_dispatch_enabled(self._runtime_settings)
+        ):
             extra_args: list[Any] = [self.execution_id, node_id]
             if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
                 # The AAP workflow activity also attributes audit events
