@@ -273,7 +273,6 @@ describe('FormPromptResponseContent', () => {
       error: null,
       refetch: vi.fn(),
     })
-    mockUseCanSubmitFormPrompt.mockReturnValue({ canSubmit: true, isLoading: false, isError: false })
 
     renderContent()
 

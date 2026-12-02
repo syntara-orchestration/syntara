@@ -60,6 +60,18 @@ describe('useFormPromptPermissions', () => {
     expect(result.current.isError).toBe(true)
   })
 
+  it('aggregates isError when all-permissions query fails', () => {
+    mockUseAllPermissions.mockReturnValue({
+      permissions: [],
+      isLoading: false,
+      error: new Error('network'),
+    })
+
+    const { result } = renderHook(() => useFormPromptPermissions())
+
+    expect(result.current.isError).toBe(true)
+  })
+
   it('grants read when project-scoped form_prompt:read is present in all permissions', () => {
     mockUseCanI.mockImplementation(() => ({
       allowed: false,

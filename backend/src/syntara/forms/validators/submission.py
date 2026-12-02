@@ -150,7 +150,9 @@ def _prepare_field_value(field: FormField, submitted: Mapping[str, Any]) -> Any:
     if raw is _MISSING and field.default is not None:
         raw = field.default
 
-    if isinstance(field, (TextField, EmailField)) and isinstance(raw, str):
+    if isinstance(field, TextField) and isinstance(raw, str):
+        return raw.strip()
+    if isinstance(field, EmailField) and isinstance(raw, str):
         return raw.strip()
     return raw
 

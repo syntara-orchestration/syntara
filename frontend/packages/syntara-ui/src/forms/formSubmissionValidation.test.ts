@@ -177,8 +177,8 @@ describe('validateFormSubmission', () => {
     {
       fieldType: FormFieldTypeEnum.TEXT,
       value_name: 'secret',
-      submitted: '  ***  ',
-      expected: '***',
+      submitted: '  secret value  ',
+      expected: 'secret value',
       overrides: { display: FormFieldDisplayEnum.MASKED },
     },
     {
