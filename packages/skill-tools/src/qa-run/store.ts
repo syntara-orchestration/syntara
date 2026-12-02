@@ -44,6 +44,37 @@ function saveFile(path: string, bytes: string | Buffer): void {
   }
 }
 
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // A process owned by another user still exists even when signalling is denied.
+    return error instanceof Error && 'code' in error && error.code === 'EPERM';
+  }
+}
+
+/** Acquire the run's writer lock, clearing a lock left by a process that no longer exists. */
+export function acquireWriterLock(lock: string): number {
+  try {
+    return openSync(lock, 'wx', 0o600);
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+    let pid: number | undefined;
+    try {
+      const raw = readFileSync(lock, 'utf8').trim();
+      if (/^\d+$/.test(raw)) pid = Number(raw);
+    } catch {
+      /* An unreadable or empty lock is stale. */
+    }
+    if (pid !== undefined && pid > 0 && processAlive(pid)) {
+      throw new Error(`Run directory is locked by another process (${String(pid)}).`, { cause: error });
+    }
+    rmSync(lock, { force: true });
+    return openSync(lock, 'wx', 0o600);
+  }
+}
+
 export function openRun(options: OpenRunOptions) {
   const { plan, raw, appUrl, runtimeIdentity, resume } = options;
   const root = options.root ?? process.env['QA_RUN_STATE_DIR'];
@@ -98,7 +129,7 @@ export function openRun(options: OpenRunOptions) {
     saveFile(join(directory, 'plan.json'), raw);
   }
   const lock = join(directory, 'writer.lock');
-  const fd = openSync(lock, 'wx', 0o600);
+  const fd = acquireWriterLock(lock);
   try {
     writeFileSync(fd, String(process.pid), { flush: true });
   } finally {

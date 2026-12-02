@@ -1,5 +1,5 @@
 ---
-name: my-qa-pr-run
+name: qa-pr-run
 description: "Execute a user-selected, source-tracked QA plan in an isolated local browser, review findings, and publish only to destinations the user selects."
 ---
 
@@ -8,9 +8,9 @@ description: "Execute a user-selected, source-tracked QA plan in an isolated loc
 Run the current pull request or one the user identifies:
 
 ```text
-$my-qa-pr-run
-$my-qa-pr-run 123
-$my-qa-pr-run 123 --local-only
+$qa-pr-run
+$qa-pr-run 123
+$qa-pr-run 123 --local-only
 ```
 
 Local-only execution is the default. A publication destination must be named
@@ -27,7 +27,7 @@ checked-out branch and record the full current head. If there is no unambiguous
 open pull request, ask for its number or URL and stop before changing local
 application state.
 
-Follow [my-qa-test-plan](../my-qa-test-plan/SKILL.md) to collect the
+Follow [qa-test-plan](../qa-test-plan/SKILL.md) to collect the
 user-selected source list, requirements, fixture evidence, and source coverage.
 Preserve unavailable sources and resulting coverage gaps. Do not treat missing
 requirements as complete. Build the versioned execution packet in

@@ -34,15 +34,15 @@ packages/
     src/
     test/
 .agents/skills/
-  my-qa-pr-run/       # skill instructions, references, templates, fixtures
-  my-qa-test-plan/    # skill instructions, references, templates, fixtures
+  qa-pr-run/       # skill instructions, references, templates, fixtures
+  qa-test-plan/    # skill instructions, references, templates, fixtures
 bin/
   qa-plan            # thin launcher
   qa-run             # thin launcher for local QA execution
 ```
 
 Move the QA runtime currently under
-`.agents/skills/my-qa-pr-run/scripts/` into `packages/skill-tools/src/`:
+`.agents/skills/qa-pr-run/scripts/` into `packages/skill-tools/src/`:
 the browser session, live plan server, run store, exporter, file transfer, and
 viewport helpers. Expose them through package entrypoints instead of importing
 TypeScript through a deep `tsx` path. Run Syn with `make syn ARGS="..."`. Keep

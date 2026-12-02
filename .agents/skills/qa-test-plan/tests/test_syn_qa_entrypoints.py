@@ -24,7 +24,7 @@ def load_module(name: str, path: Path):
 
 SEED = load_module(
     "seed_syntara_qa_test_module",
-    ROOT / ".agents/skills/my-qa-test-plan/scripts/seed_syntara_qa.py",
+    ROOT / ".agents/skills/qa-test-plan/scripts/seed_syntara_qa.py",
 )
 
 
@@ -54,7 +54,7 @@ class SynTargetTests(unittest.TestCase):
             fake_syn.touch()
             responses = iter([json.dumps([status_for(repo)]), "feature/qa"])
             with (
-                patch.object(SEED, "find_syn", return_value=fake_syn),
+                patch.object(SEED, "syn_status_command", return_value=[str(fake_syn), "status", "--json"]),
                 patch.object(SEED, "run_text", side_effect=lambda *_args, **_kwargs: next(responses)),
             ):
                 target = SEED.resolve_syn_target(repo)
@@ -71,7 +71,7 @@ class SynTargetTests(unittest.TestCase):
             fake_syn.touch()
             responses = iter([json.dumps([status_for(repo, worktree=other)]), "feature/qa"])
             with (
-                patch.object(SEED, "find_syn", return_value=fake_syn),
+                patch.object(SEED, "syn_status_command", return_value=[str(fake_syn), "status", "--json"]),
                 patch.object(SEED, "run_text", side_effect=lambda *_args, **_kwargs: next(responses)),
             ):
                 with self.assertRaisesRegex(SEED.PreflightError, "no instance for checkout"):
@@ -84,7 +84,7 @@ class SynTargetTests(unittest.TestCase):
             fake_syn.touch()
             responses = iter([json.dumps([status_for(repo, branch="feature/other")]), "feature/qa"])
             with (
-                patch.object(SEED, "find_syn", return_value=fake_syn),
+                patch.object(SEED, "syn_status_command", return_value=[str(fake_syn), "status", "--json"]),
                 patch.object(SEED, "run_text", side_effect=lambda *_args, **_kwargs: next(responses)),
             ):
                 with self.assertRaisesRegex(SEED.PreflightError, "branch does not match"):
@@ -97,7 +97,23 @@ class EntrypointTests(unittest.TestCase):
             SEED.shutil, "which", return_value=None
         ):
             with self.assertRaisesRegex(SEED.PreflightError, "Cannot find syn"):
-                SEED.find_syn()
+                SEED.syn_status_command(Path("/nonexistent-checkout"))
+
+    def test_seed_helper_falls_back_to_the_repo_make_target(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            (repo / "Makefile").write_text("syn:\n\t@echo status\n", encoding="utf-8")
+            with (
+                patch.dict(SEED.os.environ, {}, clear=True),
+                patch.object(
+                    SEED.shutil,
+                    "which",
+                    side_effect=lambda name: "/usr/bin/make" if name == "make" else None,
+                ),
+            ):
+                command = SEED.syn_status_command(repo)
+            self.assertEqual(command[:4], ["make", "-s", "-C", str(repo)])
+            self.assertIn("ARGS=status --json", command)
 
     def test_seed_entry_point_defaults_to_syn_and_rejects_unknown_selection(self) -> None:
         self.assertEqual(SEED.build_parser().parse_args([]).runtime, "syn")

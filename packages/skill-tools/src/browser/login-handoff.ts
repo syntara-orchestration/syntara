@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { constants } from 'node:fs';
 import {
   closeSync,
+  existsSync,
   fstatSync,
   lstatSync,
   mkdtempSync,
@@ -216,7 +217,9 @@ function readSecret(secretPath: string): string {
     if (
       !info.isFile() ||
       (uid !== undefined && info.uid !== uid) ||
-      (info.mode & 0o777) !== 0o600 ||
+      // The secret generator makes the file readable (0644) inside a private
+      // directory. Reject only group/world-writable files.
+      (info.mode & 0o022) !== 0 ||
       info.size <= 0 ||
       info.size > MAX_SECRET_BYTES
     ) {
@@ -233,18 +236,33 @@ function readSecret(secretPath: string): string {
   }
 }
 
-function findSyn(): string {
+function hasMakeSynTarget(repo: string): boolean {
+  const makefile = join(repo, 'Makefile');
+  if (!existsSync(makefile)) return false;
+  return /^syn:/m.test(readFileSync(makefile, 'utf8'));
+}
+
+function synStatusJson(repo: string): string {
   const configured = process.env['SYN_BIN'];
-  if (configured !== undefined && configured.length > 0) return resolve(configured);
-  const probe = spawnSync('syn', ['--help'], { encoding: 'utf8' });
-  if (probe.error !== undefined) throw new HandoffError('Cannot find syn; set SYN_BIN or add syn to PATH');
-  return 'syn';
+  if (configured !== undefined && configured.length > 0) return run(resolve(configured), ['status', '--json'], repo);
+  if (hasMakeSynTarget(repo)) {
+    const made = spawnSync('make', ['-s', '-C', repo, 'syn', 'ARGS=status --json'], { cwd: repo, encoding: 'utf8' });
+    if (made.error === undefined && made.status === 0) return made.stdout.trim();
+    throw new HandoffError(
+      `make syn failed: ${made.stderr.trim() === '' ? 'status --json did not run' : made.stderr.trim()}`,
+    );
+  }
+  const installed = spawnSync('syn', ['status', '--json'], { cwd: repo, encoding: 'utf8' });
+  if (installed.error === undefined && installed.status === 0) return installed.stdout.trim();
+  throw new HandoffError(
+    'Cannot find syn; set SYN_BIN, add syn to PATH, or run from a checkout with the make syn target',
+  );
 }
 
 function resolveUiPort(repo: string, expectedBranch: string): number {
   let statuses: z.infer<typeof SynStatusSchema>;
   try {
-    statuses = SynStatusSchema.parse(JSON.parse(run(findSyn(), ['status', '--json'], repo)));
+    statuses = SynStatusSchema.parse(JSON.parse(synStatusJson(repo)));
   } catch (error) {
     throw new HandoffError(
       error instanceof z.ZodError

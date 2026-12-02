@@ -1,6 +1,6 @@
 # Shared execution rules
 
-Use these rules for every `$my-qa-pr-run`. Record structured results while the user watches the shared view.
+Use these rules for every `$qa-pr-run`. Record structured results while the user watches the shared view.
 
 ## Preconditions
 
@@ -161,7 +161,7 @@ prevents execution and `NEEDS HUMAN` when judgment or authorization is needed;
 do not leave a check blank with only an unrun reason.
 
 Before classifying a visible mismatch as `FAIL`, check the relevant PR
-discussion context gathered in [the plan skill](../../my-qa-test-plan/SKILL.md). An explicit author
+discussion context gathered in [the plan skill](../../qa-test-plan/SKILL.md). An explicit author
 clarification can explain why behavior requested in an earlier comment or
 derived from an ambiguous criterion is intentionally absent. If the running
 app matches that clarified behavior, do not count the omission as a product

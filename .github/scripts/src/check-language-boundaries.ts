@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { basename } from 'node:path'
+import { basename, extname } from 'node:path'
 
 /**
  * The contributor tooling keeps one language per job:
@@ -12,11 +12,11 @@ const SCOPE = ['bin', 'packages', '.agents/skills', 'scripts'] as const
 
 const ALLOWED_PYTHON = new Set([
   'packages/syn/src/compat-probe.py',
-  '.agents/skills/my-qa-test-plan/scripts/seed_syntara_qa.py',
-  '.agents/skills/my-qa-test-plan/scripts/run_syntara_qa_fixture.py',
+  '.agents/skills/qa-test-plan/scripts/seed_syntara_qa.py',
+  '.agents/skills/qa-test-plan/scripts/run_syntara_qa_fixture.py',
 ])
 
-const ALLOWED_JAVASCRIPT = new Set(['.agents/skills/my-qa-pr-run/scripts/agent_input_overlay.js'])
+const ALLOWED_JAVASCRIPT = new Set(['.agents/skills/qa-pr-run/scripts/agent_input_overlay.js'])
 
 /** Python bridge tests stay in Python. */
 function isPythonTest(file: string): boolean {
@@ -42,7 +42,7 @@ function main(): number {
         `${file}: new Python runtime script (add it to the documented backend bridges or port it to TypeScript)`
       )
     } else if ((file.endsWith('.mjs') || file.endsWith('.cjs')) && !isConfigurationScript(file)) {
-      violations.push(`${file}: new .mjs runtime script (use TypeScript; keep .mjs for configuration only)`)
+      violations.push(`${file}: new ${extname(file)} runtime script (use TypeScript; keep .mjs for configuration only)`)
     } else if (file.endsWith('.js') && !ALLOWED_JAVASCRIPT.has(file)) {
       violations.push(`${file}: new .js runtime script (only the generated browser overlay may be .js)`)
     }

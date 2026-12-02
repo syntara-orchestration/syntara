@@ -52,7 +52,7 @@ Run package checks with:
 ```sh
 npm run check --prefix packages/syn
 npm run check --prefix packages/skill-tools
-python3 -m unittest discover -s .agents/skills/my-qa-test-plan/tests -p 'test_*.py'
+python3 -m unittest discover -s .agents/skills/qa-test-plan/tests -p 'test_*.py'
 ```
 
 The `qa-plan-preview.html` output above is disposable validation output. Do

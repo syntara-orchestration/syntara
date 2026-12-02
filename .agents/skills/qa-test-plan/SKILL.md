@@ -1,5 +1,5 @@
 ---
-name: my-qa-test-plan
+name: qa-test-plan
 description: "Build a manual QA plan from user-selected sources, the current change, and verified local fixtures; preserve retrieval gaps and requirement coverage."
 ---
 
@@ -77,6 +77,6 @@ as local run artifacts. Do not publish results from this skill.
 
 ## Handoff
 
-For interactive execution, use [my-qa-pr-run](../my-qa-pr-run/SKILL.md).
+For interactive execution, use [qa-pr-run](../qa-pr-run/SKILL.md).
 Include the source inventory, retrieved requirements, requirement-to-check
 mapping, unresolved gaps, fixture evidence, and exact head in the handoff.
