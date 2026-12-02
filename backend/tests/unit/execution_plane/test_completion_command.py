@@ -396,6 +396,44 @@ async def test_completion_uses_injected_resolution_strategy() -> None:
 
 
 @pytest.mark.asyncio
+async def test_completion_rejects_unsupported_node_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    execution = _execution()
+    execution.workflow_version.workflow_definition["nodes"][0]["type"] = "wait"
+    execution.workflow_version.workflow_definition["nodes"][0]["parameters"] = {"duration": 900}
+    definition = execution.workflow_version.workflow_definition
+    node = WorkflowDefinition.model_validate(definition).nodes[0]
+    resolution = CompletionResolution(
+        execution=execution,
+        node=node,
+        temporal_activity_id="activity-id",
+    )
+
+    class UnsupportedNodeStrategy:
+        async def resolve(self, context: object, work_item_id: object, runtime_context: object) -> CompletionResolution:
+            return resolution
+
+    async def no_plugin(session: object, node_type: object) -> None:
+        return None
+
+    monkeypatch.setattr(command_completion, "get_execution_plane_plugin_by_node_type", no_plugin)
+    temporal = AsyncMock()
+    handler = command_completion.CompletionCommandHandler()
+    handler._resolution_strategy = UnsupportedNodeStrategy()
+
+    delivered = await handler._complete_activity(
+        context=AOCommandContext(AsyncMock(), temporal),
+        work_id=uuid4(),
+        status=CompletionStatus.CANCELLED,
+        result={},
+        runtime_context={"execution_id": str(execution.id)},
+    )
+
+    assert delivered is False
+    temporal.report_cancellation_async_activity.assert_not_awaited()
+    temporal.fail_async_activity.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_completion_runtime_context_cannot_redirect_activity_or_result(callback):
     app, temporal, _, execution = callback
     message = _completion_for_execution(execution)
