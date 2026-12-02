@@ -29,7 +29,7 @@ const CREATE_URL = '/execution-plane/create'
 async function openCreateForm(app: Page): Promise<void> {
   await app.goto(toAppUrl(LIST_URL))
   await expect(app.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
-  await app.getByRole('button', { name: 'Configure execution target' }).click()
+  await app.getByRole('link', { name: 'Configure execution target' }).click()
   await expect(app).toHaveURL(new RegExp(`${CREATE_URL}$`))
   await expect(app.getByRole('heading', { level: 1, name: 'Configure execution target' })).toBeVisible()
 }
