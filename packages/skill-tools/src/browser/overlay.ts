@@ -8,7 +8,7 @@ declare global {
 
 
 /** Install the visible input indicator into the current app page. */
-export function installInputOverlay(): void {
+function installInputOverlay(): void {
   const existingCleanup = window.__qaAgentInputOverlayCleanup;
   if (typeof existingCleanup === 'function') return;
 

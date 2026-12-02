@@ -59,7 +59,7 @@ const SynStatusSchema = z.array(
     .loose(),
 );
 
-export class HandoffError extends Error {
+class HandoffError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'HandoffError';

@@ -47,18 +47,18 @@ export type ProcessName = z.infer<typeof ProcessNameSchema>;
 
 const port = z.number().int().min(1024).max(65535);
 
-export const PortsSchema = z.strictObject({ api: port, ui: port, redis: port, mock: port, storybook: port });
+const PortsSchema = z.strictObject({ api: port, ui: port, redis: port, mock: port, storybook: port });
 export type InstancePorts = z.infer<typeof PortsSchema>;
 
 /** A process Syn launched. `startedAt` is the kernel's start time, so a reused PID is never mistaken for ours. */
-export const ProcessRecordSchema = z.strictObject({
+const ProcessRecordSchema = z.strictObject({
   pid: z.number().int().positive(),
   startedAt: z.string().min(1),
   log: z.string().min(1),
 });
 export type ProcessRecord = z.infer<typeof ProcessRecordSchema>;
 
-export const OptionsSchema = z.strictObject({ storybook: z.boolean(), mcp: z.boolean() });
+const OptionsSchema = z.strictObject({ storybook: z.boolean(), mcp: z.boolean() });
 export type StartOptions = z.infer<typeof OptionsSchema>;
 
 export const NamesSchema = z.strictObject({
@@ -97,10 +97,10 @@ export const InstanceRecordSchema = z
   });
 export type InstanceRecord = z.infer<typeof InstanceRecordSchema>;
 
-export const OperationSchema = z.enum(['start', 'stop', 'restart', 'destroy', 'prune', 'nuke']);
+const OperationSchema = z.enum(['start', 'stop', 'restart', 'destroy', 'prune', 'nuke']);
 export type Operation = z.infer<typeof OperationSchema>;
 
-export const FailureCategorySchema = z.enum(['tool', 'upstream', 'environment']);
+const FailureCategorySchema = z.enum(['tool', 'upstream', 'environment']);
 export type FailureCategory = z.infer<typeof FailureCategorySchema>;
 
 /** One lifecycle outcome. The journal is append-only diagnostic history. */

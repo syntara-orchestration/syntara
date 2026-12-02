@@ -177,10 +177,3 @@ export async function createRunFileTransfer(config: FileTransferConfig = {}) {
 
 export type RunFileTransfer = Awaited<ReturnType<typeof createRunFileTransfer>>;
 
-/** Narrow an unknown value to the structural page surface used by the transfer helper. */
-export function isPageLike(value: unknown): value is PageLike {
-  return (
-    typeof value === 'object' && value !== null && 'waitForEvent' in value && typeof value.waitForEvent === 'function'
-  );
-}
-

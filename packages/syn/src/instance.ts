@@ -113,7 +113,7 @@ function output(result: { readonly stdout: string; readonly stderr: string }): s
 
 export type Checkout = { readonly worktree: string; readonly branch: string | null; readonly compose: ComposeFile };
 
-export async function resolveCheckout(input: string): Promise<Checkout> {
+async function resolveCheckout(input: string): Promise<Checkout> {
   let worktree: string;
   try {
     worktree = await realpath(input);
@@ -160,7 +160,7 @@ async function loadRecord(ctx: Context, id: string): Promise<InstanceRecord | nu
   return parsed.data;
 }
 
-export async function allRecords(
+async function allRecords(
   ctx: Context,
 ): Promise<{ readonly records: InstanceRecord[]; readonly invalid: string[] }> {
   const records: InstanceRecord[] = [];
@@ -777,27 +777,26 @@ async function launchFull(
   start: InstanceRecord,
   connection: string,
 ): Promise<InstanceRecord> {
-  let record = start;
   const backend = join(checkout.worktree, 'backend');
-  const auditDirectory = join(ctx.layout.audit, record.id);
+  const auditDirectory = join(ctx.layout.audit, start.id);
   await ensureDirectory(auditDirectory);
   ctx.report(
-    `instance ${record.id}: database ${record.names.database}, namespace ${record.names.namespace}, bucket ${record.names.bucket}`,
+    `instance ${start.id}: database ${start.names.database}, namespace ${start.names.namespace}, bucket ${start.names.bucket}`,
   );
-  await ensureDatabase(connection, checkout, record.names.database);
-  await ensureNamespace(ctx, connection, record.names.namespace);
-  await ensureRedis(ctx, connection, checkout, record);
+  await ensureDatabase(connection, checkout, start.names.database);
+  await ensureNamespace(ctx, connection, start.names.namespace);
+  await ensureRedis(ctx, connection, checkout, start);
   const secrets = { worktreeSecrets: join(backend, '.secrets'), sharedCerts: join(ctx.layout.shared, 'certs') };
-  const environmentFor = (role: HostRole) =>
+  const environmentFor = (role: HostRole, current: InstanceRecord) =>
     processEnvironment({
       worktree: checkout.worktree,
       service: service(checkout, HOST_SERVICES[role]),
       role,
-      ports: record.ports,
-      names: record.names,
+      ports: current.ports,
+      names: current.names,
       secrets,
       auditDirectory,
-      mcp: record.options.mcp,
+      mcp: current.options.mcp,
     });
   const commandFor = (role: HostRole) => {
     const command = hostCommand(service(checkout, HOST_SERVICES[role]));
@@ -805,14 +804,14 @@ async function launchFull(
     return command;
   };
 
-  ctx.report(`api: migrating, seeding and serving on https://localhost:${String(record.ports.api)}`);
-  record = await launch(ctx, record, 'api', commandFor('api'), backend, environmentFor('api'));
+  ctx.report(`api: migrating, seeding and serving on https://localhost:${String(start.ports.api)}`);
+  const api = await launch(ctx, start, 'api', commandFor('api'), backend, environmentFor('api', start));
   await waitFor(
     ctx,
-    record,
+    api,
     'api',
     420_000,
-    async () => (await httpStatus(`https://localhost:${String(record.ports.api)}/healthz/ready`)) === 200,
+    async () => (await httpStatus(`https://localhost:${String(api.ports.api)}/healthz/ready`)) === 200,
   );
 
   const queues: Record<'worker' | 'background-worker', string> = {
@@ -820,18 +819,29 @@ async function launchFull(
     'background-worker':
       composeValue(service(checkout, HOST_SERVICES['background-worker']), 'APP_BACKGROUND_TASK_QUEUE') ?? '',
   };
-  for (const role of ['worker', 'background-worker'] as const) {
-    if (queues[role] === '') throw upstream(`cannot determine the task queue for ${HOST_SERVICES[role]}`);
-    ctx.report(`${role}: polling ${queues[role]}`);
-    record = await launch(ctx, record, role, commandFor(role), backend, environmentFor(role));
-  }
-  for (const role of ['worker', 'background-worker'] as const) {
-    const current = record;
+  if (queues.worker === '') throw upstream(`cannot determine the task queue for ${HOST_SERVICES.worker}`);
+  ctx.report(`worker: polling ${queues.worker}`);
+  const worker = await launch(ctx, api, 'worker', commandFor('worker'), backend, environmentFor('worker', api));
+  if (queues['background-worker'] === '')
+    throw upstream(`cannot determine the task queue for ${HOST_SERVICES['background-worker']}`);
+  ctx.report(`background-worker: polling ${queues['background-worker']}`);
+  const backgroundWorker = await launch(
+    ctx,
+    worker,
+    'background-worker',
+    commandFor('background-worker'),
+    backend,
+    environmentFor('background-worker', worker),
+  );
+  for (const [role, current] of [
+    ['worker', worker],
+    ['background-worker', backgroundWorker],
+  ] as const) {
     await waitFor(ctx, current, role, 180_000, () =>
       workerPolling(connection, current.names.namespace, queues[role], current.processes[role]),
     );
   }
-  return launchFrontend(ctx, checkout, record, `https://localhost:${String(record.ports.api)}`);
+  return launchFrontend(ctx, checkout, backgroundWorker, `https://localhost:${String(backgroundWorker.ports.api)}`);
 }
 
 async function launchMock(ctx: Context, checkout: Checkout, start: InstanceRecord): Promise<InstanceRecord> {
@@ -857,7 +867,7 @@ async function launchFrontend(
   const ui = join(checkout.worktree, 'frontend/packages/syntara-ui');
   const bin = join(checkout.worktree, 'frontend/node_modules/.bin');
   ctx.report(`ui: http://localhost:${String(start.ports.ui)}`);
-  let record = await launch(
+  const uiRecord = await launch(
     ctx,
     start,
     'ui',
@@ -867,39 +877,37 @@ async function launchFrontend(
   );
   await waitFor(
     ctx,
-    record,
+    uiRecord,
     'ui',
     180_000,
-    async () => (await httpStatus(`http://127.0.0.1:${String(record.ports.ui)}/`)) === 200,
+    async () => (await httpStatus(`http://127.0.0.1:${String(uiRecord.ports.ui)}/`)) === 200,
   );
-  if (record.options.storybook) {
-    ctx.report(`storybook: http://localhost:${String(record.ports.storybook)}`);
-    record = await launch(
-      ctx,
-      record,
-      'storybook',
-      [
-        join(bin, 'storybook'),
-        'dev',
-        '-p',
-        String(record.ports.storybook),
-        '--exact-port',
-        '--ci',
-        '--disable-telemetry',
-      ],
-      ui,
-      { BROWSER: 'none' },
-    );
-    const current = record;
-    await waitFor(
-      ctx,
-      current,
-      'storybook',
-      300_000,
-      async () => (await httpStatus(`http://127.0.0.1:${String(current.ports.storybook)}/`)) === 200,
-    );
-  }
-  return record;
+  if (!uiRecord.options.storybook) return uiRecord;
+  ctx.report(`storybook: http://localhost:${String(uiRecord.ports.storybook)}`);
+  const storybook = await launch(
+    ctx,
+    uiRecord,
+    'storybook',
+    [
+      join(bin, 'storybook'),
+      'dev',
+      '-p',
+      String(uiRecord.ports.storybook),
+      '--exact-port',
+      '--ci',
+      '--disable-telemetry',
+    ],
+    ui,
+    { BROWSER: 'none' },
+  );
+  await waitFor(
+    ctx,
+    storybook,
+    'storybook',
+    300_000,
+    async () => (await httpStatus(`http://127.0.0.1:${String(storybook.ports.storybook)}/`)) === 200,
+  );
+  return storybook;
 }
 
 /** Remove an instance's Redis using the connection it was created on.

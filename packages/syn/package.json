@@ -8,10 +8,11 @@
     "npm": ">=10 <13"
   },
   "scripts": {
-    "check": "npm run lint && npm run typecheck && npm test",
+    "check": "npm run lint && npm run typecheck && npm run knip && npm test",
     "lint": "eslint . --max-warnings=0",
     "test": "node --import tsx --test test/**/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "knip": "knip"
   },
   "dependencies": {
     "yaml": "2.8.1",
