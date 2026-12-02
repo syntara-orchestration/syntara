@@ -120,7 +120,7 @@ def _execution() -> Execution:
 
 
 def _completion_for_execution(execution: Execution) -> MessageEnvelope:
-    temporal_activity_id = "activity-id"
+    temporal_activity_id = "script"
     return cast(
         "MessageEnvelope",
         completion(
@@ -227,12 +227,12 @@ async def test_completion_command_resolves_temporal_activity_and_acknowledges(ca
     if outcome is CompletionStatus.COMPLETED:
         temporal.complete_async_activity.assert_awaited_once_with(
             temporal_workflow_id="workflow-id",
-            activity_id="activity-id",
+            activity_id="script",
             result={"output": {"return_code": 0, "stdout": "ok", "stderr": ""}},
         )
     elif outcome is CompletionStatus.CANCELLED:
         temporal.report_cancellation_async_activity.assert_awaited_once_with(
-            temporal_workflow_id="workflow-id", activity_id="activity-id"
+            temporal_workflow_id="workflow-id", activity_id="script"
         )
         temporal.fail_async_activity.assert_not_awaited()
     else:
@@ -307,7 +307,7 @@ async def test_completion_without_runtime_context_remains_retryable(callback):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
         response = await client.post(
             "/api/execution_plane/v1/commands",
-            json=completion(execution_plane_work_item_id(execution.id, "activity-id"), {}).model_dump(mode="json"),
+            json=completion(execution_plane_work_item_id(execution.id, "script"), {}).model_dump(mode="json"),
         )
     assert response.status_code == 404
 
