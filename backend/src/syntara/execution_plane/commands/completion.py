@@ -20,6 +20,7 @@ from syntara.execution_plane.commands.activity_resolution import (
 )
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandDependencyUnavailableError, CommandResourceNotFoundError
+from syntara.execution_plane.registry.models import ExecutionPlanePlugin
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_output_schema,
     get_execution_plane_plugin_by_node_type,
@@ -37,15 +38,8 @@ class CompletionCommandHandler:
         self._resolution_strategy: CompletionResolutionStrategy = CompletionRuntimeContextResolutionStrategy()
 
     @staticmethod
-    async def _output_validation_error(
-        context: AOCommandContext, node_type: NodeType, result: dict[str, Any]
-    ) -> ApplicationError | None:
+    async def _output_validation_error(plugin: ExecutionPlanePlugin, result: dict[str, Any]) -> ApplicationError | None:
         """Return an error when a completed result violates its action contract."""
-        plugin = await get_execution_plane_plugin_by_node_type(context.session, node_type)
-        if plugin is None:
-            message = f"No Execution Plane plugin is registered for node type '{node_type}'"
-            return ApplicationError(message, type="ExecutionPlaneProtocolError", non_retryable=True)
-
         try:
             schema = execution_plane_plugin_output_schema(plugin)
         except ValueError as error:
@@ -109,14 +103,15 @@ class CompletionCommandHandler:
         temporal_workflow_id = resolution.execution.temporal_workflow_id
         temporal_activity_id = resolution.temporal_activity_id
         node_type = NodeType(resolution.node.type)
+        plugin = await get_execution_plane_plugin_by_node_type(context.session, node_type)
+        if plugin is None:
+            return False
         temporal_service = context.temporal_service
         if temporal_service is None:
             raise CommandDependencyUnavailableError
 
         output_validation_error = (
-            await self._output_validation_error(context, node_type, result)
-            if status is CompletionStatus.COMPLETED
-            else None
+            await self._output_validation_error(plugin, result) if status is CompletionStatus.COMPLETED else None
         )
         if output_validation_error is not None:
             await temporal_service.fail_async_activity(
