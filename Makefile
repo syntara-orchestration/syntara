@@ -2,7 +2,7 @@ SHELL := /bin/bash
 
 .PHONY: help install format lint test test-all typecheck dev gen-contracts \
        services-up services-down services-logs secrets db-migrate db-seed admin-password setup sync \
-       pre-commit-install docs-serve docs-build syn qa-tools-install
+       pre-commit-install docs-serve docs-build syn
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -61,13 +61,10 @@ _ensure-env:
 
 # --- Local tooling ---
 
-qa-tools-install: ## Install the Syn and QA tooling workspace
-	npm ci --prefix packages
-
 syn: ## Run the repository syn CLI; pass arguments with ARGS="..."
 	@command -v node >/dev/null 2>&1 || { echo "syn requires Node 24; install it with: nvm install 24" >&2; exit 64; }
 	@test "$$(node -p 'process.versions.node.split(".")[0]')" = "24" || { echo "syn requires Node 24; current: $$(node --version 2>/dev/null || echo none)" >&2; exit 64; }
-	@test -f packages/node_modules/tsx/dist/loader.mjs || { echo "QA tooling dependencies are missing; run: make qa-tools-install" >&2; exit 64; }
+	@test -f packages/node_modules/tsx/dist/loader.mjs || { echo "QA tooling dependencies are missing; run: npm ci --prefix packages" >&2; exit 64; }
 	@node --import ./packages/node_modules/tsx/dist/loader.mjs packages/syn/src/syn-cli.ts $(ARGS)
 
 # --- Code quality ---
