@@ -202,8 +202,9 @@ using `resource_project` and `resource_labels.kind`. A denied type or a failed c
 actions. For explicit denials and missing allow grants, the read-only banner says "This workflow
 contains step types that your assigned policies don't allow you to edit. Check your permissions."
 The **permissions** link opens **My Profile → Permissions**, where users can review their assigned
-policies. The Save, Publish, Edit, and Restore tooltips and the read-only step editor still name the
-blocked step types. `POST /authz/can_i` returns structured denial reasons.
+policies. Workflow-level action tooltips and the read-only step editor use the same general denial
+message. The Restore tooltip for a selected version identifies its blocked step types.
+`POST /authz/can_i` returns structured denial reasons.
 Failed checks show a retryable permission-check error; historical versions keep
 their previous-version explanation. The canvas and step forms remain available for inspection,
 Run continues to use execution permission, and read-only Run
@@ -214,9 +215,9 @@ When project deletion is blocked by step-type permissions, all project deletion 
 titled `Cannot delete project "<project name>"`, with the blocked step types in the message:
 "This project includes workflows with Script steps, but your assigned policies don't allow you to
 write them." The shared frontend deletion handler generates the title from the project name and
-the message from the response's structured `blocked_step_types`. Rejected workflow writes use the
-same frontend formatter as permission checks. Other deletion failures and malformed denials keep
-their existing error handling; the frontend does not parse backend error text.
+the message from the response's structured `blocked_step_types`. Errors from rejected workflow
+writes also identify blocked step types from structured response data. Other deletion failures and
+malformed denials keep their existing error handling; the frontend does not parse backend error text.
 
 The add-step panel gets every step type's verdict in one `GET /step_types` call
 (`useStepTypesQuery(projectId)`), and `routes/builder/stepTypePaletteGating.ts` applies it: blocked
