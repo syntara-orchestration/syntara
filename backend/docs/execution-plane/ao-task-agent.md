@@ -28,8 +28,9 @@ fails the invocation; the first iteration does not resume an agent loop.
 The backend is disabled by default. Before enabling it, publish the updated
 `execution-plane-client` contract containing the `agent.operation` command and
 host-operation grant fields, then install that release in AO. The EP worker
-and AO Task Agent image also require `syntara-plugin-contracts` 0.1.0a7, which
-contains the SDK callback protocol. Build and publish the `ao-task-agent`
+and AO Task Agent image also require `syntara-plugin-contracts` 0.1.0a8, which
+contains the SDK callback protocol and `syntara.container/v1alpha2` runtime ABI.
+Build and publish the `ao-task-agent`
 Action image from the step-types repository. Configure AO:
 
 ```text

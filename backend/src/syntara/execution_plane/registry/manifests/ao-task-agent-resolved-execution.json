@@ -1,7 +1,7 @@
 {
   "bindings": [
     {
-      "abi": "syntara.container/v1alpha1",
+      "abi": "syntara.container/v1alpha2",
       "entry_point": "syntara_node_ao_task_agent:AOTaskAgentStep",
       "runtime_kind": "custom-runner",
       "schema_digests": {
@@ -9,7 +9,7 @@
         "output": "sha256:fed2ace7f9e7f76894bfa70fd845ae8e19917aaf89f7232084b614fd935e67ff"
       },
       "step_identity": "syntara.ao-task-agent.ao-task-agent",
-      "step_revision_id": "sha256:1f026ea41d9a7abf81d96dc8fd92617962d0186deea176bea040a33dabbd8b23"
+      "step_revision_id": "sha256:efd7918a1aac3e2202e3866e706d99973e32d6a9e25def64ea641f270599abdf"
     }
   ]
 }

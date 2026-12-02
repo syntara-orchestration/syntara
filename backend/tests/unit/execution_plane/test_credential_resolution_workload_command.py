@@ -483,7 +483,7 @@ async def test_workload_credential_command_handler_rejects_unexpected_payload(
 ) -> None:
     handler = command_credentials.CredentialResolveWorkloadCommandHandler()
     message, _payload = workload_command()
-    payload = CredentialResolveCluster(credential_ref=uuid4())
+    payload = CredentialResolveCluster(resource_id=uuid4(), credential_ref=uuid4())
 
     with pytest.raises(ProtocolConflict):
         await handler.handle(message, payload, command_context)

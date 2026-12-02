@@ -975,8 +975,8 @@ wheels = [
 
 [[package]]
 name = "execution-plane-client"
-version = "0.1.30.dev13+g8c62467dd"
-source = { git = "https://github.com/syntara-orchestration/syntara-execution-plane.git?subdirectory=src%2Fexecution_plane_client&rev=8c62467dd052dfd7e258d7ee9e812a910c4f204e#8c62467dd052dfd7e258d7ee9e812a910c4f204e" }
+version = "0.1.30.dev14+g6a22bad3a"
+source = { git = "https://github.com/syntara-orchestration/syntara-execution-plane.git?subdirectory=src%2Fexecution_plane_client&rev=6a22bad3a53b8e6380c076d19acb432921e1fe2e#6a22bad3a53b8e6380c076d19acb432921e1fe2e" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -4451,7 +4451,7 @@ requires-dist = [
     { name = "boto3-stubs", extras = ["s3"], marker = "extra == 'dev'", specifier = ">=1.35.0" },
     { name = "cachetools", specifier = ">=5.0" },
     { name = "cryptography", specifier = ">=48.0.1" },
-    { name = "execution-plane-client", git = "https://github.com/syntara-orchestration/syntara-execution-plane.git?subdirectory=src%2Fexecution_plane_client&rev=8c62467dd052dfd7e258d7ee9e812a910c4f204e" },
+    { name = "execution-plane-client", git = "https://github.com/syntara-orchestration/syntara-execution-plane.git?subdirectory=src%2Fexecution_plane_client&rev=6a22bad3a53b8e6380c076d19acb432921e1fe2e" },
     { name = "fastapi", specifier = ">=0.135.0" },
     { name = "fastmcp", marker = "extra == 'dev'", specifier = ">=3.2.0,<4.0.0" },
     { name = "filelock", specifier = ">=4.2.1" },

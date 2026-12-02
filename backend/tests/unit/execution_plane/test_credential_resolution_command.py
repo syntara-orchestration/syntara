@@ -50,7 +50,7 @@ def callback(monkeypatch: pytest.MonkeyPatch) -> tuple[FastAPI, AsyncMock]:
 
 
 def credential_command() -> MessageEnvelope:
-    return CredentialResolveCluster(credential_ref=uuid4()).to_message(
+    return CredentialResolveCluster(resource_id=uuid4(), credential_ref=uuid4()).to_message(
         source_id="execution-plane",
         destination_id="syntara-orchestration",
         client_id="syntara-orchestration",
