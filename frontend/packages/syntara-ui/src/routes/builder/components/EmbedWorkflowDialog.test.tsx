@@ -92,7 +92,42 @@ describe('EmbedWorkflowDialog', () => {
     render(<EmbedWorkflowDialog isOpen onClose={vi.fn()} projectId="project-1" currentWorkflowId="self" />)
 
     expect(screen.getByRole('button', { name: /select a published workflow/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Embed workflow' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Embed workflow' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('tooltip prompts to pick a workflow before one is selected', async () => {
+    const user = userEvent.setup()
+    withWorkflows()
+    render(<EmbedWorkflowDialog isOpen onClose={vi.fn()} projectId="project-1" currentWorkflowId="self" />)
+
+    await user.hover(screen.getByRole('button', { name: 'Embed workflow' }))
+    expect(await screen.findByText('Select a published workflow to embed.')).toBeInTheDocument()
+  })
+
+  it('tooltip says "Preparing the copy…" while the selected workflow is fetching, not the pick prompt', async () => {
+    const user = userEvent.setup()
+    withWorkflows()
+    let resolveFetch: (value: unknown) => void = () => {}
+    mocks.get.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFetch = resolve
+      })
+    )
+    render(<EmbedWorkflowDialog isOpen onClose={vi.fn()} projectId="project-1" currentWorkflowId="self" />)
+
+    await selectAlpha(user) // definition fetch now pending; the preview is cleared
+    const embed = screen.getByRole('button', { name: 'Embed workflow' })
+    // activation guard still holds: the button stays focusable but disabled until the preview is ready
+    expect(embed).toHaveAttribute('aria-disabled', 'true')
+    await user.hover(embed)
+    expect(await screen.findByText('Preparing the copy…')).toBeInTheDocument()
+    expect(screen.queryByText('Select a published workflow to embed.')).not.toBeInTheDocument()
+
+    // resolve so the pending request does not leak into other tests
+    await act(async () => {
+      resolveFetch({ data: { workflow_definition: { nodes: [], edges: [], triggers: [] } }, error: undefined })
+      await Promise.resolve()
+    })
   })
 
   it('surfaces an error when the project workflow list fails to load', () => {
@@ -116,32 +151,41 @@ describe('EmbedWorkflowDialog', () => {
     render(<EmbedWorkflowDialog isOpen onClose={onClose} projectId="project-1" currentWorkflowId="self" />)
 
     await selectAlpha(user)
-    expect(await screen.findByText(/connection\(s\) will be copied/i)).toBeInTheDocument()
+    expect(await screen.findByText(/will be copied/i)).toBeInTheDocument()
 
     const embed = screen.getByRole('button', { name: 'Embed workflow' })
     expect(embed).toBeEnabled()
     await user.click(embed)
 
     expect(mocks.insertEmbeddedGraph).toHaveBeenCalledTimes(1)
-    expect(mocks.showSuccess).toHaveBeenCalled()
+    expect(mocks.showSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ description: '2 steps from "Alpha" were copied onto the canvas.' })
+    )
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('blocks embed and warns when the source contains a sub-workflow step', async () => {
+  it('allows embed and shows an info notice when the source contains a sub-workflow step', async () => {
     const user = userEvent.setup()
+    const onClose = vi.fn()
     withWorkflows()
     resolveDefinition({
       nodes: [{ id: 'n1', type: 'sub_workflow', parameters: { workflow_id: 'x', trigger_node_id: 'y' } }],
       edges: [],
       triggers: [],
     })
-    render(<EmbedWorkflowDialog isOpen onClose={vi.fn()} projectId="project-1" currentWorkflowId="self" />)
+    render(<EmbedWorkflowDialog isOpen onClose={onClose} projectId="project-1" currentWorkflowId="self" />)
 
     await selectAlpha(user)
-    expect(await screen.findByText(/contains a sub-workflow step/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Embed workflow' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Embed workflow' }))
-    expect(mocks.insertEmbeddedGraph).not.toHaveBeenCalled()
+    // informational, not a block: the copied reference still calls the same child workflow
+    expect(await screen.findByText(/call the same child workflows/i)).toBeInTheDocument()
+    const embed = screen.getByRole('button', { name: 'Embed workflow' })
+    expect(embed).toBeEnabled()
+    await user.click(embed)
+    expect(mocks.insertEmbeddedGraph).toHaveBeenCalledTimes(1)
+    expect(mocks.showSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ description: '1 step from "Alpha" was copied onto the canvas.' })
+    )
+    expect(onClose).toHaveBeenCalled()
   })
 
   it('blocks embed and warns when the source references credentials/integrations', async () => {
@@ -156,7 +200,62 @@ describe('EmbedWorkflowDialog', () => {
 
     await selectAlpha(user)
     expect(await screen.findByText(/references credentials or integrations/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Embed workflow' })).toBeDisabled()
+    // singular wording for a single offending step
+    expect(await screen.findByText(/1 copied step references project-scoped resources/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Embed workflow' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('pluralizes the credential/integration alert when multiple copied steps reference resources', async () => {
+    const user = userEvent.setup()
+    withWorkflows()
+    resolveDefinition({
+      nodes: [
+        { id: 'n1', type: 'agentic', parameters: { credential_id: 'cred-1' } },
+        { id: 'n2', type: 'agentic', parameters: { integration_id: 'int-1' } },
+      ],
+      edges: [],
+      triggers: [],
+    })
+    render(<EmbedWorkflowDialog isOpen onClose={vi.fn()} projectId="project-1" currentWorkflowId="self" />)
+
+    await selectAlpha(user)
+    expect(await screen.findByText(/2 copied steps reference project-scoped resources/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Embed workflow' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('blocks embed and warns when a copied step references the workflow being edited', async () => {
+    const user = userEvent.setup()
+    withWorkflows()
+    resolveDefinition({
+      nodes: [{ id: 'n1', type: 'sub_workflow', parameters: { workflow_id: 'self', trigger_node_id: 'y' } }],
+      edges: [],
+      triggers: [],
+    })
+    render(<EmbedWorkflowDialog isOpen onClose={vi.fn()} projectId="project-1" currentWorkflowId="self" />)
+
+    await selectAlpha(user)
+    expect(await screen.findByText(/references the workflow you're editing/i)).toBeInTheDocument()
+    // singular wording for a single offending step
+    expect(await screen.findByText(/1 copied step references the current workflow/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Embed workflow' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('pluralizes the self-reference alert when multiple copied steps reference the workflow', async () => {
+    const user = userEvent.setup()
+    withWorkflows()
+    resolveDefinition({
+      nodes: [
+        { id: 'n1', type: 'sub_workflow', parameters: { workflow_id: 'self', trigger_node_id: 'y' } },
+        { id: 'n2', type: 'sub_workflow', parameters: { workflow_id: 'self', trigger_node_id: 'z' } },
+      ],
+      edges: [],
+      triggers: [],
+    })
+    render(<EmbedWorkflowDialog isOpen onClose={vi.fn()} projectId="project-1" currentWorkflowId="self" />)
+
+    await selectAlpha(user)
+    expect(await screen.findByText(/2 copied steps reference the current workflow/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Embed workflow' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('has no accessibility violations', async () => {
@@ -192,7 +291,7 @@ describe('EmbedWorkflowDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Alpha' })) // request 1 (pending)
     await user.click(screen.getByRole('button', { name: 'Beta' })) // request 2 (resolves, supersedes)
-    expect(await screen.findByText(/connection\(s\) will be copied/i)).toBeInTheDocument()
+    expect(await screen.findByText(/will be copied/i)).toBeInTheDocument()
 
     // Alpha's late response carries a sub-workflow node; the guard must ignore it.
     await act(async () => {
@@ -209,7 +308,7 @@ describe('EmbedWorkflowDialog', () => {
       await Promise.resolve()
     })
 
-    expect(screen.queryByText(/contains a sub-workflow step/i)).not.toBeInTheDocument()
-    expect(screen.getByText(/connection\(s\) will be copied/i)).toBeInTheDocument()
+    expect(screen.queryByText(/call the same child workflows/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/will be copied/i)).toBeInTheDocument()
   })
 })

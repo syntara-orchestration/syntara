@@ -303,7 +303,7 @@ describe('usePublishWorkflow', () => {
 
     expect(mockShowError).toHaveBeenCalledWith({
       title: 'Failed to publish workflow',
-      description: 'Publish failed',
+      description: 'Failed to publish workflow: Publish failed',
     })
   })
 
@@ -554,7 +554,7 @@ describe('usePublishWorkflow — version conflict detection', () => {
     expect(onConflict).not.toHaveBeenCalled()
     expect(mockShowError).toHaveBeenCalledWith({
       title: 'Failed to publish workflow',
-      description: 'Network error',
+      description: 'Failed to publish workflow: Network error',
     })
   })
 
@@ -604,6 +604,109 @@ describe('usePublishWorkflow — version conflict detection', () => {
     const publishCall = mockPublishMutate.mock.calls[0] as unknown[]
     const requestArg = publishCall[0] as { body: Record<string, unknown> }
     expect(requestArg.body).toHaveProperty('expected_version', 10)
+  })
+})
+
+describe('usePublishWorkflow \u2014 structured validation findings', () => {
+  let queryClient: QueryClient
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  })
+
+  const validationError = {
+    validation_result: {
+      findings: [
+        { message: 'Step is missing a required input', node_id: 'node-a', severity: 'error', field_path: 'params.x' },
+        { message: 'Step is unreachable', node_id: 'node-b', severity: 'error' },
+      ],
+    },
+  }
+
+  it('routes a publish validation 409 to onValidationFindings and a bulleted error toast', () => {
+    const onValidationFindings = vi.fn()
+    mockPublishMutate.mockImplementation((_params: unknown, callbacks?: { onError?: (error: unknown) => void }) => {
+      callbacks?.onError?.(validationError)
+    })
+
+    const { result } = renderHook(
+      () => usePublishWorkflow({ workflowId: 'wf-123', currentVersion: 3, onValidationFindings }),
+      { wrapper: makeWrapper(queryClient) }
+    )
+
+    act(() => {
+      result.current.publish('v1.0')
+    })
+
+    // Every finding reaches the builder validation callback (which drives the canvas ValidationBanner),
+    // with node ids preserved and in order \u2014 not collapsed into a flat string.
+    expect(onValidationFindings).toHaveBeenCalledOnce()
+    const findings = onValidationFindings.mock.calls[0][0] as Array<{ message: string; nodeId: string | null }>
+    expect(findings).toHaveLength(2)
+    expect(findings.map((f) => f.nodeId)).toEqual(['node-a', 'node-b'])
+    expect(findings[0].message).toContain('missing a required input')
+    expect(findings[1].message).toContain('unreachable')
+    // The toast reuses the Save formatter: a bulleted summary, not a space-joined blob.
+    const toast = mockShowError.mock.calls[0][0] as { title: string; description: string }
+    expect(toast.title).toBe('Failed to publish workflow')
+    expect(toast.description).toContain('\u2022 ')
+  })
+
+  it('does not fabricate validation findings for a generic API failure', () => {
+    const onValidationFindings = vi.fn()
+    mockPublishMutate.mockImplementation((_params: unknown, callbacks?: { onError?: (error: unknown) => void }) => {
+      callbacks?.onError?.(new Error('Service unavailable'))
+    })
+
+    const { result } = renderHook(
+      () => usePublishWorkflow({ workflowId: 'wf-123', currentVersion: 3, onValidationFindings }),
+      { wrapper: makeWrapper(queryClient) }
+    )
+
+    act(() => {
+      result.current.publish('v1.0')
+    })
+
+    expect(onValidationFindings).not.toHaveBeenCalled()
+    expect(mockShowError).toHaveBeenCalledWith({
+      title: 'Failed to publish workflow',
+      description: 'Failed to publish workflow: Service unavailable',
+    })
+  })
+
+  it('treats a version-conflict 409 as a conflict, never a validation failure', () => {
+    const onConflict = vi.fn()
+    const onValidationFindings = vi.fn()
+    mockPublishMutate.mockImplementation((_params: unknown, callbacks?: { onError?: (error: unknown) => void }) => {
+      callbacks?.onError?.({
+        code: 'WORKFLOW_VERSION_CONFLICT',
+        current_version: 5,
+        expected_version: 3,
+        created_by_username: 'alice',
+        created_at: '2026-01-01',
+      })
+    })
+
+    const { result } = renderHook(
+      () =>
+        usePublishWorkflow({
+          workflowId: 'wf-123',
+          currentVersion: 3,
+          expectedVersion: 3,
+          onConflict,
+          onValidationFindings,
+        }),
+      { wrapper: makeWrapper(queryClient) }
+    )
+
+    act(() => {
+      result.current.publish('v1.0')
+    })
+
+    expect(onConflict).toHaveBeenCalledOnce()
+    expect(onValidationFindings).not.toHaveBeenCalled()
+    expect(mockShowError).not.toHaveBeenCalled()
   })
 })
 
