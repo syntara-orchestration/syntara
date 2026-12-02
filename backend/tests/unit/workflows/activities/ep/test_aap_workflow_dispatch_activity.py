@@ -12,7 +12,7 @@ from execution_plane_client.protocol import MessageEnvelope, ResourceReference
 from temporalio.exceptions import ApplicationError
 
 from syntara.workflow_runtime.engines.temporal.activities.ep import (
-    aap_workflow_dispatch_activity as aap_module,
+    aap_workflow_result as aap_result_module,
 )
 from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity as dispatch_module
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_dispatch_activity import (
@@ -288,6 +288,20 @@ class TestAAPWorkflowDispatch:
         ]
 
     @pytest.mark.asyncio
+    async def test_runtime_context_carries_callback_projection_inputs(self) -> None:
+        """The callback path re-derives its projection from the echoed context."""
+        _FakeEPClient.responses = [
+            {"status": "completed", "result": {"output": {"status": "completed", "workflow_job_id": 42}}}
+        ]
+
+        await execute_aap_workflow_ep_activity(_valid_input_config(), {"job_id": "workflow_job_id"}, EXECUTION_ID)
+
+        runtime_context = _FakeEPClient.submissions[0].command.payload["runtime_context"]
+        assert runtime_context["aapJobTemplateId"] == 7
+        assert runtime_context["aapJobTemplateName"] is None
+        assert runtime_context["aapOutputConfig"] == {"job_id": "workflow_job_id"}
+
+    @pytest.mark.asyncio
     async def test_failed_status_raises_non_retryable_with_output(self) -> None:
         _FakeEPClient.responses = [
             {
@@ -332,8 +346,8 @@ class TestAAPWorkflowAuditEvents:
         ]
 
         with (
-            patch.object(aap_module, "emit_launched") as emit_launched,
-            patch.object(aap_module, "emit_completed") as emit_completed,
+            patch.object(aap_result_module, "emit_launched") as emit_launched,
+            patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
             await execute_aap_workflow_ep_activity(
                 _valid_input_config(), None, EXECUTION_ID, "00000000-0000-0000-0000-000000000077"
@@ -364,9 +378,9 @@ class TestAAPWorkflowAuditEvents:
         ]
 
         with (
-            patch.object(aap_module, "emit_launched") as emit_launched,
-            patch.object(aap_module, "emit_failed") as emit_failed,
-            patch.object(aap_module, "emit_completed") as emit_completed,
+            patch.object(aap_result_module, "emit_launched") as emit_launched,
+            patch.object(aap_result_module, "emit_failed") as emit_failed,
+            patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
             with pytest.raises(ApplicationError):
                 await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID)
@@ -389,8 +403,8 @@ class TestAAPWorkflowAuditEvents:
         ]
 
         with (
-            patch.object(aap_module, "emit_launched") as emit_launched,
-            patch.object(aap_module, "emit_completed") as emit_completed,
+            patch.object(aap_result_module, "emit_launched") as emit_launched,
+            patch.object(aap_result_module, "emit_completed") as emit_completed,
         ):
             await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID)
 

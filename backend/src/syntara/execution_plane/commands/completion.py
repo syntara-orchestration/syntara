@@ -1,7 +1,8 @@
 """Completion command handling for work dispatched to Execution Plane."""
 
 from collections.abc import Mapping
-from typing import Any
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 import structlog
@@ -12,9 +13,11 @@ from execution_plane_client.handlers import HandlingResult
 from execution_plane_client.protocol import MessageEnvelope, ResourceReference
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
+from sqlmodel import col, select
 from temporalio.exceptions import ApplicationError
 
 from syntara.execution_plane.commands.activity_resolution import (
+    CompletionResolution,
     CompletionResolutionStrategy,
     CompletionRuntimeContextResolutionStrategy,
     TerminalCompletionResolution,
@@ -27,6 +30,12 @@ from syntara.execution_plane.registry.repository import (
     get_execution_plane_plugin_by_node_type,
 )
 from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import project_aap_workflow_result
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
+from syntara.workflows.models.activity_execution import ActivityExecution
+
+if TYPE_CHECKING:
+    from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -125,6 +134,22 @@ class CompletionCommandHandler:
         if temporal_service is None:
             raise CommandDependencyUnavailableError
 
+        if status is CompletionStatus.COMPLETED and node_type is NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
+            # AAP workflow nodes translate the workload's status union and
+            # emit their audit events on both the synchronous and callback
+            # paths; route the result through the same projection the
+            # dispatch activity uses.
+            return await self._deliver_aap_completion(
+                context=context,
+                resolution=resolution,
+                plugin=plugin,
+                temporal_service=temporal_service,
+                temporal_workflow_id=temporal_workflow_id,
+                temporal_activity_id=temporal_activity_id,
+                result=result,
+                runtime_context=runtime_context,
+            )
+
         output_validation_error = (
             await self._output_validation_error(plugin, result) if status is CompletionStatus.COMPLETED else None
         )
@@ -152,6 +177,107 @@ class CompletionCommandHandler:
                 error=self._failure_error(status, result),
             )
         return True
+
+    async def _deliver_aap_completion(
+        self,
+        *,
+        context: AOCommandContext,
+        resolution: CompletionResolution,
+        plugin: ExecutionPlanePlugin,
+        temporal_service: "TemporalExecutionService",
+        temporal_workflow_id: str,
+        temporal_activity_id: str,
+        result: dict[str, Any],
+        runtime_context: Mapping[str, object] | None,
+    ) -> bool:
+        """Validate and deliver one AAP workflow completion through the shared projection."""
+        output_validation_error = await self._output_validation_error(plugin, result)
+        if output_validation_error is not None:
+            await temporal_service.fail_async_activity(
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=temporal_activity_id,
+                error=output_validation_error,
+            )
+            return True
+        started_at = await self._aap_activity_started_at(context, resolution)
+        await self._complete_aap_activity(
+            temporal_service=temporal_service,
+            temporal_workflow_id=temporal_workflow_id,
+            temporal_activity_id=temporal_activity_id,
+            result=result,
+            started_at=started_at,
+            execution_id=resolution.execution.id,
+            created_by=resolution.execution.created_by,
+            runtime_context=runtime_context,
+        )
+        return True
+
+    async def _complete_aap_activity(
+        self,
+        *,
+        temporal_service: "TemporalExecutionService",
+        temporal_workflow_id: str,
+        temporal_activity_id: str,
+        result: dict[str, Any],
+        started_at: datetime | None,
+        execution_id: UUID,
+        created_by: UUID | None,
+        runtime_context: Mapping[str, object] | None,
+    ) -> None:
+        """Complete an AAP workflow activity through the shared result projection.
+
+        The dispatch activity stashes the projection inputs (template
+        identifiers, endpoint, output config) in the work item's runtime
+        context; the Completion command echoes that context back. The
+        execution identity and actor come from the persisted rows, and the
+        duration is measured from the activity's persisted start.
+        """
+        workload_result = result.get("output")
+        if not isinstance(workload_result, dict):
+            msg = "Execution Plane result does not contain an output object"
+            await temporal_service.fail_async_activity(
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=temporal_activity_id,
+                error=ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True),
+            )
+            return
+
+        echoed_context = runtime_context or {}
+        raw_output_config = echoed_context.get("aapOutputConfig")
+        duration_ms = int((datetime.now(UTC) - started_at).total_seconds() * 1000) if started_at is not None else 0
+        projection = project_aap_workflow_result(
+            workload_result,
+            execution_uuid=execution_id,
+            template_id=cast("int | None", echoed_context.get("aapJobTemplateId")),
+            template_name=cast("str | None", echoed_context.get("aapJobTemplateName")),
+            actor_id=created_by,
+            base_url=str(echoed_context.get("aapEndpoint", "")),
+            output_config=raw_output_config if isinstance(raw_output_config, dict) else None,
+            duration_ms=duration_ms,
+        )
+        if projection.error is not None:
+            await temporal_service.fail_async_activity(
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=temporal_activity_id,
+                error=projection.error,
+            )
+            return
+        await temporal_service.complete_async_activity(
+            temporal_workflow_id=temporal_workflow_id,
+            activity_id=temporal_activity_id,
+            result=projection.result_payload,
+        )
+
+    @staticmethod
+    async def _aap_activity_started_at(context: AOCommandContext, resolution: CompletionResolution) -> datetime | None:
+        """Return the persisted start of the resolved activity's canvas row."""
+        started_at = await context.session.exec(
+            select(ActivityExecution.started_at).where(
+                col(ActivityExecution.execution_id) == resolution.execution.id,
+                col(ActivityExecution.activity_name) == strip_loop_iteration_suffixes(resolution.temporal_activity_id),
+            )
+        )
+        return started_at.first()
 
     async def handle(
         self, message: MessageEnvelope, payload: CommandPayload, context: AOCommandContext
