@@ -115,3 +115,15 @@ readiness. Complete a real-engine start, readiness, and stop qualification on a
 prepared macOS machine with Podman before claiming that the runtime is ready.
 Keep fixture evidence separate from real-engine evidence. Do not use broad
 prune, nuke, or Podman store resets to qualify the source.
+
+Record the real-engine qualification separately from the mocked package tests:
+
+```sh
+bin/syn doctor
+bin/syn start
+bin/syn status --json
+bin/syn stop
+```
+
+An out-of-sync Podman VM clock, an absent shared service, or an access-layer
+error is an environment blocker, not a runtime pass.

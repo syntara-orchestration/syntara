@@ -18,19 +18,14 @@ const ALLOWED_PYTHON = new Set([
 
 const ALLOWED_JAVASCRIPT = new Set(['.agents/skills/my-qa-pr-run/scripts/agent_input_overlay.js'])
 
-/** Runtime `.mjs` files that the next migration slice deletes. */
-const PENDING_REMOVAL = new Set([
-  '.agents/skills/my-qa-pr-run/scripts/browser-session.mjs',
-  '.agents/skills/my-qa-pr-run/scripts/export-run.mjs',
-  '.agents/skills/my-qa-pr-run/scripts/live-plan-server.mjs',
-  '.agents/skills/my-qa-pr-run/scripts/live-viewports.mjs',
-  '.agents/skills/my-qa-pr-run/scripts/run-file-transfer.mjs',
-  '.agents/skills/my-qa-pr-run/scripts/run-module.mjs',
-  '.agents/skills/my-qa-pr-run/scripts/run-store.mjs',
-])
+/** Python bridge tests stay in Python. */
+function isPythonTest(file: string): boolean {
+  return basename(file).startsWith('test_') && /(^|\/)tests?\//.test(file)
+}
 
 function trackedFiles(): string[] {
-  const output = execFileSync('git', ['ls-files', '--', ...SCOPE], { encoding: 'utf8' })
+  const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+  const output = execFileSync('git', ['-C', root, 'ls-files', '--', ...SCOPE], { encoding: 'utf8' })
   return output.split('\n').filter((file) => file.length > 0)
 }
 
@@ -42,15 +37,11 @@ function isConfigurationScript(file: string): boolean {
 function main(): number {
   const violations: string[] = []
   for (const file of trackedFiles()) {
-    if (file.endsWith('.py') && !ALLOWED_PYTHON.has(file)) {
+    if (file.endsWith('.py') && !ALLOWED_PYTHON.has(file) && !isPythonTest(file)) {
       violations.push(
         `${file}: new Python runtime script (add it to the documented backend bridges or port it to TypeScript)`
       )
-    } else if (
-      (file.endsWith('.mjs') || file.endsWith('.cjs')) &&
-      !isConfigurationScript(file) &&
-      !PENDING_REMOVAL.has(file)
-    ) {
+    } else if ((file.endsWith('.mjs') || file.endsWith('.cjs')) && !isConfigurationScript(file)) {
       violations.push(`${file}: new .mjs runtime script (use TypeScript; keep .mjs for configuration only)`)
     } else if (file.endsWith('.js') && !ALLOWED_JAVASCRIPT.has(file)) {
       violations.push(`${file}: new .js runtime script (only the generated browser overlay may be .js)`)

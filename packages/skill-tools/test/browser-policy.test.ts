@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { classifyScriptPath, HANDOFF_STATUSES, isAppOrigin, sanitizeHandoffResult } from '../src/browser/policy.js';
-import { overlayScriptPath } from '../src/browser/overlay.js';
+import { overlayScriptPath, renderInputOverlay } from '../src/browser/overlay.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(packageRoot, '..', '..');
@@ -19,6 +19,11 @@ await test('the controller advertises its one-line JSON command surface', () => 
   for (const command of ['goto', 'snapshot', 'script', 'resume', 'mark', 'capture', 'close']) {
     assert.match(result.stdout, new RegExp(`\\b${command}\\b`));
   }
+});
+
+await test('the generated browser overlay matches its TypeScript source', async () => {
+  const generated = await readFile(overlayScriptPath(), 'utf8');
+  assert.equal(generated, `${renderInputOverlay()}\n`);
 });
 
 await test('only the configured app origin and a blank starting page are actionable', () => {
