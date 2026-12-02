@@ -56,7 +56,8 @@ def callback(monkeypatch: pytest.MonkeyPatch) -> tuple[FastAPI, AsyncMock]:
 
     @app.middleware("http")
     async def certificate(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-        request.state.is_cert_authenticated = True
+        request.state.is_cert_authenticated = False
+        request.state.is_allowlisted_client_cert = True
         request.state.cert_cn = get_settings().ep_callback_service_cn
         return await call_next(request)
 
