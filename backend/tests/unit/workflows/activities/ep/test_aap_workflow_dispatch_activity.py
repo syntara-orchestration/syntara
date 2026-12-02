@@ -2,7 +2,7 @@
 
 from collections.abc import Generator
 from types import SimpleNamespace
-from typing import ClassVar, Self
+from typing import Any, ClassVar, Self, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
@@ -102,6 +102,18 @@ def _aap_plugin() -> SimpleNamespace:
             }
         },
     )
+
+
+def _submitted_runtime_context() -> dict[str, Any]:
+    """Return the runtime context of the first submitted work command."""
+    payload = _FakeEPClient.submissions[0].command.payload
+    return cast("dict[str, Any]", payload["runtime_context"])
+
+
+def _submitted_invocation() -> dict[str, Any]:
+    """Return the invocation of the first submitted work command."""
+    payload = _FakeEPClient.submissions[0].command.payload
+    return cast("dict[str, Any]", payload["invocation"])
 
 
 def _valid_input_config() -> dict[str, object]:
@@ -241,8 +253,7 @@ class TestAAPWorkflowDispatch:
             }
         }
         assert len(_FakeEPClient.submissions) == 1
-        payload = _FakeEPClient.submissions[0].command.payload
-        runtime_context = payload["runtime_context"]
+        runtime_context = _submitted_runtime_context()
         assert runtime_context["aapEndpoint"] == "https://aap.example.com"
         assert runtime_context["aapVerifySsl"] is True
         assert runtime_context["aapCaCertificate"] == "-----BEGIN CERTIFICATE-----"
@@ -262,7 +273,7 @@ class TestAAPWorkflowDispatch:
 
         await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID)
 
-        runtime_context = _FakeEPClient.submissions[0].command.payload["runtime_context"]
+        runtime_context = _submitted_runtime_context()
         assert runtime_context["aapVerifySsl"] is False
         assert "aapCaCertificate" not in runtime_context
 
@@ -274,12 +285,12 @@ class TestAAPWorkflowDispatch:
 
         await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID)
 
-        payload = _FakeEPClient.submissions[0].command.payload
-        inputs = payload["invocation"]["inputs"]
+        invocation = _submitted_invocation()
+        inputs = invocation["inputs"]
         assert "integration_id" not in inputs
         assert "credential_id" not in inputs
         assert "workflow_job_template_id" in inputs
-        bindings = payload["invocation"]["credential_bindings"]
+        bindings = invocation["credential_bindings"]
         assert bindings == [
             {
                 "credential_recipe_id": "syntara.aap.credential",
@@ -296,7 +307,7 @@ class TestAAPWorkflowDispatch:
 
         await execute_aap_workflow_ep_activity(_valid_input_config(), {"job_id": "workflow_job_id"}, EXECUTION_ID)
 
-        runtime_context = _FakeEPClient.submissions[0].command.payload["runtime_context"]
+        runtime_context = _submitted_runtime_context()
         assert runtime_context["aapJobTemplateId"] == 7
         assert runtime_context["aapJobTemplateName"] is None
         assert runtime_context["aapOutputConfig"] == {"job_id": "workflow_job_id"}
