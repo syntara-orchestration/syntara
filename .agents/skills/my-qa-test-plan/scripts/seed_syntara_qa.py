@@ -167,10 +167,6 @@ def find_syn() -> Path:
     configured = os.environ.get("SYN_BIN")
     command = configured or shutil.which("syn")
     if command is None:
-        fallback = Path(__file__).resolve().parents[4] / "bin" / "syn"
-        if fallback.is_file():
-            command = str(fallback)
-    if command is None:
         raise PreflightError("Cannot find syn; set SYN_BIN or add syn to PATH")
     path = Path(command).expanduser()
     if not path.is_file():

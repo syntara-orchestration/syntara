@@ -7,8 +7,8 @@ behavior, local data, and run formats remain compatible throughout the work.
 ## Naming
 
 The supported command, product, package, and persisted identifiers all use the
-`syn` name. The launcher is `bin/syn`, the CLI reports itself as `syn`, and the
-package is `packages/syn` / `@syntara/syn`. The state directory, environment
+`syn` name. The CLI reports itself as `syn`, runs from `packages/syn` through
+`make syn`, and the package is `packages/syn` / `@syntara/syn`. The state directory, environment
 variables, ownership labels, instance identifiers, and resource names also use
 `syn`.
 
@@ -37,7 +37,6 @@ packages/
   my-qa-pr-run/       # skill instructions, references, templates, fixtures
   my-qa-test-plan/    # skill instructions, references, templates, fixtures
 bin/
-  syn                # thin launcher
   qa-plan            # thin launcher
   qa-run             # thin launcher for local QA execution
 ```
@@ -46,8 +45,9 @@ Move the QA runtime currently under
 `.agents/skills/my-qa-pr-run/scripts/` into `packages/skill-tools/src/`:
 the browser session, live plan server, run store, exporter, file transfer, and
 viewport helpers. Expose them through package entrypoints instead of importing
-TypeScript through a deep `tsx` path. Keep `bin/syn` and `bin/qa-plan` as stable
-user commands and add `bin/qa-run` for the execution tools.
+TypeScript through a deep `tsx` path. Run Syn with `make syn ARGS="..."`. Keep
+`bin/qa-plan` as a stable user command and add `bin/qa-run` for the execution
+tools.
 
 Keep `.agents/skills/` focused on instructions and reviewable assets. Author
 the input overlay in TypeScript and generate the standalone JavaScript file

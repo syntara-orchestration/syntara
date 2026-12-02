@@ -27,7 +27,7 @@ import type { Context, InstanceStatus } from './instance.js';
 import { CancelledError, ModeSchema, SHARED_PORTS, SynError, UsageError } from './instance-contracts.js';
 import type { InstanceRecord } from './instance-contracts.js';
 
-/** Shared with bin/syn, which prints it for --help without Node or dependencies. */
+/** Printed by the CLI for --help. */
 const usage = readFileSync(fileURLToPath(new URL('../usage.txt', import.meta.url)), 'utf8');
 
 const EXIT = { ok: 0, failed: 1, usage: 64, cancelled: 130 } as const;

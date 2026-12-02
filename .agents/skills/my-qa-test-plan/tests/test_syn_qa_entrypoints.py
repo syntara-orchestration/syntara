@@ -92,11 +92,12 @@ class SynTargetTests(unittest.TestCase):
 
 
 class EntrypointTests(unittest.TestCase):
-    def test_seed_helper_finds_the_installed_syn_launcher(self) -> None:
+    def test_seed_helper_reports_a_missing_syn(self) -> None:
         with patch.dict(SEED.os.environ, {}, clear=True), patch.object(
             SEED.shutil, "which", return_value=None
         ):
-            self.assertEqual(SEED.find_syn(), ROOT / "bin/syn")
+            with self.assertRaisesRegex(SEED.PreflightError, "Cannot find syn"):
+                SEED.find_syn()
 
     def test_seed_entry_point_defaults_to_syn_and_rejects_unknown_selection(self) -> None:
         self.assertEqual(SEED.build_parser().parse_args([]).runtime, "syn")

@@ -24,14 +24,21 @@ browser overlay. To install only the tooling packages, run
 `npm ci --prefix packages/syn` and `npm ci --prefix packages/skill-tools`,
 then `npm --prefix packages/skill-tools run build:overlay`.
 
-Add this checkout's `bin` directory to `PATH` to use `syn`, `qa-plan`, and
-`qa-run`. Run `syn doctor` to inspect local prerequisites. Install or update
-Syntara's application dependencies using the normal contributor setup before
-starting an instance.
+Run the repository Syn CLI through Make and pass its arguments with `ARGS`:
 
-Use only the supported entry points: `bin/syn`, `bin/qa-plan`, and
-`bin/qa-run serve`, `bin/qa-run browser`, or `bin/qa-run login-handoff`. Do not
-invoke the TypeScript sources or internal `.mjs` files directly.
+```sh
+make syn ARGS="doctor"
+make syn ARGS="status --json"
+make syn ARGS="start"
+```
+
+`make syn` runs the checkout's own `packages/syn` against the current directory.
+It requires Node 24 to be active. An installed global `syn` command is separate
+and is not used by this target.
+
+The QA launchers remain `bin/qa-plan` and `bin/qa-run serve`,
+`bin/qa-run browser`, or `bin/qa-run login-handoff`. Do not invoke the
+TypeScript sources or internal `.mjs` files directly.
 
 Validate and render a local plan with:
 
@@ -119,10 +126,10 @@ prune, nuke, or Podman store resets to qualify the source.
 Record the real-engine qualification separately from the mocked package tests:
 
 ```sh
-bin/syn doctor
-bin/syn start
-bin/syn status --json
-bin/syn stop
+make syn ARGS="doctor"
+make syn ARGS="start"
+make syn ARGS="status --json"
+make syn ARGS="stop"
 ```
 
 An out-of-sync Podman VM clock, an absent shared service, or an access-layer

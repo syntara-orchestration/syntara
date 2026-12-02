@@ -10,21 +10,15 @@ import { ExpectationsSchema } from '../src/compat-contracts.js';
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const cli = join(packageRoot, 'src/syn-cli.ts');
-const launcher = join(packageRoot, '..', '..', 'bin', 'syn');
 
-await test('public launcher exposes the syn command name', () => {
-  const result = spawnSync(launcher, ['--help'], { cwd: packageRoot, encoding: 'utf8' });
+await test('CLI help exposes the syn command name', () => {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', cli, '--help'], {
+    cwd: packageRoot,
+    encoding: 'utf8',
+  });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^Usage: syn /);
   assert.doesNotMatch(result.stdout, /success rate|service objective/i);
-});
-
-await test('the local launcher works through a symlink on PATH', async () => {
-  const link = join(await mkdtemp(join(tmpdir(), 'syn-launcher-')), 'syn');
-  await symlink(launcher, link);
-  const result = spawnSync(link, ['--help'], { encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^Usage: syn /);
 });
 
 type Checkout = { workerModule: string; composeWorkerModule: string; settingsSource?: string };
