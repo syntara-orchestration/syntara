@@ -2,13 +2,13 @@
 apiVersion: syntara.io/v1alpha1
 kind: Action
 metadata:
-  name: aap-workflow
+  name: aap-wf
   displayName: AAP Workflow
   description: Launches and observes a workflow job template on an existing AAP instance.
 spec:
   runtime:
     kind: custom-runner
-    entryPoint: "syntara_node_aap_workflow:AapWorkflowStep"
+    entryPoint: "syntara_node_aap_wf:AapWfStep"
   integrationType: syntara.aap
   input:
     kind: inline
@@ -17,6 +17,7 @@ spec:
       additionalProperties: false
       anyOf:
         - required: [workflow_job_template_id]
+        - required: [workflow_job_template_name, organization_id]
         - required: [workflow_job_template_name, organization_name]
       properties:
         workflow_job_template_id:
@@ -26,15 +27,21 @@ spec:
         workflow_job_template_name:
           type: string
           minLength: 1
-          description: AAP workflow job template name (requires organization_name).
+          description: >-
+            AAP workflow job template name (requires organization_id or
+            organization_name).
         organization_id:
           type: integer
           minimum: 1
-          description: AAP organization ID (takes precedence over organization_name).
+          description: >-
+            AAP organization ID (takes precedence over organization_name;
+            usable with name-based template and inventory lookup).
         organization_name:
           type: string
           minLength: 1
-          description: AAP organization name (required with name-based lookup).
+          description: >-
+            AAP organization name (an organization selector is required with
+            name-based lookup; organization_id takes precedence).
         extra_vars:
           type: object
           additionalProperties: true
@@ -63,7 +70,9 @@ spec:
         inventory_name:
           type: string
           minLength: 1
-          description: Override default inventory by name (requires organization_name).
+          description: >-
+            Override default inventory by name (requires organization_id or
+            organization_name).
         timeout:
           type: integer
           minimum: 1
