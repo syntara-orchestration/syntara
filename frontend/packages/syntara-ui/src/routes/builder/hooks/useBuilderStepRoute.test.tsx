@@ -259,7 +259,7 @@ describe('useBuilderStepRoute', () => {
     } as unknown as ReactFlowInstance
 
     const { rerender } = renderHook(
-      (props: { routeStepId?: string; open: boolean }) =>
+      (props: { routeStepId: string | undefined; open: boolean }) =>
         useBuilderStepRoute({
           workflowId: 'wf-1',
           isNew: false,
@@ -298,7 +298,7 @@ describe('useBuilderStepRoute', () => {
     } as unknown as ReactFlowInstance
 
     const { rerender } = renderHook(
-      (props: { routeStepId?: string }) =>
+      (props: { routeStepId: string | undefined }) =>
         useBuilderStepRoute({
           workflowId: 'wf-1',
           isNew: false,
