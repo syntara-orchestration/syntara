@@ -649,7 +649,7 @@ describe('StepEditorLayout', () => {
     })
   })
   it('explains blocked step types in the step editor', () => {
-    const reason = "This workflow includes Script steps, but your assigned policies don't allow you to write them."
+    const reason = "This workflow contains step types that your assigned policies don't allow you to edit."
     render(
       <StepFormReadOnlyContext.Provider value={reason}>
         <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} readOnly />
