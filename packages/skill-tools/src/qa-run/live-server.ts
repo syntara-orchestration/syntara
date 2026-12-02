@@ -44,8 +44,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     process.stdout.write(usage);
     process.exit(0);
   }
-  const resume = args.length === 4 && args[2] === '--resume' ? args[3] : undefined;
-  const input = args[0];
+  const base = process.env['INIT_CWD'] ?? process.cwd();
+  const resumeArg = args.length === 4 && args[2] === '--resume' ? args[3] : undefined;
+  const resume = resumeArg === undefined ? undefined : resolve(base, resumeArg);
+  const input = args[0] === undefined ? undefined : resolve(base, args[0]);
   const appArg = args[1];
   if (input === undefined || appArg === undefined) return refuse('');
   if (args.length !== 2 && resume === undefined) return refuse('');

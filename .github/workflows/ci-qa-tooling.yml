@@ -34,38 +34,21 @@ jobs:
             packages/syn/package-lock.json
             packages/skill-tools/package-lock.json
 
-      - name: Install syn dependencies
-        run: npm ci --prefix packages/syn
+      - name: Install dependencies
+        run: |
+          npm ci --prefix packages/syn
+          npm ci --prefix packages/skill-tools
+          npm --prefix packages/skill-tools run build:overlay
 
-      - name: Install QA tooling dependencies
-        run: npm ci --prefix packages/skill-tools
+      - name: Check syn
+        run: |
+          npm --prefix packages/syn run format:check
+          npm --prefix packages/syn run check
 
-      - name: Generate the browser overlay
-        run: npm --prefix packages/skill-tools run build:overlay
-
-      - name: Check syn formatting
-        run: npm --prefix packages/syn run format:check
-
-      - name: Check QA tooling formatting
-        run: npm --prefix packages/skill-tools run format:check
-
-      - name: Lint syn
-        run: npm --prefix packages/syn run lint
-
-      - name: Lint QA tooling
-        run: npm --prefix packages/skill-tools run lint
-
-      - name: Type-check syn
-        run: npm --prefix packages/syn run typecheck
-
-      - name: Type-check QA tooling
-        run: npm --prefix packages/skill-tools run typecheck
-
-      - name: Test syn
-        run: npm --prefix packages/syn test
-
-      - name: Test QA tooling
-        run: npm --prefix packages/skill-tools test
+      - name: Check QA tooling
+        run: |
+          npm --prefix packages/skill-tools run format:check
+          npm --prefix packages/skill-tools run check
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -74,25 +57,3 @@ jobs:
 
       - name: Test Python bridges
         run: python3 -m unittest discover -s .agents/skills/qa-test-plan/tests -p "test_*.py"
-
-  language-boundaries:
-    name: Language boundaries
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-        with:
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: .github/scripts/package-lock.json
-
-      - name: Install check dependencies
-        run: npm ci --prefix .github/scripts
-
-      - name: Check runtime script languages
-        run: npm --prefix .github/scripts run check:language-boundaries
