@@ -49,6 +49,14 @@ import { buildPanelMenuActions } from './utils/panelMenuActions'
 import { resolveIconForStep, resolveIconForType } from './utils/stepIcons'
 import { getDefaultStepBaseName, getStepDisplayName } from './utils/stepNaming'
 
+function resolveEditPanelHeadingText(node: Node<NodeType['data']> | undefined): string | undefined {
+  if (!node) {
+    return undefined
+  }
+  const rawName = typeof node.data.name === 'string' ? node.data.name : node.id
+  return getStepDisplayName(rawName)
+}
+
 /**
  * IMPORTANT: When adding a new step type, ensure the corresponding StepDetails component
  * calls onClose() after successfully updating the step. This ensures the side panel
@@ -493,6 +501,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
         Run step
       </Button>
     ) : undefined
+  const panelHeadingText = mode === 'edit' ? resolveEditPanelHeadingText(node) : undefined
 
   return (
     <StepEditorLayout
@@ -516,6 +525,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
       tabBarAction={tabBarAction}
       readOnly={readOnly}
       mode={mode}
+      panelHeadingText={panelHeadingText}
     />
   )
 }
