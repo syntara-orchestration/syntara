@@ -215,7 +215,7 @@ function BuilderPermissionBanner({
       isLoading={builderPermissions.isLoading || versionPanel.selectedVersionPermissionLoading}
       isBuiltin={isBuiltin}
       runUsesSavedVersion={runUsesSavedVersion}
-      blockedStepTypes={stepTypePermissions.blockedStepTypes}
+      hasBlockedStepTypes={stepTypePermissions.blockedStepTypes.length > 0}
       permissionCheckError={stepTypePermissions.isError || versionPanel.selectedVersionPermissionError}
       onRetryPermissionCheck={() =>
         detachPromise(Promise.all([stepTypePermissions.retry(), versionPanel.retrySelectedVersionPermissions()]))

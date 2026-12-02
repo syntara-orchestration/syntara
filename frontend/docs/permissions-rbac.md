@@ -199,11 +199,11 @@ This is the correct pattern for editor-style pages where many controls are affec
 
 The builder also checks `step_type:write` for every type in the latest saved and published definitions,
 using `resource_project` and `resource_labels.kind`. A denied type or a failed check locks all authoring
-actions. The read-only info banner, permission tooltips, and step editor name the blocked step types
-without policy identifiers, scope, or project details: "This workflow includes Script steps, but your
-assigned policies don't allow you to write them." The same message applies to explicit denials and
-missing allow grants. The frontend formats this wording from blocked step labels; `POST /authz/can_i`
-keeps its original structured denial reasons.
+actions. For explicit denials and missing allow grants, the read-only banner says "This workflow
+contains step types that your assigned policies don't allow you to edit. Check your permissions."
+The **permissions** link opens **My Profile → Permissions**, where users can review their assigned
+policies. The Save, Publish, Edit, and Restore tooltips and the read-only step editor still name the
+blocked step types. `POST /authz/can_i` returns structured denial reasons.
 Failed checks show a retryable permission-check error; historical versions keep
 their previous-version explanation. The canvas and step forms remain available for inspection,
 Run continues to use execution permission, and read-only Run
