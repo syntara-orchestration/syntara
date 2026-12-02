@@ -20,6 +20,10 @@ from syntara.core.services.secret_service import SecretService, create_secret_se
 from syntara.credentials.lib.injector_resolver import InjectorResolver
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
+from syntara.integrations.lib.infrastructure_credentials import (
+    INFRASTRUCTURE_CREDENTIAL_MESSAGE,
+    is_infrastructure_credential,
+)
 from syntara.workflow_core.models import ActivityName
 from syntara.workflow_core.utils.credential_scrubber import MIN_SECRET_LENGTH
 
@@ -110,6 +114,9 @@ async def _resolve_single_credential(
     if project_id and str(credential.project_id) != project_id:
         msg = f"Credential '{credential_id}' does not belong to workflow project"
         raise ApplicationError(msg, non_retryable=True)
+
+    if await is_infrastructure_credential(session, credential.id):
+        raise ApplicationError(INFRASTRUCTURE_CREDENTIAL_MESSAGE, non_retryable=True)
 
     if not credential.enabled:
         msg = f"Credential '{credential.name}' is disabled. Re-enable it before running workflows."

@@ -165,12 +165,88 @@ class TestValidateCredentialProjectScope:  # noqa: D101
 
         valid_result = MagicMock()
         valid_result.all.return_value = [(cred_id, project_id)]
-        session.exec.return_value = valid_result
+        not_infrastructure = MagicMock()
+        not_infrastructure.all.return_value = []
+        project_name = MagicMock()
+        project_name.first.return_value = "test-project"
+        session.exec.side_effect = [valid_result, not_infrastructure, project_name]
 
         allowed = MagicMock()
         allowed.allowed = True
         with patch("syntara.workflows.services.workflow_service.authorize", return_value=allowed):
             await svc._validate_credential_project_scope(self._def_with_cred(str(cred_id)), project_id=project_id)
+
+    @pytest.mark.asyncio
+    async def test_infrastructure_credential_is_rejected_before_use_permission_check(self) -> None:
+        """A credential reserved for platform infrastructure cannot be bound, even by a user allowed to use it."""
+        cred_id = uuid4()
+        project_id = uuid4()
+        svc, session = _make_service()
+
+        in_project = MagicMock()
+        in_project.all.return_value = [(cred_id, project_id)]
+        infrastructure = MagicMock()
+        infrastructure.all.return_value = [cred_id]
+        session.exec.side_effect = [in_project, infrastructure]
+
+        with (
+            patch("syntara.workflows.services.workflow_service.authorize") as authorize,
+            pytest.raises(SafeValueError, match="reserved for platform infrastructure"),
+        ):
+            await svc._validate_credential_project_scope(self._def_with_cred(str(cred_id)), project_id=project_id)
+
+        authorize.assert_not_called()
+
+
+class TestExtractCredentialIds:
+    """Every place a workflow can reference a credential must be collected for validation."""
+
+    @pytest.mark.parametrize(
+        ("node_parameters", "expected"),
+        [
+            ({"credential_id": "cred-node"}, {"cred-node"}),
+            ({"integration_connections": [{"credential_id": "cred-conn"}]}, {"cred-conn"}),
+            ({"credential_bindings": [{"credential_ref": "cred-binding"}]}, {"cred-binding"}),
+        ],
+    )
+    def test_extracts_each_reference_shape(self, node_parameters: dict[str, object], expected: set[str]) -> None:
+        definition = {"nodes": [{"id": "n1", "parameters": node_parameters}]}
+
+        assert WorkflowService._extract_credential_ids(definition) == expected
+
+    def test_collects_all_reference_shapes_in_one_definition(self) -> None:
+        definition = {
+            "nodes": [
+                {
+                    "id": "n1",
+                    "parameters": {
+                        "credential_id": "cred-node",
+                        "integration_connections": [{"credential_id": "cred-conn"}],
+                        "credential_bindings": [{"credential_ref": "cred-binding"}],
+                    },
+                },
+                {
+                    "id": "n2",
+                    "parameters": {
+                        "credential_id": "cred-node-2",
+                        "credential_bindings": [{"credential_ref": "cred-binding-2"}],
+                    },
+                },
+            ]
+        }
+
+        assert WorkflowService._extract_credential_ids(definition) == {
+            "cred-node",
+            "cred-conn",
+            "cred-binding",
+            "cred-node-2",
+            "cred-binding-2",
+        }
+
+    def test_ignores_malformed_bindings(self) -> None:
+        definition = {"nodes": [{"id": "n1", "parameters": {"credential_bindings": ["not-a-dict"]}}]}
+
+        assert WorkflowService._extract_credential_ids(definition) == set()
 
 
 class TestValidateCredentialBindingRecipes:  # noqa: D101

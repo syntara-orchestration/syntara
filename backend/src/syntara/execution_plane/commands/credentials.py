@@ -32,6 +32,7 @@ from syntara.execution_plane.registry.repository import (
 )
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
+from syntara.integrations.lib.infrastructure_credentials import is_infrastructure_credential
 from syntara.integrations.models.integration import Integration, IntegrationType
 from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.workflow_definition import WorkflowNode
@@ -135,6 +136,8 @@ class CredentialResolveWorkloadCommandHandler:
         except IntegrationCredentialNotFoundError as error:
             raise CommandResourceStateError from error
         if credential.project_id != project_id or not credential.enabled:
+            raise CommandResourceStateError
+        if await is_infrastructure_credential(session, credential_ref):
             raise CommandResourceStateError
         secret_service = create_secret_service(session)
         try:
