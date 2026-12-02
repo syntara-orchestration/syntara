@@ -14,6 +14,7 @@ from syntara.forms.models.api_models import (
     BatchFormPromptUpdate,
     FormPromptStatus,
 )
+from syntara.forms.models.form_fields import FormDefinition, TextField
 from syntara.forms.models.form_prompt import FormPrompt
 from syntara.forms.services.form_prompt_service import FormPromptService
 
@@ -47,7 +48,9 @@ def _make_prompt(status: FormPromptStatus = FormPromptStatus.PENDING) -> FormPro
     prompt.execution_id = uuid4()
     prompt.prompt_node_id = "collect_input"
     prompt.status = status
+    prompt.created_at = datetime.now(UTC)
     prompt.timeout_at = datetime.now(UTC)
+    prompt.form_definition = FormDefinition(fields=[TextField(type="text", value_name="reason", label="Reason")])
     return prompt
 
 
@@ -86,6 +89,8 @@ async def test_expiry_dispatches_after_commit_for_actual_transition() -> None:
     assert event.prompt_node_id == prompt.prompt_node_id
     assert event.initiated_by == initiated_by
     assert event.expired_at.tzinfo is not None
+    assert event.created_at == prompt.created_at
+    assert event.field_count == 1
     assert event.timeout_at == prompt.timeout_at
     assert order == ["commit", "dispatch"]
 
