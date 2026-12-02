@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { QaPlanSchema } from '../src/qa-plan.js';
+import { QaPlanSchema } from '../src/qa-plan/plan.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const cliPath = join(packageRoot, 'src/qa-plan-cli.ts');
+const cliPath = join(packageRoot, 'src/qa-plan/cli.ts');
 const loaderPath = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
 const examplePath = join(packageRoot, 'examples/qa-plan.json');
 

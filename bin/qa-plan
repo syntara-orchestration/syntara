@@ -7,4 +7,4 @@ if [[ ! -f "$loader" ]]; then
   printf 'QA tooling dependencies are missing; run npm ci in packages/skill-tools\n' >&2
   exit 3
 fi
-exec node --import "$loader" "$package_root/src/qa-plan-cli.ts" "$@"
+exec node --import "$loader" "$package_root/src/qa-plan/cli.ts" "$@"

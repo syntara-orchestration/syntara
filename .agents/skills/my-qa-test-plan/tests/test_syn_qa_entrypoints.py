@@ -26,10 +26,6 @@ SEED = load_module(
     "seed_syntara_qa_test_module",
     ROOT / ".agents/skills/my-qa-test-plan/scripts/seed_syntara_qa.py",
 )
-LOGIN = load_module(
-    "prepare_browser_login_test_module",
-    ROOT / ".agents/skills/my-qa-pr-run/scripts/prepare_browser_login.py",
-)
 
 
 def status_for(repo: Path, *, branch: str = "feature/qa", worktree: Path | None = None) -> dict:
@@ -102,15 +98,11 @@ class EntrypointTests(unittest.TestCase):
         ):
             self.assertEqual(SEED.find_syn(), ROOT / "bin/syn")
 
-    def test_both_entry_points_default_to_syn_and_reject_syn2_selection(self) -> None:
+    def test_seed_entry_point_defaults_to_syn_and_rejects_syn2_selection(self) -> None:
         self.assertEqual(SEED.build_parser().parse_args([]).runtime, "syn")
-        self.assertEqual(LOGIN.build_parser().parse_args([]).runtime, "syn")
         self.assertEqual(SEED.build_parser().parse_args(["--runtime", "syn"]).runtime, "syn")
-        self.assertEqual(LOGIN.build_parser().parse_args(["--runtime", "syn"]).runtime, "syn")
         with self.assertRaises(SystemExit):
             SEED.build_parser().parse_args(["--runtime", "syn2"])
-        with self.assertRaises(SystemExit):
-            LOGIN.build_parser().parse_args(["--runtime", "syn2"])
 
     def test_fixture_database_override_mismatch_is_rejected_before_connecting(self) -> None:
         target = {
@@ -123,36 +115,6 @@ class EntrypointTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(SEED.PreflightError, "does not match"):
                 SEED.resolve_database_port(Path("/checkout"), "syn2_wrong_g1")
-
-    def test_browser_login_requires_exact_local_origin(self) -> None:
-        self.assertEqual(LOGIN._validate_origin("http://localhost:5273/"), "http://localhost:5273")
-        with self.assertRaises(LOGIN.HandoffError):
-            LOGIN._validate_origin("http://127.0.0.1:5273")
-        with self.assertRaises(LOGIN.HandoffError):
-            LOGIN._validate_origin("http://localhost:5273/?wrong=origin")
-
-    def test_browser_login_refuses_a_different_local_port_before_reading_secret(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            repo = Path(directory)
-            backend = repo / "backend"
-            backend.mkdir()
-            (backend / "pyproject.toml").touch()
-            with (
-                patch.object(LOGIN, "_run_git", return_value="feature/qa"),
-                patch.object(LOGIN, "resolve_syn_target", return_value={"mode": "full", "ui_port": 5273}),
-                patch.object(LOGIN, "_read_secret", side_effect=AssertionError("must not read credentials")),
-            ):
-                with self.assertRaisesRegex(LOGIN.HandoffError, "origin does not match"):
-                    LOGIN._prepare(repo, "feature/qa", "http://localhost:5274", 60)
-
-    def test_browser_login_script_checks_origin_before_credentials(self) -> None:
-        script = LOGIN._login_script("http://localhost:5273", "not-a-real-secret")
-        self.assertIn("window.location.origin !== expectedOrigin", script)
-        self.assertIn("http://localhost:5273", script)
-        self.assertLess(
-            script.index("window.location.origin !== expectedOrigin"),
-            script.index("setInputValue(username"),
-        )
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   QaEventSchema, QaExecutionSchema, QaJournalEntrySchema, QaRunIdentitySchema, QaTimingSummarySchema
-} from '../src/qa-run-contracts.js';
+} from '../src/qa-run/contracts.js';
 
 const headSha = '0123456789abcdef0123456789abcdef01234567';
 const digest = 'a'.repeat(64);

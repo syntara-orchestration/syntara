@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { renderQaPlan, renderQaPlanFile, validateQaPlan } from '../src/qa-plan.js';
+import { renderQaPlan, renderQaPlanFile, validateQaPlan } from '../src/qa-plan/plan.js';
 
 const makeSection = (title: string, prefix: string, firstText: string) => ({
   title,

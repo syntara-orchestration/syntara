@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { getFixtureBlockers, renderQaPlanFile, validateQaPlan } from './qa-plan.js';
+import { getFixtureBlockers, renderQaPlanFile, validateQaPlan } from './plan.js';
 
 const RenderArgsSchema = z.strictObject({ command: z.literal('render'), input: z.string().min(1), output: z.string().min(1) });
 const ValidateArgsSchema = z.strictObject({ command: z.literal('validate'), input: z.string().min(1) });

@@ -44,9 +44,13 @@ export default tseslint.config(
       'boundaries/root-path': import.meta.dirname,
       'import/resolver': { typescript: { project: `${import.meta.dirname}/tsconfig.json` } },
       'boundaries/files': [
-        { pattern: 'src/qa-run-contracts.ts', category: 'contract' },
-        { pattern: 'src/{qa-plan,qa-run}.ts', category: 'workflow' },
-        { pattern: 'src/*-cli.ts', category: 'cli' },
+        { pattern: 'src/qa-run/contracts.ts', category: 'contract' },
+        { pattern: 'src/qa-plan/plan.ts', category: 'workflow' },
+        { pattern: 'src/qa-run/{engine,store,export,live-server}.ts', category: 'workflow' },
+        { pattern: 'src/browser/*.ts', category: 'workflow' },
+        { pattern: 'src/qa-plan/cli.ts', category: 'cli' },
+        { pattern: 'src/qa-run-cli.ts', category: 'cli' },
+        { pattern: 'scripts/**/*.ts', category: 'cli' },
         { pattern: 'test/**/*.ts', category: 'test' }
       ]
     },
@@ -58,11 +62,9 @@ export default tseslint.config(
         default: 'disallow', checkAllOrigins: true, checkUnknownLocals: true, checkInternals: true,
         policies: [
           { from: { file: { categories: 'contract' } }, allow: { to: { module: { origin: 'external', source: 'zod' } } } },
-          { from: { file: { categories: 'selector' } }, allow: { to: [ { file: { categories: 'contract' } }, { module: { source: ['zod', 'node:crypto'], origin: ['external', 'core'] } } ] } },
-          { from: { file: { categories: 'adapter' } }, allow: { to: [ { file: { categories: 'contract' } }, { module: { origin: ['external', 'core'] } } ] } },
-          { from: { file: { categories: 'workflow' } }, allow: { to: [ { file: { categories: ['contract', 'selector', 'adapter'] } }, { module: { origin: ['external', 'core'] } } ] } },
-          { from: { file: { categories: 'cli' } }, allow: { to: [ { file: { categories: ['contract', 'selector', 'workflow'] } }, { module: { origin: ['external', 'core'] } } ] } },
-          { from: { file: { categories: 'test' } }, allow: { to: [ { file: { categories: ['contract', 'selector', 'adapter', 'workflow', 'cli', 'test'] } }, { module: { origin: ['external', 'core'] } } ] } }
+          { from: { file: { categories: 'workflow' } }, allow: { to: [ { file: { categories: ['contract', 'workflow'] } }, { module: { origin: ['external', 'core'] } } ] } },
+          { from: { file: { categories: 'cli' } }, allow: { to: [ { file: { categories: ['contract', 'workflow'] } }, { module: { origin: ['external', 'core'] } } ] } },
+          { from: { file: { categories: 'test' } }, allow: { to: [ { file: { categories: ['contract', 'workflow', 'cli', 'test'] } }, { module: { origin: ['external', 'core'] } } ] } }
         ]
       }]
     }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createQaRun } from '../src/qa-run.js';
-import { QaEventSchema, QaExecutionSchema } from '../src/qa-run-contracts.js';
+import { createQaRun } from '../src/qa-run/engine.js';
+import { QaEventSchema, QaExecutionSchema } from '../src/qa-run/contracts.js';
 
 const headSha = '0123456789abcdef0123456789abcdef01234567';
 const bundleSha256 = 'a'.repeat(64);
