@@ -240,6 +240,49 @@ describe('taskStepSubmitHelpers', () => {
       expect(activity.parameters).not.toHaveProperty('credential_id')
     })
 
+    it('clears legacy credentialId when no credential is selected', () => {
+      const httpTask: TaskActivity = {
+        id: 'http-1',
+        name: 'API',
+        type: ExecutorTypeEnum.HTTP_REQUEST,
+        parameters: {
+          method: 'GET',
+          url: 'https://api.example.com',
+          credentialId: 'cred-legacy',
+        },
+      }
+      const data: ActionFormData = {
+        name: 'Updated API',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        method: 'GET',
+        url: 'https://api.example.com',
+      }
+
+      const activity = buildRegistryActivityUpdate(httpTask, data)
+
+      expect(activity.parameters).not.toHaveProperty('credential_id')
+      expect(activity.parameters).not.toHaveProperty('credentialId')
+    })
+
+    it('migrates legacy credentialId to credential_id when a credential is selected', () => {
+      const httpTask: TaskActivity = {
+        id: 'http-1',
+        name: 'API',
+        type: ExecutorTypeEnum.HTTP_REQUEST,
+        parameters: { method: 'GET', url: 'https://api.example.com', credentialId: 'cred-legacy' },
+      }
+      const data: ActionFormData = {
+        name: 'Updated API',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        method: 'GET',
+        url: 'https://api.example.com',
+        credential_id: 'cred-new',
+      }
+      const activity = buildRegistryActivityUpdate(httpTask, data)
+      expect(activity.parameters).toMatchObject({ credential_id: 'cred-new' })
+      expect(activity.parameters).not.toHaveProperty('credentialId')
+    })
+
     it('passes settings from form data onto updated activity', () => {
       const httpTask: TaskActivity = {
         id: 'http-1',

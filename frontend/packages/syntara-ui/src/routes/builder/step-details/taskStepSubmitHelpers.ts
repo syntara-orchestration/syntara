@@ -89,8 +89,10 @@ function buildHttpRequestParameters(
 
   if (data.credential_id) {
     parameters.credential_id = data.credential_id
+    delete parameters.credentialId
   } else {
     delete parameters.credential_id
+    delete parameters.credentialId
   }
 
   return parameters
