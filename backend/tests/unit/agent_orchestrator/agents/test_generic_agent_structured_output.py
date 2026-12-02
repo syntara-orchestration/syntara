@@ -308,7 +308,7 @@ class TestGenericAgentStructuredOutputNoTools:
         )
         valid_raw = AIMessage(
             content='{"hostname":"server-01"}',
-            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+            usage_metadata={"input_tokens": 90, "output_tokens": 30, "total_tokens": 120},
         )
         responses = [
             {"raw": invalid_raw, "parsed": {}, "parsing_error": None},
@@ -327,6 +327,19 @@ class TestGenericAgentStructuredOutputNoTools:
         assert result_state["result"]["content"] == valid_output
         assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "json_mode"
         assert mock_structured_llm.ainvoke.await_count == 2
+        # Both attempts billed the provider — one token entry per attempt.
+        assert result_state["llm_token_usage_log"] == [
+            {
+                "input_tokens": 80,
+                "output_tokens": 20,
+                "usage_details": {"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+            },
+            {
+                "input_tokens": 90,
+                "output_tokens": 30,
+                "usage_details": {"input_tokens": 90, "output_tokens": 30, "total_tokens": 120},
+            },
+        ]
 
 
 class TestStructuredOutputSystemPrompt:
@@ -628,6 +641,83 @@ class TestGenericAgentStructuredOutputWithTools:
         assert result_state["result"] is not None
         assert result_state["result"]["content"] == answer_payload
         assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_extraction_retry_preserves_billed_tokens_from_failed_attempts(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """Every billed call — including failed retry attempts — lands in the token log.
+
+        The tool loop and the extraction call are both billed on the failing
+        attempt; the successful retry must report all four entries.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        standard_first = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        standard_second = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 110, "output_tokens": 60, "total_tokens": 170},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(side_effect=[standard_first, standard_second])
+
+        valid_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        extraction_invalid_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        extraction_valid_raw = AIMessage(
+            content='{"hostname":"server-01"}',
+            usage_metadata={"input_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            side_effect=[
+                {"raw": extraction_invalid_raw, "parsed": {}, "parsing_error": None},
+                {"raw": extraction_valid_raw, "parsed": valid_output, "parsing_error": None},
+            ]
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == valid_output
+        # One entry per billed call: tool-loop + extraction on the failed
+        # attempt, then tool-loop + extraction on the successful retry.
+        assert result_state["llm_token_usage_log"] == [
+            {
+                "input_tokens": 100,
+                "output_tokens": 50,
+                "usage_details": {"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+            },
+            {
+                "input_tokens": 40,
+                "output_tokens": 15,
+                "usage_details": {"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+            },
+            {
+                "input_tokens": 110,
+                "output_tokens": 60,
+                "usage_details": {"input_tokens": 110, "output_tokens": 60, "total_tokens": 170},
+            },
+            {
+                "input_tokens": 50,
+                "output_tokens": 20,
+                "usage_details": {"input_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+            },
+        ]
 
 
 class TestGenericAgentTokenTracking:

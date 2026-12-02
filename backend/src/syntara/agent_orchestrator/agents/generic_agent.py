@@ -84,6 +84,10 @@ class GenericAgent(BaseAgent):
         super().__init__()
         self.llm: ChatOpenAI = llm
         self.available_tools = available_tools
+        # Token entries billed by retry attempts that ended in a validation
+        # failure. The instance lives for a single node execution (retries
+        # included), so the stash cannot leak across graph re-entries.
+        self._retry_billed_token_entries: list[dict[str, Any]] = []
 
     @retry_with_backoff
     async def _execute(self, state: AgentState) -> AgentState:
@@ -259,13 +263,16 @@ class GenericAgent(BaseAgent):
             )
         )
 
-        # Collect token usage from LLM response for post-LLM update
+        # Collect token usage from LLM response for post-LLM update. The state
+        # graph merges llm_token_usage_log with operator.add, so the value a
+        # node execution returns must hold only entries billed during that
+        # execution — earlier executions' entries already live in the channel.
+        # Entries stashed by failed retry attempts are merged back in here.
         token_entry = self._build_token_usage_entry(result_message)
-        token_log: list[dict[str, Any]] = [token_entry] if token_entry is not None else []
+        self._write_node_token_delta(state, [token_entry] if token_entry is not None else [])
 
         # Update AgentState
         state["messages"] = [result_message]
-        state["llm_token_usage_log"] = token_log
         response_metadata = normalize_response_metadata(
             result_message.response_metadata,
             usage_metadata=getattr(result_message, "usage_metadata", None),
@@ -374,6 +381,12 @@ class GenericAgent(BaseAgent):
             return state
 
         if structured_output_invalid:
+            # The provider was billed for the failed attempt even though the
+            # node never returned — park the entry so the retry's success write
+            # reports every attempt's usage instead of only the final one.
+            failed_entry = self._build_token_usage_entry(raw_message) if raw_message is not None else None
+            if failed_entry is not None:
+                self._retry_billed_token_entries.append(failed_entry)
             raise StructuredOutputValidationError(invocation_id=str(ctx.invocation_id))
 
         # include_raw=True returns parse failures as {parsed: None, raw: ...} instead of
@@ -425,7 +438,7 @@ class GenericAgent(BaseAgent):
         )
 
         token_entry = self._build_token_usage_entry(raw_message) if raw_message is not None else None
-        state["llm_token_usage_log"] = [token_entry] if token_entry is not None else []
+        self._write_node_token_delta(state, [token_entry] if token_entry is not None else [])
         state["messages"] = [raw_message] if raw_message is not None else []
 
         result_dict = GenericAgentResponse(
@@ -565,6 +578,11 @@ class GenericAgent(BaseAgent):
             return state
 
         if structured_output_invalid:
+            # The tool loop and extraction call were both billed for this
+            # attempt. Their entries were written as this node execution's
+            # delta, which the next retry attempt overwrites — park them so
+            # the eventual success write reports every attempt's usage.
+            self._stash_node_token_delta(state)
             raise StructuredOutputValidationError(invocation_id=str(ctx.invocation_id))
         return state
 
@@ -695,6 +713,32 @@ class GenericAgent(BaseAgent):
         result_dict = state.get("result")
         if isinstance(result_dict, dict):
             result_dict["structured_output_metadata"] = {"fallback_strategy_used": "none"}
+
+    def _write_node_token_delta(self, state: AgentState, entries: list[dict[str, Any]]) -> None:
+        """Write this node execution's billed-token entries to the state log.
+
+        ``llm_token_usage_log`` is a reducer-accumulated state field: the graph
+        merges whatever a node returns into the channel with ``operator.add``.
+        The written value must therefore contain only entries billed during
+        this node execution — earlier executions' entries already live in the
+        channel and would be double-counted if repeated here. Entries parked by
+        failed retry attempts are merged in and the stash cleared.
+        """
+        state["llm_token_usage_log"] = [*self._retry_billed_token_entries, *entries]
+        self._retry_billed_token_entries.clear()
+
+    def _stash_node_token_delta(self, state: AgentState) -> None:
+        """Park this execution's billed-token entries for the next retry attempt.
+
+        A validation failure raises after the provider was billed, and the
+        retry re-runs from a state whose token log the next attempt overwrites.
+        Moving the delta onto the instance keeps those entries available until
+        a terminal write merges them back via ``_write_node_token_delta``.
+        """
+        log = state.get("llm_token_usage_log") or []
+        if log:
+            self._retry_billed_token_entries.extend(log)
+            state["llm_token_usage_log"] = []
 
     @staticmethod
     def _build_token_usage_entry(result_message: AIMessage) -> dict[str, Any] | None:
