@@ -114,6 +114,13 @@ class ClientCertAuthMiddleware:
         self.app = app
         settings = get_settings()
         self._tls_enabled = settings.s2s_tls_enabled
+        from syntara.core.models.principal import KNOWN_SERVICE_CNS  # noqa: PLC0415
+
+        if settings.ep_callback_service_cn in KNOWN_SERVICE_CNS:
+            msg = (
+                f"Execution Plane callback CN must not match an internal service CN: {settings.ep_callback_service_cn}"
+            )
+            raise ValueError(msg)
         self._cn_allowlist: frozenset[str] | None = (
             frozenset(settings.s2s_tls_cn_allowlist) if settings.s2s_tls_cn_allowlist is not None else None
         )
