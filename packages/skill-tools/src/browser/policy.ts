@@ -2,8 +2,8 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 
-export const HANDOFF_DIRECTORY_PREFIX = 'syn-qa-login-';
-export const HANDOFF_FILE_NAME = 'login_once.js';
+const HANDOFF_DIRECTORY_PREFIX = 'syn-qa-login-';
+const HANDOFF_FILE_NAME = 'login_once.js';
 
 /** Statuses the one-use login script may report. Nothing else reaches the agent. */
 export const HANDOFF_STATUSES = Object.freeze([

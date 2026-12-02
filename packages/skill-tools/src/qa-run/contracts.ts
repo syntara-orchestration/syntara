@@ -4,11 +4,11 @@ const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/);
 const explanation = z.string().trim().min(1).max(4000);
 const timestamp = z.iso.datetime();
 const httpUrl = z.url({ protocol: /^https?$/ });
-export const headSha = z.string().regex(/^[a-f0-9]{40}$/i);
-export const digest = z.string().regex(/^[a-f0-9]{64}$/);
-export const verdict = z.enum(['pass', 'fail', 'blocked', 'needs-human']);
+const headSha = z.string().regex(/^[a-f0-9]{40}$/i);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const verdict = z.enum(['pass', 'fail', 'blocked', 'needs-human']);
 const nonPass = verdict.exclude(['pass']);
-export const leg = z.enum(['desktop', 'phone', 'backend']);
+const leg = z.enum(['desktop', 'phone', 'backend']);
 const dimensions = z.strictObject({ width: z.number().int().positive(), height: z.number().int().positive() });
 
 const HttpUrlSchema = z
@@ -128,7 +128,7 @@ const prerequisite = z.strictObject({
   outcome: z.enum(['ready', 'blocked', 'unknown']),
   evidence: explanation,
 });
-export const QaResultSchema = z.strictObject({
+const QaResultSchema = z.strictObject({
   type: z.literal('result'),
   checkId: id,
   leg,
