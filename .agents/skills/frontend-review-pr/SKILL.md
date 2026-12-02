@@ -9,7 +9,7 @@ user-invocable: true
 Review frontend changes for correctness, consistency, and alignment with this repo's standards. This skill has two modes:
 
 1. **PR review** — review a teammate's pull request, or your own branch before opening a PR.
-2. **Self-review** — check your own changes before committing or reporting a task as done. Run sections 1 and 3–7; skip the write-up in section 8.
+2. **Self-review** — check your own changes before committing or reporting a task as done. Run sections 1–7; skip only the write-up in section 8.
 
 ESLint is the source of truth for every rule it enforces at `error` level. Do not re-check those by hand — run `npm run check` and report failures. This checklist covers what ESLint **cannot** catch.
 
@@ -19,24 +19,38 @@ ESLint is the source of truth for every rule it enforces at `error` level. Do no
 
 Determine exactly which changes are under review before reading any code. The default branch is `devel`.
 
+### PR-number review
+
+Fetch and inspect the PR head without changing the current branch:
+
 ```bash
 # Use the remote that points at the canonical repo. In a fork, `origin` is
 # usually the fork and `upstream` is the canonical repo.
 REMOTE=$(git remote | grep -qx upstream && echo upstream || echo origin)
 git fetch "$REMOTE" devel
-BASE=$(git merge-base "$REMOTE/devel" HEAD)
+PR_NUMBER=1361 # replace with the PR number
+gh pr view "$PR_NUMBER" --json title,body,files,commits
+git fetch "$REMOTE" "refs/pull/$PR_NUMBER/head"
+PR_HEAD=$(git rev-parse FETCH_HEAD)
+BASE=$(git merge-base "$REMOTE/devel" "$PR_HEAD")
 
-# PR review by number: check the PR out first, so later diffs, greps, and
-# `npm run check` run against the PR's code, not your current branch
-gh pr checkout <number>
-gh pr view <number> --json title,body,files,commits
-
-# Commits and files in scope
-git log --oneline "$BASE"..HEAD
-git diff --stat "$BASE"   # compares against the working tree, so self-review includes uncommitted changes
+git log --oneline "$BASE..$PR_HEAD"
+git diff --stat "$BASE" "$PR_HEAD"
 ```
 
-Shell variables do not persist between separate shell calls; recompute `REMOTE` and `BASE` in each command that uses them.
+### Local-branch/self-review
+
+This path includes uncommitted changes in the working tree:
+
+```bash
+REMOTE=$(git remote | grep -qx upstream && echo upstream || echo origin)
+git fetch "$REMOTE" devel
+BASE=$(git merge-base "$REMOTE/devel" HEAD)
+git log --oneline "$BASE..HEAD"
+git diff --stat "$BASE"
+```
+
+Shell variables do not persist between separate shell calls; recompute the variables used by the relevant mode in each command. Do not use `gh pr checkout` or otherwise switch the current working branch for PR-number review. For local validation against PR code, use a separate worktree at `PR_HEAD` (see section 5); do not treat checks in the current checkout as validation of the PR.
 
 State the scope at the top of your review (e.g. "3 commits, 12 files"). If it does not match what the user or the GitHub PR page describes — usually because the branch is stale or includes merged commits — say so and review only the PR's own commits (`git show <sha>`). Ask the user only when you cannot tell which commits belong to the PR.
 
@@ -109,9 +123,26 @@ These are the issues most often flagged in real reviews of this repo and not cau
 
 Rule bypasses are merge blockers — request changes if any appear on lines the PR **adds**. Ignore pre-existing suppressions in diff context.
 
+For PR-number review:
+
 ```bash
 REMOTE=$(git remote | grep -qx upstream && echo upstream || echo origin)
-git diff "$(git merge-base "$REMOTE/devel" HEAD)" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
+git fetch "$REMOTE" devel
+PR_NUMBER=1361 # replace with the PR number
+git fetch "$REMOTE" "refs/pull/$PR_NUMBER/head"
+PR_HEAD=$(git rev-parse FETCH_HEAD)
+BASE=$(git merge-base "$REMOTE/devel" "$PR_HEAD")
+git diff "$BASE" "$PR_HEAD" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
+  | grep -iE 'eslint-disable|@ts-ignore|@ts-expect-error|enabled:\s*false'
+```
+
+For local-branch/self-review:
+
+```bash
+REMOTE=$(git remote | grep -qx upstream && echo upstream || echo origin)
+git fetch "$REMOTE" devel
+BASE=$(git merge-base "$REMOTE/devel" HEAD)
+git diff "$BASE" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
   | grep -iE 'eslint-disable|@ts-ignore|@ts-expect-error|enabled:\s*false'
 ```
 
@@ -138,7 +169,7 @@ git diff "$(git merge-base "$REMOTE/devel" HEAD)" -- '*.ts' '*.tsx' | grep '^+' 
 | **UI PRs include screenshots**                  | Screenshots or recordings of the key states are in the PR description                                                   |
 | **Unrelated snapshot changes explained**        | Visual-regression changes for unrelated pages need an explanation                                                       |
 | **Visual regression uses stable data**          | Baselines use deterministic mock data — no timestamps, random IDs, or flaky API state                                   |
-| **No new lint warnings**                        | `npm run check` passes with warnings; run `npm run lint` and flag any new warnings on changed lines                     |
+| **No new lint warnings**                        | `npm run check` may pass while printing warnings; run `npm run lint` and flag any new warnings on changed lines       |
 | **Docs stay in sync**                           | Behavior changes update the related docs (`frontend/docs/`, READMEs, skills)                                            |
 | **Stale names after renames**                   | JSDoc, `describe` names, and CSS comments still match renamed components                                                |
 
@@ -175,9 +206,18 @@ List any missing tests with a concrete suggestion for each.
 
 ## 5. Validate
 
-From `frontend/`:
+Run validation from `frontend/` in the checkout containing the code under review. For PR-number review, create a separate worktree at the fetched PR head from the repository root, then run the install and checks there. Replace `1361` with the PR number. This keeps validation on the PR code without changing the current checkout.
 
 ```bash
+REMOTE=$(git remote | grep -qx upstream && echo upstream || echo origin)
+PR_NUMBER=1361 # replace with the PR number
+git fetch "$REMOTE" "refs/pull/$PR_NUMBER/head"
+PR_HEAD=$(git rev-parse FETCH_HEAD)
+REVIEW_WORKTREE=$(mktemp -d "../frontend-review-pr-$PR_NUMBER.XXXXXX")
+git worktree add "$REVIEW_WORKTREE" "$PR_HEAD"
+cd "$REVIEW_WORKTREE"
+make install
+cd frontend
 npm run check   # tsc, lint, format, knip — mirrors the CI "Checks" job
 npm test
 ```
