@@ -499,7 +499,7 @@ export async function exportRun(request: ExportRequest): Promise<ExportResult> {
     plan,
     items,
     state,
-    text,
+    report,
     counts,
     runId,
     media,

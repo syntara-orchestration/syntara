@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { BrowserCommandSchema } from './protocol.js';
 import type { BrowserCommand, BrowserReply } from './protocol.js';
 import { replyId } from './protocol.js';
-import { classifyScriptPath, isAppOrigin, sanitizeHandoffResult } from './policy.js';
+import { classifyScriptPath, isAppOrigin, isRecoverableNavigationError, sanitizeHandoffResult } from './policy.js';
 import { createRunFileTransfer } from './file-transfer.js';
 import { overlayScriptPath } from './overlay.js';
 import { findLiveViewport, LIVE_VIEWPORTS } from './viewports.js';
@@ -162,9 +162,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   const pause = (ms: number): Promise<void> => new Promise((resolvePause) => setTimeout(resolvePause, ms));
 
   function ensureAppOrigin(): void {
-    if (isAppOrigin(page.url(), app.origin)) return;
-    leftAppOrigin = true;
+    const url = page.url();
+    if (isAppOrigin(url, app.origin)) return;
     paused = true;
+    if (isRecoverableNavigationError(url))
+      throw new Error('The page is on a browser error page; retry goto to recover');
+    leftAppOrigin = true;
     throw new Error('The browser left the local app origin; the session no longer accepts commands');
   }
   let leftAppOrigin = false;
@@ -402,7 +405,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (leftAppOrigin && command.op !== 'close') {
       throw new Error('The browser left the local app origin; the session no longer accepts commands');
     }
-    if (command.op !== 'close' && command.op !== 'pause') ensureAppOrigin();
+    const recoverable = isRecoverableNavigationError(page.url());
+    if (recoverable && command.op !== 'goto' && command.op !== 'close') {
+      throw new Error('The page is on a browser error page; use goto to recover');
+    }
+    if (!['close', 'pause'].includes(command.op) && !recoverable) ensureAppOrigin();
     switch (command.op) {
       case 'goto': {
         const target = new URL(command.url, app);

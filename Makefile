@@ -2,20 +2,17 @@ SHELL := /bin/bash
 
 .PHONY: help install format lint test test-all typecheck dev gen-contracts \
        services-up services-down services-logs secrets db-migrate db-seed admin-password setup sync \
-       pre-commit-install docs-serve docs-build syn
+       pre-commit-install docs-serve docs-build syn qa-tools-install
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 # --- Development workflow ---
 
-install: ## Install backend, frontend, and tooling dependencies
+install: ## Install backend and frontend dependencies
 	$(MAKE) -C backend install
 	cd frontend && npm ci
 	cd .github/scripts && npm ci
-	npm ci --prefix packages/syn
-	npm ci --prefix packages/skill-tools
-	npm --prefix packages/skill-tools run build:overlay
 	$(MAKE) pre-commit-install
 
 pre-commit-install: ## Install pre-commit hooks
@@ -64,44 +61,37 @@ _ensure-env:
 
 # --- Local tooling ---
 
+qa-tools-install: ## Install the Syn and QA tooling workspace
+	npm ci --prefix packages
+
 syn: ## Run the repository syn CLI; pass arguments with ARGS="..."
 	@command -v node >/dev/null 2>&1 || { echo "syn requires Node 24; install it with: nvm install 24" >&2; exit 64; }
 	@test "$$(node -p 'process.versions.node.split(".")[0]')" = "24" || { echo "syn requires Node 24; current: $$(node --version 2>/dev/null || echo none)" >&2; exit 64; }
-	@test -f packages/syn/node_modules/tsx/dist/loader.mjs || { echo "syn dependencies are missing; run: make install" >&2; exit 64; }
-	@node --import ./packages/syn/node_modules/tsx/dist/loader.mjs packages/syn/src/syn-cli.ts $(ARGS)
+	@test -f packages/node_modules/tsx/dist/loader.mjs || { echo "QA tooling dependencies are missing; run: make qa-tools-install" >&2; exit 64; }
+	@node --import ./packages/node_modules/tsx/dist/loader.mjs packages/syn/src/syn-cli.ts $(ARGS)
 
 # --- Code quality ---
 
-format: ## Format every codebase
+format: ## Format both codebases
 	$(MAKE) -C backend format
 	cd frontend && npm run format
 	npm --prefix .github/scripts run format
-	npm --prefix packages/syn run format
-	npm --prefix packages/skill-tools run format
 
-lint: ## Lint every codebase
+lint: ## Lint both codebases
 	$(MAKE) -C backend lint
 	cd frontend && npm run lint
-	npm --prefix packages/syn run lint
-	npm --prefix packages/skill-tools run lint
 
-test: ## Run backend, frontend, and tooling tests
+test: ## Run backend and frontend tests
 	$(MAKE) -C backend test
 	cd frontend && npm test
-	npm --prefix packages/syn test
-	npm --prefix packages/skill-tools test
 
 test-all: ## Run all tests including integration
 	$(MAKE) -C backend test-all
 	cd frontend && npm test
-	npm --prefix packages/syn test
-	npm --prefix packages/skill-tools test
 
-typecheck: ## Type-check every codebase
+typecheck: ## Type-check both codebases
 	$(MAKE) -C backend typecheck
 	cd frontend && npx tsc --noEmit
-	npm --prefix packages/syn run typecheck
-	npm --prefix packages/skill-tools run typecheck
 
 # --- Infrastructure services (delegated to backend which has the correct venv context) ---
 

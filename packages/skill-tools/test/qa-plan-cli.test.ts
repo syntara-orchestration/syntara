@@ -9,7 +9,7 @@ import { QaPlanSchema } from '../src/qa-plan/plan.js';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cliPath = join(packageRoot, 'src/qa-plan/cli.ts');
-const loaderPath = join(packageRoot, 'node_modules/tsx/dist/loader.mjs');
+const loaderPath = join(packageRoot, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs');
 const examplePath = join(packageRoot, 'examples/qa-plan-multiple-sources.json');
 
 /** A minimal plan without structured execution, used for fixture-blocker rendering. */

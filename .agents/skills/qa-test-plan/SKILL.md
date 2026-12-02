@@ -54,10 +54,8 @@ fixture by reading it back before marking it verified. Continue independent
 fixture work when one fixture fails. Record missing fixture evidence and block
 only checks that depend on it.
 
-For Syntara, follow
-[the fixture guide](fixtures/syntara/README.md). Use the bundled
-`scripts/seed_syntara_qa.py` helper to verify the exact Syn checkout and
-database before running a named fixture seeder. Supply a single read-only
+For Syntara, use the bundled `scripts/seed_syntara_qa.py` helper to verify
+the exact Syn checkout and database before running a named fixture seeder. Supply a single read-only
 `SELECT` or `WITH` verification query filtered to the expected fixture and
 safe fields. The helper checks before seeding, skips a matching fixture, and
 verifies again afterward. Use `--dry-run` to inspect the resolved target and

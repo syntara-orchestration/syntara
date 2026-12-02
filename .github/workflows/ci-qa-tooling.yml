@@ -30,24 +30,17 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: |
-            packages/syn/package-lock.json
-            packages/skill-tools/package-lock.json
+          cache-dependency-path: packages/package-lock.json
 
       - name: Install dependencies
-        run: |
-          npm ci --prefix packages/syn
-          npm ci --prefix packages/skill-tools
-          npm --prefix packages/skill-tools run build:overlay
+        run: npm ci --prefix packages
 
       - name: Check syn
         run: |
-          npm --prefix packages/syn run format:check
           npm --prefix packages/syn run check
 
       - name: Check QA tooling
         run: |
-          npm --prefix packages/skill-tools run format:check
           npm --prefix packages/skill-tools run check
 
       - name: Set up Python

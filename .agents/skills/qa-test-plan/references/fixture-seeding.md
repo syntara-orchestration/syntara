@@ -13,11 +13,9 @@ already match, and reads them back after seeding. It then verifies UI and API
 readiness. A port permission error is an access blocker, not evidence that a
 service is stopped.
 
-For a new reusable fixture, add a module under
-`../fixtures/syntara/` with a lowercase `qa_` name and an asynchronous
-`seed(connection)` function. Use the transaction supplied by the runner. Keep
-the query to one `SELECT` or read-only `WITH`, scoped to the exact synthetic
-fixture and safe fields.
+For a new reusable fixture, add a Syntara-registered seeder with a lowercase
+`qa_` name. Keep the verification query to one `SELECT` or read-only `WITH`,
+scoped to the exact synthetic fixture and safe fields.
 
 Example command shape (replace the query with one verified against the current
 schema):

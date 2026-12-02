@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { TOOL_NAME } from '../src/compat-contracts.js';
+import { TOOL_NAME } from '../src/instance-contracts.js';
 import {
   InstanceRecordSchema,
   OWNER_LABEL,

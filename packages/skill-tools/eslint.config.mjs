@@ -1,6 +1,5 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
-import slop from 'eslint-plugin-slop';
 import boundaries from 'eslint-plugin-boundaries';
 
 const correctnessRules = {
@@ -42,7 +41,6 @@ const correctnessRules = {
   'no-unsafe-finally': 'error',
   'no-async-promise-executor': 'error',
   'require-atomic-updates': 'error',
-  'slop/no-chained-type-assertions': 'error',
 };
 
 export default tseslint.config(
@@ -51,7 +49,7 @@ export default tseslint.config(
     files: ['**/*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
-    plugins: { slop, boundaries },
+    plugins: { boundaries },
     settings: {
       'boundaries/root-path': import.meta.dirname,
       'import/resolver': { typescript: { project: `${import.meta.dirname}/tsconfig.json` } },

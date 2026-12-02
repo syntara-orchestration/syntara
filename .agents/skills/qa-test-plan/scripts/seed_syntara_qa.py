@@ -89,14 +89,6 @@ async def main():
 asyncio.run(main())
 """
 
-SHARED_FIXTURE_RUNNER = (
-    Path(__file__).resolve().parent.parent / "scripts" / "run_syntara_qa_fixture.py"
-)
-SHARED_FIXTURE_DIRECTORY = (
-    Path(__file__).resolve().parent.parent / "fixtures" / "syntara"
-)
-
-
 class PreflightError(RuntimeError):
     """An instance or database precondition was not met."""
 
@@ -117,39 +109,6 @@ def run_text(command: list[str], *, cwd: Path) -> str:
 
 def report_elapsed(phase: str, started: float) -> None:
     print(f"{phase}_seconds={time.monotonic() - started:.2f}", flush=True)
-
-
-def shared_fixture_command(uv: str, names: list[str]) -> list[str] | None:
-    present: list[bool] = []
-    for name in names:
-        fixture_path = SHARED_FIXTURE_DIRECTORY / f"{name}.py"
-        try:
-            info = fixture_path.lstat()
-        except FileNotFoundError:
-            present.append(False)
-            continue
-        if not stat.S_ISREG(info.st_mode):
-            raise PreflightError(
-                f"Shared fixture {name!r} must be a regular file, not a symlink"
-            )
-        present.append(True)
-
-    if any(present) and not all(present):
-        raise PreflightError(
-            "Do not mix shared and Syntara-registered QA seeders in one invocation; "
-            "run the shared fixtures together, then run the registered seeders separately"
-        )
-    if not all(present):
-        return None
-
-    return [
-        uv,
-        "run",
-        "--no-sync",
-        "python",
-        str(SHARED_FIXTURE_RUNNER),
-        *[argument for name in names for argument in ("--seeder", name)],
-    ]
 
 
 def discover_repo(requested_repo: Path | None) -> Path:
@@ -461,8 +420,8 @@ def main() -> int:
             raise PreflightError("--verify-sql is required when running seeders")
         if args.expect_rows is None:
             raise PreflightError("--expect-rows is required when running seeders")
-        if args.expect_rows < 0:
-            raise PreflightError("--expect-rows must be zero or greater")
+        if args.expect_rows < 1:
+            raise PreflightError("--expect-rows must be one or greater for a seed")
         invalid_seeders = [name for name in args.seeder if re.fullmatch(r"qa_[a-z0-9_]+", name) is None]
         if invalid_seeders:
             raise PreflightError(
@@ -479,9 +438,7 @@ def main() -> int:
         environment["APP_DB_PORT"] = str(db_port)
         environment["APP_DB_HOST"] = "127.0.0.1"
         environment["APP_DB_NAME"] = database
-        seed = shared_fixture_command(uv, args.seeder)
-        if seed is None:
-            seed = [uv, "run", "--no-sync", "python", "-m", "syntara.seed", "--only", *args.seeder]
+        seed = [uv, "run", "--no-sync", "python", "-m", "syntara.seed", "--only", *args.seeder]
         preflight = [uv, "run", "--no-sync", "python", "-c", DATABASE_PREFLIGHT, database]
         print(f"repo={repo}", flush=True)
         print("runtime=syn", flush=True)

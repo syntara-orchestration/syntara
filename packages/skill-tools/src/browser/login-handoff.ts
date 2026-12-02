@@ -29,7 +29,7 @@ const HANDOFF_FILE = 'login_once.js';
 const MAX_SECRET_BYTES = 4096;
 const DEFAULT_TTL_SECONDS = 180;
 const cliPath = fileURLToPath(new URL('../qa-run-cli.ts', import.meta.url));
-const loaderPath = fileURLToPath(new URL('../../node_modules/tsx/dist/loader.mjs', import.meta.url));
+const loaderPath = fileURLToPath(new URL('../../../node_modules/tsx/dist/loader.mjs', import.meta.url));
 
 const SynStatusSchema = z.array(
   z

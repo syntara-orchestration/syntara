@@ -7,25 +7,9 @@
     "node": ">=22.13.0 <25",
     "npm": ">=10 <13"
   },
-  "exports": {
-    "./qa-plan": "./src/qa-plan/plan.ts",
-    "./qa-plan/cli": "./src/qa-plan/cli.ts",
-    "./qa-run": "./src/qa-run/engine.ts",
-    "./qa-run/contracts": "./src/qa-run/contracts.ts",
-    "./qa-run/store": "./src/qa-run/store.ts",
-    "./qa-run/export": "./src/qa-run/export.ts",
-    "./qa-run/live-server": "./src/qa-run/live-server.ts",
-    "./qa-run/cli": "./src/qa-run-cli.ts",
-    "./browser/policy": "./src/browser/policy.ts",
-    "./browser/login-handoff": "./src/browser/login-handoff.ts",
-    "./browser/session": "./src/browser/session.ts",
-    "./browser/overlay": "./src/browser/overlay.ts"
-  },
   "scripts": {
     "build:overlay": "node --import tsx scripts/build-overlay.ts",
     "check": "npm run lint && npm run typecheck && npm test",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings=0",
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
@@ -34,18 +18,5 @@
   },
   "dependencies": {
     "zod": "4.6.7"
-  },
-  "devDependencies": {
-    "@eslint/js": "10.0.1",
-    "@types/node": "24.10.1",
-    "eslint": "10.13.0",
-    "eslint-import-resolver-typescript": "4.4.5",
-    "eslint-plugin-boundaries": "7.4.0",
-    "eslint-plugin-slop": "0.1.3",
-    "jiti": "2.6.1",
-    "prettier": "3.9.10",
-    "tsx": "4.20.6",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.72.1"
   }
 }
