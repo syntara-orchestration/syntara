@@ -1,5 +1,5 @@
-import type { Leg, QaEvent, QaExecution, QaResult } from './qa-run-contracts.js';
-import { QaTimingSummarySchema } from './qa-run-contracts.js';
+import type { Leg, QaEvent, QaExecution, QaResult } from './contracts.js';
+import { QaTimingSummarySchema } from './contracts.js';
 
 export const viewports = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 const priority = ['fail', 'blocked', 'needs-human', 'pass'] as const;

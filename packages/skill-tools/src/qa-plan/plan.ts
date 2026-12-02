@@ -5,8 +5,8 @@ import { access, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/prom
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { CheckSchema, LinkSchema, QaExecutionSchema, SourceRecordSchema } from './qa-run-contracts.js';
-import type { QaEvent, SourceRecord } from './qa-run-contracts.js';
+import { CheckSchema, LinkSchema, QaExecutionSchema, SourceRecordSchema } from '../qa-run/contracts.js';
+import type { QaEvent, SourceRecord } from '../qa-run/contracts.js';
 
 const SectionSchema = z.strictObject({
   title: z.string().trim().min(1),
@@ -144,7 +144,7 @@ const defaultDependencies: QaPlanDependencies = {
   },
   makeId: randomUUID
 };
-const templatePath = resolve(dirname(fileURLToPath(import.meta.url)), '../../../.agents/skills/my-qa-test-plan/template.html');
+const templatePath = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../.agents/skills/my-qa-test-plan/template.html');
 const markerCounts: Record<string, number> = { PLAN_TITLE: 3, PLAN_BRANCH: 1, PLAN_STORAGE_KEY: 1, PLAN_DATA: 1, PLAN_PR_LINK: 1, PLAN_SOURCE_LINKS: 1, PLAN_SOURCE_COVERAGE: 1, PLAN_REQUIREMENT_COVERAGE: 1 };
 const escapeHtml = (value: string): string => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const serializeScriptJson = (value: unknown): string => JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e').replaceAll('&', '\\u0026');

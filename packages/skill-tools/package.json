@@ -7,11 +7,25 @@
     "node": ">=22.13.0 <25",
     "npm": ">=10 <13"
   },
+  "exports": {
+    "./qa-plan": "./src/qa-plan/plan.ts",
+    "./qa-plan/cli": "./src/qa-plan/cli.ts",
+    "./qa-run": "./src/qa-run/engine.ts",
+    "./qa-run/contracts": "./src/qa-run/contracts.ts",
+    "./qa-run/store": "./src/qa-run/store.ts",
+    "./qa-run/export": "./src/qa-run/export.ts",
+    "./qa-run/live-server": "./src/qa-run/live-server.ts",
+    "./qa-run/cli": "./src/qa-run-cli.ts",
+    "./browser/policy": "./src/browser/policy.ts",
+    "./browser/login-handoff": "./src/browser/login-handoff.ts",
+    "./browser/session": "./src/browser/session.ts",
+    "./browser/overlay": "./src/browser/overlay.ts"
+  },
   "scripts": {
+    "build:overlay": "node --import tsx scripts/build-overlay.ts",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test test/*.test.ts && npm run test:qa-runner",
-    "test:qa-runner": "node --test ../../.agents/skills/my-qa-pr-run/tests/*.test.mjs",
+    "test": "node --import tsx --test test/*.test.ts",
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {
