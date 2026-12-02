@@ -164,6 +164,18 @@ class TestFilterParserSQLAlchemy:
         expected_usernames = {u.username for u in expected_users}
         assert usernames == expected_usernames
 
+    async def test_apply_filters_not_in_excludes_every_listed_value(
+        self, test_users: list[User], test_db_session: AsyncSession
+    ) -> None:
+        """Test that [not_in] leaves out rows matching any listed value, keeping the rest."""
+        filters = parse_filters({"username[not_in]": "alice,bob"}, User.__filterable_fields__)
+
+        filtered_query = apply_filters(select(User), filters, User)
+        result = (await test_db_session.exec(filtered_query)).all()
+
+        expected_usernames = {u.username for u in test_users} - {"alice", "bob"}
+        assert {user.username for user in result} == expected_usernames
+
     async def test_apply_filters_invalid_field_raises_error(self) -> None:
         """Test that invalid field name raises SafeValueError."""
         query = select(User)
