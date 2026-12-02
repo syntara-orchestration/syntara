@@ -784,6 +784,8 @@ class TestExecuteFormPromptNode:
         wf = _make_workflow()
         graph = _build_form_prompt_graph()
         node = ActivityNode("form1", "form_prompt", {}, name="Form")
+        responded_by = str(uuid4())
+        prompt_id = str(uuid4())
 
         mock_prep_args = AsyncMock(return_value={})
         mock_execute = AsyncMock(
@@ -791,9 +793,9 @@ class TestExecuteFormPromptNode:
                 "output": {
                     "outcome": "submitted",
                     "response_data": {"email": "user@example.com"},
-                    "responded_by": str(uuid4()),
-                    "responded_at": "2026-04-10T12:05:00Z",
-                    "prompt_id": str(uuid4()),
+                    "responded_by": responded_by,
+                    "responded_at": None,
+                    "prompt_id": prompt_id,
                 }
             }
         )
@@ -806,9 +808,142 @@ class TestExecuteFormPromptNode:
         ):
             result = await wf._execute_form_prompt_node(node, graph, {})
 
-        assert result["output"]["outcome"] == "submitted"
-        assert result["output"]["response_data"] == {"email": "user@example.com"}
+        assert result["output"] == {
+            "status": "completed",
+            "outcome": "submitted",
+            "response_data": {"email": "user@example.com"},
+            "responded_by": responded_by,
+            "prompt_id": prompt_id,
+        }
         assert result["control"]["next_port"] == "submitted"
+
+    @pytest.mark.asyncio
+    async def test_empty_outputs_suppresses_result_but_preserves_routing(self) -> None:
+        """An empty output mapping suppresses fields without changing submitted routing."""
+        wf = _make_workflow()
+        graph = _build_form_prompt_graph()
+        node = ActivityNode("form1", "form_prompt", {}, name="Form", outputs={})
+
+        mock_prep_args = AsyncMock(return_value={})
+        mock_execute = AsyncMock(
+            return_value={
+                "output": {
+                    "outcome": "submitted",
+                    "response_data": {"email": "user@example.com"},
+                    "responded_by": "user-1",
+                }
+            }
+        )
+
+        with (
+            patch.object(wf, "_prepare_form_prompt_input", mock_prep_args),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.form_prompt_mixin.workflow.execute_activity", mock_execute
+            ),
+        ):
+            result = await wf._execute_form_prompt_node(node, graph, {})
+
+        assert result["output"] == {}
+        assert result["control"]["next_port"] == "submitted"
+
+    @pytest.mark.asyncio
+    async def test_outputs_select_and_rename_result_fields(self) -> None:
+        """An explicit output mapping returns only the selected, renamed fields."""
+        wf = _make_workflow()
+        graph = _build_form_prompt_graph()
+        node = ActivityNode(
+            "form1",
+            "form_prompt",
+            {},
+            name="Form",
+            outputs={"email": "${result.response_data.email}", "who": "${result.responded_by}"},
+        )
+
+        mock_prep_args = AsyncMock(return_value={})
+        mock_execute = AsyncMock(
+            return_value={
+                "output": {
+                    "outcome": "submitted",
+                    "response_data": {"email": "user@example.com", "phone": "555-0100"},
+                    "responded_by": "user-1",
+                    "prompt_id": "prompt-1",
+                }
+            }
+        )
+
+        with (
+            patch.object(wf, "_prepare_form_prompt_input", mock_prep_args),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.form_prompt_mixin.workflow.execute_activity", mock_execute
+            ),
+        ):
+            result = await wf._execute_form_prompt_node(node, graph, {})
+
+        assert result["output"] == {"email": "user@example.com", "who": "user-1"}
+        assert result["control"]["next_port"] == "submitted"
+
+    @pytest.mark.asyncio
+    async def test_invalid_output_mapping_raises_non_retryable_application_error(self) -> None:
+        """A mapping that references a missing field uses the standard Temporal error contract."""
+        wf = _make_workflow()
+        graph = _build_form_prompt_graph()
+        node = ActivityNode(
+            "form1",
+            "form_prompt",
+            {},
+            name="Form",
+            outputs={"missing": "${result.does_not_exist}"},
+        )
+
+        mock_prep_args = AsyncMock(return_value={})
+        mock_execute = AsyncMock(return_value={"output": {"outcome": "submitted"}})
+
+        with (
+            patch.object(wf, "_prepare_form_prompt_input", mock_prep_args),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.form_prompt_mixin.workflow.execute_activity", mock_execute
+            ),
+            pytest.raises(ApplicationError) as error,
+        ):
+            await wf._execute_form_prompt_node(node, graph, {})
+
+        assert error.value.type == "OutputMappingError"
+        assert error.value.non_retryable is True
+
+    @pytest.mark.asyncio
+    async def test_invalid_outcome_error_contains_mapped_output(self) -> None:
+        """Invalid outcomes attach the mapped result to the application error details."""
+        wf = _make_workflow()
+        graph = _build_form_prompt_graph()
+        node = ActivityNode(
+            "form1",
+            "form_prompt",
+            {},
+            name="Form",
+            outputs={"answer": "${result.response_data.answer}"},
+        )
+
+        mock_prep_args = AsyncMock(return_value={})
+        mock_execute = AsyncMock(
+            return_value={
+                "output": {
+                    "outcome": "invalid_status",
+                    "response_data": {"answer": "42", "extra": "hidden"},
+                }
+            }
+        )
+
+        with (
+            patch.object(wf, "_prepare_form_prompt_input", mock_prep_args),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.form_prompt_mixin.workflow.execute_activity", mock_execute
+            ),
+            pytest.raises(ApplicationError) as error,
+        ):
+            await wf._execute_form_prompt_node(node, graph, {})
+
+        assert error.value.type == "InvalidFormPromptOutcomeError"
+        assert error.value.details[0] == {"output": {"answer": "42"}}
 
     @pytest.mark.asyncio
     async def test_timeout_propagates_to_orchestrator(self) -> None:

@@ -29,6 +29,7 @@ with workflow.unsafe.imports_passed_through():
     from syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity import (
         fail_detached_form_prompt_activity,
     )
+    from syntara.workflow_runtime.engines.temporal.activities.output_mapping import apply_output_mapping
     from syntara.workflow_runtime.engines.temporal.constants import DEFAULT_ACTIVITY_TIMEOUT_SECONDS
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
         resolve_form_prompt_response_window,
@@ -335,7 +336,10 @@ class WorkflowFormPromptMixin:
             prompt_id=prompt_id,
         )
 
-        output = form_prompt_output.model_dump(exclude_none=True)
+        output = apply_output_mapping(
+            form_prompt_output.model_dump(exclude_none=True),
+            node.outputs,
+        )
 
         # Determine routing based on outcome
         if outcome == "submitted":
