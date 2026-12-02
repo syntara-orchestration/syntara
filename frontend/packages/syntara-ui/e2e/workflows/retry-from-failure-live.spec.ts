@@ -191,7 +191,7 @@ async function clickCanvasStepHeading(
   // Always fit: Playwright isVisible() is true for off-screen transformed nodes, so
   // skipping Fit view makes the later click hang.
   const expandedHeading = node.getByRole('heading', { name: heading, level: 2 })
-  const semanticZoomTile = app.locator('.react-flow').getByRole('button', { name: `${heading}, Script` })
+  const semanticZoomTile = app.locator('.react-flow').getByRole('button', { name: `${heading}, REST API` })
   const step = expandedHeading.or(semanticZoomTile)
   await expect(node).toBeAttached({ timeout: 30_000 })
   await expect(async () => {
