@@ -14,12 +14,20 @@ from syntara.metrics.types import MetricType
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from syntara.eventstreams.adapters.kafka_metadata import KafkaTimestampType
+
 _accepted: ContextVar[tuple[ExitStack, dict[str, str]] | None] = ContextVar("kafka_trigger_metric", default=None)
 
 
 @contextmanager
-def kafka_trigger(*, timestamp_ms: int | None, size: int, transport: str, retry: bool) -> Iterator[None]:
-    """Measure broker age on handler entry and time until a start is accepted."""
+def kafka_trigger(
+    *, timestamp_ms: int | None, timestamp_type: KafkaTimestampType | None, size: int, transport: str, retry: bool
+) -> Iterator[None]:
+    """Measure record timestamp to handler entry and handler entry to workflow acceptance.
+
+    The timestamp_type label distinguishes producer creation time from broker append time.
+    Clock differences can affect record age. Omit timestamps ahead of the handler clock.
+    """
     recorder = get_metrics_recorder()
     bucket = kafka_size_bucket(size)
     if timestamp_ms is not None and timestamp_ms >= 0 and not retry:
@@ -29,7 +37,11 @@ def kafka_trigger(*, timestamp_ms: int | None, size: int, transport: str, retry:
                 MetricType.KAFKA_CONSUME_DURATION,
                 age,
                 unit="ms",
-                labels={"size_bucket": bucket, "transport": transport},
+                labels={
+                    "size_bucket": bucket,
+                    "transport": transport,
+                    "timestamp_type": timestamp_type.value if timestamp_type is not None else "unknown",
+                },
             )
     if retry:
         recorder.record(MetricType.KAFKA_RETRY, 1, unit="count", labels={"operation": "trigger", "phase": "admission"})

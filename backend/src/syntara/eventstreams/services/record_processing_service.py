@@ -170,6 +170,7 @@ class EventRecordProcessingService:
         if event is not None and isinstance(event.source_metadata, KafkaSourceMetadata):
             timer = kafka_trigger(
                 timestamp_ms=event.source_metadata.timestamp_ms,
+                timestamp_type=event.source_metadata.timestamp_type,
                 size=len(event.value or b""),
                 transport=self._metric_transport,
                 retry=matched_at is not None,
