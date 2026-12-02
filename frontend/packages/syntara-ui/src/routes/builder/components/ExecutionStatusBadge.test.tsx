@@ -1,8 +1,28 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { ExecutionStatusBadge } from './ExecutionStatusBadge'
+import styles from './ExecutionStatusBadge.module.css'
+
+const badgeStylesheet = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), 'ExecutionStatusBadge.module.css'),
+  'utf8'
+)
+
+function sourceModuleRuleStyle(localClassName: string, property: string): string {
+  const blockPattern = new RegExp(`\\.${localClassName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 's')
+  const match = blockPattern.exec(badgeStylesheet)
+  if (!match) return ''
+
+  const propertyPattern = new RegExp(`${property.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*([^;]+)`, 'i')
+  const propertyMatch = propertyPattern.exec(match[1])
+  return propertyMatch?.[1].trim() ?? ''
+}
 
 describe('ExecutionStatusBadge', () => {
   it('renders pending status with neutral border', () => {
@@ -101,22 +121,26 @@ describe('ExecutionStatusBadge', () => {
   it('positions badge in bottom-right corner', () => {
     render(<ExecutionStatusBadge status="running" />)
 
-    const badge = screen.getByLabelText('Running')
-    const anchorStyle = badge.parentElement?.getAttribute('style') ?? ''
-    expect(anchorStyle).toContain('position: absolute')
-    expect(anchorStyle).toContain('bottom: -20px')
-    expect(anchorStyle).toContain('right: -20px')
+    const anchor = screen.getByTestId('execution-status-badge-anchor')
+    expect(anchor).toHaveClass(styles.badgeAnchor)
+    expect(screen.getByLabelText('Running')).toHaveClass(styles.badgeCircle)
+
+    expect(sourceModuleRuleStyle('badgeAnchor', 'position')).toBe('absolute')
+    expect(sourceModuleRuleStyle('badgeAnchor', 'bottom')).toBe('-20px')
+    expect(sourceModuleRuleStyle('badgeAnchor', 'right')).toBe('-20px')
+    // happy-dom does not apply module rules to getComputedStyle; circle border is inline at runtime.
+    expect(getComputedStyle(screen.getByLabelText('Running')).borderStyle).toBe('solid')
   })
 
   it('renders with correct size', () => {
     render(<ExecutionStatusBadge status="pending" />)
 
     const badge = screen.getByLabelText('Pending')
-    const anchorStyle = badge.parentElement?.getAttribute('style') ?? ''
-    expect(anchorStyle).toContain('width: 48px')
-    expect(anchorStyle).toContain('height: 48px')
-    const circleStyle = badge.getAttribute('style') ?? ''
-    expect(circleStyle).toContain('border-radius: 50%')
+    expect(badge).toHaveClass(styles.badgeCircle)
+    expect(screen.getByTestId('execution-status-badge-anchor')).toHaveClass(styles.badgeAnchor)
+    expect(sourceModuleRuleStyle('badgeAnchor', 'width')).toBe('48px')
+    expect(sourceModuleRuleStyle('badgeAnchor', 'height')).toBe('48px')
+    expect(sourceModuleRuleStyle('badgeCircle', 'border-radius')).toBe('50%')
   })
 
   it('shows elapsed time under the badge for waiting form prompt nodes', () => {
