@@ -7,7 +7,7 @@
     "skill-tools"
   ],
   "engines": {
-    "node": ">=24 <25",
+    "node": ">=22.13.0 <25",
     "npm": ">=10 <13"
   },
   "devDependencies": {
