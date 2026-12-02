@@ -115,40 +115,42 @@ def neg_server(neg_certs: dict[str, Path]) -> Generator[str, None, None]:
     with patch("syntara.auth.cert_middleware.get_settings", return_value=mock_settings):
         app = ClientCertAuthMiddleware(inner_app)
 
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as free_socket:
-        free_socket.bind(("127.0.0.1", 0))
-        server_port = free_socket.getsockname()[1]
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
+        server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server_socket.bind(("127.0.0.1", 0))
+        server_socket.listen()
+        server_port = server_socket.getsockname()[1]
 
-    config = uvicorn.Config(
-        app,
-        host="127.0.0.1",
-        port=server_port,
-        log_level="warning",
-        ssl_certfile=str(neg_certs["backend_cert"]),
-        ssl_keyfile=str(neg_certs["backend_key"]),
-        ssl_ca_certs=str(neg_certs["ca"]),
-        ssl_cert_reqs=ssl.CERT_OPTIONAL,
-        http=TLSH11Protocol,
-    )
-    server = uvicorn.Server(config)
+        config = uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=0,
+            log_level="warning",
+            ssl_certfile=str(neg_certs["backend_cert"]),
+            ssl_keyfile=str(neg_certs["backend_key"]),
+            ssl_ca_certs=str(neg_certs["ca"]),
+            ssl_cert_reqs=ssl.CERT_OPTIONAL,
+            http=TLSH11Protocol,
+        )
+        server = uvicorn.Server(config)
 
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [server_socket]}, daemon=True)
+        thread.start()
 
-    for _ in range(200):
-        if server.started:
-            break
-        time.sleep(0.05)
-    else:
-        msg = "Negative-test mTLS server did not start within 10s"
-        raise TimeoutError(msg)
+        for _ in range(200):
+            if server.started:
+                break
+            time.sleep(0.05)
+        else:
+            msg = "Negative-test mTLS server did not start within 10s"
+            raise TimeoutError(msg)
 
-    base_url = f"https://127.0.0.1:{server_port}"
+        base_url = f"https://127.0.0.1:{server_port}"
 
-    yield base_url
+        yield base_url
 
-    server.should_exit = True
-    thread.join(timeout=5)
+        server.should_exit = True
+        thread.join(timeout=5)
 
 
 # ---------------------------------------------------------------------------

@@ -60,6 +60,8 @@ The UI CN is deliberately excluded from the allowlist. The UI's nginx proxy pres
 
 The canonical list of unrestricted service CNs is defined in `syntara.core.models.principal.KNOWN_SERVICE_CNS`; `configured_service_cns()` adds the configured Execution Plane callback identity for principal seeding. Certificate generation validates that every canonical CN has a local certificate; it may also generate additional deployment-specific identities, such as the local Execution Plane certificate.
 
+AO rejects a configured Execution Plane callback CN that matches a canonical internal service CN. A shared CN would make the callback certificate indistinguishable from an unrestricted internal service certificate.
+
 ## Certificate Requirements
 
 Each service needs a certificate signed by a shared CA with:
