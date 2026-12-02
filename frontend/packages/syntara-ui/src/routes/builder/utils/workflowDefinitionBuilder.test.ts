@@ -25,7 +25,7 @@ describe('buildWorkflowDefinition', () => {
     })
 
     expect(result).toEqual({
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'Test Workflow',
       description: undefined,
       triggers: [],
@@ -685,7 +685,7 @@ describe('buildWorkflowDefinition', () => {
       })
 
       expect(result).toMatchObject({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Complex Workflow',
         description: 'A complex test workflow',
       })

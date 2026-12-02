@@ -1783,9 +1783,9 @@ export interface components {
       /**
        * Schema Version
        * @description Schema version that this workflow definition conforms to
-       * @constant
+       * @enum {string}
        */
-      schema_version: '2.0.0'
+      schema_version: '2.0.0' | '2.1.0'
       /**
        * Name
        * @description Workflow name

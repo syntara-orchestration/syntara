@@ -6,7 +6,7 @@ the Syntara Workflow Engine v2 schema.
 
 from typing import Annotated, Any, Literal
 
-from pydantic import Discriminator, Field, field_validator
+from pydantic import Discriminator, Field, field_validator, model_validator
 from sqlmodel import SQLModel
 
 from syntara.core.constants import JsonbLimits
@@ -184,7 +184,7 @@ class WorkflowDefinition(SQLModel):
 
     model_config = {"extra": "forbid"}
 
-    schema_version: Literal["2.0.0"] = Field(
+    schema_version: Literal["2.0.0", "2.1.0"] = Field(
         ...,
         description="Schema version that this workflow definition conforms to",
     )
@@ -226,3 +226,18 @@ class WorkflowDefinition(SQLModel):
         max_length=JsonbLimits.MAX_WORKFLOW_EDGES,
         description="List of directed edges connecting triggers and nodes in the workflow graph",
     )
+
+    @model_validator(mode="after")
+    def _validate_script_node_schema_version(self) -> "WorkflowDefinition":
+        """Reject split script nodes in legacy 2.0.0 definitions."""
+        if self.schema_version != "2.0.0":
+            return self
+
+        script_node_types = {node.type for node in self.nodes if node.type in {"script_python", "script_bash"}}
+        if script_node_types:
+            message = (
+                f"Node types {sorted(script_node_types)} require schema_version=2.1.0; current schema_version=2.0.0."
+            )
+            raise ValueError(message)
+
+        return self

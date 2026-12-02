@@ -93,7 +93,7 @@ describe('BuilderContent - Delete Workflow', () => {
     current_version: 1,
     version: {
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'Test Workflow',
         description: 'Test Description',
         triggers: [],

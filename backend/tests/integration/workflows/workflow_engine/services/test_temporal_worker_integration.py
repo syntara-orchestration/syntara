@@ -37,7 +37,7 @@ from syntara.workflows.models.execution import Execution
 
 def _bash_workflow(activity_id: str, script: str) -> dict[str, object]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "worker-integration-test",
         "description": "Worker integration test",
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
@@ -117,7 +117,7 @@ def create_simple_workflow_yaml(
 
     """
     return f"""
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: {name}
 description: {description}
 triggers:

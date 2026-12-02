@@ -102,9 +102,9 @@ def _execution() -> Execution:
         id=execution.workflow_version_id,
         workflow_id=execution.workflow_id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition={
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "workflow",
             "triggers": [{"id": "trigger", "type": "manual"}],
             "nodes": [

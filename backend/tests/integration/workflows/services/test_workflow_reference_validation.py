@@ -33,7 +33,7 @@ from syntara.workflows.validators.workflow_integrations import (
 def _aap_definition(integration_id: str) -> dict[str, Any]:
     """Workflow definition with a single AAP Job Template node."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger-0", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
@@ -64,7 +64,7 @@ def _agentic_definition(
     if tool_ids is not None:
         params["tool_selections"] = tool_ids
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger-0", "type": "manual_trigger", "parameters": {}}],
         "nodes": [{"id": "node-1", "type": "agentic", "parameters": params}],
         "edges": [{"from": "trigger-0", "to": "node-1"}],
@@ -451,7 +451,7 @@ def _webhook_trigger_definition(
     if service_account_ids is not None:
         parameters["authorized_service_account_ids"] = service_account_ids
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [
             {
                 "id": trigger_id,
@@ -654,7 +654,7 @@ class TestValidationEdgeCases:
         self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
     ) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger-0", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "node-1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "trigger-0", "to": "node-1"}],
