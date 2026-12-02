@@ -38,7 +38,7 @@ await test('prepares a private login handoff and cleans it up', async () => {
     record: {
       id: '0123456789', branch: 'feature/login', worktree: checkout, mode: 'full', state: 'running',
       ports: { api: 5274, ui: 5273, redis: 5275, mock: 5276, storybook: 5277 },
-      names: { database: 'syn2_0123456789_g0', namespace: 'syn2-0123456789-g0', bucket: 'syn2-0123456789-g0', redis: 'syn2-0123456789-redis' }
+      names: { database: 'syn_0123456789_g0', namespace: 'syn-0123456789-g0', bucket: 'syn-0123456789-g0', redis: 'syn-0123456789-redis' }
     },
     processes: [{ name: 'ui', alive: true }, { name: 'api', alive: true }]
   }];
@@ -90,7 +90,7 @@ await test('refuses a UI origin that does not match syn status', async () => {
     record: {
       id: '0123456789', branch: 'feature/login', worktree: checkout, mode: 'full', state: 'running',
       ports: { api: 5274, ui: 5273, redis: 5275, mock: 5276, storybook: 5277 },
-      names: { database: 'syn2_0123456789_g0' }
+      names: { database: 'syn_0123456789_g0' }
     },
     processes: [{ name: 'ui', alive: true }, { name: 'api', alive: true }]
   }];

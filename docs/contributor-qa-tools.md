@@ -15,7 +15,7 @@ plan and run package requires Node 22.13 or newer and the supported TypeScript
 toolchain. Install each pinned package from the repository root:
 
 ```sh
-npm ci --prefix packages/syn2
+npm ci --prefix packages/syn
 npm ci --prefix packages/skill-tools
 ```
 
@@ -34,7 +34,7 @@ bin/qa-plan render --input packages/skill-tools/examples/qa-plan-multiple-source
 Run package checks with:
 
 ```sh
-npm run check --prefix packages/syn2
+npm run check --prefix packages/syn
 npm run check --prefix packages/skill-tools
 python3 -m unittest discover -s .agents/skills/my-qa-test-plan/tests -p 'test_*.py'
 ```
@@ -46,10 +46,9 @@ not put credentials or private source configuration in committed examples.
 
 Syn remains the maintained local runtime. It identifies an instance by the
 real checkout path and branch and owns only its recorded processes and
-labelled resources. The default state directory remains `~/.local/state/syn2`;
-`SYN2_STATE_DIR` and `SYN2_PODMAN_MACHINE` retain their existing meanings.
-Instance identifiers and resource names stay compatible with existing Syn
-records.
+labelled resources. The default state directory is `~/.local/state/syn`.
+`SYN_STATE_DIR` overrides the state root and `SYN_PODMAN_MACHINE` selects the
+Podman machine. Instance identifiers and resource names use the `syn` prefix.
 
 Syn can coexist with the existing Compose workflow on the same Podman machine.
 Its per-checkout ports and data are isolated. Do not stop unrelated services

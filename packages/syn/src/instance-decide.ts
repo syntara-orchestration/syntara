@@ -13,7 +13,7 @@ export function instanceId(worktreeRealPath: string): string {
 
 /** Per-instance resource names. The generation advances on destroy so leftover data is never reattached. */
 export function instanceNames(id: string, generation: number): InstanceNames {
-  return { database: `syn2_${id}_g${String(generation)}`, namespace: `syn2-${id}-g${String(generation)}`, bucket: `syn2-${id}-g${String(generation)}`, redis: `syn2-${id}-redis` };
+  return { database: `syn_${id}_g${String(generation)}`, namespace: `syn-${id}-g${String(generation)}`, bucket: `syn-${id}-g${String(generation)}`, redis: `syn-${id}-redis` };
 }
 
 export function slotPorts(slot: number): InstancePorts {
@@ -98,7 +98,7 @@ export function containerPlan(spec: ContainerSpec): ContainerPlan {
     else if (source.startsWith('./backend/containers/temporal-server/')) host = `${spec.sharedDirectory}/temporal-server/${source.slice('./backend/containers/temporal-server/'.length)}`;
     else if (source.startsWith('./')) return { kind: 'error', message: `${spec.name}: unsupported worktree mount ${source}` };
     else if (source.startsWith('/')) host = source;
-    else if (spec.owner === 'shared') host = `syn2-shared-${source}`;
+    else if (spec.owner === 'shared') host = `syn-shared-${source}`;
     else return { kind: 'error', message: `${spec.name}: per-instance named volume ${source} is not supported (it would be shared between instances)` };
     body.push('-v', [host, ...rest].join(':'));
   }

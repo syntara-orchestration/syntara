@@ -6,17 +6,16 @@ behavior, local data, and run formats remain compatible throughout the work.
 
 ## Naming
 
-The supported command and product name is `syn`: the launcher is `bin/syn` and
-the CLI reports itself as `syn`. The current package and directory use `syn2`,
-but the documentation gives compatibility with existing state as the reason
-for retaining that name in persistent identifiers. It gives no product reason
-to keep `syn2` in the package name.
+The supported command, product, package, and persisted identifiers all use the
+`syn` name. The launcher is `bin/syn`, the CLI reports itself as `syn`, and the
+package is `packages/syn` / `@syntara/syn`. The state directory, environment
+variables, ownership labels, instance identifiers, and resource names also use
+`syn`.
 
-Rename the package directory and npm package to `packages/syn` and
-`@syntara/syn`. Keep the existing state directory, environment variables,
-ownership labels, instance identifiers, and resource names readable as they
-are. They can change only through a separate migration that reads old state,
-preserves ownership, and has a tested rollback path.
+There is no legacy compatibility layer. This tooling has not been integrated
+with existing user state, so the rename is a clean break rather than a
+migration. Tests assert the full set of names so a stray legacy spelling fails
+the package checks.
 
 ## Target structure
 
@@ -122,12 +121,13 @@ temporary file cleanup, run resume, and export integrity.
 
 ### 3. Rename and align the Syn package
 
-Rename `packages/syn2` and `@syntara/syn2` to `packages/syn` and `@syntara/syn`.
-Update launchers, package scripts, tests, and contributor documentation in the
-same change. Keep `SYN2_STATE_DIR`, `SYN2_PODMAN_MACHINE`, the `syn2` state
-directory, and persisted ownership/resource identifiers as compatibility
-names. Add tests that load representative existing records and verify that
-Syn still selects and cleans up only the resources those records own.
+Use `packages/syn` and `@syntara/syn` throughout. Update launchers, package
+scripts, tests, and contributor documentation in the same change. Use
+`SYN_STATE_DIR`, `SYN_PODMAN_MACHINE`, the `syn` state directory, and
+`syn`-prefixed ownership labels and resource names. There is no legacy-state
+migration because the tooling has not been integrated. Add tests that assert
+no legacy identifier remains and that representative records use the `syn`
+names.
 
 Keep the Python compatibility probe behind a typed adapter. Do not rewrite its
 Python model inspection as a second implementation of Pydantic behavior.
@@ -149,9 +149,10 @@ fixture tests alone do not establish real-engine readiness.
 ## Acceptance gates
 
 - `syn` help, arguments, exit codes, JSON status, and user-facing messages stay
-  compatible, apart from changing the package's internal name to `syn`.
-- Existing Syn state paths, identifiers, ownership labels, and resource names
-  continue to work without rewriting user data.
+  stable across the refactor.
+- State paths, environment variables, identifiers, ownership labels, and
+  resource names all use `syn`; no legacy identifier remains in code, tests,
+  docs, or generated output.
 - QA plans, journals, resumable runs, coverage decisions, publication receipts,
   attachments, and ZIP exports keep their current schema and meaning.
 - Browser commands remain on the verified local app origin, script injection

@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-export const SHARED_NETWORK = 'syn2-shared';
-export const SHARED_PREFIX = 'syn2-shared-';
-export const OWNER_LABEL = 'syn2.owner';
-export const SPEC_LABEL = 'syn2.spec';
+export const SHARED_NETWORK = 'syn-shared';
+export const SHARED_PREFIX = 'syn-shared-';
+export const OWNER_LABEL = 'syn.owner';
+export const SPEC_LABEL = 'syn.spec';
 
 /** Upstream Compose services run once and shared by every instance. Each instance gets its own database, namespace and bucket inside them. */
 export const CORE_SHARED_SERVICES = ['database', 'temporal', 'temporal-ui', 'moto'] as const;
@@ -51,10 +51,10 @@ export const OptionsSchema = z.strictObject({ storybook: z.boolean(), mcp: z.boo
 export type StartOptions = z.infer<typeof OptionsSchema>;
 
 export const NamesSchema = z.strictObject({
-  database: z.string().regex(/^syn2_[0-9a-f]{10}_g\d+$/),
-  namespace: z.string().regex(/^syn2-[0-9a-f]{10}-g\d+$/),
-  bucket: z.string().regex(/^syn2-[0-9a-f]{10}-g\d+$/),
-  redis: z.string().regex(/^syn2-[0-9a-f]{10}-redis$/)
+  database: z.string().regex(/^syn_[0-9a-f]{10}_g\d+$/),
+  namespace: z.string().regex(/^syn-[0-9a-f]{10}-g\d+$/),
+  bucket: z.string().regex(/^syn-[0-9a-f]{10}-g\d+$/),
+  redis: z.string().regex(/^syn-[0-9a-f]{10}-redis$/)
 });
 export type InstanceNames = z.infer<typeof NamesSchema>;
 
@@ -109,10 +109,10 @@ export const ContainerInspectSchema = z.array(z.object({
 }).loose());
 
 /** A failure with its attributed cause. */
-export class Syn2Error extends Error {
+export class SynError extends Error {
   constructor(readonly category: FailureCategory, message: string) {
     super(message);
-    this.name = 'Syn2Error';
+    this.name = 'SynError';
   }
 }
 

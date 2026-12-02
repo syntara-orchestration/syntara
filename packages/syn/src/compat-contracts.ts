@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** User-facing CLI name; persisted paths and Podman identifiers retain Syn2 names. */
+/** User-facing CLI name; persisted paths and Podman identifiers use the same name. */
 export const TOOL_NAME = 'syn';
 
 const variableName = z.string().regex(/^[A-Z][A-Z0-9_]*$/);

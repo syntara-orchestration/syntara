@@ -11,7 +11,7 @@ import {
   adminPassword, createContext, destroyInstance, doctor, instanceStatuses, logSource, nuke, nukePlan, pruneInstances, selectRecord, startInstance, stopInstance, syncAdminPassword, track
 } from './instance.js';
 import type { Context, InstanceStatus } from './instance.js';
-import { CancelledError, ModeSchema, SHARED_PORTS, Syn2Error, UsageError } from './instance-contracts.js';
+import { CancelledError, ModeSchema, SHARED_PORTS, SynError, UsageError } from './instance-contracts.js';
 import type { InstanceRecord } from './instance-contracts.js';
 
 /** Shared with bin/syn, which prints it for --help without Node or dependencies. */
@@ -208,7 +208,7 @@ const commands: Record<string, Handler> = {
     const outcome = await track(ctx, 'prune', null, async () => {
       const result = await pruneInstances(ctx);
       write(result.destroyed.length === 0 ? `${TOOL_NAME}: nothing destroyed` : result.destroyed.map((entry) => `${TOOL_NAME}: destroyed ${entry.id}`).join('\n'));
-      if (result.problems.length > 0) throw new Syn2Error('environment', `could not prune ${String(result.problems.length)} instance(s):\n${result.problems.join('\n')}`);
+      if (result.problems.length > 0) throw new SynError('environment', `could not prune ${String(result.problems.length)} instance(s):\n${result.problems.join('\n')}`);
       return result;
     });
     return outcome.problems.length === 0 ? EXIT.ok : EXIT.failed;
@@ -233,10 +233,10 @@ const commands: Record<string, Handler> = {
     try {
       await track(ctx, 'nuke', null, async () => {
         const found = await nuke(ctx, plan);
-        if (found.length > 0) throw new Syn2Error('environment', found.join('\n'));
+        if (found.length > 0) throw new SynError('environment', found.join('\n'));
       });
     } catch (error) {
-      if (!(error instanceof Syn2Error)) throw error;
+      if (!(error instanceof SynError)) throw error;
       problems = error.message.split('\n');
     }
     if (problems.length > 0) {
@@ -297,7 +297,7 @@ const commands: Record<string, Handler> = {
     const flags = parseFlags(argv, ['--repo', '--instance'], []);
     if (typeof flags === 'string') return usageError(flags);
     const password = await adminPassword(await selectRecord(ctx, selection(flags)));
-    if (!(await pipeTo(['pbcopy'], password))) throw new Syn2Error('environment', 'pbcopy failed');
+    if (!(await pipeTo(['pbcopy'], password))) throw new SynError('environment', 'pbcopy failed');
     write(`${TOOL_NAME}: admin password copied (user: admin)`);
     return EXIT.ok;
   },
@@ -382,7 +382,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       report('cancelled');
       return EXIT.cancelled;
     }
-    const category = error instanceof Syn2Error ? ` [${error.category}]` : ' [tool]';
+    const category = error instanceof SynError ? ` [${error.category}]` : ' [tool]';
     report(`${name} failed${category}: ${error instanceof Error ? error.message : String(error)}`);
     return EXIT.failed;
   } finally {

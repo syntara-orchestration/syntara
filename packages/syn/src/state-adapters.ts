@@ -7,7 +7,7 @@ import { JournalEventSchema } from './instance-contracts.js';
 import type { JournalEvent } from './instance-contracts.js';
 
 export function stateRoot(env: NodeJS.ProcessEnv = process.env): string {
-  return env['SYN2_STATE_DIR'] ?? join(env['XDG_STATE_HOME'] ?? join(homedir(), '.local/state'), 'syn2');
+  return env['SYN_STATE_DIR'] ?? join(env['XDG_STATE_HOME'] ?? join(homedir(), '.local/state'), 'syn');
 }
 
 export function layout(root: string) {

@@ -10,7 +10,7 @@ import { InstanceRecordSchema, JournalEventSchema } from '../src/instance-contra
 import { instanceId } from '../src/instance-decide.js';
 
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const cli = join(packageRoot, 'src/syn2-cli.ts');
+const cli = join(packageRoot, 'src/syn-cli.ts');
 const statusSchema = z.array(z.object({ record: InstanceRecordSchema, up: z.boolean() }));
 
 async function fixture(): Promise<{ readonly repo: string; readonly state: string }> {
@@ -52,7 +52,7 @@ function runCli(repo: string, state: string, args: readonly string[]) {
     cwd: packageRoot,
     encoding: 'utf8',
     timeout: 45_000,
-    env: { ...process.env, PATH: `${join(repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN2_STATE_DIR: state, npm_config_cache: join(repo, 'npm-cache'), npm_config_offline: 'true', npm_config_ignore_scripts: 'false' }
+    env: { ...process.env, PATH: `${join(repo, 'bin')}:${process.env['PATH'] ?? ''}`, SYN_STATE_DIR: state, npm_config_cache: join(repo, 'npm-cache'), npm_config_offline: 'true', npm_config_ignore_scripts: 'false' }
   });
 }
 
