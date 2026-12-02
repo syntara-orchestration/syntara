@@ -77,7 +77,7 @@ async def test_wire_values_missing_topic_and_lower_broker_limit(
     context.return_value.__aenter__ = AsyncMock()
     context.return_value.__aexit__ = AsyncMock(return_value=False)
     monkeypatch.setattr(sender, "_session_factory", context)
-    monkeypatch.setattr(sender, "current_publish_resources", AsyncMock(return_value=(config, "revision")))
+    monkeypatch.setattr(sender, "current_publish_resources", AsyncMock(return_value=(config, "revision", "Kafka")))
     consumer = AIOKafkaConsumer(
         topic, bootstrap_servers=kafka_broker, enable_auto_commit=False, auto_offset_reset="earliest"
     )
@@ -261,7 +261,7 @@ async def test_subscribe_workflow_cloud_events_publish_round_trip(
     session.return_value.__aenter__, session.return_value.__aexit__ = AsyncMock(), AsyncMock(return_value=False)
     for module in (sender, preparation):
         monkeypatch.setattr(module, "_session_factory", session)
-        monkeypatch.setattr(module, "current_publish_resources", AsyncMock(return_value=(config, "revision")))
+        monkeypatch.setattr(module, "current_publish_resources", AsyncMock(return_value=(config, "revision", "Kafka")))
     incoming_topic, outgoing_topic = (f"cloud-events-{uuid4().hex}" for _ in range(2))
     integration_id = uuid4()
     parameters = {

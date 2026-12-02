@@ -1,6 +1,6 @@
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import { axe } from 'vitest-axe'
 
 import { tanstackRouter } from '../../../../app/tanstackRouter'
 import { integrationsClient } from '../../../../client'
+import { FormFieldError } from '../../../../components/FormFieldError'
 import { AlertProvider } from '../../../../providers/alerts'
 import type { DocKey } from '../../../../utils/docs/types'
 
@@ -35,7 +36,13 @@ vi.mock('../../../../client', () => ({
     })),
   },
   credentialsClient: {
-    useQuery: vi.fn(() => ({ data: { results: [] }, isLoading: false, error: null, refetch: vi.fn() })),
+    useQuery: vi.fn((_method: string, path: string) => ({
+      data:
+        path === '/credential_types' ? { resources: [{ id: 'type-mtls', name: 'mTLS Client Identity' }] } : undefined,
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    })),
   },
 }))
 
@@ -48,15 +55,26 @@ vi.mock('../../../access/useAllProjects', () => {
   return { useAllProjects: projectsMock, useSelectableProjects: projectsMock }
 })
 
+vi.mock('../../../builder/components/useAllCredentials', () => ({
+  useAllCredentials: () => ({
+    credentials: [{ id: 'cred-mtls', credential_type_id: 'type-mtls' }],
+    isLoading: false,
+  }),
+}))
+
 vi.mock('../../../builder/components/CredentialSelector', () => ({
   CredentialSelector: ({
     label,
     fieldId,
     onChange,
+    compatibleTypeNames,
+    errorMessage,
   }: {
     label?: string
     fieldId?: string
     onChange?: (id: string | undefined) => void
+    compatibleTypeNames?: string[]
+    errorMessage?: string
   }) => (
     <div data-testid="credential-selector" aria-label={label}>
       <input id={fieldId} aria-label={label} />
@@ -66,6 +84,12 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
       <button data-testid="clear-credential" onClick={() => onChange?.(undefined)}>
         Clear credential
       </button>
+      {compatibleTypeNames?.includes('mTLS Client Identity') && (
+        <button type="button" onClick={() => onChange?.('cred-mtls')}>
+          Select client identity
+        </button>
+      )}
+      <FormFieldError message={errorMessage} />
     </div>
   ),
 }))
@@ -540,6 +564,50 @@ describe('IntegrationForm', () => {
           })
         )
       })
+    })
+
+    it('offers a client identity with SSL and saves the selected health check credential', async () => {
+      const user = userEvent.setup()
+      const { createAsyncMutate } = mockMutations()
+      render(<IntegrationForm />, { wrapper })
+      await selectKafka(user)
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Production Kafka')
+      await user.type(screen.getByRole('textbox', { name: 'Bootstrap servers' }), 'broker.example.com:9093')
+      await user.click(screen.getByRole('button', { name: 'Security protocol' }))
+      await user.click(screen.getByRole('option', { name: 'SSL — TLS with optional client identity' }))
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+
+      expect(screen.getByText('Server-only TLS')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Select client identity' }))
+      expect(screen.getByText('Mutual TLS')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Save integration' }))
+
+      await waitFor(() => expect(createAsyncMutate).toHaveBeenCalledOnce())
+      const request = createAsyncMutate.mock.calls[0]?.[0] as unknown
+      expect(request).toHaveProperty('body.management_credential_id', 'cred-mtls')
+      expect(request).toHaveProperty('body.configuration.security_protocol', 'SSL')
+    })
+
+    it('shows how to enable TLS verification and blocks testing and saving with a client identity', async () => {
+      const user = userEvent.setup()
+      render(<IntegrationForm />, { wrapper })
+      await selectKafka(user)
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Production Kafka')
+      await user.type(screen.getByRole('textbox', { name: 'Bootstrap servers' }), 'broker.example.com:9093')
+      await user.click(screen.getByRole('button', { name: 'Security protocol' }))
+      await user.click(screen.getByRole('option', { name: 'SSL — TLS with optional client identity' }))
+      await user.click(screen.getByRole('button', { name: 'Security' }))
+      await user.click(screen.getByRole('checkbox', { name: 'Disable TLS certificate verification' }))
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: 'Select client identity' }))
+
+      expect(
+        within(screen.getByTestId('credential-selector')).getByText(
+          'Go back to Integration details, open Security, and clear Disable TLS certificate verification to use an mTLS Client Identity.'
+        )
+      ).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Test connection' })).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByRole('button', { name: 'Save integration' })).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('shows a validation alert when bootstrap servers are cleared before save', async () => {
