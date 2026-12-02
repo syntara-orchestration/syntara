@@ -8,7 +8,7 @@ from datetime import datetime
 from uuid import UUID
 
 from syntara.core.exception_registry import fastapi_exception
-from syntara.core.exceptions import SyntaraError
+from syntara.core.exceptions import SafeValueError, SyntaraError
 from syntara.forms.models.api_models import FormPromptStatus
 from syntara.forms.models.form_errors import FormFieldError
 
@@ -139,8 +139,14 @@ class FormPromptNotPendingError(FormError):
         )
 
 
-class FormDefinitionError(FormError):
-    """Raised when a form definition is invalid. Carries structured per-field errors."""
+class FormDefinitionError(FormError, SafeValueError):
+    """Raised when a form definition is invalid. Carries structured per-field errors.
+
+    Subclasses ValueError so that, when raised from a pydantic validator, it is wrapped
+    in a ValidationError instead of escaping model parsing. Request models such as
+    ``WorkflowUpdate`` rely on that to fall back to the raw dict and report invalid
+    defaults as validation findings rather than failing with a 500.
+    """
 
     def __init__(self, errors: list[FormFieldError], form_id: str | None = None) -> None:
         """Initialize with field-level errors.

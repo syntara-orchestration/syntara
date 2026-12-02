@@ -502,15 +502,6 @@ def _collect_form_model_findings_for_elements(
                     element_label=element_label,
                 )
             )
-        except FormDefinitionError as exc:
-            findings.extend(
-                _collect_form_definition_error_findings(
-                    exc,
-                    parameters,
-                    node_id,
-                    category=category,
-                )
-            )
 
     return findings
 
@@ -604,6 +595,17 @@ def _collect_form_parameter_validation_findings(
 
         context = error.get("ctx")
         safe_error = context.get("error") if isinstance(context, dict) else None
+        if isinstance(safe_error, FormDefinitionError):
+            findings.extend(
+                _collect_form_definition_error_findings(
+                    safe_error,
+                    parameters,
+                    node_id,
+                    category=configuration_category,
+                )
+            )
+            continue
+
         is_safe_configuration_error = isinstance(safe_error, SafeValueError)
         message = str(safe_error) if is_safe_configuration_error else str(error["msg"])
         field_path = _form_validation_field_path(error.get("loc", ()))
