@@ -1,6 +1,6 @@
 # Service-to-Service Certificate Authentication
 
-Internal services authenticate via mTLS client certificates. The certificate's Common Name (CN) identifies the calling service and gates access to service-level privileges (OPA bypass, audit identity, `X-On-Behalf-Of` trust).
+Internal services authenticate via mTLS client certificates. The certificate's Common Name (CN) identifies the caller. Only canonical internal service CNs receive unrestricted service-level privileges (OPA bypass, audit identity, `X-On-Behalf-Of` trust); other allowlisted CNs, such as the Execution Plane callback identity, receive scoped identity instead.
 
 ## Architecture
 
@@ -18,22 +18,25 @@ Uvicorn does not natively expose client certificates in the ASGI scope. A custom
 
 1. **CN extraction** — missing CN → 403
 2. **CRL revocation check** — revoked serial → 403
-3. **CN allowlist check** — determines whether the CN receives service identity. CNs not on the allowlist proceed without service identity (request continues, falls through to JWT auth). Only revocation and missing CN produce hard 403s.
+3. **CN allowlist check** — determines whether the certificate receives scoped identity. Only canonical internal service CNs additionally receive unrestricted service identity. CNs not on the allowlist proceed without certificate identity (request continues, falls through to JWT auth). Only revocation and missing CN produce hard 403s.
 
-On success, the middleware sets two values in `scope["state"]`:
+On success, the middleware sets three values in `scope["state"]`:
 
 | Key | Value |
 |-----|-------|
-| `is_cert_authenticated` | `True` if CN is on the allowlist |
+| `is_allowlisted_client_cert` | `True` if CN is on the allowlist |
+| `is_cert_authenticated` | `True` only for canonical internal service CNs |
 | `cert_cn` | The CN string (e.g. `backend.ao.svc`), or `None` if not on allowlist |
 
-For non-service-identity requests (no cert, or CN not on allowlist), the middleware strips the `X-On-Behalf-Of` header to prevent spoofing.
+For non-service-identity requests (no cert, a CN not on the allowlist, or a scoped callback certificate), the middleware strips the `X-On-Behalf-Of` header to prevent spoofing.
 
 The middleware is a no-op when `APP_S2S_TLS_ENABLED=false` and skips paths in `EXCLUDED_PATHS` and `EXCLUDED_PATH_PREFIXES` (defined in `syntara.api.constants`).
 
 ### 3. Auth Dependencies — User Resolution
 
 `get_current_user()` (`syntara.auth.dependencies`) checks for a JWT Bearer token first. If absent, it falls back to cert authentication by reading `request.state.is_cert_authenticated`.
+
+The Execution Plane callback route does not resolve a user from its scoped certificate. Its dependency requires the allowlisted certificate identity, the exact configured callback CN, and the protocol identities before authorizing the command against the dedicated callback role.
 
 For cert-authenticated requests, `_user_from_cert()` builds a synthetic `User`:
 
@@ -44,17 +47,20 @@ For cert-authenticated requests, `_user_from_cert()` builds a synthetic `User`:
 
 Each service has a distinct CN matching the production naming convention:
 
-| Service | CN | Receives Service Identity |
+| Service | CN | Identity |
 |---------|----|----|
-| Backend | `backend.ao.svc` | Yes |
-| Worker | `worker.ao.svc` | Yes |
-| Background Worker | `background-worker.ao.svc` | Yes |
-| Temporal | `temporal.ao.svc` | Yes |
-| UI (nginx) | `ui.ao.svc` | **No** |
+| Backend | `backend.ao.svc` | Unrestricted service |
+| Worker | `worker.ao.svc` | Unrestricted service |
+| Background Worker | `background-worker.ao.svc` | Unrestricted service |
+| Temporal | `temporal.ao.svc` | Unrestricted service |
+| Execution Plane callback | `execution-plane-callback.ao.svc` (configurable) | Scoped callback only |
+| UI (nginx) | `ui.ao.svc` | **No certificate identity** |
 
 The UI CN is deliberately excluded from the allowlist. The UI's nginx proxy presents a client cert for transport trust (proving it's the real UI pod), but user requests through nginx must fall through to JWT auth. Without this exclusion, the UI cert would grant service identity — bypassing OPA authorization and logging all user requests as a service actor.
 
-The canonical list of service CNs is defined in `syntara.core.models.principal.KNOWN_SERVICE_CNS`; `configured_service_cns()` adds the configured Execution Plane callback identity. Certificate generation validates that every canonical CN has a local certificate; it may also generate additional deployment-specific identities, such as the local Execution Plane certificate.
+The canonical list of unrestricted service CNs is defined in `syntara.core.models.principal.KNOWN_SERVICE_CNS`; `configured_service_cns()` adds the configured Execution Plane callback identity for principal seeding. Certificate generation validates that every canonical CN has a local certificate; it may also generate additional deployment-specific identities, such as the local Execution Plane certificate.
+
+AO rejects a configured Execution Plane callback CN that matches a canonical internal service CN. A shared CN would make the callback certificate indistinguishable from an unrestricted internal service certificate.
 
 ## Certificate Requirements
 
@@ -64,7 +70,7 @@ Each service needs a certificate signed by a shared CA with:
 - **Extended Key Usages**: both `serverAuth` and `clientAuth` — each service certificate is used for serving HTTPS and for client authentication when calling other services
 - **Subject Alternative Names**: include the DNS names the service is reachable at (e.g. compose service names, Kubernetes Service FQDNs, `localhost`)
 
-All services must trust the same CA. Set `APP_S2S_TLS_CA_CERT_PATH` to the CA certificate, and `APP_S2S_TLS_CERT_PATH` / `APP_S2S_TLS_KEY_PATH` to the service's own cert and key. Set `APP_S2S_TLS_CN_ALLOWLIST` to the JSON list of CNs that should receive service identity — typically the backend, worker, background-worker, and temporal CNs (not the UI).
+All services must trust the same CA. Set `APP_S2S_TLS_CA_CERT_PATH` to the CA certificate, and `APP_S2S_TLS_CERT_PATH` / `APP_S2S_TLS_KEY_PATH` to the service's own cert and key. Set `APP_S2S_TLS_CN_ALLOWLIST` to the JSON list of CNs whose certificates AO recognizes — typically the backend, worker, background-worker, temporal, and Execution Plane callback CNs (not the UI). Only canonical internal service CNs receive unrestricted service identity.
 
 When `APP_S2S_TLS_ENABLED=true`, `main.py` automatically configures uvicorn with HTTPS serving, the custom TLS protocol for cert extraction, and TLS 1.3 minimum. No additional uvicorn configuration is needed beyond the environment variables.
 
@@ -78,7 +84,7 @@ For local development, `tools/generate_certs.py` generates a CA and per-service 
 | `APP_S2S_TLS_CA_CERT_PATH` | — | CA certificate for verifying peer certificates |
 | `APP_S2S_TLS_CERT_PATH` | — | This service's certificate (serving, client auth, Temporal) |
 | `APP_S2S_TLS_KEY_PATH` | — | This service's private key |
-| `APP_S2S_TLS_CN_ALLOWLIST` | `null` | JSON list of CNs granted service identity. When `null`, no CN receives service identity |
+| `APP_S2S_TLS_CN_ALLOWLIST` | `null` | JSON list of CNs granted certificate identity. When `null`, no CN receives certificate identity |
 | `APP_S2S_TLS_CRL_PATH` | — | PEM-encoded CRL. Certificates with revoked serials get hard 403 |
 
 All paths are required when `APP_S2S_TLS_ENABLED=true`. The CRL path is optional.
@@ -91,9 +97,9 @@ Client connects with TLS client cert
   → TLSAutoProtocol injects peercert into scope["extensions"]["tls"]
   → ClientCertAuthMiddleware reads peercert from scope
   → Validates CN exists, checks CRL, checks CN allowlist
-  → Sets scope["state"]["is_cert_authenticated"] and scope["state"]["cert_cn"]
-  → Strips X-On-Behalf-Of if not cert-authenticated
-  → get_current_user() sees is_cert_authenticated=True
+  → Sets certificate and service identity state, including scope["state"]["cert_cn"]
+  → Strips X-On-Behalf-Of if not an unrestricted service identity
+  → For unrestricted service CNs, get_current_user() sees is_cert_authenticated=True
   → Builds service User from CN (or X-On-Behalf-Of UUID)
   → Request proceeds with service identity (OPA bypass, audit as service actor)
 ```
@@ -108,6 +114,8 @@ UI nginx connects with ui.ao.svc cert
   → get_current_user() falls through to JWT auth
   → Request authenticated as the human user from JWT
 ```
+
+For Execution Plane callback requests, the scoped certificate identity reaches only the callback dependency and command-role authorization; all other routes fall through to JWT authentication.
 
 ## TLS Client Certificate Requirement
 
