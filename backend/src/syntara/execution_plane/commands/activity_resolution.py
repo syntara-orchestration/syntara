@@ -16,6 +16,7 @@ from syntara.workflow_core.models import ActivityName, NodeType
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
 )
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import WorkflowDefinition, WorkflowNode
 
@@ -158,6 +159,8 @@ def _runtime_activity_identity(
     except ValueError:
         return None
     if work_item_id != execution_plane_work_item_id(execution_uuid, temporal_activity_id):
+        return None
+    if strip_loop_iteration_suffixes(temporal_activity_id) != canvas_node_id:
         return None
     return RuntimeActivityIdentity(
         execution_id=execution_uuid,
