@@ -456,6 +456,16 @@ class TestFormPromptOutputDefaults:
         assert output.responded_at == "2026-09-14T10:00:00+00:00"
         assert output.prompt_id == "prompt-123"
 
+    def test_dump_with_selective_mapping(self) -> None:
+        output = FormPromptOutput(
+            status=ActivityTerminalStatus.COMPLETED,
+            outcome="submitted",
+            response_data={"email": "user@example.com"},
+            responded_by="jsmith",
+        )
+
+        assert output.dump({"email": "${result.response_data.email}"}) == {"email": "user@example.com"}
+
 
 class TestNodeOutputModelsRegistry:
     """Verify NODE_OUTPUT_MODELS registry is complete and correct."""
