@@ -18,10 +18,6 @@ vi.mock('../../../hooks/useCanI', () => ({
   useCanI: vi.fn(() => ({ allowed: true, isChecking: false, isError: false })),
 }))
 
-vi.mock('../../../stores/useWorkflowStore', () => ({
-  useWorkflowStore: () => 'project-123',
-}))
-
 vi.mock('./CreateServiceAccountInlineModal', () => ({
   CreateServiceAccountInlineModal: ({
     isOpen,
@@ -256,11 +252,12 @@ describe('ServiceAccountSelect', () => {
 
   it('checks inline creation in the workflow project', () => {
     setupMocks()
-    render(<ServiceAccountSelect selectedIds={[]} onChange={vi.fn()} />, { wrapper })
+    render(<ServiceAccountSelect projectId="project-123" selectedIds={[]} onChange={vi.fn()} />, { wrapper })
     expect(useCanI).toHaveBeenCalledWith('create', 'service_account', { resourceProject: 'project-123' })
+    expect(useAllServiceAccounts).toHaveBeenCalledWith('project-123')
   })
 
-  it('hides "Create new" option when user lacks permission', async () => {
+  it('hides "Create new" without system-wide permission when the workflow has no project', async () => {
     vi.mocked(useCanI).mockReturnValue({ allowed: false, isChecking: false, isError: false })
     setupMocks()
     const user = userEvent.setup()
@@ -269,6 +266,7 @@ describe('ServiceAccountSelect', () => {
 
     await user.click(screen.getByText('Select service accounts'))
 
+    expect(useCanI).toHaveBeenCalledWith('create', 'service_account', { resourceProject: undefined })
     expect(screen.queryByText('Create new service account')).not.toBeInTheDocument()
   })
 

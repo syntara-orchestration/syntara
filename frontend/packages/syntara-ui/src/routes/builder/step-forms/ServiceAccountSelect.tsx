@@ -6,7 +6,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynSelect } from '../../../components/SynSelect'
 import { useCanI } from '../../../hooks/useCanI'
-import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { detachPromise } from '../../../utils/detachPromise'
 
 import { CreateServiceAccountInlineModal } from './CreateServiceAccountInlineModal'
@@ -40,17 +39,17 @@ function SASelectToggle({
 
 type ServiceAccountSelectProps = Readonly<{
   id?: string
+  projectId?: string
   selectedIds: string[]
   onChange: (ids: string[]) => void
   isDisabled?: boolean
 }>
 
-export function ServiceAccountSelect({ id, selectedIds, onChange, isDisabled }: ServiceAccountSelectProps) {
+export function ServiceAccountSelect({ id, projectId, selectedIds, onChange, isDisabled }: ServiceAccountSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-  const projectId = useWorkflowStore((s) => s.projectId)
 
-  const { allowed: canCreate } = useCanI('create', 'service_account', { resourceProject: projectId ?? undefined })
+  const { allowed: canCreate } = useCanI('create', 'service_account', { resourceProject: projectId })
   const { serviceAccounts, isLoading, refetch } = useAllServiceAccounts(projectId)
 
   const selectedSAs = useMemo(
@@ -150,7 +149,7 @@ export function ServiceAccountSelect({ id, selectedIds, onChange, isDisabled }: 
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onCreated={handleCreated}
-        projectId={projectId ?? undefined}
+        projectId={projectId}
       />
     </>
   )
