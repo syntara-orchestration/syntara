@@ -35,7 +35,7 @@ def _converge_workflow_payload(
         "project_id": project_id,
         "workflow_definition": {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {"id": "trigger", "type": "manual_trigger", "parameters": {}},
             ],

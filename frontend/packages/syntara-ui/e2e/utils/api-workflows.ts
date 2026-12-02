@@ -37,7 +37,7 @@ export async function createWorkflowViaApi({
       name,
       project_id: project.id,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers,
         nodes,
@@ -103,7 +103,7 @@ export async function createBasicWorkflowViaApi(
         name,
         project_id: options.projectId,
         workflow_definition: {
-          schema_version: '2.0.0',
+          schema_version: '2.1.0',
           name,
           triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
           nodes: [

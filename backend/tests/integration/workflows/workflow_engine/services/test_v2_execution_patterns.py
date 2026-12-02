@@ -103,7 +103,7 @@ class TestConditionRouting:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -150,7 +150,7 @@ class TestConditionRouting:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -203,7 +203,7 @@ class TestLoopExecution:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -253,7 +253,7 @@ class TestLoopExecution:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -313,7 +313,7 @@ class TestSwitchRouting:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -373,7 +373,7 @@ class TestSwitchRouting:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -431,7 +431,7 @@ class TestConvergeStrategies:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -488,7 +488,7 @@ class TestConvergeStrategies:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -542,7 +542,7 @@ class TestConvergeStrategies:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -628,7 +628,7 @@ class TestExpressionResolution:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -680,7 +680,7 @@ class TestContinueOnFailure:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -728,7 +728,7 @@ class TestLoopConvergeInteraction:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -802,7 +802,7 @@ class TestLoopConvergeInteraction:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -875,7 +875,7 @@ class TestLoopConvergeInteraction:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -948,7 +948,7 @@ class TestLoopConvergeInteraction:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -1025,7 +1025,7 @@ class TestLoopConvergeInteraction:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {
@@ -1099,7 +1099,7 @@ class TestMixedPatterns:
         "test_workflow_definition",
         [
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [_manual_trigger()],
                 "nodes": [
                     {

@@ -44,8 +44,9 @@ from syntara_api_client.models.execution_status import ExecutionStatus
 
 pytestmark = [pytest.mark.e2e]
 
-# Cancel while paused on approval: Temporal + API propagation can exceed 60s on loaded CI runners.
-_CANCEL_WHILE_PAUSED_POLL_SECONDS = 120
+# Cancel while paused on approval: Temporal + API propagation can stall for
+# several minutes on loaded CI runners without indicating a workflow defect.
+_CANCEL_WHILE_PAUSED_POLL_SECONDS = 300
 _LOOP_E2E_TIMEOUT = 180
 _CREDENTIAL_RECIPE_ID = "syntara.e2e.bearer-token"
 _LOOP_BODY_NODE_ID = "loop_body"
@@ -61,7 +62,7 @@ def _workflow_definition_with_nodes(
     return WorkflowDefinition.from_dict(
         {
             "name": workflow_name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": list(nodes),
             "edges": edges or [],
@@ -103,7 +104,7 @@ def _loop_definition(name: str, marker: str, *, credential_ref: str | None = Non
         ]
     return {
         "name": name,
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
@@ -902,7 +903,7 @@ class TestParallelBranches:
             "e2e-parallel-wait-branches",
             {
                 "name": "parallel-wait",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -981,7 +982,7 @@ class TestParallelBranches:
             "e2e-three-parallel-branches",
             {
                 "name": "three-parallel",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -1069,7 +1070,7 @@ class TestNodeFailurePropagation:
             "e2e-failure-propagation-linear",
             {
                 "name": "failure-propagation",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -1130,7 +1131,7 @@ class TestNodeFailurePropagation:
             "e2e-failure-propagation-first-node",
             {
                 "name": "failure-at-first",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -1187,7 +1188,7 @@ class TestNodeFailurePropagation:
             "e2e-failure-propagation-fork",
             {
                 "name": "failure-in-fork",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {

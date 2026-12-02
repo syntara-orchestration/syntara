@@ -69,7 +69,7 @@ async def test_workflow_complete_lifecycle(jwt_client: AsyncClient, test_project
     assert "version" in workflow_with_version
     assert workflow_with_version["version"]["version"] == 1
     version_def = workflow_with_version["version"]["workflow_definition"]
-    assert version_def["schema_version"] == "2.0.0"
+    assert version_def["schema_version"] == "2.1.0"
     assert version_def["name"] == "lifecycle-test"
 
     # Step 2: Create version 2 via PATCH

@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 async def multi_node_workflow(test_db_session: AsyncSession, test_user: User) -> Workflow:
     """Create a workflow with two nodes for testing pre-resolved outputs."""
     workflow_def: dict[str, Any] = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
         "nodes": [
             {
@@ -70,7 +70,7 @@ async def multi_node_workflow(test_db_session: AsyncSession, test_user: User) ->
     version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=workflow_def,
         created_by=test_user.id,
     )

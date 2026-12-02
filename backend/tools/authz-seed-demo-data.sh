@@ -163,7 +163,7 @@ simple_wf() {
 
     local wf_def
     wf_def=$(jq -n --arg name "$name" '{
-        schema_version: "2.0.0",
+        schema_version: "2.1.0",
         name: $name,
         description: ("Sample workflow: " + $name),
         triggers: [{id: "trigger_manual", type: "manual_trigger"}],
@@ -195,7 +195,7 @@ approval_wf() {
     local name="$1" desc="$2" project_id="$3"
     local wf_def
     wf_def=$(jq -n --arg name "$name" --arg desc "$desc" '{
-        schema_version: "2.0.0",
+        schema_version: "2.1.0",
         name: $name,
         description: $desc,
         triggers: [{id: "trigger_manual", type: "manual_trigger"}],

@@ -22,7 +22,7 @@ def _minimal_workflow_definition(workflow_name: str) -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
             "name": workflow_name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -39,7 +39,7 @@ def _workflow_definition_with_nodes(
     return WorkflowDefinition.from_dict(
         {
             "name": workflow_name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": list(nodes),
             "edges": edges or [],
@@ -81,7 +81,7 @@ class TestWorkflowAPI:
         assert workflow_with_version.version.workflow_definition is not None
 
         definition = workflow_with_version.version.workflow_definition
-        assert definition["schema_version"] == "2.0.0"
+        assert definition["schema_version"] == "2.1.0"
         assert definition["nodes"] == []
         assert definition["edges"] == []
         assert len(definition["triggers"]) == 1
@@ -138,7 +138,7 @@ class TestWorkflowAPI:
 
         definition = workflow.version.workflow_definition
 
-        assert definition["schema_version"] == "2.0.0"
+        assert definition["schema_version"] == "2.1.0"
 
         assert "triggers" in definition
         assert len(definition["triggers"]) == 1

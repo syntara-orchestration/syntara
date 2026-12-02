@@ -140,7 +140,7 @@ class TestWorkflowServiceBase:
         version_id: UUID | None = None,
         workflow_id: UUID | None = None,
         version: int = 1,
-        schema_version: str = "2.0.0",
+        schema_version: str = "2.1.0",
         workflow_definition: dict[str, Any] | None = None,
         created_by: UUID | None = None,
         change_description: str = "Initial version",
@@ -161,7 +161,7 @@ class TestWorkflowServiceBase:
     def _create_minimal_workflow_definition(self) -> dict[str, Any]:
         """Create a minimal valid V2 workflow definition."""
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "description": "Test workflow",
             "triggers": [
@@ -317,7 +317,7 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
             assert version.workflow_id == workflow.id
             assert version.version == 1
-            assert version.schema_version == "2.0.0"
+            assert version.schema_version == "2.1.0"
             assert version.workflow_definition == workflow_definition
             assert version.created_by == test_user.id
             assert version.change_description == "Initial version"
@@ -726,7 +726,7 @@ class TestWorkflowServiceCreateVersion(TestWorkflowServiceBase):
             assert result is not None
             assert result.workflow_id == workflow.id
             assert result.version == 2
-            assert result.schema_version == "2.0.0"
+            assert result.schema_version == "2.1.0"
             assert result.workflow_definition == new_definition
             assert result.change_description == "Updated description"
             assert result.created_by == test_user.id
@@ -1998,7 +1998,7 @@ def _workflow_definition_with_credential(credential_id: str | None = None) -> di
         node["parameters"]["credential_id"] = credential_id
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "description": "test workflow",
         "triggers": [{"id": "trigger-1", "name": "Manual", "type": "manual", "config": {}}],
         "nodes": [node],
@@ -2258,7 +2258,7 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_workflow_definition_with_credential(credential_id=cred_id),
             created_by=test_user.id,
             change_description="Initial",
@@ -2301,7 +2301,7 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_workflow_definition_with_credential(),
             created_by=test_user.id,
             change_description="Initial",
@@ -2343,7 +2343,7 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_workflow_definition_with_credential(),
             created_by=test_user.id,
             change_description="Initial",
@@ -2387,7 +2387,7 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_workflow_definition_with_credential(),
             created_by=test_user.id,
             change_description="Initial",

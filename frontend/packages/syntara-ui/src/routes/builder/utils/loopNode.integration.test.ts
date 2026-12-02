@@ -21,7 +21,7 @@ describe('Loop Node Integration Tests', () => {
       const store = useWorkflowStore.getState()
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for loop node creation',
         triggers: [],
@@ -79,7 +79,7 @@ describe('Loop Node Integration Tests', () => {
       const store = useWorkflowStore.getState()
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for loop edges',
         triggers: [],
@@ -125,7 +125,7 @@ describe('Loop Node Integration Tests', () => {
       const store = useWorkflowStore.getState()
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for multiple loop nodes',
         triggers: [],
@@ -250,7 +250,7 @@ describe('Loop Node Integration Tests', () => {
       const store = useWorkflowStore.getState()
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for atomic updates',
         triggers: [],
@@ -353,7 +353,7 @@ describe('Loop Node Integration Tests', () => {
       ]
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for loop edge reconnection',
         triggers: [],
