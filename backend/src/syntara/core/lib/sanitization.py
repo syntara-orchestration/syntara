@@ -48,33 +48,30 @@ def escape_control_chars(value: str) -> str:
     return _CONTROL_CHAR_RE.sub(_replace, value)
 
 
-# Code points that render as nothing (or as blank space) in common fonts and
-# can be abused to forge lookalike identifiers (e.g. a username that renders
-# as "admin" while sorting as a distinct value). The Unicode general
-# categories Cc (control) and Cf (format: zero-width space, bidi marks, soft
-# hyphen, tag characters) are handled by category in _is_invisible; these
-# ranges cover the remaining Unicode default-ignorable code points that
-# belong to other categories (variation selectors, Hangul fillers, reserved
-# ignorable code points) plus blank-glyph characters that are not
-# default-ignorable at all (Braille pattern blank, musical null notehead).
+# Zero-width and other invisible code points that can be abused to forge
+# lookalike identifiers (e.g. "admin<zero-width space>" rendering as "admin"
+# while comparing as a distinct value). The Unicode general categories Cc
+# (control) and Cf (format: zero-width space, bidi marks, soft hyphen, tag
+# characters) are handled by category in _is_invisible. These ranges cover
+# the remaining Unicode default-ignorable code points, which belong to other
+# categories (variation selectors, Hangul fillers, reserved ignorable code
+# points).
 _INVISIBLE_CODE_POINT_RANGES: tuple[tuple[int, int], ...] = (
     (0x034F, 0x034F),  # combining grapheme joiner
     (0x115F, 0x1160),  # Hangul choseong/jungseong fillers
     (0x17B4, 0x17B5),  # Khmer vowel inherent AQ/AA
     (0x180B, 0x180F),  # Mongolian free variation selectors 1-4
     (0x2065, 0x2065),  # reserved, default-ignorable
-    (0x3164, 0x3164),  # Hangul filler (blank glyph in CJK fonts)
-    (0x2800, 0x2800),  # Braille pattern blank
+    (0x3164, 0x3164),  # Hangul filler
     (0xFE00, 0xFE0F),  # variation selectors 1-16
     (0xFFA0, 0xFFA0),  # halfwidth Hangul filler
     (0xFFF0, 0xFFF8),  # reserved, default-ignorable
-    (0x1D159, 0x1D159),  # musical null notehead (blank glyph)
     (0xE0000, 0xE0FFF),  # tag characters, variation selectors supplement, reserved
 )
 
 
 def _is_invisible(ch: str) -> bool:
-    """Return True for control, format, default-ignorable, and blank-glyph characters."""
+    """Return True for control, format, and other default-ignorable characters."""
     if unicodedata.category(ch) in {"Cc", "Cf"}:
         return True
     code_point = ord(ch)
@@ -82,24 +79,24 @@ def _is_invisible(ch: str) -> bool:
 
 
 def normalize_username(value: str) -> str:
-    """Normalize a username so its rendered form is what gets stored.
+    """Return the form a username is stored and compared in.
 
-    Applies Unicode NFKC first, so compatibility look-alikes fold to their
-    plain forms: fullwidth and mathematical alphanumerics become ASCII,
-    ligatures split, decomposed accents compose, and no-break and
-    compatibility spaces become plain spaces. Then removes invisible
-    characters (ASCII and C1 controls, zero-width characters, bidi marks,
-    soft hyphens, variation selectors, Hangul fillers, reserved ignorable
-    and blank-glyph code points) and collapses whitespace runs to single
-    spaces, trimming the ends. Two usernames that render the same therefore
-    normalize to the same value, so uniqueness checks cannot be bypassed
-    with padding, invisible characters, or compatibility forms.
-    Case-folding is left to callers.
+    Removes invisible characters (ASCII and C1 controls, zero-width
+    characters, bidi marks, soft hyphens, variation selectors, and the other
+    Unicode default-ignorable code points), trims leading and trailing
+    whitespace, and lowercases. A username padded with whitespace or
+    zero-width characters therefore compares equal to the plain name, so it
+    cannot be stored as a separate account. Character encoding is left as
+    typed: compatibility forms, decomposed accents, and inner spacing are not
+    changed.
 
-    May return an empty string when nothing visible remains; callers that
-    require a non-empty username must reject that result. Callers must also
-    bound the input length: the scan is per character.
+    Applying it again changes nothing, so the write path (which normalizes in
+    the request validator and again in the service) and login (which
+    normalizes once) agree on the value.
+
+    May return an empty string when nothing visible remains, and lowercasing
+    can make the value longer than the input. Callers that store the result
+    must check both. Callers must also bound the input length: the scan is
+    per character.
     """
-    composed = unicodedata.normalize("NFKC", value)
-    stripped = "".join(ch for ch in composed if not _is_invisible(ch))
-    return " ".join(stripped.split())
+    return "".join(ch for ch in value if not _is_invisible(ch)).strip().lower()

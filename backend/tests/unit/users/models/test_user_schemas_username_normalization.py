@@ -44,17 +44,15 @@ class TestUserCreateUsernameNormalization:
         with pytest.raises(ValidationError, match="visible"):
             UserCreate(username="\u00ad", password=_PASSWORD)
 
-    def test_nfkc_folds_lookalike_forms(self) -> None:
-        # Fullwidth and mathematical sans-serif letters fold to plain ASCII,
-        # so a name that renders as "admin" normalizes to "admin"
-        user = UserCreate(username="\uff41\uff44\uff4d\uff49\uff4e", password=_PASSWORD)
-        assert user.username == "admin"
+    def test_lowercases(self) -> None:
+        user = UserCreate(username=" Bob ", password=_PASSWORD)
+        assert user.username == "bob"
 
-    def test_rejects_name_that_expands_past_max_length(self) -> None:
-        # 255 ligatures pass the raw max_length check but NFKC expands
-        # each one to two characters, so the normalized value must be rejected
+    def test_rejects_name_that_grows_past_max_length_when_lowercased(self) -> None:
+        # U+0130 lowercases to two code points: 200 characters pass the raw
+        # max_length check but the stored value would be 400
         with pytest.raises(ValidationError, match="at most"):
-            UserCreate(username="\ufb01" * 255, password=_PASSWORD)
+            UserCreate(username="\u0130" * 200, password=_PASSWORD)
 
 
 class TestUserUpdateUsernameNormalization:
