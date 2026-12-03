@@ -187,7 +187,10 @@ async def test_monitor_updates_row_created_after_dispatch(
 ) -> None:
     await dispatch._dispatch_to_ep({"code": "echo ok"}, None, test_execution.id, _NODE_ID, None, "script-bash")
     work_id = UUID(ep_submission.call_args.args[1].command.payload["work_item_id"])
-    monitor = ActivitySyncService(Mock(), test_db_session_factory, AsyncMock())
+    handle = Mock()
+    handle.query = AsyncMock(side_effect=[False, {"code": "echo ok"}, {"output": {"stdout": "ok"}}])
+    temporal_client = Mock(get_workflow_handle=Mock(return_value=handle))
+    monitor = ActivitySyncService(temporal_client, test_db_session_factory, AsyncMock())
     metadata = await monitor._initialize_monitoring(test_execution.id)
     now = datetime.now(UTC)
     metadata.pending_activity_updates[1] = {
@@ -199,8 +202,6 @@ async def test_monitor_updates_row_created_after_dispatch(
         "error_details": None,
     }
     metadata.pending_sync_event_ids.add(1)
-    handle = Mock()
-    handle.query = AsyncMock(side_effect=[{"code": "echo ok"}, {"output": {"stdout": "ok"}}])
 
     await monitor._sync_activities_to_db(metadata, handle)
 
