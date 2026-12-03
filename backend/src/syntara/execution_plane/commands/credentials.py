@@ -25,7 +25,11 @@ from syntara.execution_plane.commands.activity_resolution import (
     CredentialRuntimeContextResolutionStrategy,
 )
 from syntara.execution_plane.commands.context import AOCommandContext
-from syntara.execution_plane.commands.errors import CommandResourceNotFoundError, CommandResourceStateError
+from syntara.execution_plane.commands.errors import (
+    CommandResourceNotFoundError,
+    CommandResourceStateError,
+    CommandResourceStateReason,
+)
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     get_execution_plane_plugin_by_node_type,
@@ -54,18 +58,20 @@ class CredentialResolveClusterCommandHandler:
         try:
             credential, credential_type = await fetch_credential_with_type(session, credential_ref)
         except IntegrationCredentialNotFoundError as error:
-            raise CommandResourceStateError from error
+            raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_CREDENTIAL_UNAVAILABLE) from error
         if not credential.enabled:
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_CREDENTIAL_DISABLED)
         secret_service = create_secret_service(session)
         try:
             secret_data = await secret_service.retrieve_secret(credential.secret_id)  # type: ignore[arg-type]
         except (EncryptionError, KeyError) as error:
-            raise CommandResourceStateError from error
+            raise CommandResourceStateError(
+                CommandResourceStateReason.CLUSTER_CREDENTIAL_STORAGE_UNAVAILABLE
+            ) from error
         resolved = InjectorResolver.resolve(credential_type.injectors or {}, secret_data).extra_vars
         document = {str(key): str(value) for key, value in resolved.items() if value is not None}
         if not document:
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_CREDENTIAL_EMPTY)
         return document
 
     async def handle(
@@ -81,7 +87,7 @@ class CredentialResolveClusterCommandHandler:
             or integration.management_credential_id != payload.credential_ref
             or not integration.enabled
         ):
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_INTEGRATION_INELIGIBLE)
         credential = await self._resolve_credential_document(context.session, payload.credential_ref)
         AuditEventDispatcher.dispatch(
             CredentialClusterResolvedEvent(
@@ -134,20 +140,22 @@ class CredentialResolveWorkloadCommandHandler:
         try:
             credential, credential_type = await fetch_credential_with_type(session, credential_ref)
         except IntegrationCredentialNotFoundError as error:
-            raise CommandResourceStateError from error
+            raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_UNAVAILABLE) from error
         if credential.project_id != project_id or not credential.enabled:
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_INVALID)
         if await is_infrastructure_credential(session, credential_ref):
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_INFRASTRUCTURE)
         secret_service = create_secret_service(session)
         try:
             secret_data = await secret_service.retrieve_secret(credential.secret_id)  # type: ignore[arg-type]
         except (EncryptionError, KeyError) as error:
-            raise CommandResourceStateError from error
+            raise CommandResourceStateError(
+                CommandResourceStateReason.PROJECT_CREDENTIAL_STORAGE_UNAVAILABLE
+            ) from error
         resolved = InjectorResolver.resolve(credential_type.injectors or {}, secret_data).extra_vars
         document = {str(key): str(value) for key, value in resolved.items() if value is not None}
         if not document:
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_EMPTY)
         return document
 
     async def handle(
@@ -168,11 +176,11 @@ class CredentialResolveWorkloadCommandHandler:
         if resolution is None:
             raise CommandResourceNotFoundError
         if resolution.temporal_activity_is_terminal:
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.WORK_ITEM_INELIGIBLE)
         if not self._binding_matches(resolution.node, payload):
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_NOT_BOUND)
         if not await self._recipe_is_plugin_reachable(context.session, resolution.node, payload.credential_recipe_id):
-            raise CommandResourceStateError
+            raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_RECIPE_UNAVAILABLE)
         credential = await self._resolve_credential_document(
             context.session,
             payload.credential_ref,
