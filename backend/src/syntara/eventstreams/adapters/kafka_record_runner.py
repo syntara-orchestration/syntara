@@ -148,7 +148,13 @@ class KafkaRecordRunner:
         self._processing = (
             processing
             if processing is not None
-            else EventRecordProcessingService(session_factory, preparation, admission, gate=gate)
+            else EventRecordProcessingService(
+                session_factory,
+                preparation,
+                admission,
+                gate=gate,
+                metric_transport=client.metric_transport,
+            )
         )
         self._positions = (
             positions
@@ -190,6 +196,11 @@ class KafkaRecordRunner:
         self._fetch_idle = asyncio.Event()
         self._fetch_idle.set()
         self._client.set_rebalance_callback(self)
+
+    @property
+    def metric_transport(self) -> str:
+        """Expose the bounded connection label for metrics only."""
+        return self._client.metric_transport
 
     @property
     def queued_records(self) -> int:

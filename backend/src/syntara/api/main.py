@@ -84,6 +84,7 @@ from syntara.metrics.internal_api import (
     metrics_store_reset,
     metrics_store_summary,
 )
+from syntara.metrics.kafka_observations import PERF_TEST_MODE_SETTING, get_kafka_observation_collector
 from syntara.metrics.middleware import MetricsMiddleware
 from syntara.metrics.openmetrics import openmetrics_endpoint
 from syntara.metrics.queue_depth_poller import get_queue_depth_poller
@@ -193,6 +194,8 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
     # Initialize the process-wide settings cache
     runtime_settings = SettingsCache(session_factory=AsyncSessionLocal)
     set_runtime_settings(runtime_settings)
+    if await runtime_settings.get_bool(PERF_TEST_MODE_SETTING, default=False):
+        await get_kafka_observation_collector().enable()
 
     # Install database metrics event listeners on the main engine.
     from syntara.metrics.database import install_database_metrics  # noqa: PLC0415
@@ -311,6 +314,7 @@ async def _lifespan_shutdown(resources: dict[str, Any]) -> None:
     await resources["session_cleanup_worker"].stop()
     await resources["metrics_cleanup_worker"].stop()
     await resources["completion_poller"].stop()
+    await get_kafka_observation_collector().close()
 
     await resources["periodic_collector"].stop()
     logger.info("Periodic analytics collector stopped")

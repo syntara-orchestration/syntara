@@ -4,6 +4,7 @@ import asyncio
 import signal
 import subprocess
 import sys
+from contextlib import nullcontext
 from textwrap import dedent
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -85,6 +86,12 @@ def audit_lifecycle(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 @pytest.fixture(autouse=True)
 def use_ephemeral_health_port(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(entrypoint, "EventWorkerHealth", lambda: EventWorkerHealth(port=0))
+
+
+@pytest.fixture(autouse=True)
+def isolate_kafka_observation_writer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the entrypoint tests independent of Redis-backed metrics."""
+    monkeypatch.setattr(entrypoint, "kafka_observation_writer", nullcontext)
 
 
 @pytest.mark.parametrize(
