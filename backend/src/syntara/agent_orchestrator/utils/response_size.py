@@ -16,7 +16,11 @@ AGENT_RESPONSE_SIZE_SETTING = "agentic.max_response_size_bytes"
 
 async def get_max_agent_response_bytes() -> int:
     """Return the configured response limit, falling back to the safe default."""
-    return await get_runtime_settings().get_int(
+    try:
+        settings = get_runtime_settings()
+    except RuntimeError:
+        return DEFAULT_MAX_AGENT_RESPONSE_BYTES
+    return await settings.get_int(
         AGENT_RESPONSE_SIZE_SETTING,
         default=DEFAULT_MAX_AGENT_RESPONSE_BYTES,
     )
