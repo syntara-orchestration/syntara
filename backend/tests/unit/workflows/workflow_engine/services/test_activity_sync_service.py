@@ -2824,10 +2824,10 @@ class TestSyncNodesToTerminalStatus:
         metadata = self._create_metadata(activity_index_map={"approval": 0, "script": 1})
         metadata.activity_definitions_map = {
             "approval": {"type": "approval"},
-            "script": {"type": "script"},
+            "script": {"type": "script_python"},
         }
         approval_inputs = {"decision_window": 60}
-        script_inputs = {"language": "python", "code": "print('hello')"}
+        script_inputs = {"code": "print('hello')"}
         handle = AsyncMock()
         handle.query = AsyncMock(
             side_effect=[
