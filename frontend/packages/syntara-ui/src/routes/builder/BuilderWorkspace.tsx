@@ -104,6 +104,7 @@ export function BuilderWorkspace({
         <FlexItem
           className={styles.canvasFlexItem}
           style={{ pointerEvents: isStepEditorOpen && !versionPanel.isViewingVersion ? 'none' : 'auto' }}
+          inert={isStepEditorOpen}
         >
           <SynPanelStack>
             {workspace.showCanvas && (
