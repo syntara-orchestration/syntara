@@ -59,6 +59,7 @@ class ActivitySyncMonitorMixin:
     _process_activity_failed: Any
     _process_activity_timed_out: Any
     _process_activity_canceled: Any
+    _process_child_workflow_completed: Any
 
     async def _handle_event_post_processing(
         self,
@@ -102,6 +103,16 @@ class ActivitySyncMonitorMixin:
             EventType.EVENT_TYPE_ACTIVITY_TASK_CANCELED,
         }:
             # Update metadata with the event ID before syncing
+            metadata.last_processed_event_id = event.event_id
+            await self._sync_activities_to_db(metadata, handle)
+            return event.event_id
+
+        # A sub-workflow node is terminalized mid-run when its child workflow
+        # completes successfully (see _process_child_workflow_completed). Sync so
+        # the COMPLETED status reaches the DB/UI immediately instead of waiting for
+        # parent finalization. A no-op when the child was a business failure,
+        # looped, or untracked (nothing was queued for sync).
+        if event.event_type == EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED:
             metadata.last_processed_event_id = event.event_id
             await self._sync_activities_to_db(metadata, handle)
             return event.event_id
@@ -445,3 +456,5 @@ class ActivitySyncMonitorMixin:
             self._process_activity_timed_out(event, metadata)
         elif event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_CANCELED:
             self._process_activity_canceled(event, metadata)
+        elif event_type == EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED:
+            self._process_child_workflow_completed(event, metadata)
