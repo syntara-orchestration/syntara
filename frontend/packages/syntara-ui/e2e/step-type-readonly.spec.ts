@@ -239,6 +239,75 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
     }
   })
 
+  test('a step of a read-only workflow opens for viewing with its fields disabled', async ({ app }) => {
+    const workflowName = buildUniqueName('step-type-readonly-view-step')
+    let workflowId: string | undefined
+
+    try {
+      const workflow = await createWaitWorkflow(app, workflowName)
+      workflowId = workflow.id
+      await denyWaitSteps(app)
+
+      await openWorkflowInBuilder(app, workflowName, workflow.id)
+      await expect(app.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
+      await expect(app.getByRole('button', { name: 'Edit Wait', exact: true })).toHaveCount(0)
+      await expect(app.getByRole('button', { name: 'Step actions menu' })).toHaveCount(0)
+
+      await app.getByRole('button', { name: 'View Wait', exact: true }).click()
+      await expectWaitFormIsViewOnly(app)
+      await expect(app.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
+    } finally {
+      if (workflowId) await deleteWorkflowViaApi(app, workflowId)
+    }
+  })
+
+  test('a step of a previous version opens for viewing with its fields disabled', async ({ app }) => {
+    const workflowName = buildUniqueName('previous-version-view-step')
+    let workflowId: string | undefined
+
+    try {
+      const workflow = await createWaitWorkflow(app, workflowName)
+      workflowId = workflow.id
+      const update = await apiRequest(app, 'patch', `/workflows/${workflow.id}`, {
+        data: { workflow_definition: waitWorkflowDefinition(workflowName, 2) },
+      })
+      expect(update.ok()).toBeTruthy()
+
+      // Hold the previous version back: until it arrives, the canvas still shows the latest draft's steps.
+      let releaseVersion = () => {}
+      const versionReleased = new Promise<void>((resolve) => {
+        releaseVersion = resolve
+      })
+      await app.route(`**/workflows/${workflow.id}/versions/${workflow.versionNumber}`, async (route) => {
+        await versionReleased
+        await route.continue()
+      })
+
+      await openWorkflowInBuilder(app, workflowName, workflow.id)
+      await app.getByRole('button', { name: 'Workflow actions' }).click()
+      await app.getByRole('menuitem', { name: 'Version history' }).click()
+      await app
+        .getByRole('listitem')
+        .filter({
+          has: app.getByRole('button', { name: `Actions for version ${workflow.versionNumber}`, exact: true }),
+        })
+        .click()
+      await expect(app.getByRole('button', { name: 'Restore version' })).toBeVisible()
+      await expect(app.getByRole('button', { name: 'Edit Wait', exact: true })).toHaveCount(0)
+      await expect(app.getByRole('button', { name: 'Step actions menu' })).toHaveCount(0)
+      await expect(app.getByRole('button', { name: 'View Wait', exact: true })).toHaveCount(0)
+
+      releaseVersion()
+      await app.getByRole('button', { name: 'View Wait', exact: true }).click()
+      await expect(
+        app.getByText('You are viewing a previous version. Return to the editor to make changes.')
+      ).toBeVisible()
+      await expectWaitFormIsViewOnly(app)
+    } finally {
+      if (workflowId) await deleteWorkflowViaApi(app, workflowId)
+    }
+  })
+
   test('step-type permissions stay scoped to each workflow project in the list menu', async ({ app }) => {
     const deniedProjectName = buildUniqueName('step-type-denied-project')
     const allowedProjectName = buildUniqueName('step-type-allowed-project')

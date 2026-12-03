@@ -44,6 +44,8 @@ type BuilderFlowCanvasProps = {
   readOnlyProp?: boolean
   effectiveExecutionStatus: string | null
   isReadOnly: boolean
+  /** A previous version is selected and its steps have not arrived yet. */
+  isVersionLoading?: boolean
   nodes: NodeType[]
   retryPreviewNodeIds?: readonly string[]
   edges: EdgeType[]
@@ -124,6 +126,7 @@ export function BuilderFlowCanvas({
   readOnlyProp,
   effectiveExecutionStatus,
   isReadOnly,
+  isVersionLoading = false,
   nodes,
   retryPreviewNodeIds = [],
   edges,
@@ -214,9 +217,17 @@ export function BuilderFlowCanvas({
         readOnlyProp ? `${canvasStyles.canvasContainer} ${styles.readonlyCanvas}` : canvasStyles.canvasContainer
       }
     >
+      <span role="status" className="pf-v6-u-screen-reader">
+        {isVersionLoading ? 'Loading version' : ''}
+      </span>
       {effectiveExecutionStatus === 'running' && (
         <div className={canvasStyles.executionSpinner}>
-          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} />
+          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} aria-label="Workflow running" />
+        </div>
+      )}
+      {isVersionLoading && effectiveExecutionStatus !== 'running' && (
+        <div className={canvasStyles.executionSpinner}>
+          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} aria-label="Loading version" />
         </div>
       )}
       <ReactFlow<NodeType, EdgeType>

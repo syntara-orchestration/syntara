@@ -205,6 +205,7 @@ export function BuilderFlow(props: BuilderFlowProps) {
         readOnlyProp={readOnlyProp}
         effectiveExecutionStatus={effectiveExecutionStatus}
         isReadOnly={isReadOnly}
+        isVersionLoading={isVersionLoading}
         nodes={nodes}
         retryPreviewNodeIds={retryPreviewNodeIds}
         edges={edges}

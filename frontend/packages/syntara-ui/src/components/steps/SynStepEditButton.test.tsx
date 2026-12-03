@@ -28,14 +28,27 @@ describe('SynStepEditButton', () => {
     expect(screen.getByRole('button', { name: 'Edit Deploy' })).toHaveClass('custom-edit')
   })
 
-  it('uses a short visual tooltip and keeps the step name in the accessible name', async () => {
+  it('keeps the step name in the accessible name and adds no tooltip that repeats the label', async () => {
     const user = userEvent.setup()
     render(<SynStepEditButton stepTitle="Deploy to production with a very long name" onClick={vi.fn()} />)
 
     const button = screen.getByRole('button', { name: 'Edit Deploy to production with a very long name' })
+    expect(button).toHaveTextContent('Edit')
     await user.hover(button)
 
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Edit step')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(button).not.toHaveAccessibleDescription()
+  })
+
+  it('is labelled for viewing in view mode', async () => {
+    const user = userEvent.setup()
+    const onView = vi.fn()
+    render(<SynStepEditButton stepTitle="Deploy" onClick={onView} mode="view" />)
+
+    const button = screen.getByRole('button', { name: 'View Deploy' })
+    expect(button).toHaveTextContent('View')
+    await user.click(button)
+    expect(onView).toHaveBeenCalledTimes(1)
   })
 
   it('is labelled for viewing in view mode', async () => {
