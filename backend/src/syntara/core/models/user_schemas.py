@@ -25,12 +25,13 @@ from syntara.core.models.user import AuthType
 def normalize_username_or_raise(value: str) -> str:
     """Return the stored form of a username, or raise if it cannot be stored.
 
-    Normalizes with ``normalize_username`` (drops zero-width characters,
-    trims, lowercases) so a username cannot be a padded copy of an existing
-    name (e.g. ``"admin "`` or ``"admin<zero-width space>"`` impersonating
-    ``admin``). Raises SafeValueError when nothing visible remains, or when
-    the stored value is longer than the field limit. The length is checked
-    after lowercasing because lowercasing can make a name longer.
+    Normalizes with ``normalize_username`` (NFKC, drops invisible
+    characters, lowercases, trims) so a username cannot be a lookalike copy
+    of an existing name (e.g. ``"admin "``, ``"admin<zero-width space>"`` or
+    fullwidth ``admin``). Raises SafeValueError when nothing visible remains,
+    or when the stored value is longer than the field limit. The length is
+    checked on the final value because NFKC and lowercasing can make a name
+    longer.
     """
     normalized = normalize_username(value)
     if not normalized:

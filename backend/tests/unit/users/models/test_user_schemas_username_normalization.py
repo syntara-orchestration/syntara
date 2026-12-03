@@ -48,6 +48,10 @@ class TestUserCreateUsernameNormalization:
         user = UserCreate(username=" Bob ", password=_PASSWORD)
         assert user.username == "bob"
 
+    def test_folds_compatibility_forms(self) -> None:
+        user = UserCreate(username="\uff41\uff44\uff4d\uff49\uff4e", password=_PASSWORD)
+        assert user.username == "admin"
+
     def test_rejects_name_that_grows_past_max_length_when_lowercased(self) -> None:
         # U+0130 lowercases to two code points: 200 characters pass the raw
         # max_length check but the stored value would be 400
