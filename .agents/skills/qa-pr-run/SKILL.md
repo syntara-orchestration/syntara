@@ -41,10 +41,12 @@ fixtures or services explicitly blocked until they are independently provided.
 ## 2. Execute in an isolated local view
 
 Use a fresh isolated browser process or context, never the user's everyday
-profile or an unrelated tab. Show the user the live plan when the browser
-controller supports it. Follow [browser-session.md](references/browser-session.md)
-and [agent-run.md](references/agent-run.md) for visible interaction, evidence,
-verdicts, and review.
+profile or an unrelated tab. Give the user the live plan's `/watch` URL; the
+user opens it in their own local browser. A separate CUA or visible-browser
+integration is optional and must not block the run when its access host is
+unavailable. Follow [browser-session.md](references/browser-session.md) and
+[agent-run.md](references/agent-run.md) for interaction, evidence, verdicts,
+and review.
 
 Record each check as `pass`, `fail`, `blocked`, or `needs-human` with the
 observed result. Capture relevant evidence for each desktop, phone, or backend

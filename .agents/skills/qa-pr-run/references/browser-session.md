@@ -9,10 +9,17 @@ fresh isolated process. Keep its terminal session open while testing.
 QA_PLAYWRIGHT_PROJECT=<frontend-project-with-playwright> npm --prefix packages/qa-tools run -s qa-run -- browser http://127.0.0.1:<shared-port> http://localhost:<app-port>/
 ```
 
-Give the user the shared server's `/watch` URL before starting checks. The
-controller continuously sends JPEG frames to that view. The `/watch` toolbar
-offers Desktop (1280×800) and Phone (390×844). Selecting a preset changes the
-isolated page's CSS viewport and the toolbar reports the applied dimensions.
+Give the user the shared server's `/watch` URL before starting checks. Open it
+in the user's local browser; do not route it through a containerized, remote,
+or CUA browser service, where `127.0.0.1` refers to that service's host. If a
+configured visible-browser integration reports that its browser access host is
+unavailable, record that as an integration limitation and continue. The
+isolated controller is unaffected and keeps publishing frames to `/watch`.
+
+The controller continuously sends JPEG frames to that view. The `/watch`
+toolbar offers Desktop (1280×800) and Phone (390×844). Selecting a preset
+changes the isolated page's CSS viewport and the toolbar reports the applied
+dimensions.
 The agent should apply the Phone size with `resize` and continue the same
 planned check; it should not wait for the user to click the toolbar. The
 toolbar does not enable touch input or mobile browser emulation.
