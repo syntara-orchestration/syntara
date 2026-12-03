@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import json
+import os
 import re
 import time
 from collections import defaultdict
@@ -12,9 +13,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    import ssl
     from collections.abc import Callable
 
 import click
+import httpx
 import typer
 
 from .auth import save_token
@@ -22,6 +25,7 @@ from .benchmark import note, phase
 
 _MAX_RATE_LIMIT_RETRIES = 3
 _HTTP_429_TOO_MANY_REQUESTS = 429
+_TLS_TRUST_ENVIRONMENT_VARIABLES = ("SSL_CERT_FILE", "SSL_CERT_DIR")
 
 # ---------------------------------------------------------------------------
 # Helpers (ported from tools/generate_cli.py)
@@ -73,6 +77,23 @@ def _operationid_to_command(operation_id: str, tag_module: str) -> str:
         name = name[len(singular) + 1 :]
 
     return name.replace("_", "-")
+
+
+def _is_tls_trust_configuration_error(exc: BaseException) -> bool:
+    """Return whether an OSError came from configured default TLS trust material."""
+    return isinstance(exc, OSError) and any(
+        os.environ.get(name) is not None for name in _TLS_TRUST_ENVIRONMENT_VARIABLES
+    )
+
+
+def _certificate_verification_guidance(detail: str) -> str:
+    """Return guidance specific to the certificate verification failure."""
+    normalized_detail = detail.casefold()
+    if "hostname mismatch" in normalized_detail or "certificate is not valid for" in normalized_detail:
+        return "Check that --base-url matches a hostname listed in the server certificate."
+    if "certificate has expired" in normalized_detail:
+        return "Renew the server certificate, or correct the system clock if it is inaccurate."
+    return "If the server uses a private CA, pass its CA bundle with --ca-bundle."
 
 
 def _discover_endpoint_modules() -> dict[str, list[str]]:
@@ -247,7 +268,13 @@ def _parse_endpoints(spec: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
 # ---------------------------------------------------------------------------
 
 
-def _create_client(base_url: str, token: str | None, *, needs_auth: bool) -> object:
+def _create_client(
+    base_url: str,
+    token: str | None,
+    *,
+    needs_auth: bool,
+    verify_ssl: bool | ssl.SSLContext = True,
+) -> object:
     """Instantiate the appropriate API client."""
     with phase("request.create_client.import_client_module"):
         client_mod = importlib.import_module("syntara_api_client.client")
@@ -257,8 +284,8 @@ def _create_client(base_url: str, token: str | None, *, needs_auth: bool) -> obj
             if not token:
                 typer.echo("Error: --token or APP_CLI_TOKEN required", err=True)
                 raise typer.Exit(1)
-            return client_mod.AuthenticatedClient(base_url=api_url, token=token, verify_ssl=False)
-        return client_mod.Client(base_url=api_url, verify_ssl=False)
+            return client_mod.AuthenticatedClient(base_url=api_url, token=token, verify_ssl=verify_ssl)
+        return client_mod.Client(base_url=api_url, verify_ssl=verify_ssl)
 
 
 def _build_body_data(
@@ -303,7 +330,27 @@ def _call_with_rate_limit_retry(ep_mod: Any, client: object, api_kwargs: dict[st
     """Execute an API call, retrying on 429 with Retry-After backoff."""
     for attempt in range(_MAX_RATE_LIMIT_RETRIES + 1):
         with phase("request.api_call"):
-            response = ep_mod.sync_detailed(client=client, **api_kwargs)
+            try:
+                response = ep_mod.sync_detailed(client=client, **api_kwargs)
+            except httpx.TransportError as exc:
+                detail = str(exc)
+                if "CERTIFICATE_VERIFY_FAILED" in detail:
+                    guidance = _certificate_verification_guidance(detail)
+                    typer.echo(
+                        f"Error: TLS certificate verification failed. {guidance}",
+                        err=True,
+                    )
+                else:
+                    typer.echo(f"Error: connection failed: {detail}", err=True)
+                raise typer.Exit(1) from None
+            except OSError as exc:
+                if not _is_tls_trust_configuration_error(exc):
+                    raise
+                typer.echo(
+                    "Error: TLS trust configuration is invalid. Check SSL_CERT_FILE and SSL_CERT_DIR.",
+                    err=True,
+                )
+                raise typer.Exit(1) from None
 
         if response.status_code.value != _HTTP_429_TOO_MANY_REQUESTS:
             if not response.is_success:
@@ -366,7 +413,12 @@ def _make_command_callback(
         with phase("request.command_total"):
             base_url: str = ctx.obj["base_url"]
             with phase("request.create_client"):
-                client = _create_client(base_url, ctx.obj.get("token"), needs_auth=needs_auth)
+                client = _create_client(
+                    base_url,
+                    ctx.obj.get("token"),
+                    needs_auth=needs_auth,
+                    verify_ssl=ctx.obj["verify_ssl"],
+                )
 
             api_kwargs: dict[str, Any] = {}
             with phase("request.build_path_params"):
