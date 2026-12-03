@@ -20,6 +20,7 @@ from syntara.execution_plane.commands import completion as command_completion
 from syntara.execution_plane.commands.activity_resolution import CompletionResolution
 from syntara.execution_plane.commands.completion import CompletionCommandHandler
 from syntara.execution_plane.commands.context import AOCommandContext
+from syntara.execution_plane.commands.errors import CommandResourceStateError, CommandResourceStateReason
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflows.executions_router import get_temporal_execution_service
 from syntara.workflows.models.execution import Execution
@@ -68,6 +69,32 @@ def completion(work_item_id: UUID, runtime_context: dict[str, object]):
         destination_id="syntara-orchestration",
         client_id="syntara-orchestration",
     )
+
+
+@pytest.mark.asyncio
+async def test_completion_command_returns_resource_state_detail(
+    callback: tuple[FastAPI, AsyncMock, MagicMock, Execution],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, _, _, _ = callback
+    work_item_id = uuid4()
+    message = completion(work_item_id, {"execution_id": str(uuid4()), "workflow_id": str(uuid4())})
+
+    async def reject_command(
+        _self: CompletionCommandHandler,
+        _message: MessageEnvelope,
+        _payload: object,
+        _context: AOCommandContext,
+    ) -> object:
+        raise CommandResourceStateError(CommandResourceStateReason.COMMAND_INELIGIBLE)
+
+    monkeypatch.setattr(CompletionCommandHandler, "handle", reject_command)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": str(CommandResourceStateReason.COMMAND_INELIGIBLE)}
 
 
 def _plugin_manifest() -> dict[str, object]:
