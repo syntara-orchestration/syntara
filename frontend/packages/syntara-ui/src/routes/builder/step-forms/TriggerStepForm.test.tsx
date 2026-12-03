@@ -71,16 +71,17 @@ async function submitTriggerForm() {
   await submitForm()
 }
 
-function expectAuthorizedServiceAccountsFieldRequired() {
+function expectAuthorizedServiceAccountsOptionalForDraft() {
+  expect(screen.getByLabelText(/^Authorized service accounts/i)).toBeInTheDocument()
   expect(
-    screen.getByText((_content, element) => {
+    screen.queryByText((_content, element) => {
       if (element?.tagName !== 'LABEL') {
         return false
       }
       const text = element.textContent ?? ''
       return text.includes('Authorized service accounts') && text.includes('*')
     })
-  ).toBeInTheDocument()
+  ).not.toBeInTheDocument()
 }
 
 describe('TriggerStepForm Component', () => {
@@ -447,12 +448,12 @@ describe('TriggerStepForm Component', () => {
       expect(screen.queryByTestId('schedule-builder-fields')).not.toBeInTheDocument()
     })
 
-    it('marks authorized service accounts as required', () => {
+    it('does not mark authorized service accounts as required for draft saves', () => {
       renderWithHeader(
         <TriggerStepForm onSubmit={mockOnSubmit} initialData={{ triggerType: TriggerTypeEnum.WEBHOOK_TRIGGER }} />
       )
 
-      expectAuthorizedServiceAccountsFieldRequired()
+      expectAuthorizedServiceAccountsOptionalForDraft()
     })
 
     it('allows saving a draft trigger with no authorized service accounts selected', async () => {
@@ -579,12 +580,12 @@ describe('TriggerStepForm Component', () => {
       })
     })
 
-    it('marks authorized service accounts as required', () => {
+    it('does not mark authorized service accounts as required for draft saves', () => {
       renderWithHeader(
         <TriggerStepForm onSubmit={mockOnSubmit} initialData={{ triggerType: TriggerTypeEnum.EDA_TRIGGER }} />
       )
 
-      expectAuthorizedServiceAccountsFieldRequired()
+      expectAuthorizedServiceAccountsOptionalForDraft()
     })
 
     it('allows saving a draft trigger with no authorized service accounts selected', async () => {
