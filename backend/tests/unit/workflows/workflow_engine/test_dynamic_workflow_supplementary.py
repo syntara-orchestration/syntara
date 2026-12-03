@@ -693,6 +693,54 @@ class TestLoopBodyCompleteEdgeCases:
         assert wf._loop_body_complete("outer_loop") is True
 
 
+class TestLoopBodyCompleteWithUnresolvedBranch:
+    """A detached or skipped loop-body node must not stall the loop forever.
+
+    `_loop_body_complete` only asks whether each tracked body node has a resolver
+    namespace entry. A node that an ANY converge detached (because it was still
+    in flight when the gate fired) or that was skipped (e.g. downstream of a
+    continue-on-failure step) never gets one, even though both outcomes are
+    final and successful from the loop's perspective. Today that leaves the
+    loop body "incomplete" forever, so the loop never starts its next
+    iteration, and both assertions below fail against the current
+    implementation.
+    """
+
+    def test_detached_branch_does_not_block_loop_body_complete(self) -> None:
+        """An ANY converge's detached in-flight sibling must not stall re-iteration.
+
+        Mirrors the issue's repro: `fast` and `slow` both feed an ANY converge
+        with n_required=1; the converge fires on `fast` and detaches `slow`
+        because it is still running. `post` runs after the converge.
+        """
+        wf = _make_workflow()
+        wf.loop_body_map["fast"] = "loop_node"
+        wf.loop_body_map["slow"] = "loop_node"
+        wf.loop_body_map["post"] = "loop_node"
+        wf.resolver.set_namespace("fast", {"status": "completed"})
+        wf.resolver.set_namespace("post", {"status": "completed"})
+        wf._detached_nodes.add("slow")
+
+        assert wf._loop_body_complete("loop_node") is True
+
+    def test_skipped_branch_does_not_block_loop_body_complete(self) -> None:
+        """A node skipped ahead of an ALL converge must not stall re-iteration.
+
+        Mirrors the issue's secondary case: a step after a continue-on-failure
+        body node is skipped before an ALL converge, so it never reports to
+        the resolver either.
+        """
+        wf = _make_workflow()
+        wf.loop_body_map["cof_step"] = "loop_node"
+        wf.loop_body_map["skipped_after_cof"] = "loop_node"
+        wf.loop_body_map["converge_node"] = "loop_node"
+        wf.resolver.set_namespace("cof_step", {"status": "failed"})
+        wf.resolver.set_namespace("converge_node", {"status": "completed"})
+        wf.skipped_nodes.add("skipped_after_cof")
+
+        assert wf._loop_body_complete("loop_node") is True
+
+
 class TestCheckLoopBodyCompletionGuard:
     """Failed parent loops must not be re-iterated.
 
@@ -813,6 +861,22 @@ class TestClearLoopBodyEdgeCases:
         assert "unrelated" in wf.loop_body_map
         assert wf.loop_iteration_results["loop_1"]["body_a.x"] == [1]
         assert wf.loop_iteration_results["loop_1"]["body_b.y"] == [2]
+
+    def test_clear_loop_body_discards_detached_nodes(self) -> None:
+        """A node detached in one iteration must get its own race in the next.
+
+        Node IDs are reused across iterations, so leaving a prior iteration's
+        detachment in ``_detached_nodes`` would make a fresh occurrence of the
+        same node look already-resolved before it ever runs.
+        """
+        wf = _make_workflow()
+        wf.loop_body_map["slow"] = "loop_1"
+        wf.resolver.set_namespace("slow", {"status": "completed"})
+        wf._detached_nodes.add("slow")
+
+        wf._clear_loop_body("loop_1")
+
+        assert "slow" not in wf._detached_nodes
 
 
 class TestLoopStillIteratingConverge:
