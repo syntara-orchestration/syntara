@@ -425,7 +425,8 @@ class GenericAgent(BaseAgent):
 
         token_entry = self._build_token_usage_entry(raw_message) if raw_message is not None else None
         self._write_node_token_delta(state, [token_entry] if token_entry is not None else [])
-        state["messages"] = [raw_message] if raw_message is not None else []
+        if raw_message is not None:
+            state["messages"] = [self._routing_safe_message(raw_message, parsed_output)]
 
         result_dict = GenericAgentResponse(
             content=parsed_output,
@@ -754,6 +755,26 @@ class GenericAgent(BaseAgent):
         """
         state["llm_token_usage_log"] = [*self._retry_billed_token_entries, *entries]
         self._retry_billed_token_entries.clear()
+
+    @staticmethod
+    def _routing_safe_message(raw_message: AIMessage, parsed_output: object) -> AIMessage:
+        """Return the message to store for graph routing after structured output.
+
+        A gateway that forces the structured result into a tool call leaves
+        ``tool_calls`` on the raw message. The graph routes any message with
+        tool calls to the ToolNode, which has no matching tool for a toolless
+        agent — every recovered completion would dispatch a bogus tool call and
+        re-enter the agent for another billed structured call. The resolved
+        answer is therefore stored as plain JSON content with the tool calls
+        stripped, so the node routes to END.
+        """
+        if not raw_message.tool_calls:
+            return raw_message
+        return AIMessage(
+            content=_json.dumps(parsed_output),
+            response_metadata=raw_message.response_metadata,
+            usage_metadata=raw_message.usage_metadata,
+        )
 
     def _stash_node_token_delta(self, state: AgentState) -> None:
         """Park this execution's billed-token entries for the next retry attempt.
