@@ -9,6 +9,7 @@ import pytest
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.audit.events.function_execution import FunctionExecutionEvent, FunctionExecutionHandler
+from syntara.auth.audit.login_attempt import LoginAttemptEvent, LoginErrorReason, LoginMethod
 from syntara.auth.dependencies import get_refresh_token
 from syntara.auth.exceptions import (
     AuthenticationRequiredError,
@@ -32,6 +33,7 @@ from syntara.auth.schemas import CsrfTokenResponse, LoginRequest
 from syntara.auth.services.oidc_service import OIDCError
 from syntara.auth.services.token_service import TokenPayload
 from syntara.auth.session.session_store import SessionInfo
+from syntara.core.constants import FieldLimits
 from syntara.core.models import User
 from syntara.identity_providers.models.identity_provider_configuration import OIDCConfiguration
 
@@ -332,11 +334,23 @@ class TestLoginEndpoint:
 
         with (
             patch("syntara.auth.router.get_runtime_settings", _mock_runtime_settings()),
+            patch("syntara.auth.router.AuditEventDispatcher.dispatch") as mock_dispatch,
             pytest.raises(AuthenticationRequiredError),
         ):
             await login(body, request, response, db)
 
         db.exec.assert_not_called()
+
+        # Like the other failed sign-in branches, the attempt is audited as an
+        # unknown user, with the username truncated to the field limit
+        login_events = [
+            call.args[0] for call in mock_dispatch.call_args_list if isinstance(call.args[0], LoginAttemptEvent)
+        ]
+        assert len(login_events) == 1
+        event = login_events[0]
+        assert event.error_type == LoginErrorReason.UNKNOWN_USER
+        assert event.method == LoginMethod.PASSWORD
+        assert event.username == "a" * FieldLimits.NAME_MAX_LENGTH
 
     @pytest.mark.asyncio
     async def test_login_rejects_wrong_password(self) -> None:
