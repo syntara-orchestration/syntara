@@ -4,33 +4,35 @@ import { z } from 'zod'
 import type { Page } from '../fixtures'
 
 const definitionSchema = z.looseObject({
-  nodes: z.array(z.looseObject({ id: z.string(), type: z.string(), parameters: z.record(z.string(), z.unknown()) })),
+  nodes: z.array(z.looseObject({ id: z.string(), type: z.string(), name: z.string().nullish() })),
 })
 
-function validationFor(
-  definition: z.infer<typeof definitionSchema>
+function advisoryResultForDraft(
+  definition: z.infer<typeof definitionSchema>,
+  draftNodeName: string
 ): WorkflowAPI.components['schemas']['ValidationResult'] {
+  const draft = definition.nodes.find(
+    (node) => node.type === ActivityTypeEnum.KAFKA_PUBLISH && node.name === draftNodeName
+  )
   const findings: WorkflowAPI.components['schemas']['ValidationFinding'][] = []
-  for (const node of definition.nodes.filter((node) => node.type === ActivityTypeEnum.KAFKA_PUBLISH)) {
-    for (const field of ['integration_id', 'credential_id', 'topic', 'payload']) {
-      if (node.parameters[field] !== undefined && node.parameters[field] !== '') continue
-      findings.push({
-        severity: 'error',
-        category: 'missing_field',
-        node_id: node.id,
-        field_path: `parameters.${field}`,
-        message: field === 'payload' ? 'JSON payload is required' : `${field} is required`,
-      })
-    }
+  if (draft) {
+    findings.push({
+      severity: 'error',
+      category: 'schema_violation',
+      node_id: draft.id,
+      field_path: 'parameters.payload',
+      message: 'This Kafka Publish draft is incomplete.',
+    })
   }
   return { is_valid: findings.length === 0, error_count: findings.length, warning_count: 0, findings }
 }
 
 export async function mockKafkaAdvisorySaves(
   app: Page,
+  draftNodeName: string,
   { workflowId, omitCreatedVersion }: { workflowId?: string; omitCreatedVersion?: boolean } = {}
 ) {
-  // Keep the real mock API's persistence; supply the production advisory validation contract.
+  // Keep the mock API's persistence and attach a canned advisory finding to the named draft.
   await app.route(
     (url) => {
       const path = url.pathname
@@ -46,7 +48,7 @@ export async function mockKafkaAdvisorySaves(
       if (path.endsWith('/validate')) {
         const body: unknown = request.postDataJSON()
         const { workflow_definition: definition } = z.object({ workflow_definition: definitionSchema }).parse(body)
-        await route.fulfill({ json: validationFor(definition) })
+        await route.fulfill({ json: advisoryResultForDraft(definition, draftNodeName) })
         return
       }
       if (method === 'GET' && path === '/api/v1/workflows') return route.fallback()
@@ -65,7 +67,7 @@ export async function mockKafkaAdvisorySaves(
         ? z.object({ workflow_definition: definitionSchema.optional() }).parse(requestBody).workflow_definition
         : data.version?.workflow_definition
       if (!definition) return route.fulfill({ response })
-      const validation = validationFor(definition)
+      const validation = advisoryResultForDraft(definition, draftNodeName)
       const json = {
         ...data,
         has_validation_issues: !validation.is_valid,
