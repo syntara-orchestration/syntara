@@ -25,15 +25,19 @@ from syntara.core.models.user import AuthType
 def normalize_username_or_raise(value: str) -> str:
     """Normalize a username, rejecting values with no visible characters left.
 
-    Trims surrounding whitespace and drops invisible characters so a
-    username cannot render as an existing name (e.g. ``"admin "`` or
+    Trims surrounding whitespace, collapses whitespace runs, folds Unicode
+    compatibility forms, and drops invisible characters so a username
+    cannot render as an existing name (e.g. ``"admin "`` or
     ``"admin<zero-width space>"`` impersonating ``admin``). Raises
-    SafeValueError when nothing visible remains, so the empty result is
-    never stored.
+    SafeValueError when nothing visible remains or when normalization
+    grows the value past the field limit, so neither result is stored.
     """
     normalized = normalize_username(value)
     if not normalized:
         msg = "Username must contain at least one visible character"
+        raise SafeValueError(msg)
+    if len(normalized) > FieldLimits.NAME_MAX_LENGTH:
+        msg = f"Username must be at most {FieldLimits.NAME_MAX_LENGTH} characters after normalization"
         raise SafeValueError(msg)
     return normalized
 
@@ -104,8 +108,10 @@ class UserUpdate(SQLModel):
 
     @field_validator("username")
     @classmethod
-    def check_username_normalized(cls, v: str) -> str:
+    def check_username_normalized(cls, v: str | None) -> str | None:
         """Trim and drop invisible characters so usernames cannot spoof each other."""
+        if v is None:
+            return None
         return normalize_username_or_raise(v)
 
 

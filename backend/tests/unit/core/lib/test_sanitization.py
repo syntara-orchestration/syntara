@@ -1,6 +1,9 @@
 """Unit tests for shared sanitization utilities."""
 
+import unicodedata
+
 from syntara.core.lib.sanitization import (
+    _INVISIBLE_CODE_POINT_RANGES,
     escape_control_chars,
     has_control_chars,
     normalize_username,
@@ -126,7 +129,7 @@ class TestEscapeControlChars:
 
 
 class TestNormalizeUsername:
-    """Tests for normalize_username (invisible-character removal + trim).
+    """Tests for normalize_username (NFKC + invisible-character removal + trim).
 
     Guards against lookalike usernames: a name that renders as ``admin``
     must normalize to ``admin`` so uniqueness checks catch it.
@@ -160,7 +163,7 @@ class TestNormalizeUsername:
         assert normalize_username("ad" + "\u00ad" + "min") == "admin"
 
     def test_removes_variation_selectors(self) -> None:
-        assert normalize_username("admin️") == "admin"
+        assert normalize_username("admin\ufe0f") == "admin"
         assert normalize_username("ad" + "\U000e0100" + "min") == "admin"
 
     def test_removes_bidi_controls(self) -> None:
@@ -173,17 +176,60 @@ class TestNormalizeUsername:
         assert normalize_username("admin\n") == "admin"
 
     def test_removes_mongolian_free_variation_selectors(self) -> None:
-        assert normalize_username("ad" + "᠋" + "min") == "admin"
+        # FVS1 (U+180B) through FVS4 (U+180F)
+        assert normalize_username("ad" + "\u180b" + "min") == "admin"
+        assert normalize_username("ad" + "\u180f" + "min") == "admin"
+
+    def test_removes_hangul_filler(self) -> None:
+        # U+3164 renders as a blank in CJK fonts, a classic invisible-name trick
+        assert normalize_username("admin\u3164") == "admin"
+        assert normalize_username("ad" + "\u3164" + "min") == "admin"
+
+    def test_removes_reserved_ignorable_code_points(self) -> None:
+        # U+2065 and the U+E0000..U+E0FFF tag block are unassigned but
+        # default-ignorable, and shaping engines hide them entirely
+        assert normalize_username("ad" + "\u2065" + "min") == "admin"
+        assert normalize_username("ad" + "\U000e0080" + "min") == "admin"
+        assert normalize_username("ad" + "\U000e01f0" + "min") == "admin"
+        assert normalize_username("ad" + "\U000e0041" + "min") == "admin"
+
+    def test_removes_blank_glyph_characters(self) -> None:
+        # Braille pattern blank (U+2800) and musical null notehead (U+1D159)
+        # draw as empty space in common fonts but are not default-ignorable
+        assert normalize_username("admin\u2800") == "admin"
+        assert normalize_username("admin\U0001d159") == "admin"
+
+    def test_nfkc_folds_mathematical_alphanumerics(self) -> None:
+        # Mathematical sans-serif small letters fold to plain ASCII
+        assert normalize_username("\U0001d5ba\U0001d5bd\U0001d5c6\U0001d5c2\U0001d5c7") == "admin"
+
+    def test_nfkc_folds_fullwidth_letters(self) -> None:
+        assert normalize_username("\uff41\uff44\uff4d\uff49\uff4e") == "admin"
+
+    def test_nfkc_folds_ligatures(self) -> None:
+        assert normalize_username("\ufb01le") == "file"
+
+    def test_nfkc_composes_decomposed_accents(self) -> None:
+        # Decomposed e + combining acute must equal the precomposed form
+        assert normalize_username("jose\u0301") == "jos\u00e9"
+
+    def test_nfkc_folds_inner_no_break_space(self) -> None:
+        assert normalize_username("john\u00a0smith") == "john smith"
+
+    def test_collapses_inner_whitespace_runs(self) -> None:
+        # HTML collapses space runs, so a double space spoofs a single one
+        assert normalize_username("john  smith") == "john smith"
 
     def test_preserves_inner_spaces(self) -> None:
         assert normalize_username("john doe") == "john doe"
 
     def test_preserves_letters_digits_and_unicode(self) -> None:
-        assert normalize_username("José_García-用户42") == "José_García-用户42"
+        assert normalize_username("Jos\u00e9_Garc\u00eda-\u7528\u623742") == "Jos\u00e9_Garc\u00eda-\u7528\u623742"
 
     def test_preserves_visible_combining_marks(self) -> None:
-        # e + combining acute accent renders visibly and must be kept
-        assert normalize_username("josé") == "josé"
+        # x + combining tilde overlay has no precomposed form and renders
+        # visibly, so it must survive normalization unchanged
+        assert normalize_username("x\u0334") == "x\u0334"
 
     def test_whitespace_only_returns_empty(self) -> None:
         assert normalize_username("   ") == ""
@@ -191,6 +237,7 @@ class TestNormalizeUsername:
     def test_invisible_only_returns_empty(self) -> None:
         assert normalize_username("\u200b\u200b") == ""
         assert normalize_username("\u200b \ufeff") == ""
+        assert normalize_username("\u3164\u3164") == ""
 
     def test_mixed_padding_and_invisible(self) -> None:
         assert normalize_username(" " + "\u200b" + " admin " + "\u2060") == "admin"
@@ -201,3 +248,20 @@ class TestNormalizeUsername:
     def test_idempotent(self) -> None:
         once = normalize_username(" ad" + "\u200b" + "min ")
         assert normalize_username(once) == once
+
+    def test_removes_all_control_and_format_code_points(self) -> None:
+        """Every Cc/Cf code point in this Python's Unicode data is removed.
+
+        Doubles as a drift canary: if a future Unicode version adds a new
+        format character, this fails until the removal set is updated.
+        """
+        for cp in range(0x110000):
+            ch = chr(cp)
+            if unicodedata.category(ch) in {"Cc", "Cf"}:
+                assert normalize_username("a" + ch + "b") == "ab", f"U+{cp:04X}"
+
+    def test_removes_all_declared_range_code_points(self) -> None:
+        """Every code point in the declared invisible ranges is removed."""
+        for lo, hi in _INVISIBLE_CODE_POINT_RANGES:
+            for cp in range(lo, hi + 1):
+                assert normalize_username("a" + chr(cp) + "b") == "ab", f"U+{cp:04X}"
