@@ -6,6 +6,9 @@ import json
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langgraph.graph import END
+
+from syntara.agent_orchestrator.services.orchestration_service import OrchestrationService
 from syntara.audit.emitter import AuditActorContext
 
 if TYPE_CHECKING:
@@ -239,6 +242,47 @@ class TestGenericAgentStructuredOutputNoTools:
         assert result_state["result"] is not None
         assert result_state["result"]["content"] == tool_call_output
         assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "tool_call_args"
+        # The stored message must not keep the gateway's tool calls: routing
+        # sends any such message to the ToolNode, which has no matching tool
+        # for a toolless agent and would re-enter the agent in a dispatch loop.
+        final_messages = result_state["messages"]
+        assert len(final_messages) == 1
+        final_message = final_messages[0]
+        assert isinstance(final_message, AIMessage)
+        assert not final_message.tool_calls
+        assert isinstance(final_message.content, str)
+        assert json.loads(final_message.content) == tool_call_output
+
+    @pytest.mark.asyncio
+    async def test_execute_structured_recovered_state_routes_to_end(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """The graph's routing predicate sends the recovered state to END, not TOOLS.
+
+        Regression test for the tool-dispatch loop: the toolless structured
+        path used to store the gateway's tool-call message, and
+        ``_should_call_tools`` routed it to the ToolNode, re-entering the agent
+        with no matching tool registered.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        tool_call_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        raw_message = AIMessage(
+            content="{}",
+            tool_calls=[{"id": "structured-output", "name": "json_schema", "args": tool_call_output}],
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        service = OrchestrationService(llm=MagicMock(spec=ChatOpenAI), context_manager_planner=MagicMock())
+        assert service._should_call_tools(result_state) == END
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("fast_retry_settings")
