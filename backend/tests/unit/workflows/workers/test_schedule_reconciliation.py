@@ -5,12 +5,17 @@ Temporal Schedules and deletes orphans.
 """
 
 import asyncio
+from collections.abc import AsyncIterator, Callable, Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import Select
 
+import syntara.workflows.services.scheduled_trigger_service as scheduled_trigger_service_mod
+from syntara.core.config.base import get_settings
+from syntara.workflow_runtime.engines.temporal.schedule_parser import build_schedule_id
 from syntara.workflow_runtime.workers.schedule_reconciliation import (
     _extract_expected_schedules,
     reconcile_scheduled_triggers,
@@ -407,3 +412,112 @@ class TestGetScheduleReconciliationWorker:
 
         # Clean up cache for other tests
         get_schedule_reconciliation_worker.cache_clear()
+
+
+class _FakeSelectResult:
+    """Stand-in for SQLAlchemy's ``Result``, returning pre-built rows from ``.all()``."""
+
+    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+        self._rows = rows
+
+    def all(self) -> list[tuple[Any, ...]]:
+        return self._rows
+
+
+class _FakeExpectedSchedulesSession:
+    """Answers the reconciliation loader's SELECT by the number of columns it actually asks for.
+
+    Holds full ``(workflow_id, triggers, is_builtin)`` rows but returns only as
+    many values per row as ``statement.selected_columns`` contains, so the same
+    fixture row works whether the loader selects two columns (today) or three
+    (after a fix adds ``Workflow.is_builtin`` to the query).
+    """
+
+    def __init__(self, full_rows: list[tuple[str, list[dict[str, Any]], bool]]) -> None:
+        self._full_rows = full_rows
+
+    async def exec(self, statement: Select[Any]) -> _FakeSelectResult:
+        n_cols = len(statement.selected_columns)
+        return _FakeSelectResult([row[:n_cols] for row in self._full_rows])
+
+    async def __aenter__(self) -> "_FakeExpectedSchedulesSession":
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> bool:
+        return False
+
+
+def _make_expected_schedules_session_factory(
+    full_rows: list[tuple[str, list[dict[str, Any]], bool]],
+) -> Callable[[], _FakeExpectedSchedulesSession]:
+    """Build a session factory whose session answers the SELECT via column count."""
+
+    def _factory() -> _FakeExpectedSchedulesSession:
+        return _FakeExpectedSchedulesSession(full_rows)
+
+    return _factory
+
+
+async def _empty_async_iter() -> AsyncIterator[Any]:
+    """An async iterator that yields nothing, standing in for ``client.list_schedules()``."""
+    for _ in ():
+        yield _
+
+
+class TestBuiltinScheduleRoutedToBackgroundQueue:
+    """Reproduces builtin schedules being recreated on the regular task queue.
+
+    The reconciliation loader must route a missing builtin workflow's schedule
+    to the background task queue, the same way the publish path
+    (``sync_scheduled_triggers``) already does. A non-builtin workflow's
+    missing schedule is a control case and must stay on the regular queue.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _reset_temporal_client_cache(self) -> Generator[None]:
+        scheduled_trigger_service_mod._search_attr_available = None
+        yield
+        scheduled_trigger_service_mod._search_attr_available = None
+
+    @pytest.mark.asyncio
+    async def test_reconciliation_routes_builtin_schedule_to_background_queue(self) -> None:
+        """A missing builtin schedule is created on the background queue; a regular one is not."""
+        settings = get_settings()
+        builtin_wf_id = str(uuid4())
+        regular_wf_id = str(uuid4())
+        config = {"schedule_type": "cron", "cron": "0 9 * * *"}
+
+        builtin_triggers = _make_triggers(scheduled_triggers=[{"id": "t_builtin", "parameters": config}])
+        regular_triggers = _make_triggers(scheduled_triggers=[{"id": "t_regular", "parameters": config}])
+
+        session_factory = _make_expected_schedules_session_factory(
+            [
+                (builtin_wf_id, builtin_triggers, True),
+                (regular_wf_id, regular_triggers, False),
+            ]
+        )
+
+        mock_client = MagicMock()
+        mock_client.list_schedules = AsyncMock(return_value=_empty_async_iter())
+        mock_client.create_schedule = AsyncMock()
+
+        # Skip the search-attribute registration dance; only the Temporal
+        # client is mocked, ScheduledTriggerService itself is not patched.
+        scheduled_trigger_service_mod._search_attr_available = False
+
+        with patch.object(
+            scheduled_trigger_service_mod,
+            "_get_shared_client",
+            AsyncMock(return_value=mock_client),
+        ):
+            await reconcile_scheduled_triggers(session_factory)
+
+        builtin_schedule_id = build_schedule_id(builtin_wf_id, "t_builtin")
+        regular_schedule_id = build_schedule_id(regular_wf_id, "t_regular")
+
+        calls_by_id = {call.args[0]: call.args[1] for call in mock_client.create_schedule.call_args_list}
+        assert builtin_schedule_id in calls_by_id
+        assert regular_schedule_id in calls_by_id
+
+        assert calls_by_id[builtin_schedule_id].action.task_queue == settings.background_task_queue
+        assert calls_by_id[regular_schedule_id].action.task_queue == settings.task_queue

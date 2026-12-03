@@ -46,22 +46,30 @@ logger = structlog.stdlib.get_logger(__name__)
 # and leaves the connect running for overlapping publish/delete waiters.
 _RECONCILE_TEMPORAL_TIMEOUT_SECONDS = 10.0
 
+# Row length once `Workflow.is_builtin` is included as a selected column.
+_ROW_LEN_WITH_IS_BUILTIN = 3
+
 
 def _extract_expected_schedules(
-    rows: list[tuple[str, list[dict[str, Any]]]],
-) -> dict[str, tuple[str, str, dict[str, Any]]]:
+    rows: list[tuple[Any, ...]],
+) -> dict[str, tuple[str, str, dict[str, Any], bool]]:
     """Build a lookup of expected schedule IDs from trigger arrays.
 
     Args:
-        rows: List of (workflow_id_str, triggers_array) tuples.
+        rows: List of (workflow_id_str, triggers_array) or
+            (workflow_id_str, triggers_array, is_builtin) tuples. ``is_builtin``
+            defaults to False when not provided.
 
     Returns:
-        Dict mapping each schedule ID to (workflow_id, trigger_node_id, config).
+        Dict mapping each schedule ID to
+        (workflow_id, trigger_node_id, config, is_builtin).
 
     """
-    lookup: dict[str, tuple[str, str, dict[str, Any]]] = {}
+    lookup: dict[str, tuple[str, str, dict[str, Any], bool]] = {}
 
-    for workflow_id_str, triggers in rows:
+    for row in rows:
+        workflow_id_str, triggers = row[0], row[1]
+        is_builtin = row[2] if len(row) >= _ROW_LEN_WITH_IS_BUILTIN else False
         for trigger in triggers:
             if trigger.get("type") != NodeType.SCHEDULED_TRIGGER:
                 continue
@@ -69,19 +77,19 @@ def _extract_expected_schedules(
             if not node_id:
                 continue
             schedule_id = build_schedule_id(workflow_id_str, node_id)
-            lookup[schedule_id] = (workflow_id_str, node_id, trigger.get("parameters", {}))
+            lookup[schedule_id] = (workflow_id_str, node_id, trigger.get("parameters", {}), is_builtin)
 
     return lookup
 
 
 async def _load_expected_schedules(
     session_factory: async_sessionmaker[AsyncSession],
-) -> dict[str, tuple[str, str, dict[str, Any]]]:
+) -> dict[str, tuple[str, str, dict[str, Any], bool]]:
     """Load expected Temporal schedule IDs from currently published workflows."""
     triggers_col = WorkflowVersion.workflow_definition["triggers"]
     async with session_factory() as session:
         result = await session.exec(
-            select(Workflow.id, triggers_col)
+            select(Workflow.id, triggers_col, Workflow.is_builtin)
             .join(WorkflowVersion, WorkflowVersion.id == Workflow.published_version_id)  # type: ignore[arg-type]
             .where(
                 Workflow.published_version_id.is_not(None),  # type: ignore[union-attr]
@@ -91,7 +99,9 @@ async def _load_expected_schedules(
                 ),
             )
         )
-        rows = [(str(wf_id), triggers) for wf_id, triggers in result.all()]
+        rows = [
+            (str(row[0]), row[1], row[2] if len(row) >= _ROW_LEN_WITH_IS_BUILTIN else False) for row in result.all()
+        ]
     return _extract_expected_schedules(rows)
 
 
@@ -118,10 +128,19 @@ async def _fetch_actual_schedules() -> tuple[ScheduledTriggerService, Client, se
     return service, client, actual_ids
 
 
+async def _create_schedule(
+    service: ScheduledTriggerService,
+    entry: tuple[str, str, dict[str, Any], bool],
+) -> str:
+    """Create a single missing schedule from a ``_load_expected_schedules`` lookup entry."""
+    workflow_id, trigger_node_id, config, is_builtin = entry
+    return await service.create_schedule(workflow_id, trigger_node_id, config, is_builtin=is_builtin)
+
+
 async def _apply_schedule_delta(
     service: ScheduledTriggerService,
     client: Client,
-    lookup: dict[str, tuple[str, str, dict[str, Any]]],
+    lookup: dict[str, tuple[str, str, dict[str, Any], bool]],
     missing_list: list[str],
     orphan_list: list[str],
 ) -> list[object] | None:
@@ -130,7 +149,7 @@ async def _apply_schedule_delta(
         async with asyncio.timeout(_RECONCILE_TEMPORAL_TIMEOUT_SECONDS):
             return list(
                 await asyncio.gather(
-                    *(service.create_schedule(*lookup[sid]) for sid in missing_list),
+                    *(_create_schedule(service, lookup[sid]) for sid in missing_list),
                     *(ScheduledTriggerService.delete_schedule(client, sid) for sid in orphan_list),
                     return_exceptions=True,
                 )

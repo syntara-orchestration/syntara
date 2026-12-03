@@ -551,6 +551,8 @@ class ScheduledTriggerService:
         workflow_id: str,
         trigger_node_id: str,
         config: dict[str, Any],
+        *,
+        is_builtin: bool = False,
     ) -> str:
         """Create or update a single Temporal Schedule for a trigger node.
 
@@ -563,6 +565,9 @@ class ScheduledTriggerService:
             workflow_id: The workflow UUID (as string).
             trigger_node_id: The trigger node ID within the workflow definition.
             config: The scheduled trigger parameters dict.
+            is_builtin: When True, routes to ``settings.background_task_queue``
+                instead of ``settings.task_queue`` — same branch
+                ``sync_scheduled_triggers`` uses.
 
         Returns:
             The deterministic schedule ID.
@@ -584,10 +589,9 @@ class ScheduledTriggerService:
             raise TriggerValidationError(msg) from e
 
         settings = get_settings()
+        task_queue = settings.background_task_queue if is_builtin else settings.task_queue
         schedule_id = build_schedule_id(workflow_id, trigger_node_id)
-        await self._create_or_update_schedule(
-            client, schedule_id, workflow_id, trigger_node_id, config, settings.task_queue
-        )
+        await self._create_or_update_schedule(client, schedule_id, workflow_id, trigger_node_id, config, task_queue)
         return schedule_id
 
     async def _create_or_update_schedule(
