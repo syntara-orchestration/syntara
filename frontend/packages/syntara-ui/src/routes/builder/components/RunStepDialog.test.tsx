@@ -1270,7 +1270,7 @@ describe('RunStepDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Use mock data' }))
 
       const textarea: HTMLTextAreaElement = screen.getByRole('textbox', { name: /mock json output data/i })
-      expect(JSON.parse(textarea.value || '{}') as Record<string, unknown>).toEqual({
+      expect(parseMockEditorJson(textarea.value)).toEqual({
         host: 'web-01',
         severity: 'high',
       })
