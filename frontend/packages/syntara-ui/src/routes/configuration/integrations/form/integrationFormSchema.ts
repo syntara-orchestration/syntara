@@ -22,11 +22,11 @@ function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]'
 }
 
-function isAllowedScheme(url: string, allowHttp: boolean): boolean {
+function isAllowedScheme(url: string, allowHttp: boolean, allowLoopbackHttp = true): boolean {
   if (allowHttp) return url.startsWith('http://') || url.startsWith('https://')
   try {
     const parsed = new URL(url)
-    if (parsed.protocol === 'http:' && isLoopback(parsed.hostname)) return true
+    if (allowLoopbackHttp && parsed.protocol === 'http:' && isLoopback(parsed.hostname)) return true
   } catch {
     return false
   }
@@ -113,7 +113,7 @@ const openshiftSchema = z.object({
       ca_certificate: z.string().optional().nullable(),
     })
     .superRefine((data, ctx) => {
-      if (!isAllowedScheme(data.base_url, data.allow_http)) {
+      if (!isAllowedScheme(data.base_url, data.allow_http, false)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: data.allow_http ? 'Must be an HTTP or HTTPS URL' : 'Must be an HTTPS URL',
