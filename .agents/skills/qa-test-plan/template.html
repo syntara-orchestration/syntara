@@ -437,12 +437,16 @@ function normalizePlanItem(item) {
   })
   const hasSteps = Array.isArray(item.steps) && item.steps.length > 0
   const hasExpected = typeof item.expected === 'string' && item.expected.trim().length > 0
+  const legs = item.legs === undefined ? undefined : item.legs
+  if (legs !== undefined && (!Array.isArray(legs) || legs.length === 0 || legs.some(leg => !['desktop', 'phone', 'backend'].includes(leg)) || new Set(legs).size !== legs.length)) {
+    throw new TypeError('Selected plan legs must be a non-empty array of unique supported legs.')
+  }
   if (hasSteps !== hasExpected) {
     throw new TypeError('Structured plan items require both steps and expected.')
   }
   return hasSteps
-    ? { text: item.text, steps: item.steps, expected: item.expected, links }
-    : { text: item.text, links }
+    ? { text: item.text, steps: item.steps, expected: item.expected, links, ...(legs === undefined ? {} : { legs }) }
+    : { text: item.text, links, ...(legs === undefined ? {} : { legs }) }
 }
 
 const plan = PLAN_DATA.map(section => ({
@@ -612,11 +616,12 @@ function formatPlanItem(item) {
 }
 
 function formatPlanDetails(item) {
-  if (!item.steps || !item.expected) return []
-  return [
+  const details = item.steps && item.expected ? [
     ...item.steps.map((step, index) => `  ${index + 1}. ${formatPlanText(step)}`),
     '  **Expected:** ' + formatPlanText(item.expected),
-  ]
+  ] : []
+  if (item.legs) details.push('  **Required legs:** ' + item.legs.map(leg => ({ desktop: 'Desktop', phone: 'Phone', backend: 'Backend' }[leg])).join(', '))
+  return details
 }
 
 function formatSection(si) {

@@ -86,6 +86,13 @@ requirements, and source gaps. Keep fixture and real-engine evidence distinct.
 Syn owns only its supported local development services; Execution Plane
 provisioning must be supplied separately and recorded as a prerequisite.
 
+For each structured UI check, select only the viewport legs required by its
+mapped requirements in `execution.checks[checkId].legs` (`desktop`, `phone`, or
+both). Omit `legs` only for existing plans that retain the default of both UI
+legs. Backend checks use the backend leg. If the selected requirements do not
+call for a viewport, record that scope in the plan rather than adding an
+unrequested viewport check; it is not a coverage gap.
+
 Validate and render through `npm --prefix packages/qa-tools run -s qa-plan -- ...`. Persist the plan and generated HTML
 as local run artifacts. Do not publish results from this skill.
 

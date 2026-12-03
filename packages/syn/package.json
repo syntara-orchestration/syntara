@@ -1,10 +1,10 @@
 {
   "name": "@syntara/syn",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24 <25",
+    "node": ">=22.13.0 <25",
     "npm": ">=10 <13"
   },
   "scripts": {

@@ -36,8 +36,8 @@ _ensure-env:
 # --- Local tooling ---
 
 syn: ## Run the repository syn CLI; pass arguments with ARGS="..."
-	@command -v node >/dev/null 2>&1 || { echo "syn requires Node 24; install it with: nvm install 24" >&2; exit 64; }
-	@test "$$(node -p 'process.versions.node.split(".")[0]')" = "24" || { echo "syn requires Node 24; current: $$(node --version 2>/dev/null || echo none)" >&2; exit 64; }
+	@command -v node >/dev/null 2>&1 || { echo "syn requires Node >=22.13.0 <25; install a supported version" >&2; exit 64; }
+	@node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit((major === 22 && minor >= 13) || major === 23 || major === 24 ? 0 : 1)' || { echo "syn requires Node >=22.13.0 <25; current: $$(node --version 2>/dev/null || echo none)" >&2; exit 64; }
 	@test -f packages/node_modules/tsx/dist/loader.mjs || { echo "QA tooling dependencies are missing; run: npm ci --prefix packages" >&2; exit 64; }
 	@node --import ./packages/node_modules/tsx/dist/loader.mjs packages/syn/src/syn-cli.ts $(ARGS)
 

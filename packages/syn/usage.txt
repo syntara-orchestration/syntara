@@ -6,6 +6,9 @@ machine) but each gets its own database, Temporal namespace, S3 bucket and
 Redis, plus its own API, workers and UI on the host. Identity is the checkout's
 real path, so two worktrees of the same branch never collide.
 
+Nuke removes shared volumes only when they carry the Syn ownership label. Older
+unlabelled volumes are retained because their ownership cannot be verified.
+
 Commands:
   start            Start this checkout's instance (default command); restarts it if running
   restart          Same as start, keeping the saved mode and options
