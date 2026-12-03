@@ -228,7 +228,7 @@ def test_converge_timeout_continue_on_failure(syntara_api: SyntaraApiRegistry):
     assert result.status == ExecutionStatus.COMPLETED_WITH_ERRORS
     # Detached in-flight branches are not cancelled: an Execution Plane work
     # item that was already dispatched runs to completion and is recorded as
-    # completed, while one still queued is cancelled (AAP-90400 race).
+    # completed, while one still queued is cancelled (dispatch race).
     assert activities["fast_branch"].status in ("completed", "cancelled")
     assert activities["slow_branch"].status in ("completed", "cancelled")  # detached when timeout fired
     # If the detached branch finishes while the workflow is still draining its
@@ -388,7 +388,7 @@ def test_converge_timeout_fail_and_skip_downstream(syntara_api: SyntaraApiRegist
 
     # Detached in-flight branches are not cancelled: an Execution Plane work
     # item that was already dispatched runs to completion and is recorded as
-    # completed, while one still queued is cancelled (AAP-90400 race).
+    # completed, while one still queued is cancelled (dispatch race).
     assert activities["fast_branch"].status in ("completed", "cancelled")
     assert activities["slow_branch"].status in ("completed", "cancelled")  # detached when timeout fired
     assert activities["intermediate"].status in (
@@ -700,7 +700,7 @@ def test_converge_one_branch_fails_all_strategy(syntara_api: SyntaraApiRegistry)
     activities = {a.activity_id: a for a in (result.activities or [])}
 
     # In-flight siblings are detached when the converge fails. They may already
-    # have finished (completed) or still be running (cancelled) — AAP-90400.
+    # have finished (completed) or still be running (cancelled) — dispatch race.
     assert activities["success_branch_a"].status in ("completed", "cancelled")
     assert activities["success_branch_b"].status in ("completed", "cancelled")
     assert activities["failing_branch"].status == "failed"
