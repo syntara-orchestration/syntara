@@ -289,8 +289,8 @@ describe('BuilderFlow execution view', () => {
         triggers: [],
         workflow: {
           activities: [
-            { id: 'step-a', type: 'script', name: 'Step A', parameters: {} },
-            { id: 'step-b', type: 'script', name: 'Step B', parameters: {} },
+            { id: 'step-a', type: 'script_bash', name: 'Step A', parameters: {} },
+            { id: 'step-b', type: 'script_bash', name: 'Step B', parameters: {} },
           ],
         },
       },
@@ -404,15 +404,15 @@ describe('BuilderFlow execution view', () => {
           activities: [
             {
               id: 'task-replayed',
-              type: 'script',
+              type: 'script_bash',
               name: 'Replayed Task',
-              task: { executor: 'script', parameters: { language: 'bash', code: 'echo hi' } },
+              parameters: { code: 'echo hi' },
             },
             {
               id: 'task-fresh',
-              type: 'script',
+              type: 'script_bash',
               name: 'Fresh Task',
-              task: { executor: 'script', parameters: { language: 'bash', code: 'echo hi' } },
+              parameters: { code: 'echo hi' },
             },
           ],
         },
@@ -474,9 +474,9 @@ describe('BuilderFlow execution view', () => {
           activities: [
             {
               id: 'task-only',
-              type: 'script',
+              type: 'script_bash',
               name: 'Only Task',
-              task: { executor: 'script', parameters: { language: 'bash', code: 'echo hi' } },
+              parameters: { code: 'echo hi' },
             },
           ],
         },
