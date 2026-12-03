@@ -79,6 +79,7 @@ def test_invalid_form_default_falls_back_to_raw_definition(request_model: str) -
         ],
     }
 
+    parsed: object
     if request_model == "create":
         parsed = WorkflowCreate.model_validate(
             {"name": "wf", "project_id": str(uuid4()), "workflow_definition": definition}
