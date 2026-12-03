@@ -31,7 +31,11 @@ class IntegrationSecurityMixin(SQLModel):
 
     allow_http: bool = Field(
         default=False,
-        description="Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+        description=(
+            "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still "
+            "permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for "
+            "all addresses, including loopback."
+        ),
     )
 
     insecure_skip_tls_verify: bool = Field(
@@ -152,7 +156,11 @@ class OpenShiftConfiguration(IntegrationSecurityMixin):
     @model_validator(mode="after")
     def validate_base_url_scheme(self) -> Self:
         """Require a TLS-protected API endpoint without a path or query."""
-        self.base_url = validate_host_url(self.base_url, allow_http=self.allow_http)
+        self.base_url = validate_host_url(
+            self.base_url,
+            allow_http=self.allow_http,
+            allow_loopback_http=False,
+        )
         if self.allow_http or self.insecure_skip_tls_verify:
             msg = "OpenShift integrations require HTTPS with TLS verification"
             raise ValueError(msg)

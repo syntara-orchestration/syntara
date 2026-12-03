@@ -41,6 +41,15 @@ def test_openshift_configuration_requires_https_host_url(invalid_url: str) -> No
         OpenShiftConfiguration(base_url=invalid_url)
 
 
+@pytest.mark.parametrize(
+    "loopback_http_url",
+    ["http://localhost:6443", "http://127.0.0.1:6443", "http://[::1]:6443"],
+)
+def test_openshift_configuration_rejects_loopback_http(loopback_http_url: str) -> None:
+    with pytest.raises(ValidationError, match="scheme must be https"):
+        OpenShiftConfiguration(base_url=loopback_http_url)
+
+
 @pytest.mark.parametrize("tls_override", [{"allow_http": True}, {"insecure_skip_tls_verify": True}])
 def test_openshift_configuration_requires_verified_tls(tls_override: dict[str, bool]) -> None:
     with pytest.raises(ValidationError):
