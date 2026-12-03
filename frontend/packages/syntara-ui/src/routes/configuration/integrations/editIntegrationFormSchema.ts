@@ -10,14 +10,15 @@ function isLoopback(hostname: string): boolean {
 
 function validateUrl(
   url: string | undefined,
-  opts: { required: boolean; allowHttp?: boolean; fieldLabel?: string }
+  opts: { required: boolean; allowHttp?: boolean; fieldLabel?: string; allowLoopbackHttp?: boolean }
 ): string | undefined {
   if (!url || url === '') {
     return opts.required ? `${opts.fieldLabel ?? 'URL'} is required` : undefined
   }
   try {
     const parsed = new URL(url)
-    const effectiveAllowHttp = (opts.allowHttp ?? false) || isLoopback(parsed.hostname)
+    const allowLoopback = opts.allowLoopbackHttp ?? true
+    const effectiveAllowHttp = (opts.allowHttp ?? false) || (allowLoopback && isLoopback(parsed.hostname))
     if (effectiveAllowHttp) {
       if (!/^https?:$/.test(parsed.protocol)) return 'Must be an HTTP or HTTPS URL'
     } else if (parsed.protocol !== 'https:') {
@@ -55,6 +56,7 @@ function refineOpenShiftFields(data: EditSchemaData, ctx: z.RefinementCtx) {
     required: true,
     allowHttp: data.allow_http,
     fieldLabel: 'API endpoint',
+    allowLoopbackHttp: false,
   })
   if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, message: err, path: ['base_url'] })
   addRequiredCaCertificateIssue(data.ca_certificate, ctx)
