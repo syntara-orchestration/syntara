@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.12.0",
+    "version": "1.12.1",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -45108,7 +45108,7 @@
           "allow_http": {
             "type": "boolean",
             "title": "Allow Http",
-            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
             "default": false
           },
           "insecure_skip_tls_verify": {
@@ -45178,7 +45178,7 @@
           "allow_http": {
             "type": "boolean",
             "title": "Allow Http",
-            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
             "default": false
           },
           "insecure_skip_tls_verify": {
@@ -45225,7 +45225,7 @@
           "allow_http": {
             "type": "boolean",
             "title": "Allow Http",
-            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
             "default": false
           },
           "insecure_skip_tls_verify": {
@@ -45272,7 +45272,7 @@
           "allow_http": {
             "type": "boolean",
             "title": "Allow Http",
-            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
             "default": false
           },
           "insecure_skip_tls_verify": {
