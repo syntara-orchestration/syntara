@@ -592,7 +592,9 @@ class ActivityNodeSyncMixin:
                             activity,
                             workflow_id=workflow_id,
                             execution_principal_id=execution_principal_id,
-                            output=(publish_outputs or {}).get(activity.temporal_activity_id or activity.activity_name),
+                            output=(publish_outputs or {}).get(
+                                activity.temporal_activity_id or activity.activity_name, activity.output_data
+                            ),
                         )
 
             await session.commit()

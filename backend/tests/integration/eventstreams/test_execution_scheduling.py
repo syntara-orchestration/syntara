@@ -121,6 +121,10 @@ async def test_execution_is_saved_only_after_confirmed_acceptance(
         assert execution.created_by == context.prepared.binding.execution_principal_id
     assert isinstance(await context.admission.recover_accepted(context.prepared.identity), ResolvedDelivery)
     assert len(context.temporal.starts) == 1
+    assert context.temporal.accepted is not None
+    async with context.delivery.session_factory() as session, session.begin():
+        # Repeat confirmation through the persistence branch, as after a lost commit response.
+        await EventExecutionStore(session).persist(context.prepared, context.temporal.accepted.acceptance)
     async with context.delivery.session_factory() as session:
         records = await session.exec(
             select(AuditOutboxRecord).where(

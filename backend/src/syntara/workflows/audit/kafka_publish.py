@@ -14,7 +14,9 @@ from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import known_publish_error_code
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 
-_AUDITED_STATUSES = frozenset({ActivityStatus.COMPLETED, ActivityStatus.FAILED, ActivityStatus.CANCELLED})
+_AUDITED_STATUSES = frozenset(
+    {ActivityStatus.COMPLETED, ActivityStatus.FAILED, ActivityStatus.CANCELLED, ActivityStatus.SKIPPED}
+)
 
 
 @dataclass(frozen=True)
@@ -82,7 +84,7 @@ def stage_kafka_publish_outcome(
     delivery_status: Literal["acknowledged", "not_sent", "unconfirmed"] = "unconfirmed"
     if activity.status == ActivityStatus.COMPLETED:
         delivery_status = "acknowledged"
-    elif output and output.get("status") == activity.status.value:
+    elif activity.status != ActivityStatus.SKIPPED and output and output.get("status") == activity.status.value:
         error_code = known_publish_error_code(output.get("error_code"))
         # An earlier heartbeat can say not_sent even if a subsequent send enqueued.
         if error_code is not None and output.get("delivery_status") == "not_sent":
