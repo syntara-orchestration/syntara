@@ -125,6 +125,7 @@ export function BuilderWorkspace({
                     activeEdgeButtonHandle={isAddStepPanelOpen ? sourceHandle : null}
                     activeEdgeId={isAddStepPanelOpen ? edgeIdToReplace : null}
                     executionStatus={workspace.canvasExecutionStatus}
+                    isVersionLoading={versionPanel.isVersionViewPending}
                     copiedRunActivityIds={copiedRunActivityIds}
                     disableDeleteKey={isStepEditorOpen}
                     disableSpacePanning={isStepEditorOpen || confirmDialogOpen}
