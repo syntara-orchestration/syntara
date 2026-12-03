@@ -43,8 +43,11 @@ fixtures or services explicitly blocked until they are independently provided.
 Use a fresh isolated browser process or context, never the user's everyday
 profile or an unrelated tab. Give the user the live plan's `/watch` URL; the
 user opens it in their own local browser. A separate CUA or visible-browser
-integration is optional and must not block the run when its access host is
-unavailable. Follow [browser-session.md](references/browser-session.md) and
+integration is optional. If it reports `browser access host is unavailable` or
+cannot reach `127.0.0.1` on this machine, record that as an integration
+limitation and continue with the isolated controller; do not mark checks
+blocked and do not wait for the visible service. Follow
+[browser-session.md](references/browser-session.md) and
 [agent-run.md](references/agent-run.md) for interaction, evidence, verdicts,
 and review.
 
