@@ -129,4 +129,71 @@ describe('BuilderReadOnlyBanner', () => {
     const { container } = render(<BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={false} />)
     expect(await axe(container)).toHaveNoViolations()
   })
+
+  describe('while a step editor is open', () => {
+    const readOnlyTitle = 'You are viewing this workflow in read-only mode.'
+
+    it('leaves the blocked step types notice to the step editor and brings it back when the editor closes', async () => {
+      const banner = (isStepEditorOpen: boolean) => (
+        <BuilderReadOnlyBanner
+          canEdit={false}
+          isLoading={false}
+          isBuiltin={false}
+          hasBlockedStepTypes
+          isStepEditorOpen={isStepEditorOpen}
+        />
+      )
+      const { rerender } = render(banner(true), { wrapper: createTestRouter() })
+
+      expect(await screen.findByRole('status')).toBeInTheDocument()
+      expect(screen.queryByText(readOnlyTitle)).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'permissions' })).not.toBeInTheDocument()
+
+      rerender(banner(false))
+
+      expect(await screen.findByText(readOnlyTitle)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'permissions' })).toBeInTheDocument()
+    })
+
+    it('leaves the missing workflow permission notice to the step editor', () => {
+      render(<BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={false} isStepEditorOpen />)
+
+      expect(screen.queryByText(readOnlyTitle)).not.toBeInTheDocument()
+    })
+
+    it('keeps the built-in workflow notice, which the step editor does not give', () => {
+      render(<BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin isStepEditorOpen />)
+
+      expect(screen.getByText('This is a built-in workflow.')).toBeInTheDocument()
+    })
+
+    it('keeps a failed permission check and its retry action', () => {
+      render(
+        <BuilderReadOnlyBanner
+          canEdit={false}
+          isLoading={false}
+          isBuiltin={false}
+          permissionCheckError
+          onRetryPermissionCheck={vi.fn()}
+          isStepEditorOpen
+        />
+      )
+
+      expect(screen.getByRole('button', { name: 'Retry permission check' })).toBeInTheDocument()
+    })
+
+    it('keeps the note that a run uses the last saved version', () => {
+      render(
+        <BuilderReadOnlyBanner
+          canEdit={false}
+          isLoading={false}
+          isBuiltin={false}
+          runUsesSavedVersion
+          isStepEditorOpen
+        />
+      )
+
+      expect(screen.getByText(/Run uses the last saved version\./)).toBeInTheDocument()
+    })
+  })
 })
