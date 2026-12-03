@@ -616,12 +616,12 @@ describe('InputPanel', () => {
   })
 
   describe('Search filtering', () => {
-    it('does not show search input when no data exists', () => {
+    it('shows search input when upstream is connected even without execution data', () => {
       mockUseUpstreamNodes.mockReturnValue(upstreamNodes)
 
       render(<InputPanel nodeId="node-1" />)
 
-      expect(screen.queryByPlaceholderText('Search fields')).not.toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Search fields')).toBeInTheDocument()
     })
 
     it('shows search input when execution data exists', () => {
@@ -1438,7 +1438,7 @@ describe('InputPanel', () => {
       expect(findInput).toHaveFocus()
       expect(screen.getByRole('status')).toHaveTextContent('No matches')
       expect(screen.getByText(/timestamp/)).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Previous Step' })).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByRole('button', { name: /Previous Step/ })).toHaveAttribute('aria-expanded', 'true')
     })
   })
 })

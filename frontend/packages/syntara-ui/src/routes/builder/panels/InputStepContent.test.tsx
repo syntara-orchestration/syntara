@@ -35,8 +35,21 @@ vi.mock('./InputEmptyState', () => ({
 }))
 
 vi.mock('./views/InputSchemaPreview', () => ({
-  InputSchemaPreview: ({ fields, nodeId }: { fields: Record<string, unknown>; nodeId: string }) => (
-    <div data-testid="input-schema-preview">
+  InputSchemaPreview: ({
+    fields,
+    nodeId,
+    searchTerm,
+    outsideJsonFindScope,
+  }: {
+    fields: Record<string, unknown>
+    nodeId: string
+    searchTerm?: string
+    outsideJsonFindScope?: boolean
+  }) => (
+    <div
+      data-testid={outsideJsonFindScope ? 'input-schema-preview-outside-json' : 'input-schema-preview'}
+      data-search={searchTerm ?? ''}
+    >
       Schema preview for {nodeId} with {Object.keys(fields).length} fields
     </div>
   ),
@@ -91,7 +104,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={unknownNode}
-          hasData={false}
           mergedExecutionData={null}
           triggers={undefined}
           activeView="schema"
@@ -107,7 +119,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={false}
           mergedExecutionData={null}
           triggers={undefined}
           activeView="schema"
@@ -119,13 +130,27 @@ describe('InputStepContent', () => {
       expect(screen.getByText(/Schema preview for upstream-1/)).toBeInTheDocument()
     })
 
+    it('marks expected preview as outside JSON find when json view is selected', () => {
+      render(
+        <InputStepContent
+          upstreamNode={mockUpstreamNode}
+          mergedExecutionData={null}
+          triggers={undefined}
+          activeView="json"
+          searchTerm="stdout"
+        />
+      )
+
+      const preview = screen.getByTestId('input-schema-preview-outside-json')
+      expect(preview).toHaveAttribute('data-search', '')
+    })
+
     it('shows "Run previous steps" alert when props provided and no data', () => {
       const mockOnRunPreviousSteps = vi.fn()
 
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={false}
           mergedExecutionData={null}
           triggers={undefined}
           activeView="schema"
@@ -143,7 +168,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={false}
           mergedExecutionData={null}
           triggers={undefined}
           activeView="schema"
@@ -162,7 +186,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={false}
           mergedExecutionData={null}
           triggers={undefined}
           activeView="schema"
@@ -182,7 +205,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={false}
           mergedExecutionData={null}
           triggers={undefined}
           activeView="schema"
@@ -203,7 +225,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={true}
           mergedExecutionData={mockExecutionData}
           triggers={undefined}
           activeView="schema"
@@ -219,7 +240,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={true}
           mergedExecutionData={mockExecutionData}
           triggers={undefined}
           activeView="table"
@@ -235,7 +255,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={true}
           mergedExecutionData={mockExecutionData}
           triggers={undefined}
           activeView="json"
@@ -255,7 +274,6 @@ describe('InputStepContent', () => {
         render(
           <InputStepContent
             upstreamNode={{ ...mockTriggerNode, type }}
-            hasData={true}
             mergedExecutionData={{ 'trigger-0': { timestamp: '2025-01-01T00:00:00Z' } }}
             triggers={undefined}
             activeView="schema"
@@ -271,7 +289,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={true}
           mergedExecutionData={mockExecutionData}
           triggers={undefined}
           activeView="schema"
@@ -288,7 +305,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={true}
           mergedExecutionData={mockExecutionData}
           triggers={undefined}
           activeView="schema"
@@ -303,7 +319,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={true}
           mergedExecutionData={mockExecutionData}
           triggers={undefined}
           activeView="table"
@@ -318,7 +333,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockUpstreamNode}
-          hasData={true}
           mergedExecutionData={mockExecutionData}
           triggers={undefined}
           activeView="schema"
@@ -340,7 +354,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockTriggerNode}
-          hasData={false}
           mergedExecutionData={null}
           triggers={[{ id: 'trigger-0' }]}
           activeView="schema"
@@ -358,7 +371,6 @@ describe('InputStepContent', () => {
       render(
         <InputStepContent
           upstreamNode={mockTriggerNode}
-          hasData={false}
           mergedExecutionData={null}
           triggers={[{ id: 'trigger-0' }]}
           activeView="schema"
@@ -376,7 +388,6 @@ describe('InputStepContent', () => {
     const { container } = render(
       <InputStepContent
         upstreamNode={unknownNode}
-        hasData={false}
         mergedExecutionData={null}
         triggers={undefined}
         activeView="schema"
@@ -392,7 +403,6 @@ describe('InputStepContent', () => {
     const { container } = render(
       <InputStepContent
         upstreamNode={mockUpstreamNode}
-        hasData={false}
         mergedExecutionData={null}
         triggers={undefined}
         activeView="schema"
@@ -408,7 +418,6 @@ describe('InputStepContent', () => {
     const { container } = render(
       <InputStepContent
         upstreamNode={mockUpstreamNode}
-        hasData={true}
         mergedExecutionData={mockExecutionData}
         triggers={undefined}
         activeView="schema"
