@@ -216,7 +216,7 @@ class UsersService(BaseService):
             SafeValueError: If the username has no visible characters after normalization
 
         """
-        username = normalize_username_or_raise(username).lower()
+        username = normalize_username_or_raise(username)
 
         user = User(
             id=uuid4(),
@@ -518,7 +518,7 @@ class UsersService(BaseService):
         """Build a dict of fields to update on the user model."""
         updates: dict[str, Any] = {}
         if username is not None:
-            updates["username"] = normalize_username_or_raise(username).lower()
+            updates["username"] = normalize_username_or_raise(username)
         if first_name is not None:
             updates["first_name"] = strip_control_chars(first_name)
         if last_name is not UNSET:
