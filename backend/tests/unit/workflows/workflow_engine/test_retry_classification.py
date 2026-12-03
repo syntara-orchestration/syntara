@@ -2013,32 +2013,18 @@ def _form_prompt_graph() -> WorkflowGraph:
 @pytest.mark.parametrize("port", ["submitted", "fallback"])
 def test_a_restored_form_prompt_uses_its_recorded_route(port: str) -> None:
     """A restored form prompt must select one original route, never every edge."""
-    control = WorkflowRetryMixin._restored_form_prompt_control(
-        {"outcome": "submitted"},
-        {"next_port": port},
-    )
+    control = WorkflowRetryMixin._restored_form_prompt_control({"next_port": port})
 
     assert control == {"next_port": port}
 
 
-def test_a_restored_form_prompt_can_infer_the_submitted_route_from_legacy_output() -> None:
-    """Older source rows can still recover the only successful prompt route."""
-    control = WorkflowRetryMixin._restored_form_prompt_control({"outcome": "submitted"}, None)
-
-    assert control == {"next_port": "submitted"}
-
-
-@pytest.mark.parametrize(
-    ("output", "control_data"),
-    [({"outcome": "submitted"}, {"next_port": "unexpected"}), ({}, None)],
-)
+@pytest.mark.parametrize("control_data", [{"next_port": "unexpected"}, None, {}])
 def test_a_restored_form_prompt_without_a_usable_route_fails_loudly(
-    output: dict[str, Any],
     control_data: dict[str, Any] | None,
 ) -> None:
     """Corrupt source routing must not fan out into both form prompt branches."""
     with pytest.raises(SafeValueError, match="restored form prompt has no usable port"):
-        WorkflowRetryMixin._restored_form_prompt_control(output, control_data)
+        WorkflowRetryMixin._restored_form_prompt_control(control_data)
 
 
 def test_an_approval_node_is_restored_and_routes_on_its_recorded_decision() -> None:

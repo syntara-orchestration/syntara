@@ -1157,21 +1157,18 @@ class WorkflowRetryMixin:
             return {"output": output, "control": self._restored_approval_control(output)}
         if node.type == NodeType.FORM_PROMPT:
             control_data = (record or {}).get("control_data")
-            return {"output": output, "control": self._restored_form_prompt_control(output, control_data)}
+            return {"output": output, "control": self._restored_form_prompt_control(control_data)}
 
         return {"output": output, "control": None}
 
     @staticmethod
     def _restored_form_prompt_control(
-        output: dict[str, Any],
         control_data: dict[str, Any] | None,
     ) -> dict[str, str]:
         """Route a restored form prompt through the port its source run selected.
 
-        Completed submissions normally carry ``next_port`` in the persisted
-        control data. For older rows without it, the submitted outcome is enough
-        to recover the only successful form prompt route. A missing or unknown
-        route must stop the retry; returning no port would schedule both branches.
+        A missing or unknown route must stop the retry; returning no port would
+        schedule both branches.
 
         Raises:
             SafeValueError: If the source record has no usable route.
@@ -1180,9 +1177,6 @@ class WorkflowRetryMixin:
         recorded_port = control_data.get("next_port") if isinstance(control_data, dict) else None
         if recorded_port in ("submitted", "fallback"):
             return {"next_port": str(recorded_port)}
-
-        if recorded_port is None and output.get("outcome") == "submitted":
-            return {"next_port": "submitted"}
 
         msg = f"restored form prompt has no usable port to route on: {recorded_port!r}"
         raise SafeValueError(msg)
