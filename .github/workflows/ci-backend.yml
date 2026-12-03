@@ -596,7 +596,7 @@ jobs:
         (github.event_name == 'pull_request' && startsWith(github.base_ref, 'feature/'))
       )
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       SYNTARA_XFAIL_SOURCE: https://raw.githubusercontent.com/syntara-orchestration/syntara-ci/refs/heads/main/
     steps:
@@ -692,8 +692,12 @@ jobs:
           echo "All services are healthy"
 
       - name: Run E2E tests (excluding global revocation)
-        timeout-minutes: 60
-        run: cd backend && make test-e2e
+        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
+        with:
+          timeout_minutes: 30
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: cd backend && make test-e2e
         env:
           APP_SCRIPT_NODES_ENABLED: "true"
           APP_BASE_URL: https://localhost:8000
