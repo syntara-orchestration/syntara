@@ -31,7 +31,11 @@ class IntegrationSecurityMixin(SQLModel):
 
     allow_http: bool = Field(
         default=False,
-        description="Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+        description=(
+            "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still "
+            "permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for "
+            "all addresses, including loopback."
+        ),
     )
 
     insecure_skip_tls_verify: bool = Field(

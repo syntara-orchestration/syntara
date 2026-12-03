@@ -30921,7 +30921,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -30970,7 +30970,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -31004,7 +31004,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -31038,7 +31038,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean

@@ -645,7 +645,7 @@ export interface components {
       base_url: string
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -687,7 +687,7 @@ export interface components {
       base_url?: string | null
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -721,7 +721,7 @@ export interface components {
       base_url: string
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -755,7 +755,7 @@ export interface components {
       base_url: string
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
