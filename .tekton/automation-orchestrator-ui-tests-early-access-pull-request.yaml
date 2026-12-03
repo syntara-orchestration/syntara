@@ -36,6 +36,12 @@ spec:
       value: '{{revision}}'
     - name: pipeline-github-pr-number
       value: '{{pull_request_number}}'
+    # Pin aap-dev to the last commit before its Execution Plane wiring merge.
+    # aap-dev main now always sets spec.postgres.executionPlaneDatabase on the
+    # AO custom resource, which the prebuilt operator bundle rejects. Remove
+    # this pin once the operator release that understands the field ships.
+    - name: aap-dev-revision
+      value: syntara-pre-ep-wiring
   pipelineRef:
     params:
       - name: name
