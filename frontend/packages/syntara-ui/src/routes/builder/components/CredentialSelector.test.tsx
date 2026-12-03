@@ -764,6 +764,30 @@ describe('CredentialSelector', () => {
     expect(toggle).toHaveAccessibleDescription(/Select a compatible credential/)
   })
 
+  it('updates the dropdown description in a polite live region and gives validation errors precedence', () => {
+    mockUseQuery()
+    const props = { onChange: vi.fn(), label: 'Health check credential' }
+    const { rerender } = render(<CredentialSelector {...props} />, { wrapper })
+    const toggle = screen.getByRole('button', { name: props.label })
+    const liveRegion = screen.getByRole('status')
+    expect(liveRegion).toHaveAttribute('aria-live', 'polite')
+    expect(liveRegion).toBeEmptyDOMElement()
+    expect(toggle).not.toHaveAttribute('aria-describedby')
+
+    rerender(<CredentialSelector {...props} hint="TLS mode: Server-only TLS" />)
+    expect(liveRegion).toHaveTextContent('TLS mode: Server-only TLS')
+    expect(toggle).toHaveAccessibleDescription('TLS mode: Server-only TLS')
+
+    rerender(<CredentialSelector {...props} hint="TLS mode: Mutual TLS" />)
+    expect(liveRegion).toHaveTextContent('TLS mode: Mutual TLS')
+    expect(toggle).toHaveAccessibleDescription('TLS mode: Mutual TLS')
+
+    rerender(<CredentialSelector {...props} hint="TLS mode: Mutual TLS" errorMessage="Turn on TLS verification." />)
+    expect(liveRegion).toBeEmptyDOMElement()
+    expect(screen.queryByText('TLS mode: Mutual TLS')).not.toBeInTheDocument()
+    expect(toggle).toHaveAccessibleDescription(/Turn on TLS verification\./)
+  })
+
   describe('read-only credential (credential:use denied)', () => {
     const readOnlyCred = {
       id: 'cred-readonly',

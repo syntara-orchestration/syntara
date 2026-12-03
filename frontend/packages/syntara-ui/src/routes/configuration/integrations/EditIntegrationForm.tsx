@@ -108,10 +108,7 @@ function useEditConnectionCredential(
   const credentialType = useKafkaCredentialType(isKafka ? credentialId : undefined)
   const credentialError = getKafkaCredentialCompatibilityError(credentialType, protocol, skipTlsVerification)
   const isCredentialRequired = isIntegrationCredentialRequired(integrationType ?? '', protocol)
-  const tlsMode =
-    isKafka && !credentialError && (!credentialId || credentialType)
-      ? getKafkaTlsMode(protocol, credentialType)
-      : undefined
+  const tlsMode = isKafka && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
 
   return {
     isKafka,
@@ -243,15 +240,11 @@ function EditIntegrationFormFields({
             allowCreate
             placeholder="Select a credential"
             labelHelp={integrationHelp.healthCheckCredential}
+            hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
             errorMessage={credentialError}
           />
         )}
       </SynFormField>
-      {tlsMode && (
-        <DescriptionList isCompact isHorizontal>
-          <SynDetail label="TLS mode">{tlsMode}</SynDetail>
-        </DescriptionList>
-      )}
 
       <FormGroup fieldId="test-connection">
         <Button

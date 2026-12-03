@@ -1,8 +1,7 @@
-import { Button, Content, ContentVariants, DescriptionList, Form, FormGroup, Title } from '@patternfly/react-core'
+import { Button, Content, ContentVariants, Form, FormGroup, Title } from '@patternfly/react-core'
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import { useWatch, type UseFormSetValue } from 'react-hook-form'
 
-import { SynDetail } from '../../../../components/details/SynDetail'
 import { SynFormField } from '../../../../components/forms/SynFormField'
 import { CredentialSelector } from '../../../builder/components/CredentialSelector'
 import { integrationHelp } from '../integrationFieldHelp'
@@ -90,15 +89,11 @@ export function CredentialStep({
               allowCreate
               placeholder="Select a credential"
               labelHelp={integrationHelp.healthCheckCredential}
+              hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
               errorMessage={credentialError}
             />
           )}
         </SynFormField>
-        {!credentialError && tlsMode && (
-          <DescriptionList isCompact isHorizontal>
-            <SynDetail label="TLS mode">{tlsMode}</SynDetail>
-          </DescriptionList>
-        )}
         <FormGroup fieldId="test-connection">
           <Button
             variant="secondary"

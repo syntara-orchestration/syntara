@@ -68,12 +68,14 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
     fieldId,
     onChange,
     compatibleTypeNames,
+    hint,
     errorMessage,
   }: {
     label?: string
     fieldId?: string
     onChange?: (id: string | undefined) => void
     compatibleTypeNames?: string[]
+    hint?: string
     errorMessage?: string
   }) => (
     <div data-testid="credential-selector" aria-label={label}>
@@ -89,7 +91,7 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
           Select client identity
         </button>
       )}
-      <FormFieldError message={errorMessage} />
+      {errorMessage ? <FormFieldError message={errorMessage} /> : hint}
     </div>
   ),
 }))
@@ -578,10 +580,10 @@ describe('IntegrationForm', () => {
       await user.click(screen.getByRole('button', { name: 'Next' }))
 
       expect(screen.getByRole('heading', { name: 'Health check credential' })).toBeVisible()
-      expect(screen.getByText('TLS mode')).toBeVisible()
-      expect(screen.getByText('Server-only TLS')).toBeInTheDocument()
+      const credential = within(screen.getByTestId('credential-selector'))
+      expect(credential.getByText('TLS mode: Server-only TLS')).toBeVisible()
       await user.click(screen.getByRole('button', { name: 'Select client identity' }))
-      expect(screen.getByText('Mutual TLS')).toBeInTheDocument()
+      expect(credential.getByText('TLS mode: Mutual TLS')).toBeVisible()
       await user.click(screen.getByRole('button', { name: 'Save integration' }))
 
       await waitFor(() => expect(createAsyncMutate).toHaveBeenCalledOnce())
