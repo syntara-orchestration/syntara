@@ -6,7 +6,7 @@ are on the wrong task queue.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Generator
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -476,14 +476,10 @@ class TestBuiltinScheduleRoutedToBackgroundQueue:
     missing schedule is a control case and must stay on the regular queue.
     """
 
-    @pytest.fixture(autouse=True)
-    def _reset_temporal_client_cache(self) -> Generator[None]:
-        scheduled_trigger_service_mod._search_attr_available = None
-        yield
-        scheduled_trigger_service_mod._search_attr_available = None
-
     @pytest.mark.asyncio
-    async def test_reconciliation_routes_builtin_schedule_to_background_queue(self) -> None:
+    async def test_reconciliation_routes_builtin_schedule_to_background_queue(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """A missing builtin schedule is created on the background queue; a regular one is not."""
         settings = get_settings()
         builtin_wf_id = str(uuid4())
@@ -506,7 +502,7 @@ class TestBuiltinScheduleRoutedToBackgroundQueue:
 
         # Skip the search-attribute registration dance; only the Temporal
         # client is mocked, ScheduledTriggerService itself is not patched.
-        scheduled_trigger_service_mod._search_attr_available = False
+        monkeypatch.setattr(scheduled_trigger_service_mod, "_search_attr_available", False)
 
         with patch.object(
             scheduled_trigger_service_mod,
@@ -576,18 +572,14 @@ class TestExistingBuiltinScheduleRerouted:
 
     _CONFIG: ClassVar[dict[str, Any]] = {"schedule_type": "cron", "cron": "0 9 * * *"}
 
-    @pytest.fixture(autouse=True)
-    def _reset_temporal_client_cache(self) -> Generator[None]:
-        scheduled_trigger_service_mod._search_attr_available = None
-        yield
-        scheduled_trigger_service_mod._search_attr_available = None
-
     def _row(self, workflow_id: str, node_id: str, *, is_builtin: bool) -> tuple[str, list[dict[str, Any]], bool]:
         triggers = _make_triggers(scheduled_triggers=[{"id": node_id, "parameters": self._CONFIG}])
         return (workflow_id, triggers, is_builtin)
 
     @pytest.mark.asyncio
-    async def test_builtin_schedule_on_regular_queue_is_updated_to_background_queue(self) -> None:
+    async def test_builtin_schedule_on_regular_queue_is_updated_to_background_queue(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The existing builtin schedule is updated; the regular workflow's schedule is not touched."""
         settings = get_settings()
         assert settings.background_task_queue != settings.task_queue
@@ -615,7 +607,7 @@ class TestExistingBuiltinScheduleRerouted:
         mock_client.create_schedule = AsyncMock(side_effect=ScheduleAlreadyRunningError())
 
         # Only the Temporal client is mocked; ScheduledTriggerService is not patched.
-        scheduled_trigger_service_mod._search_attr_available = False
+        monkeypatch.setattr(scheduled_trigger_service_mod, "_search_attr_available", False)
 
         with patch.object(
             scheduled_trigger_service_mod,
