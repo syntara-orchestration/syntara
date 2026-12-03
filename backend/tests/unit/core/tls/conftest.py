@@ -21,6 +21,17 @@ def _clear_tls_caches() -> None:
     build_temporal_tls_config.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def _isolated_s2s_tls_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (
+        "APP_S2S_TLS_ENABLED",
+        "APP_S2S_TLS_CA_CERT_PATH",
+        "APP_S2S_TLS_CERT_PATH",
+        "APP_S2S_TLS_KEY_PATH",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def tls_certs(tmp_path: Path) -> dict[str, Path]:
     """Generate a CA and service certificate for testing."""

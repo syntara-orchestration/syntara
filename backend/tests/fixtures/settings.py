@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import os
 from contextlib import AbstractContextManager, contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
 import pytest
+
+from syntara.core.tls.certs import generate_ca, generate_service_cert
 
 # Prevent local .env from leaking into tests. Must be set before Settings is
 # imported, since _get_env_file() is evaluated at class-definition time.
@@ -15,6 +19,16 @@ os.environ.setdefault(
     "APP_SECRET_ENCRYPTION_KEY",
     "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
 )
+os.environ.setdefault("APP_EP_API_URL", "https://execution-plane-api:8443")
+os.environ.setdefault("APP_S2S_TLS_ENABLED", "true")
+
+_tls_directory = TemporaryDirectory(prefix="syntara-test-tls-")
+_tls_path = Path(_tls_directory.name)
+_ca_key, _ca_cert = generate_ca(_tls_path)
+_cert_path, _key_path = generate_service_cert(_tls_path, _ca_key, _ca_cert)
+os.environ.setdefault("APP_S2S_TLS_CA_CERT_PATH", str(_tls_path / "ca.pem"))
+os.environ.setdefault("APP_S2S_TLS_CERT_PATH", str(_cert_path))
+os.environ.setdefault("APP_S2S_TLS_KEY_PATH", str(_key_path))
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
