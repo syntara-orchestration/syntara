@@ -18,6 +18,8 @@ from syntara_api_client.models.workflow_create import WorkflowCreate
 from syntara_api_client.models.workflow_definition import WorkflowDefinition
 
 AGENTIC_POLL_TIMEOUT = 120
+# Loop + parallel + converge graphs can exceed the default 20s poll under loaded CI (e.g. Konflux).
+CONVERGE_GRAPH_POLL_TIMEOUT = 60
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +345,7 @@ def test_loop_and_parallel_branch_converge(syntara_api: SyntaraApiRegistry):
                 {"from": "join", "to": "final_step"},
             ],
         },
+        timeout=CONVERGE_GRAPH_POLL_TIMEOUT,
     )
 
     assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"
@@ -622,6 +625,7 @@ def test_multi_node_workflow(syntara_api: SyntaraApiRegistry):
                 {"from": "join", "to": "finish"},
             ],
         },
+        timeout=CONVERGE_GRAPH_POLL_TIMEOUT,
     )
 
     assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"
