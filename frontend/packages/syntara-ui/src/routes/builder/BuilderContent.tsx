@@ -223,6 +223,7 @@ function BuilderPermissionBanner({
       isLoading={builderPermissions.isLoading || versionPanel.selectedVersionPermissionLoading}
       isBuiltin={isBuiltin}
       runUsesSavedVersion={runUsesSavedVersion}
+      isStepEditorOpen={session.isStepEditorOpen}
       hasBlockedStepTypes={stepTypePermissions.blockedStepTypes.length > 0}
       permissionCheckError={stepTypePermissions.isError || versionPanel.selectedVersionPermissionError}
       onRetryPermissionCheck={() =>
