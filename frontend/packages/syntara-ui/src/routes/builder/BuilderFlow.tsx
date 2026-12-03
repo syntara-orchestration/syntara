@@ -32,6 +32,7 @@ export function BuilderFlow(props: BuilderFlowProps) {
     activeEdgeButtonHandle,
     activeEdgeId,
     executionStatus,
+    isVersionLoading = false,
     copiedRunActivityIds,
     onNodeClick,
     onAddNodeFromEdge,
@@ -175,7 +176,8 @@ export function BuilderFlow(props: BuilderFlowProps) {
     },
   })
 
-  const resolvedOnNodeClick = !canEdit && !isExecutionView ? undefined : onNodeClick
+  // While a previous version loads, a click would open a step of the latest draft instead.
+  const resolvedOnNodeClick = (!canEdit && !isExecutionView) || isVersionLoading ? undefined : onNodeClick
 
   return (
     <ActiveExecutionContext.Provider value={isActiveExecution}>
@@ -184,6 +186,7 @@ export function BuilderFlow(props: BuilderFlowProps) {
         readOnlyProp={readOnlyProp}
         effectiveExecutionStatus={effectiveExecutionStatus}
         isReadOnly={isReadOnly}
+        isVersionLoading={isVersionLoading}
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}

@@ -12,7 +12,21 @@ type BuilderReadOnlyBannerProps = Readonly<{
   permissionCheckError?: boolean
   onRetryPermissionCheck?: () => void
   runUsesSavedVersion?: boolean
+  /** The open step editor explains the read-only state itself, next to the step's fields. */
+  isStepEditorOpen?: boolean
 }>
+
+const PERMISSIONS_PATH = `${AppRoute.MyProfile.Root}/permissions`
+
+/** The step editor's read-only notice when blocked step types lock the workflow. */
+export function StepTypesReadOnlyReason() {
+  return (
+    <>
+      This step is read-only because your permissions restrict editing some step types in this workflow. Check your{' '}
+      <SynLink to={PERMISSIONS_PATH}>permissions</SynLink>.
+    </>
+  )
+}
 
 type PermissionStatus = 'checking' | 'error' | 'read-only' | 'editable'
 
@@ -37,6 +51,18 @@ function usePermissionAnnouncement(status: PermissionStatus) {
   return previous.message
 }
 
+function shouldShowAlert(options: {
+  status: PermissionStatus
+  isBuiltin: boolean
+  isStepEditorOpen: boolean
+  runUsesSavedVersion: boolean
+}) {
+  if (options.status === 'error' || options.runUsesSavedVersion) return true
+  if (options.status !== 'read-only') return false
+  // The step editor explains why its fields are locked, except for built-in workflows.
+  return !options.isStepEditorOpen || options.isBuiltin
+}
+
 export function BuilderReadOnlyBanner({
   canEdit,
   isLoading,
@@ -45,6 +71,7 @@ export function BuilderReadOnlyBanner({
   permissionCheckError = false,
   onRetryPermissionCheck,
   runUsesSavedVersion = false,
+  isStepEditorOpen = false,
 }: BuilderReadOnlyBannerProps) {
   let title = 'You are viewing this workflow in read-only mode.'
   let description: ReactNode =
@@ -59,7 +86,7 @@ export function BuilderReadOnlyBanner({
     description = (
       <>
         This workflow contains step types that your assigned policies don&apos;t allow you to edit. Check your{' '}
-        <SynLink to={`${AppRoute.MyProfile.Root}/permissions`}>permissions</SynLink>.
+        <SynLink to={PERMISSIONS_PATH}>permissions</SynLink>.
       </>
     )
   }
@@ -68,7 +95,7 @@ export function BuilderReadOnlyBanner({
   if (isLoading) status = 'checking'
   if (permissionCheckError) status = 'error'
   const announcement = usePermissionAnnouncement(status)
-  const showAlert = status === 'error' || status === 'read-only' || runUsesSavedVersion
+  const showAlert = shouldShowAlert({ status, isBuiltin, isStepEditorOpen, runUsesSavedVersion })
   if (runUsesSavedVersion && status === 'checking') {
     title = 'Checking editing permissions.'
     description = 'Authoring controls are disabled while permissions are checked.'

@@ -38,6 +38,11 @@ export type BuilderFlowProps = {
   /** Execution status for showing loading indicator */
   executionStatus?: string | null
   /**
+   * True while a previous version is selected but its steps have not arrived, so the canvas still
+   * shows the latest draft. The canvas shows a spinner and ignores step clicks meanwhile.
+   */
+  isVersionLoading?: boolean
+  /**
    * Activity IDs from a copied run. When set, skip inference and execution badges
    * apply only to these IDs so nodes added after copy-to-editor have no status.
    */

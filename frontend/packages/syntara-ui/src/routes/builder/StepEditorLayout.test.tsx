@@ -3,9 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { createTestRouter } from '../../test/createTestRouter'
+
 import type { AdjacentSteps } from './panels/hooks/useAdjacentSteps'
 import { StepEditorLayout } from './StepEditorLayout'
-import { StepFormReadOnlyContext } from './VersionViewContext'
+import { getStepFormReadOnlyReason, StepFormReadOnlyContext } from './VersionViewContext'
+
+vi.mock('@tanstack/react-router', async () => vi.importActual('@tanstack/react-router'))
 
 vi.mock('./panels/InputPanel', () => ({
   InputPanel: ({
@@ -599,5 +603,34 @@ describe('StepEditorLayout', () => {
     )
     expect(screen.getByText(reason)).toBeInTheDocument()
     expect(screen.queryByText(/viewing a previous version/)).not.toBeInTheDocument()
+  })
+
+  it('explains blocked step types in one notice that links to the profile permissions', async () => {
+    const reason = getStepFormReadOnlyReason({
+      canEdit: false,
+      isBuiltin: false,
+      hasBlockedStepTypes: true,
+      editTooltip: "This workflow contains step types that your assigned policies don't allow you to edit.",
+    })
+    const { container } = render(
+      <StepFormReadOnlyContext.Provider value={reason}>
+        <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} readOnly />
+      </StepFormReadOnlyContext.Provider>,
+      { wrapper: createTestRouter() }
+    )
+
+    const permissionsLink = await screen.findByRole('link', { name: 'permissions' })
+    expect(permissionsLink).toHaveAttribute('href', '/my-profile/permissions')
+    expect(screen.getAllByText('Info alert:')).toHaveLength(1)
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === 'H4' &&
+          element.textContent ===
+            'Info alert:This step is read-only because your permissions restrict editing some step types in this workflow. Check your permissions.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/assigned policies/)).not.toBeInTheDocument()
+    expect(await axe(container)).toHaveNoViolations()
   })
 })
