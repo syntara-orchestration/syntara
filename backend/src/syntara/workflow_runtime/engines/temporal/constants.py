@@ -6,6 +6,7 @@ in the Settings Catalog — see ``catalog.py``.
 """
 
 from syntara.core.config.base import get_settings
+from syntara.workflows.models.activity_execution import ActivityStatus
 
 # Clear cached settings so re-imports pick up any environment changes
 get_settings.cache_clear()
@@ -23,6 +24,18 @@ APPROVALS_API_BASE_URL = str(_settings.approvals_api_base_url)
 # executor nodes use _get_default_timeout() for type-appropriate defaults.
 DEFAULT_ACTIVITY_TIMEOUT_SECONDS = 30
 
+# Space-bounded phrase included in converge timeout reasons. Retry guards also
+# require the expected node-specific prefix via ``is_converge_timeout_reason``.
+CONVERGE_TIMEOUT_REASON_MARKER = " timed out after "
+
+
+def is_converge_timeout_reason(failure_reason: str | None, node_id: str) -> bool:
+    """Whether a failure reason starts with this node's converge-timeout message."""
+    if not failure_reason:
+        return False
+    return failure_reason.startswith(f"Converge node {node_id}{CONVERGE_TIMEOUT_REASON_MARKER}")
+
+
 # Temporal only delivers activity cancellation through heartbeats, and only to an
 # activity that was scheduled with a heartbeat_timeout -- without one the server
 # drops the beats and a cancelled workflow cannot interrupt a long-running
@@ -37,3 +50,19 @@ INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS = 30.0
 ENGINE_TIMEOUT_SECONDS_KEY = "_engine_timeout_seconds"
 ENGINE_MAX_OUTPUT_BYTES_KEY = "_engine_max_output_bytes"
 DEFAULT_MAX_OUTPUT_BYTES = 1_048_576
+
+# Temporal's server-side limit.blobSize.error (must match development-sql.yaml).
+_TEMPORAL_BLOB_SIZE_ERROR = 2_097_152  # 2 MB
+# 10% headroom covers JSON escaping expansion and protobuf envelope overhead.
+TEMPORAL_PAYLOAD_MAX_BYTES = int(_TEMPORAL_BLOB_SIZE_ERROR * 0.9)
+
+#: Source statuses a restored node may carry when replaying a failed run's
+#: upstream state. Defined here rather than beside the replay activity because
+#: the workflow mixin needs it too, and importing an activity module from inside
+#: a workflow drags structlog into Temporal's sandbox, which rejects the
+#: ``random`` access it performs at import time.
+RESTORABLE_SOURCE_STATUSES = (
+    ActivityStatus.COMPLETED,
+    ActivityStatus.SKIPPED,
+    ActivityStatus.FAILED,
+)
