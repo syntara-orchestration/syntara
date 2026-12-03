@@ -53,6 +53,10 @@
   padding-bottom: var(--pf-t--global--spacer--sm);
 }
 
+.errorText {
+  color: var(--pf-t--global--color--status--danger--default);
+}
+
 .contentContainer {
   height: 100%;
   min-width: 0;
