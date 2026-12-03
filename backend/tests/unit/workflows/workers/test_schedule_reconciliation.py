@@ -5,7 +5,7 @@ Temporal Schedules and deletes orphans.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Generator
+from collections.abc import AsyncIterator, Generator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -449,13 +449,13 @@ class _FakeExpectedSchedulesSession:
 
 def _make_expected_schedules_session_factory(
     full_rows: list[tuple[str, list[dict[str, Any]], bool]],
-) -> Callable[[], _FakeExpectedSchedulesSession]:
+) -> MagicMock:
     """Build a session factory whose session answers the SELECT via column count."""
 
     def _factory() -> _FakeExpectedSchedulesSession:
         return _FakeExpectedSchedulesSession(full_rows)
 
-    return _factory
+    return MagicMock(side_effect=_factory)
 
 
 async def _empty_async_iter() -> AsyncIterator[Any]:
