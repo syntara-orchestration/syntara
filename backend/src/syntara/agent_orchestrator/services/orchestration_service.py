@@ -123,7 +123,10 @@ class _TraceAccumulator:
         chunk = data.get("chunk")
         if chunk is None:
             return
-        content = chunk.text if hasattr(chunk, "text") else getattr(chunk, "content", None)
+        content = getattr(chunk, "content", None)
+        if not isinstance(content, str):
+            text_content = getattr(chunk, "text", None)
+            content = text_content if isinstance(text_content, str) else None
         if not isinstance(content, str) or not content:
             return
 
