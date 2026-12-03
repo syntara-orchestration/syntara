@@ -1,16 +1,16 @@
-import assert from 'node:assert/strict';
-import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import test from 'node:test';
-import { QaPlanSchema } from '../src/qa-plan/plan.js';
+import assert from 'node:assert/strict'
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+import { QaPlanSchema } from '../src/qa-plan/plan.js'
 
-const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const cliPath = join(packageRoot, 'src/qa-plan/cli.ts');
-const loaderPath = join(packageRoot, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs');
-const examplePath = join(packageRoot, 'examples/qa-plan-multiple-sources.json');
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const cliPath = join(packageRoot, 'src/qa-plan/cli.ts')
+const loaderPath = join(packageRoot, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs')
+const examplePath = join(packageRoot, 'test/fixtures/qa-plan-multiple-sources.json')
 
 /** A minimal plan without structured execution, used for fixture-blocker rendering. */
 const minimalPlan = {
@@ -68,76 +68,76 @@ const minimalPlan = {
       ],
     },
   ],
-};
+}
 
 function invoke(args: string[]): SpawnSyncReturns<string> {
-  return spawnSync(process.execPath, ['--import', loaderPath, cliPath, ...args], { encoding: 'utf8' });
+  return spawnSync(process.execPath, ['--import', loaderPath, cliPath, ...args], { encoding: 'utf8' })
 }
 
 await test('CLI validates, renders with distinct generation IDs, and rejects bad input', async (context) => {
-  const directory = await mkdtemp(join(tmpdir(), 'qa-plan-cli-'));
-  context.after(async () => rm(directory, { recursive: true, force: true }));
-  const planPath = join(directory, 'plan.json');
-  const outputOne = join(directory, 'one.html');
-  const outputTwo = join(directory, 'two.html');
-  await writeFile(planPath, await readFile(examplePath, 'utf8'), 'utf8');
+  const directory = await mkdtemp(join(tmpdir(), 'qa-plan-cli-'))
+  context.after(async () => rm(directory, { recursive: true, force: true }))
+  const planPath = join(directory, 'plan.json')
+  const outputOne = join(directory, 'one.html')
+  const outputTwo = join(directory, 'two.html')
+  await writeFile(planPath, await readFile(examplePath, 'utf8'), 'utf8')
 
-  const valid = invoke(['validate', '--input', planPath]);
-  assert.equal(valid.status, 0, valid.stderr);
-  assert.deepEqual(JSON.parse(valid.stdout), { valid: true, renderable: true, blockers: [] });
+  const valid = invoke(['validate', '--input', planPath])
+  assert.equal(valid.status, 0, valid.stderr)
+  assert.deepEqual(JSON.parse(valid.stdout), { valid: true, renderable: true, blockers: [] })
 
-  const renderOne = invoke(['render', '--input', planPath, '--output', outputOne]);
-  const renderTwo = invoke(['render', '--input', planPath, '--output', outputTwo]);
-  assert.equal(renderOne.status, 0, renderOne.stderr);
-  assert.equal(renderTwo.status, 0, renderTwo.stderr);
-  const firstResult: unknown = JSON.parse(renderOne.stdout);
-  const secondResult: unknown = JSON.parse(renderTwo.stdout);
-  assert.notDeepEqual(firstResult, secondResult);
-  assert.ok((await readFile(outputOne, 'utf8')).includes('test-plan-pr-123-'));
+  const renderOne = invoke(['render', '--input', planPath, '--output', outputOne])
+  const renderTwo = invoke(['render', '--input', planPath, '--output', outputTwo])
+  assert.equal(renderOne.status, 0, renderOne.stderr)
+  assert.equal(renderTwo.status, 0, renderTwo.stderr)
+  const firstResult: unknown = JSON.parse(renderOne.stdout)
+  const secondResult: unknown = JSON.parse(renderTwo.stdout)
+  assert.notDeepEqual(firstResult, secondResult)
+  assert.ok((await readFile(outputOne, 'utf8')).includes('test-plan-pr-123-'))
 
-  const malformed = invoke(['render', '--input', planPath, '--output', outputOne, '--unexpected']);
-  assert.equal(malformed.status, 2);
-  assert.equal(malformed.stdout, '');
-});
+  const malformed = invoke(['render', '--input', planPath, '--output', outputOne, '--unexpected'])
+  assert.equal(malformed.status, 2)
+  assert.equal(malformed.stdout, '')
+})
 
 await test('CLI reports blocked fixture prerequisites without publishing output', async (context) => {
-  const directory = await mkdtemp(join(tmpdir(), 'qa-plan-blocked-'));
-  context.after(async () => rm(directory, { recursive: true, force: true }));
-  const source = QaPlanSchema.parse(structuredClone(minimalPlan));
-  const firstSection = source.sections[0];
-  if (firstSection === undefined) throw new Error('Example plan has no sections.');
-  const firstCheck = firstSection.checks[0];
-  if (firstCheck === undefined) throw new Error('Example plan has no check.');
+  const directory = await mkdtemp(join(tmpdir(), 'qa-plan-blocked-'))
+  context.after(async () => rm(directory, { recursive: true, force: true }))
+  const source = QaPlanSchema.parse(structuredClone(minimalPlan))
+  const firstSection = source.sections[0]
+  if (firstSection === undefined) throw new Error('Example plan has no sections.')
+  const firstCheck = firstSection.checks[0]
+  if (firstCheck === undefined) throw new Error('Example plan has no check.')
   firstCheck.state = {
     kind: 'persisted',
     fixture: { id: 'settings.saved', status: 'verified', evidence: 'Fixture record was verified.' },
-  };
-  firstCheck.state.fixture.status = 'blocked';
-  const planPath = join(directory, 'blocked.json');
-  const outputPath = join(directory, 'blocked.html');
-  await writeFile(planPath, JSON.stringify(source), 'utf8');
+  }
+  firstCheck.state.fixture.status = 'blocked'
+  const planPath = join(directory, 'blocked.json')
+  const outputPath = join(directory, 'blocked.html')
+  await writeFile(planPath, JSON.stringify(source), 'utf8')
 
-  const validation = invoke(['validate', '--input', planPath]);
-  assert.equal(validation.status, 3);
-  assert.match(validation.stdout, /"renderable":false/);
-  const rendering = invoke(['render', '--input', planPath, '--output', outputPath]);
-  assert.equal(rendering.status, 3);
-  await assert.rejects(readFile(outputPath, 'utf8'));
-});
+  const validation = invoke(['validate', '--input', planPath])
+  assert.equal(validation.status, 3)
+  assert.match(validation.stdout, /"renderable":false/)
+  const rendering = invoke(['render', '--input', planPath, '--output', outputPath])
+  assert.equal(rendering.status, 3)
+  await assert.rejects(readFile(outputPath, 'utf8'))
+})
 
 await test('CLI renders multiple source types and incomplete-source coverage', async (context) => {
-  const directory = await mkdtemp(join(tmpdir(), 'qa-plan-sources-'));
-  context.after(async () => rm(directory, { recursive: true, force: true }));
-  const inputPath = join(packageRoot, 'examples/qa-plan-multiple-sources.json');
-  const outputPath = join(directory, 'plan.html');
-  const validation = invoke(['validate', '--input', inputPath]);
-  assert.equal(validation.status, 0, validation.stderr);
-  const rendering = invoke(['render', '--input', inputPath, '--output', outputPath]);
-  assert.equal(rendering.status, 0, rendering.stderr);
-  const html = await readFile(outputPath, 'utf8');
-  assert.ok(html.includes('Selected behavior record 27'));
-  assert.ok(html.includes('"retrievalStatus":"unavailable"'));
-  assert.ok(html.includes('"basis":"formal"'));
-  assert.ok(html.includes('"basis":"inferred-from-diff"'));
-  assert.ok(html.includes('The requested resource could not be resolved in this session.'));
-});
+  const directory = await mkdtemp(join(tmpdir(), 'qa-plan-sources-'))
+  context.after(async () => rm(directory, { recursive: true, force: true }))
+  const inputPath = join(packageRoot, 'test/fixtures/qa-plan-multiple-sources.json')
+  const outputPath = join(directory, 'plan.html')
+  const validation = invoke(['validate', '--input', inputPath])
+  assert.equal(validation.status, 0, validation.stderr)
+  const rendering = invoke(['render', '--input', inputPath, '--output', outputPath])
+  assert.equal(rendering.status, 0, rendering.stderr)
+  const html = await readFile(outputPath, 'utf8')
+  assert.ok(html.includes('Selected behavior record 27'))
+  assert.ok(html.includes('"retrievalStatus":"unavailable"'))
+  assert.ok(html.includes('"basis":"formal"'))
+  assert.ok(html.includes('"basis":"inferred-from-diff"'))
+  assert.ok(html.includes('The requested resource could not be resolved in this session.'))
+})

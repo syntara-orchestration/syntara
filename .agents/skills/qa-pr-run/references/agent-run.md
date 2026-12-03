@@ -89,18 +89,21 @@ Use `click.waitForResponse` when a check needs to prove that a save or test requ
 
 ## Run viewport and mobile checks
 
-Run each planned user-facing UI check at Desktop (1280×800) and at the planned
-390×844 viewport. The `/watch` toolbar is there so the user can observe the
-active size; the agent applies the size directly through the controller:
+Run each planned user-facing UI check only for the viewport legs selected in
+its structured plan. A legacy structured plan without `legs` requires both
+Desktop (1280×800) and Phone (390×844). The `/watch` toolbar is there so the
+user can observe the active size; the agent applies each selected size through
+the controller:
 
 ```json
 {"op":"resize","width":1280,"height":800}
 {"op":"resize","width":390,"height":844}
 ```
 
-Before each check, resize to Desktop and confirm the controller reports
-1280×800. Run its planned actions from the stated starting page and state.
-Then run the 390×844 leg from the same starting state. The generic controller's
+Before each selected viewport leg, resize to its declared dimensions and
+confirm the controller reports that size. Run its planned actions from the
+stated starting page and state. Repeat from the same starting state for every
+other selected leg. The generic controller's
 `resize` command changes only the CSS viewport; it is a narrow-width browser
 check, not mobile-device emulation. Use it for requirements about CSS width or
 breakpoint behavior, and describe the environment as a CSS-width resize.
@@ -115,17 +118,20 @@ mobile-specific verdict `NEEDS HUMAN`; do not infer mobile pass or failure from
 that screenshot. See [the browser-session guide](browser-session.md) for the
 controller's emulation limits and setup.
 
-Use a safe, verified fixture for both runs; do not repeat non-idempotent writes,
-destructive actions, or external side effects. If a leg cannot be repeated
-safely, report it as `BLOCKED` or `NEEDS HUMAN` and preserve the other leg's
-outcome in its observation. If one viewport fails, still run the other leg
-when its actions remain safe so the report retains both results.
+Use a safe, verified fixture for each selected leg; do not repeat non-idempotent
+writes, destructive actions, or external side effects. If a leg cannot be
+repeated safely, report it as `BLOCKED` or `NEEDS HUMAN` and preserve the other
+selected legs' outcomes in its observation. If one viewport fails, still run
+the other selected leg when its actions remain safe so the report retains all
+selected results.
 
-Keep both viewport results in the same planned check unless the plan has a
-separate check for a distinct mobile acceptance criterion. A combined check
-passes only when both viewport results pass. Name Desktop or Phone in every
-non-pass observation and attach screenshots that show the actual test
-environment. Restore 1280×800 before starting the next check.
+Keep the selected viewport results in the same planned check unless the plan
+has a separate check for a distinct mobile acceptance criterion. A combined
+check passes only when every selected leg passes. Name Desktop or Phone in
+every non-pass observation and attach screenshots that show the actual test
+environment. Restore the default desktop viewport before starting the next
+check. A viewport width explicitly outside the selected requirements is a
+scope note, not a blocker or coverage gap.
 
 ## Verify nested scrolling and dialogs
 

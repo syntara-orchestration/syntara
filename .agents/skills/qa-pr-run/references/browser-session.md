@@ -20,9 +20,9 @@ The controller continuously sends JPEG frames to that view. The `/watch`
 toolbar offers Desktop (1280×800) and Phone (390×844). Selecting a preset
 changes the isolated page's CSS viewport and the toolbar reports the applied
 dimensions.
-The agent should apply the Phone size with `resize` and continue the same
-planned check; it should not wait for the user to click the toolbar. The
-toolbar does not enable touch input or mobile browser emulation.
+For each planned check, apply only the viewport sizes selected by its
+structured plan with `resize`; do not wait for the user to click the toolbar.
+The toolbar does not enable touch input or mobile browser emulation.
 
 A 390×844 resize is a narrow CSS viewport in a desktop browser, not a mobile
 device. It does not enable mobile viewport behavior or touch input. Do not use

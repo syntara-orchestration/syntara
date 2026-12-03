@@ -111,7 +111,7 @@ jobs:
           else
             echo "frontend=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -qE '^(packages/|\.agents/skills/qa-pr-run/|\.agents/skills/qa-test-plan/|\.github/workflows/ci-frontend\.yml$)' <<< "$FILES"; then
+          if grep -qE '^(packages/|\.agents/skills/qa-pr-run/|\.agents/skills/qa-test-plan/|\.github/scripts/\.prettierrc$|\.github/workflows/ci-frontend\.yml$)' <<< "$FILES"; then
             echo "tooling=true" >> "$GITHUB_OUTPUT"
           else
             echo "tooling=false" >> "$GITHUB_OUTPUT"
@@ -356,7 +356,7 @@ jobs:
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
-          node-version: "24"
+          node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
           cache-dependency-path: packages/package-lock.json
 

@@ -2,61 +2,61 @@
  * Shared QA plan server.
  *   qa-run serve <plan.json> <local-app-url> [--resume <run-dir>]
  */
-import { createServer } from 'node:http';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { performance } from 'node:perf_hooks';
-import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { findLiveViewport, LIVE_VIEWPORTS } from '../browser/viewports.js';
-import { renderQaPlan, renderQaPlanFile, validateQaPlan } from '../qa-plan/plan.js';
-import type { QaPlan } from '../qa-plan/plan.js';
-import { exportRun } from './export.js';
-import { openRun } from './store.js';
-import type { RunStore } from './store.js';
+import { createServer } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { performance } from 'node:perf_hooks'
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { findLiveViewport, LIVE_VIEWPORTS } from '../browser/viewports.js'
+import { renderQaPlan, renderQaPlanFile, validateQaPlan } from '../qa-plan/plan.js'
+import type { QaPlan } from '../qa-plan/plan.js'
+import { exportRun } from './export.js'
+import { openRun } from './store.js'
+import type { RunStore } from './store.js'
 
-type SharedEntry = { readonly verdict: string; readonly notes: string };
-type SharedState = Record<string, SharedEntry>;
+type SharedEntry = { readonly verdict: string; readonly notes: string }
+type SharedState = Record<string, SharedEntry>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 type StoredAsset = {
-  readonly id: string;
-  readonly checkKey: string;
-  readonly name: string;
-  readonly type: string;
-  readonly bytes: Buffer;
-};
+  readonly id: string
+  readonly checkKey: string
+  readonly name: string
+  readonly type: string
+  readonly bytes: Buffer
+}
 
-const repoDir = resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
-const usage = 'Usage: qa-run serve <plan.json> <local-app-url> [--resume <run-dir>]\n';
+const repoDir = resolve(fileURLToPath(new URL('../../../../', import.meta.url)))
+const usage = 'Usage: qa-run serve <plan.json> <local-app-url> [--resume <run-dir>]\n'
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
-  const args = argv;
+  const args = argv
   const refuse = (message: string): never => {
-    process.stderr.write(`${message.length > 0 ? `${message}\n` : ''}${usage}`);
-    process.exit(64);
-  };
-  if (args.length === 1 && (args[0] === '-h' || args[0] === '--help')) {
-    process.stdout.write(usage);
-    process.exit(0);
+    process.stderr.write(`${message.length > 0 ? `${message}\n` : ''}${usage}`)
+    process.exit(64)
   }
-  const base = process.env['INIT_CWD'] ?? process.cwd();
-  const resumeArg = args.length === 4 && args[2] === '--resume' ? args[3] : undefined;
-  const resume = resumeArg === undefined ? undefined : resolve(base, resumeArg);
-  const input = args[0] === undefined ? undefined : resolve(base, args[0]);
-  const appArg = args[1];
-  if (input === undefined || appArg === undefined) return refuse('');
-  if (args.length !== 2 && resume === undefined) return refuse('');
-  if (input.startsWith('-') || appArg.startsWith('-') || resume?.startsWith('-') === true) return refuse('');
-  let site: URL;
+  if (args.length === 1 && (args[0] === '-h' || args[0] === '--help')) {
+    process.stdout.write(usage)
+    process.exit(0)
+  }
+  const base = process.env['INIT_CWD'] ?? process.cwd()
+  const resumeArg = args.length === 4 && args[2] === '--resume' ? args[3] : undefined
+  const resume = resumeArg === undefined ? undefined : resolve(base, resumeArg)
+  const input = args[0] === undefined ? undefined : resolve(base, args[0])
+  const appArg = args[1]
+  if (input === undefined || appArg === undefined) return refuse('')
+  if (args.length !== 2 && resume === undefined) return refuse('')
+  if (input.startsWith('-') || appArg.startsWith('-') || resume?.startsWith('-') === true) return refuse('')
+  let site: URL
   try {
-    site = new URL(appArg);
+    site = new URL(appArg)
   } catch {
-    return refuse(`Not a URL: ${appArg}`);
+    return refuse(`Not a URL: ${appArg}`)
   }
   if (
     site.protocol !== 'http:' ||
@@ -64,65 +64,71 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     site.password !== '' ||
     !['localhost', '127.0.0.1'].includes(site.hostname)
   )
-    refuse('The app URL must be local');
-  const siteUrl = site.toString();
-  const siteAttr = siteUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-  const rawPlan = await readFile(input, 'utf8');
-  let plan: QaPlan = validateQaPlan(JSON.parse(rawPlan));
-  if (resume !== undefined && plan.execution === undefined)
-    return refuse('Resume requires a structured execution plan');
-  const structured = plan.execution !== undefined;
+    refuse('The app URL must be local')
+  const siteUrl = site.toString()
+  const siteAttr = siteUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+  const rawPlan = await readFile(input, 'utf8')
+  const inputPlan: QaPlan = validateQaPlan(JSON.parse(rawPlan))
+  if (resume !== undefined && inputPlan.execution === undefined)
+    return refuse('Resume requires a structured execution plan')
+  const structured = inputPlan.execution !== undefined
   const store: RunStore | null = structured
-    ? openRun({ plan, raw: rawPlan, appUrl: siteUrl, resume, runtimeIdentity: process.env['QA_RUN_RUNTIME_IDENTITY'] })
-    : null;
-  const runId = store?.identity.runId ?? randomUUID().slice(0, 8);
-  if (store !== null) plan = store.plan();
-  const checkIds = new Map<string, string>();
-  const checkKeys = new Set<string>();
-  const keysForIds = new Map<string, string>();
+    ? await openRun({
+        plan: inputPlan,
+        raw: rawPlan,
+        appUrl: siteUrl,
+        resume,
+        runtimeIdentity: process.env['QA_RUN_RUNTIME_IDENTITY'],
+      })
+    : null
+  const runId = store?.identity.runId ?? randomUUID().slice(0, 8)
+  let plan = store?.plan() ?? inputPlan
+  const checkIds = new Map<string, string>()
+  const checkKeys = new Set<string>()
+  const keysForIds = new Map<string, string>()
   function indexChecks(): void {
     plan.sections.forEach((section, si) =>
       section.checks.forEach((check, ii) => {
-        const key = `${si}-${ii}`;
-        checkIds.set(key, check.id);
-        checkKeys.add(key);
-        keysForIds.set(check.id, key);
-      }),
-    );
+        const key = `${si}-${ii}`
+        checkIds.set(key, check.id)
+        checkKeys.add(key)
+        keysForIds.set(check.id, key)
+      })
+    )
   }
-  indexChecks();
+  indexChecks()
   const template =
-    store !== null ? await readFile(join(repoDir, '.agents/skills/qa-test-plan/template.html'), 'utf8') : null;
-  let baseHtml: string;
+    store !== null ? await readFile(join(repoDir, '.agents/skills/qa-test-plan/template.html'), 'utf8') : null
+  let baseHtml: string
   if (store !== null) {
-    baseHtml = renderQaPlan(plan, template ?? '', runId, 'run');
+    baseHtml = renderQaPlan(plan, template ?? '', runId, 'run')
   } else {
-    const scratch = await mkdtemp(join(tmpdir(), 'qa-live-prototype-'));
+    const scratch = await mkdtemp(join(tmpdir(), 'qa-live-prototype-'))
     try {
-      const output = join(scratch, 'plan.html');
-      await renderQaPlanFile(input, output);
-      baseHtml = await readFile(output, 'utf8');
+      const output = join(scratch, 'plan.html')
+      await renderQaPlanFile(input, output)
+      baseHtml = await readFile(output, 'utf8')
     } finally {
-      await rm(scratch, { recursive: true, force: true });
+      await rm(scratch, { recursive: true, force: true })
     }
   }
   const resultState = (): SharedState =>
     Object.fromEntries(
-      [...checkIds].map(([key, id]) => [key, store === null ? { verdict: '', notes: '' } : store.combined(id)]),
-    );
-  let sharedState: SharedState = store !== null ? resultState() : {};
-  let sharedRecommendations = store?.snapshot().recommendations ?? '';
-  let version = 0;
-  let liveFrame: Buffer | null = null;
-  let liveVersion = 0;
-  let liveMessage = 'Waiting for the isolated browser';
-  let liveViewport: { width: number; height: number } | null = null;
-  let requestedViewport: { id: string; preset: string; label: string } | null = null;
+      [...checkIds].map(([key, id]) => [key, store === null ? { verdict: '', notes: '' } : store.combined(id)])
+    )
+  let sharedState: SharedState = store !== null ? resultState() : {}
+  let sharedRecommendations = store?.snapshot().recommendations ?? ''
+  let version = 0
+  let liveFrame: Buffer | null = null
+  let liveVersion = 0
+  let liveMessage = 'Waiting for the isolated browser'
+  let liveViewport: { width: number; height: number } | null = null
+  let requestedViewport: { id: string; preset: string; label: string } | null = null
   function initialAssets(current: RunStore): Array<[string, StoredAsset]> {
-    const result: Array<[string, StoredAsset]> = [];
+    const result: Array<[string, StoredAsset]> = []
     for (const asset of current.snapshot().assets) {
-      const checkKey = keysForIds.get(asset.checkId);
-      if (checkKey === undefined) continue;
+      const checkKey = keysForIds.get(asset.checkId)
+      if (checkKey === undefined) continue
       result.push([
         asset.id,
         {
@@ -132,11 +138,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           type: asset.mediaType,
           bytes: current.readAsset(asset),
         },
-      ]);
+      ])
     }
-    return result;
+    return result
   }
-  const assets = new Map<string, StoredAsset>(store === null ? [] : initialAssets(store));
+  const assets = new Map<string, StoredAsset>(store === null ? [] : initialAssets(store))
   const attachmentList = (): Record<string, Array<{ id: string; name: string; type: string }>> =>
     Object.fromEntries(
       [...checkKeys].map((key) => [
@@ -144,19 +150,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         [...assets]
           .filter(([, asset]) => asset.checkKey === key)
           .map(([id, asset]) => ({ id, name: asset.name, type: asset.type })),
-      ]),
-    );
-  const mediaTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm']);
+      ])
+    )
+  const mediaTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm'])
   function hasMediaSignature(type: string, bytes: Buffer): boolean {
-    if (type === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    if (type === 'image/jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    if (type === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    if (type === 'image/jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
     if (type === 'image/webp')
-      return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
-    if (type === 'video/mp4') return bytes.toString('ascii', 4, 8) === 'ftyp';
-    return bytes.subarray(0, 4).equals(Buffer.from([26, 69, 223, 163]));
+      return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
+    if (type === 'video/mp4') return bytes.toString('ascii', 4, 8) === 'ftyp'
+    return bytes.subarray(0, 4).equals(Buffer.from([26, 69, 223, 163]))
   }
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(0));
-  if (store !== null) process.stdout.write(`Run directory: ${store.directory}\n`);
+  if (store !== null) process.stdout.write(`Run directory: ${store.directory}\n`)
   const injected = String.raw`<style>
   .item-content > .item-note { display: block; width: 100%; margin: 8px 0 0; }
   .qa-attachments { width: min(100%, 520px); min-width: 0; margin: 8px 0 4px; font-size: 12px; }
@@ -337,18 +342,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   void refresh()
   setInterval(refresh, 1000)
 })()
-</script>`;
+</script>`
   function sharedHtml(): string {
-    const storageKeyLine = baseHtml.match(/^const STORAGE_KEY = '[^']*'$/m)?.[0];
-    if (storageKeyLine === undefined) throw new Error('Rendered plan is missing its storage key');
+    const storageKeyLine = baseHtml.match(/^const STORAGE_KEY = '[^']*'$/m)?.[0]
+    if (storageKeyLine === undefined) throw new Error('Rendered plan is missing its storage key')
     return baseHtml
       .replace(storageKeyLine, `const STORAGE_KEY = 'qa-shared-${runId}'`)
-      .replace('</body>', `${injected}\n</body>`);
+      .replace('</body>', `${injected}\n</body>`)
   }
   const viewportButtons = LIVE_VIEWPORTS.map(
     (viewport) =>
-      `<button type="button" data-viewport="${viewport.id}" aria-pressed="false">${viewport.label}<span>${viewport.width} × ${viewport.height}</span></button>`,
-  ).join('');
+      `<button type="button" data-viewport="${viewport.id}" aria-pressed="false">${viewport.label}<span>${viewport.width} × ${viewport.height}</span></button>`
+  ).join('')
   const splitHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shared QA plan — split view</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <style>
@@ -402,7 +407,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     event.preventDefault()
     update(size + delta)
   })
-</script></body></html>`;
+</script></body></html>`
   const watchHtml = splitHtml
     .replace('<title>Shared QA plan — split view</title>', '<title>Shared QA plan — live agent view</title>')
     .replace(
@@ -423,11 +428,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   #live-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: grid; place-items: center; background: #20242a; }
   #live-frame { min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain }
   #live-placeholder { color: #d8dce0; text-align: center; padding: 20px }
-  </style>`,
+  </style>`
     )
     .replace(
       `<iframe title="Website under test" src="${siteAttr}"></iframe>`,
-      `<section id="live-view" aria-label="Live isolated browser"><div id="live-toolbar"><span id="live-toolbar-label">Agent browser · Live view</span><div id="live-presets" role="group" aria-label="Isolated browser viewport">${viewportButtons}</div><span id="live-viewport-status" role="status">Waiting for browser</span><span id="live-status" role="status">Waiting for the isolated browser</span></div><div id="live-stage"><img id="live-frame" alt="Website under test in the isolated agent browser" hidden><p id="live-placeholder">Waiting for the isolated browser to start…</p></div></section>`,
+      `<section id="live-view" aria-label="Live isolated browser"><div id="live-toolbar"><span id="live-toolbar-label">Agent browser · Live view</span><div id="live-presets" role="group" aria-label="Isolated browser viewport">${viewportButtons}</div><span id="live-viewport-status" role="status">Waiting for browser</span><span id="live-status" role="status">Waiting for the isolated browser</span></div><div id="live-stage"><img id="live-frame" alt="Website under test in the isolated agent browser" hidden><p id="live-placeholder">Waiting for the isolated browser to start…</p></div></section>`
     )
     .replace(
       '</script></body></html>',
@@ -491,81 +496,79 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
   void updateLive()
   setInterval(updateLive, 350)
-  </script></body></html>`,
-    );
+  </script></body></html>`
+    )
 
   function responseHeaders(type: string): Record<string, string> {
     return {
       'content-type': type,
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-    };
+    }
   }
 
   /** JSON responses only. Request-derived values are serialized here, never written as HTML. */
   function sendJson(response: ServerResponse, status: number, body: string): void {
-    response.writeHead(status, responseHeaders('application/json; charset=utf-8'));
-    response.end(body);
+    response.writeHead(status, responseHeaders('application/json; charset=utf-8'))
+    response.end(body)
   }
 
   /** HTML responses only. Only server-owned templates reach this sink. */
   function sendHtml(response: ServerResponse, status: number, body: string): void {
-    response.writeHead(status, responseHeaders('text/html; charset=utf-8'));
-    response.end(body);
+    response.writeHead(status, responseHeaders('text/html; charset=utf-8'))
+    response.end(body)
   }
 
   function sendBytes(response: ServerResponse, status: number, body: Buffer, type: string): void {
-    response.writeHead(status, responseHeaders(type));
-    response.end(body);
+    response.writeHead(status, responseHeaders(type))
+    response.end(body)
   }
 
   function toBuffer(chunk: unknown): Buffer {
-    if (Buffer.isBuffer(chunk)) return chunk;
-    if (typeof chunk === 'string') return Buffer.from(chunk);
-    if (chunk instanceof Uint8Array) return Buffer.from(chunk);
-    throw new Error('Unexpected request chunk');
+    if (Buffer.isBuffer(chunk)) return chunk
+    if (typeof chunk === 'string') return Buffer.from(chunk)
+    if (chunk instanceof Uint8Array) return Buffer.from(chunk)
+    throw new Error('Unexpected request chunk')
   }
 
-  async function readBody(
-    request: IncomingMessage,
-    limit: number,
-    response: ServerResponse,
-  ): Promise<string | null> {
-    const source: AsyncIterable<unknown> = request;
-    const chunks: Buffer[] = [];
-    let size = 0;
+  async function readBody(request: IncomingMessage, limit: number, response: ServerResponse): Promise<string | null> {
+    const source: AsyncIterable<unknown> = request
+    const chunks: Buffer[] = []
+    let size = 0
     for await (const chunk of source) {
-      const buffer = toBuffer(chunk);
-      size += buffer.length;
+      const buffer = toBuffer(chunk)
+      size += buffer.length
       if (size > limit) {
-        request.resume();
-        sendJson(response, 413, JSON.stringify({ error: 'too_large' }));
-        return null;
+        request.resume()
+        sendJson(response, 413, JSON.stringify({ error: 'too_large' }))
+        return null
       }
-      chunks.push(buffer);
+      chunks.push(buffer)
     }
-    return Buffer.concat(chunks).toString('utf8');
+    return Buffer.concat(chunks).toString('utf8')
   }
 
   // Node invokes this handler once per request; the promise is intentionally detached.
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
   const server = createServer(async (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://localhost');
-    const address = server.address();
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    const address = server.address()
     if (address === null || typeof address === 'string' || request.headers.host !== `127.0.0.1:${address.port}`) {
-      return sendJson(response, 403, JSON.stringify({ error: 'invalid_host' }));
+      return sendJson(response, 403, JSON.stringify({ error: 'invalid_host' }))
     }
-    const sameOrigin = (): boolean => request.headers.origin === `http://${request.headers.host}`;
+    const sameOrigin = (): boolean => request.headers.origin === `http://${request.headers.host}`
     if (request.method === 'GET' && url.pathname === '/favicon.svg')
       return sendBytes(
         response,
         200,
-        Buffer.from("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>"),
-        'image/svg+xml',
-      );
-    if (request.method === 'GET' && url.pathname === '/') return sendHtml(response, 200, sharedHtml());
-    if (request.method === 'GET' && url.pathname === '/split') return sendHtml(response, 200, splitHtml);
-    if (request.method === 'GET' && url.pathname === '/watch') return sendHtml(response, 200, watchHtml);
+        Buffer.from(
+          "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>"
+        ),
+        'image/svg+xml'
+      )
+    if (request.method === 'GET' && url.pathname === '/') return sendHtml(response, 200, sharedHtml())
+    if (request.method === 'GET' && url.pathname === '/split') return sendHtml(response, 200, splitHtml)
+    if (request.method === 'GET' && url.pathname === '/watch') return sendHtml(response, 200, watchHtml)
     if (request.method === 'GET' && url.pathname === '/live/status')
       return sendJson(
         response,
@@ -576,43 +579,43 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           ready: liveFrame !== null,
           viewport: liveViewport,
           requestedViewport,
-        }),
-      );
+        })
+      )
     if (request.method === 'GET' && url.pathname === '/live/viewport')
-      return sendJson(response, 200, JSON.stringify({ request: requestedViewport }));
+      return sendJson(response, 200, JSON.stringify({ request: requestedViewport }))
     if (request.method === 'POST' && url.pathname === '/live/viewport') {
       if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
-        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }));
-      if (liveFrame === null) return sendJson(response, 409, JSON.stringify({ error: 'browser_not_ready' }));
+        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
+      if (liveFrame === null) return sendJson(response, 409, JSON.stringify({ error: 'browser_not_ready' }))
       try {
-        const body = await readBody(request, 1024, response);
-        if (body === null) return;
-        const value: unknown = JSON.parse(body);
+        const body = await readBody(request, 1024, response)
+        if (body === null) return
+        const value: unknown = JSON.parse(body)
         const preset =
-          typeof value === 'object' && value !== null && 'preset' in value ? findLiveViewport(value.preset) : undefined;
-        if (preset === undefined) return sendJson(response, 400, JSON.stringify({ error: 'invalid_viewport' }));
+          typeof value === 'object' && value !== null && 'preset' in value ? findLiveViewport(value.preset) : undefined
+        if (preset === undefined) return sendJson(response, 400, JSON.stringify({ error: 'invalid_viewport' }))
         if (requestedViewport !== null)
-          return sendJson(response, 409, JSON.stringify({ error: 'viewport_change_pending' }));
-        requestedViewport = { id: randomUUID(), preset: preset.id, label: preset.label };
-        return sendJson(response, 202, JSON.stringify({ requestId: requestedViewport.id }));
+          return sendJson(response, 409, JSON.stringify({ error: 'viewport_change_pending' }))
+        requestedViewport = { id: randomUUID(), preset: preset.id, label: preset.label }
+        return sendJson(response, 202, JSON.stringify({ requestId: requestedViewport.id }))
       } catch {
-        return sendJson(response, 400, JSON.stringify({ error: 'invalid_json' }));
+        return sendJson(response, 400, JSON.stringify({ error: 'invalid_json' }))
       }
     }
     if (request.method === 'GET' && url.pathname === '/live/frame')
       return liveFrame !== null
         ? sendBytes(response, 200, liveFrame, 'image/jpeg')
-        : sendJson(response, 404, JSON.stringify({ error: 'no_frame' }));
+        : sendJson(response, 404, JSON.stringify({ error: 'no_frame' }))
     if (request.method === 'POST' && url.pathname === '/live/frame') {
       if (!sameOrigin() || request.headers['content-type'] !== 'image/jpeg')
-        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }));
-      const header = request.headers['x-qa-message'];
-      const rawMessage = Array.isArray(header) ? header[0] : header;
-      const message = (rawMessage ?? 'Viewing the isolated browser').replace(/[<>]/g, '').slice(0, 160);
-      if (message.length === 0) return sendJson(response, 400, JSON.stringify({ error: 'invalid_message' }));
-      const width = Number(url.searchParams.get('width'));
-      const height = Number(url.searchParams.get('height'));
-      const requestId = url.searchParams.get('requestId');
+        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
+      const header = request.headers['x-qa-message']
+      const rawMessage = Array.isArray(header) ? header[0] : header
+      const message = (rawMessage ?? 'Viewing the isolated browser').replace(/[<>]/g, '').slice(0, 160)
+      if (message.length === 0) return sendJson(response, 400, JSON.stringify({ error: 'invalid_message' }))
+      const width = Number(url.searchParams.get('width'))
+      const height = Number(url.searchParams.get('height'))
+      const requestId = url.searchParams.get('requestId')
       if (
         !Number.isSafeInteger(width) ||
         width < 320 ||
@@ -621,53 +624,53 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         height < 240 ||
         height > 1200
       )
-        return sendJson(response, 400, JSON.stringify({ error: 'invalid_viewport' }));
+        return sendJson(response, 400, JSON.stringify({ error: 'invalid_viewport' }))
       const completedViewportRequest =
         requestedViewport !== null && requestId === requestedViewport.id
           ? findLiveViewport(requestedViewport.preset)
-          : undefined;
+          : undefined
       if (
         completedViewportRequest !== undefined &&
         (width !== completedViewportRequest.width || height !== completedViewportRequest.height)
       )
-        return sendJson(response, 409, JSON.stringify({ error: 'viewport_mismatch' }));
-      const chunks: Buffer[] = [];
-      let size = 0;
-      const source: AsyncIterable<unknown> = request;
+        return sendJson(response, 409, JSON.stringify({ error: 'viewport_mismatch' }))
+      const chunks: Buffer[] = []
+      let size = 0
+      const source: AsyncIterable<unknown> = request
       for await (const chunk of source) {
-        const buffer = toBuffer(chunk);
-        size += buffer.length;
-        if (size > 2_000_000) return sendJson(response, 413, JSON.stringify({ error: 'too_large' }));
-        chunks.push(buffer);
+        const buffer = toBuffer(chunk)
+        size += buffer.length
+        if (size > 2_000_000) return sendJson(response, 413, JSON.stringify({ error: 'too_large' }))
+        chunks.push(buffer)
       }
-      const bytes = Buffer.concat(chunks);
+      const bytes = Buffer.concat(chunks)
       if (!hasMediaSignature('image/jpeg', bytes))
-        return sendJson(response, 400, JSON.stringify({ error: 'invalid_frame' }));
-      liveFrame = bytes;
-      liveMessage = message;
-      liveViewport = { width, height };
-      liveVersion += 1;
-      if (completedViewportRequest !== undefined) requestedViewport = null;
-      return sendJson(response, 200, JSON.stringify({ version: liveVersion }));
+        return sendJson(response, 400, JSON.stringify({ error: 'invalid_frame' }))
+      liveFrame = bytes
+      liveMessage = message
+      liveViewport = { width, height }
+      liveVersion += 1
+      if (completedViewportRequest !== undefined) requestedViewport = null
+      return sendJson(response, 200, JSON.stringify({ version: liveVersion }))
     }
     if (store !== null && request.method === 'GET' && url.pathname === '/run') {
-      return sendJson(response, 200, JSON.stringify({ identity: store.identity, ...store.snapshot() }));
+      return sendJson(response, 200, JSON.stringify({ identity: store.identity, ...store.snapshot() }))
     }
     if (store !== null && request.method === 'GET' && url.pathname === '/run/summary') {
       try {
-        return sendJson(response, 200, JSON.stringify(store.summary()));
+        return sendJson(response, 200, JSON.stringify(store.summary()))
       } catch {
-        return sendJson(response, 500, JSON.stringify({ error: 'summary_write_failed' }));
+        return sendJson(response, 500, JSON.stringify({ error: 'summary_write_failed' }))
       }
     }
     if (store !== null && request.method === 'POST' && url.pathname === '/run/events') {
       if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
-        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }));
+        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
       try {
-        const body = await readBody(request, 500000, response);
-        if (body === null) return;
-        const value: unknown = JSON.parse(body);
-        const type = typeof value === 'object' && value !== null && 'type' in value ? value.type : undefined;
+        const body = await readBody(request, 500000, response)
+        if (body === null) return
+        const value: unknown = JSON.parse(body)
+        const type = typeof value === 'object' && value !== null && 'type' in value ? value.type : undefined
         if (
           typeof type !== 'string' ||
           ![
@@ -681,25 +684,25 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
             'publication',
           ].includes(type)
         ) {
-          return sendJson(response, 400, JSON.stringify({ error: 'unsupported_event' }));
+          return sendJson(response, 400, JSON.stringify({ error: 'unsupported_event' }))
         }
-        const event = store.record(value);
+        const event = store.record(value)
         if (event.type === 'supplement') {
-          plan = store.plan();
-          indexChecks();
-          baseHtml = renderQaPlan(plan, template ?? '', runId, 'run');
+          plan = store.plan()
+          indexChecks()
+          baseHtml = renderQaPlan(plan, template ?? '', runId, 'run')
         }
         if (event.type !== 'timing' && event.type !== 'publication') {
-          sharedState = resultState();
-          version += 1;
+          sharedState = resultState()
+          version += 1
         }
-        return sendJson(response, 200, JSON.stringify({ version, event }));
+        return sendJson(response, 200, JSON.stringify({ version, event }))
       } catch (error) {
         return sendJson(
           response,
           400,
-          JSON.stringify({ error: 'invalid_event', reason: error instanceof Error ? error.message : 'Event refused' }),
-        );
+          JSON.stringify({ error: 'invalid_event', reason: error instanceof Error ? error.message : 'Event refused' })
+        )
       }
     }
     if (request.method === 'GET' && url.pathname === '/state')
@@ -714,8 +717,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           state: sharedState,
           recommendations: sharedRecommendations,
           attachments: attachmentList(),
-        }),
-      );
+        })
+      )
     if (request.method === 'GET' && url.pathname === '/export') {
       if (store === null)
         return sendJson(
@@ -724,18 +727,18 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           JSON.stringify({
             error: 'export_blocked',
             reason: 'A pull request export requires a structured execution plan.',
-          }),
-        );
+          })
+        )
       try {
-        const startedAt = new Date().toISOString();
-        const started = performance.now();
-        store.assertComplete();
-        const existing = store.snapshot().bundleSha256;
-        let bytes: Buffer;
+        const startedAt = new Date().toISOString()
+        const started = performance.now()
+        store.assertComplete()
+        const existing = store.snapshot().bundleSha256
+        let bytes: Buffer
         if (existing !== undefined) {
-          bytes = store.readBundle(existing);
+          bytes = store.readBundle(existing)
         } else {
-          const versionAtStart = version;
+          const versionAtStart = version
           const result = await exportRun({
             baseHtml,
             plan,
@@ -744,11 +747,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
             assets: [...assets.values()],
             runId,
             execution: store.snapshot(),
-          });
-          if (versionAtStart !== version) throw new Error('The run changed during export. Download again.');
-          const alreadyExported = store.snapshot().bundleSha256;
-          bytes = alreadyExported !== undefined ? store.readBundle(alreadyExported) : result.bytes;
-          if (alreadyExported === undefined) store.saveBundle(bytes);
+          })
+          if (versionAtStart !== version) throw new Error('The run changed during export. Download again.')
+          const alreadyExported = store.snapshot().bundleSha256
+          bytes = alreadyExported !== undefined ? store.readBundle(alreadyExported) : result.bytes
+          if (alreadyExported === undefined) store.saveBundle(bytes)
         }
         store.record({
           type: 'timing',
@@ -758,16 +761,16 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           endedAt: new Date().toISOString(),
           durationMs: performance.now() - started,
           outcome: 'ok',
-        });
-        store.summary();
-        const name = `qa-pr-${plan.pr.number}-${plan.pr.headSha.slice(0, 8)}-${runId}.zip`;
+        })
+        store.summary()
+        const name = `qa-pr-${plan.pr.number}-${plan.pr.headSha.slice(0, 8)}-${runId}.zip`
         response.writeHead(200, {
           'content-type': 'application/zip',
           'content-disposition': `attachment; filename="${name}"`,
           'content-length': bytes.length,
           'cache-control': 'no-store',
-        });
-        return response.end(bytes);
+        })
+        return response.end(bytes)
       } catch (error) {
         return sendJson(
           response,
@@ -775,19 +778,19 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           JSON.stringify({
             error: 'export_blocked',
             reason: error instanceof Error ? error.message : 'Unknown export error',
-          }),
-        );
+          })
+        )
       }
     }
     if (url.pathname.startsWith('/asset/')) {
-      const id = url.pathname.slice('/asset/'.length);
-      const asset = assets.get(id);
-      if (asset === undefined) return sendJson(response, 404, JSON.stringify({ error: 'not_found' }));
-      if (request.method === 'GET') return sendBytes(response, 200, asset.bytes, asset.type);
+      const id = url.pathname.slice('/asset/'.length)
+      const asset = assets.get(id)
+      if (asset === undefined) return sendJson(response, 404, JSON.stringify({ error: 'not_found' }))
+      if (request.method === 'GET') return sendBytes(response, 200, asset.bytes, asset.type)
       if (request.method === 'DELETE') {
-        if (!sameOrigin()) return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }));
+        if (!sameOrigin()) return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
         try {
-          store?.record({ type: 'remove-asset', id });
+          store?.record({ type: 'remove-asset', id })
         } catch (error) {
           return sendJson(
             response,
@@ -795,21 +798,21 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
             JSON.stringify({
               error: 'asset_in_use',
               reason: error instanceof Error ? error.message : 'Evidence is in use',
-            }),
-          );
+            })
+          )
         }
-        assets.delete(id);
-        version += 1;
-        return sendJson(response, 200, JSON.stringify({ version }));
+        assets.delete(id)
+        version += 1
+        return sendJson(response, 200, JSON.stringify({ version }))
       }
     }
     if (request.method === 'POST' && url.pathname === '/asset') {
-      if (!sameOrigin()) return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }));
-      const checkIdParam = url.searchParams.get('checkId');
+      if (!sameOrigin()) return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
+      const checkIdParam = url.searchParams.get('checkId')
       const checkKey =
-        checkIdParam !== null ? keysForIds.get(checkIdParam) : (url.searchParams.get('check') ?? undefined);
-      const name = url.searchParams.get('name');
-      const type = request.headers['content-type'];
+        checkIdParam !== null ? keysForIds.get(checkIdParam) : (url.searchParams.get('check') ?? undefined)
+      const name = url.searchParams.get('name')
+      const type = request.headers['content-type']
       if (
         checkKey === undefined ||
         !checkKeys.has(checkKey) ||
@@ -819,28 +822,28 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         !mediaTypes.has(type) ||
         assets.size >= 50
       ) {
-        return sendJson(response, 400, JSON.stringify({ error: 'invalid_asset' }));
+        return sendJson(response, 400, JSON.stringify({ error: 'invalid_asset' }))
       }
-      const chunks: Buffer[] = [];
-      let size = 0;
-      const source: AsyncIterable<unknown> = request;
+      const chunks: Buffer[] = []
+      let size = 0
+      const source: AsyncIterable<unknown> = request
       for await (const chunk of source) {
-        const buffer = toBuffer(chunk);
-        size += buffer.length;
-        if (size > 20_000_000) return sendJson(response, 413, JSON.stringify({ error: 'too_large' }));
-        chunks.push(buffer);
+        const buffer = toBuffer(chunk)
+        size += buffer.length
+        if (size > 20_000_000) return sendJson(response, 413, JSON.stringify({ error: 'too_large' }))
+        chunks.push(buffer)
       }
-      const bytes = Buffer.concat(chunks);
-      if (!hasMediaSignature(type, bytes)) return sendJson(response, 400, JSON.stringify({ error: 'invalid_media' }));
+      const bytes = Buffer.concat(chunks)
+      if (!hasMediaSignature(type, bytes)) return sendJson(response, 400, JSON.stringify({ error: 'invalid_media' }))
       if ([...assets.values()].reduce((total, asset) => total + asset.bytes.length, bytes.length) > 100_000_000)
-        return sendJson(response, 413, JSON.stringify({ error: 'too_many_assets' }));
-      const id = randomUUID();
-      const checkId = checkIds.get(checkKey);
-      if (checkId === undefined) return sendJson(response, 400, JSON.stringify({ error: 'invalid_asset' }));
-      const legParam = url.searchParams.get('leg');
-      const leg = legParam === 'desktop' || legParam === 'phone' || legParam === 'backend' ? legParam : null;
+        return sendJson(response, 413, JSON.stringify({ error: 'too_many_assets' }))
+      const id = randomUUID()
+      const checkId = checkIds.get(checkKey)
+      if (checkId === undefined) return sendJson(response, 400, JSON.stringify({ error: 'invalid_asset' }))
+      const legParam = url.searchParams.get('leg')
+      const leg = legParam === 'desktop' || legParam === 'phone' || legParam === 'backend' ? legParam : null
       try {
-        store?.addAsset({ id, checkId, leg, name, type, bytes });
+        store?.addAsset({ id, checkId, leg, name, type, bytes })
       } catch (error) {
         return sendJson(
           response,
@@ -848,23 +851,23 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           JSON.stringify({
             error: 'asset_not_saved',
             reason: error instanceof Error ? error.message : 'Evidence was not saved',
-          }),
-        );
+          })
+        )
       }
-      assets.set(id, { id, checkKey, name, type, bytes });
-      version += 1;
-      return sendJson(response, 200, JSON.stringify({ id, version }));
+      assets.set(id, { id, checkKey, name, type, bytes })
+      version += 1
+      return sendJson(response, 200, JSON.stringify({ id, version }))
     }
     if (request.method === 'POST' && url.pathname === '/state') {
       if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
-        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }));
+        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
       try {
-        const body = await readBody(request, 500000, response);
-        if (body === null) return;
-        const value: unknown = JSON.parse(body);
-        const record = isRecord(value) ? value : null;
-        const stateValue = record !== null && isRecord(record['state']) ? record['state'] : null;
-        const entries = stateValue !== null ? Object.entries(stateValue) : null;
+        const body = await readBody(request, 500000, response)
+        if (body === null) return
+        const value: unknown = JSON.parse(body)
+        const record = isRecord(value) ? value : null
+        const stateValue = record !== null && isRecord(record['state']) ? record['state'] : null
+        const entries = stateValue !== null ? Object.entries(stateValue) : null
         const valid =
           entries !== null &&
           entries.every(
@@ -874,12 +877,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
               typeof candidate['verdict'] === 'string' &&
               ['pass', 'fail', 'blocked', 'needs-human', ''].includes(candidate['verdict']) &&
               typeof candidate['notes'] === 'string' &&
-              (store !== null || candidate['notes'].length <= 2000),
-          );
-        const recommendations = record?.['recommendations'];
-        const requestVersion = record?.['version'];
-        const writer = record?.['writer'];
-        const savedState = record?.['state'];
+              (store !== null || candidate['notes'].length <= 2000)
+          )
+        const recommendations = record?.['recommendations']
+        const requestVersion = record?.['version']
+        const writer = record?.['writer']
+        const savedState = record?.['state']
         if (
           !valid ||
           typeof recommendations !== 'string' ||
@@ -889,37 +892,37 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           typeof writer !== 'string' ||
           !/^[A-Za-z0-9-]{8,80}$/.test(writer)
         ) {
-          return sendJson(response, 400, JSON.stringify({ error: 'invalid_state' }));
+          return sendJson(response, 400, JSON.stringify({ error: 'invalid_state' }))
         }
         if (requestVersion !== version) {
-          return sendJson(response, 409, JSON.stringify({ error: 'stale_version', version }));
+          return sendJson(response, 409, JSON.stringify({ error: 'stale_version', version }))
         }
         if (store !== null) {
           if (recommendations !== sharedRecommendations)
-            store.record({ type: 'recommendations', text: recommendations });
+            store.record({ type: 'recommendations', text: recommendations })
         } else if (isRecord(savedState)) {
           sharedState = Object.fromEntries(
             Object.entries(savedState).map(([key, candidate]) => {
-              if (!isRecord(candidate)) throw new Error('Invalid state');
-              return [key, { verdict: String(candidate['verdict']), notes: String(candidate['notes']) }];
-            }),
-          );
+              if (!isRecord(candidate)) throw new Error('Invalid state')
+              return [key, { verdict: String(candidate['verdict']), notes: String(candidate['notes']) }]
+            })
+          )
         }
-        sharedRecommendations = recommendations;
-        version += 1;
-        return sendJson(response, 200, JSON.stringify({ version }));
+        sharedRecommendations = recommendations
+        version += 1
+        return sendJson(response, 200, JSON.stringify({ version }))
       } catch (error) {
         return sendJson(
           response,
           400,
-          JSON.stringify({ error: 'invalid_state', reason: error instanceof Error ? error.message : 'Invalid state' }),
-        );
+          JSON.stringify({ error: 'invalid_state', reason: error instanceof Error ? error.message : 'Invalid state' })
+        )
       }
     }
-    sendJson(response, 404, JSON.stringify({ error: 'not_found' }));
-  });
+    sendJson(response, 404, JSON.stringify({ error: 'not_found' }))
+  })
   server.listen(Number(process.env['QA_PLAN_PROTOTYPE_PORT'] ?? 0), '127.0.0.1', () => {
-    const address = server.address();
+    const address = server.address()
     if (address !== null && typeof address !== 'string') {
       process.stdout.write(
         [
@@ -928,8 +931,16 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           'Open the live view in your local browser; do not route it through a remote or CUA browser service.',
           `Completed bundle: http://127.0.0.1:${address.port}/export`,
           '',
-        ].join('\n'),
-      );
+        ].join('\n')
+      )
     }
-  });
+  })
+  const shutdown = (): void => {
+    server.close(() => {
+      store?.close()
+      process.exit(0)
+    })
+  }
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
 }

@@ -15,8 +15,11 @@ Add `execution` to the version 2 plan JSON for a full QA run:
   if the effective target changes, such as the app's commit/build identity
   plus instance and mode. Check HTTP readiness independently.
 - `checks` is a map from each stable check ID to `{ "kind": "ui",
-  "prerequisites": ["fixture-id"] }`. Use `backend` for a check with no
-  viewport. Include a persisted fixture's ID on each check that needs it.
+  "prerequisites": ["fixture-id"], "legs": ["desktop"] }`. Select only
+  the required `desktop` and/or `phone` legs for each UI check. Omit `legs` in
+  an existing plan to retain its compatible default of both UI legs. Use
+  `backend` for checks with no viewport; include a persisted fixture's ID on
+  each check that needs it.
 - `prerequisites` maps each ID to `{ "probe": "How to verify readiness" }`.
 - A prerequisite that gates an optional or conditional control must name the
   feature flag, permission, configuration value, runtime mode, or fixture and a
@@ -121,9 +124,10 @@ Inspect `/run` for completed legs and the last verified publication receipts.
 Start a fresh browser, authenticate, and verify stateful prerequisites before
 resuming their pending checks. If a dependency changed, record its new result.
 Keep ongoing correction and retest work in the same run until a write attempt
-freezes the exported evidence. An active writer owns `writer.lock`. If the
-server was killed without running its shutdown handler, verify that the saved
-PID is no longer active before removing the stale lock and resuming.
+freezes the exported evidence. An active writer holds a kernel lock tied to the
+canonical run directory. It releases automatically when the process exits;
+legacy PID lock files from older runs are checked and cleared when stale during
+resume.
 
 Before any authorized publication, record one `publication-selection` event
 containing every destination selected for the exported `bundleSha256` from
@@ -143,7 +147,11 @@ accepted. Avoid `curl -f` by itself here because it can hide the validation
 response body.
 Update the event with a read-back `verified` result, including the
 `remoteId` and `evidence`, or report it `blocked` or `unknown` with the
-reason. Resume only after reconciling uncertain targets at their destinations.
+reason. For a pull request comment, compare the stored Markdown content and
+also open the pull request and inspect the rendered comment for formatting and
+content. Record both the content readback and rendered-comment inspection in
+the verification evidence. Resume only after reconciling uncertain targets at
+their destinations.
 When there are no destination receipts, publication status is `local-only`.
 Readiness and a matching bundle hash identify the artifact; write authorization
 comes from the user request and explicit findings approval where applicable.

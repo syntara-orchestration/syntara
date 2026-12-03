@@ -52,8 +52,9 @@ blocked and do not wait for the visible service. Follow
 and review.
 
 Record each check as `pass`, `fail`, `blocked`, or `needs-human` with the
-observed result. Capture relevant evidence for each desktop, phone, or backend
-leg. A CSS-only viewport resize does not establish mobile-device behavior.
+observed result. Capture relevant evidence for every selected desktop, phone,
+or backend leg in the structured plan. A CSS-only viewport resize does not
+establish mobile-device behavior.
 Record source IDs and requirement coverage in the structured run. Preserve
 completed checkpoints if a later source, fixture, browser, or service fails.
 

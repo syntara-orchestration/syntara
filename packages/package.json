@@ -1,6 +1,6 @@
 {
   "name": "@syntara/tooling",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "workspaces": [
     "syn",
@@ -17,12 +17,15 @@
     "eslint-import-resolver-typescript": "4.4.5",
     "eslint-plugin-boundaries": "7.4.0",
     "knip": "6.50.0",
+    "prettier": "3.9.10",
     "tsx": "4.20.6",
     "typescript": "5.9.3",
     "typescript-eslint": "8.72.1"
   },
   "scripts": {
-    "check": "npm run check --workspaces --if-present",
+    "check": "npm run format:check && npm run check --workspaces --if-present",
+    "format": "prettier --config ../.github/scripts/.prettierrc --write \"qa-tools/**/*.ts\" \"syn/**/*.ts\"",
+    "format:check": "prettier --config ../.github/scripts/.prettierrc --check \"qa-tools/**/*.ts\" \"syn/**/*.ts\"",
     "knip": "npm run knip --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

@@ -43,7 +43,10 @@ Record the target ID, target identity, bundle digest, and initial outcome as
 `unknown` before performing the write. When the tool returns, record a receipt
 with its remote ID and evidence. Read the target back and compare the stored
 content, run ID, pull request URL, exact head, and result counts. Mark it
-`verified` only after that readback matches.
+`verified` only after that readback matches. For a pull request comment,
+inspect the comment as rendered on the pull request after reading back its
+stored Markdown. Confirm that the rendered bullets, links, and line breaks are
+intact as well as the run ID, pull request URL, exact head, and result counts.
 
 ## Reconcile uncertain writes
 

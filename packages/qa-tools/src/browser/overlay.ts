@@ -1,28 +1,27 @@
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url'
 
 declare global {
   interface Window {
-    __qaAgentInputOverlayCleanup?: () => void;
+    __qaAgentInputOverlayCleanup?: () => void
   }
 }
 
-
 /** Install the visible input indicator into the current app page. */
 function installInputOverlay(): void {
-  const existingCleanup = window.__qaAgentInputOverlayCleanup;
-  if (typeof existingCleanup === 'function') return;
+  const existingCleanup = window.__qaAgentInputOverlayCleanup
+  if (typeof existingCleanup === 'function') return
 
-  const root = document.createElement('div');
-  root.id = 'qa-agent-input-overlay';
-  root.setAttribute('aria-hidden', 'true');
+  const root = document.createElement('div')
+  root.id = 'qa-agent-input-overlay'
+  root.setAttribute('aria-hidden', 'true')
   Object.assign(root.style, {
     position: 'fixed',
     inset: '0',
     zIndex: '2147483647',
     pointerEvents: 'none',
-  });
+  })
 
-  const style = document.createElement('style');
+  const style = document.createElement('style')
   style.textContent = `
     #qa-agent-input-overlay .qa-agent-input-badge {
       position: absolute;
@@ -127,103 +126,103 @@ function installInputOverlay(): void {
       #qa-agent-input-overlay kbd,
       #qa-agent-input-overlay .qa-agent-input-ripple { animation: none; }
     }
-  `;
+  `
 
-  const badge = document.createElement('div');
-  badge.className = 'qa-agent-input-badge';
-  const label = document.createElement('span');
-  label.className = 'qa-agent-input-label';
-  label.textContent = 'Agent input';
-  badge.append(label);
-  root.append(style, badge);
-  document.documentElement.append(root);
+  const badge = document.createElement('div')
+  badge.className = 'qa-agent-input-badge'
+  const label = document.createElement('span')
+  label.className = 'qa-agent-input-label'
+  label.textContent = 'Agent input'
+  badge.append(label)
+  root.append(style, badge)
+  document.documentElement.append(root)
 
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const timers = new Set<ReturnType<typeof setTimeout>>()
   const removeAfter = (element: Element, delay: number): void => {
     const timer = setTimeout(() => {
-      element.remove();
-      timers.delete(timer);
-    }, delay);
-    timers.add(timer);
-  };
-  let badgeTimer: ReturnType<typeof setTimeout> | undefined;
+      element.remove()
+      timers.delete(timer)
+    }, delay)
+    timers.add(timer)
+  }
+  let badgeTimer: ReturnType<typeof setTimeout> | undefined
   const show = (content: Node): void => {
-    badge.replaceChildren(label, content);
-    badge.dataset['visible'] = 'true';
-    if (badgeTimer !== undefined) clearTimeout(badgeTimer);
+    badge.replaceChildren(label, content)
+    badge.dataset['visible'] = 'true'
+    if (badgeTimer !== undefined) clearTimeout(badgeTimer)
     badgeTimer = setTimeout(() => {
-      delete badge.dataset['visible'];
-    }, 2800);
-  };
+      delete badge.dataset['visible']
+    }, 2800)
+  }
   const showKeys = (keys: readonly string[]): void => {
-    const row = document.createElement('span');
-    row.className = 'qa-agent-input-keys';
+    const row = document.createElement('span')
+    row.className = 'qa-agent-input-keys'
     keys.forEach((key, index) => {
       if (index > 0) {
-        const plus = document.createElement('span');
-        plus.className = 'qa-agent-input-plus';
-        plus.textContent = '+';
-        row.append(plus);
+        const plus = document.createElement('span')
+        plus.className = 'qa-agent-input-plus'
+        plus.textContent = '+'
+        row.append(plus)
       }
-      const keycap = document.createElement('kbd');
-      keycap.textContent = key;
-      row.append(keycap);
-    });
-    show(row);
-  };
+      const keycap = document.createElement('kbd')
+      keycap.textContent = key
+      row.append(keycap)
+    })
+    show(row)
+  }
   const showClick = (x: number, y: number): void => {
-    const content = document.createElement('span');
-    content.className = 'qa-agent-input-click';
-    const action = document.createElement('span');
-    action.className = 'qa-agent-input-click-label';
-    action.textContent = 'Click';
-    const coordinates = document.createElement('span');
-    coordinates.className = 'qa-agent-input-coordinates';
-    coordinates.textContent = `(${x}, ${y})`;
-    content.append(action, coordinates);
-    show(content);
+    const content = document.createElement('span')
+    content.className = 'qa-agent-input-click'
+    const action = document.createElement('span')
+    action.className = 'qa-agent-input-click-label'
+    action.textContent = 'Click'
+    const coordinates = document.createElement('span')
+    coordinates.className = 'qa-agent-input-coordinates'
+    coordinates.textContent = `(${x}, ${y})`
+    content.append(action, coordinates)
+    show(content)
 
-    const ripple = document.createElement('span');
-    ripple.className = 'qa-agent-input-ripple';
-    ripple.style.left = `${x}px`;
-    ripple.style.top = `${y}px`;
-    root.append(ripple);
-    removeAfter(ripple, 700);
-  };
+    const ripple = document.createElement('span')
+    ripple.className = 'qa-agent-input-ripple'
+    ripple.style.left = `${x}px`
+    ripple.style.top = `${y}px`
+    root.append(ripple)
+    removeAfter(ripple, 700)
+  }
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    let keys: string[] | null = null;
-    if (event.key === 'Tab') keys = event.shiftKey ? ['Shift', 'Tab'] : ['Tab'];
-    else if (event.key === 'Enter') keys = ['Enter'];
-    else if (event.key === 'Escape') keys = ['Escape'];
-    else if (event.key === ' ') keys = ['Space'];
-    else if (event.key.startsWith('Arrow')) keys = [event.key];
-    if (keys !== null) showKeys(keys);
-  };
+    let keys: string[] | null = null
+    if (event.key === 'Tab') keys = event.shiftKey ? ['Shift', 'Tab'] : ['Tab']
+    else if (event.key === 'Enter') keys = ['Enter']
+    else if (event.key === 'Escape') keys = ['Escape']
+    else if (event.key === ' ') keys = ['Space']
+    else if (event.key.startsWith('Arrow')) keys = [event.key]
+    if (keys !== null) showKeys(keys)
+  }
 
   const onPointerDown = (event: PointerEvent): void => {
-    showClick(Math.round(event.clientX), Math.round(event.clientY));
-  };
+    showClick(Math.round(event.clientX), Math.round(event.clientY))
+  }
 
-  document.addEventListener('keydown', onKeyDown, true);
-  document.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('keydown', onKeyDown, true)
+  document.addEventListener('pointerdown', onPointerDown, true)
 
   window.__qaAgentInputOverlayCleanup = () => {
-    if (badgeTimer !== undefined) clearTimeout(badgeTimer);
-    timers.forEach((timer) => clearTimeout(timer));
-    document.removeEventListener('keydown', onKeyDown, true);
-    document.removeEventListener('pointerdown', onPointerDown, true);
-    root.remove();
-    delete window.__qaAgentInputOverlayCleanup;
-  };
+    if (badgeTimer !== undefined) clearTimeout(badgeTimer)
+    timers.forEach((timer) => clearTimeout(timer))
+    document.removeEventListener('keydown', onKeyDown, true)
+    document.removeEventListener('pointerdown', onPointerDown, true)
+    root.remove()
+    delete window.__qaAgentInputOverlayCleanup
+  }
 }
 
 /** The standalone script injected into the app page. */
 export function renderInputOverlay(): string {
-  return `(${installInputOverlay.toString()})()`;
+  return `(${installInputOverlay.toString()})()`
 }
 
 /** The generated browser asset kept next to the skill instructions. */
 export function overlayScriptPath(): string {
-  return fileURLToPath(new URL('../../../../.agents/skills/qa-pr-run/scripts/agent-input-overlay.js', import.meta.url));
+  return fileURLToPath(new URL('../../../../.agents/skills/qa-pr-run/scripts/agent-input-overlay.js', import.meta.url))
 }

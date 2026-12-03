@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { QaPlan } from '../qa-plan/plan.js';
+import { spawnSync } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { QaPlan } from '../qa-plan/plan.js'
 
 const extensions = new Map([
   ['image/png', 'png'],
@@ -10,110 +10,110 @@ const extensions = new Map([
   ['image/webp', 'webp'],
   ['video/mp4', 'mp4'],
   ['video/webm', 'webm'],
-]);
-const verdictOrder = ['pass', 'fail', 'blocked', 'needs-human'] as const;
-const verdictSet = new Set<string>(verdictOrder);
-export type Verdict = (typeof verdictOrder)[number];
+])
+const verdictOrder = ['pass', 'fail', 'blocked', 'needs-human'] as const
+const verdictSet = new Set<string>(verdictOrder)
+export type Verdict = (typeof verdictOrder)[number]
 
-type Check = QaPlan['sections'][number]['checks'][number];
-export type PlanItem = { readonly section: string; readonly check: Check; readonly key: string };
-export type RunStateEntry = { readonly verdict: Verdict; readonly notes: string };
-export type RunState = Record<string, RunStateEntry>;
+type Check = QaPlan['sections'][number]['checks'][number]
+export type PlanItem = { readonly section: string; readonly check: Check; readonly key: string }
+export type RunStateEntry = { readonly verdict: Verdict; readonly notes: string }
+export type RunState = Record<string, RunStateEntry>
 
 export type EvidenceAsset = {
-  readonly id?: string | undefined;
-  readonly checkKey: string;
-  readonly name: string;
-  readonly type: string;
-  readonly bytes: Buffer;
-};
+  readonly id?: string | undefined
+  readonly checkKey: string
+  readonly name: string
+  readonly type: string
+  readonly bytes: Buffer
+}
 
 export type ExportDecision = {
-  readonly kind: string;
-  readonly evidence?: string | undefined;
-  readonly assertion?: string | undefined;
-  readonly reason?: string | undefined;
-};
+  readonly kind: string
+  readonly evidence?: string | undefined
+  readonly assertion?: string | undefined
+  readonly reason?: string | undefined
+}
 
 export type ExportCoverageItem = {
-  readonly id: string;
-  readonly text: string;
-  readonly basis: string;
-  readonly sourceIds: readonly string[];
-  readonly status: string;
-  readonly decision?: ExportDecision | undefined;
-};
+  readonly id: string
+  readonly text: string
+  readonly basis: string
+  readonly sourceIds: readonly string[]
+  readonly status: string
+  readonly decision?: ExportDecision | undefined
+}
 
 export type ExportExecution = {
-  readonly results?: Record<string, ReadonlyArray<{ readonly leg?: string; readonly verdict?: string }>> | undefined;
-  readonly coverage?: readonly ExportCoverageItem[] | undefined;
-  readonly sourceGaps?: ReadonlyArray<{ readonly sourceId: string; readonly reason: string }> | undefined;
-};
+  readonly results?: Record<string, ReadonlyArray<{ readonly leg?: string; readonly verdict?: string }>> | undefined
+  readonly coverage?: readonly ExportCoverageItem[] | undefined
+  readonly sourceGaps?: ReadonlyArray<{ readonly sourceId: string; readonly reason: string }> | undefined
+}
 
 export type ExportRequest = {
-  readonly baseHtml: string;
-  readonly plan: QaPlan;
-  readonly state: unknown;
-  readonly recommendations: string;
-  readonly assets: readonly EvidenceAsset[];
-  readonly runId: string;
-  readonly execution?: ExportExecution | undefined;
-};
+  readonly baseHtml: string
+  readonly plan: QaPlan
+  readonly state: unknown
+  readonly recommendations: string
+  readonly assets: readonly EvidenceAsset[]
+  readonly runId: string
+  readonly execution?: ExportExecution | undefined
+}
 
 export type ExportResult = {
-  readonly bytes: Buffer;
-  readonly counts: Record<Verdict, number>;
-  readonly report: string;
-};
+  readonly bytes: Buffer
+  readonly counts: Record<Verdict, number>
+  readonly report: string
+}
 
 const escapeScriptJson = (value: unknown): string =>
-  JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
-const safeMarkdown = (value: string): string => value.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029')
+const safeMarkdown = (value: string): string => value.replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 const altText = (value: string): string =>
   safeMarkdown(value)
     .replace(/\s+/g, ' ')
-    .replace(/[\\[\]]/g, (match) => `\\${match}`);
+    .replace(/[\\[\]]/g, (match) => `\\${match}`)
 
 const planItems = (plan: QaPlan): PlanItem[] =>
   plan.sections.flatMap((section, si) =>
-    section.checks.map((check, ii) => ({ section: section.title, check, key: `${si}-${ii}` })),
-  );
+    section.checks.map((check, ii) => ({ section: section.title, check, key: `${si}-${ii}` }))
+  )
 
 function entry(state: RunState, key: string): RunStateEntry {
-  const value = state[key];
-  if (value === undefined) throw new Error(`Invalid result for ${key}`);
-  return value;
+  const value = state[key]
+  if (value === undefined) throw new Error(`Invalid result for ${key}`)
+  return value
 }
 
 function replaceRequired(source: string, marker: string, replacement: string): string {
-  const index = source.indexOf(marker);
+  const index = source.indexOf(marker)
   if (index < 0 || source.indexOf(marker, index + marker.length) >= 0) {
-    throw new Error(`Plan template marker is missing or repeated: ${marker.slice(0, 28)}`);
+    throw new Error(`Plan template marker is missing or repeated: ${marker.slice(0, 28)}`)
   }
-  return source.slice(0, index) + replacement + source.slice(index + marker.length);
+  return source.slice(0, index) + replacement + source.slice(index + marker.length)
 }
 
 function planMarkdown(value: string): string {
   return value
     .split(/<code>([\s\S]*?)<\/code>/g)
     .map((part, index) => {
-      if (index % 2 === 0) return safeMarkdown(part);
-      const runs = part.match(/`+/g) ?? [];
-      const delimiter = '`'.repeat(Math.max(1, ...runs.map((run) => run.length + 1)));
+      if (index % 2 === 0) return safeMarkdown(part)
+      const runs = part.match(/`+/g) ?? []
+      const delimiter = '`'.repeat(Math.max(1, ...runs.map((run) => run.length + 1)))
       const padding =
-        part.startsWith('`') || part.endsWith('`') || (part.startsWith(' ') && part.endsWith(' ')) ? ' ' : '';
-      return delimiter + padding + part + padding + delimiter;
+        part.startsWith('`') || part.endsWith('`') || (part.startsWith(' ') && part.endsWith(' ')) ? ' ' : ''
+      return delimiter + padding + part + padding + delimiter
     })
-    .join('');
+    .join('')
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function parseState(value: unknown): RunState {
-  if (!isRecord(value)) throw new Error('Run state is invalid');
-  const state: RunState = {};
+  if (!isRecord(value)) throw new Error('Run state is invalid')
+  const state: RunState = {}
   for (const [key, candidate] of Object.entries(value)) {
     if (
       !isRecord(candidate) ||
@@ -123,76 +123,76 @@ function parseState(value: unknown): RunState {
       !('notes' in candidate) ||
       typeof candidate['notes'] !== 'string'
     ) {
-      throw new Error(`Invalid result for ${key}`);
+      throw new Error(`Invalid result for ${key}`)
     }
-    const verdict = verdictOrder.find((item) => item === candidate['verdict']);
-    if (verdict === undefined) throw new Error(`Invalid result for ${key}`);
-    state[key] = { verdict, notes: candidate['notes'] };
+    const verdict = verdictOrder.find((item) => item === candidate['verdict'])
+    if (verdict === undefined) throw new Error(`Invalid result for ${key}`)
+    state[key] = { verdict, notes: candidate['notes'] }
   }
-  return state;
+  return state
 }
 
 function validateRun(
   plan: QaPlan,
   rawState: unknown,
-  assets: readonly EvidenceAsset[],
+  assets: readonly EvidenceAsset[]
 ): { items: PlanItem[]; state: RunState } {
-  const state = parseState(rawState);
-  const items = planItems(plan);
-  const keys = new Set(items.map((item) => item.key));
+  const state = parseState(rawState)
+  const items = planItems(plan)
+  const keys = new Set(items.map((item) => item.key))
   for (const [key] of Object.entries(state)) {
-    if (!keys.has(key)) throw new Error(`Invalid result for ${key}`);
+    if (!keys.has(key)) throw new Error(`Invalid result for ${key}`)
   }
-  const unrun = items.filter((item) => state[item.key] === undefined);
-  if (unrun.length > 0) throw new Error(`Unrun checks: ${unrun.map((item) => item.check.id).join(', ')}`);
+  const unrun = items.filter((item) => state[item.key] === undefined)
+  if (unrun.length > 0) throw new Error(`Unrun checks: ${unrun.map((item) => item.check.id).join(', ')}`)
   const unexplained = items.filter((item) => {
-    const result = entry(state, item.key);
-    return result.verdict !== 'pass' && result.notes.trim().length === 0;
-  });
+    const result = entry(state, item.key)
+    return result.verdict !== 'pass' && result.notes.trim().length === 0
+  })
   if (unexplained.length > 0)
-    throw new Error(`Observations required: ${unexplained.map((item) => item.check.id).join(', ')}`);
+    throw new Error(`Observations required: ${unexplained.map((item) => item.check.id).join(', ')}`)
   for (const asset of assets) {
     if (!keys.has(asset.checkKey) || !extensions.has(asset.type) || !Buffer.isBuffer(asset.bytes))
-      throw new Error('Invalid evidence asset');
+      throw new Error('Invalid evidence asset')
   }
-  return { items, state };
+  return { items, state }
 }
 
 type ExportMedia = {
-  readonly id?: string | undefined;
-  readonly checkKey: string;
-  readonly name: string;
-  readonly type: string;
-  readonly path: string;
-};
+  readonly id?: string | undefined
+  readonly checkKey: string
+  readonly name: string
+  readonly type: string
+  readonly path: string
+}
 
 function offlineHtml(
   baseHtml: string,
   state: RunState,
   recommendations: string,
   media: readonly ExportMedia[],
-  runId: string,
+  runId: string
 ): string {
-  const dataTag = `<script id="qa-export-data" type="application/json">${escapeScriptJson({ state, recommendations, media, runId })}</script>`;
-  let html = replaceRequired(baseHtml, '  <script>\n', `${dataTag}\n  <script>\n`);
+  const dataTag = `<script id="qa-export-data" type="application/json">${escapeScriptJson({ state, recommendations, media, runId })}</script>`
+  let html = replaceRequired(baseHtml, '  <script>\n', `${dataTag}\n  <script>\n`)
   html = replaceRequired(
     html,
     'const STORAGE_KEY =',
-    "const QA_EXPORT = JSON.parse(document.getElementById('qa-export-data').textContent)\nconst STORAGE_KEY =",
-  );
-  const storageKeyLine = html.match(/^const STORAGE_KEY = '[^']*'$/m)?.[0];
-  if (storageKeyLine === undefined) throw new Error('Plan template storage key is missing');
-  html = replaceRequired(html, storageKeyLine, "const STORAGE_KEY = 'qa-export-' + QA_EXPORT.runId");
+    "const QA_EXPORT = JSON.parse(document.getElementById('qa-export-data').textContent)\nconst STORAGE_KEY ="
+  )
+  const storageKeyLine = html.match(/^const STORAGE_KEY = '[^']*'$/m)?.[0]
+  if (storageKeyLine === undefined) throw new Error('Plan template storage key is missing')
+  html = replaceRequired(html, storageKeyLine, "const STORAGE_KEY = 'qa-export-' + QA_EXPORT.runId")
   html = replaceRequired(
     html,
     "function loadState() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') } catch { return {} } }",
-    "function loadState() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || QA_EXPORT.state } catch { return QA_EXPORT.state } }",
-  );
+    "function loadState() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || QA_EXPORT.state } catch { return QA_EXPORT.state } }"
+  )
   html = replaceRequired(
     html,
     "let recommendations = localStorage.getItem(RECOMMENDATIONS_KEY) || ''",
-    'let recommendations = (() => { try { return localStorage.getItem(RECOMMENDATIONS_KEY) ?? QA_EXPORT.recommendations } catch { return QA_EXPORT.recommendations } })()',
-  );
+    'let recommendations = (() => { try { return localStorage.getItem(RECOMMENDATIONS_KEY) ?? QA_EXPORT.recommendations } catch { return QA_EXPORT.recommendations } })()'
+  )
   const evidenceScript = `<style>
     .qa-export-evidence { margin: 8px 0; font: 12px system-ui; }
     .qa-export-evidence strong { display: block; margin-bottom: 4px; }
@@ -233,8 +233,8 @@ function offlineHtml(
     render = function () { baseRender(); drawExportEvidence() }
     drawExportEvidence()
   })()
-  </script>`;
-  return replaceRequired(html, '</body>', `${evidenceScript}\n</body>`);
+  </script>`
+  return replaceRequired(html, '</body>', `${evidenceScript}\n</body>`)
 }
 
 function formatLegResults(execution: ExportExecution | undefined): string {
@@ -242,37 +242,37 @@ function formatLegResults(execution: ExportExecution | undefined): string {
     ['desktop', 'Desktop (1280×800)'],
     ['phone', '390×844 viewport'],
     ['backend', 'Backend'],
-  ] as const;
+  ] as const
   const verdictLabels: Record<Verdict, string> = {
     pass: 'pass',
     fail: 'fail',
     blocked: 'blocked',
     'needs-human': 'need human review',
-  };
+  }
   const counts = new Map<string, Map<Verdict, number>>(
-    legOrder.map(([leg]) => [leg, new Map<Verdict, number>(verdictOrder.map((verdict) => [verdict, 0]))]),
-  );
+    legOrder.map(([leg]) => [leg, new Map<Verdict, number>(verdictOrder.map((verdict) => [verdict, 0]))])
+  )
   for (const results of Object.values(execution?.results ?? {})) {
     for (const result of results) {
-      const leg = result.leg;
-      const verdict = verdictOrder.find((candidate) => candidate === result.verdict);
-      if (leg === undefined || verdict === undefined) continue;
-      const legCounts = counts.get(leg);
-      if (legCounts === undefined) continue;
-      legCounts.set(verdict, (legCounts.get(verdict) ?? 0) + 1);
+      const leg = result.leg
+      const verdict = verdictOrder.find((candidate) => candidate === result.verdict)
+      if (leg === undefined || verdict === undefined) continue
+      const legCounts = counts.get(leg)
+      if (legCounts === undefined) continue
+      legCounts.set(verdict, (legCounts.get(verdict) ?? 0) + 1)
     }
   }
   return legOrder
     .map(([leg, label]) => {
-      const legCounts = counts.get(leg);
-      if (legCounts === undefined) return '';
+      const legCounts = counts.get(leg)
+      if (legCounts === undefined) return ''
       const outcomes = [...legCounts]
         .filter(([, count]) => count > 0)
-        .map(([verdict, count]) => `${count} ${verdictLabels[verdict]}`);
-      return outcomes.length > 0 ? `${label}: ${outcomes.join(', ')}` : '';
+        .map(([verdict, count]) => `${count} ${verdictLabels[verdict]}`)
+      return outcomes.length > 0 ? `${label}: ${outcomes.join(', ')}` : ''
     })
     .filter((line) => line.length > 0)
-    .join('; ');
+    .join('; ')
 }
 
 function reportMarkdown(
@@ -281,10 +281,10 @@ function reportMarkdown(
   state: RunState,
   recommendations: string,
   media: readonly ExportMedia[],
-  legResultSummary: string,
+  legResultSummary: string
 ): { text: string; counts: Record<Verdict, number> } {
-  const counts: Record<Verdict, number> = { pass: 0, fail: 0, blocked: 0, 'needs-human': 0 };
-  for (const item of items) counts[entry(state, item.key).verdict] += 1;
+  const counts: Record<Verdict, number> = { pass: 0, fail: 0, blocked: 0, 'needs-human': 0 }
+  for (const item of items) counts[entry(state, item.key).verdict] += 1
   const lines = [
     `# QA run: ${safeMarkdown(plan.pr.title)}`,
     '',
@@ -293,42 +293,42 @@ function reportMarkdown(
     '',
     `Pass: ${counts.pass} | Fail: ${counts.fail} | Blocked: ${counts.blocked} | Needs human: ${counts['needs-human']}`,
     '',
-  ];
-  if (legResultSummary.length > 0) lines.splice(lines.length - 1, 0, `Leg results — ${legResultSummary}`);
-  let section = '';
+  ]
+  if (legResultSummary.length > 0) lines.splice(lines.length - 1, 0, `Leg results — ${legResultSummary}`)
+  let section = ''
   for (const item of items) {
     if (item.section !== section) {
-      section = item.section;
-      lines.push(`## ${safeMarkdown(section)}`, '');
+      section = item.section
+      lines.push(`## ${safeMarkdown(section)}`, '')
     }
-    const result = entry(state, item.key);
-    lines.push(`### ${item.check.id} — ${planMarkdown(item.check.text)} — ${result.verdict.toUpperCase()}`, '');
-    lines.push(`Criteria: ${item.check.criteriaMapping.map(safeMarkdown).join('; ')}`);
+    const result = entry(state, item.key)
+    lines.push(`### ${item.check.id} — ${planMarkdown(item.check.text)} — ${result.verdict.toUpperCase()}`, '')
+    lines.push(`Criteria: ${item.check.criteriaMapping.map(safeMarkdown).join('; ')}`)
     if (item.check.links.length > 0)
       lines.push(
-        `Starting links: ${item.check.links.map((link) => `[${altText(link.label)}](${link.url})`).join(' · ')}`,
-      );
-    lines.push('');
-    item.check.steps?.forEach((step, index) => lines.push(`${index + 1}. ${planMarkdown(step)}`));
-    if (item.check.expected !== undefined) lines.push('', `Expected: ${planMarkdown(item.check.expected)}`);
-    if (result.notes.trim().length > 0) lines.push('', `Observed: ${safeMarkdown(result.notes.trim())}`);
+        `Starting links: ${item.check.links.map((link) => `[${altText(link.label)}](${link.url})`).join(' · ')}`
+      )
+    lines.push('')
+    item.check.steps?.forEach((step, index) => lines.push(`${index + 1}. ${planMarkdown(step)}`))
+    if (item.check.expected !== undefined) lines.push('', `Expected: ${planMarkdown(item.check.expected)}`)
+    if (result.notes.trim().length > 0) lines.push('', `Observed: ${safeMarkdown(result.notes.trim())}`)
     for (const asset of media.filter((candidate) => candidate.checkKey === item.key)) {
       lines.push(
         '',
-        asset.type.startsWith('image/') ? `![${altText(asset.name)}](${asset.path})` : `![](${asset.path})`,
-      );
+        asset.type.startsWith('image/') ? `![${altText(asset.name)}](${asset.path})` : `![](${asset.path})`
+      )
     }
-    lines.push('');
+    lines.push('')
   }
   if (recommendations.trim().length > 0)
-    lines.push('## Overall recommendations', '', safeMarkdown(recommendations.trim()), '');
-  return { text: lines.join('\n'), counts };
+    lines.push('## Overall recommendations', '', safeMarkdown(recommendations.trim()), '')
+  return { text: lines.join('\n'), counts }
 }
 
 function codeBlock(content: string): string {
-  const longestRun = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = '`'.repeat(Math.max(3, longestRun + 1));
-  return `${fence}md\n${content}\n${fence}`;
+  const longestRun = Math.max(0, ...(content.match(/`+/g) ?? []).map((run) => run.length))
+  const fence = '`'.repeat(Math.max(3, longestRun + 1))
+  return `${fence}md\n${content}\n${fence}`
 }
 
 function failureHandoff(
@@ -337,31 +337,31 @@ function failureHandoff(
   items: readonly PlanItem[],
   state: RunState,
   media: readonly ExportMedia[],
-  runId: string,
+  runId: string
 ): string {
-  const result = entry(state, item.key);
-  const itemIndex = items.indexOf(item);
+  const result = entry(state, item.key)
+  const itemIndex = items.indexOf(item)
   const related = items
     .map((candidate, index) => ({ candidate, index }))
     .filter(({ candidate }) => candidate.section === item.section && entry(state, candidate.key).verdict === 'pass')
-    .sort((a, b) => Math.abs(a.index - itemIndex) - Math.abs(b.index - itemIndex))[0]?.candidate;
+    .sort((a, b) => Math.abs(a.index - itemIndex) - Math.abs(b.index - itemIndex))[0]?.candidate
   const steps =
     item.check.steps !== undefined && item.check.steps.length > 0
       ? item.check.steps.map((step, index) => `${index + 1}. ${planMarkdown(step)}`)
-      : ['1. Reproduce the failed scenario described in the plan.'];
+      : ['1. Reproduce the failed scenario described in the plan.']
   const criteria =
     item.check.criteriaMapping.length > 0
       ? item.check.criteriaMapping.map(planMarkdown).join('; ')
-      : 'No acceptance criterion is mapped; confirm scope before changing code.';
+      : 'No acceptance criterion is mapped; confirm scope before changing code.'
   const expected =
     item.check.expected !== undefined
       ? planMarkdown(item.check.expected)
-      : 'Confirm the expected behavior before changing code.';
-  const evidence = media.filter((asset) => asset.checkKey === item.key).map((asset) => asset.name);
+      : 'Confirm the expected behavior before changing code.'
+  const evidence = media.filter((asset) => asset.checkKey === item.key).map((asset) => asset.name)
   const relatedTest =
     related !== undefined
       ? `2. Preserve the nearby passing behavior: ${planMarkdown(related.check.text)}${related.check.expected !== undefined ? `. Assert: ${planMarkdown(related.check.expected)}` : ''}.`
-      : '2. Identify the closest existing behavior this fix could affect and add a test that preserves its current result.';
+      : '2. Identify the closest existing behavior this fix could affect and add a test that preserves its current result.'
   const content = [
     'Task: Triage this QA failure; implement a fix only if the expected behavior is in scope.',
     `PR: ${plan.pr.url.url}`,
@@ -385,7 +385,7 @@ function failureHandoff(
     '',
     'If in scope, implement the smallest fix and preserve the related passing behavior.',
     'Return: scope decision, files changed, regression tests added, and test results.',
-  ].join('\n');
+  ].join('\n')
   return [
     '<details>',
     `<summary>Agent handoff (copy): ${safeMarkdown(item.check.text)}</summary>`,
@@ -393,7 +393,7 @@ function failureHandoff(
     codeBlock(content),
     '',
     '</details>',
-  ].join('\n');
+  ].join('\n')
 }
 
 function prCommentMarkdown(
@@ -405,29 +405,30 @@ function prCommentMarkdown(
   runId: string,
   media: readonly ExportMedia[],
   coverageSummary: string,
-  legResultSummary: string,
+  legResultSummary: string
 ): string {
-  const passed = counts.pass > 0 ? `✅ ${counts.pass} passed` : `${counts.pass} passed`;
-  const failed = counts.fail > 0 ? `❌ ${counts.fail} failed` : `${counts.fail} failed`;
+  const passed = counts.pass > 0 ? `✅ ${counts.pass} passed` : `${counts.pass} passed`
+  const failed = counts.fail > 0 ? `❌ ${counts.fail} failed` : `${counts.fail} failed`
   const attention = items
     .filter((item) => {
-      const verdict = entry(state, item.key).verdict;
-      return verdict === 'fail' || verdict === 'blocked';
+      const verdict = entry(state, item.key).verdict
+      return verdict === 'fail' || verdict === 'blocked'
     })
     .map((item) => {
-      const result = entry(state, item.key);
-      return `${result.verdict.toUpperCase()}: ${planMarkdown(item.check.text)}. Observed: ${planMarkdown(result.notes.trim())}`;
-    });
+      const result = entry(state, item.key)
+      const observation = result.notes.trim().replace(/\s+/g, ' ')
+      return `${result.verdict.toUpperCase()}: ${planMarkdown(item.check.text)}. Observed: ${planMarkdown(observation)}`
+    })
   const handoffs = items
     .filter((item) => entry(state, item.key).verdict === 'fail')
-    .map((item) => failureHandoff(plan, item, items, state, media, runId));
+    .map((item) => failureHandoff(plan, item, items, state, media, runId))
   return [
     `AI-Assisted: Agentic QA Run ${runId} for [PR #${plan.pr.number}](${plan.pr.url.url}) at \`${plan.pr.headSha}\`.`,
     '',
     `**Results:** ${passed} · ${failed} · ${counts.blocked} blocked · ${counts['needs-human']} need human review.`,
     ...(coverageSummary.length > 0 ? ['', coverageSummary] : []),
     ...(legResultSummary.length > 0 ? ['', `**Leg results:** ${legResultSummary}.`] : []),
-    ...(attention.length > 0 ? ['', `**Attention:** ${attention.join(', ')}`] : []),
+    ...(attention.length > 0 ? ['', '**Attention:**', '', ...attention.map((finding) => `- ${finding}`)] : []),
     ...handoffs.flatMap((handoff) => ['', handoff]),
     '',
     '<details>',
@@ -437,30 +438,30 @@ function prCommentMarkdown(
     '',
     '</details>',
     '',
-  ].join('\n');
+  ].join('\n')
 }
 
 export async function exportRun(request: ExportRequest): Promise<ExportResult> {
-  const { baseHtml, plan, recommendations, assets, runId, execution } = request;
-  const { items, state } = validateRun(plan, request.state, assets);
-  if (typeof runId !== 'string' || !/^[A-Za-z0-9_-]{4,64}$/.test(runId)) throw new Error('Run ID is invalid');
+  const { baseHtml, plan, recommendations, assets, runId, execution } = request
+  const { items, state } = validateRun(plan, request.state, assets)
+  if (typeof runId !== 'string' || !/^[A-Za-z0-9_-]{4,64}$/.test(runId)) throw new Error('Run ID is invalid')
   const media: ExportMedia[] = assets.map((asset, index) => {
-    const extension = extensions.get(asset.type);
-    if (extension === undefined) throw new Error('Invalid evidence asset');
+    const extension = extensions.get(asset.type)
+    if (extension === undefined) throw new Error('Invalid evidence asset')
     return {
       ...(asset.id !== undefined ? { id: asset.id } : {}),
       checkKey: asset.checkKey,
       name: asset.name,
       type: asset.type,
       path: `evidence/${String(index + 1).padStart(4, '0')}-${asset.checkKey}.${extension}`,
-    };
-  });
-  const legResultSummary = formatLegResults(execution);
-  const { text, counts } = reportMarkdown(plan, items, state, recommendations, media, legResultSummary);
-  const coverage = execution?.coverage ?? [];
-  const sourceGaps = execution?.sourceGaps ?? [];
-  const incomplete = coverage.filter((item) => item.status !== 'pass');
-  const sources = plan.sources;
+    }
+  })
+  const legResultSummary = formatLegResults(execution)
+  const { text, counts } = reportMarkdown(plan, items, state, recommendations, media, legResultSummary)
+  const coverage = execution?.coverage ?? []
+  const sourceGaps = execution?.sourceGaps ?? []
+  const incomplete = coverage.filter((item) => item.status !== 'pass')
+  const sources = plan.sources
   const report =
     text +
     [
@@ -469,32 +470,32 @@ export async function exportRun(request: ExportRequest): Promise<ExportResult> {
       '',
       ...sources.map((source) => {
         const contribution =
-          source.requirementIds.length > 0 ? source.requirementIds.join(', ') : 'no requirements identified';
-        const evidence = source.evidence.length > 0 ? ` — ${safeMarkdown(source.evidence)}` : '';
-        const gap = source.gap !== undefined ? ` — gap: ${safeMarkdown(source.gap)}` : '';
-        return `- ${safeMarkdown(source.kind)}: ${safeMarkdown(source.identity)} — ${source.retrievalStatus.toUpperCase()} — contributes to ${contribution}${evidence}${gap}`;
+          source.requirementIds.length > 0 ? source.requirementIds.join(', ') : 'no requirements identified'
+        const evidence = source.evidence.length > 0 ? ` — ${safeMarkdown(source.evidence)}` : ''
+        const gap = source.gap !== undefined ? ` — gap: ${safeMarkdown(source.gap)}` : ''
+        return `- ${safeMarkdown(source.kind)}: ${safeMarkdown(source.identity)} — ${source.retrievalStatus.toUpperCase()} — contributes to ${contribution}${evidence}${gap}`
       }),
       '',
       '## Requirement coverage',
       '',
       ...coverage.map((item) => {
-        const decision = item.decision;
+        const decision = item.decision
         const detail =
           decision?.kind === 'checks'
             ? decision.evidence
             : decision?.kind === 'ci'
               ? decision.assertion
-              : decision?.reason;
-        const basis = item.basis === 'formal' ? 'FORMAL' : 'INFERRED FROM DIFF';
-        return `- ${item.id} — ${item.status.toUpperCase()} — ${basis} — ${safeMarkdown(item.text)} (sources: ${item.sourceIds.join(', ')})${detail !== undefined ? ` — ${safeMarkdown(detail)}` : ''}`;
+              : decision?.reason
+        const basis = item.basis === 'formal' ? 'FORMAL' : 'INFERRED FROM DIFF'
+        return `- ${item.id} — ${item.status.toUpperCase()} — ${basis} — ${safeMarkdown(item.text)} (sources: ${item.sourceIds.join(', ')})${detail !== undefined ? ` — ${safeMarkdown(detail)}` : ''}`
       }),
       ...sourceGaps.map((gap) => `- Source gap (${safeMarkdown(gap.sourceId)}) — ${safeMarkdown(gap.reason)}`),
       '',
-    ].join('\n');
-  const incompleteSources = sources.filter((source) => source.retrievalStatus !== 'complete');
+    ].join('\n')
+  const incompleteSources = sources.filter((source) => source.retrievalStatus !== 'complete')
   const coverageSummary =
     `Requirement coverage: ${coverage.length - incomplete.length}/${coverage.length} passed · ${sourceGaps.length} source gaps across ${incompleteSources.length} incomplete sources.` +
-    (incomplete.length > 0 ? ` Open: ${incomplete.map((item) => `${item.id} (${item.status})`).join(', ')}.` : '');
+    (incomplete.length > 0 ? ` Open: ${incomplete.map((item) => `${item.id} (${item.status})`).join(', ')}.` : '')
   const prComment = prCommentMarkdown(
     plan,
     items,
@@ -504,18 +505,18 @@ export async function exportRun(request: ExportRequest): Promise<ExportResult> {
     runId,
     media,
     coverageSummary,
-    legResultSummary,
-  );
-  const html = offlineHtml(baseHtml, state, recommendations, media, runId);
-  const scratch = await mkdtemp(join(tmpdir(), 'qa-run-export-'));
+    legResultSummary
+  )
+  const html = offlineHtml(baseHtml, state, recommendations, media, runId)
+  const scratch = await mkdtemp(join(tmpdir(), 'qa-run-export-'))
   try {
-    await mkdir(join(scratch, 'evidence'));
+    await mkdir(join(scratch, 'evidence'))
     await Promise.all(
-      assets.map(async (asset, index) => writeFile(join(scratch, media[index]?.path ?? ''), asset.bytes)),
-    );
-    await writeFile(join(scratch, 'index.html'), html);
-    await writeFile(join(scratch, 'report.md'), report);
-    await writeFile(join(scratch, 'pr-comment.md'), prComment);
+      assets.map(async (asset, index) => writeFile(join(scratch, media[index]?.path ?? ''), asset.bytes))
+    )
+    await writeFile(join(scratch, 'index.html'), html)
+    await writeFile(join(scratch, 'report.md'), report)
+    await writeFile(join(scratch, 'pr-comment.md'), prComment)
     await writeFile(
       join(scratch, 'manifest.json'),
       JSON.stringify(
@@ -537,18 +538,18 @@ export async function exportRun(request: ExportRequest): Promise<ExportResult> {
           ...(execution !== undefined ? { execution: { schemaVersion: 1, ...execution } } : {}),
         },
         null,
-        2,
-      ),
-    );
-    const archive = join(scratch, 'bundle.zip');
+        2
+      )
+    )
+    const archive = join(scratch, 'bundle.zip')
     const zipped = spawnSync(
       'zip',
       ['-q', '-r', archive, 'index.html', 'report.md', 'pr-comment.md', 'manifest.json', 'evidence'],
-      { cwd: scratch, encoding: 'utf8' },
-    );
-    if (zipped.status !== 0) throw new Error(zipped.stderr === '' ? 'ZIP export failed' : zipped.stderr);
-    return { bytes: await readFile(archive), counts, report };
+      { cwd: scratch, encoding: 'utf8' }
+    )
+    if (zipped.status !== 0) throw new Error(zipped.stderr === '' ? 'ZIP export failed' : zipped.stderr)
+    return { bytes: await readFile(archive), counts, report }
   } finally {
-    await rm(scratch, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true })
   }
 }
