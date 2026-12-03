@@ -141,6 +141,13 @@ describe('BuilderFlowCanvas', () => {
     }
     return handler
   }
+  it('shows a loading spinner while a previous version loads', () => {
+    const { rerender } = render(<BuilderFlowCanvas {...defaultProps} />)
+    expect(screen.queryByRole('progressbar', { name: 'Loading version' })).not.toBeInTheDocument()
+
+    rerender(<BuilderFlowCanvas {...defaultProps} isVersionLoading />)
+    expect(screen.getByRole('progressbar', { name: 'Loading version' })).toBeInTheDocument()
+  })
 
   it('renders the React Flow canvas shell', () => {
     render(<BuilderFlowCanvas {...defaultProps} />)
