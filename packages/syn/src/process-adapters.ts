@@ -175,11 +175,15 @@ export function portOpen(port: number): Promise<boolean> {
   });
 }
 
-/** HTTP status of a GET, or null when nothing answers. Local development certificates are self-signed. */
-export function httpStatus(url: string, timeoutMs = 5_000): Promise<number | null> {
+/** HTTP status of a GET, or null when nothing answers. HTTPS callers pass the generated local CA. */
+export function httpStatus(url: string, timeoutMs = 5_000, ca?: Buffer): Promise<number | null> {
   return new Promise((resolve) => {
     const request = url.startsWith('https:')
-      ? httpsRequest(url, { method: 'GET', rejectUnauthorized: false, timeout: timeoutMs })
+      ? httpsRequest(url, {
+          method: 'GET',
+          timeout: timeoutMs,
+          ...(ca === undefined ? {} : { ca }),
+        })
       : httpRequest(url, { method: 'GET', timeout: timeoutMs });
     request.on('response', (response) => {
       response.resume();
