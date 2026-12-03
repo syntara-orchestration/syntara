@@ -16,7 +16,7 @@ import pytest
 from sqlmodel import col, select
 
 from syntara.authz.audit.authorization_denied import AuthorizationDeniedEvent
-from syntara.authz.evaluator import AuthzEvaluator, evaluate_policy_input
+from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.authz.models import Project
 from syntara.projects.service import ProjectService
@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
     from syntara.core.models import User
 
+# ``import`` reaches the same check as ``create`` today; it stays as its own case,
+# as in the deny suite, so an import-only path added before the check is caught.
 WRITE_PATHS = [
     "create",
     "import",
@@ -59,7 +61,7 @@ def _script_definition(code: str) -> dict[str, Any]:
 def _unavailable_evaluator(mode: str) -> AuthzEvaluator | None:
     if mode == "no_evaluator":
         return None
-    evaluator = MagicMock(spec=AuthzEvaluator, evaluate=MagicMock(side_effect=evaluate_policy_input))
+    evaluator = MagicMock(spec=AuthzEvaluator)
     evaluator.evaluate.side_effect = RuntimeError("evaluation failed")
     return evaluator
 
@@ -197,10 +199,14 @@ async def test_write_is_refused_and_nothing_is_stored_when_policies_cannot_be_ev
 
     # The refusal came from the step-type check, which records why it refused.
     events = [call.args[0] for call in dispatch.call_args_list if isinstance(call.args[0], AuthorizationDeniedEvent)]
-    assert events
     assert {event.context["reason"] for event in events} == {"evaluation_unavailable"}
-    # Without an evaluator every kind is recorded; a raising evaluator stops at the first kind.
-    assert {event.context["kind"] for event in events} <= {"manual_trigger", "script"}
+    # Without an evaluator every kind is recorded; a raising evaluator stops at the
+    # first kind in sorted order.
+    kinds = [event.context["kind"] for event in events]
+    if mode == "no_evaluator":
+        assert sorted(kinds) == ["manual_trigger", "script"]
+    else:
+        assert kinds == ["manual_trigger"]
 
     assert await _stored_state(test_db_session_factory, project_id) == before
     async with test_db_session_factory() as fresh:
