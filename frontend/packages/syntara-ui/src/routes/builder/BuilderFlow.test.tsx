@@ -380,6 +380,15 @@ describe('BuilderFlow (builder mode)', () => {
     expect(isValidConnection({})).toBe(true)
   })
 
+  it('ignores step clicks while a previous version is still loading', () => {
+    seedWorkflow()
+    const { rerender } = render(<BuilderFlow {...defaultProps} />)
+    expect(latestReactFlowProps?.onNodeClick).toBe(defaultProps.onNodeClick)
+
+    rerender(<BuilderFlow {...defaultProps} isVersionLoading />)
+    expect(latestReactFlowProps?.onNodeClick).toBeUndefined()
+  })
+
   it('does not crash when panel closes with a pending edge', () => {
     seedWorkflow()
     const { rerender } = render(<BuilderFlow {...defaultProps} panelOpen />)
