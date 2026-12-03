@@ -144,7 +144,8 @@ describe('InputSchemaPreview', () => {
   it('highlights fields that match the search term', () => {
     render(<InputSchemaPreview fields={sampleFields} nodeId="step-1" searchTerm="stdout" />)
 
-    expect(screen.getByText('stdout', { selector: 'mark' })).toBeInTheDocument()
+    // "stdout" also appears inside stdout_json — multiple <mark> nodes are expected
+    expect(screen.getAllByText('stdout', { selector: 'mark' }).length).toBeGreaterThan(0)
   })
 
   it('uses outside-json styling when preview is outside JSON find scope', () => {
