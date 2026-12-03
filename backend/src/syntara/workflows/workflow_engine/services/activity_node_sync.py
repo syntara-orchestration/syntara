@@ -8,9 +8,12 @@ import structlog
 from sqlalchemy import or_
 from sqlmodel import select
 from temporalio.client import WorkflowHandle
+from temporalio.exceptions import TemporalError
 
 from syntara.core.constants import FieldLimits
+from syntara.workflows.audit.kafka_publish import is_terminal_kafka_publish, stage_kafka_publish_outcome
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
+from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 from syntara.workflows.workflow_engine.services.activity_sync_types import ExecutionMonitorMetadata
@@ -221,11 +224,22 @@ class ActivityNodeSyncMixin:
         """
         try:
             failed_node_map: dict[str, str] = await handle.query("get_failed_nodes")
+            publish_outputs: dict[str, dict[str, object]] = {}
+            for node_id in failed_node_map:
+                if metadata.activity_definitions_map.get(node_id, {}).get("type") != NodeType.KAFKA_PUBLISH:
+                    continue
+                try:
+                    output = await handle.query("get_activity_output", node_id)
+                except (TemporalError, ValueError):
+                    continue
+                if isinstance(output, dict):
+                    publish_outputs[node_id] = output
             await self._sync_nodes_to_terminal_status(
                 metadata,
                 node_ids=list(failed_node_map.keys()),
                 target_status=ActivityStatus.FAILED,
                 error_map=failed_node_map,
+                publish_outputs=publish_outputs,
             )
         except Exception:
             logger.exception(
@@ -242,6 +256,7 @@ class ActivityNodeSyncMixin:
         node_ids: list[str],
         target_status: ActivityStatus,
         error_map: dict[str, str] | None = None,
+        publish_outputs: dict[str, dict[str, object]] | None = None,
     ) -> None:
         """Update ActivityExecution records to a terminal status and publish patches.
 
@@ -254,6 +269,7 @@ class ActivityNodeSyncMixin:
             node_ids: Node IDs to update
             target_status: Terminal status to set (SKIPPED, FAILED, etc.)
             error_map: Optional mapping of node ID to error message
+            publish_outputs: Final workflow outputs used to classify Publish delivery certainty
 
         """
         if not node_ids:
@@ -307,6 +323,25 @@ class ActivityNodeSyncMixin:
 
             if not updated_activities:
                 return
+
+            publish_outcomes = [activity for activity, _ in updated_activities if is_terminal_kafka_publish(activity)]
+            if publish_outcomes:
+                execution_context = (
+                    await session.exec(
+                        select(Execution.workflow_id, Execution.created_by).where(Execution.id == execution_id)
+                    )
+                ).one_or_none()
+                if execution_context is not None:
+                    workflow_id, execution_principal_id = execution_context
+                    for activity in publish_outcomes:
+                        base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
+                        stage_kafka_publish_outcome(
+                            session,
+                            activity,
+                            workflow_id=workflow_id,
+                            execution_principal_id=execution_principal_id,
+                            output=(publish_outputs or {}).get(base_name, activity.output_data),
+                        )
 
             await session.commit()
 
