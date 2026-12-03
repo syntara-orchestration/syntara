@@ -256,6 +256,10 @@ test.describe('Retry from failure — real backend', () => {
   test.describe.configure({ mode: 'serial' })
 
   test.beforeAll(async ({ browser }) => {
+    // Setup creates three executions serially and waits for each to reach a
+    // terminal state, so the hook needs a budget covering every per-run poll
+    // plus overhead — not the default per-test timeout.
+    test.setTimeout(TERMINAL_POLL_TIMEOUT_MS * 3 + 60_000)
     const page = await browser.newPage()
     try {
       const project = await createProjectViaApi(page, buildUniqueName('e2e-retry-from-failure-project'))
