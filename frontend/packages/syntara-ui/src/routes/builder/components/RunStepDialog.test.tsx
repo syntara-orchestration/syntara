@@ -2,6 +2,13 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
+import { z } from 'zod'
+
+const mockEditorJson = z.record(z.string(), z.unknown())
+
+function parseMockEditorJson(value: string): Record<string, unknown> {
+  return mockEditorJson.parse(JSON.parse(value || '{}'))
+}
 
 import { ColorSchemeProvider } from '../../../providers/theme/ColorSchemeProvider'
 
@@ -1214,7 +1221,7 @@ describe('RunStepDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Set mock data' }))
 
       const textarea: HTMLTextAreaElement = screen.getByRole('textbox', { name: /mock json output data/i })
-      expect(JSON.parse(textarea.value || '{}') as Record<string, unknown>).toEqual({ host: '', severity: '' })
+      expect(parseMockEditorJson(textarea.value)).toEqual({ host: '', severity: '' })
     })
 
     it('pre-populates with raw data when schema has no type/properties', async () => {
@@ -1225,7 +1232,7 @@ describe('RunStepDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Set mock data' }))
 
       const textarea: HTMLTextAreaElement = screen.getByRole('textbox', { name: /mock json output data/i })
-      expect(JSON.parse(textarea.value || '{}') as Record<string, unknown>).toEqual(rawData)
+      expect(parseMockEditorJson(textarea.value)).toEqual(rawData)
     })
 
     it('sends trigger data as trigger_inputs, not pre_resolved_nodes', async () => {
@@ -1309,7 +1316,7 @@ describe('RunStepDialog', () => {
       await user.click(screen.getByRole('button', { name: 'Use mock data' }))
 
       const textarea: HTMLTextAreaElement = screen.getByRole('textbox', { name: /mock json output data/i })
-      expect(JSON.parse(textarea.value || '{}') as Record<string, unknown>).toEqual({
+      expect(parseMockEditorJson(textarea.value)).toEqual({
         'trigger-0': { host: '', severity: '' },
         step_a: { result: 'ok' },
       })
