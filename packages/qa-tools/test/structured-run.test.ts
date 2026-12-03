@@ -145,6 +145,18 @@ await test('structured live runs require both viewports, recover checkpoints, an
 
   try {
     await start()
+    const frameResponse = await fetch(`${origin}/live/frame?width=1280&height=800`, {
+      method: 'POST',
+      headers: { origin, 'content-type': 'image/jpeg', 'x-qa-message': 'Viewing A & B' },
+      body: Buffer.from('ffd8ff', 'hex'),
+    })
+    assert.equal(frameResponse.status, 200)
+    const liveStatus = await fetch(`${origin}/live/status`)
+    assert.equal(liveStatus.headers.get('content-type'), 'application/json; charset=utf-8')
+    assert.equal(liveStatus.headers.get('x-content-type-options'), 'nosniff')
+    const liveStatusBody = await liveStatus.text()
+    assert.match(liveStatusBody, /Viewing A \\u0026 B/)
+    assert.equal(requireRecord(JSON.parse(liveStatusBody))['message'], 'Viewing A & B')
     await submit(result(ui, 'phone', { width: 1280, height: 800 }), 400)
     const evidenceResponse = await fetch(`${origin}/asset?checkId=${ui.id}&name=desktop.png&leg=desktop`, {
       method: 'POST',
@@ -199,7 +211,12 @@ await test('structured live runs require both viewports, recover checkpoints, an
     const firstUi = requireRecord(uiResults[0])
     const firstViewport = requireRecord(firstUi['viewport'])
     assert.equal(firstViewport['width'], 1280)
-    assert.equal((await fetch(`${origin}/asset/${evidenceId}`)).status, 200)
+    const servedEvidence = await fetch(`${origin}/asset/${evidenceId}`)
+    assert.equal(servedEvidence.status, 200)
+    assert.equal(servedEvidence.headers.get('content-type'), 'image/png')
+    assert.equal(servedEvidence.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(servedEvidence.headers.get('content-security-policy'), "default-src 'none'; sandbox")
+    assert.deepEqual(Buffer.from(await servedEvidence.arrayBuffer()), Buffer.from('89504e470d0a1a0a', 'hex'))
     await submit(result(ui, 'phone', { width: 390, height: 844 }, [evidenceId]), 400)
     await submit(result(ui, 'phone', { width: 390, height: 844 }))
     const followUpResults = resumedResults[followUp.id]
