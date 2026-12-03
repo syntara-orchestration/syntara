@@ -14,11 +14,32 @@ from pathlib import Path
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
+from aiokafka.errors import GroupIdNotFound, for_code
 from aiokafka.protocol.group import MemberAssignment
 
 
+async def has_consumer(admin: AIOKafkaAdminClient, topic: str, group_id: str) -> bool:
+    """Check whether the expected group owns a partition of the fixture topic."""
+    for response in await admin.describe_consumer_groups([group_id]):
+        for error, described_group, _, protocol_type, _, members, *_ in response.groups:
+            if described_group != group_id or error == GroupIdNotFound.errno:
+                continue
+            if error:
+                msg = f"Could not describe consumer group {group_id}"
+                raise for_code(error)(msg)
+            return protocol_type == "consumer" and any(
+                assigned_topic == topic and partitions
+                for member in members
+                if member[-1]
+                for assigned_topic, partitions in MemberAssignment.decode(
+                    member[-1]
+                ).assignment
+            )
+    return False
+
+
 async def main() -> None:
-    action, topic = sys.argv[1:]
+    action, topic, *arguments = sys.argv[1:]
     root = Path(__file__).resolve().parents[5]
     options = {
         "bootstrap_servers": os.getenv(
@@ -84,23 +105,8 @@ async def main() -> None:
         elif action == "delete":
             await admin.delete_topics([topic])
         elif action == "has-consumer":
-            groups = [
-                group_id
-                for group_id, protocol in await admin.list_consumer_groups()
-                if protocol == "consumer"
-            ]
-            described = await admin.describe_consumer_groups(groups) if groups else []
-            has_consumer = any(
-                assigned_topic == topic and partitions
-                for response in described
-                for group in response.groups
-                for member in group[5]
-                if member[-1]
-                for assigned_topic, partitions in MemberAssignment.decode(
-                    member[-1]
-                ).assignment
-            )
-            print(json.dumps(has_consumer))
+            (group_id,) = arguments
+            print(json.dumps(await has_consumer(admin, topic, group_id)))
         else:
             raise ValueError(f"Unknown fixture action: {action}")
     finally:

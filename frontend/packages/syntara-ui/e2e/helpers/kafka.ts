@@ -30,8 +30,12 @@ export async function liveKafkaConfiguration() {
   }
 }
 
-export async function kafkaFixture(action: 'create' | 'delete' | 'consume' | 'send' | 'has-consumer', topic: string) {
-  return execute('uv', ['run', '--project', backend, 'python', fixture, action, topic], { timeout: 45_000 })
+export async function kafkaFixture(
+  ...args:
+    | [action: 'create' | 'delete' | 'consume' | 'send', topic: string]
+    | [action: 'has-consumer', topic: string, groupId: string]
+) {
+  return execute('uv', ['run', '--project', backend, 'python', fixture, ...args], { timeout: 45_000 })
 }
 
 export async function createKafkaCredential(

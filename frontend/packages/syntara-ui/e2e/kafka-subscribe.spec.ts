@@ -134,7 +134,6 @@ test('Kafka Subscribe creates a subscription only after the saved workflow is pu
   let integrationId: string | undefined
   let topicCreated = false
   const credentialIds: string[] = []
-  const hasConsumer = async () => (await kafkaFixture('has-consumer', topic)).stdout.trim() === 'true'
   try {
     if (hasLiveKafka) {
       await kafkaFixture('create', topic)
@@ -189,8 +188,7 @@ test('Kafka Subscribe creates a subscription only after the saved workflow is pu
       expect(detail.ok()).toBeTruthy()
       return subscription.parse(await detail.json()).kafka_subscription_sources
     }
-    if (hasLiveKafka) expect(await hasConsumer()).toBe(false)
-    else expect(await readSources()).toEqual([])
+    expect(await readSources()).toEqual([])
 
     await app.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     const dialog = app.getByRole('dialog', { name: 'Publish workflow' })
@@ -199,12 +197,21 @@ test('Kafka Subscribe creates a subscription only after the saved workflow is pu
     )
     await dialog.getByRole('button', { name: 'Publish workflow', exact: true }).click()
     expect((await published).ok()).toBeTruthy()
-    if (!hasLiveKafka) {
-      expect(await readSources()).toEqual([
-        expect.objectContaining({ trigger_node_id: 'incoming', integration_id: integrationId, topic }),
+    const [source] = z
+      .tuple([
+        z.object({
+          trigger_node_id: z.string(),
+          integration_id: z.string(),
+          topic: z.string(),
+          group_id: z.string().min(1),
+        }),
       ])
-      return
-    }
+      .parse(await readSources())
+    expect(source).toMatchObject({ trigger_node_id: 'incoming', integration_id: integrationId, topic })
+    if (!hasLiveKafka) return
+
+    const hasConsumer = async () =>
+      (await kafkaFixture('has-consumer', topic, source.group_id)).stdout.trim() === 'true'
     await expect.poll(hasConsumer, { timeout: 60_000, intervals: [1000] }).toBe(true)
 
     const position = z.object({ partition: z.number(), offset: z.number() })
