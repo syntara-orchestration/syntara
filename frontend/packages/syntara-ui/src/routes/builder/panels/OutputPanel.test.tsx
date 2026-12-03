@@ -6,6 +6,7 @@ import { axe } from 'vitest-axe'
 
 import { ColorSchemeProvider } from '../../../providers/theme/ColorSchemeProvider'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
+import type { WorkflowStore } from '../../../stores/workflowStoreTypes'
 
 import { OutputPanel } from './OutputPanel'
 
@@ -499,29 +500,31 @@ describe('OutputPanel', () => {
       const user = userEvent.setup()
       const triggerId = 'alert-trigger-1'
 
-      vi.mocked(useWorkflowStore).mockImplementation(((selector: (state: unknown) => unknown) =>
-        selector({
-          currentWorkflow: {
-            workflow: { activities: [] },
-            triggers: [
-              {
-                id: triggerId,
-                type: 'alert_trigger',
-                name: 'Alert Trigger',
-                parameters: {
-                  input_schema: {
-                    type: 'object',
-                    properties: {
-                      event_type: { type: 'string' },
-                      severity: { type: 'string' },
-                      host: { type: 'string' },
-                    },
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [
+            {
+              id: triggerId,
+              type: 'alert_trigger',
+              name: 'Alert Trigger',
+              parameters: {
+                input_schema: {
+                  type: 'object',
+                  properties: {
+                    event_type: { type: 'string' },
+                    severity: { type: 'string' },
+                    host: { type: 'string' },
                   },
                 },
               },
-            ],
-          },
-        })) as never)
+            },
+          ],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
 
       renderWithProviders(<OutputPanel nodeId={triggerId} />)
 
