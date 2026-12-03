@@ -51,6 +51,13 @@ const HTTP_CLIENT_RULE_OPTIONS = {
   disallowFetch: true,
   disallowXMLHttpRequest: true,
 }
+/** Files that need direct fetch for external Markdown or auth lifecycle requests. */
+const FETCH_EXCEPTION_FILES = [
+  'e2e/xfailFromUrl.ts',
+  'src/app/useAuthProviders.ts',
+  'src/client.tsx',
+  'src/stores/useAuthStore.ts',
+]
 /** Import restrictions shared by TypeScript source files. */
 const SHARED_RESTRICTED_IMPORT_PATTERNS = [
   {
@@ -156,6 +163,14 @@ export default tseslint.config(
     files: ['src/hooks/useFileUploadWithProgress.ts'],
     rules: {
       '@ansible/no-unapproved-http-client': ['error', { ...HTTP_CLIENT_RULE_OPTIONS, disallowXMLHttpRequest: false }],
+    },
+  },
+  {
+    // These auth lifecycle requests and the external xfail Markdown fetch need direct fetch.
+    // Keep checks for unapproved HTTP-client imports and XMLHttpRequest active in these files.
+    files: FETCH_EXCEPTION_FILES,
+    rules: {
+      '@ansible/no-unapproved-http-client': ['error', { ...HTTP_CLIENT_RULE_OPTIONS, disallowFetch: false }],
     },
   },
   {

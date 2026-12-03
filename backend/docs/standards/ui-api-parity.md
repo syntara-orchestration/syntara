@@ -36,8 +36,8 @@ All clients apply `authMiddleware` from `client.tsx`, which handles token inject
 |-----------|-------|----------|
 | ESLint rule `@ansible/no-unapproved-http-client` | `frontend/packages/syntara-ui/` | Blocks direct `fetch()`, `XMLHttpRequest`, and unapproved HTTP-client imports at lint time |
 | Syntara ESLint supplements | `frontend/packages/syntara-ui/` | Warns when rule-disable directives lack explanations |
-| ESLint rule override | ESLint config | Allows `XMLHttpRequest` in `useFileUploadWithProgress.ts` for upload progress while keeping other HTTP-client checks active |
-| Inline `eslint-disable-next-line` | Per-call | Document why the direct call is needed after `--` (e.g., `-- pre-auth call before token middleware`) |
+| ESLint rule override | ESLint config | Allows `XMLHttpRequest` in `useFileUploadWithProgress.ts` for upload progress and direct `fetch` in auth lifecycle and external xfail Markdown files, while keeping other HTTP-client checks active |
+| Inline `eslint-disable-next-line` | Per-call | Avoid for HTTP-client exceptions; use a file-scoped config override so the exception stays explicit and reviewable |
 
 **Rule source:** `frontend/packages/syntara-ui/eslint.config.js` (`@ansible/no-unapproved-http-client`, `@eslint-community/eslint-comments/require-description`)
 
@@ -138,7 +138,7 @@ The scheduled workflow auto-closes drift issues when the drift is resolved.
 
 | Rule | Enforced By | Exception |
 |------|-------------|-----------|
-| Use typed API clients only | ESLint `@ansible/no-unapproved-http-client` | `eslint-disable-next-line` with justification |
+| Use typed API clients only | ESLint `@ansible/no-unapproved-http-client` | Exact-file config exceptions only for approved auth lifecycle and external Markdown fetches |
 | Regenerate contracts when spec changes | CI warning + weekly drift check | `no-contract-regen: <justification>` in PR description |
 | Breaking changes blocked in place | Pre-commit + `openapi-breaking-changes` CI job | `breaking-change-approved` label (privileged), or route to a new major version at a new path |
 | Every spec change updates `info.version` | Pre-commit + `openapi-breaking-changes` CI job | N/A — a version update is always required |
