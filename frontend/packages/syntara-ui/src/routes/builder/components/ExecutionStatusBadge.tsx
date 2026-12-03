@@ -25,6 +25,14 @@ type ExecutionStatusBadgeProps = {
   nodeType?: string
   /** When a form prompt is waiting, elapsed time is shown under the badge icon. */
   startedAt?: string
+  /** True when this step reused a previous run's output instead of executing. */
+  replayed?: boolean
+  /** True when a trigger ran again using input from the source run. */
+  triggerInputReused?: boolean
+  /** True when this failed step still shows the failure from the source run. */
+  retainedFailure?: boolean
+  /** True when this step is the selected retry origin. */
+  retryOrigin?: boolean
 }
 
 const WAITING_ELAPSED_LABEL_STYLE: React.CSSProperties = {
@@ -118,26 +126,52 @@ function normalizeStatus(status: ActivityStatus, nodeType?: string): { visualSta
 /**
  * Visual indicator for activity execution status on workflow steps (canvas).
  * Renders as a circular badge positioned in the bottom-right corner of the step.
+ *
+ * A replayed step keeps its terminal status but gets a dashed ring and a
+ * "reused" suffix, so a retried run does not read as though every step ran
+ * again. The text carries the meaning rather than the ring alone.
  */
-export function ExecutionStatusBadge({ status, retryCount, nodeType, startedAt }: Readonly<ExecutionStatusBadgeProps>) {
+export function ExecutionStatusBadge({
+  status,
+  retryCount,
+  nodeType,
+  startedAt,
+  replayed = false,
+  triggerInputReused = false,
+  retainedFailure = false,
+  retryOrigin = false,
+}: Readonly<ExecutionStatusBadgeProps>) {
   const normalized = normalizeStatus(status, nodeType)
   const config = visualStatusConfig[normalized.visualStatus]
   const showWaitingElapsed = shouldShowFormPromptWaitingElapsed(status, nodeType, startedAt)
   const { elapsedMs } = useElapsedTime(startedAt, undefined, showWaitingElapsed)
   const elapsedLabel = elapsedMs !== undefined ? formatElapsedTime(elapsedMs) : undefined
 
-  const title = retryCount ? `${normalized.label} (${retryCount} retries)` : normalized.label
-  const accessibleLabel = showWaitingElapsed && elapsedLabel ? `${title}, elapsed ${elapsedLabel}` : title
+  const baseTitle = retryCount ? `${normalized.label} (${retryCount} retries)` : normalized.label
+  const accessibleLabel = [
+    showWaitingElapsed && elapsedLabel ? `${baseTitle}, elapsed ${elapsedLabel}` : baseTitle,
+    retainedFailure ? 'Retained failure' : undefined,
+    replayed ? 'reused output from a previous run' : undefined,
+    triggerInputReused ? 'reused trigger input; output generated in this retry' : undefined,
+  ]
+    .filter((label): label is string => label !== undefined)
+    .join(' — ')
+  const borderStyle = replayed ? 'dashed' : (config.borderStyle ?? 'solid')
 
   return (
-    <div className={styles.badgeAnchor} data-testid="execution-status-badge-anchor">
+    <div
+      className={retryOrigin ? `${styles.badgeAnchor} ${styles.retryOrigin}` : styles.badgeAnchor}
+      data-testid="execution-status-badge-anchor"
+    >
       <div
         className={styles.badgeCircle}
         style={{
           borderColor: config.color,
-          borderStyle: config.borderStyle ?? 'solid',
+          borderStyle,
         }}
         data-execution-badge=""
+        data-replayed={replayed ? '' : undefined}
+        data-retained-failure={retainedFailure ? '' : undefined}
         title={accessibleLabel}
         role="img"
         aria-label={accessibleLabel}
