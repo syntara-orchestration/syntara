@@ -237,12 +237,13 @@ export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
               .filter((name): name is string => Boolean(name?.trim()))
           )
 
-          const baseName = `Copy of ${original.name ?? 'Node'}`
+          const maxLen = 255
+          const baseName = `Copy of ${original.name ?? 'Node'}`.slice(0, maxLen)
           let uniqueName = baseName
           if (existingNames.has(uniqueName)) {
             let suffix = 2
-            while (existingNames.has(`${baseName}${suffix}`)) suffix++
-            uniqueName = `${baseName}${suffix}`
+            while (existingNames.has(`${baseName.slice(0, maxLen - String(suffix).length)}${suffix}`)) suffix++
+            uniqueName = `${baseName.slice(0, maxLen - String(suffix).length)}${suffix}`
           }
 
           // JSON round-trip for a safe deep-clone of plain data objects
