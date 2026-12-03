@@ -24,7 +24,7 @@ def load_module(name: str, path: Path):
 
 SEED = load_module(
     "seed_syntara_qa_test_module",
-    ROOT / ".agents/skills/qa-test-plan/scripts/seed_syntara_qa.py",
+    ROOT / ".agents/skills/create-pr-test-plan/scripts/seed_syntara_qa.py",
 )
 
 

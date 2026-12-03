@@ -190,7 +190,7 @@ const defaultDependencies: QaPlanDependencies = {
 }
 const templatePath = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../.agents/skills/qa-test-plan/template.html'
+  '../../../../.agents/skills/create-pr-test-plan/template.html'
 )
 const markerCounts: Record<string, number> = {
   PLAN_TITLE: 3,
