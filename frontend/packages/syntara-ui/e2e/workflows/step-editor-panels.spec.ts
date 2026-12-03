@@ -1226,6 +1226,44 @@ test.describe('Step editor panels', () => {
     )
   })
 
+  test.describe('workflow builder panel layout (workflow_builder_qol)', () => {
+    async function enableWorkflowBuilderPanelLayout(app: Page) {
+      await app.evaluate(() => {
+        localStorage.setItem('syn.flags.workflow_builder_qol', 'true')
+      })
+      await app.reload()
+      await expect(app.getByRole('button', { name: 'Workflow actions' })).toBeVisible({ timeout: 15_000 })
+    }
+
+    test('resize, expand, and reset view restore split layout', async ({ app }) => {
+      const workflowName = buildUniqueName('e2e-panel-layout')
+      const { id } = await createBasicWorkflowViaApi(app, workflowName, 'Resize step')
+      await openWorkflowInBuilder(app, workflowName, id)
+      await enableWorkflowBuilderPanelLayout(app)
+
+      await clickStep(app, 'Resize step')
+      await expect(app.getByRole('heading', { name: 'Input', exact: true })).toBeVisible({ timeout: 10_000 })
+
+      const inputParamsDivider = app.getByRole('slider', { name: 'Resize input and parameters panels' })
+      await expect(inputParamsDivider).toBeVisible()
+      await inputParamsDivider.focus()
+      await app.keyboard.press('ArrowRight')
+
+      await app.getByRole('button', { name: 'Expand input section' }).click()
+      await expect(inputParamsDivider).not.toBeVisible()
+      await expect(app.getByRole('tab', { name: 'Parameters' })).not.toBeVisible()
+
+      await app.getByRole('button', { name: 'Restore input section layout', pressed: true }).click()
+      await expect(inputParamsDivider).toBeVisible()
+
+      await app.getByTestId('step-editor-header-actions').getByRole('button', { name: 'Step actions menu' }).click()
+      const resetViewItem = app.getByRole('menuitem', { name: 'Reset view' })
+      await expect(resetViewItem).toBeVisible()
+      await resetViewItem.click()
+      await expect(inputParamsDivider).toBeVisible()
+    })
+  })
+
   test.skip('dragging a field from the Input panel inserts the expression into a Parameters form field', async ({
     app,
   }) => {

@@ -7,7 +7,7 @@ import { buildPanelMenuActions } from './panelMenuActions'
 
 describe('buildPanelMenuActions', () => {
   it('returns empty actions in add mode', () => {
-    const actions = buildPanelMenuActions('add', undefined, [], vi.fn())
+    const actions = buildPanelMenuActions('add', undefined, [], { onClose: vi.fn() })
     expect(actions).toEqual([])
   })
 
@@ -26,11 +26,32 @@ describe('buildPanelMenuActions', () => {
         { id: 'view-details', label: 'View step details', onClick: vi.fn() },
         { id: 'delete', label: 'Delete', onClick: vi.fn(), variant: 'danger' },
       ],
-      vi.fn()
+      { onClose: vi.fn() }
     )
 
     expect(actions.find((a) => a.id === 'view-details')).toBeUndefined()
     expect(actions.find((a) => a.id === 'delete')).toBeDefined()
+  })
+
+  it('prepends reset view action when provided', () => {
+    const node: Node<NodeType['data']> = {
+      id: 'task-1',
+      type: 'task',
+      position: { x: 0, y: 0 },
+      data: { id: 'task-1', type: 'task', name: 'Task' },
+    }
+
+    const resetView = vi.fn()
+    const actions = buildPanelMenuActions('edit', node, [{ id: 'duplicate', label: 'Duplicate', onClick: vi.fn() }], {
+      onClose: vi.fn(),
+      resetViewAction: { id: 'reset-view', label: 'Reset view', onClick: resetView },
+    })
+
+    expect(actions[0].id).toBe('reset-view')
+    expect(actions[0].separator).toBeUndefined()
+    expect(actions[1].separator).toBe(true)
+    actions[0].onClick()
+    expect(resetView).toHaveBeenCalledTimes(1)
   })
 
   it('wraps delete action to close panel', () => {
@@ -54,7 +75,7 @@ describe('buildPanelMenuActions', () => {
           variant: 'danger',
         },
       ],
-      onClose
+      { onClose }
     )
 
     expect(actions).toHaveLength(1)

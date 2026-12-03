@@ -3,6 +3,8 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { SynPageBody } from '../../../../components/layout/SynPage'
+import { StepEditorPanelExpandButton } from '../../panels/StepEditorPanelExpandButton'
+import { useStepEditorPanelLayoutContext } from '../../panels/stepEditorPanelLayoutContextDef'
 
 import { useStepFormTabBar } from './useStepFormTabBar'
 
@@ -16,6 +18,7 @@ type StepFormTabsLayoutProps = {
 export function StepFormTabsLayout({ parametersContent, settingsContent, hideSettingsTab }: StepFormTabsLayoutProps) {
   const [activeTabKey, setActiveTabKey] = useState<number>(0)
   const tabBarAction = useStepFormTabBar()
+  const panelLayout = useStepEditorPanelLayoutContext()
 
   return (
     <Stack hasGutter style={{ height: '100%', minHeight: 0, flex: 1 }}>
@@ -27,7 +30,18 @@ export function StepFormTabsLayout({ parametersContent, settingsContent, hideSet
               {!hideSettingsTab && settingsContent !== undefined && <Tab eventKey={1} title="Settings" />}
             </Tabs>
           </FlexItem>
-          {tabBarAction && <FlexItem>{tabBarAction}</FlexItem>}
+          <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }}>
+            {tabBarAction && <FlexItem>{tabBarAction}</FlexItem>}
+            {panelLayout?.isStepEditorPanelLayoutEnabled && (
+              <FlexItem>
+                <StepEditorPanelExpandButton
+                  section="parameters"
+                  sectionLayout={panelLayout.sectionLayout}
+                  onSectionLayoutChange={panelLayout.onSectionLayoutChange}
+                />
+              </FlexItem>
+            )}
+          </Flex>
         </Flex>
       </StackItem>
       <SynPageBody>

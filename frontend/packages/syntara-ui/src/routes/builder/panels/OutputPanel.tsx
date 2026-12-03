@@ -20,6 +20,8 @@ import { useIsVersionView } from '../VersionViewContext'
 
 import { InlineMockEditor } from './InlineMockEditor'
 import styles from './panels.module.css'
+import { StepEditorPanelExpandButton } from './StepEditorPanelExpandButton'
+import { useStepEditorPanelLayoutContext } from './stepEditorPanelLayoutContextDef'
 import { buildMockJsonSkeleton, parseJsonObject } from './utils/mockDataUtils'
 import { OutputJsonView } from './views/OutputJsonView'
 import { OutputSchemaView } from './views/OutputSchemaView'
@@ -42,6 +44,7 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
   const unpinOutputMock = useMockDataStore((s) => s.unpinOutputMock)
   const outputMock = useMockDataStore((s) => s.getOutputMock(nodeId))
   const activities = useWorkflowStore(selectActivities)
+  const panelLayout = useStepEditorPanelLayoutContext()
 
   const nodeType = useMemo(() => {
     const activity = activities?.find((a) => a.id === nodeId)
@@ -114,23 +117,32 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
       isFullHeight
       className={styles.panelContainer}
       panelMainProps={{ className: styles.panelMain }}
-      panelMainBodyProps={{ className: styles.panelBody }}
+      panelMainBodyProps={{ className: styles.panelBodyFlex }}
     >
       <Stack hasGutter className={styles.fillMinHeight}>
         {/* Row 1: Title, search, and view toggle — matches Input panel layout */}
         <StackItem>
-          <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
-            <FlexItem>
+          <div className={styles.panelHeaderGrid}>
+            <div className={styles.panelHeaderTitle}>
               <Title headingLevel="h2" size="md">
                 Output
               </Title>
-            </FlexItem>
-            {displayData && !isEditing && (
-              <FlexItem>
-                <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Output view selection" />
-              </FlexItem>
+            </div>
+            {panelLayout?.isStepEditorPanelLayoutEnabled && (
+              <div className={styles.panelHeaderActions}>
+                <StepEditorPanelExpandButton
+                  section="output"
+                  sectionLayout={panelLayout.sectionLayout}
+                  onSectionLayoutChange={panelLayout.onSectionLayoutChange}
+                />
+              </div>
             )}
-          </Flex>
+            {displayData && !isEditing && (
+              <div className={styles.viewToggleWrapper}>
+                <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Output view selection" isFill />
+              </div>
+            )}
+          </div>
         </StackItem>
 
         {/* Row 2: Keep the pinned mock label visible in version view; hide edit actions there */}

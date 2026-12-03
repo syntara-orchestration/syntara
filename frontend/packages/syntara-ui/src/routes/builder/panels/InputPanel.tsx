@@ -29,6 +29,8 @@ import { InputEmptyState } from './InputEmptyState'
 import { InputStepContent, InputPanelStepSection } from './InputStepContent'
 import { MockDataEditor } from './MockDataEditor'
 import styles from './panels.module.css'
+import { StepEditorPanelExpandButton } from './StepEditorPanelExpandButton'
+import { useStepEditorPanelLayoutContext } from './stepEditorPanelLayoutContextDef'
 import { getUpstreamStepDisplayName } from './utils/getUpstreamStepDisplayName'
 import { buildMockJsonSkeleton } from './utils/mockDataUtils'
 import { getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
@@ -306,6 +308,7 @@ export function InputPanel({
   )
 
   const isVersionView = useIsVersionView()
+  const panelLayout = useStepEditorPanelLayoutContext()
 
   const hasData = hasUpstream && mergedExecutionData != null && Object.keys(mergedExecutionData).length > 0
 
@@ -351,27 +354,42 @@ export function InputPanel({
       <Stack hasGutter className={styles.fillMinHeight}>
         {/* Row 1: Title, search, and view toggle */}
         <StackItem>
-          <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
-            <FlexItem>
-              <Title headingLevel="h2" size="md">
-                Input
-              </Title>
-            </FlexItem>
-            {hasData && (
-              <>
-                <FlexItem flex={{ default: 'flex_1' }}>
-                  <SearchInput
-                    placeholder="Search fields"
-                    value={searchTerm}
-                    onChange={(_event, value) => setSearchTerm(value)}
-                    onClear={() => setSearchTerm('')}
-                    aria-label="Search input fields"
-                  />
-                </FlexItem>
-                <FlexItem>
-                  <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
-                </FlexItem>
-              </>
+          <Flex
+            alignItems={{ default: 'alignItemsCenter' }}
+            gap={{ default: 'gapMd' }}
+            justifyContent={{ default: 'justifyContentSpaceBetween' }}
+          >
+            <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }} className={styles.titleRow}>
+              <FlexItem>
+                <Title headingLevel="h2" size="md">
+                  Input
+                </Title>
+              </FlexItem>
+              {hasData && (
+                <>
+                  <FlexItem flex={{ default: 'flex_1' }}>
+                    <SearchInput
+                      placeholder="Search fields"
+                      value={searchTerm}
+                      onChange={(_event, value) => setSearchTerm(value)}
+                      onClear={() => setSearchTerm('')}
+                      aria-label="Search input fields"
+                    />
+                  </FlexItem>
+                  <FlexItem>
+                    <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
+                  </FlexItem>
+                </>
+              )}
+            </Flex>
+            {panelLayout?.isStepEditorPanelLayoutEnabled && (
+              <FlexItem>
+                <StepEditorPanelExpandButton
+                  section="input"
+                  sectionLayout={panelLayout.sectionLayout}
+                  onSectionLayoutChange={panelLayout.onSectionLayoutChange}
+                />
+              </FlexItem>
             )}
           </Flex>
         </StackItem>

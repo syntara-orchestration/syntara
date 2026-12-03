@@ -118,6 +118,22 @@ describe('useResizablePanels', () => {
     })
   })
 
+  describe('resetToDefaults', () => {
+    it('restores defaults and clears saved widths', () => {
+      localStorage.setItem('syntara-panel-sizes-wf-1-node-1', JSON.stringify([20, 40, 40]))
+      const { result } = renderHook(() => useResizablePanels({ panelCount: 3, workflowId: 'wf-1', nodeId: 'node-1' }))
+
+      expect(result.current.widths).toEqual([20, 40, 40])
+
+      act(() => {
+        result.current.resetToDefaults()
+      })
+
+      expect(result.current.widths).toEqual([33.3, 33.3, 33.4])
+      expect(localStorage.getItem('syntara-panel-sizes-wf-1-node-1')).toBeNull()
+    })
+  })
+
   describe('handleResizeEnd', () => {
     it('persists widths to localStorage', () => {
       const { result } = renderHook(() => useResizablePanels({ panelCount: 3, workflowId: 'wf-1', nodeId: 'node-1' }))
