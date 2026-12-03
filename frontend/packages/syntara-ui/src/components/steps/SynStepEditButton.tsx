@@ -1,4 +1,4 @@
-import { Button, Tooltip } from '@patternfly/react-core'
+import { Button } from '@patternfly/react-core'
 
 import styles from './SynStepEditButton.module.css'
 
@@ -15,20 +15,18 @@ export function SynStepEditButton(
   const accessibleName = `${label} ${props.stepTitle}`
 
   return (
-    <Tooltip content={`${label} step`}>
-      <Button
-        variant="secondary"
-        size="sm"
-        aria-label={accessibleName}
-        className={`nodrag nopan ${styles.editButton} ${props.className ?? ''}`}
-        onClick={(event) => {
-          event.stopPropagation()
-          props.onClick()
-        }}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        {label}
-      </Button>
-    </Tooltip>
+    <Button
+      variant="secondary"
+      size="sm"
+      aria-label={accessibleName}
+      className={`nodrag nopan ${styles.editButton} ${props.className ?? ''}`}
+      onClick={(event) => {
+        event.stopPropagation()
+        props.onClick()
+      }}
+      onMouseDown={(event) => event.stopPropagation()}
+    >
+      {label}
+    </Button>
   )
 }
