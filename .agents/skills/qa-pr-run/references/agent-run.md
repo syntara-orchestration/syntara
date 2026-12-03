@@ -18,7 +18,7 @@ Use these rules for every `$qa-pr-run`. Record structured results while the user
 - If the app or PR head cannot be confirmed, mark browser-dependent checks
   `BLOCKED`. If a feature prerequisite is missing, mark only the checks that
   depend on it `BLOCKED` and record the specific reason.
-- Open the plan in the shared view and confirm `GET /run` shows the intended run and exact head.
+- Confirm `GET /run` shows the intended run and exact head, then give the user the `/watch` URL.
 
 ## Shared prerequisite gate
 
@@ -40,11 +40,20 @@ prerequisite is missing, and do not call it ready until the browser path works.
 ## Start the visible browser
 
 Start the shared-view server with the validated plan and exact local app URL.
-Open `/watch` for the user before the first check. Follow the
-[generic browser session](browser-session.md) to start the controller and
-inspect or act on the app. If the controller cannot launch, report the concrete
-error and mark browser-dependent checks `BLOCKED`; do not run an invisible
-driver as a substitute.
+Give the user the `/watch` URL before the first check. The live view is for the
+human; do not require a separate CUA, desktop, or visible-browser integration
+to open it.
+
+Follow the [generic browser session](browser-session.md) to start the isolated
+controller and inspect or act on the app. If the controller cannot launch,
+report the concrete error and mark browser-dependent checks `BLOCKED`; do not
+run an invisible driver as a substitute.
+
+A failure in a separate visible-browser service does not block the run. If it
+reports that its browser access host is unavailable, or cannot reach
+`127.0.0.1` on this machine, report that as an integration limitation and
+continue with the isolated controller. The user can open `/watch` in their own
+local browser, and the controller continues to publish frames there.
 
 ## Show agent input in the app
 
