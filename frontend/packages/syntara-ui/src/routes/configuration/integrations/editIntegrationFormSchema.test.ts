@@ -231,6 +231,18 @@ describe('buildEditSchema', () => {
     })
 
     it.each([
+      ['localhost', 'http://localhost:6443'],
+      ['127.0.0.1', 'http://127.0.0.1:6443'],
+      ['[::1]', 'http://[::1]:6443'],
+    ])('rejects HTTP loopback URL (%s)', (_label, url) => {
+      const result = schema.safeParse({ ...validOpenShift, base_url: url })
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.message === 'Must be an HTTPS URL')).toBe(true)
+      }
+    })
+
+    it.each([
       ['empty base_url', '', 'API endpoint is required'],
       ['HTTP URL (HTTPS only)', 'http://api.cluster.example.com:6443', 'Must be an HTTPS URL'],
       ['invalid URL', 'not-a-url', 'Must be a valid URL'],
