@@ -334,12 +334,13 @@ class ActivityNodeSyncMixin:
                 if execution_context is not None:
                     workflow_id, execution_principal_id = execution_context
                     for activity in publish_outcomes:
+                        base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
                         stage_kafka_publish_outcome(
                             session,
                             activity,
                             workflow_id=workflow_id,
                             execution_principal_id=execution_principal_id,
-                            output=(publish_outputs or {}).get(activity.activity_name),
+                            output=(publish_outputs or {}).get(base_name, activity.output_data),
                         )
 
             await session.commit()

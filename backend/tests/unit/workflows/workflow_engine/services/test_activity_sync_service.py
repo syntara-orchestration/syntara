@@ -1494,6 +1494,79 @@ class TestExecutionStatusUpdates:
         mock_session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("initial_status", "failed_nodes", "output", "expected_status", "expected_delivery", "expected_code"),
+        [
+            (
+                ActivityStatus.RUNNING,
+                {"publish": "private diagnostic"},
+                {"status": "failed", "delivery_status": "not_sent", "error_code": "kafka_invalid_message"},
+                ActivityStatus.FAILED,
+                "not_sent",
+                "kafka_invalid_message",
+            ),
+            (
+                ActivityStatus.RUNNING,
+                {"publish": "private diagnostic"},
+                {"status": "failed", "delivery_status": "unconfirmed", "error_code": "kafka_timeout"},
+                ActivityStatus.FAILED,
+                "unconfirmed",
+                "kafka_timeout",
+            ),
+            (ActivityStatus.RUNNING, {}, {"delivery_status": "not_sent"}, ActivityStatus.SKIPPED, "unconfirmed", None),
+            (ActivityStatus.PENDING, {}, None, ActivityStatus.SKIPPED, "unconfirmed", None),
+        ],
+    )
+    async def test_workflow_completion_audits_unfinished_kafka_publish(
+        self,
+        initial_status: ActivityStatus,
+        failed_nodes: dict[str, str],
+        output: dict[str, str] | None,
+        expected_status: ActivityStatus,
+        expected_delivery: str,
+        expected_code: str | None,
+    ) -> None:
+        execution = self._create_mock_execution(self.execution_id, status="RUNNING")
+        execution.workflow_id, execution.created_by = uuid4(), uuid4()
+        activity = Mock(
+            spec=ActivityExecution,
+            id=uuid4(),
+            execution_id=self.execution_id,
+            activity_name="publish#iter-1",
+            node_type=NodeType.KAFKA_PUBLISH,
+            status=initial_status,
+            output_data=output,
+        )
+        execution.activities = [activity]
+        session = Mock()
+        result = Mock()
+        result.one_or_none.return_value = execution
+        session.exec = AsyncMock(return_value=result)
+        session.commit, session.rollback = AsyncMock(), AsyncMock()
+        session.__aenter__, session.__aexit__ = AsyncMock(return_value=session), AsyncMock(return_value=None)
+        self.mock_session_factory.return_value = session
+        event = self._create_workflow_event(EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED)
+        event.workflow_execution_completed_event_attributes.result = None
+        metadata = create_test_metadata(execution_id=self.execution_id)
+
+        with patch.object(AuditEventDispatcher, "dispatch") as dispatch:
+            await self.service._update_execution_status_from_event(metadata, event, failed_nodes)
+            await self.service._update_execution_status_from_event(metadata, event, failed_nodes)
+
+        outcomes = [
+            call.args[0] for call in dispatch.call_args_list if isinstance(call.args[0], KafkaPublishOutcomeEvent)
+        ]
+        assert len(outcomes) == 1
+        assert outcomes[0].status == expected_status
+        assert outcomes[0].delivery_status == expected_delivery
+        assert outcomes[0].error_code == expected_code
+        assert outcomes[0].activity_id == "publish#iter-1"
+        audit = KafkaPublishOutcomeHandler().handle(outcomes[0])
+        assert audit.event_action == f"kafka_publish_{expected_status.value}"
+        assert "private diagnostic" not in audit.model_dump_json()
+        session.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_update_execution_status_on_failure_with_error(self) -> None:
         """Test updating execution status to FAILED with error message."""
         from syntara.workflows.models.execution import ExecutionStatus
@@ -1876,6 +1949,13 @@ class TestActivitySyncTerminalCleanup:
                 None,
             ),
             (ActivityStatus.CANCELLED, {}, "unconfirmed", None),
+            (ActivityStatus.SKIPPED, {}, "unconfirmed", None),
+            (
+                ActivityStatus.SKIPPED,
+                {"status": "skipped", "delivery_status": "not_sent", "error_code": "kafka_invalid_message"},
+                "unconfirmed",
+                None,
+            ),
         ],
     )
     async def test_audits_terminal_kafka_publish_outcomes(
@@ -2729,8 +2809,9 @@ class TestSyncNodesToTerminalStatus:
         assert result == {"node-A": "Key 'output' not found in namespace path"}
 
     @pytest.mark.asyncio
-    async def test_kafka_publish_preparation_failure_audits_known_non_delivery(self) -> None:
-        activity = self._create_mock_activity_execution("publish")
+    @pytest.mark.parametrize("activity_name", ["publish", "publish#iter-1", "publish#iter-2"])
+    async def test_kafka_publish_preparation_failure_audits_known_non_delivery(self, activity_name: str) -> None:
+        activity = self._create_mock_activity_execution(activity_name)
         activity.id = uuid4()
         activity.execution_id = self.execution_id
         activity.node_type = NodeType.KAFKA_PUBLISH
@@ -2750,6 +2831,7 @@ class TestSyncNodesToTerminalStatus:
         dispatch.assert_called_once()
         outcome = dispatch.call_args.args[0]
         assert isinstance(outcome, KafkaPublishOutcomeEvent)
+        assert outcome.activity_id == activity_name
         assert outcome.delivery_status == "not_sent"
         assert outcome.error_code == "kafka_invalid_message"
         assert dispatch.call_args.kwargs["session"] is session.sync_session

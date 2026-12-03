@@ -296,7 +296,7 @@ class ActivityExecutionStateMixin:
                         activity,
                         workflow_id=execution.workflow_id,
                         execution_principal_id=execution.created_by,
-                        output=None,
+                        output=activity.output_data,
                     )
 
                 await session.commit()
