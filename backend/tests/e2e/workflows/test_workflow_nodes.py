@@ -13,11 +13,20 @@ from uuid import UUID
 import pytest
 from orchestrator_test_sdk.e2e.helpers import create_and_run_workflow
 from syntara_api_client.api import SyntaraApiRegistry
+from syntara_api_client.models.activity_data import ActivityData
 from syntara_api_client.models.execution_status import ExecutionStatus
 from syntara_api_client.models.workflow_create import WorkflowCreate
 from syntara_api_client.models.workflow_definition import WorkflowDefinition
+from syntara_api_client.types import Unset
 
 AGENTIC_POLL_TIMEOUT = 120
+
+
+def _output_data(activity: ActivityData) -> dict[str, Any]:
+    value = activity.output_data
+    if value is None or isinstance(value, Unset):
+        return {}
+    return dict(value.additional_properties)
 
 
 # ---------------------------------------------------------------------------
@@ -341,6 +350,7 @@ def test_loop_and_parallel_branch_converge(syntara_api: SyntaraApiRegistry):
                 {"from": "join", "to": "final_step"},
             ],
         },
+        timeout=90,
     )
 
     assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"
@@ -350,6 +360,94 @@ def test_loop_and_parallel_branch_converge(syntara_api: SyntaraApiRegistry):
     assert activities["parallel_step"] == "completed"
     assert activities["join"] == "completed"
     assert activities["final_step"] == "completed"
+
+
+@pytest.mark.e2e
+def test_any_converge_inside_loop_body_completes_all_iterations(syntara_api: SyntaraApiRegistry):
+    """An ANY converge inside a for_each loop body must not stall the loop.
+
+    Regression test: fast and slow both feed an ANY converge with
+    n_required=1 inside the loop body. The converge fires on fast while
+    slow is still running. Previously the in-flight slow branch was detached
+    and dropped without ever resolving, which left the loop body permanently
+    "incomplete" — the loop stopped after its first iteration, the loop node
+    and the step after it were marked skipped, and the execution still
+    reported COMPLETED. All three iterations, and the step after the loop,
+    must still run.
+    """
+    result = create_and_run_workflow(
+        syntara_api,
+        "e2e-any-converge-in-loop-body",
+        {
+            "name": "nodes",
+            "schema_version": "2.0.0",
+            "triggers": [
+                {"id": "trigger", "type": "manual_trigger", "parameters": {}},
+            ],
+            "nodes": [
+                {
+                    "id": "loop",
+                    "name": "Loop Over Items",
+                    "type": "loop",
+                    "parameters": {
+                        "type": "for_each",
+                        "items": '["a", "b", "c"]',
+                    },
+                },
+                {
+                    "id": "fast",
+                    "name": "Fast Branch",
+                    "type": "script",
+                    "parameters": {"language": "bash", "code": "sleep 1"},
+                },
+                {
+                    "id": "slow",
+                    "name": "Slow Branch",
+                    "type": "script",
+                    "parameters": {"language": "bash", "code": "sleep 3"},
+                },
+                {
+                    "id": "converge_node",
+                    "name": "Any Converge",
+                    "type": "converge",
+                    "parameters": {"strategy": "any", "n_required": 1},
+                },
+                {
+                    "id": "post",
+                    "name": "Post Converge Step",
+                    "type": "script",
+                    "parameters": {"language": "bash", "code": 'echo "post done"'},
+                },
+                {
+                    "id": "after_loop",
+                    "name": "After Loop",
+                    "type": "script",
+                    "parameters": {"language": "bash", "code": 'echo "loop finished"'},
+                },
+            ],
+            "edges": [
+                {"from": "trigger", "to": "loop"},
+                {"from": "loop", "to": "fast", "from_port": "iterate"},
+                {"from": "loop", "to": "slow", "from_port": "iterate"},
+                {"from": "fast", "to": "converge_node"},
+                {"from": "slow", "to": "converge_node"},
+                {"from": "converge_node", "to": "post"},
+                {"from": "post", "to": "loop", "to_port": "iterate"},
+                {"from": "loop", "to": "after_loop", "from_port": "complete"},
+            ],
+        },
+        timeout=90,
+    )
+
+    assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"
+    activities = {a.activity_id: a for a in (result.activities or [])}
+
+    loop_activity = activities["loop"]
+    assert loop_activity.status == "completed"
+    iteration_count = _output_data(loop_activity).get("iteration_count")
+    assert iteration_count == 3, f"Expected all 3 iterations to run, got iteration_count={iteration_count}"
+
+    assert activities["after_loop"].status == "completed", "step after the loop must still run"
 
 
 @pytest.mark.e2e
