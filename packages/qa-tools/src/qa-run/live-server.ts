@@ -4,6 +4,7 @@
  */
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { Readable } from 'node:stream'
 import { performance } from 'node:perf_hooks'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -514,6 +515,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
   }
 
+  /** Stream data as bytes. The caller sets its response type before sending. */
+  function streamData(response: ServerResponse, body: Buffer): void {
+    Readable.from([body]).pipe(response)
+  }
+
   /** Serialize data centrally and escape HTML-significant characters without changing decoded values. */
   function sendJson(response: ServerResponse, status: number, payload: object): void {
     setDataHeaders(response)
@@ -523,7 +529,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       .replaceAll('&', '\\u0026')
       .replaceAll('<', '\\u003c')
       .replaceAll('>', '\\u003e')
-    response.end(body)
+    streamData(response, Buffer.from(body, 'utf8'))
   }
 
   /** HTML responses only. Only server-owned templates reach this sink. */
@@ -557,7 +563,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         response.setHeader('Content-Type', 'image/svg+xml')
         break
     }
-    response.end(body)
+    streamData(response, body)
   }
 
   function toBuffer(chunk: unknown): Buffer {
