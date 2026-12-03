@@ -244,26 +244,24 @@ test.describe('Project Selector — Workflows', () => {
       'No workflow builder links visible — need at least one workflow to test project filter'
     ).toBeTruthy()
 
-    const requestPromise = app.waitForRequest((req) => {
-      const u = req.url()
-      return isProjectScopedWorkflowsUrl(u) || (u.includes('/api/v1/workflows') && u.includes('project_id='))
-    })
+    const requestPromise = app.waitForRequest(
+      (req) => {
+        const u = req.url()
+        return isProjectScopedWorkflowsUrl(u) || (u.includes('/api/v1/workflows') && u.includes('project_id='))
+      },
+      { timeout: 60_000 }
+    )
 
     await app.getByPlaceholder('All projects').click()
     await app.getByRole('option', { name: 'All projects' }).waitFor({ state: 'visible', timeout: 10_000 })
 
-    // Find and click first real project (not "All projects" or "Create project")
-    const options = await app.getByRole('option').all()
-    let clicked = false
-    for (const option of options) {
-      const text = await option.textContent()
-      if (text && !text.includes('All projects') && !text.includes('Create project')) {
-        await option.click()
-        clicked = true
-        break
-      }
-    }
-    expect(clicked, 'No real projects available').toBeTruthy()
+    const realProjectOptions = app.getByRole('option').filter({ hasNotText: /All projects|Create project|View more/ })
+    await expect(async () => {
+      expect(await realProjectOptions.count()).toBeGreaterThan(0)
+    }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
+    const projectNames = (await realProjectOptions.allTextContents()).map((name) => name.trim()).filter(Boolean)
+    expect(projectNames.length).toBeGreaterThan(0)
+    await app.getByRole('option', { name: projectNames[0], exact: true }).click()
 
     const request = await requestPromise
     const rawUrl = request.url()
