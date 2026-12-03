@@ -259,9 +259,8 @@ test.describe('Project Selector — Workflows', () => {
     await expect(async () => {
       expect(await realProjectOptions.count()).toBeGreaterThan(0)
     }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
-    const projectNames = (await realProjectOptions.allTextContents()).map((name) => name.trim()).filter(Boolean)
-    expect(projectNames.length).toBeGreaterThan(0)
-    await app.getByRole('option', { name: projectNames[0], exact: true }).click()
+    const [projectOption] = await realProjectOptions.all()
+    await projectOption.click()
 
     const request = await requestPromise
     const rawUrl = request.url()
