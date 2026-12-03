@@ -46,6 +46,7 @@ vi.mock('../../../providers/alerts/AlertContext', () => ({
 
 let mockIsViewingVersion = false
 let mockViewedVersionDate: string | null = null
+let mockIsVersionViewPending = false
 const mockUpdateVersionMetadata = vi.fn()
 vi.mock('./useBuilderVersionHistory', () => ({
   useBuilderVersionHistory: () => ({
@@ -62,6 +63,7 @@ vi.mock('./useBuilderVersionHistory', () => ({
     viewedVersionDate: mockViewedVersionDate,
     viewedVersionStatus: null,
     viewedVersionDefinition: viewedDefinition,
+    isVersionViewPending: mockIsVersionViewPending,
     handleExitVersionView: mockHandleExitVersionView,
     handleConfirmRestore: mockHandleConfirmRestore,
     restoreDialog: {
@@ -131,6 +133,7 @@ describe('useBuilderVersionPanel', () => {
     mockIsDirty = false
     mockIsViewingVersion = false
     mockViewedVersionDate = null
+    mockIsVersionViewPending = false
     mockRestoreDialogItem = null
     mockRestoreDialogIsOpen = false
     mockRestoreDialogOpen.mockImplementation((item) => {
@@ -147,6 +150,17 @@ describe('useBuilderVersionPanel', () => {
     const { result } = renderHook(() => useBuilderVersionPanel(createParams()))
 
     expect(result.current.isViewingVersion).toBe(false)
+  })
+
+  it('passes on whether the viewed version is still being loaded onto the canvas', () => {
+    mockIsViewingVersion = true
+    mockIsVersionViewPending = true
+    const { result, rerender } = renderHook(() => useBuilderVersionPanel(createParams({ viewingVersion: 1 })))
+    expect(result.current.isVersionViewPending).toBe(true)
+
+    mockIsVersionViewPending = false
+    rerender()
+    expect(result.current.isVersionViewPending).toBe(false)
   })
 
   it('handleToggleVersionHistory calls base handler', () => {
