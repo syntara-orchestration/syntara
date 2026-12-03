@@ -93,6 +93,16 @@ async function renderBuilder(props: BuilderContentProps) {
   return view
 }
 
+function createResizeObserverEntry(target: Element, contentRect: DOMRect): ResizeObserverEntry {
+  return {
+    target,
+    contentRect,
+    borderBoxSize: [],
+    contentBoxSize: [],
+    devicePixelContentBoxSize: [],
+  }
+}
+
 function stubReactFlowLayoutForCanvas() {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300)
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(120)
@@ -110,13 +120,10 @@ function stubReactFlowLayoutForCanvas() {
       constructor(callback: ResizeObserverCallback) {
         this.callback = callback
       }
-        observe(target: Element) {
-          const entry: Pick<ResizeObserverEntry, 'target' | 'contentRect'> = {
-            target,
-            contentRect: new DOMRect(0, 0, 300, 120),
-          }
-          setTimeout(() => this.callback([entry as ResizeObserverEntry], this), 0)
-        }
+      observe(target: Element) {
+        const entry = createResizeObserverEntry(target, new DOMRect(0, 0, 300, 120))
+        setTimeout(() => this.callback([entry], this), 0)
+      }
       unobserve = vi.fn()
       disconnect = vi.fn()
     }

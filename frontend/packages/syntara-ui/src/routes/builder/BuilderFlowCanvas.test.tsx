@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
 import type { OnBeforeDelete } from '@xyflow/react'
+import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
@@ -12,6 +12,11 @@ import { BuilderFlowCanvas } from './BuilderFlowCanvas'
 import { RETRY_LABEL_BASE_OFFSET, RETRY_LABEL_HEIGHT, RETRY_LABEL_LANE_GAP } from './retryPreviewLabelLayout'
 import type { EdgeType } from './utils/workflowToGraph'
 
+type CapturedReactFlowProps = {
+  onBeforeDelete?: OnBeforeDelete<NodeType, EdgeType>
+  nodes?: NodeType[]
+}
+
 const flowStore = vi.hoisted(() => ({
   state: {
     transform: [0, 0, 1] as [number, number, number],
@@ -19,13 +24,13 @@ const flowStore = vi.hoisted(() => ({
   },
   listeners: new Set<() => void>(),
   updateNodeInternals: vi.fn(),
-  latestReactFlowProps: null as Record<string, unknown> | null,
+  latestReactFlowProps: null as CapturedReactFlowProps | null,
 }))
 
 vi.mock('@xyflow/react', async () => {
   const { useRef, useSyncExternalStore } = await import('react')
   return {
-    ReactFlow: (props: Record<string, unknown> & { children?: ReactNode }) => {
+    ReactFlow: (props: CapturedReactFlowProps & { children?: ReactNode }) => {
       flowStore.latestReactFlowProps = props
       return <div data-testid="reactflow">{props.children}</div>
     },
@@ -131,11 +136,10 @@ describe('BuilderFlowCanvas', () => {
 
   function getOnBeforeDelete(): OnBeforeDelete<NodeType, EdgeType> {
     const handler = flowStore.latestReactFlowProps?.onBeforeDelete
-    if (typeof handler !== 'function') {
+    if (!handler) {
       throw new Error('onBeforeDelete not set')
     }
-    const typed: OnBeforeDelete<NodeType, EdgeType> = handler
-    return typed
+    return handler
   }
 
   it('renders the React Flow canvas shell', () => {
@@ -213,13 +217,15 @@ describe('BuilderFlowCanvas', () => {
           RETRY_LABEL_BASE_OFFSET + RETRY_LABEL_HEIGHT + RETRY_LABEL_LANE_GAP
       )
     ).toBe(true)
-    const renderedNodes = (
-      flowStore.latestReactFlowProps as {
-        nodes: Array<{ id: string; data: Record<string, unknown>; ariaLabel?: string }>
-      }
-    ).nodes
+    const renderedNodes = flowStore.latestReactFlowProps?.nodes ?? []
     const originNode = renderedNodes.find((node) => node.id === 'retry-origin')
-    expect(originNode?.data.__retryPreviewOrigin).toBe(true)
+    const originData = originNode?.data
+    expect(
+      originData &&
+        typeof originData === 'object' &&
+        '__retryPreviewOrigin' in originData &&
+        originData.__retryPreviewOrigin === true
+    ).toBe(true)
     expect(originNode?.ariaLabel).toContain('retry origin')
     expect(renderedNodes.find((node) => node.id === 'trigger-0')?.ariaLabel ?? '').not.toContain('retains prior result')
   })
