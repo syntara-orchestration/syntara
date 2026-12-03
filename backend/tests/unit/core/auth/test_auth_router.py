@@ -269,6 +269,50 @@ class TestLoginEndpoint:
         assert "TestUser" not in str(compiled)
 
     @pytest.mark.asyncio
+    async def test_login_normalizes_padded_and_invisible_username(self) -> None:
+        """Login must trim padding and drop invisible characters before lookup.
+
+        A padded or zero-width username must resolve to the plain stored
+        name, never to a lookalike row, and never authenticate against one.
+        """
+        user = _make_user()
+        request = _make_request()
+        response = _make_response()
+        body = LoginRequest(username=" test" + "\u200b" + "user ", password="correct-password")  # noqa: S106
+
+        db = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.one_or_none.return_value = user
+        db.exec.return_value = mock_result
+
+        mock_token_service = MagicMock()
+        mock_token_service.create_access_token.return_value = "access-token-123"
+        mock_token_service.create_refresh_token.return_value = ("refresh-jwt", "jti-1", datetime.now(UTC))
+
+        mock_settings = MagicMock()
+        mock_settings.jwt_refresh_token_lifetime_hours = 8
+        mock_settings.jwt_access_token_lifetime_minutes = 15
+
+        with (
+            patch("syntara.auth.router._get_token_service", return_value=mock_token_service),
+            patch("syntara.auth.router.verify_password", return_value=True),
+            patch("syntara.auth.router.create_session_store", _patch_session_store(AsyncMock())),
+            patch("syntara.auth.router.get_settings", return_value=mock_settings),
+            patch("syntara.auth.router.set_refresh_cookie"),
+            patch("syntara.auth.router.set_csrf_cookie"),
+            patch("syntara.auth.router.get_runtime_settings", _mock_runtime_settings()),
+        ):
+            result = await login(body, request, response, db)
+
+        assert result.access_token == "access-token-123"  # noqa: S105
+
+        # The lookup must use the trimmed, zero-width-free username
+        stmt = db.exec.call_args_list[0][0][0]
+        compiled = stmt.compile(compile_kwargs={"literal_binds": True})
+        assert "testuser" in str(compiled).lower()
+        assert "\u200b" not in str(compiled)
+
+    @pytest.mark.asyncio
     async def test_login_rejects_wrong_password(self) -> None:
         """Login with wrong password raises AuthenticationRequiredError."""
         user = _make_user()

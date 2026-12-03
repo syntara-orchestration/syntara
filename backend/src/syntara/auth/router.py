@@ -86,7 +86,7 @@ from syntara.core.config.base import get_encryption_key, get_settings
 from syntara.core.constants import FieldLimits
 from syntara.core.database.session import get_db
 from syntara.core.lib.encryption import SecretEncryptor, key_from_string
-from syntara.core.lib.sanitization import strip_control_chars
+from syntara.core.lib.sanitization import normalize_username, strip_control_chars
 from syntara.core.models import Group, User, UserIdentity
 from syntara.core.models.group import user_groups, user_idp_groups
 from syntara.core.models.principal import PrincipalType
@@ -166,7 +166,10 @@ async def login(
     """
     settings = get_settings()
 
-    username = body.username.lower()
+    # Normalize (trim + drop invisible characters) and lowercase before
+    # lookup: a padded or zero-width username must resolve to the plain
+    # stored name, never to a lookalike row planted under a spoofed name.
+    username = normalize_username(body.username).lower()
     client_host = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
 
