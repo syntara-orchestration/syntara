@@ -53,10 +53,13 @@ _RECONCILE_TEMPORAL_TIMEOUT_SECONDS = 10.0
 # Row length once `Workflow.is_builtin` is included as a selected column.
 _ROW_LEN_WITH_IS_BUILTIN = 3
 
+# One expected schedule: (workflow_id, trigger_node_id, config, is_builtin).
+type ExpectedSchedule = tuple[str, str, dict[str, Any], bool]
+
 
 def _extract_expected_schedules(
     rows: list[tuple[Any, ...]],
-) -> dict[str, tuple[str, str, dict[str, Any], bool]]:
+) -> dict[str, ExpectedSchedule]:
     """Build a lookup of expected schedule IDs from trigger arrays.
 
     Args:
@@ -69,7 +72,7 @@ def _extract_expected_schedules(
         (workflow_id, trigger_node_id, config, is_builtin).
 
     """
-    lookup: dict[str, tuple[str, str, dict[str, Any], bool]] = {}
+    lookup: dict[str, ExpectedSchedule] = {}
 
     for row in rows:
         workflow_id_str, triggers = row[0], row[1]
@@ -88,7 +91,7 @@ def _extract_expected_schedules(
 
 async def _load_expected_schedules(
     session_factory: async_sessionmaker[AsyncSession],
-) -> dict[str, tuple[str, str, dict[str, Any], bool]]:
+) -> dict[str, ExpectedSchedule]:
     """Load expected Temporal schedule IDs from currently published workflows."""
     triggers_col = WorkflowVersion.workflow_definition["triggers"]
     async with session_factory() as session:
@@ -134,7 +137,7 @@ async def _fetch_actual_schedules() -> tuple[ScheduledTriggerService, Client, se
 
 async def _find_misrouted_builtin_schedules(
     client: Client,
-    lookup: dict[str, tuple[str, str, dict[str, Any], bool]],
+    lookup: dict[str, ExpectedSchedule],
     present_ids: set[str],
 ) -> list[str] | None:
     """Find existing builtin schedules whose action is not on the background queue.
@@ -175,7 +178,7 @@ async def _find_misrouted_builtin_schedules(
 
 async def _create_schedule(
     service: ScheduledTriggerService,
-    entry: tuple[str, str, dict[str, Any], bool],
+    entry: ExpectedSchedule,
 ) -> str:
     """Create or update a single schedule from a ``_load_expected_schedules`` lookup entry."""
     workflow_id, trigger_node_id, config, is_builtin = entry
@@ -185,7 +188,7 @@ async def _create_schedule(
 async def _apply_schedule_delta(
     service: ScheduledTriggerService,
     client: Client,
-    lookup: dict[str, tuple[str, str, dict[str, Any], bool]],
+    lookup: dict[str, ExpectedSchedule],
     upsert_list: list[str],
     orphan_list: list[str],
 ) -> list[object] | None:
