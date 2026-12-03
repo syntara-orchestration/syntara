@@ -77,3 +77,18 @@
 .panelRow[data-padding-right='sm'] {
   padding-right: var(--pf-t--global--spacer--sm);
 }
+
+.panelRow {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  min-width: 0;
+}
+
+.panelRow[data-padding-left='sm'] {
+  padding-left: var(--pf-t--global--spacer--sm);
+}
+
+.panelRow[data-padding-right='sm'] {
+  padding-right: var(--pf-t--global--spacer--sm);
+}
