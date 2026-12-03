@@ -1,13 +1,23 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Node } from '@xyflow/react'
+import type { ReactElement } from 'react'
 import { useEffect } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
 import { useStepMenuActions } from '../workflows/canvas/nodes/hooks/useStepMenuActions'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
 import { StepDetailsPanel } from './StepDetailsPanel'
+
+function renderWithProviders(ui: ReactElement) {
+  const view = render(<FeatureFlagsProvider>{ui}</FeatureFlagsProvider>)
+  return {
+    ...view,
+    rerender: (nextUi: ReactElement) => view.rerender(<FeatureFlagsProvider>{nextUi}</FeatureFlagsProvider>),
+  }
+}
 
 const mockMoveActivityAfter = vi.fn()
 const mockUpdateActivity = vi.fn()
@@ -154,7 +164,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="action" stepSubtypeId={null} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="add" stepTypeId="action" stepSubtypeId={null} onClose={mockOnClose} />)
 
     await user.click(screen.getByRole('button', { name: /Submit/i }))
 
@@ -193,7 +203,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(
+    renderWithProviders(
       <StepDetailsPanel
         mode="add"
         stepTypeId="action"
@@ -248,7 +258,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(
+    renderWithProviders(
       <StepDetailsPanel
         mode="add"
         stepTypeId="action"
@@ -285,7 +295,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="action" stepSubtypeId={null} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="add" stepTypeId="action" stepSubtypeId={null} onClose={mockOnClose} />)
 
     await user.click(screen.getByRole('button', { name: /Submit/i }))
 
@@ -316,7 +326,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="action" stepSubtypeId={null} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="add" stepTypeId="action" stepSubtypeId={null} onClose={mockOnClose} />)
 
     await user.click(screen.getByRole('button', { name: /Submit/i }))
 
@@ -344,7 +354,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(
+    renderWithProviders(
       <StepDetailsPanel
         mode="add"
         stepTypeId="action"
@@ -374,7 +384,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: vi.fn(),
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="action" stepSubtypeId={null} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="add" stepTypeId="action" stepSubtypeId={null} onClose={mockOnClose} />)
 
     await user.click(screen.getByRole('button', { name: /Cancel step creation/i }))
 
@@ -389,7 +399,7 @@ describe('StepDetailsPanel', () => {
       data: { id: 'task-1', type: 'script_python', name: 'Task', parameters: {} },
     }
 
-    render(<StepDetailsPanel mode="edit" node={taskNode} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="edit" node={taskNode} onClose={mockOnClose} />)
 
     expect(screen.getByTestId('task-details')).toBeInTheDocument()
   })
@@ -403,7 +413,7 @@ describe('StepDetailsPanel', () => {
       data: { id: 'trigger-0', type: 'trigger', name: 'Trigger' },
     }
 
-    render(<StepDetailsPanel mode="edit" node={triggerNode} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="edit" node={triggerNode} onClose={mockOnClose} />)
 
     expect(screen.getByTestId('trigger-details')).toBeInTheDocument()
     expect(screen.queryByText('Input')).not.toBeInTheDocument()
@@ -424,7 +434,7 @@ describe('StepDetailsPanel', () => {
       data: { id: 'task-1', type: 'script_python', name: 'Task', parameters: {} },
     }
 
-    render(<StepDetailsPanel mode="edit" node={taskNode} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="edit" node={taskNode} onClose={mockOnClose} />)
 
     await user.click(screen.getByRole('button', { name: /menu/i }))
 
@@ -475,7 +485,7 @@ describe('StepDetailsPanel', () => {
       },
     }
 
-    render(<StepDetailsPanel mode="edit" node={nodeMap[nodeType]} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="edit" node={nodeMap[nodeType]} onClose={mockOnClose} />)
     expect(screen.getByTestId(testId)).toBeInTheDocument()
   })
 
@@ -487,7 +497,7 @@ describe('StepDetailsPanel', () => {
       data: { id: 'unknown-1', type: 'email', name: 'Email' },
     } as unknown as Node<NodeType['data']>
 
-    render(<StepDetailsPanel mode="edit" node={unknownNode} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="edit" node={unknownNode} onClose={mockOnClose} />)
 
     expect(screen.getByTestId('raw-node-view')).toBeInTheDocument()
   })
@@ -502,7 +512,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: vi.fn(),
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="trigger" stepSubtypeId={null} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="add" stepTypeId="trigger" stepSubtypeId={null} onClose={mockOnClose} />)
 
     expect(screen.queryByText('Input')).not.toBeInTheDocument()
   })
@@ -542,7 +552,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(
+    renderWithProviders(
       <StepDetailsPanel
         mode="add"
         stepTypeId="action"
@@ -598,7 +608,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(
+    renderWithProviders(
       <StepDetailsPanel
         mode="add"
         stepTypeId="action"
@@ -650,7 +660,9 @@ describe('StepDetailsPanel', () => {
       onSubmit: mockOnSubmit,
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="logic" stepSubtypeId="condition" onClose={mockOnClose} />)
+    renderWithProviders(
+      <StepDetailsPanel mode="add" stepTypeId="logic" stepSubtypeId="condition" onClose={mockOnClose} />
+    )
 
     // Should use subtype's form component
     expect(screen.getByRole('button', { name: /Submit Condition/i })).toBeInTheDocument()
@@ -678,7 +690,9 @@ describe('StepDetailsPanel', () => {
       onSubmit: vi.fn(),
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="aap" stepSubtypeId="job_template" onClose={mockOnClose} />)
+    renderWithProviders(
+      <StepDetailsPanel mode="add" stepTypeId="aap" stepSubtypeId="job_template" onClose={mockOnClose} />
+    )
 
     expect(screen.getByText('Job Template Form')).toBeInTheDocument()
   })
@@ -686,7 +700,7 @@ describe('StepDetailsPanel', () => {
   it('renders empty parameters when selected node is not found in add mode', () => {
     mockStepRegistryGet.mockReturnValue(null)
 
-    render(<StepDetailsPanel mode="add" stepTypeId="unknown" stepSubtypeId={null} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="add" stepTypeId="unknown" stepSubtypeId={null} onClose={mockOnClose} />)
 
     // Should render panel layout even when node type not found (empty parameters content)
     // The panel itself will be shown, but the content area will be empty
@@ -703,7 +717,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: vi.fn(),
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="trigger" stepSubtypeId={null} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="add" stepTypeId="trigger" stepSubtypeId={null} onClose={mockOnClose} />)
 
     expect(screen.getByTestId('trigger-form')).toBeInTheDocument()
   })
@@ -717,7 +731,7 @@ describe('StepDetailsPanel', () => {
       data: { id: 'trigger-0', type: 'trigger', name: 'Trigger' },
     }
 
-    render(<StepDetailsPanel mode="edit" node={triggerNode} onClose={mockOnClose} />)
+    renderWithProviders(<StepDetailsPanel mode="edit" node={triggerNode} onClose={mockOnClose} />)
 
     expect(screen.queryByTestId('input-panel')).not.toBeInTheDocument()
   })
@@ -734,7 +748,7 @@ describe('StepDetailsPanel', () => {
       onSubmit: vi.fn(),
     })
 
-    render(
+    renderWithProviders(
       <StepDetailsPanel
         mode="add"
         stepTypeId="action"
@@ -755,7 +769,7 @@ describe('StepDetailsPanel', () => {
       data: { id: 'task-1', type: 'script_python', name: 'Task', parameters: {} },
     }
 
-    render(
+    renderWithProviders(
       <StepDetailsPanel
         mode="edit"
         node={taskNode}
@@ -777,7 +791,7 @@ describe('StepDetailsPanel', () => {
       data: { id, type: 'script_python', name: id, parameters: { code: '' } },
     })
 
-    const { rerender } = render(
+    const { rerender } = renderWithProviders(
       <StepDetailsPanel mode="edit" node={makeTaskNode('check-value')} onClose={mockOnClose} />
     )
 

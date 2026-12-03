@@ -1,10 +1,12 @@
-import { Flex, FlexItem, Label, Stack, Title } from '@patternfly/react-core'
+import { Label, Stack, StackItem, Title } from '@patternfly/react-core'
 import { useState } from 'react'
 
 import { SynPanel } from '../../../components/layout/SynPanel'
 
 import { InlineMockEditor } from './InlineMockEditor'
 import styles from './panels.module.css'
+import { StepEditorPanelExpandButton } from './StepEditorPanelExpandButton'
+import { useStepEditorPanelLayoutContext } from './stepEditorPanelLayoutContextDef'
 import { parseJsonObject } from './utils/mockDataUtils'
 
 type MockDataEditorProps = {
@@ -15,6 +17,7 @@ type MockDataEditorProps = {
 }
 
 export function MockDataEditor({ predecessorName, initialJson, onPin, onCancel }: Readonly<MockDataEditorProps>) {
+  const panelLayout = useStepEditorPanelLayoutContext()
   const [mockJsonText, setMockJsonText] = useState(initialJson)
   const [jsonError, setJsonError] = useState<string | null>(null)
 
@@ -36,19 +39,30 @@ export function MockDataEditor({ predecessorName, initialJson, onPin, onCancel }
       panelMainProps={{ className: styles.panelMain }}
       panelMainBodyProps={{ className: styles.panelBodyFlex }}
     >
-      <Stack hasGutter>
-        <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsSm' }}>
-          <FlexItem>
-            <Title headingLevel="h2" size="md">
-              Input
-            </Title>
-          </FlexItem>
-          <FlexItem>
-            <Label color="grey" isCompact>
-              Editing mock data for: {predecessorName}
-            </Label>
-          </FlexItem>
-        </Flex>
+      <Stack hasGutter className={styles.fillMinHeight}>
+        <StackItem>
+          <div className={styles.panelHeaderGrid}>
+            <div className={styles.panelHeaderTitle}>
+              <Title headingLevel="h2" size="md">
+                Input
+              </Title>
+            </div>
+            {panelLayout?.isStepEditorPanelLayoutEnabled && (
+              <div className={styles.panelHeaderActions}>
+                <StepEditorPanelExpandButton
+                  section="input"
+                  sectionLayout={panelLayout.sectionLayout}
+                  onSectionLayoutChange={panelLayout.onSectionLayoutChange}
+                />
+              </div>
+            )}
+            <div className={styles.panelHeaderSubtitle}>
+              <Label color="grey" isCompact>
+                Editing mock data for: {predecessorName}
+              </Label>
+            </div>
+          </div>
+        </StackItem>
         <InlineMockEditor
           code={mockJsonText}
           onCodeChange={setMockJsonText}

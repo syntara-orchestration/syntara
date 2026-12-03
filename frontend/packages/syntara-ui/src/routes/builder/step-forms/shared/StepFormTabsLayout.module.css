@@ -1,0 +1,11 @@
+.tabsCluster {
+  flex-shrink: 0;
+}
+
+.runStepAction {
+  flex-shrink: 0;
+}
+
+.expandAction {
+  align-self: start;
+}

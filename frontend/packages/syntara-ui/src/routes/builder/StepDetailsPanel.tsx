@@ -33,6 +33,7 @@ import {
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 import { renderStepIcon } from '../workflows/canvas/nodes/renderStepIcon'
 
+import { useStepEditorResetViewMenu } from './hooks/useStepEditorResetViewMenu'
 import { StepRegistry } from './registry/StepRegistry'
 import { ApprovalStepDetails } from './step-details/ApprovalStepDetails'
 import { ConditionStepDetails } from './step-details/ConditionStepDetails'
@@ -353,13 +354,16 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
   const triggerIndex = isTriggerNode ? parseTriggerIndex(nodeId ?? '') : undefined
   const stepMenuCategory = resolveStepMenuCategory(node?.type)
   const nodeAddStepHandler = createAddStepHandler(nodeId, onAddStep)
+  const { handleRegisterResetView, resetViewAction } = useStepEditorResetViewMenu()
+
   const menuActions = useStepMenuActions({
     nodeId: nodeId ?? 'unknown',
     stepCategory: stepMenuCategory,
     triggerIndex: isTriggerNode ? triggerIndex : undefined,
     disabled: getNodeDisabledState(node),
   })
-  const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, onClose)
+
+  const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, { onClose, resetViewAction })
   const headerActions = panelMenuActions.length > 0 ? <SynStepMenu menuActions={panelMenuActions} /> : null
 
   const iconDescriptor =
@@ -533,6 +537,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
       readOnlyReason={readOnlyReason}
       mode={mode}
       panelHeadingText={panelHeadingText}
+      onRegisterResetView={handleRegisterResetView}
     />
   )
 }

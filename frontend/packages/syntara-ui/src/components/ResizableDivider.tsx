@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, type CSSProperties } from 'react'
 
-const DIVIDER_STYLE: React.CSSProperties = {
+import styles from './ResizableDivider.module.css'
+
+const KEYBOARD_STEP = 20
+const HORIZONTAL_MIN_VALUE = 0
+const HORIZONTAL_MAX_VALUE = 100
+const VERTICAL_DEFAULT_MIN_VALUE = 15
+const VERTICAL_DEFAULT_MAX_VALUE = 85
+const DEFAULT_VERTICAL_VALUE = 33
+
+const DIVIDER_STYLE: CSSProperties = {
   height: '6px',
   cursor: 'row-resize',
   background: 'var(--pf-t--global--border--color--default)',
@@ -13,7 +22,7 @@ const DIVIDER_STYLE: React.CSSProperties = {
   borderRadius: 'var(--pf-t--global--border--radius--small)',
 }
 
-const DIVIDER_HOVER_TARGET: React.CSSProperties = {
+const DIVIDER_HOVER_TARGET: CSSProperties = {
   position: 'absolute',
   top: '-3px',
   bottom: '-3px',
@@ -21,18 +30,34 @@ const DIVIDER_HOVER_TARGET: React.CSSProperties = {
   right: 0,
 }
 
-const KEYBOARD_STEP = 20
-const MIN_VALUE = 0
-const MAX_VALUE = 100
-
-type ResizableDividerProps = {
-  onResize: (deltaY: number) => void
+type SplitterSeparatorProps = Readonly<{
+  orientation: 'horizontal' | 'vertical'
+  onResize: (delta: number) => void
+  onResizeEnd?: () => void
   currentValue?: number
-}
+  minValue?: number
+  maxValue?: number
+  ariaControls?: string
+  'aria-label': string
+}>
 
-export function ResizableDivider({ onResize, currentValue = 50 }: Readonly<ResizableDividerProps>) {
-  const startYRef = useRef(0)
+function SplitterSeparator({
+  orientation,
+  onResize,
+  onResizeEnd,
+  currentValue,
+  minValue,
+  maxValue,
+  ariaControls,
+  'aria-label': ariaLabel,
+}: SplitterSeparatorProps) {
+  const isVertical = orientation === 'vertical'
+  const startCoordRef = useRef(0)
   const handlersRef = useRef<{ move: (e: MouseEvent) => void; up: () => void } | null>(null)
+
+  const ariaValueNow = currentValue ?? (isVertical ? DEFAULT_VERTICAL_VALUE : 50)
+  const ariaMin = minValue ?? (isVertical ? VERTICAL_DEFAULT_MIN_VALUE : HORIZONTAL_MIN_VALUE)
+  const ariaMax = maxValue ?? (isVertical ? VERTICAL_DEFAULT_MAX_VALUE : HORIZONTAL_MAX_VALUE)
 
   const cleanup = useCallback(() => {
     if (handlersRef.current) {
@@ -51,26 +76,43 @@ export function ResizableDivider({ onResize, currentValue = 50 }: Readonly<Resiz
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault()
-      startYRef.current = e.clientY
-      document.body.style.cursor = 'row-resize'
+      startCoordRef.current = isVertical ? e.clientX : e.clientY
+      document.body.style.cursor = isVertical ? 'col-resize' : 'row-resize'
       document.body.style.userSelect = 'none'
 
       const move = (ev: MouseEvent) => {
-        const delta = ev.clientY - startYRef.current
-        startYRef.current = ev.clientY
+        const currentCoord = isVertical ? ev.clientX : ev.clientY
+        const delta = currentCoord - startCoordRef.current
+        startCoordRef.current = currentCoord
         onResize(delta)
       }
-      const up = () => cleanup()
+      const up = () => {
+        cleanup()
+        onResizeEnd?.()
+      }
 
       handlersRef.current = { move, up }
       document.addEventListener('mousemove', move)
       document.addEventListener('mouseup', up)
     },
-    [onResize, cleanup]
+    [cleanup, isVertical, onResize, onResizeEnd]
   )
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (isVertical) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault()
+          onResize(-KEYBOARD_STEP)
+          onResizeEnd?.()
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault()
+          onResize(KEYBOARD_STEP)
+          onResizeEnd?.()
+        }
+        return
+      }
+
       if (e.key === 'ArrowUp') {
         e.preventDefault()
         onResize(-KEYBOARD_STEP)
@@ -79,24 +121,78 @@ export function ResizableDivider({ onResize, currentValue = 50 }: Readonly<Resiz
         onResize(KEYBOARD_STEP)
       }
     },
-    [onResize]
+    [isVertical, onResize, onResizeEnd]
   )
 
   return (
-    /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA window splitter pattern: role="separator" with aria-valuenow/min/max requires tabIndex and keyboard/mouse handlers for resizing */
+    /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA window splitter pattern */
     <div
       role="separator"
-      aria-orientation="horizontal"
-      aria-label="Resize canvas and details panel"
-      aria-valuenow={currentValue}
-      aria-valuemin={MIN_VALUE}
-      aria-valuemax={MAX_VALUE}
+      aria-orientation={orientation}
+      aria-label={ariaLabel}
+      aria-controls={ariaControls}
+      aria-valuenow={ariaValueNow}
+      aria-valuemin={ariaMin}
+      aria-valuemax={ariaMax}
       tabIndex={0}
-      style={DIVIDER_STYLE}
+      className={isVertical ? styles.dividerVertical : undefined}
+      style={isVertical ? undefined : DIVIDER_STYLE}
       onMouseDown={handleMouseDown}
       onKeyDown={handleKeyDown}
     >
-      <div style={DIVIDER_HOVER_TARGET} />
+      <div
+        className={isVertical ? styles.hoverTargetVertical : undefined}
+        style={isVertical ? undefined : DIVIDER_HOVER_TARGET}
+      />
     </div>
+  )
+}
+
+type ResizableDividerProps = {
+  onResize: (deltaY: number) => void
+  currentValue?: number
+}
+
+export function ResizableDivider({ onResize, currentValue = 50 }: Readonly<ResizableDividerProps>) {
+  return (
+    <SplitterSeparator
+      orientation="horizontal"
+      onResize={onResize}
+      currentValue={currentValue}
+      aria-label="Resize canvas and details panel"
+    />
+  )
+}
+
+type ResizableColumnDividerProps = {
+  onResize: (deltaX: number) => void
+  onResizeEnd: () => void
+  currentValue?: number
+  minValue?: number
+  maxValue?: number
+  ariaControls?: string
+  'aria-label': string
+}
+
+export function ResizableColumnDivider({
+  onResize,
+  onResizeEnd,
+  currentValue = DEFAULT_VERTICAL_VALUE,
+  minValue = VERTICAL_DEFAULT_MIN_VALUE,
+  maxValue = VERTICAL_DEFAULT_MAX_VALUE,
+  ariaControls,
+  'aria-label': ariaLabel,
+}: Readonly<ResizableColumnDividerProps>) {
+  return (
+    <SplitterSeparator
+      orientation="vertical"
+      onResize={onResize}
+      onResizeEnd={onResizeEnd}
+      currentValue={currentValue}
+      minValue={minValue}
+      maxValue={maxValue}
+      ariaControls={ariaControls}
+      aria-label={ariaLabel}
+    />
   )
 }

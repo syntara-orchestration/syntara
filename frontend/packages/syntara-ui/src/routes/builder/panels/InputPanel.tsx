@@ -29,6 +29,8 @@ import { InputEmptyState } from './InputEmptyState'
 import { InputStepContent, InputPanelStepSection } from './InputStepContent'
 import { MockDataEditor } from './MockDataEditor'
 import styles from './panels.module.css'
+import { StepEditorPanelExpandButton } from './StepEditorPanelExpandButton'
+import { useStepEditorPanelLayoutContext } from './stepEditorPanelLayoutContextDef'
 import { getUpstreamStepDisplayName } from './utils/getUpstreamStepDisplayName'
 import { buildMockJsonSkeleton } from './utils/mockDataUtils'
 import { getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
@@ -306,6 +308,7 @@ export function InputPanel({
   )
 
   const isVersionView = useIsVersionView()
+  const panelLayout = useStepEditorPanelLayoutContext()
 
   const hasData = hasUpstream && mergedExecutionData != null && Object.keys(mergedExecutionData).length > 0
 
@@ -351,29 +354,40 @@ export function InputPanel({
       <Stack hasGutter className={styles.fillMinHeight}>
         {/* Row 1: Title, search, and view toggle */}
         <StackItem>
-          <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
-            <FlexItem>
+          <div className={styles.panelHeaderGrid}>
+            <div className={styles.panelHeaderTitle}>
               <Title headingLevel="h2" size="md">
                 Input
               </Title>
-            </FlexItem>
-            {hasData && (
-              <>
-                <FlexItem flex={{ default: 'flex_1' }}>
-                  <SearchInput
-                    placeholder="Search fields"
-                    value={searchTerm}
-                    onChange={(_event, value) => setSearchTerm(value)}
-                    onClear={() => setSearchTerm('')}
-                    aria-label="Search input fields"
-                  />
-                </FlexItem>
-                <FlexItem>
-                  <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
-                </FlexItem>
-              </>
+            </div>
+            {panelLayout?.isStepEditorPanelLayoutEnabled && (
+              <div className={styles.panelHeaderActions}>
+                <StepEditorPanelExpandButton
+                  section="input"
+                  sectionLayout={panelLayout.sectionLayout}
+                  onSectionLayoutChange={panelLayout.onSectionLayoutChange}
+                />
+              </div>
             )}
-          </Flex>
+            {hasData && (
+              <div className={styles.panelHeaderControls}>
+                <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
+                  <FlexItem flex={{ default: 'flex_1' }}>
+                    <SearchInput
+                      placeholder="Search fields"
+                      value={searchTerm}
+                      onChange={(_event, value) => setSearchTerm(value)}
+                      onClear={() => setSearchTerm('')}
+                      aria-label="Search input fields"
+                    />
+                  </FlexItem>
+                  <FlexItem>
+                    <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
+                  </FlexItem>
+                </Flex>
+              </div>
+            )}
+          </div>
         </StackItem>
 
         {/* Row 2: Mock data controls (only when hasUpstream, hidden in version view) */}

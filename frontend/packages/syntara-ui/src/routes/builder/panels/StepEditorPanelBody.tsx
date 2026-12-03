@@ -1,17 +1,18 @@
-import { Flex, FlexItem, Panel, PanelMain, PanelMainBody } from '@patternfly/react-core'
+import { Flex, FlexItem } from '@patternfly/react-core'
 import type { Node } from '@xyflow/react'
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 
-import { ResizableColumnDivider } from '../../../components/ResizableColumnDivider'
+import { useFeatureFlag } from '../../../providers/use-feature-flag'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 
 import { useAdjacentSteps } from './hooks/useAdjacentSteps'
-import { useResizablePanels } from './hooks/useResizablePanels'
-import { InputPanel } from './InputPanel'
-import { OutputPanel } from './OutputPanel'
+import { useStepEditorSectionLayout } from './hooks/useStepEditorSectionLayout'
 import { RightSidePill } from './RightSidePill'
 import styles from './StepEditorPanelBody.module.css'
+import { StepEditorPanelColumns } from './StepEditorPanelColumns'
+import { StepEditorPanelLayoutProvider } from './StepEditorPanelLayoutContext'
+import { getStepEditorPanelVisibility, withResizablePanelDividers } from './stepEditorPanelVisibility'
 import { StepPanelNavigationArrow } from './StepPanelNavigationArrow'
 
 type StepEditorPanelBodyProps = {
@@ -26,6 +27,7 @@ type StepEditorPanelBodyProps = {
   onNavigateToStep?: (nodeId: string) => void
   onAddStep?: (handle?: string) => void
   workflowMetadata?: WorkflowMetadata
+  onRegisterResetView?: (resetView: (() => void) | null) => void
 }
 
 export function StepEditorPanelBody({
@@ -40,99 +42,97 @@ export function StepEditorPanelBody({
   onNavigateToStep,
   onAddStep,
   workflowMetadata,
+  onRegisterResetView,
 }: Readonly<StepEditorPanelBodyProps>) {
+  const isStepEditorPanelLayoutEnabled = useFeatureFlag('workflow_builder_qol')
   const { upstream, downstream } = useAdjacentSteps(showNavigation ? nodeId : undefined)
   const showPreviousArrow = showNavigation && upstream.length > 0 && onNavigateToStep != null
   const showNextArrow = showNavigation && downstream.length > 0 && onNavigateToStep != null
   const showAddStepPill = onAddStep != null
 
   const panelCount: 2 | 3 = showInputPanel ? 3 : 2
-  const { widths, handleResize, handleResizeEnd, containerRef } = useResizablePanels({
-    panelCount,
-    workflowId: workflowMetadata?.id,
-    nodeId,
-  })
+  const { sectionLayout, setSectionLayout, widths, handleResize, handleResizeEnd, containerRef } =
+    useStepEditorSectionLayout({
+      panelCount,
+      workflowId: workflowMetadata?.id,
+      nodeId,
+      isStepEditorPanelLayoutEnabled,
+      onRegisterResetView,
+    })
 
   const paramsIndex = showInputPanel ? 1 : 0
   const outputIndex = showInputPanel ? 2 : 1
   const safeNodeId = nodeId ?? ''
+  const panelVisibility = withResizablePanelDividers(getStepEditorPanelVisibility(showInputPanel, sectionLayout))
+
+  const layoutContextValue = useMemo(
+    () => ({
+      isStepEditorPanelLayoutEnabled,
+      sectionLayout,
+      onSectionLayoutChange: setSectionLayout,
+    }),
+    [isStepEditorPanelLayoutEnabled, sectionLayout, setSectionLayout]
+  )
 
   return (
-    <Flex
-      alignItems={{ default: 'alignItemsStretch' }}
-      flexWrap={{ default: 'nowrap' }}
-      gap={{ default: 'gapNone' }}
-      className={styles.outerFlex}
-    >
-      {showPreviousArrow && (
-        <FlexItem className={styles.navArrow}>
-          <StepPanelNavigationArrow direction="previous" steps={upstream} onNavigate={onNavigateToStep} />
-        </FlexItem>
-      )}
-      <FlexItem flex={{ default: 'flex_1' }} className={styles.contentFlex}>
-        <div
-          ref={containerRef}
-          style={{
-            display: 'flex',
-            alignItems: 'stretch',
-            height: '100%',
-            minWidth: 0,
-            paddingLeft: showPreviousArrow ? undefined : 'var(--pf-t--global--spacer--sm)',
-            paddingRight: showNextArrow ? undefined : 'var(--pf-t--global--spacer--sm)',
-          }}
-        >
-          {showInputPanel && (
-            <>
-              <div className={styles.panelSlot} style={{ flexBasis: `${widths[0]}%` }}>
-                <InputPanel
-                  nodeId={safeNodeId}
-                  executionData={inputData}
-                  sourceNodeId={sourceNodeId}
-                  workflowMetadata={workflowMetadata}
-                />
-              </div>
-              <ResizableColumnDivider
-                onResize={handleResize.bind(null, 0)}
-                onResizeEnd={handleResizeEnd}
-                currentValue={Math.round(widths[0])}
-                aria-label="Resize input and parameters panels"
-              />
-            </>
-          )}
-          <div className={styles.paramsSlot} style={{ flexBasis: `${widths[paramsIndex]}%` }}>
-            <Panel variant="raised" className={styles.panel}>
-              <PanelMain className={styles.panelMain}>
-                <PanelMainBody className={styles.panelBody}>{parametersContent}</PanelMainBody>
-              </PanelMain>
-            </Panel>
-          </div>
-          <ResizableColumnDivider
-            onResize={handleResize.bind(null, showInputPanel ? 1 : 0)}
-            onResizeEnd={handleResizeEnd}
-            currentValue={Math.round(widths[paramsIndex])}
-            aria-label="Resize parameters and output panels"
+    <StepEditorPanelLayoutProvider value={layoutContextValue}>
+      <Flex
+        alignItems={{ default: 'alignItemsStretch' }}
+        flexWrap={{ default: 'nowrap' }}
+        gap={{ default: 'gapNone' }}
+        className={styles.outerFlex}
+      >
+        {showPreviousArrow && (
+          <FlexItem className={styles.navArrow}>
+            <StepPanelNavigationArrow direction="previous" steps={upstream} onNavigate={onNavigateToStep} />
+          </FlexItem>
+        )}
+        <FlexItem flex={{ default: 'flex_1' }} className={styles.contentFlex}>
+          <StepEditorPanelColumns
+            showInputPanel={showInputPanel}
+            mountInputSection={panelVisibility.mountInputSection}
+            mountParamsSection={panelVisibility.mountParamsSection}
+            mountOutputSection={panelVisibility.mountOutputSection}
+            isInputSectionVisible={panelVisibility.isInputSectionVisible}
+            isParamsSectionVisible={panelVisibility.isParamsSectionVisible}
+            isOutputSectionVisible={panelVisibility.isOutputSectionVisible}
+            showInputParamsDivider={panelVisibility.showInputParamsDivider}
+            showParamsOutputDivider={panelVisibility.showParamsOutputDivider}
+            isStepEditorPanelLayoutEnabled={isStepEditorPanelLayoutEnabled}
+            isSplitLayout={panelVisibility.isSplitLayout}
+            widths={widths}
+            paramsIndex={paramsIndex}
+            outputIndex={outputIndex}
+            safeNodeId={safeNodeId}
+            sourceNodeId={sourceNodeId}
+            inputData={inputData}
+            outputData={outputData}
+            parametersContent={parametersContent}
+            workflowMetadata={workflowMetadata}
+            handleResize={handleResize}
+            handleResizeEnd={handleResizeEnd}
+            containerRef={containerRef}
+            showPreviousArrow={showPreviousArrow}
+            showNextArrow={showNextArrow}
           />
-          <div className={styles.panelSlot} style={{ flexBasis: `${widths[outputIndex]}%` }}>
-            <OutputPanel outputData={outputData} nodeId={safeNodeId} />
-          </div>
-        </div>
-      </FlexItem>
-      {(showNextArrow || showAddStepPill) && (
-        <FlexItem className={styles.navArrow}>
-          <Flex direction={{ default: 'column' }} gap={{ default: 'gapNone' }}>
-            {showNextArrow && (
-              <FlexItem>
-                <StepPanelNavigationArrow direction="next" steps={downstream} onNavigate={onNavigateToStep} />
-              </FlexItem>
-            )}
-            {showAddStepPill && (
-              <FlexItem>
-                <RightSidePill node={node} onAddStep={onAddStep} />
-              </FlexItem>
-            )}
-          </Flex>
         </FlexItem>
-      )}
-    </Flex>
+        {(showNextArrow || showAddStepPill) && (
+          <FlexItem className={styles.navArrow}>
+            <Flex direction={{ default: 'column' }} gap={{ default: 'gapNone' }}>
+              {showNextArrow && (
+                <FlexItem>
+                  <StepPanelNavigationArrow direction="next" steps={downstream} onNavigate={onNavigateToStep} />
+                </FlexItem>
+              )}
+              {showAddStepPill && (
+                <FlexItem>
+                  <RightSidePill node={node} onAddStep={onAddStep} />
+                </FlexItem>
+              )}
+            </Flex>
+          </FlexItem>
+        )}
+      </Flex>
+    </StepEditorPanelLayoutProvider>
   )
 }
