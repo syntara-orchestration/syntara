@@ -1,9 +1,17 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { ScheduleBuilderFields } from './ScheduleBuilderFields'
+
+function ControlledScheduleBuilderFields() {
+  const [value, setValue] = useState('')
+  const [timezone, setTimezone] = useState('America/New_York')
+
+  return <ScheduleBuilderFields value={value} onChange={setValue} timezone={timezone} onTimezoneChange={setTimezone} />
+}
 
 describe('ScheduleBuilderFields', () => {
   it('renders all schedule fields', () => {
@@ -271,6 +279,34 @@ describe('ScheduleBuilderFields', () => {
 
     expect(screen.queryByText('End date must be on or after the start date.')).not.toBeInTheDocument()
     expect(screen.getByText('If this field is left empty, the schedule will not have an end date.')).toBeInTheDocument()
+  })
+
+  it('keeps an empty end date valid when the timezone changes after setting the start date and time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2026, 10, 24, 12))
+      const user = userEvent.setup()
+      render(<ControlledScheduleBuilderFields />)
+
+      await user.type(screen.getByLabelText('Start date'), '2026-12-01')
+      await user.click(screen.getByLabelText('Start time'))
+      await user.click(await screen.findByRole('menuitem', { name: '9:30 AM' }))
+
+      await user.click(screen.getByRole('button', { name: 'America/New_York' }))
+      await user.type(screen.getByPlaceholderText('Filter timezones'), 'America/Chicago')
+      await user.click(await screen.findByRole('option', { name: 'America/Chicago' }))
+
+      expect(screen.getByRole('button', { name: 'America/Chicago' })).toBeInTheDocument()
+      expect(screen.getByLabelText('End date', { selector: 'input' })).toHaveValue('')
+      expect(screen.queryByText('End date must be on or after the start date.')).not.toBeInTheDocument()
+      expect(
+        screen.getByText('If this field is left empty, the schedule will not have an end date.')
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText('Start date')).toHaveValue('2026-12-01')
+      expect(screen.getByLabelText('Start time')).toHaveValue('9:30 AM')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does not emit schedule data before a user action when the value is empty', () => {
