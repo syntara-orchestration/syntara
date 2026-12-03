@@ -306,11 +306,37 @@ class TestLoginEndpoint:
 
         assert result.access_token == "access-token-123"  # noqa: S105
 
-        # The lookup must use the trimmed, zero-width-free username
+        # The lookup must use the trimmed, zero-width-free username as the
+        # bind value: neither the padded nor the zero-width form may appear
         stmt = db.exec.call_args_list[0][0][0]
         compiled = stmt.compile(compile_kwargs={"literal_binds": True})
         assert "testuser" in str(compiled).lower()
         assert "\u200b" not in str(compiled)
+        assert " test" not in str(compiled)
+        assert "user " not in str(compiled)
+
+    @pytest.mark.asyncio
+    async def test_login_rejects_oversized_username_before_lookup(self) -> None:
+        """An oversized username is rejected before the per-character normalizer runs.
+
+        The login body has no length limit of its own, so the handler must
+        bound the input itself: usernames cannot exceed the field limit, and
+        an unbounded value would give an unauthenticated caller a cheap way
+        to occupy the event loop.
+        """
+        request = _make_request()
+        response = _make_response()
+        body = LoginRequest(username="a" * 300, password="whatever-password")  # noqa: S106
+
+        db = AsyncMock()
+
+        with (
+            patch("syntara.auth.router.get_runtime_settings", _mock_runtime_settings()),
+            pytest.raises(AuthenticationRequiredError),
+        ):
+            await login(body, request, response, db)
+
+        db.exec.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_login_rejects_wrong_password(self) -> None:
