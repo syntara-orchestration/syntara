@@ -14,10 +14,28 @@ from sqlmodel import Field, SQLModel
 
 from syntara.auth.passwords import validate_password_complexity
 from syntara.core.constants import FieldLimits
+from syntara.core.exceptions import SafeValueError
+from syntara.core.lib.sanitization import normalize_username
 from syntara.core.models.base.query_params import BaseListParams
 from syntara.core.models.group import MembershipSource
 from syntara.core.models.pagination import ResourcesResponse
 from syntara.core.models.user import AuthType
+
+
+def normalize_username_or_raise(value: str) -> str:
+    """Normalize a username, rejecting values with no visible characters left.
+
+    Trims surrounding whitespace and drops invisible characters so a
+    username cannot render as an existing name (e.g. ``"admin "`` or
+    ``"admin<zero-width space>"`` impersonating ``admin``). Raises
+    SafeValueError when nothing visible remains, so the empty result is
+    never stored.
+    """
+    normalized = normalize_username(value)
+    if not normalized:
+        msg = "Username must contain at least one visible character"
+        raise SafeValueError(msg)
+    return normalized
 
 
 class UserCreate(SQLModel):
@@ -50,6 +68,12 @@ class UserCreate(SQLModel):
         validate_password_complexity(v.get_secret_value())
         return v
 
+    @field_validator("username")
+    @classmethod
+    def check_username_normalized(cls, v: str) -> str:
+        """Trim and drop invisible characters so usernames cannot spoof each other."""
+        return normalize_username_or_raise(v)
+
 
 class UserUpdate(SQLModel):
     """Schema for updating a user (PATCH /users/{id}).
@@ -77,6 +101,12 @@ class UserUpdate(SQLModel):
         if v is not None:
             validate_password_complexity(v.get_secret_value())
         return v
+
+    @field_validator("username")
+    @classmethod
+    def check_username_normalized(cls, v: str) -> str:
+        """Trim and drop invisible characters so usernames cannot spoof each other."""
+        return normalize_username_or_raise(v)
 
 
 class UserRead(SQLModel):

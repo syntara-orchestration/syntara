@@ -1,6 +1,11 @@
 """Unit tests for shared sanitization utilities."""
 
-from syntara.core.lib.sanitization import escape_control_chars, has_control_chars, strip_control_chars
+from syntara.core.lib.sanitization import (
+    escape_control_chars,
+    has_control_chars,
+    normalize_username,
+    strip_control_chars,
+)
 
 
 class TestStripControlChars:
@@ -118,3 +123,81 @@ class TestEscapeControlChars:
 
     def test_escapes_low_control_chars(self) -> None:
         assert escape_control_chars("a\x01b\x02c") == "a\\x01b\\x02c"
+
+
+class TestNormalizeUsername:
+    """Tests for normalize_username (invisible-character removal + trim).
+
+    Guards against lookalike usernames: a name that renders as ``admin``
+    must normalize to ``admin`` so uniqueness checks catch it.
+    """
+
+    def test_plain_username_unchanged(self) -> None:
+        assert normalize_username("hello.world-1_2") == "hello.world-1_2"
+
+    def test_trims_leading_and_trailing_spaces(self) -> None:
+        assert normalize_username("  admin ") == "admin"
+
+    def test_trims_unicode_whitespace(self) -> None:
+        # NBSP (U+00A0), em space (U+2003), ideographic space (U+3000)
+        assert normalize_username("\u00a0admin\u2003") == "admin"
+        assert normalize_username("\u3000admin") == "admin"
+
+    def test_removes_trailing_zero_width_space(self) -> None:
+        assert normalize_username("admin\u200b") == "admin"
+
+    def test_removes_inner_zero_width_space(self) -> None:
+        assert normalize_username("ad" + "\u200b" + "min") == "admin"
+
+    def test_removes_zero_width_non_joiner_and_joiner(self) -> None:
+        assert normalize_username("a\u200cb\u200dc") == "abc"
+
+    def test_removes_word_joiner_and_bom(self) -> None:
+        assert normalize_username("\u2060admin\ufeff") == "admin"
+
+    def test_removes_soft_hyphen(self) -> None:
+        assert normalize_username("admin" + "\u00ad") == "admin"
+        assert normalize_username("ad" + "\u00ad" + "min") == "admin"
+
+    def test_removes_variation_selectors(self) -> None:
+        assert normalize_username("admin️") == "admin"
+        assert normalize_username("ad" + "\U000e0100" + "min") == "admin"
+
+    def test_removes_bidi_controls(self) -> None:
+        # LRM (U+200E), left-to-right embedding (U+202A), RLM (U+200F)
+        assert normalize_username("\u200eadmin\u202a") == "admin"
+        assert normalize_username("ad" + "\u200f" + "min") == "admin"
+
+    def test_removes_ascii_control_characters(self) -> None:
+        assert normalize_username("ad\x01min\t") == "admin"
+        assert normalize_username("admin\n") == "admin"
+
+    def test_removes_mongolian_free_variation_selectors(self) -> None:
+        assert normalize_username("ad" + "᠋" + "min") == "admin"
+
+    def test_preserves_inner_spaces(self) -> None:
+        assert normalize_username("john doe") == "john doe"
+
+    def test_preserves_letters_digits_and_unicode(self) -> None:
+        assert normalize_username("José_García-用户42") == "José_García-用户42"
+
+    def test_preserves_visible_combining_marks(self) -> None:
+        # e + combining acute accent renders visibly and must be kept
+        assert normalize_username("josé") == "josé"
+
+    def test_whitespace_only_returns_empty(self) -> None:
+        assert normalize_username("   ") == ""
+
+    def test_invisible_only_returns_empty(self) -> None:
+        assert normalize_username("\u200b\u200b") == ""
+        assert normalize_username("\u200b \ufeff") == ""
+
+    def test_mixed_padding_and_invisible(self) -> None:
+        assert normalize_username(" " + "\u200b" + " admin " + "\u2060") == "admin"
+
+    def test_empty_string_returns_empty(self) -> None:
+        assert normalize_username("") == ""
+
+    def test_idempotent(self) -> None:
+        once = normalize_username(" ad" + "\u200b" + "min ")
+        assert normalize_username(once) == once
