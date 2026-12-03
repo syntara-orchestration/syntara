@@ -1,5 +1,5 @@
 import { ExecutorTypeEnum } from '@syntara/contracts'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { RegistryStepId } from '../../../constants/registryStepIds'
@@ -14,25 +14,24 @@ vi.mock('../../../utils/docs/useDocLink', () => ({
 }))
 
 vi.mock('../StepDetailsPanel', async () => {
-  const { useIsVersionView } = await import('../VersionViewContext')
+  const { useIsStepFormReadOnly, useStepFormReadOnlyReason } = await import('../VersionViewContext')
   return {
     StepDetailsPanel: ({
       mode,
       docLink,
       readOnly,
-      readOnlyReason,
     }: {
       mode: string
       docLink?: string
       readOnly?: boolean
-      readOnlyReason?: string
     }) => (
       <div data-testid="step-details-panel">
         {mode}
         {readOnly ? <span data-testid="read-only">read-only</span> : null}
-        {readOnlyReason ? <span data-testid="read-only-reason">{readOnlyReason}</span> : null}
+        <span data-testid="read-only-reason">{useStepFormReadOnlyReason(readOnly)}</span>
         {docLink ? <span data-testid="doc-link">{docLink}</span> : null}
-        <span data-testid="fields-disabled">{String(useIsVersionView())}</span>
+        <button type="button">Close step editor</button>
+        <span data-testid="fields-disabled">{String(useIsStepFormReadOnly())}</span>
       </div>
     ),
   }
@@ -119,15 +118,15 @@ describe('StepEditorOverlay', () => {
     expect(screen.getByTestId('doc-link')).toHaveTextContent('https://docs.example/wait')
   })
 
-  it('opens the step panel read-only when canEdit is false', () => {
-    render(<StepEditorOverlay {...baseProps} canEdit={false} />)
+  it('opens the step panel read-only when readOnly is true', () => {
+    render(<StepEditorOverlay {...baseProps} readOnly />)
     expect(screen.getByTestId('read-only')).toBeInTheDocument()
     expect(screen.getByTestId('read-only-reason')).toHaveTextContent('permission')
     expect(screen.getByTestId('fields-disabled')).toHaveTextContent('true')
   })
 
-  it('keeps step form fields editable when canEdit is true', () => {
-    render(<StepEditorOverlay {...baseProps} canEdit />)
+  it('keeps step form fields editable when readOnly is false', () => {
+    render(<StepEditorOverlay {...baseProps} />)
     expect(screen.getByTestId('fields-disabled')).toHaveTextContent('false')
   })
 
@@ -143,5 +142,65 @@ describe('StepEditorOverlay', () => {
     )
     expect(useDocLinkMock).toHaveBeenCalledWith('builder')
     expect(screen.getByTestId('doc-link')).toHaveTextContent('https://docs.example/builder')
+  })
+
+  describe('keyboard focus', () => {
+    function renderWithOpener(isOpen: boolean) {
+      return (
+        <>
+          <button type="button">View Task</button>
+          <StepEditorOverlay {...baseProps} isOpen={isOpen} />
+        </>
+      )
+    }
+
+    it('moves focus into the step editor when it opens', () => {
+      const { rerender } = render(renderWithOpener(false))
+      screen.getByRole('button', { name: 'View Task' }).focus()
+
+      rerender(renderWithOpener(true))
+
+      expect(screen.getByRole('region', { name: 'Step editor' })).toHaveFocus()
+    })
+
+    it('returns focus to the control that opened it when it closes', async () => {
+      const { rerender } = render(renderWithOpener(false))
+      const opener = screen.getByRole('button', { name: 'View Task' })
+      opener.focus()
+      rerender(renderWithOpener(true))
+      screen.getByRole('button', { name: 'Close step editor' }).focus()
+
+      rerender(renderWithOpener(false))
+
+      await waitFor(() => expect(opener).toHaveFocus())
+    })
+
+    it('leaves focus alone when something else took it as the editor closed', async () => {
+      const { rerender } = render(
+        <>
+          {renderWithOpener(false)}
+          <button type="button">Elsewhere</button>
+        </>
+      )
+      screen.getByRole('button', { name: 'View Task' }).focus()
+      rerender(
+        <>
+          {renderWithOpener(true)}
+          <button type="button">Elsewhere</button>
+        </>
+      )
+
+      const elsewhere = screen.getByRole('button', { name: 'Elsewhere' })
+      rerender(
+        <>
+          {renderWithOpener(false)}
+          <button type="button">Elsewhere</button>
+        </>
+      )
+      elsewhere.focus()
+      await new Promise<void>((resolve) => queueMicrotask(resolve))
+
+      expect(elsewhere).toHaveFocus()
+    })
   })
 })

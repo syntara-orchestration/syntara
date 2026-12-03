@@ -182,6 +182,7 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     viewedVersionUnpublishedAt,
     viewedVersionDefinition,
     viewedVersionIsLoading,
+    isVersionViewPending,
     refetchViewedVersion,
     handleExitVersionView,
     handleConfirmRestore,
@@ -329,6 +330,8 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
 
   return {
     isViewingVersion,
+    // Until the viewed version is loaded onto the canvas, it still shows the draft's or another version's steps.
+    isVersionViewPending,
     viewedVersionDate,
     viewedVersionStatus,
     viewedVersionDescription,

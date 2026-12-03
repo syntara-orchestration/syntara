@@ -25,7 +25,7 @@ import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import type { PendingImportData } from './useWorkflowImportExport'
 import { ValidationBanner } from './ValidationBanner'
-import { StepFormReadOnlyContext } from './VersionViewContext'
+import { getStepFormReadOnlyReason, StepFormReadOnlyContext, StepActionsPendingContext } from './VersionViewContext'
 import { VersionViewProvider } from './VersionViewProvider'
 
 export function BuilderContent(props: BuilderContentProps) {
@@ -94,104 +94,115 @@ export function BuilderContent(props: BuilderContentProps) {
   return (
     <StepActionsContext.Provider value={workspace.stepActionsValue}>
       <SynStepExpandedAllContext.Provider value={session.expandAllEvents}>
-        <StepFormReadOnlyContext.Provider value={!builderPermissions.canEdit && builderPermissions.tooltips.edit}>
+        <StepFormReadOnlyContext.Provider
+          value={getStepFormReadOnlyReason({
+            canEdit: builderPermissions.canEdit,
+            isBuiltin,
+            hasBlockedStepTypes: session.stepTypePermissions.blockedStepTypes.length > 0,
+            editTooltip: builderPermissions.tooltips.edit,
+          })}
+        >
           <VersionViewProvider value={versionPanel.isViewingVersion}>
-            <SynPage>
-              <SynReactFlowViewportGuard>
-                <StackItem>
-                  <BuilderWorkflowPageHeader
-                    workflowName={workflowName}
-                    workflowDescription={workflowDescription}
-                    isNew={isNew}
-                    workflow={workflow?.id ? { id: workflow.id } : undefined}
-                    isPending={authoring.isCreating || authoring.isUpdating}
-                    isDirty={isDirty}
-                    lastSavedAt={workflow?.updated_at}
-                    isKebabOpen={state.isKebabOpen}
-                    publishedVersionId={workflow?.published_version_id ?? null}
-                    currentVersionId={workflow?.version?.id}
-                    isPublishing={authoring.isPublishing}
-                    ProjectSelector={session.projectDisplay}
-                    dispatch={dispatch}
-                    markDirty={markDirty}
-                    handleToggleHistory={authoring.handleToggleHistory}
-                    handleToggleVersionHistory={versionPanel.handleToggleVersionHistory}
-                    handleToggleDetails={authoring.handleToggleDetails}
-                    handleSaveWorkflow={authoring.guardedSaveWorkflow}
-                    onPublish={authoring.onPublish}
-                    onUnpublish={authoring.onUnpublish}
-                    onDuplicate={duplication.handleDuplicateWorkflow}
-                    onPendingImport={setPendingImport}
-                    getImportRefusal={workspace.getImportRefusal}
-                    isLiveRunActive={workspace.isLiveRunActive}
-                    executionId={state.mostRecentExecutionId}
-                    executionStatus={workspace.mostRecentExecution?.status}
-                    projectId={session.builderProjectId}
-                    onBackToEditor={workspace.isLiveRunActive ? workspace.handleCloseMostRecentRunPanel : undefined}
-                    hasApprovalPending={!!workspace.pendingApproval}
-                    isApprovalLoading={workspace.isApprovalLoading}
-                    isApprovalPanelOpen={workspace.approvalViewOpen}
-                    onReviewApproval={workspace.openApprovalView}
-                    triggers={authoring.runWorkflow?.triggers}
-                    isAddStepPanelOpen={session.isAddStepPanelOpen}
-                    hasNoWorkflowSteps={session.hasNoWorkflowSteps}
-                    isBuiltin={isBuiltin}
-                    builderPermissions={builderPermissions}
-                    isViewingVersion={versionPanel.isViewingVersion}
-                    versionHistoryOpen={state.versionHistoryOpen}
-                    viewedVersionDate={versionPanel.viewedVersionDate}
-                    viewedVersionStatus={versionPanel.viewedVersionStatus}
-                    onExitVersionView={versionPanel.handleExitVersionView}
-                    onRestoreVersion={versionPanel.openRestoreDialogForCurrentVersion}
-                    isRestoreDisabled={!versionPanel.canRestoreSelectedVersion}
-                    restoreTooltip={versionPanel.restoreTooltip}
-                    isStepEditorOpen={session.isStepEditorOpen}
-                  />
-                </StackItem>
-                {isWorkflowBuilderQolEnabled && (
+            <StepActionsPendingContext.Provider
+              value={versionPanel.isVersionViewPending || builderPermissions.isLoading}
+            >
+              <SynPage>
+                <SynReactFlowViewportGuard>
                   <StackItem>
-                    <SynLabel status="info">workflow_builder_qol is enabled (test proof of concept)</SynLabel>
+                    <BuilderWorkflowPageHeader
+                      workflowName={workflowName}
+                      workflowDescription={workflowDescription}
+                      isNew={isNew}
+                      workflow={workflow?.id ? { id: workflow.id } : undefined}
+                      isPending={authoring.isCreating || authoring.isUpdating}
+                      isDirty={isDirty}
+                      lastSavedAt={workflow?.updated_at}
+                      isKebabOpen={state.isKebabOpen}
+                      publishedVersionId={workflow?.published_version_id ?? null}
+                      currentVersionId={workflow?.version?.id}
+                      isPublishing={authoring.isPublishing}
+                      ProjectSelector={session.projectDisplay}
+                      dispatch={dispatch}
+                      markDirty={markDirty}
+                      handleToggleHistory={authoring.handleToggleHistory}
+                      handleToggleVersionHistory={versionPanel.handleToggleVersionHistory}
+                      handleToggleDetails={authoring.handleToggleDetails}
+                      handleSaveWorkflow={authoring.guardedSaveWorkflow}
+                      onPublish={authoring.onPublish}
+                      onUnpublish={authoring.onUnpublish}
+                      onDuplicate={duplication.handleDuplicateWorkflow}
+                      onPendingImport={setPendingImport}
+                      getImportRefusal={workspace.getImportRefusal}
+                      isLiveRunActive={workspace.isLiveRunActive}
+                      executionId={state.mostRecentExecutionId}
+                      executionStatus={workspace.mostRecentExecution?.status}
+                      projectId={session.builderProjectId}
+                      onBackToEditor={workspace.isLiveRunActive ? workspace.handleCloseMostRecentRunPanel : undefined}
+                      hasApprovalPending={!!workspace.pendingApproval}
+                      isApprovalLoading={workspace.isApprovalLoading}
+                      isApprovalPanelOpen={workspace.approvalViewOpen}
+                      onReviewApproval={workspace.openApprovalView}
+                      triggers={authoring.runWorkflow?.triggers}
+                      isAddStepPanelOpen={session.isAddStepPanelOpen}
+                      hasNoWorkflowSteps={session.hasNoWorkflowSteps}
+                      isBuiltin={isBuiltin}
+                      builderPermissions={builderPermissions}
+                      isViewingVersion={versionPanel.isViewingVersion}
+                      versionHistoryOpen={state.versionHistoryOpen}
+                      viewedVersionDate={versionPanel.viewedVersionDate}
+                      viewedVersionStatus={versionPanel.viewedVersionStatus}
+                      onExitVersionView={versionPanel.handleExitVersionView}
+                      onRestoreVersion={versionPanel.openRestoreDialogForCurrentVersion}
+                      isRestoreDisabled={!versionPanel.canRestoreSelectedVersion}
+                      restoreTooltip={versionPanel.restoreTooltip}
+                      isStepEditorOpen={session.isStepEditorOpen}
+                    />
                   </StackItem>
-                )}
-                <BuilderPermissionBanner
-                  session={session}
-                  versionPanel={versionPanel}
-                  runUsesSavedVersion={authoring.runUsesSavedVersion}
+                  {isWorkflowBuilderQolEnabled && (
+                    <StackItem>
+                      <SynLabel status="info">workflow_builder_qol is enabled (test proof of concept)</SynLabel>
+                    </StackItem>
+                  )}
+                  <BuilderPermissionBanner
+                    session={session}
+                    versionPanel={versionPanel}
+                    runUsesSavedVersion={authoring.runUsesSavedVersion}
+                  />
+                  <ValidationBanner
+                    errors={state.validationErrors}
+                    dismissed={state.validationBannerDismissed}
+                    source={state.validationSource ?? 'verify'}
+                    dispatch={dispatch}
+                    onNavigateToStep={workspace.handleNavigateToStep}
+                  />
+                  <BuilderWorkspace
+                    workflow={workflow}
+                    workflowId={workflowId}
+                    isNew={isNew}
+                    session={session}
+                    workspace={workspace}
+                    versionPanel={versionPanel}
+                    autoSubmitRef={authoring.autoSubmitRef}
+                  />
+                </SynReactFlowViewportGuard>
+                <BuilderDialogs {...dialogProps} conflictDialogProps={authoring.conflictDialogProps} />
+                <BlockedRunCopyDialog
+                  blockedRunCopy={session.executionCopyToEditor.blockedRunCopy}
+                  onConfirm={session.executionCopyToEditor.confirmBlockedRunCopy}
+                  onCancel={session.executionCopyToEditor.cancelBlockedRunCopy}
                 />
-                <ValidationBanner
-                  errors={state.validationErrors}
-                  dismissed={state.validationBannerDismissed}
-                  source={state.validationSource ?? 'verify'}
-                  dispatch={dispatch}
-                  onNavigateToStep={workspace.handleNavigateToStep}
+                <UnsavedStepEditorDialog
+                  isOpen={state.unsavedStepEditorDialogOpen}
+                  onClose={() => dispatch({ type: 'SET_UNSAVED_STEP_EDITOR_DIALOG', payload: false })}
                 />
-                <BuilderWorkspace
-                  workflow={workflow}
-                  workflowId={workflowId}
-                  isNew={isNew}
-                  session={session}
-                  workspace={workspace}
-                  versionPanel={versionPanel}
-                  autoSubmitRef={authoring.autoSubmitRef}
+                <SaveBeforeViewDialog
+                  {...duplication.navigationDialog}
+                  title="Save changes before opening the duplicated workflow?"
+                  bodyText="Opening the duplicated workflow will exit the editor view and will permanently delete all recent unsaved progress on your current workflow. Please save your work before leaving."
+                  buttonLabel="Open without saving"
                 />
-              </SynReactFlowViewportGuard>
-              <BuilderDialogs {...dialogProps} conflictDialogProps={authoring.conflictDialogProps} />
-              <BlockedRunCopyDialog
-                blockedRunCopy={session.executionCopyToEditor.blockedRunCopy}
-                onConfirm={session.executionCopyToEditor.confirmBlockedRunCopy}
-                onCancel={session.executionCopyToEditor.cancelBlockedRunCopy}
-              />
-              <UnsavedStepEditorDialog
-                isOpen={state.unsavedStepEditorDialogOpen}
-                onClose={() => dispatch({ type: 'SET_UNSAVED_STEP_EDITOR_DIALOG', payload: false })}
-              />
-              <SaveBeforeViewDialog
-                {...duplication.navigationDialog}
-                title="Save changes before opening the duplicated workflow?"
-                bodyText="Opening the duplicated workflow will exit the editor view and will permanently delete all recent unsaved progress on your current workflow. Please save your work before leaving."
-                buttonLabel="Open without saving"
-              />
-            </SynPage>
+              </SynPage>
+            </StepActionsPendingContext.Provider>
           </VersionViewProvider>
         </StepFormReadOnlyContext.Provider>
       </SynStepExpandedAllContext.Provider>
@@ -215,6 +226,7 @@ function BuilderPermissionBanner({
       isLoading={builderPermissions.isLoading || versionPanel.selectedVersionPermissionLoading}
       isBuiltin={isBuiltin}
       runUsesSavedVersion={runUsesSavedVersion}
+      isStepEditorOpen={session.isStepEditorOpen}
       hasBlockedStepTypes={stepTypePermissions.blockedStepTypes.length > 0}
       permissionCheckError={stepTypePermissions.isError || versionPanel.selectedVersionPermissionError}
       onRetryPermissionCheck={() =>
