@@ -22,7 +22,7 @@ from syntara.credentials.audit.credential import CredentialClusterResolvedEvent
 from syntara.execution_plane import bridge
 from syntara.execution_plane.commands import credentials as command_credentials
 from syntara.execution_plane.commands.context import AOCommandContext
-from syntara.execution_plane.commands.errors import CommandResourceStateError
+from syntara.execution_plane.commands.errors import CommandResourceStateError, CommandResourceStateReason
 from syntara.integrations.models.integration import IntegrationType
 
 if TYPE_CHECKING:
@@ -216,6 +216,34 @@ async def test_credential_command_rejects_wrong_certificate_identity(
         )
 
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_credential_command_returns_resource_state_detail(
+    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, _ = callback
+    message = credential_command()
+
+    async def reject_command(
+        _self: command_credentials.CredentialResolveClusterCommandHandler,
+        _message: MessageEnvelope,
+        _payload: object,
+        _context: AOCommandContext,
+    ) -> object:
+        raise CommandResourceStateError(CommandResourceStateReason.CLUSTER_CREDENTIAL_DISABLED)
+
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveClusterCommandHandler,
+        "handle",
+        reject_command,
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": str(CommandResourceStateReason.CLUSTER_CREDENTIAL_DISABLED)}
 
 
 @pytest.mark.asyncio
