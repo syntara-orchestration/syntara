@@ -33,10 +33,9 @@ test.describe('Configuration Navigation & Tabs', () => {
     const integrationsLink = mainNavigation(app).getByRole('link', { name: 'Integrations', exact: true })
     await expect(integrationsLink).toHaveAttribute('href', '/configuration/integrations')
 
-    const [integrationsPage] = await Promise.all([
-      app.context().waitForEvent('page'),
-      integrationsLink.click({ modifiers: ['ControlOrMeta'] }),
-    ])
+    const integrationsPagePromise = app.waitForEvent('popup')
+    await integrationsLink.click({ modifiers: ['ControlOrMeta'] })
+    const integrationsPage = await integrationsPagePromise
 
     try {
       await expect(integrationsPage).toHaveURL(toAppUrl('/configuration/integrations'))
