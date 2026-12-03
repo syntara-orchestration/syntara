@@ -138,6 +138,7 @@ type StepEditorLayoutProps = {
   workflowMetadata?: WorkflowMetadata
   tabBarAction?: ReactNode
   readOnly?: boolean
+  readOnlyReason?: 'version' | 'permission'
   mode?: 'add' | 'edit'
   panelHeadingText?: string
 }
@@ -163,6 +164,7 @@ export function StepEditorLayout({
   workflowMetadata,
   tabBarAction,
   readOnly,
+  readOnlyReason,
   mode = 'edit',
   panelHeadingText,
 }: StepEditorLayoutProps) {
@@ -237,7 +239,7 @@ export function StepEditorLayout({
             </FlexItem>
           </Flex>
         </StackItem>
-        {readOnly && (
+        {readOnly && readOnlyReason === 'version' && (
           <StackItem style={{ padding: '0 var(--pf-t--global--spacer--sm)' }}>
             <Alert
               variant="info"

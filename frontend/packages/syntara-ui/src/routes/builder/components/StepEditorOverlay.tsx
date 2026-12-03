@@ -27,6 +27,7 @@ type StepEditorOverlayProps = {
   workflowMetadata?: WorkflowMetadata
   onRunStep?: () => void
   onStepAdded?: () => void
+  canEdit?: boolean
 }
 
 export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEditorOverlayProps) {
@@ -49,7 +50,16 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     workflowMetadata,
     onRunStep,
     onStepAdded,
+    canEdit = true,
   } = props
+
+  const isPanelReadOnly = isVersionView || !canEdit
+  let readOnlyReason: 'version' | 'permission' | undefined
+  if (isVersionView) {
+    readOnlyReason = 'version'
+  } else if (!canEdit) {
+    readOnlyReason = 'permission'
+  }
 
   const stepDocKey = resolveStepDocKey({ mode, stepTypeId, stepSubtypeId, selectedNode })
   // Hook must run unconditionally; ignore the result when this step has no docs.
@@ -83,8 +93,9 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
           onAddStep={onAddStep}
           docLink={stepDocLink}
           workflowMetadata={workflowMetadata}
-          onRunStep={isVersionView ? undefined : onRunStep}
-          readOnly={isVersionView}
+          onRunStep={isPanelReadOnly ? undefined : onRunStep}
+          readOnly={isPanelReadOnly}
+          readOnlyReason={readOnlyReason}
           onStepAdded={onStepAdded}
         />
       </FlexItem>
