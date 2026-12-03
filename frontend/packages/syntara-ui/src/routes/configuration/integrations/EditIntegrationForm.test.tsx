@@ -69,17 +69,19 @@ vi.mock('../../builder/components/CredentialSelector', () => ({
     fieldId,
     onChange,
     value,
+    hint,
     errorMessage,
   }: {
     label?: string
     fieldId?: string
     onChange?: (id: string | undefined) => void
     value?: string
+    hint?: string
     errorMessage?: string
   }) => (
     <div data-testid="credential-selector" aria-label={label}>
       <input id={fieldId} aria-label={label} readOnly value={value ?? ''} />
-      <FormFieldError message={errorMessage} />
+      {errorMessage ? <FormFieldError message={errorMessage} /> : hint}
       <button data-testid="select-credential" onClick={() => onChange?.('cred-123')}>
         Select credential
       </button>
@@ -858,6 +860,7 @@ describe('EditIntegrationForm', () => {
       expect(screen.getByRole('heading', { name: 'Health check credential' })).toBeVisible()
       expect(screen.getByRole('textbox', { name: 'Health check credential' })).toHaveValue('cred-mtls')
       expect(screen.getByText('Turn on TLS certificate verification to use an mTLS Client Identity.')).toBeVisible()
+      expect(screen.queryByText('TLS mode: Mutual TLS')).not.toBeInTheDocument()
       expect(save).toHaveAttribute('aria-disabled', 'true')
       expect(testConnection).toHaveAttribute('aria-disabled', 'true')
       await user.click(save)
@@ -866,8 +869,7 @@ describe('EditIntegrationForm', () => {
       await user.click(screen.getByText('Security'))
       await user.click(screen.getByRole('checkbox', { name: 'Disable TLS certificate verification' }))
 
-      expect(screen.getByText('TLS mode')).toBeVisible()
-      expect(screen.getByText('Mutual TLS')).toBeInTheDocument()
+      expect(screen.getByText('TLS mode: Mutual TLS')).toBeVisible()
       expect(save).not.toHaveAttribute('aria-disabled', 'true')
       expect(testConnection).not.toHaveAttribute('aria-disabled', 'true')
     })
