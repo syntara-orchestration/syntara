@@ -46,6 +46,22 @@ whether it is `formal` or `inferred-from-diff` and points back to its source
 IDs and mapped checks. If a source is incomplete, preserve the gap and the
 affected coverage in the plan and rendered HTML.
 
+## Trace conditional controls
+
+Before finalizing the plan, trace every optional or conditionally rendered
+control affected by the change from the changed component through its call
+sites to the value that supplies it. Check feature flags, permissions,
+project or configuration settings, runtime mode, and required fixtures.
+
+Record each gate as a named prerequisite with a browser-visible probe that
+confirms the control is available. Map that prerequisite only to the checks
+that depend on it. If a gate cannot be enabled through documented, branch-local
+setup, leave its dependent checks blocked or unknown and record the gap.
+
+Do not infer a control's behavior from code alone, and do not mark a failure
+until the control is available and an interaction visibly violates the
+expected behavior.
+
 ## Fixtures and runtime
 
 Inspect the changed behavior, schema, and existing safe seed paths. Use only

@@ -18,6 +18,10 @@ Add `execution` to the version 2 plan JSON for a full QA run:
   "prerequisites": ["fixture-id"] }`. Use `backend` for a check with no
   viewport. Include a persisted fixture's ID on each check that needs it.
 - `prerequisites` maps each ID to `{ "probe": "How to verify readiness" }`.
+- A prerequisite that gates an optional or conditional control must name the
+  feature flag, permission, configuration value, runtime mode, or fixture and a
+  browser-visible probe. Map it only to dependent checks. If it is unavailable,
+  record `blocked` or `unknown`, not a failed interaction.
   Keep shared fixture, browser-access, persistence, and service gates scoped
   to their dependent checks.
 - `requirements` maps each retrieved criterion ID to

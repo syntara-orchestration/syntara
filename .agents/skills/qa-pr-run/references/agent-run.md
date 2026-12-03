@@ -31,6 +31,14 @@ broker, or real target only for checks that depend on it. A seeded database row
 or a passing generic health endpoint is not proof that the browser can use the
 fixture.
 
+For each optional or conditionally rendered control, verify the gate traced by
+the plan first: feature flag, permission, project or configuration setting,
+runtime mode, or fixture. Use the plan's browser-visible probe. If the gate is
+unavailable, mark only the dependent checks `BLOCKED` or `unknown`; do not
+record `FAIL` and do not claim the control is broken. Enable gates only through
+documented, branch-local setup; do not toggle shared or production flags or
+permissions for a QA run.
+
 When a gate fails, record the exact observed failure and the checks that depend
 on it. Mark those checks `BLOCKED` without repeating the same failed setup in
 each scenario. Continue unrelated checks. Treat warnings as leads to verify,
