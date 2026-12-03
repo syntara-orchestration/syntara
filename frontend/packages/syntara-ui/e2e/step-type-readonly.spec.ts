@@ -181,6 +181,11 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
 
       await app.getByRole('button', { name: 'View Wait', exact: true }).click()
       await expectWaitFormIsViewOnly(app)
+      await expect(
+        app.getByText(
+          'This step is read-only because your permissions restrict editing some step types in this workflow.'
+        )
+      ).toBeVisible()
       await expect(app.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
     } finally {
       if (workflowId) await deleteWorkflowViaApi(app, workflowId)
