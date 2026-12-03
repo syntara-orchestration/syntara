@@ -10,7 +10,8 @@ vi.mock('@syntara/contracts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@syntara/contracts')>()
   return {
     ...actual,
-    getNodeOutputSchema: (...args: unknown[]) => mockGetNodeOutputSchema(...args),
+    getNodeOutputSchema: (nodeType: string) =>
+      mockGetNodeOutputSchema(nodeType) as ReturnType<typeof actual.getNodeOutputSchema>,
   }
 })
 
@@ -18,9 +19,7 @@ const triggerNode: UpstreamStepInfo = { id: 'trigger-0', name: 'Manual', type: '
 
 describe('useInputJsonFind', () => {
   it('counts expected-schema preview matches when execution data is missing', () => {
-    mockGetNodeOutputSchema.mockReturnValue([
-      { name: 'version', type: 'string', description: 'Trigger version' },
-    ])
+    mockGetNodeOutputSchema.mockReturnValue([{ name: 'version', type: 'string', description: 'Trigger version' }])
 
     const { result } = renderHook(() =>
       useInputJsonFind({
@@ -41,9 +40,7 @@ describe('useInputJsonFind', () => {
   })
 
   it('excludes preview-only sections from json view totals', () => {
-    mockGetNodeOutputSchema.mockReturnValue([
-      { name: 'version', type: 'string', description: 'Trigger version' },
-    ])
+    mockGetNodeOutputSchema.mockReturnValue([{ name: 'version', type: 'string', description: 'Trigger version' }])
 
     const { result } = renderHook(() =>
       useInputJsonFind({

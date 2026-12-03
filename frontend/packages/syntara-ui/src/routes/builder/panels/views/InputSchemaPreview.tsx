@@ -2,7 +2,7 @@ import { Content, ContentVariants } from '@patternfly/react-core'
 import { TreeView, type TreeViewDataItem } from '@patternfly/react-core'
 import { RhUiInformationIcon } from '@patternfly/react-icons'
 import type { OutputFieldDef } from '@syntara/contracts'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, type ReactNode } from 'react'
 
 import { buildExpression, canvasNodeIdForExpression } from '../../../../utils/expressions/templateBuilder'
 import { highlightText } from '../../../../utils/highlightText'
@@ -61,19 +61,12 @@ function PreviewField({ field, nodeId, searchTerm }: Readonly<PreviewFieldProps>
 
   const fieldLabel = `${typeLabel} ${field.name}`
   const label = searchTerm ? highlightText(fieldLabel, searchTerm) : fieldLabel
-  const secondaryText = field.description
-    ? searchTerm
-      ? highlightText(field.description, searchTerm)
-      : field.description
-    : undefined
+  let secondaryText: ReactNode | undefined
+  if (field.description) {
+    secondaryText = searchTerm ? highlightText(field.description, searchTerm) : field.description
+  }
 
-  return (
-    <DraggableTreeLeaf
-      label={label}
-      secondaryText={secondaryText}
-      onDragStart={handleDragStart}
-    />
-  )
+  return <DraggableTreeLeaf label={label} secondaryText={secondaryText} onDragStart={handleDragStart} />
 }
 
 export function InputSchemaPreview({
@@ -84,10 +77,7 @@ export function InputSchemaPreview({
 }: Readonly<InputSchemaPreviewProps>) {
   const expressionNodeId = canvasNodeIdForExpression(nodeId)
   const normalizedSearchTerm = searchTerm?.trim() ?? ''
-  const visibleFields = useMemo(
-    () => filterPreviewFields(fields, normalizedSearchTerm),
-    [fields, normalizedSearchTerm]
-  )
+  const visibleFields = useMemo(() => filterPreviewFields(fields, normalizedSearchTerm), [fields, normalizedSearchTerm])
 
   const treeData: TreeViewDataItem[] = useMemo(
     () =>

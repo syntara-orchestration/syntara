@@ -12,29 +12,18 @@ function walkSchemaViewMatches(field: OutputFieldDef, searchTerm: string): numbe
   if (field.description) {
     total += countTextMatches(field.description, searchTerm)
   }
-  for (const child of field.children ?? []) {
-    total += walkSchemaViewMatches(child, searchTerm)
-  }
   return total
 }
 
 function walkTableViewMatches(field: OutputFieldDef, searchTerm: string): number {
-  let total = countTextMatches(field.name, searchTerm)
-  for (const child of field.children ?? []) {
-    total += walkTableViewMatches(child, searchTerm)
-  }
-  return total
+  return countTextMatches(field.name, searchTerm)
 }
 
 /**
  * Counts matches shown in the expected-schema preview for the active panel view.
  * JSON find intentionally ignores preview-only content.
  */
-export function countInputSchemaPreviewMatches(
-  fields: OutputFieldDef[],
-  searchTerm: string,
-  view: PanelView
-): number {
+export function countInputSchemaPreviewMatches(fields: OutputFieldDef[], searchTerm: string, view: PanelView): number {
   if (!searchTerm.trim() || view === 'json' || fields.length === 0) return 0
   if (view === 'table') {
     return fields.reduce((sum, field) => sum + walkTableViewMatches(field, searchTerm), 0)
