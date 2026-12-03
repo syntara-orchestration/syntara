@@ -3,12 +3,15 @@
 Handles information queries and questions using LLM via OpenRouter.
 """
 
+import inspect
 import json as _json
-from typing import TYPE_CHECKING, Any, NamedTuple
+from collections.abc import AsyncGenerator, Sequence
+from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, cast
 from uuid import UUID
 
 import structlog
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 
@@ -22,11 +25,18 @@ from syntara.agent_orchestrator.audit.llm_interaction import (
     LLMInteractionStatus,
     LLMInteractionType,
 )
-from syntara.agent_orchestrator.exceptions import EmptyLLMResponseError
+from syntara.agent_orchestrator.exceptions import EmptyLLMResponseError, LLMResponseTooLargeError
 from syntara.agent_orchestrator.models import GenericAgentResponse
 from syntara.agent_orchestrator.models.agent_state import AgentState
 from syntara.agent_orchestrator.utils.keyword_association import annotate_tools_with_relevance
 from syntara.agent_orchestrator.utils.response_metadata import normalize_response_metadata
+from syntara.agent_orchestrator.utils.response_size import (
+    get_max_agent_response_bytes,
+    merge_message_chunks,
+    raise_if_response_too_large,
+    response_chunk_size_bytes,
+    response_message_size_bytes,
+)
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.utils.retry import retry_with_backoff
 from syntara.metrics.dependencies import get_metrics_recorder
@@ -37,6 +47,135 @@ if TYPE_CHECKING:
     from langchain.messages import AnyMessage
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+_INVALID_STREAM_MESSAGE = "The LLM stream returned an invalid response"
+
+
+def _raise_invalid_stream() -> NoReturn:
+    raise TypeError(_INVALID_STREAM_MESSAGE)
+
+
+def _unpack_structured_response(response: object) -> tuple[object, AIMessage | None]:
+    if isinstance(response, dict) and "parsed" in response:
+        raw = response.get("raw")
+        return response.get("parsed"), raw if isinstance(raw, AIMessage) else None
+    return response, None
+
+
+def _get_async_generator(
+    runnable: Runnable[Sequence[BaseMessage], object], messages: Sequence[BaseMessage]
+) -> AsyncGenerator[object, None] | None:
+    stream = cast("object", runnable.astream(messages))
+    if inspect.iscoroutine(stream):
+        stream.close()
+        return None
+    if inspect.isasyncgen(stream):
+        return cast("AsyncGenerator[object, None]", stream)
+    return None
+
+
+def _merge_partial_value(previous: object, current: object) -> object:
+    """Merge partial structured stream dictionaries while retaining completed keys."""
+    if isinstance(previous, dict) and isinstance(current, dict):
+        merged: dict[str, object] = {key: value for key, value in previous.items() if isinstance(key, str)}
+        for key, value in current.items():
+            if isinstance(key, str):
+                merged[key] = _merge_partial_value(merged.get(key), value)
+        return merged
+    return current
+
+
+async def _invoke_nonstreaming_chat(
+    runnable: Runnable[Sequence[BaseMessage], AIMessage], messages: Sequence[BaseMessage], max_response_bytes: int
+) -> AIMessage:
+    response = await runnable.ainvoke(messages)
+    if not isinstance(response, AIMessage):
+        _raise_invalid_stream()
+    raise_if_response_too_large(response_message_size_bytes(response, max_response_bytes), max_response_bytes)
+    return response
+
+
+async def _stream_chat_response(
+    runnable: Runnable[Sequence[BaseMessage], AIMessage], messages: Sequence[BaseMessage], max_response_bytes: int
+) -> AIMessage:
+    """Consume one chat completion incrementally and bound generated payload memory."""
+    stream = _get_async_generator(cast("Runnable[Sequence[BaseMessage], object]", runnable), messages)
+    if stream is None:
+        return await _invoke_nonstreaming_chat(runnable, messages, max_response_bytes)
+
+    chunks: list[AIMessageChunk] = []
+    response_bytes = 0
+    async for value in stream:
+        if not isinstance(value, AIMessageChunk):
+            _raise_invalid_stream()
+        response_bytes += response_chunk_size_bytes(value, max_response_bytes - response_bytes)
+        raise_if_response_too_large(response_bytes, max_response_bytes)
+        chunks.append(value)
+
+    return merge_message_chunks(chunks)
+
+
+async def _invoke_nonstreaming_structured(
+    runnable: Runnable[Sequence[BaseMessage], object], messages: Sequence[BaseMessage], max_response_bytes: int
+) -> dict[str, object]:
+    response = await runnable.ainvoke(messages)
+    parsed, raw = _unpack_structured_response(response)
+    if raw is not None:
+        raise_if_response_too_large(response_message_size_bytes(raw, max_response_bytes), max_response_bytes)
+    result: dict[str, object] = {"parsed": parsed, "raw": raw}
+    if isinstance(response, dict):
+        result["parsing_error"] = response.get("parsing_error")
+    return result
+
+
+def _collect_structured_raw_chunk(
+    raw: object,
+    raw_chunks: list[AIMessageChunk],
+    raw_message: AIMessage | None,
+    response_bytes: int,
+    max_response_bytes: int,
+) -> tuple[AIMessage | None, int]:
+    if isinstance(raw, AIMessageChunk):
+        response_bytes += response_chunk_size_bytes(raw, max_response_bytes - response_bytes)
+        raise_if_response_too_large(response_bytes, max_response_bytes)
+        raw_chunks.append(raw)
+    elif isinstance(raw, AIMessage):
+        if not raw_chunks:
+            response_bytes += response_message_size_bytes(raw, max_response_bytes - response_bytes)
+            raise_if_response_too_large(response_bytes, max_response_bytes)
+        raw_message = raw
+    return raw_message, response_bytes
+
+
+async def _stream_structured_response(
+    runnable: Runnable[Sequence[BaseMessage], object], messages: Sequence[BaseMessage], max_response_bytes: int
+) -> dict[str, object]:
+    """Consume a structured runnable while bounding its underlying raw response."""
+    stream = _get_async_generator(runnable, messages)
+    if stream is None:
+        return await _invoke_nonstreaming_structured(runnable, messages, max_response_bytes)
+
+    partial_output: dict[str, object] = {}
+    raw_chunks: list[AIMessageChunk] = []
+    raw_message: AIMessage | None = None
+    response_bytes = 0
+    async for value in stream:
+        if not isinstance(value, dict):
+            _raise_invalid_stream()
+        raw_message, response_bytes = _collect_structured_raw_chunk(
+            value.get("raw"), raw_chunks, raw_message, response_bytes, max_response_bytes
+        )
+
+        for key, partial_value in value.items():
+            if isinstance(key, str) and key != "raw":
+                partial_output[key] = _merge_partial_value(partial_output.get(key), partial_value)
+
+    if raw_chunks:
+        partial_output["raw"] = merge_message_chunks(raw_chunks)
+    elif raw_message is not None:
+        partial_output["raw"] = raw_message
+    return partial_output
 
 
 def _default_task_agent_prompt() -> str:
@@ -212,9 +351,14 @@ class GenericAgent(BaseAgent):
         # On re-entry after tool execution, carry forward tool-call history
         # (AIMessage with tool_calls + ToolMessage with results).
         messages.extend(msg for msg in state["messages"] if not isinstance(msg, HumanMessage))
+        max_response_bytes = state.get("max_response_bytes")
+        if max_response_bytes is None:
+            max_response_bytes = await get_max_agent_response_bytes()
         result_message = await record_llm_call(
             get_metrics_recorder(),
-            lambda: llm_with_tools.ainvoke(messages),
+            lambda: _stream_chat_response(
+                cast("Runnable[Sequence[BaseMessage], AIMessage]", llm_with_tools), messages, max_response_bytes
+            ),
             model=getattr(self.llm, "model_name", None),
         )
 
@@ -288,6 +432,10 @@ class GenericAgent(BaseAgent):
         """
         ctx = self._extract_context(state)
 
+        max_response_bytes = state.get("max_response_bytes")
+        if max_response_bytes is None:
+            max_response_bytes = await get_max_agent_response_bytes()
+
         try:
             # include_raw=True so we can read provider usage from the AIMessage
             structured_llm = self.llm.with_structured_output(response_schema, method="json_mode", include_raw=True)
@@ -309,10 +457,18 @@ class GenericAgent(BaseAgent):
 
             structured_response = await record_llm_call(
                 get_metrics_recorder(),
-                lambda: structured_llm.ainvoke(messages),
+                lambda: _stream_structured_response(
+                    cast("Runnable[Sequence[BaseMessage], object]", structured_llm), messages, max_response_bytes
+                ),
                 model=getattr(self.llm, "model_name", None),
             )
             parsed_output, raw_message = self._unpack_structured_response(structured_response)
+            if raw_message is not None:
+                raise_if_response_too_large(
+                    response_message_size_bytes(raw_message, max_response_bytes), max_response_bytes
+                )
+        except LLMResponseTooLargeError:
+            raise
         except Exception as e:  # noqa: BLE001
             # Emit ERROR event before fallback
             AuditEventDispatcher.dispatch(
@@ -410,6 +566,10 @@ class GenericAgent(BaseAgent):
         """
         ctx = self._extract_context(state)
 
+        max_response_bytes = state.get("max_response_bytes")
+        if max_response_bytes is None:
+            max_response_bytes = await get_max_agent_response_bytes()
+
         try:
             result_dict = state.get("result")
             if not result_dict:
@@ -434,10 +594,18 @@ class GenericAgent(BaseAgent):
 
             structured_response = await record_llm_call(
                 get_metrics_recorder(),
-                lambda: extraction_llm.ainvoke(extraction_messages),
+                lambda: _stream_structured_response(
+                    cast("Runnable[Sequence[BaseMessage], object]", extraction_llm),
+                    extraction_messages,
+                    max_response_bytes,
+                ),
                 model=getattr(self.llm, "model_name", None),
             )
             parsed_output, raw_message = self._unpack_structured_response(structured_response)
+            if raw_message is not None:
+                raise_if_response_too_large(
+                    response_message_size_bytes(raw_message, max_response_bytes), max_response_bytes
+                )
 
             # Count provider tokens for the extraction call even when parsing fails —
             # the LLM was billed regardless of whether parsed_output is usable.
@@ -471,6 +639,8 @@ class GenericAgent(BaseAgent):
             result_dict["content"] = parsed_output
             result_dict["structured_output_metadata"] = {"fallback_strategy_used": "native"}
             return state
+        except LLMResponseTooLargeError:
+            raise
         except Exception as e:  # noqa: BLE001
             # Emit ERROR event before fallback
             AuditEventDispatcher.dispatch(
@@ -495,16 +665,8 @@ class GenericAgent(BaseAgent):
 
     @staticmethod
     def _unpack_structured_response(response: object) -> tuple[object, AIMessage | None]:
-        """Unpack ``with_structured_output(..., include_raw=True)`` response.
-
-        Returns:
-            Tuple of (parsed_output, raw AIMessage if available).
-
-        """
-        if isinstance(response, dict) and "parsed" in response:
-            raw = response.get("raw")
-            return response.get("parsed"), raw if isinstance(raw, AIMessage) else None
-        return response, None
+        """Unpack ``with_structured_output(..., include_raw=True)`` response."""
+        return _unpack_structured_response(response)
 
     @staticmethod
     def _build_token_usage_entry(result_message: AIMessage) -> dict[str, Any] | None:
