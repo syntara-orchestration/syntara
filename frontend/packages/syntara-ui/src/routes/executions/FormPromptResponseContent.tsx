@@ -278,6 +278,7 @@ function FormPromptResponseReady({
   queryClient,
   onSubmitted,
   showSuccess,
+  showAlert,
   handleMutationError,
 }: Readonly<{
   prompt: FormPromptRead
@@ -290,12 +291,13 @@ function FormPromptResponseReady({
     mutateAsync: (input: {
       params: { path: { form_prompt_id: string } }
       body: { response_data: Record<string, unknown> }
-    }) => Promise<unknown>
+    }) => Promise<FormPromptRead>
   }
   promptQuery: { refetch: () => Promise<unknown> }
   queryClient: ReturnType<typeof useQueryClient>
   onSubmitted?: () => void
   showSuccess: ReturnType<typeof useAlerts>['showSuccess']
+  showAlert: ReturnType<typeof useAlerts>['showAlert']
   handleMutationError: ReturnType<typeof useMutationErrorHandler>
 }>) {
   const [now, setNow] = useState(() => Date.now())
@@ -314,11 +316,23 @@ function FormPromptResponseReady({
 
   const handleSubmit = async (responseData: Record<string, unknown>) => {
     try {
-      await submitMutation.mutateAsync({
+      const submitted = await submitMutation.mutateAsync({
         params: { path: { form_prompt_id: formPromptId } },
         body: { response_data: responseData },
       })
-      showSuccess({ title: 'Form submitted', description: prompt.success_message ?? 'Your response was recorded.' })
+      if (submitted.signal_delivery_error) {
+        // The response is saved, but the workflow engine never received it. The error is only on
+        // this response (later reads return null), so this alert is the operator's only notice.
+        showAlert({
+          variant: 'warning',
+          title: 'Response saved, but the workflow did not resume',
+          description:
+            'Your response was recorded, but the workflow could not be signaled to continue. The execution is still waiting at this step. Contact an administrator, or cancel and rerun the execution.',
+          autoDismiss: false,
+        })
+      } else {
+        showSuccess({ title: 'Form submitted', description: prompt.success_message ?? 'Your response was recorded.' })
+      }
       await Promise.all([
         queryClient.refetchQueries({ queryKey: ['get', '/executions/{execution_id}'] }),
         queryClient.refetchQueries({ queryKey: ['get', '/form_prompts'] }),
@@ -352,7 +366,7 @@ export function FormPromptResponseContent({
   onSubmitted,
 }: FormPromptResponseContentProps) {
   const queryClient = useQueryClient()
-  const { showSuccess } = useAlerts()
+  const { showSuccess, showAlert } = useAlerts()
   const submitMutation = formsClient.useMutation('post', '/form_prompts/{form_prompt_id}/submit')
   const handleMutationError = useMutationErrorHandler()
 
@@ -426,6 +440,7 @@ export function FormPromptResponseContent({
       queryClient={queryClient}
       onSubmitted={onSubmitted}
       showSuccess={showSuccess}
+      showAlert={showAlert}
       handleMutationError={handleMutationError}
     />
   )
