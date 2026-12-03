@@ -324,6 +324,27 @@ describe('integrationFormSchema', () => {
     })
 
     it.each([
+      ['localhost', 'http://localhost:6443'],
+      ['127.0.0.1', 'http://127.0.0.1:6443'],
+      ['[::1]', 'http://[::1]:6443'],
+    ])('rejects HTTP loopback URL (%s)', (_label, url) => {
+      const result = integrationFormSchema.safeParse({
+        ...validOpenShiftBase,
+        name: 'Cluster',
+        configuration: {
+          integration_type: 'openshift' as const,
+          base_url: url,
+          ...securityDefaults,
+          ca_certificate: '-----BEGIN CERTIFICATE-----\n...',
+        },
+      })
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.message === 'Must be an HTTPS URL')).toBe(true)
+      }
+    })
+
+    it.each([
       ['null', null],
       ['empty', ''],
       ['whitespace', '   '],
