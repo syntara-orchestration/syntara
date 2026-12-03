@@ -110,6 +110,10 @@ class GenericAgent(BaseAgent):
         # failure. The instance lives for a single node execution (retries
         # included), so the stash cannot leak across graph re-entries.
         self._retry_billed_token_entries: list[dict[str, Any]] = []
+        # Conversation as it entered this node execution, captured on the first
+        # attempt. A retryable failure restores it so the retry replays the
+        # original request instead of the failed attempt's final message.
+        self._node_entry_messages: list[AnyMessage] | None = None
 
     @retry_with_backoff
     async def _execute(self, state: AgentState) -> AgentState:
@@ -127,6 +131,13 @@ class GenericAgent(BaseAgent):
         invocation_id = state["invocation_id"]
         execution_id = state.get("execution_id", None)
         request_id = state.get("request_id", None)
+
+        # Capture the node-entry conversation on the first attempt only:
+        # retry_with_backoff re-enters _execute with the same (mutated) state,
+        # so the snapshot must not be overwritten by a failed attempt's
+        # leftover messages.
+        if self._node_entry_messages is None:
+            self._node_entry_messages = list(state.get("messages") or [])
 
         # Emit START event
         AuditEventDispatcher.dispatch(
@@ -547,6 +558,10 @@ class GenericAgent(BaseAgent):
                 # delta, which the next retry attempt overwrites — park them so
                 # the eventual success write reports every attempt's usage.
                 self._stash_node_token_delta(state)
+                # The tool loop also replaced the conversation with its final
+                # message; restore the node-entry messages so the retry replays
+                # the original request instead of a stale AIMessage.
+                self._restore_node_entry_messages(state)
                 # Raised inside the try so the audit event above is emitted first;
                 # the AgentOrchestratorError clause re-raises it past the fallback.
                 raise StructuredOutputValidationError(  # noqa: TRY301
@@ -768,6 +783,19 @@ class GenericAgent(BaseAgent):
         if log:
             self._retry_billed_token_entries.extend(log)
             state["llm_token_usage_log"] = []
+
+    def _restore_node_entry_messages(self, state: AgentState) -> None:
+        """Restore the node-entry conversation for the next retry attempt.
+
+        The tool loop replaces ``state["messages"]`` with its final AIMessage,
+        so a retry would replay that stale message instead of the original
+        request — an AIMessage carrying tool calls without a following
+        ToolMessage is rejected by OpenAI-compatible endpoints, and even a
+        plain one drops the mid-loop tool history. Restoring the first-attempt
+        snapshot keeps retries semantically identical to the initial attempt.
+        """
+        if self._node_entry_messages is not None:
+            state["messages"] = list(self._node_entry_messages)
 
     @staticmethod
     def _build_token_usage_entry(result_message: AIMessage) -> dict[str, Any] | None:
