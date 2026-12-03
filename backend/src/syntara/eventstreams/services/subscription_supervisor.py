@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -23,6 +24,8 @@ from syntara.eventstreams.core.runtime import (
     connection_retry_delay,
 )
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
+from syntara.metrics.dependencies import get_metrics_recorder
+from syntara.metrics.types import MetricType
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -230,44 +233,75 @@ class SubscriptionSupervisor:
         )
 
     async def _converge(self, *, deadline: float | None = None) -> None:
-        while not self._closed and self._desired is not None:
-            snapshot = self._desired
-            revision = RuntimeRevision.from_snapshot(snapshot)
-            active = self._active(snapshot)
-            if not self._placement.is_current():
-                await self._stop_current(deadline=deadline)
-                return
-            if deadline is not None and active:
-                return  # A superseded inactive request must not start newer active work.
-            target = await self._refresh_target(snapshot, revision, active=active)
-            if target is None:
-                continue
-            active, connection_revision = target
-            if self._runner is not None:
+        rotation: dict[str, str] | None = None
+        with ExitStack() as timers:
+            while not self._closed and self._desired is not None:
+                snapshot = self._desired
+                revision = RuntimeRevision.from_snapshot(snapshot)
+                active = self._active(snapshot)
+                if not self._placement.is_current():
+                    await self._stop_current(deadline=deadline)
+                    return
+                if deadline is not None and active:
+                    return  # A superseded inactive request must not start newer active work.
+                target = await self._refresh_target(snapshot, revision, active=active)
+                if target is None:
+                    continue
+                active, connection_revision = target
+                if self._runner is not None:
+                    if (
+                        active
+                        and self._runner_revision == revision
+                        and self._runner_connection_revision == connection_revision
+                        and self._task is not None
+                        and not self._task.done()
+                        and not self._draining
+                    ):
+                        return
+                    rotation = self._observe_rotation(rotation, timers, revision, connection_revision, active=active)
+                    if not await self._stop_for_revision(revision, deadline=deadline):
+                        return
+                    continue
                 if (
-                    active
-                    and self._runner_revision == revision
-                    and self._runner_connection_revision == connection_revision
-                    and self._task is not None
-                    and not self._task.done()
-                    and not self._draining
+                    not active
+                    or self._retained_content_gate
+                    or (
+                        self._failure is not None
+                        and (
+                            not self._failure.transient or (self._retry_at is not None and _utc_now() < self._retry_at)
+                        )
+                    )
                 ):
                     return
-                if not await self._stop_for_revision(revision, deadline=deadline):
+                await self._start_runner(snapshot, revision, connection_revision)
+                self._complete_rotation_observation(rotation)
+                if self._desired == snapshot or self._draining:
                     return
-                continue
-            if (
-                not active
-                or self._retained_content_gate
-                or (
-                    self._failure is not None
-                    and (not self._failure.transient or (self._retry_at is not None and _utc_now() < self._retry_at))
-                )
-            ):
-                return
-            await self._start_runner(snapshot, revision, connection_revision)
-            if self._desired == snapshot or self._draining:
-                return
+
+    def _observe_rotation(
+        self,
+        labels: dict[str, str] | None,
+        timers: ExitStack,
+        revision: RuntimeRevision,
+        connection_revision: str | None,
+        *,
+        active: bool,
+    ) -> dict[str, str] | None:
+        if (
+            labels is not None
+            or not active
+            or revision != self._runner_revision
+            or self._runner_connection_revision is None
+            or connection_revision == self._runner_connection_revision
+        ):
+            return labels
+        labels = {"result": "failure", "transport": getattr(self._runner, "metric_transport", "unknown")}
+        timers.enter_context(get_metrics_recorder().time(MetricType.KAFKA_CREDENTIAL_ROTATION_DURATION, labels=labels))
+        return labels
+
+    def _complete_rotation_observation(self, labels: dict[str, str] | None) -> None:
+        if labels is not None and self._runner is not None and self._failure is None:
+            labels["result"] = "success"
 
     async def _stop_for_revision(self, revision: RuntimeRevision, *, deadline: float | None) -> bool:
         """Stop the old runner before revalidating held content under a changed publication."""

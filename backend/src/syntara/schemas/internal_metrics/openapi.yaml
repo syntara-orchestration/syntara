@@ -356,6 +356,17 @@ components:
         - workflow_start_latency_ms
         - workflow_completion_rate
         - temporal_execution_service_duration_ms
+        - kafka_publish_send_duration_ms
+        - kafka_publish_attempt_duration_ms
+        - kafka_publish_record_size_bytes
+        - kafka_publish_payload_size_bytes
+        - kafka_publish_temporal_argument_size_bytes
+        - kafka_publish_status
+        - kafka_retry_total
+        - kafka_consume_duration_ms
+        - kafka_trigger_duration_ms
+        - kafka_connect_duration_ms
+        - kafka_credential_rotation_duration_ms
         - scheduled_trigger_fires_total
         - scheduled_trigger_latency_ms
         - tool_execution_duration_ms
@@ -381,6 +392,7 @@ components:
         - error
         - system_overhead
         - api
+        - kafka
         - workflow_engine
         - temporal_worker
         - execution_service

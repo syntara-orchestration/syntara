@@ -9,6 +9,7 @@ class MetricsCategoryType(str, Enum):
     DATABASE = "database"
     ERROR = "error"
     EXECUTION_SERVICE = "execution_service"
+    KAFKA = "kafka"
     LLM = "llm"
     SYSTEM_OVERHEAD = "system_overhead"
     SYSTEM_WIDE = "system_wide"

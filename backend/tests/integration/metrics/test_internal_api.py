@@ -7,7 +7,8 @@ is required.
 
 from __future__ import annotations
 
-from typing import Any
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -24,9 +25,13 @@ from syntara.metrics.internal_api import (
     metrics_store_reset,
     metrics_store_summary,
 )
+from syntara.metrics.kafka_observations import get_kafka_observation_collector
 from syntara.metrics.recorder import MetricsRecorder
 from syntara.metrics.types import MetricType
 from syntara.settings.cache.settings_cache import SettingsCache, set_runtime_settings
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Iterator
 
 _PREFIX = "/_internal/metrics"
 
@@ -54,18 +59,28 @@ def recorder() -> MetricsRecorder:
     )
 
 
+@asynccontextmanager
+async def _metrics_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        await get_kafka_observation_collector().close()
+        get_kafka_observation_collector.cache_clear()
+
+
 @pytest.fixture
-def client(recorder: MetricsRecorder) -> TestClient:
+def client(recorder: MetricsRecorder) -> Iterator[TestClient]:
     """Build a TestClient with internal metrics endpoints and perf_test_mode enabled."""
     set_runtime_settings(_make_mock_cache(perf_test_mode=True))
-    app = FastAPI()
+    app = FastAPI(lifespan=_metrics_lifespan)
     app.get(f"{_PREFIX}/summary")(metrics_store_summary)
     app.get(f"{_PREFIX}/records")(metrics_store_records)
     app.get(f"{_PREFIX}/kpis")(metrics_store_kpis)
     app.get(f"{_PREFIX}/kpis/{{component}}")(metrics_store_component_kpis)
     app.post(f"{_PREFIX}/reset")(metrics_store_reset)
     app.dependency_overrides[get_metrics_recorder] = lambda: recorder
-    return TestClient(app)
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 # ---------------------------------------------------------------------------
@@ -81,14 +96,15 @@ class TestPerfTestModeGuard:
         set_runtime_settings(_make_mock_cache(perf_test_mode=False))
 
     @pytest.fixture
-    def disabled_client(self, recorder: MetricsRecorder) -> TestClient:
-        app = FastAPI()
+    def disabled_client(self, recorder: MetricsRecorder) -> Iterator[TestClient]:
+        app = FastAPI(lifespan=_metrics_lifespan)
         app.get(f"{_PREFIX}/summary")(metrics_store_summary)
         app.get(f"{_PREFIX}/records")(metrics_store_records)
         app.get(f"{_PREFIX}/kpis")(metrics_store_kpis)
         app.post(f"{_PREFIX}/reset")(metrics_store_reset)
         app.dependency_overrides[get_metrics_recorder] = lambda: recorder
-        return TestClient(app)
+        with TestClient(app) as test_client:
+            yield test_client
 
     def test_summary_returns_404(self, disabled_client: TestClient) -> None:
         resp = disabled_client.get(f"{_PREFIX}/summary")
@@ -115,12 +131,11 @@ class TestPerfTestModeGuard:
         assert recorder.store.count() == 1
 
         set_runtime_settings(_make_mock_cache(perf_test_mode=False))
-        app = FastAPI()
+        app = FastAPI(lifespan=_metrics_lifespan)
         app.get(f"{_PREFIX}/summary")(metrics_store_summary)
         app.dependency_overrides[get_metrics_recorder] = lambda: recorder
-        client = TestClient(app)
-
-        resp = client.get(f"{_PREFIX}/summary")
+        with TestClient(app) as client:
+            resp = client.get(f"{_PREFIX}/summary")
         assert resp.status_code == 404
         assert recorder.store.count() == 0
         assert recorder.store_enabled is False

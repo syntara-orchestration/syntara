@@ -23,6 +23,8 @@ from sqlmodel import select
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.services.base import BaseService
+from syntara.metrics.dependencies import get_metrics_recorder
+from syntara.metrics.kafka_observations import PERF_TEST_MODE_SETTING, get_kafka_observation_collector
 from syntara.settings.audit.settings import SettingBulkChangeEvent, SettingChangeEvent
 from syntara.settings.cache.settings_cache import get_runtime_settings
 from syntara.settings.exceptions import OptimisticLockError, SettingNotFoundError, SettingValidationError
@@ -53,8 +55,8 @@ def _format_setting_value(value: Any) -> str | None:  # noqa: ANN401
     return str_value
 
 
-async def _invalidate_and_publish(key: str) -> None:
-    """Invalidate a cached setting and publish the change via Pub/Sub.
+async def _invalidate_and_publish(key: str, *, effective_value: object = None) -> None:
+    """Invalidate a cached setting and apply changes to Kafka capture.
 
     Safe to call when the cache is not initialised — errors are suppressed.
     """
@@ -62,6 +64,12 @@ async def _invalidate_and_publish(key: str) -> None:
         cache = get_runtime_settings()
         await cache.invalidate(key)
         await cache.publish_change(key)
+        if key == PERF_TEST_MODE_SETTING and isinstance(effective_value, bool):
+            collector = get_kafka_observation_collector()
+            if effective_value:
+                await collector.enable()
+            else:
+                await collector.disable(get_metrics_recorder())
 
 
 def setting_to_read(setting: RuntimeSetting) -> RuntimeSettingRead:
@@ -226,7 +234,7 @@ class SettingsService(BaseService):
                     resource_name=snapshot.name,
                 )
             )
-            await _invalidate_and_publish(key)
+            await _invalidate_and_publish(key, effective_value=result.effective_value)
         except Exception as exc:
             await self.session.rollback()
             AuditEventDispatcher.dispatch(
@@ -301,8 +309,8 @@ class SettingsService(BaseService):
                     change_count=len(updates),
                 )
             )
-            for item in updates:
-                await _invalidate_and_publish(item.key)
+            for result in results:
+                await _invalidate_and_publish(result.key, effective_value=result.effective_value)
         except Exception as exc:
             await self.session.rollback()
             AuditEventDispatcher.dispatch(
