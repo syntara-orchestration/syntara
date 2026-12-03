@@ -198,9 +198,9 @@ email-validator==2.3.0 \
     --hash=sha256:80f13f623413e6b197ae73bb10bf4eb0908faf509ad8362c5edeb0be7fd450b4 \
     --hash=sha256:9fc05c37f2f6cf439ff414f8fc46d917929974a82244c20eb10231ba60c54426
     # via pydantic
-execution-plane-client==0.1.31 \
-    --hash=sha256:de1c74abf12f26d9530bd0c41fc067b9cbbe7d4f5a7f01113ac203dad7e83653 \
-    --hash=sha256:fba01b356dae6251b3c329359adc3c14a82fd65c5e3d5f6682aeadeac2141319
+execution-plane-client==0.1.32 \
+    --hash=sha256:a32f2cdf530879f298b8e04d024c8240aaa14a284b45e83744d998d95ddc609f \
+    --hash=sha256:bb96c510edd676134c12f8f2af293924f74062a546d226a9749790fac6409f1d
     # via syntara
 fastapi==0.162.0 \
     --hash=sha256:3785963de305dd09912426cb81f2d230fce98ab3521cdfe97265c8d14983128c \
