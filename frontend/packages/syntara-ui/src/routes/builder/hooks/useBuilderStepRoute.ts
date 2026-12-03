@@ -216,8 +216,7 @@ export function useBuilderStepRoute(options: UseBuilderStepRouteOptions) {
   )
 
   const closeStepEditorWithRoute = useCallback(() => {
-    const flowNodeId =
-      selectedNode?.id ?? (routeStepId ? resolveFlowNodeIdForStableStep(routeStepId, triggers) : null)
+    const flowNodeId = selectedNode?.id ?? (routeStepId ? resolveFlowNodeIdForStableStep(routeStepId, triggers) : null)
     if (flowNodeId) {
       lastCanvasFocusNodeIdRef.current = flowNodeId
     }

@@ -18,8 +18,9 @@ vi.mock('../utils/builderStepRouteIds', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/builderStepRouteIds')>()
   return {
     ...actual,
-    focusWorkflowCanvasStep: (...args: Parameters<typeof actual.focusWorkflowCanvasStep>) =>
-      mockFocusWorkflowCanvasStep(...args),
+    focusWorkflowCanvasStep: (flowNodeId: string) => {
+      mockFocusWorkflowCanvasStep(flowNodeId)
+    },
   }
 })
 

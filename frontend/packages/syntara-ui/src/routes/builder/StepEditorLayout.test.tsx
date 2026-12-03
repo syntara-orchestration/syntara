@@ -527,12 +527,7 @@ describe('StepEditorLayout', () => {
 
   it('moves focus into the dialog panel when a step opens', async () => {
     render(
-      <StepEditorLayout
-        parametersContent={<div>Parameters</div>}
-        showInputPanel={false}
-        nodeId="node-1"
-        mode="edit"
-      />
+      <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} nodeId="node-1" mode="edit" />
     )
 
     const dialog = screen.getByRole('dialog')
