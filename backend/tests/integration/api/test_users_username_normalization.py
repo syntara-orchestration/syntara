@@ -25,13 +25,20 @@ DIRECTORY_URL = "/api/v1/users/directory"
 LOGIN_URL = "/api/v1/auth/login"
 
 # Lookalikes of the built-in "admin": trailing/leading space, zero-width
-# space, soft hyphen, and the case-variant control that was already rejected.
+# space, soft hyphen, blank-glyph and reserved-ignorable characters,
+# NFKC-foldable forms, and the case-variant control that was already rejected.
 ADMIN_LOOKALIKES = [
     "admin ",
     " admin",
     "admin\u200b",
     "admin\ufeff",
     "ad" + "\u00ad" + "min",
+    "admin\u3164",  # hangul filler, renders blank in CJK fonts
+    "admin\u2800",  # braille pattern blank
+    "ad" + "\u2065" + "min",  # reserved default-ignorable
+    "ad" + "\U000e0080" + "min",  # tag block, hidden by shaping engines
+    "\U0001d5ba\U0001d5bd\U0001d5c6\U0001d5c2\U0001d5c7",  # mathematical sans-serif
+    "\uff41\uff44\uff4d\uff49\uff4e",  # fullwidth
     "Admin",
 ]
 
@@ -195,6 +202,97 @@ class TestRenameStoresNormalizedUsername:
         )
 
 
+class TestSpaceLookalikeRejected:
+    """Renames that render like an existing space-containing name must 409.
+
+    HTML collapses whitespace runs and draws no-break spaces like plain
+    spaces, so these variants are indistinguishable from the stored name
+    in the UI.
+    """
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "lookalike",
+        [
+            "john\u00a0smith",  # no-break space
+            "john  smith",  # doubled space
+            "john\u3000smith",  # ideographic space
+        ],
+    )
+    async def test_rename_to_space_lookalike_rejected(
+        self,
+        base_client: AsyncClient,
+        user_factory: Callable[..., Awaitable[User]],
+        lookalike: str,
+    ) -> None:
+        """Renaming to a whitespace variant of an existing name returns 409."""
+        from syntara.api.main import app
+
+        await user_factory(username="john smith", email="john-smith@example.com")
+        attacker = await user_factory(username="space-lookalike-attacker", email="space-attacker@example.com")
+
+        async def override() -> User:
+            return attacker
+
+        app.dependency_overrides[get_current_user] = override
+
+        response = await base_client.patch(f"{USERS_URL}/{attacker.id}", json={"username": lookalike})
+
+        assert response.status_code == 409, (
+            f"Renaming to {lookalike!r} must conflict with 'john smith', got {response.status_code}: {response.text}"
+        )
+
+
+class TestPatchNullUsernameIsNoop:
+    """PATCH {"username": null} means "no change" and must not fail."""
+
+    @pytest.mark.asyncio
+    async def test_null_username_returns_200_and_keeps_name(
+        self,
+        base_client: AsyncClient,
+        user_factory: Callable[..., Awaitable[User]],
+    ) -> None:
+        from syntara.api.main import app
+
+        user = await user_factory(username="null-patch-user", email="null-patch@example.com")
+
+        async def override() -> User:
+            return user
+
+        app.dependency_overrides[get_current_user] = override
+
+        response = await base_client.patch(f"{USERS_URL}/{user.id}", json={"username": None})
+
+        assert response.status_code == 200, response.text
+        assert response.json()["username"] == "null-patch-user"
+
+
+class TestNormalizationExpansionBounded:
+    """Names that grow past the field limit during normalization are rejected."""
+
+    @pytest.mark.asyncio
+    async def test_rename_that_expands_past_max_length_rejected(
+        self,
+        base_client: AsyncClient,
+        user_factory: Callable[..., Awaitable[User]],
+    ) -> None:
+        """255 ligatures pass the raw length check but NFKC doubles them."""
+        from syntara.api.main import app
+
+        user = await user_factory(username="ligature-user", email="ligature@example.com")
+
+        async def override() -> User:
+            return user
+
+        app.dependency_overrides[get_current_user] = override
+
+        response = await base_client.patch(f"{USERS_URL}/{user.id}", json={"username": "\ufb01" * 255})
+
+        assert response.status_code == 422, (
+            f"Expanded username must be rejected, got {response.status_code}: {response.text}"
+        )
+
+
 class TestPaddedLoginCannotUseSpoofedName:
     """Login resolves the normalized name, so a spoofed row is unreachable.
 
@@ -250,4 +348,16 @@ class TestPaddedLoginCannotUseSpoofedName:
 
         assert response.status_code == 200, (
             f"Login with a padded but valid username should succeed, got {response.status_code}: {response.text}"
+        )
+
+    @pytest.mark.asyncio
+    async def test_login_with_oversized_username_rejected(self, base_client: AsyncClient) -> None:
+        """An oversized login username gets 401, not a slow normalization pass."""
+        response = await base_client.post(
+            LOGIN_URL,
+            json={"username": "a" * 100_000, "password": _PASSWORD},
+        )
+
+        assert response.status_code == 401, (
+            f"Oversized login username must fail fast, got {response.status_code}: {response.text}"
         )

@@ -86,6 +86,18 @@ class TestCreateUserNormalizesUsername:
 
     @pytest.mark.asyncio
     @patch("syntara.users.services.user_service.hash_password", return_value="hashed")
+    async def test_fullwidth_name_folds_and_lowercases(self, mock_hash: Mock, test_user: User) -> None:
+        assert mock_hash.return_value == "hashed"
+        mock_session = _mock_session()
+
+        service = UsersService(session=mock_session, user=test_user)
+        await service.create_user(username="\uff42\uff4f\uff42", first_name="Bob", password="whatever-password")  # noqa: S106
+
+        added_user = mock_session.add.call_args[0][0]
+        assert added_user.username == "bob"
+
+    @pytest.mark.asyncio
+    @patch("syntara.users.services.user_service.hash_password", return_value="hashed")
     async def test_whitespace_only_name_rejected(self, mock_hash: Mock, test_user: User) -> None:
         assert mock_hash.return_value == "hashed"
         service = UsersService(session=_mock_session(), user=test_user)
