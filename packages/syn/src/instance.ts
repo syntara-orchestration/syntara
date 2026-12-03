@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
@@ -787,6 +788,7 @@ async function launchFull(
   await ensureNamespace(ctx, connection, start.names.namespace);
   await ensureRedis(ctx, connection, checkout, start);
   const secrets = { worktreeSecrets: join(backend, '.secrets'), sharedCerts: join(ctx.layout.shared, 'certs') };
+  const ca = readFileSync(join(secrets.sharedCerts, 'ca.pem'));
   const environmentFor = (role: HostRole, current: InstanceRecord) =>
     processEnvironment({
       worktree: checkout.worktree,
@@ -811,7 +813,7 @@ async function launchFull(
     api,
     'api',
     420_000,
-    async () => (await httpStatus(`https://localhost:${String(api.ports.api)}/healthz/ready`)) === 200,
+    async () => (await httpStatus(`https://localhost:${String(api.ports.api)}/healthz/ready`, 5_000, ca)) === 200,
   );
 
   const queues: Record<'worker' | 'background-worker', string> = {

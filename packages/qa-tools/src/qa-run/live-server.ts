@@ -498,6 +498,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     response.writeHead(status, {
       'content-type': type.startsWith('image/') || type.startsWith('video/') ? type : `${type}; charset=utf-8`,
       'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
     });
     response.end(body);
   }
@@ -589,8 +590,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (request.method === 'POST' && url.pathname === '/live/frame') {
       if (!sameOrigin() || request.headers['content-type'] !== 'image/jpeg')
         return send(response, 403, JSON.stringify({ error: 'same_origin_required' }));
-      const message = url.searchParams.get('message') ?? 'Viewing the isolated browser';
-      if (message.length > 160) return send(response, 400, JSON.stringify({ error: 'invalid_message' }));
+      const header = request.headers['x-qa-message'];
+      const rawMessage = Array.isArray(header) ? header[0] : header;
+      const message = (rawMessage ?? 'Viewing the isolated browser').replace(/[<>]/g, '').slice(0, 160);
+      if (message.length === 0) return send(response, 400, JSON.stringify({ error: 'invalid_message' }));
       const width = Number(url.searchParams.get('width'));
       const height = Number(url.searchParams.get('height'));
       const requestId = url.searchParams.get('requestId');

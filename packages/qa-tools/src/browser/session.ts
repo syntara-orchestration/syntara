@@ -195,13 +195,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     )
       frames.push(jpeg);
     const frameUrl = new URL('/live/frame', server);
-    frameUrl.searchParams.set('message', message);
     frameUrl.searchParams.set('width', String(viewport.width));
     frameUrl.searchParams.set('height', String(viewport.height));
     if (appliedViewport.id !== null) frameUrl.searchParams.set('requestId', appliedViewport.id);
     const response = await fetch(frameUrl, {
       method: 'POST',
-      headers: { origin: server.origin, 'content-type': 'image/jpeg' },
+      headers: { origin: server.origin, 'content-type': 'image/jpeg', 'x-qa-message': message },
       body: new Uint8Array(jpeg),
     });
     if (!response.ok) throw new Error(`Live frame rejected with HTTP ${response.status}`);
