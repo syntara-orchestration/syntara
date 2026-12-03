@@ -137,9 +137,12 @@ export function BuilderFlowCanvas({
         readOnlyProp ? `${canvasStyles.canvasContainer} ${styles.readonlyCanvas}` : canvasStyles.canvasContainer
       }
     >
+      <span role="status" className="pf-v6-u-screen-reader">
+        {isVersionLoading ? 'Loading version' : ''}
+      </span>
       {effectiveExecutionStatus === 'running' && (
         <div className={canvasStyles.executionSpinner}>
-          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} />
+          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} aria-label="Workflow running" />
         </div>
       )}
       {isVersionLoading && effectiveExecutionStatus !== 'running' && (
