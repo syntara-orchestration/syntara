@@ -5,18 +5,27 @@ export function useScrollToFirstHighlight(searchTerm: string): RefCallback<HTMLD
     (container) => {
       if (!container) return
 
+      let hasScrolled = false
+      let isScrollScheduled = false
       const scrollToFirstMark = () => {
         const firstMark = container.querySelector('mark:not([role="presentation"])')
         if (firstMark && typeof firstMark.scrollIntoView === 'function') {
           firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          hasScrolled = true
         }
       }
-      const observer = new MutationObserver(() => {
-        if (searchTerm) requestAnimationFrame(scrollToFirstMark)
-      })
+      const scheduleScroll = () => {
+        if (!searchTerm || hasScrolled || isScrollScheduled) return
+        isScrollScheduled = true
+        requestAnimationFrame(() => {
+          isScrollScheduled = false
+          scrollToFirstMark()
+        })
+      }
+      const observer = new MutationObserver(scheduleScroll)
 
       observer.observe(container, { childList: true, characterData: true, subtree: true })
-      if (searchTerm) requestAnimationFrame(scrollToFirstMark)
+      scheduleScroll()
 
       return () => observer.disconnect()
     },

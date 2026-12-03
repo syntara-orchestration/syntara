@@ -358,13 +358,24 @@ describe('StepExecutionDetailsPanel', () => {
     expect(screen.getByRole('progressbar')).toBeInTheDocument()
   })
 
-  it('preloads syntax highlighting while activity data is loading', async () => {
+  it('shows fetched JSON while syntax highlighting is still loading', async () => {
     mockIsShikiReady.mockReturnValue(false)
-    mockUseQuery.mockReturnValue({ data: null, isLoading: true, error: null, refetch: vi.fn() })
+    let finishPreload: (() => void) | undefined
+    const preloadPromise = new Promise<void>((resolve) => {
+      finishPreload = resolve
+    })
+    mockPreloadShiki.mockReturnValue(preloadPromise)
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
 
-    await waitFor(() => expect(mockPreloadShiki).toHaveBeenCalledOnce())
+    await waitFor(() => expect(mockPreloadShiki).toHaveBeenCalled())
+    expectCodeToContain('"host"')
+    expectCodeToContain('"10.0.0.1"')
     expect(mockHighlightCode).not.toHaveBeenCalled()
+
+    await act(async () => {
+      finishPreload?.()
+      await preloadPromise
+    })
   })
 
   it('shows empty state when output data is null', () => {
