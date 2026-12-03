@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 import pytest
 from orchestrator_test_sdk.e2e.helpers import poll_execution, poll_for_pending_form_prompt
-from syntara_api_client.models import FormPromptRead, RetryFailureRequest
+from syntara_api_client.models import RetryFailureRequest
 from syntara_api_client.models.execution_status import ExecutionStatus
 from syntara_api_client.types import Unset
 
@@ -18,6 +18,7 @@ from ._helpers import (
     EXECUTION_POLL_TIMEOUT,
     assert_consumer_completed,
     create_form_prompt_execution,
+    get_form_prompt,
     submit_form_prompt,
     wait_for_form_prompt_paused,
 )
@@ -79,9 +80,10 @@ def test_retry_from_failure_retries_form_prompt_after_fixing_submit_label(
     retried_execution_id = UUID(str(retried.id))
     form_execution_cleanup(retried_execution_id)
 
-    retry_prompt = cast("FormPromptRead", poll_for_pending_form_prompt(syntara_api, retried_execution_id))
-    retry_prompt_id = UUID(str(retry_prompt.id))
+    retry_prompt_summary = poll_for_pending_form_prompt(syntara_api, retried_execution_id)
+    retry_prompt_id = UUID(str(retry_prompt_summary.id))
     wait_for_form_prompt_paused(syntara_api, retried_execution_id)
+    retry_prompt = get_form_prompt(syntara_api, retry_prompt_id)
     assert retry_prompt.submit_label == "Continue"
 
     submitted = submit_form_prompt(syntara_api, retry_prompt_id, {"reason": "retry answer"})
