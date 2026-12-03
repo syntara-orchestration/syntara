@@ -62,7 +62,7 @@ The saved first partition set starts at the `read_committed` visible end; newly
 added partitions start at their earliest retained offset. Retries preserve saved
 boundaries. Missing established checkpoints recover automatically from retained beginning.
 Unknown legacy first-set history stays blocked; it never resets to latest. See
-[partition operating guidance](../../docs/kafka-worker-operations.md#partition-initialization-and-upgrade-ambiguity).
+[partition operating guidance](../../docs/kafka.md#reading-positions).
 
 Enable the independent worker explicitly; the flag remains false by default:
 
@@ -109,12 +109,12 @@ uv run --project backend podman-compose --profile kafka rm -f kafka
 Removing this broker destroys its source history. Do not reuse existing
 subscriptions against a newly created fixture broker as if it were the old source.
 Do not run broad volume-removal commands against a stack containing evidence you
-need. See [worker operations](../../docs/kafka-worker-operations.md) for recovery
+need. See [worker operations](../../docs/kafka.md#worker-operations) for recovery
 ordering and retention safeguards. Live startup, TLS compatibility and workflow
 execution of this fixture remain later verification work.
 
 `reset-placement.example.sql` is a manual operational-state example linked from
-the [restore procedure](../../docs/kafka-worker-operations.md#recovery-before-reactivation).
+the [restore procedure](../../docs/kafka.md#migration-and-recovery).
 It is never part of disposable broker initialization, setup or compose startup.
 It requires every old event worker to be stopped and the existing deployment
 UUID. It clears only that deployment's membership and active-generation
