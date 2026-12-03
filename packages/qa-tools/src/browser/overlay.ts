@@ -227,4 +227,3 @@ export function renderInputOverlay(): string {
 export function overlayScriptPath(): string {
   return fileURLToPath(new URL('../../../../.agents/skills/qa-pr-run/scripts/agent-input-overlay.js', import.meta.url));
 }
-
