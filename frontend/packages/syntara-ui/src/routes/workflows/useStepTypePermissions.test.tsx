@@ -9,6 +9,9 @@ import { accessFetchClient } from '../access/accessClient'
 
 import { getStepTypePermissionMessage, useStepTypePermissions } from './useStepTypePermissions'
 
+const STEP_TYPE_DENIAL_MESSAGE =
+  "This workflow contains step types that your assigned policies don't allow you to edit."
+
 vi.mock('../access/accessClient', () => ({
   accessFetchClient: { POST: vi.fn() },
 }))
@@ -112,15 +115,13 @@ describe('useStepTypePermissions', () => {
     { denial_reason: 'policy_deny', denied: true, denied_by: 'no-scripts', denied_scope: 'any' },
     { denied: false, denied_by: '', denial_reason: 'no_matching_allow', denied_project: 'payments' },
   ])('explains a blocked decision without policy details: %j', async (decision) => {
-    const denialReason =
-      "This workflow includes Script steps, but your assigned policies don't allow you to write them."
     vi.mocked(accessFetchClient.POST).mockResolvedValue({
       data: { allowed: false, ...decision },
     })
     const { result } = renderHook(() => useStepTypePermissions(['script'], 'project-1'), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.isChecking).toBe(false))
     expect(result.current.blockedStepTypes).toEqual([{ kind: 'script', label: 'Script' }])
-    expect(getStepTypePermissionMessage(result.current)).toBe(denialReason)
+    expect(getStepTypePermissionMessage(result.current)).toBe(STEP_TYPE_DENIAL_MESSAGE)
   })
 
   it('updates both ways after policy or assignment cache invalidation', async () => {
@@ -144,19 +145,20 @@ describe('useStepTypePermissions', () => {
 describe('getStepTypePermissionMessage', () => {
   it.each([
     {
+      scenario: 'one blocked step type',
       blockedStepTypes: [{ kind: 'wait', label: 'Wait' }],
-      message: "This workflow includes Wait steps, but your assigned policies don't allow you to write them.",
     },
     {
+      scenario: 'multiple blocked step types',
       blockedStepTypes: [
         { kind: 'http_request', label: 'REST API' },
         { kind: 'script', label: 'Script' },
       ],
-      message:
-        "This workflow includes REST API, Script steps, but your assigned policies don't allow you to write them.",
     },
-  ])('formats blocked display labels: $message', ({ blockedStepTypes, message }) => {
-    expect(getStepTypePermissionMessage({ blockedStepTypes, isChecking: false, isError: false })).toBe(message)
+  ])('uses the same message for $scenario', ({ blockedStepTypes }) => {
+    expect(getStepTypePermissionMessage({ blockedStepTypes, isChecking: false, isError: false })).toBe(
+      STEP_TYPE_DENIAL_MESSAGE
+    )
   })
 
   it.each([
