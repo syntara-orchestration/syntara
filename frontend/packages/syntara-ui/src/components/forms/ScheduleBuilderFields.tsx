@@ -236,10 +236,10 @@ function StartDateTimeField({
   )
 }
 
-function buildEndDateValidators(startDate: string): ((date: Date) => string)[] {
+function buildEndDateValidators(startDate: string, endDate: string): ((date: Date) => string)[] {
   return [
     (date: Date) => {
-      if (!startDate) return ''
+      if (!startDate || !endDate) return ''
       const start = new Date(`${startDate}T00:00:00`)
       return date < start ? 'End date must be on or after the start date.' : ''
     },
@@ -251,7 +251,7 @@ function EndDateField({
   startDate,
   dispatch,
 }: Readonly<{ endDate: string; startDate: string; dispatch: DispatchBuilder }>) {
-  const validators = useMemo(() => buildEndDateValidators(startDate), [startDate])
+  const validators = useMemo(() => buildEndDateValidators(startDate, endDate), [endDate, startDate])
   const endBeforeStart = Boolean(endDate && startDate && endDate < startDate)
 
   return (
