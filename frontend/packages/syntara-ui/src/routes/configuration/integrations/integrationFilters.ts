@@ -82,6 +82,10 @@ export function isIntegrationCredentialRequired(type: string, protocol = 'SASL_S
   return type === IntegrationTypeEnum.KAFKA ? protocol === 'SASL_SSL' : CREDENTIAL_REQUIRED_TYPES.has(type)
 }
 
+export function getIntegrationCredentialLabel(type: string | undefined): string {
+  return type === IntegrationTypeEnum.KAFKA ? 'Health check credential' : 'Connection credential'
+}
+
 export function getKafkaCredentialTypes(protocol?: string): string[] {
   return protocol === 'SSL' ? KAFKA_CREDENTIAL_TYPES : KAFKA_LOGIN_TYPES
 }

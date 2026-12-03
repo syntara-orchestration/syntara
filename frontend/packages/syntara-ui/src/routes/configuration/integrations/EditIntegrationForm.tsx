@@ -44,6 +44,7 @@ import { EditSecurityFields } from './EditSecurityFields'
 import { ScopeFields } from './form/ScopeFields'
 import { integrationHelp } from './integrationFieldHelp'
 import {
+  getIntegrationCredentialLabel,
   getKafkaCredentialCompatibilityError,
   getKafkaCredentialTypes,
   getKafkaTlsMode,
@@ -107,10 +108,7 @@ function useEditConnectionCredential(
   const credentialType = useKafkaCredentialType(isKafka ? credentialId : undefined)
   const credentialError = getKafkaCredentialCompatibilityError(credentialType, protocol, skipTlsVerification)
   const isCredentialRequired = isIntegrationCredentialRequired(integrationType ?? '', protocol)
-  const tlsMode =
-    isKafka && !credentialError && (!credentialId || credentialType)
-      ? getKafkaTlsMode(protocol, credentialType)
-      : undefined
+  const tlsMode = isKafka && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
 
   return {
     isKafka,
@@ -215,7 +213,7 @@ function EditIntegrationFormFields({
 
       <div>
         <Title headingLevel="h2" size="lg" className={styles.credentialHeading}>
-          Connection credential
+          {getIntegrationCredentialLabel(integration.integration_type)}
         </Title>
         <Content component={ContentVariants.p} className={styles.credentialDescription}>
           {credentialDescription}
@@ -242,11 +240,11 @@ function EditIntegrationFormFields({
             allowCreate
             placeholder="Select a credential"
             labelHelp={integrationHelp.healthCheckCredential}
+            hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
             errorMessage={credentialError}
           />
         )}
       </SynFormField>
-      {tlsMode && <Content component={ContentVariants.small}>{tlsMode}</Content>}
 
       <FormGroup fieldId="test-connection">
         <Button
