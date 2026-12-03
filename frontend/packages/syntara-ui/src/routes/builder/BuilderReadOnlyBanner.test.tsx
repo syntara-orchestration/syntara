@@ -3,12 +3,17 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { createTestRouter } from '../../test/createTestRouter'
+
 import { BuilderReadOnlyBanner } from './BuilderReadOnlyBanner'
+
+vi.mock('@tanstack/react-router', async () => vi.importActual('@tanstack/react-router'))
 
 describe('BuilderReadOnlyBanner', () => {
   it('keeps an empty status region mounted when editing is available', () => {
     render(<BuilderReadOnlyBanner canEdit={true} isLoading={false} isBuiltin={false} />)
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(screen.queryByText('You are viewing this workflow in read-only mode.')).not.toBeInTheDocument()
   })
 
   it('keeps the status region quiet while the permission check is pending', () => {
@@ -54,9 +59,10 @@ describe('BuilderReadOnlyBanner', () => {
     expect(screen.getByText('This is a built-in workflow.')).toBeInTheDocument()
   })
 
-  it('renders builtin body text when isBuiltin is true', () => {
-    render(<BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={true} />)
+  it('renders built-in messaging when a built-in workflow includes blocked step types', () => {
+    render(<BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={true} hasBlockedStepTypes />)
     expect(screen.getByText('Built-in workflows cannot be modified.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'permissions' })).not.toBeInTheDocument()
   })
 
   it('renders read-only title when not builtin and cannot edit', () => {
@@ -73,25 +79,27 @@ describe('BuilderReadOnlyBanner', () => {
     ).toBeInTheDocument()
   })
 
-  it('lists blocked step display names without policy details', () => {
-    render(
-      <BuilderReadOnlyBanner
-        canEdit={false}
-        isLoading={false}
-        isBuiltin={false}
-        blockedStepTypes={[
-          { kind: 'script', label: 'Script' },
-          { kind: 'http_request', label: 'REST API' },
-        ]}
-      />
+  it('links to profile permissions when step types are blocked', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={false} hasBlockedStepTypes />,
+      { wrapper: createTestRouter() }
     )
 
+    const permissionsLink = await screen.findByRole('link', { name: 'permissions' })
+    expect(permissionsLink).toHaveAttribute('href', '/my-profile/permissions')
+    await user.tab()
+    expect(permissionsLink).toHaveFocus()
+    expect(screen.getByText('Info alert:')).toBeInTheDocument()
     expect(screen.getByText('You are viewing this workflow in read-only mode.')).toBeInTheDocument()
     expect(
       screen.getByText(
-        "This workflow includes Script, REST API steps, but your assigned policies don't allow you to write them."
+        (_, element) =>
+          element?.textContent ===
+          "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
       )
     ).toBeInTheDocument()
+    expect(await axe(container)).toHaveNoViolations()
   })
 
   it('offers a retry action when permission checks fail', async () => {
@@ -119,28 +127,6 @@ describe('BuilderReadOnlyBanner', () => {
 
   it('has no accessibility violations when showing read-only banner', async () => {
     const { container } = render(<BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={false} />)
-    expect(await axe(container)).toHaveNoViolations()
-  })
-  it('shows an info alert with the Script explanation instead of policy details', async () => {
-    const { container } = render(
-      <BuilderReadOnlyBanner
-        canEdit={false}
-        isLoading={false}
-        isBuiltin={false}
-        blockedStepTypes={[
-          {
-            kind: 'script',
-            label: 'Script',
-          },
-        ]}
-      />
-    )
-    expect(screen.getByText('Info alert:')).toBeInTheDocument()
-    expect(screen.getByText('You are viewing this workflow in read-only mode.')).toBeInTheDocument()
-    expect(
-      screen.getByText("This workflow includes Script steps, but your assigned policies don't allow you to write them.")
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/step_type:write|step-type-readonly-denied/)).not.toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
   })
 })
