@@ -80,6 +80,21 @@
       },
       "credential_bindings": {
         "$ref": "../common-definitions.schema.json#/$defs/credential_bindings"
+      },
+      "execution_profile": {
+        "type": ["object", "null"],
+        "description": "Execution Plane placement. Omit it to use native HTTP.",
+        "required": ["type", "execution_target_id"],
+        "properties": {
+          "type": { "const": "execution_target" },
+          "execution_target_id": { "type": "string", "format": "uuid" }
+        },
+        "additionalProperties": false
+      },
+      "integration_id": {
+        "type": ["string", "null"],
+        "format": "uuid",
+        "description": "HTTP integration authorizing the HTTPS origin and bearer credential."
       }
     },
     "additionalProperties": false
