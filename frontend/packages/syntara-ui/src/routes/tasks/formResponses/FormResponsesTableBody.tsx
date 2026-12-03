@@ -1,9 +1,7 @@
-import { Flex, FlexItem } from '@patternfly/react-core'
-import { RhUiCaretDownIcon, RhUiCaretRightIcon } from '@patternfly/react-icons'
 import { ExpandableRowContent, Tbody, Td, Tr } from '@patternfly/react-table'
 import { Fragment } from 'react'
 
-import groupedTableStyles from '../../../components/groupedTable.module.css'
+import { ProjectGroupHeaderRow } from '../../../components/ProjectGroupHeaderRow'
 import { DateCell } from '../../../components/table/DateCell'
 import { LinkCell } from '../../../components/table/LinkCell'
 import { UserTimestamp } from '../../../components/table/UserTimestamp'
@@ -134,30 +132,29 @@ export function GroupedFormResponsesTableBody({
 
   return (
     <>
-      {[...groupedRows.entries()].map(([projectId, { project, rows }]) => (
-        <Tbody key={projectId}>
-          <Tr className={groupedTableStyles.groupHeader} onClick={() => onToggleProject(projectId)}>
-            <Td colSpan={6}>
-              <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }}>
-                <FlexItem>{collapsedProjects.has(projectId) ? <RhUiCaretRightIcon /> : <RhUiCaretDownIcon />}</FlexItem>
-                <FlexItem>
-                  <strong>{project?.name ?? (projectId === 'unknown' ? 'No project' : projectId)}</strong>
-                </FlexItem>
-              </Flex>
-            </Td>
-          </Tr>
-          {!collapsedProjects.has(projectId) &&
-            rows.map((row) => (
-              <FormResponseRow
-                key={row.id}
-                row={row}
-                rowIndex={rowIndexMap.get(row.id) ?? 0}
-                isExpanded={expandedRows.has(row.id)}
-                onToggleRow={onToggleRow}
-              />
-            ))}
-        </Tbody>
-      ))}
+      {[...groupedRows.entries()].map(([projectId, { project, rows }]) => {
+        return (
+          <Tbody key={projectId}>
+            <ProjectGroupHeaderRow
+              projectId={projectId}
+              projectName={project?.name}
+              isCollapsed={collapsedProjects.has(projectId)}
+              colSpan={6}
+              onToggle={() => onToggleProject(projectId)}
+            />
+            {!collapsedProjects.has(projectId) &&
+              rows.map((row) => (
+                <FormResponseRow
+                  key={row.id}
+                  row={row}
+                  rowIndex={rowIndexMap.get(row.id) ?? 0}
+                  isExpanded={expandedRows.has(row.id)}
+                  onToggleRow={onToggleRow}
+                />
+              ))}
+          </Tbody>
+        )
+      })}
     </>
   )
 }

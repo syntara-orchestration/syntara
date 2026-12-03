@@ -48,8 +48,10 @@ vi.mock('../../hooks/routing/useLocation', () => ({
 }))
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
+  const { MockLink } = await import('../../test/setup')
   return {
     ...actual,
+    Link: MockLink,
     useNavigate: () => mockNavigate,
     useParams: vi.fn(() => ({ executionId: 'exec-123' })),
     useRouterState: vi.fn(() => ''),
@@ -352,6 +354,7 @@ vi.mock('./hooks/useExecutionStepClick', () => ({
 describe('ExecutionDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockExecutionQuery.data.status = 'running'
     mockNavigate.mockClear()
     vi.mocked(useParams).mockReturnValue({ executionId: 'exec-123' })
     vi.mocked(useRouterState).mockReturnValue('' as never)
@@ -382,6 +385,28 @@ describe('ExecutionDetail', () => {
 
     expect(screen.getByText('Test Workflow')).toBeInTheDocument()
     expect(screen.getByText('Running')).toBeInTheDocument()
+  })
+
+  it('moves focus into retry review and restores it to the retry trigger when closed', async () => {
+    const user = userEvent.setup()
+    const originalStatus = mockExecutionQuery.data.status
+    mockExecutionQuery.data.status = 'failed'
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ExecutionDetail />
+      </QueryClientProvider>
+    )
+
+    const retryTrigger = screen.getByRole('button', { name: 'Retry run' })
+    await user.click(retryTrigger)
+    await user.click(screen.getByRole('menuitem', { name: 'Retry run from failure' }))
+
+    expect(await screen.findByTestId('retry-from-failure-panel')).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry run' })).toHaveFocus())
+    mockExecutionQuery.data.status = originalStatus
   })
 
   it('renders BuilderContent with execution view props', () => {
@@ -523,8 +548,7 @@ describe('ExecutionDetail', () => {
     )
   })
 
-  it('navigates to workflow builder when Back to editor button is clicked', async () => {
-    const user = userEvent.setup()
+  it('links to the workflow builder from Back to editor', () => {
     const queryClient = new QueryClient()
     render(
       <QueryClientProvider client={queryClient}>
@@ -532,10 +556,7 @@ describe('ExecutionDetail', () => {
       </QueryClientProvider>
     )
 
-    const backButton = screen.getByRole('button', { name: 'Back to editor' })
-    await user.click(backButton)
-
-    expect(mockNavigate).toHaveBeenCalledWith({ to: '/workflow-builder/$workflowId', params: { workflowId: 'wf-456' } })
+    expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/workflow-builder/wf-456')
   })
 
   it('preserves history panel state when navigating to different execution', async () => {

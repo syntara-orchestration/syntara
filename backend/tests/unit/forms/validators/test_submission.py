@@ -131,6 +131,17 @@ class TestSubmissionFlow:
 
         assert cleaned == {"name": "bob", "age": 30, "subscribe": True, "start": "2026-01-05"}
 
+    def test_masked_text_trims_outer_whitespace(self) -> None:
+        """Masked text values trim outer whitespace like other text fields."""
+        form = _form(_field("text", "secret", display="masked"))
+        cleaned = validate_form_submission(form, {"secret": "  token  "})
+        assert cleaned == {"secret": "token"}
+
+    def test_non_masked_text_trims_outer_whitespace(self) -> None:
+        form = _form(_field("text", "name"))
+        cleaned = validate_form_submission(form, {"name": "  ada  "})
+        assert cleaned == {"name": "ada"}
+
     def test_absent_optional_text_field_has_empty_output(self) -> None:
         """An absent optional text field is emitted with its type-compatible empty value."""
         cleaned = validate_form_submission(_form(_field("text", "name")), {})

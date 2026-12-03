@@ -1,0 +1,26 @@
+.badgeAnchor {
+  position: absolute;
+  bottom: -20px;
+  right: -20px;
+  width: 48px;
+  height: 48px;
+  z-index: 10;
+  overflow: visible;
+}
+
+.badgeCircle {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: var(--pf-t--global--background--color--primary--default);
+  border-width: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.retryOrigin {
+  outline: var(--pf-t--global--border--width--regular) solid var(--pf-t--global--color--status--warning--default);
+  outline-offset: var(--pf-t--global--spacer--xs);
+}

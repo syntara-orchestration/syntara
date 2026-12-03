@@ -449,7 +449,7 @@ class TestFormPromptSubmitAPI:
         assert response.status_code == 422
         assert response.json()["detail"] == "Form validation failed: reason: This field is required"
 
-    async def test_submit_padded_text_and_masked_text_are_persisted_trimmed(
+    async def test_submit_padded_text_is_trimmed_including_masked_fields(
         self,
         auth_client: AsyncClient,
         test_db_session: AsyncSession,

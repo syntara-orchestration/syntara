@@ -1,8 +1,8 @@
 import type { Node } from '@xyflow/react'
 
-/* eslint-disable max-lines -- reducer cases for builder UI state */
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
+import { initWorkflowRunPanelState } from './builderReducerInitRunPanel'
 import type { FlowPosition } from './types'
 import { isFormDefinitionValidationFindingForNode } from './utils/validation/formDefinitionValidationFindings'
 
@@ -110,7 +110,13 @@ export type BuilderAction =
   | { type: 'SET_SELECTED_TRIGGER'; payload: number }
   | {
       type: 'INIT_WORKFLOW'
-      payload: { name: string; description: string; initialViewVersion?: number | null }
+      payload: {
+        name: string
+        description: string
+        initialViewVersion?: number | null
+        /** Keep pinned run panel when INIT races copy-to-editor on the same mount. */
+        preserveMostRecentRun?: boolean
+      }
     }
   | { type: 'SET_VALIDATION_ERRORS'; payload: ValidationError[]; source?: ValidationSource }
   | { type: 'CLEAR_VALIDATION_ERRORS' }
@@ -493,9 +499,10 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
         ...state,
         mostRecentRunPanelOpen: false,
       }
-    case 'INIT_WORKFLOW':
+    case 'INIT_WORKFLOW': {
       // SECURITY: Reset all UI state when initializing a new workflow
       // Prevents stale UI state (selected nodes, open panels) from persisting across workflow changes
+      const runPanel = initWorkflowRunPanelState(state, action.payload.preserveMostRecentRun)
       return {
         ...state,
         // Reset workflow metadata
@@ -512,9 +519,7 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
         versionHistoryOpen: action.payload.initialViewVersion != null,
         viewingVersion: action.payload.initialViewVersion ?? null,
         selectedTriggerIndex: 0,
-        mostRecentExecutionId: null,
-        copiedRunActivityIds: null,
-        mostRecentRunPanelOpen: false,
+        ...runPanel,
         validationErrors: [],
         validationBannerDismissed: false,
         validationSource: null,
@@ -527,42 +532,10 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
         replacementNodeId: null,
         newNodeDesiredPosition: null,
       }
+    }
     default:
       return state
   }
 }
 
-// Initial state factory
-export function getInitialBuilderState(): BuilderState {
-  return {
-    confirmDialogOpen: false,
-    deleteDialogOpen: false,
-    unsavedStepEditorDialogOpen: false,
-    detailsOpen: false,
-    historyCardOpen: false,
-    versionHistoryOpen: false,
-    viewingVersion: null,
-    isKebabOpen: false,
-    addStepPanelOpen: false,
-    stepEditorMode: null,
-    stepEditorStepTypeId: null,
-    stepEditorStepSubtypeId: null,
-    selectedNode: null,
-    sourceNodeId: null,
-    targetNodeId: null,
-    edgeIdToReplace: null,
-    sourceHandle: undefined,
-    targetHandle: undefined,
-    replacementNodeId: null,
-    newNodeDesiredPosition: null,
-    mostRecentExecutionId: null,
-    copiedRunActivityIds: null,
-    mostRecentRunPanelOpen: false,
-    selectedTriggerIndex: 0,
-    workflowName: '',
-    workflowDescription: '',
-    validationErrors: [],
-    validationBannerDismissed: false,
-    validationSource: null,
-  }
-}
+export { getInitialBuilderState } from './builderInitialState'

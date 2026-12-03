@@ -300,7 +300,7 @@ describe('GroupedFormResponsesTableBody', () => {
     expect(screen.queryByRole('link', { name: 'Collect input' })).not.toBeInTheDocument()
   })
 
-  it('calls onToggleProject when the group header is clicked', async () => {
+  it('calls onToggleProject when the group header button is activated', async () => {
     const onToggleProject = vi.fn()
     const user = userEvent.setup()
     const Wrapper = createWrapper()
@@ -318,8 +318,56 @@ describe('GroupedFormResponsesTableBody', () => {
       </Wrapper>
     )
 
-    await user.click(screen.getByText('Project Alpha'))
+    const toggle = screen.getByRole('button', { name: /Project Alpha/i })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await user.click(toggle)
     expect(onToggleProject).toHaveBeenCalledWith('proj-1')
+  })
+
+  it('toggles the group from the keyboard', async () => {
+    const onToggleProject = vi.fn()
+    const user = userEvent.setup()
+    const Wrapper = createWrapper()
+    render(
+      <Wrapper>
+        <Table aria-label="Form responses" isExpandable>
+          <GroupedFormResponsesTableBody
+            groupedRows={groupedRows}
+            collapsedProjects={new Set()}
+            onToggleProject={onToggleProject}
+            expandedRows={new Set()}
+            onToggleRow={vi.fn()}
+          />
+        </Table>
+      </Wrapper>
+    )
+
+    const toggle = screen.getByRole('button', { name: /Project Alpha/i })
+    toggle.focus()
+    await user.keyboard('{Enter}')
+    expect(onToggleProject).toHaveBeenCalledWith('proj-1')
+    onToggleProject.mockClear()
+    await user.keyboard(' ')
+    expect(onToggleProject).toHaveBeenCalledWith('proj-1')
+  })
+
+  it('reflects collapsed state with aria-expanded false', () => {
+    const Wrapper = createWrapper()
+    render(
+      <Wrapper>
+        <Table aria-label="Form responses" isExpandable>
+          <GroupedFormResponsesTableBody
+            groupedRows={groupedRows}
+            collapsedProjects={new Set(['proj-1'])}
+            onToggleProject={vi.fn()}
+            expandedRows={new Set()}
+            onToggleRow={vi.fn()}
+          />
+        </Table>
+      </Wrapper>
+    )
+
+    expect(screen.getByRole('button', { name: /Project Alpha/i })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('shows the project id when the project record is missing', () => {
@@ -360,5 +408,45 @@ describe('GroupedFormResponsesTableBody', () => {
     )
 
     expect(screen.getByText('No project')).toBeInTheDocument()
+  })
+
+  it('has no accessibility violations when project groups are expanded', async () => {
+    const Wrapper = createWrapper()
+    const { container } = render(
+      <Wrapper>
+        <Table aria-label="Form responses" isExpandable>
+          <GroupedFormResponsesTableBody
+            groupedRows={groupedRows}
+            collapsedProjects={new Set()}
+            onToggleProject={vi.fn()}
+            expandedRows={new Set()}
+            onToggleRow={vi.fn()}
+          />
+        </Table>
+      </Wrapper>
+    )
+
+    expect(screen.getByRole('button', { name: /Project Alpha/i })).toHaveAttribute('aria-expanded', 'true')
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('has no accessibility violations when project groups are collapsed', async () => {
+    const Wrapper = createWrapper()
+    const { container } = render(
+      <Wrapper>
+        <Table aria-label="Form responses" isExpandable>
+          <GroupedFormResponsesTableBody
+            groupedRows={groupedRows}
+            collapsedProjects={new Set(['proj-1'])}
+            onToggleProject={vi.fn()}
+            expandedRows={new Set()}
+            onToggleRow={vi.fn()}
+          />
+        </Table>
+      </Wrapper>
+    )
+
+    expect(screen.getByRole('button', { name: /Project Alpha/i })).toHaveAttribute('aria-expanded', 'false')
+    expect(await axe(container)).toHaveNoViolations()
   })
 })
