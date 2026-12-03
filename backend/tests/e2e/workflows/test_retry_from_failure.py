@@ -93,7 +93,7 @@ def _workflow_definition(
 ) -> dict[str, Any]:
     return {
         "name": name,
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": nodes,
         "edges": edges,
