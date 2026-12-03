@@ -107,7 +107,7 @@ export function StepExecutionDataPane({
         return <InputTableView data={data} searchTerm={searchTerm} />
       case 'json':
         return (
-          <div className={isErrorState ? styles.errorText : undefined}>
+          <div className={isErrorState ? styles.errorCodeBlock : undefined}>
             <SynCodeBlock enableCopy enableExpand expandTitle={`${title} JSON`} noMaxHeight copyContent={jsonText}>
               {highlightedJson ?? jsonText}
             </SynCodeBlock>
