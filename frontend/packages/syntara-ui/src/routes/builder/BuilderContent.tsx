@@ -70,7 +70,15 @@ type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 /* eslint-disable max-lines */
 // eslint-disable-next-line max-lines-per-function, complexity
 export function BuilderContent(props: BuilderContentProps) {
-  const { workflow, isNew, workflowId, executionCopy, initialViewVersion } = props
+  const {
+    workflow,
+    isNew,
+    workflowId,
+    executionCopy,
+    pendingCopyNavigation,
+    copyNavigationExecutionId,
+    initialViewVersion,
+  } = props
   const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
   const navigate = useNavigate()
   const setLocation = useCallback(
@@ -171,7 +179,7 @@ export function BuilderContent(props: BuilderContentProps) {
     mostRecentRunPanelOpen,
   })
 
-  useBuilderWorkflowLifecycle({
+  const { isWorkflowInitialized } = useBuilderWorkflowLifecycle({
     workflowId,
     isNew,
     workflow,
@@ -185,8 +193,34 @@ export function BuilderContent(props: BuilderContentProps) {
     setWorkflow,
     setStoredEdges,
     loadWorkflowWithEdges,
+    pendingExecutionCopy: !!executionCopy || !!pendingCopyNavigation,
   })
-  useExecutionCopyToEditor({ executionCopy, dispatch, markDirty, showSuccess })
+  useEffect(() => {
+    if (!pendingCopyNavigation || !copyNavigationExecutionId) return
+    if (!isWorkflowInitialized) return
+    if (mostRecentExecutionId === copyNavigationExecutionId && mostRecentRunPanelOpen) return
+    dispatch({
+      type: 'SET_MOST_RECENT_EXECUTION',
+      payload: { executionId: copyNavigationExecutionId },
+    })
+  }, [
+    pendingCopyNavigation,
+    copyNavigationExecutionId,
+    isWorkflowInitialized,
+    mostRecentExecutionId,
+    mostRecentRunPanelOpen,
+    dispatch,
+  ])
+
+  useExecutionCopyToEditor({
+    executionCopy,
+    isWorkflowInitialized,
+    mostRecentExecutionId,
+    mostRecentRunPanelOpen,
+    dispatch,
+    markDirty,
+    showSuccess,
+  })
 
   const initialViewVersionRef = useRef(initialViewVersion)
   useEffect(() => {
@@ -293,6 +327,8 @@ export function BuilderContent(props: BuilderContentProps) {
     handleMostRecentResize,
     handleMostRecentNodeSelect,
     handleCloseMostRecentRunPanel,
+    isPanelExpanded: isMostRecentRunPanelExpanded,
+    panelExpandControl: mostRecentPanelExpandControl,
   } = useBuilderLiveRunPanel({
     mostRecentExecutionId,
     mostRecentRunPanelOpen,
@@ -669,36 +705,38 @@ export function BuilderContent(props: BuilderContentProps) {
                     style={{ pointerEvents: isStepEditorOpen && !versionPanel.isViewingVersion ? 'none' : 'auto' }}
                   >
                     <SynPanelStack>
-                      <SynPanelStackItem isFilled>
-                        <SynPanel hasNoPadding isFullHeight className={styles.canvasPanel}>
-                          <VersionInfoCard
-                            title={versionPanel.viewedVersionName}
-                            date={versionPanel.viewedVersionDate}
-                            description={versionPanel.viewedVersionDescription}
-                            publishedAt={versionPanel.viewedVersionPublishedAt}
-                            unpublishedAt={versionPanel.viewedVersionUnpublishedAt}
-                          />
-                          <BuilderFlow
-                            workflowId={workflowId}
-                            readOnly={versionPanel.isViewingVersion}
-                            canEdit={builderPermissions.canEdit}
-                            panelOpen={isAddStepPanelOpen || !!selectedNode}
-                            activeEdgeButtonNodeId={isAddStepPanelOpen ? sourceNodeId : null}
-                            activeEdgeButtonHandle={isAddStepPanelOpen ? sourceHandle : null}
-                            activeEdgeId={isAddStepPanelOpen ? edgeIdToReplace : null}
-                            executionStatus={canvasExecutionStatus}
-                            copiedRunActivityIds={copiedRunActivityIds}
-                            disableDeleteKey={isStepEditorOpen}
-                            disableSpacePanning={isStepEditorOpen || confirmDialogOpen}
-                            onNodeClick={wrappedHandleNodeClick}
-                            onAddNodeFromEdge={handleAddNodeFromEdge}
-                            onNodesDeleted={handleNodesDeleted}
-                            newNodeDesiredPosition={state.newNodeDesiredPosition}
-                            onClearDesiredPosition={handleClearDesiredPosition}
-                            validationErrors={state.validationErrors}
-                          />
-                        </SynPanel>
-                      </SynPanelStackItem>
+                      {!(showMostRecentRunPanelInEditor && isMostRecentRunPanelExpanded) && (
+                        <SynPanelStackItem isFilled>
+                          <SynPanel hasNoPadding isFullHeight className={styles.canvasPanel}>
+                            <VersionInfoCard
+                              title={versionPanel.viewedVersionName}
+                              date={versionPanel.viewedVersionDate}
+                              description={versionPanel.viewedVersionDescription}
+                              publishedAt={versionPanel.viewedVersionPublishedAt}
+                              unpublishedAt={versionPanel.viewedVersionUnpublishedAt}
+                            />
+                            <BuilderFlow
+                              workflowId={workflowId}
+                              readOnly={versionPanel.isViewingVersion}
+                              canEdit={builderPermissions.canEdit}
+                              panelOpen={isAddStepPanelOpen || !!selectedNode}
+                              activeEdgeButtonNodeId={isAddStepPanelOpen ? sourceNodeId : null}
+                              activeEdgeButtonHandle={isAddStepPanelOpen ? sourceHandle : null}
+                              activeEdgeId={isAddStepPanelOpen ? edgeIdToReplace : null}
+                              executionStatus={canvasExecutionStatus}
+                              copiedRunActivityIds={copiedRunActivityIds}
+                              disableDeleteKey={isStepEditorOpen}
+                              disableSpacePanning={isStepEditorOpen || confirmDialogOpen}
+                              onNodeClick={wrappedHandleNodeClick}
+                              onAddNodeFromEdge={handleAddNodeFromEdge}
+                              onNodesDeleted={handleNodesDeleted}
+                              newNodeDesiredPosition={state.newNodeDesiredPosition}
+                              onClearDesiredPosition={handleClearDesiredPosition}
+                              validationErrors={state.validationErrors}
+                            />
+                          </SynPanel>
+                        </SynPanelStackItem>
+                      )}
                       {showMostRecentRunPanelInEditor && mostRecentExecutionId && (
                         <ExecutionDetailsPanelWrapper
                           executionId={mostRecentExecutionId}
@@ -710,6 +748,8 @@ export function BuilderContent(props: BuilderContentProps) {
                           onResize={handleMostRecentResize}
                           isTerminalStatus={isTerminalStatus}
                           onClosePanel={handleCloseMostRecentRunPanel}
+                          isPanelExpanded={isMostRecentRunPanelExpanded}
+                          panelExpandControl={mostRecentPanelExpandControl}
                         />
                       )}
                     </SynPanelStack>
