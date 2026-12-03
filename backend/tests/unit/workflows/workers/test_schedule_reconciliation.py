@@ -1,17 +1,20 @@
 """Unit tests for the schedule reconciliation worker.
 
 Tests the diff-based reconciliation callback that creates missing
-Temporal Schedules and deletes orphans.
+Temporal Schedules, deletes orphans and re-routes builtin schedules that
+are on the wrong task queue.
 """
 
 import asyncio
 from collections.abc import AsyncIterator, Generator
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import Select
+from temporalio.client import ScheduleActionStartWorkflow, ScheduleAlreadyRunningError
 
 import syntara.workflows.services.scheduled_trigger_service as scheduled_trigger_service_mod
 from syntara.core.config.base import get_settings
@@ -521,3 +524,193 @@ class TestBuiltinScheduleRoutedToBackgroundQueue:
 
         assert calls_by_id[builtin_schedule_id].action.task_queue == settings.background_task_queue
         assert calls_by_id[regular_schedule_id].action.task_queue == settings.task_queue
+
+
+def _described_on(task_queue: str) -> SimpleNamespace:
+    """Stand-in for a schedule description whose action targets *task_queue*."""
+    action = ScheduleActionStartWorkflow(
+        "scheduled_workflow_launcher",
+        args=[],
+        id="scheduled-run",
+        task_queue=task_queue,
+    )
+    return SimpleNamespace(schedule=SimpleNamespace(action=action))
+
+
+def _client_with_schedules(
+    descriptions: dict[str, SimpleNamespace | BaseException],
+) -> tuple[MagicMock, dict[str, MagicMock]]:
+    """Build a Temporal client mock with one schedule handle per schedule ID.
+
+    ``describe()`` returns the given description, or raises it when it is an
+    exception. Returns the client and its handles keyed by schedule ID.
+    """
+    handles: dict[str, MagicMock] = {}
+    for schedule_id, described in descriptions.items():
+        handle = MagicMock()
+        if isinstance(described, BaseException):
+            handle.describe = AsyncMock(side_effect=described)
+        else:
+            handle.describe = AsyncMock(return_value=described)
+        handle.update = AsyncMock()
+        handles[schedule_id] = handle
+
+    client = MagicMock()
+    client.get_schedule_handle = MagicMock(side_effect=handles.__getitem__)
+    return client, handles
+
+
+async def _async_iter_schedules(schedule_ids: list[str]) -> AsyncIterator[SimpleNamespace]:
+    """Stand-in for ``client.list_schedules()`` yielding one entry per schedule ID."""
+    for schedule_id in schedule_ids:
+        yield SimpleNamespace(id=schedule_id)
+
+
+class TestExistingBuiltinScheduleRerouted:
+    """An existing builtin schedule on the wrong task queue is moved to the background queue.
+
+    A schedule that already exists is not "missing", so the create path never
+    sees it. Reconciliation must describe existing builtin schedules and
+    update the ones whose action targets another queue.
+    """
+
+    _CONFIG: ClassVar[dict[str, Any]] = {"schedule_type": "cron", "cron": "0 9 * * *"}
+
+    @pytest.fixture(autouse=True)
+    def _reset_temporal_client_cache(self) -> Generator[None]:
+        scheduled_trigger_service_mod._search_attr_available = None
+        yield
+        scheduled_trigger_service_mod._search_attr_available = None
+
+    def _row(self, workflow_id: str, node_id: str, *, is_builtin: bool) -> tuple[str, list[dict[str, Any]], bool]:
+        triggers = _make_triggers(scheduled_triggers=[{"id": node_id, "parameters": self._CONFIG}])
+        return (workflow_id, triggers, is_builtin)
+
+    @pytest.mark.asyncio
+    async def test_builtin_schedule_on_regular_queue_is_updated_to_background_queue(self) -> None:
+        """The existing builtin schedule is updated; the regular workflow's schedule is not touched."""
+        settings = get_settings()
+        assert settings.background_task_queue != settings.task_queue
+        builtin_wf_id = str(uuid4())
+        regular_wf_id = str(uuid4())
+        session_factory = _make_expected_schedules_session_factory(
+            [
+                self._row(builtin_wf_id, "t_builtin", is_builtin=True),
+                self._row(regular_wf_id, "t_regular", is_builtin=False),
+            ]
+        )
+        builtin_schedule_id = build_schedule_id(builtin_wf_id, "t_builtin")
+        regular_schedule_id = build_schedule_id(regular_wf_id, "t_regular")
+
+        mock_client, handles = _client_with_schedules(
+            {
+                builtin_schedule_id: _described_on(settings.task_queue),
+                regular_schedule_id: _described_on(settings.task_queue),
+            }
+        )
+        mock_client.list_schedules = AsyncMock(
+            return_value=_async_iter_schedules([builtin_schedule_id, regular_schedule_id])
+        )
+        # The schedule exists, so the service falls back from create to update.
+        mock_client.create_schedule = AsyncMock(side_effect=ScheduleAlreadyRunningError())
+
+        # Only the Temporal client is mocked; ScheduledTriggerService is not patched.
+        scheduled_trigger_service_mod._search_attr_available = False
+
+        with patch.object(
+            scheduled_trigger_service_mod,
+            "_get_shared_client",
+            AsyncMock(return_value=mock_client),
+        ):
+            await reconcile_scheduled_triggers(session_factory)
+
+        handles[regular_schedule_id].describe.assert_not_called()
+        handles[regular_schedule_id].update.assert_not_called()
+
+        handles[builtin_schedule_id].update.assert_awaited_once()
+        updater = handles[builtin_schedule_id].update.call_args.args[0]
+        assert updater(MagicMock()).schedule.action.task_queue == settings.background_task_queue
+
+    @pytest.mark.asyncio
+    async def test_builtin_schedule_on_background_queue_is_left_alone(self) -> None:
+        """A builtin schedule already on the background queue causes no write."""
+        settings = get_settings()
+        wf_id = str(uuid4())
+        session_factory = _make_expected_schedules_session_factory([self._row(wf_id, "t1", is_builtin=True)])
+        schedule_id = build_schedule_id(wf_id, "t1")
+        mock_client, handles = _client_with_schedules({schedule_id: _described_on(settings.background_task_queue)})
+
+        with patch(_PATCH_SVC) as mock_svc_cls:
+            mock_svc = mock_svc_cls.return_value
+            mock_svc.get_client = AsyncMock(return_value=mock_client)
+            mock_svc.list_all_schedules = AsyncMock(return_value={schedule_id})
+            mock_svc.create_schedule = AsyncMock()
+            mock_svc_cls.delete_schedule = AsyncMock()
+
+            await reconcile_scheduled_triggers(session_factory)
+
+            handles[schedule_id].describe.assert_awaited_once()
+            mock_svc.create_schedule.assert_not_called()
+            mock_svc_cls.delete_schedule.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_describe_error_does_not_block_other_schedules(self) -> None:
+        """A builtin schedule that cannot be described is skipped; the other one is still re-routed."""
+        settings = get_settings()
+        broken_wf_id = str(uuid4())
+        misrouted_wf_id = str(uuid4())
+        session_factory = _make_expected_schedules_session_factory(
+            [
+                self._row(broken_wf_id, "t1", is_builtin=True),
+                self._row(misrouted_wf_id, "t1", is_builtin=True),
+            ]
+        )
+        broken_id = build_schedule_id(broken_wf_id, "t1")
+        misrouted_id = build_schedule_id(misrouted_wf_id, "t1")
+        mock_client, _handles = _client_with_schedules(
+            {
+                broken_id: RuntimeError("Temporal error"),
+                misrouted_id: _described_on(settings.task_queue),
+            }
+        )
+
+        with patch(_PATCH_SVC) as mock_svc_cls:
+            mock_svc = mock_svc_cls.return_value
+            mock_svc.get_client = AsyncMock(return_value=mock_client)
+            mock_svc.list_all_schedules = AsyncMock(return_value={broken_id, misrouted_id})
+            mock_svc.create_schedule = AsyncMock(return_value=misrouted_id)
+            mock_svc_cls.delete_schedule = AsyncMock()
+
+            await reconcile_scheduled_triggers(session_factory)
+
+            mock_svc.create_schedule.assert_awaited_once_with(misrouted_wf_id, "t1", self._CONFIG, is_builtin=True)
+
+    @pytest.mark.asyncio
+    async def test_describe_timeout_skips_without_waiting_on_hang(self) -> None:
+        """A hung describe must not stall the reconciliation cycle."""
+        wf_id = str(uuid4())
+        session_factory = _make_expected_schedules_session_factory([self._row(wf_id, "t1", is_builtin=True)])
+        schedule_id = build_schedule_id(wf_id, "t1")
+
+        async def _hang_describe() -> SimpleNamespace:
+            await asyncio.Event().wait()
+            return SimpleNamespace()
+
+        mock_client = MagicMock()
+        mock_client.get_schedule_handle.return_value.describe = _hang_describe
+
+        with (
+            patch(_PATCH_SVC) as mock_svc_cls,
+            patch(
+                "syntara.workflow_runtime.workers.schedule_reconciliation._RECONCILE_TEMPORAL_TIMEOUT_SECONDS",
+                0.05,
+            ),
+        ):
+            mock_svc = mock_svc_cls.return_value
+            mock_svc.get_client = AsyncMock(return_value=mock_client)
+            mock_svc.list_all_schedules = AsyncMock(return_value={schedule_id})
+            mock_svc.create_schedule = AsyncMock()
+
+            await asyncio.wait_for(reconcile_scheduled_triggers(session_factory), timeout=1.0)
+
+            mock_svc.create_schedule.assert_not_called()
