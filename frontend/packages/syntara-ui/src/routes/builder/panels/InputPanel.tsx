@@ -2,7 +2,6 @@ import {
   Dropdown,
   DropdownItem,
   DropdownList,
-  ExpandableSection,
   Flex,
   FlexItem,
   Label,
@@ -14,7 +13,6 @@ import {
 import { RhUiAddIcon, RhUiCloseIcon } from '@patternfly/react-icons'
 import { useMemo, useState } from 'react'
 
-import { SynPageBody } from '../../../components/layout/SynPage'
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { useMockDataStore } from '../../../stores/useMockDataStore'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
@@ -26,15 +24,13 @@ import { useIsVersionView } from '../VersionViewContext'
 import { useInputJsonFind } from './hooks/useInputJsonFind'
 import { useUpstreamSteps, type UpstreamStepInfo } from './hooks/useUpstreamSteps'
 import { InputEmptyState } from './InputEmptyState'
-import { InputStepContent, InputPanelStepSection } from './InputStepContent'
+import { InputPanelExpandableSections } from './InputPanelExpandableSections'
 import { JsonFindControl } from './JsonFindControl'
-import { PanelSectionToggleLabel } from './PanelSectionToggleLabel'
 import { MockDataEditor } from './MockDataEditor'
 import styles from './panels.module.css'
 import { getUpstreamStepDisplayName } from './utils/getUpstreamStepDisplayName'
 import { buildMockJsonSkeleton } from './utils/mockDataUtils'
 import { getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
-import { VariablesAndContextTree } from './VariablesAndContextTree'
 import { ViewToggle } from './ViewToggle'
 
 type InputPanelProps = {
@@ -370,8 +366,6 @@ export function InputPanel({
 
   const isVersionView = useIsVersionView()
 
-  const hasData = hasUpstream && mergedExecutionData != null && Object.keys(mergedExecutionData).length > 0
-
   function handleSetMockData(predecessorId: string) {
     setEditingPredecessorId(predecessorId)
     setIsSetMockDropdownOpen(false)
@@ -461,60 +455,25 @@ export function InputPanel({
         )}
         {hasUpstream && (
           <StackItem isFilled className={styles.filledMinHeight}>
-            <SynPageBody className={styles.scrollableContent}>
-              {effectiveUpstream.map((upstreamNode) => {
-                const isExpanded = isUpstreamSectionExpanded(upstreamNode.id)
-                const hasPinnedMock = hasInputMock(nodeId, upstreamNode.id)
-
-                return (
-                  <ExpandableSection
-                    key={upstreamNode.id}
-                    toggleText={
-                      <PanelSectionToggleLabel
-                        title={getUpstreamStepDisplayName(upstreamNode)}
-                        searchTerm={searchTerm}
-                        matchCount={getUpstreamSectionMatchCount(upstreamNode.id)}
-                      />
-                    }
-                    isIndented
-                    isExpanded={isExpanded}
-                    onToggle={(_event, expanded) => toggleUpstreamSection(upstreamNode.id, expanded)}
-                    className={styles.sectionToggleText}
-                  >
-                    <InputPanelStepSection
-                      upstreamNode={upstreamNode}
-                      hasPinnedMock={hasPinnedMock}
-                      handleUnpinSingle={handleUnpinSingle}
-                    >
-                      <InputStepContent
-                        upstreamNode={upstreamNode}
-                        mergedExecutionData={mergedExecutionData}
-                        triggers={triggers}
-                        activeView={activeView}
-                        searchTerm={searchTerm}
-                        onRunPreviousSteps={onRunPreviousSteps}
-                        workflowId={workflowId}
-                      />
-                    </InputPanelStepSection>
-                  </ExpandableSection>
-                )
-              })}
-              <ExpandableSection
-                toggleText={
-                  <PanelSectionToggleLabel
-                    title="Variables and context"
-                    searchTerm={searchTerm}
-                    matchCount={variablesSectionMatchCount}
-                  />
-                }
-                isIndented
-                isExpanded={isVarsSectionExpanded}
-                onToggle={(_event, expanded) => setIsVarsSectionExpanded(expanded)}
-                className={styles.sectionToggleText}
-              >
-                <VariablesAndContextTree workflowMetadata={workflowMetadata} searchTerm={searchTerm} />
-              </ExpandableSection>
-            </SynPageBody>
+            <InputPanelExpandableSections
+              effectiveUpstream={effectiveUpstream}
+              isUpstreamSectionExpanded={isUpstreamSectionExpanded}
+              toggleUpstreamSection={toggleUpstreamSection}
+              searchTerm={searchTerm}
+              getUpstreamSectionMatchCount={getUpstreamSectionMatchCount}
+              hasInputMock={hasInputMock}
+              handleUnpinSingle={handleUnpinSingle}
+              nodeId={nodeId}
+              mergedExecutionData={mergedExecutionData}
+              triggers={triggers}
+              activeView={activeView}
+              onRunPreviousSteps={onRunPreviousSteps}
+              workflowId={workflowId}
+              workflowMetadata={workflowMetadata}
+              variablesSectionMatchCount={variablesSectionMatchCount}
+              isVarsSectionExpanded={isVarsSectionExpanded}
+              setIsVarsSectionExpanded={setIsVarsSectionExpanded}
+            />
           </StackItem>
         )}
       </Stack>
