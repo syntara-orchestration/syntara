@@ -1,14 +1,13 @@
 import { Flex, FlexItem } from '@patternfly/react-core'
 import type { Node } from '@xyflow/react'
-import { memo } from 'react'
+import { memo, use, useCallback } from 'react'
 
 import { useDocLink } from '../../../utils/docs/useDocLink'
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 import { StepDetailsPanel } from '../StepDetailsPanel'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { resolveStepDocKey } from '../utils/resolveStepDocKey'
-import { useIsVersionView } from '../VersionViewContext'
-import { VersionViewProvider } from '../VersionViewProvider'
+import { StepFormReadOnlyContext, useIsVersionView } from '../VersionViewContext'
 
 type StepEditorOverlayProps = {
   isOpen: boolean
@@ -31,8 +30,27 @@ type StepEditorOverlayProps = {
   readOnly?: boolean
 }
 
+/**
+ * Moves focus into the step editor when it opens, and back to the control that opened it when it closes,
+ * unless something else has taken focus by then.
+ */
+function useStepEditorFocus() {
+  return useCallback((panel: HTMLDivElement) => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    panel.focus()
+    return () => {
+      // After the closing commit, which also makes the canvas focusable again.
+      queueMicrotask(() => {
+        const focusWasLost = document.activeElement === null || document.activeElement === document.body
+        if (focusWasLost && opener?.isConnected) opener.focus()
+      })
+    }
+  }, [])
+}
+
 export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEditorOverlayProps) {
   const isVersionView = useIsVersionView()
+  const inheritedReadOnlyReason = use(StepFormReadOnlyContext)
   const {
     isOpen,
     mode,
@@ -54,6 +72,7 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     readOnly = false,
   } = props
   const isReadOnly = readOnly || isVersionView
+  const focusStepEditor = useStepEditorFocus()
 
   const stepDocKey = resolveStepDocKey({ mode, stepTypeId, stepSubtypeId, selectedNode })
   // Hook must run unconditionally; ignore the result when this step has no docs.
@@ -64,6 +83,10 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
 
   return (
     <Flex
+      ref={focusStepEditor}
+      role="region"
+      aria-label="Step editor"
+      tabIndex={-1}
       style={{
         position: 'absolute',
         inset: 0,
@@ -71,26 +94,28 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
       }}
     >
       <FlexItem grow={{ default: 'grow' }} style={{ minWidth: 0, height: '100%' }}>
-        <StepDetailsPanel
-          mode={mode === 'edit' ? 'edit' : 'add'}
-          node={mode === 'edit' ? (selectedNode ?? undefined) : undefined}
-          stepTypeId={mode === 'add' ? stepTypeId : null}
-          stepSubtypeId={mode === 'add' ? stepSubtypeId : null}
-          sourceNodeId={sourceNodeId}
-          replacementNodeId={replacementNodeId}
-          executionId={executionId}
-          workflowId={workflowId}
-          onConnect={onConnect}
-          onClose={onClose}
-          projectId={projectId}
-          onNavigateToStep={onNavigateToStep}
-          onAddStep={onAddStep}
-          docLink={stepDocLink}
-          workflowMetadata={workflowMetadata}
-          onRunStep={isReadOnly ? undefined : onRunStep}
-          readOnly={isReadOnly}
-          onStepAdded={onStepAdded}
-        />
+        <StepFormReadOnlyContext.Provider value={inheritedReadOnlyReason || readOnly}>
+          <StepDetailsPanel
+            mode={mode === 'edit' ? 'edit' : 'add'}
+            node={mode === 'edit' ? (selectedNode ?? undefined) : undefined}
+            stepTypeId={mode === 'add' ? stepTypeId : null}
+            stepSubtypeId={mode === 'add' ? stepSubtypeId : null}
+            sourceNodeId={sourceNodeId}
+            replacementNodeId={replacementNodeId}
+            executionId={executionId}
+            workflowId={workflowId}
+            onConnect={onConnect}
+            onClose={onClose}
+            projectId={projectId}
+            onNavigateToStep={onNavigateToStep}
+            onAddStep={onAddStep}
+            docLink={stepDocLink}
+            workflowMetadata={workflowMetadata}
+            onRunStep={isReadOnly ? undefined : onRunStep}
+            readOnly={isReadOnly}
+            onStepAdded={onStepAdded}
+          />
+        </StepFormReadOnlyContext.Provider>
       </FlexItem>
     </Flex>
   )
