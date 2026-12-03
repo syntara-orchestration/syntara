@@ -101,7 +101,7 @@ jobs:
           else
             echo "contracts=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -qE '^(\.github/scripts/|\.github/workflows/ci-frontend\.yml$)' <<< "$FILES"; then
+          if grep -qE '^(\.github/scripts/|frontend/config/prettier/|\.github/workflows/ci-frontend\.yml$)' <<< "$FILES"; then
             echo "scripts=true" >> "$GITHUB_OUTPUT"
           else
             echo "scripts=false" >> "$GITHUB_OUTPUT"
@@ -111,7 +111,7 @@ jobs:
           else
             echo "frontend=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -qE '^(packages/|\.agents/skills/qa-pr-run/|\.agents/skills/qa-test-plan/|\.github/scripts/\.prettierrc$|\.github/workflows/ci-frontend\.yml$)' <<< "$FILES"; then
+          if grep -qE '^(packages/|frontend/config/prettier/|\.agents/skills/qa-pr-run/|\.agents/skills/qa-test-plan/|\.github/workflows/ci-frontend\.yml$)' <<< "$FILES"; then
             echo "tooling=true" >> "$GITHUB_OUTPUT"
           else
             echo "tooling=false" >> "$GITHUB_OUTPUT"

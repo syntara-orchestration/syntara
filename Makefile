@@ -9,10 +9,11 @@ help: ## Show available targets
 
 # --- Development workflow ---
 
-install: ## Install backend and frontend dependencies
+install: ## Install repository dependencies
 	$(MAKE) -C backend install
 	cd frontend && npm ci
 	cd .github/scripts && npm ci
+	cd packages && npm ci
 	$(MAKE) pre-commit-install
 
 pre-commit-install: ## Install pre-commit hooks
@@ -69,10 +70,11 @@ syn: ## Run the repository syn CLI; pass arguments with ARGS="..."
 
 # --- Code quality ---
 
-format: ## Format both codebases
+format: ## Format backend, frontend, scripts, and tooling
 	$(MAKE) -C backend format
 	cd frontend && npm run format
 	npm --prefix .github/scripts run format
+	npm --prefix packages run format
 
 lint: ## Lint both codebases
 	$(MAKE) -C backend lint

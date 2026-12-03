@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@syntara/prettier-config": "file:../frontend/config/prettier",
     "@types/node": "24.10.1",
     "eslint": "10.13.0",
     "eslint-import-resolver-typescript": "4.4.5",
@@ -24,8 +25,8 @@
   },
   "scripts": {
     "check": "npm run format:check && npm run check --workspaces --if-present",
-    "format": "prettier --config ../.github/scripts/.prettierrc --write \"qa-tools/**/*.ts\" \"syn/**/*.ts\"",
-    "format:check": "prettier --config ../.github/scripts/.prettierrc --check \"qa-tools/**/*.ts\" \"syn/**/*.ts\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "knip": "npm run knip --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
