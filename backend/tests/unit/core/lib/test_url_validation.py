@@ -122,6 +122,26 @@ class TestValidateHostUrl:
         """Accept IPv6 address with port, preserving RFC 3986 brackets."""
         assert validate_host_url("https://[2001:db8::1]:8443") == "https://[2001:db8::1]:8443"
 
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("http://localhost:6443", "http://localhost:6443"),
+            ("http://127.0.0.1:6443", "http://127.0.0.1:6443"),
+            ("http://[::1]:6443", "http://[::1]:6443"),
+        ],
+    )
+    def test_http_loopback_allowed_with_default_allow_loopback_http(self, url: str, expected: str) -> None:
+        """Default allow_loopback_http=True keeps host URLs (e.g. AAP) accepting loopback HTTP."""
+        assert validate_host_url(url) == expected
+
+    @pytest.mark.parametrize(
+        "url",
+        ["http://localhost:6443", "http://127.0.0.1:6443", "http://[::1]:6443"],
+    )
+    def test_http_loopback_rejected_when_loopback_exemption_disabled(self, url: str) -> None:
+        with pytest.raises(ValueError, match="scheme must be https"):
+            validate_host_url(url, allow_loopback_http=False)
+
 
 class TestValidateEndpointUrl:
     """Tests for validate_endpoint_url() — allows paths, rejects query/fragment/userinfo."""
