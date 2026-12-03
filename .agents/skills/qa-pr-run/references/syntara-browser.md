@@ -12,6 +12,11 @@ readiness or login helper.
   selected manager's current help or docs to identify the required mode and
   whether the feature needs the UI, API, worker, or a real target. Do not infer
   that a worker or target is available just because the UI or API is running.
+- For optional or conditionally rendered UI, trace the controlling feature flag,
+  permission, project or configuration setting, or fixture before the dependent
+  checks. Verify it through the authenticated browser at the exact UI origin and
+  record it as a named prerequisite. If it is unavailable, mark only dependent
+  checks `BLOCKED` or `unknown`.
 - Confirm `git remote get-url origin` identifies the repository selected by
   the pull request before using its runtime. A matching branch name in another
   checkout is not sufficient.
