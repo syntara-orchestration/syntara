@@ -78,6 +78,7 @@ export default tseslint.config(
   {
     ignores: [
       'dist',
+      '.remember/**',
       'storybook-static/**',
       'coverage/**',
       'playwright.config.ts',
