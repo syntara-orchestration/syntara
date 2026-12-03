@@ -39,7 +39,7 @@ export type BuilderFlowProps = {
   executionStatus?: string | null
   /**
    * True while a previous version is selected but its steps have not arrived, so the canvas still
-   * shows the latest draft. The canvas ignores step clicks meanwhile.
+   * shows the latest draft. The canvas shows a spinner and ignores step clicks meanwhile.
    */
   isVersionLoading?: boolean
   /**
