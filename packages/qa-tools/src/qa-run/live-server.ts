@@ -19,6 +19,12 @@ import type { RunStore } from './store.js'
 
 type SharedEntry = { readonly verdict: string; readonly notes: string }
 type SharedState = Record<string, SharedEntry>
+const evidenceMediaTypes = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm'] as const
+type EvidenceMediaType = (typeof evidenceMediaTypes)[number]
+
+function isEvidenceMediaType(value: unknown): value is EvidenceMediaType {
+  return evidenceMediaTypes.some((type) => type === value)
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -27,7 +33,7 @@ type StoredAsset = {
   readonly id: string
   readonly checkKey: string
   readonly name: string
-  readonly type: string
+  readonly type: EvidenceMediaType
   readonly bytes: Buffer
 }
 
@@ -152,8 +158,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           .map(([id, asset]) => ({ id, name: asset.name, type: asset.type })),
       ])
     )
-  const mediaTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm'])
-  function hasMediaSignature(type: string, bytes: Buffer): boolean {
+  function hasMediaSignature(type: EvidenceMediaType, bytes: Buffer): boolean {
     if (type === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     if (type === 'image/jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
     if (type === 'image/webp')
@@ -499,28 +504,59 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   </script></body></html>`
     )
 
-  function responseHeaders(type: string): Record<string, string> {
-    return {
-      'content-type': type,
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-    }
+  function setCommonHeaders(response: ServerResponse): void {
+    response.setHeader('Cache-Control', 'no-store')
+    response.setHeader('X-Content-Type-Options', 'nosniff')
   }
 
-  /** JSON responses only. Request-derived values are serialized here, never written as HTML. */
-  function sendJson(response: ServerResponse, status: number, body: string): void {
-    response.writeHead(status, responseHeaders('application/json; charset=utf-8'))
+  function setDataHeaders(response: ServerResponse): void {
+    setCommonHeaders(response)
+    response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+  }
+
+  /** Serialize data centrally and escape HTML-significant characters without changing decoded values. */
+  function sendJson(response: ServerResponse, status: number, payload: object): void {
+    setDataHeaders(response)
+    response.statusCode = status
+    response.setHeader('Content-Type', 'application/json; charset=utf-8')
+    const body = JSON.stringify(payload)
+      .replaceAll('&', '\\u0026')
+      .replaceAll('<', '\\u003c')
+      .replaceAll('>', '\\u003e')
     response.end(body)
   }
 
   /** HTML responses only. Only server-owned templates reach this sink. */
   function sendHtml(response: ServerResponse, status: number, body: string): void {
-    response.writeHead(status, responseHeaders('text/html; charset=utf-8'))
+    setCommonHeaders(response)
+    response.statusCode = status
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
     response.end(body)
   }
 
-  function sendBytes(response: ServerResponse, status: number, body: Buffer, type: string): void {
-    response.writeHead(status, responseHeaders(type))
+  /** Send binary evidence or the bundled icon with a fixed media response type. */
+  function sendMedia(response: ServerResponse, body: Buffer, type: EvidenceMediaType | 'image/svg+xml'): void {
+    setDataHeaders(response)
+    switch (type) {
+      case 'image/png':
+        response.setHeader('Content-Type', 'image/png')
+        break
+      case 'image/jpeg':
+        response.setHeader('Content-Type', 'image/jpeg')
+        break
+      case 'image/webp':
+        response.setHeader('Content-Type', 'image/webp')
+        break
+      case 'video/mp4':
+        response.setHeader('Content-Type', 'video/mp4')
+        break
+      case 'video/webm':
+        response.setHeader('Content-Type', 'video/webm')
+        break
+      case 'image/svg+xml':
+        response.setHeader('Content-Type', 'image/svg+xml')
+        break
+    }
     response.end(body)
   }
 
@@ -540,7 +576,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       size += buffer.length
       if (size > limit) {
         request.resume()
-        sendJson(response, 413, JSON.stringify({ error: 'too_large' }))
+        sendJson(response, 413, { error: 'too_large' })
         return null
       }
       chunks.push(buffer)
@@ -554,13 +590,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     const url = new URL(request.url ?? '/', 'http://localhost')
     const address = server.address()
     if (address === null || typeof address === 'string' || request.headers.host !== `127.0.0.1:${address.port}`) {
-      return sendJson(response, 403, JSON.stringify({ error: 'invalid_host' }))
+      return sendJson(response, 403, { error: 'invalid_host' })
     }
     const sameOrigin = (): boolean => request.headers.origin === `http://${request.headers.host}`
     if (request.method === 'GET' && url.pathname === '/favicon.svg')
-      return sendBytes(
+      return sendMedia(
         response,
-        200,
         Buffer.from(
           "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>"
         ),
@@ -570,49 +605,44 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (request.method === 'GET' && url.pathname === '/split') return sendHtml(response, 200, splitHtml)
     if (request.method === 'GET' && url.pathname === '/watch') return sendHtml(response, 200, watchHtml)
     if (request.method === 'GET' && url.pathname === '/live/status')
-      return sendJson(
-        response,
-        200,
-        JSON.stringify({
-          version: liveVersion,
-          message: liveMessage,
-          ready: liveFrame !== null,
-          viewport: liveViewport,
-          requestedViewport,
-        })
-      )
+      return sendJson(response, 200, {
+        version: liveVersion,
+        message: liveMessage,
+        ready: liveFrame !== null,
+        viewport: liveViewport,
+        requestedViewport,
+      })
     if (request.method === 'GET' && url.pathname === '/live/viewport')
-      return sendJson(response, 200, JSON.stringify({ request: requestedViewport }))
+      return sendJson(response, 200, { request: requestedViewport })
     if (request.method === 'POST' && url.pathname === '/live/viewport') {
       if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
-        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
-      if (liveFrame === null) return sendJson(response, 409, JSON.stringify({ error: 'browser_not_ready' }))
+        return sendJson(response, 403, { error: 'same_origin_required' })
+      if (liveFrame === null) return sendJson(response, 409, { error: 'browser_not_ready' })
       try {
         const body = await readBody(request, 1024, response)
         if (body === null) return
         const value: unknown = JSON.parse(body)
         const preset =
           typeof value === 'object' && value !== null && 'preset' in value ? findLiveViewport(value.preset) : undefined
-        if (preset === undefined) return sendJson(response, 400, JSON.stringify({ error: 'invalid_viewport' }))
-        if (requestedViewport !== null)
-          return sendJson(response, 409, JSON.stringify({ error: 'viewport_change_pending' }))
+        if (preset === undefined) return sendJson(response, 400, { error: 'invalid_viewport' })
+        if (requestedViewport !== null) return sendJson(response, 409, { error: 'viewport_change_pending' })
         requestedViewport = { id: randomUUID(), preset: preset.id, label: preset.label }
-        return sendJson(response, 202, JSON.stringify({ requestId: requestedViewport.id }))
+        return sendJson(response, 202, { requestId: requestedViewport.id })
       } catch {
-        return sendJson(response, 400, JSON.stringify({ error: 'invalid_json' }))
+        return sendJson(response, 400, { error: 'invalid_json' })
       }
     }
     if (request.method === 'GET' && url.pathname === '/live/frame')
       return liveFrame !== null
-        ? sendBytes(response, 200, liveFrame, 'image/jpeg')
-        : sendJson(response, 404, JSON.stringify({ error: 'no_frame' }))
+        ? sendMedia(response, liveFrame, 'image/jpeg')
+        : sendJson(response, 404, { error: 'no_frame' })
     if (request.method === 'POST' && url.pathname === '/live/frame') {
       if (!sameOrigin() || request.headers['content-type'] !== 'image/jpeg')
-        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
+        return sendJson(response, 403, { error: 'same_origin_required' })
       const header = request.headers['x-qa-message']
       const rawMessage = Array.isArray(header) ? header[0] : header
       const message = (rawMessage ?? 'Viewing the isolated browser').replace(/[<>]/g, '').slice(0, 160)
-      if (message.length === 0) return sendJson(response, 400, JSON.stringify({ error: 'invalid_message' }))
+      if (message.length === 0) return sendJson(response, 400, { error: 'invalid_message' })
       const width = Number(url.searchParams.get('width'))
       const height = Number(url.searchParams.get('height'))
       const requestId = url.searchParams.get('requestId')
@@ -624,7 +654,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         height < 240 ||
         height > 1200
       )
-        return sendJson(response, 400, JSON.stringify({ error: 'invalid_viewport' }))
+        return sendJson(response, 400, { error: 'invalid_viewport' })
       const completedViewportRequest =
         requestedViewport !== null && requestId === requestedViewport.id
           ? findLiveViewport(requestedViewport.preset)
@@ -633,39 +663,38 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         completedViewportRequest !== undefined &&
         (width !== completedViewportRequest.width || height !== completedViewportRequest.height)
       )
-        return sendJson(response, 409, JSON.stringify({ error: 'viewport_mismatch' }))
+        return sendJson(response, 409, { error: 'viewport_mismatch' })
       const chunks: Buffer[] = []
       let size = 0
       const source: AsyncIterable<unknown> = request
       for await (const chunk of source) {
         const buffer = toBuffer(chunk)
         size += buffer.length
-        if (size > 2_000_000) return sendJson(response, 413, JSON.stringify({ error: 'too_large' }))
+        if (size > 2_000_000) return sendJson(response, 413, { error: 'too_large' })
         chunks.push(buffer)
       }
       const bytes = Buffer.concat(chunks)
-      if (!hasMediaSignature('image/jpeg', bytes))
-        return sendJson(response, 400, JSON.stringify({ error: 'invalid_frame' }))
+      if (!hasMediaSignature('image/jpeg', bytes)) return sendJson(response, 400, { error: 'invalid_frame' })
       liveFrame = bytes
       liveMessage = message
       liveViewport = { width, height }
       liveVersion += 1
       if (completedViewportRequest !== undefined) requestedViewport = null
-      return sendJson(response, 200, JSON.stringify({ version: liveVersion }))
+      return sendJson(response, 200, { version: liveVersion })
     }
     if (store !== null && request.method === 'GET' && url.pathname === '/run') {
-      return sendJson(response, 200, JSON.stringify({ identity: store.identity, ...store.snapshot() }))
+      return sendJson(response, 200, { identity: store.identity, ...store.snapshot() })
     }
     if (store !== null && request.method === 'GET' && url.pathname === '/run/summary') {
       try {
-        return sendJson(response, 200, JSON.stringify(store.summary()))
+        return sendJson(response, 200, store.summary())
       } catch {
-        return sendJson(response, 500, JSON.stringify({ error: 'summary_write_failed' }))
+        return sendJson(response, 500, { error: 'summary_write_failed' })
       }
     }
     if (store !== null && request.method === 'POST' && url.pathname === '/run/events') {
       if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
-        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
+        return sendJson(response, 403, { error: 'same_origin_required' })
       try {
         const body = await readBody(request, 500000, response)
         if (body === null) return
@@ -684,7 +713,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
             'publication',
           ].includes(type)
         ) {
-          return sendJson(response, 400, JSON.stringify({ error: 'unsupported_event' }))
+          return sendJson(response, 400, { error: 'unsupported_event' })
         }
         const event = store.record(value)
         if (event.type === 'supplement') {
@@ -696,39 +725,30 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           sharedState = resultState()
           version += 1
         }
-        return sendJson(response, 200, JSON.stringify({ version, event }))
+        return sendJson(response, 200, { version, event })
       } catch (error) {
-        return sendJson(
-          response,
-          400,
-          JSON.stringify({ error: 'invalid_event', reason: error instanceof Error ? error.message : 'Event refused' })
-        )
+        return sendJson(response, 400, {
+          error: 'invalid_event',
+          reason: error instanceof Error ? error.message : 'Event refused',
+        })
       }
     }
     if (request.method === 'GET' && url.pathname === '/state')
-      return sendJson(
-        response,
-        200,
-        JSON.stringify({
-          structured,
-          appOrigin: site.origin,
-          version,
-          checkCount: checkIds.size,
-          state: sharedState,
-          recommendations: sharedRecommendations,
-          attachments: attachmentList(),
-        })
-      )
+      return sendJson(response, 200, {
+        structured,
+        appOrigin: site.origin,
+        version,
+        checkCount: checkIds.size,
+        state: sharedState,
+        recommendations: sharedRecommendations,
+        attachments: attachmentList(),
+      })
     if (request.method === 'GET' && url.pathname === '/export') {
       if (store === null)
-        return sendJson(
-          response,
-          409,
-          JSON.stringify({
-            error: 'export_blocked',
-            reason: 'A pull request export requires a structured execution plan.',
-          })
-        )
+        return sendJson(response, 409, {
+          error: 'export_blocked',
+          reason: 'A pull request export requires a structured execution plan.',
+        })
       try {
         const startedAt = new Date().toISOString()
         const started = performance.now()
@@ -772,42 +792,34 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         })
         return response.end(bytes)
       } catch (error) {
-        return sendJson(
-          response,
-          409,
-          JSON.stringify({
-            error: 'export_blocked',
-            reason: error instanceof Error ? error.message : 'Unknown export error',
-          })
-        )
+        return sendJson(response, 409, {
+          error: 'export_blocked',
+          reason: error instanceof Error ? error.message : 'Unknown export error',
+        })
       }
     }
     if (url.pathname.startsWith('/asset/')) {
       const id = url.pathname.slice('/asset/'.length)
       const asset = assets.get(id)
-      if (asset === undefined) return sendJson(response, 404, JSON.stringify({ error: 'not_found' }))
-      if (request.method === 'GET') return sendBytes(response, 200, asset.bytes, asset.type)
+      if (asset === undefined) return sendJson(response, 404, { error: 'not_found' })
+      if (request.method === 'GET') return sendMedia(response, asset.bytes, asset.type)
       if (request.method === 'DELETE') {
-        if (!sameOrigin()) return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
+        if (!sameOrigin()) return sendJson(response, 403, { error: 'same_origin_required' })
         try {
           store?.record({ type: 'remove-asset', id })
         } catch (error) {
-          return sendJson(
-            response,
-            409,
-            JSON.stringify({
-              error: 'asset_in_use',
-              reason: error instanceof Error ? error.message : 'Evidence is in use',
-            })
-          )
+          return sendJson(response, 409, {
+            error: 'asset_in_use',
+            reason: error instanceof Error ? error.message : 'Evidence is in use',
+          })
         }
         assets.delete(id)
         version += 1
-        return sendJson(response, 200, JSON.stringify({ version }))
+        return sendJson(response, 200, { version })
       }
     }
     if (request.method === 'POST' && url.pathname === '/asset') {
-      if (!sameOrigin()) return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
+      if (!sameOrigin()) return sendJson(response, 403, { error: 'same_origin_required' })
       const checkIdParam = url.searchParams.get('checkId')
       const checkKey =
         checkIdParam !== null ? keysForIds.get(checkIdParam) : (url.searchParams.get('check') ?? undefined)
@@ -818,11 +830,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         !checkKeys.has(checkKey) ||
         name === null ||
         name.length > 120 ||
-        type === undefined ||
-        !mediaTypes.has(type) ||
+        !isEvidenceMediaType(type) ||
         assets.size >= 50
       ) {
-        return sendJson(response, 400, JSON.stringify({ error: 'invalid_asset' }))
+        return sendJson(response, 400, { error: 'invalid_asset' })
       }
       const chunks: Buffer[] = []
       let size = 0
@@ -830,37 +841,33 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       for await (const chunk of source) {
         const buffer = toBuffer(chunk)
         size += buffer.length
-        if (size > 20_000_000) return sendJson(response, 413, JSON.stringify({ error: 'too_large' }))
+        if (size > 20_000_000) return sendJson(response, 413, { error: 'too_large' })
         chunks.push(buffer)
       }
       const bytes = Buffer.concat(chunks)
-      if (!hasMediaSignature(type, bytes)) return sendJson(response, 400, JSON.stringify({ error: 'invalid_media' }))
+      if (!hasMediaSignature(type, bytes)) return sendJson(response, 400, { error: 'invalid_media' })
       if ([...assets.values()].reduce((total, asset) => total + asset.bytes.length, bytes.length) > 100_000_000)
-        return sendJson(response, 413, JSON.stringify({ error: 'too_many_assets' }))
+        return sendJson(response, 413, { error: 'too_many_assets' })
       const id = randomUUID()
       const checkId = checkIds.get(checkKey)
-      if (checkId === undefined) return sendJson(response, 400, JSON.stringify({ error: 'invalid_asset' }))
+      if (checkId === undefined) return sendJson(response, 400, { error: 'invalid_asset' })
       const legParam = url.searchParams.get('leg')
       const leg = legParam === 'desktop' || legParam === 'phone' || legParam === 'backend' ? legParam : null
       try {
         store?.addAsset({ id, checkId, leg, name, type, bytes })
       } catch (error) {
-        return sendJson(
-          response,
-          409,
-          JSON.stringify({
-            error: 'asset_not_saved',
-            reason: error instanceof Error ? error.message : 'Evidence was not saved',
-          })
-        )
+        return sendJson(response, 409, {
+          error: 'asset_not_saved',
+          reason: error instanceof Error ? error.message : 'Evidence was not saved',
+        })
       }
       assets.set(id, { id, checkKey, name, type, bytes })
       version += 1
-      return sendJson(response, 200, JSON.stringify({ id, version }))
+      return sendJson(response, 200, { id, version })
     }
     if (request.method === 'POST' && url.pathname === '/state') {
       if (!sameOrigin() || request.headers['content-type'] !== 'application/json')
-        return sendJson(response, 403, JSON.stringify({ error: 'same_origin_required' }))
+        return sendJson(response, 403, { error: 'same_origin_required' })
       try {
         const body = await readBody(request, 500000, response)
         if (body === null) return
@@ -892,10 +899,10 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
           typeof writer !== 'string' ||
           !/^[A-Za-z0-9-]{8,80}$/.test(writer)
         ) {
-          return sendJson(response, 400, JSON.stringify({ error: 'invalid_state' }))
+          return sendJson(response, 400, { error: 'invalid_state' })
         }
         if (requestVersion !== version) {
-          return sendJson(response, 409, JSON.stringify({ error: 'stale_version', version }))
+          return sendJson(response, 409, { error: 'stale_version', version })
         }
         if (store !== null) {
           if (recommendations !== sharedRecommendations)
@@ -910,16 +917,15 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         }
         sharedRecommendations = recommendations
         version += 1
-        return sendJson(response, 200, JSON.stringify({ version }))
+        return sendJson(response, 200, { version })
       } catch (error) {
-        return sendJson(
-          response,
-          400,
-          JSON.stringify({ error: 'invalid_state', reason: error instanceof Error ? error.message : 'Invalid state' })
-        )
+        return sendJson(response, 400, {
+          error: 'invalid_state',
+          reason: error instanceof Error ? error.message : 'Invalid state',
+        })
       }
     }
-    sendJson(response, 404, JSON.stringify({ error: 'not_found' }))
+    sendJson(response, 404, { error: 'not_found' })
   })
   server.listen(Number(process.env['QA_PLAN_PROTOTYPE_PORT'] ?? 0), '127.0.0.1', () => {
     const address = server.address()
