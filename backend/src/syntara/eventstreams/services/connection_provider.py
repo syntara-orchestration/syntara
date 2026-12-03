@@ -9,7 +9,11 @@ from syntara.core.lib.encryption import EncryptionError
 from syntara.core.models.secret import EncryptedSecret
 from syntara.core.services.secret_service import SecretService, create_secret_service
 from syntara.core.storage_exceptions import StorageBackendNotFoundError
+from syntara.credentials.exceptions import CredentialValidationError
 from syntara.credentials.lib.injector_resolver import InjectorResolver
+from syntara.credentials.lib.kafka_connection import KAFKA_CONNECTION_TYPE_NAME, kafka_credential_required
+from syntara.credentials.lib.mtls_identity import mtls_identity_vars
+from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME
 from syntara.eventstreams.adapters.connection_credentials import validate_connection_credentials
 from syntara.eventstreams.core.connection_revision import ConnectionRevision
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
@@ -58,40 +62,63 @@ class EventConnectionProvider:
         if snapshot.runtime_credential_id is None:
             msg = "Event Subscribe requires a runtime credential"
             raise SafeValueError(msg)
-        credential, credential_type = await fetch_credential_with_type(self.session, snapshot.runtime_credential_id)
-        if not credential.enabled or credential.project_id != snapshot.project_id:
+        config = integration.configuration
+        if not isinstance(config, KafkaConfiguration):
+            msg = "Event Subscribe configuration is unavailable"
+            raise SafeValueError(msg)
+        requires_sasl = kafka_credential_required(config.security_protocol)
+        credential, credential_type = await fetch_credential_with_type(
+            self.session, snapshot.runtime_credential_id, require_secret=requires_sasl
+        )
+        uses_mtls = credential_type.name == MTLS_CLIENT_IDENTITY_TYPE_NAME
+        if (
+            not credential.enabled
+            or credential.project_id != snapshot.project_id
+            or credential_type.name not in {KAFKA_CONNECTION_TYPE_NAME, MTLS_CLIENT_IDENTITY_TYPE_NAME}
+            or (uses_mtls and credential.secret_id is None)
+        ):
             msg = "Event Subscribe runtime credential is unavailable"
             raise SafeValueError(msg)
-        secret_updated_at = (
-            await self.session.exec(
-                select(EncryptedSecret.updated_at).where(EncryptedSecret.secret_id == credential.secret_id)
+        secret_updated_at = None
+        if requires_sasl or uses_mtls:
+            secret_updated_at = (
+                await self.session.exec(
+                    select(EncryptedSecret.updated_at).where(EncryptedSecret.secret_id == credential.secret_id)
+                )
+            ).one_or_none()
+            if secret_updated_at is None:
+                msg = "Event Subscribe runtime secret is unavailable"
+                raise SafeValueError(msg)
+            secret_service = (
+                self._secret_service if self._secret_service is not None else create_secret_service(self.session)
             )
-        ).one_or_none()
-        if secret_updated_at is None:
-            msg = "Event Subscribe runtime secret is unavailable"
-            raise SafeValueError(msg)
-        secret_service = (
-            self._secret_service if self._secret_service is not None else create_secret_service(self.session)
-        )
-        try:
-            # Values remain local and never contribute to the revision hash.
-            decrypted = await secret_service.retrieve_secret(credential.secret_id)  # type: ignore[arg-type]
-            resolved = InjectorResolver.resolve(credential_type.injectors or {}, decrypted)
-            validate_connection_credentials(
-                snapshot.transport,
-                resolved.extra_vars,
-                security_protocol=integration.configuration.security_protocol
-                if isinstance(integration.configuration, KafkaConfiguration)
-                else "SASL_SSL",
-            )
-        except (EncryptionError, StorageBackendNotFoundError, KeyError, TypeError, ValueError, AttributeError) as exc:
-            logger.warning(
-                "Event runtime credential resolution failed",
-                credential_id=str(credential.id),
-                error_type=type(exc).__name__,
-            )
-            msg = "Event Subscribe runtime credential cannot be resolved"
-            raise SafeValueError(msg) from None
+            try:
+                # Values remain local and never contribute to the revision hash.
+                decrypted = await secret_service.retrieve_secret(credential.secret_id)  # type: ignore[arg-type]
+                resolved = InjectorResolver.resolve(credential_type.injectors or {}, decrypted)
+                extra_vars = mtls_identity_vars(resolved.extra_vars) if uses_mtls else resolved.extra_vars
+                validate_connection_credentials(
+                    snapshot.transport,
+                    extra_vars,
+                    security_protocol=config.security_protocol,
+                    insecure_skip_tls_verify=config.insecure_skip_tls_verify,
+                )
+            except (
+                CredentialValidationError,
+                EncryptionError,
+                StorageBackendNotFoundError,
+                KeyError,
+                TypeError,
+                ValueError,
+                AttributeError,
+            ) as exc:
+                logger.warning(
+                    "Event runtime credential resolution failed",
+                    credential_id=str(credential.id),
+                    error_type=type(exc).__name__,
+                )
+                msg = "Event Subscribe runtime credential cannot be resolved"
+                raise SafeValueError(msg) from None
         return ConnectionRevision(
             integration_id=integration.id,
             integration_updated_at=integration.updated_at,

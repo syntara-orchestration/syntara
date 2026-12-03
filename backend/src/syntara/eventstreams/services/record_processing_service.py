@@ -26,6 +26,7 @@ from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapsh
 from syntara.eventstreams.services.admission_service import EventAdmissionService, SchedulingResult
 from syntara.eventstreams.services.connection_provider import EventConnectionProvider
 from syntara.eventstreams.services.execution_preparation_service import EventExecutionPreparationService
+from syntara.eventstreams.services.lifecycle_admission import lifecycle_admissible
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
 from syntara.filtering.models.result import FilterOutcome, FilterResult
 from syntara.workflows.models.workflow import Workflow
@@ -86,19 +87,16 @@ class EventRecordProcessingService:
                     return False
                 subscription, source = lifecycle
                 workflow = await session.get(Workflow, snapshot.workflow_id)
-                if (
-                    subscription.id != snapshot.subscription_id
-                    or source.id != snapshot.source_id
-                    or subscription.configuration_revision != snapshot.configuration_revision
-                    or subscription.published_version_id != snapshot.published_version_id
-                    or subscription.active_source_generation != source.generation
-                    or source.retired_at is not None
-                    or not subscription.desired_enabled
-                    or subscription.paused
-                    or subscription.retired
-                    or workflow is None
-                    or not workflow.is_enabled
-                    or workflow.published_version_id != snapshot.published_version_id
+                if not lifecycle_admissible(
+                    subscription,
+                    source,
+                    workflow,
+                    workflow_id=snapshot.workflow_id,
+                    subscription_id=snapshot.subscription_id,
+                    source_id=snapshot.source_id,
+                    source_generation=snapshot.source_generation,
+                    configuration_revision=snapshot.configuration_revision,
+                    published_version_id=snapshot.published_version_id,
                 ):
                     return False
                 await EventConnectionProvider(session).resolve_revision(snapshot)
@@ -416,7 +414,7 @@ class EventRecordProcessingService:
         decoded = self._decode_payload(snapshot, identity, event)
         if isinstance(decoded, EventDecodeSuccess) and prepared is not None and view is not None:
             view.payload = FilterPayload(state="decoded", value=decoded.envelope.payload)
-            view.cloudevents = decoded.envelope.cloudevents
+            view.cloudevents = decoded.filter_cloudevents
             result = prepared.evaluate(view)
             if result.outcome != FilterOutcome.MATCH:
                 return self._skip_filter(snapshot, identity, result)
@@ -427,7 +425,11 @@ class EventRecordProcessingService:
     def _decode_payload(
         self, snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, event: RawEvent
     ) -> EventDecodeSuccess | EventDecodeFailure:
-        decoded = self._decoder.decode(event, schema=snapshot.model_dump(mode="json")["input_schema"])
+        decoded = self._decoder.decode(
+            event,
+            schema=snapshot.model_dump(mode="json")["input_schema"],
+            payload_mode=snapshot.configuration.payload_mode,
+        )
         if isinstance(decoded, EventDecodeFailure):
             with suppress(Exception):
                 logger.warning(

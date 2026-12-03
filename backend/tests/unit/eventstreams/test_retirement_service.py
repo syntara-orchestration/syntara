@@ -14,6 +14,7 @@ from tests.unit.eventstreams.test_kafka_position_store import lifecycle
 @pytest.mark.parametrize("live", [False, True])
 async def test_source_release_requires_no_live_consumer(live) -> None:
     subscription, source = lifecycle()
+    source.handoff_tracking = False
     now = datetime.now(UTC)
     source.retired_at = now
     subscription.assigned_worker_id = subscription.id
@@ -36,6 +37,7 @@ async def test_source_release_requires_no_live_consumer(live) -> None:
 @pytest.mark.parametrize("history", ["position", "initialized", "execution"])
 async def test_expired_lease_cannot_release_resources_for_an_unrecorded_accepted_run(history) -> None:
     subscription, source = lifecycle()
+    source.handoff_tracking = False
     now = datetime.now(UTC)
     source.retired_at = now
     subscription.assigned_worker_id = subscription.id

@@ -93,6 +93,12 @@ class EventSubscriptionSource(BaseResource, table=True):
         description=_CONFIGURATION_DESCRIPTION,
     )
 
+    handoff_tracking: bool = Field(
+        default=True,
+        sa_column_kwargs={"server_default": text("false")},
+        description="All Temporal starts for this source have durable pre-start fences",
+    )
+
     initialized_at: datetime | None = Field(
         default=None,
         sa_type=DateTime(timezone=True),  # type: ignore[call-overload]

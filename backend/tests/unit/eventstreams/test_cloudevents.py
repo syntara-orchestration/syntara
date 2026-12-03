@@ -80,6 +80,8 @@ def test_complete_binary_event_preserves_original_and_typed_temporal_round_trip(
         "datacontenttype": 'application/vnd.example+json; charset="UTF-8"',
         "extensions": {"partitionkey": "routing-key", "attempt": "123", "enabled": "true"},
     }
+    assert result.filter_cloudevents is not None
+    assert result.filter_cloudevents.model_dump()["data"] == {"orderId": 123}
     assert base64.b64decode(envelope.original.value_base64) == record.value
     assert envelope.original.key_base64 is not None
     assert base64.b64decode(envelope.original.key_base64) == record.key

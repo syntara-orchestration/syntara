@@ -221,7 +221,7 @@ describe('Kafka Subscribe configuration', () => {
       triggerType: TriggerTypeEnum.EVENT_SUBSCRIBE,
       topic: '',
     })
-    expect(trigger.parameters).toEqual({ filter: null })
+    expect(trigger.parameters).toEqual({ filter: null, payload_mode: 'message' })
     expect(buildKafkaSubscribeTrigger('draft', 'Draft', kafkaSubscribeFormDefaults(trigger))).toEqual(trigger)
     expect(() => kafkaSubscribeParameters(kafkaSubscribeFormDefaults(trigger))).toThrow()
   })
@@ -287,6 +287,7 @@ describe('Kafka Subscribe configuration', () => {
       start,
       group_id: null,
       filter: null,
+      payload_mode: 'message',
     })
   })
 
@@ -378,4 +379,17 @@ describe('Kafka Subscribe configuration', () => {
   it.each(['{', '[]', 'null', '"string"'])('rejects invalid payload schema: %s', (inputSchema) => {
     expect(triggerFormSchema.safeParse({ ...data, inputSchema }).success).toBe(false)
   })
+})
+
+it('selects complete structured messages for new subscriptions and preserves saved payload modes', () => {
+  const created = buildKafkaSubscribeTrigger('subscribe', 'Orders', data)
+  expect(created.parameters.payload_mode).toBe('message')
+  for (const mode of [undefined, 'data', 'message']) {
+    const previous = {
+      ...created,
+      parameters: { ...created.parameters, payload_mode: mode },
+    }
+    const updated = buildKafkaSubscribeTrigger('subscribe', 'Renamed', kafkaSubscribeFormDefaults(previous), previous)
+    expect(updated.parameters.payload_mode).toBe(mode)
+  }
 })

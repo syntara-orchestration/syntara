@@ -257,6 +257,7 @@ def test_base_schema_fields() -> None:
         "topic",
         "input_schema",
         "filter",
+        "payload_mode",
     }
 
 
@@ -276,3 +277,20 @@ def test_parameter_modules_have_no_broker_imports() -> None:
             for alias in node.names
         ]
         assert not any(name and name.startswith(("aiokafka", "kafka")) for name in imports)
+
+
+def test_payload_mode_is_projected_and_can_be_changed_without_replacing_the_source(parameters) -> None:
+    from syntara.eventstreams.adapters.kafka_source_configuration import KafkaSourceConfiguration
+    from syntara.eventstreams.adapters.source_projection import (
+        project_source_configuration,
+        update_source_configuration,
+    )
+
+    current = KafkaSubscribeParameters.model_validate({**parameters, "payload_mode": "message"})
+    configuration = project_source_configuration(current, deployment_id=uuid4(), subscription_id=uuid4(), generation=1)
+    assert isinstance(configuration, KafkaSourceConfiguration)
+    assert configuration.payload_mode == "message"
+    legacy = KafkaSubscribeParameters.model_validate(parameters)
+    changed = update_source_configuration(configuration, legacy)
+    assert changed.payload_mode == "data"
+    assert changed.group_id == configuration.group_id

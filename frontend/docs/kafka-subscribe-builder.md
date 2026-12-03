@@ -293,3 +293,42 @@ groups, retained CEL, publication locking, locking after unpublish, and stale-dr
 carry-forward with export preservation against the mock API. It captures screenshots and audits the consumer-settings region and confirmation dialog. These
 checks do not prove broker consumption behavior; real Kafka verification requires
 a configured Kafka runtime environment.
+
+## CloudEvents payload compatibility
+
+New builder subscriptions save `payload_mode: message`. For structured
+CloudEvents, `trigger.payload` then contains the complete structured event,
+including its original `data` or `data_base64` member. The optional input schema
+validates that complete payload. Ordinary JSON and binary-mode CloudEvents keep
+their decoded JSON body as the payload.
+
+Saved definitions without `payload_mode` retain the legacy `data` projection.
+Editing or importing those definitions preserves their mappings and schema
+validation target. To migrate one intentionally, set `payload_mode: message`
+and update its schema and `trigger.payload` mappings together.
+
+Every mode exposes normalized event data in the in-memory CEL view at
+`input.cloudevents.data`. The stored `trigger.cloudevents` contains attributes;
+it does not duplicate the payload data. The original Kafka bytes remain under
+`trigger.original`. For example, this filter works with structured, structured
+Base64 JSON, and binary CloudEvents:
+
+```cel
+input.cloudevents != null && input.cloudevents.data.status == "FAILED"
+```
+
+The filter tester binds sample JSON directly to `input`. A matching sample is:
+
+```json
+{ "cloudevents": { "type": "order.created", "data": { "status": "FAILED" } } }
+```
+
+For new structured subscriptions using `data`, map business fields from
+`trigger.payload.data.order_id`. Structured `data_base64` remains encoded in
+`trigger.payload.data_base64`; downstream steps can decode it when needed.
+Legacy `data` mode and binary CloudEvents expose decoded business fields
+directly at `trigger.payload.order_id`.
+
+Only JSON data is supported. Structured `data_base64` must use canonical standard
+Base64 and declare a JSON content type; decoded bytes pass the same UTF-8 and
+JSON checks as ordinary records. Avro and Protobuf are outside this contract.

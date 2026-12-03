@@ -42,7 +42,9 @@ def project_source_configuration(
     """
     if isinstance(parameters, KafkaSubscribeParameters):
         group_id = parameters.group_id or generated_kafka_group_id(deployment_id, subscription_id, generation)
-        return KafkaSourceConfiguration(topic=parameters.topic, group_id=group_id, start=parameters.start)
+        return KafkaSourceConfiguration(
+            topic=parameters.topic, group_id=group_id, start=parameters.start, payload_mode=parameters.payload_mode
+        )
 
     msg = "Unsupported Event Subscribe transport for source projection"
     raise ValueError(msg)
@@ -56,7 +58,7 @@ def update_source_configuration(
         if parameters.group_id is not None and parameters.group_id != configuration.group_id:
             msg = "Event Subscribe group_id is fixed after the first successful publication"
             raise SafeValueError(msg)
-        return configuration.model_copy(update={"start": parameters.start})
+        return configuration.model_copy(update={"start": parameters.start, "payload_mode": parameters.payload_mode})
 
     msg = "Unsupported Event Subscribe transport for source projection"
     raise ValueError(msg)

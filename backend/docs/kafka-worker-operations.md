@@ -7,9 +7,9 @@ requires this launcher and `syntara.eventstreams.consumer_health` in the backend
 image before enablement.
 
 Kafka workers host subscriptions; existing Temporal workers execute workflows.
-The event worker uses four internal tables: subscriptions, immutable sources,
-worker membership and Kafka partition initial positions. Matching messages use
-the existing normal Execution model.
+The event worker uses five internal tables: subscriptions, immutable sources,
+worker membership, Kafka partition initial positions and unresolved handoff
+fences. Matching messages use the existing normal Execution model.
 
 ## Configuration contract
 
@@ -41,8 +41,13 @@ These defaults are candidates, not measured throughput guarantees:
 | `event_fetch_timeout_ms` | `100` |
 | `event_drain_timeout_seconds` | `20` |
 
-`APP_EVENTSTREAM_ENABLED` remains the explicit opt-in switch for launching the
-worker. It is an activation control, separate from worker tuning.
+`APP_EVENTSTREAM_ENABLED=true` is required to launch the worker, including when
+using the Compose `eventstream` profile. With the opt-in disabled, the process
+exits successfully. This activation control is separate from worker tuning.
+
+Local Compose uses `restart: on-failure`: nonzero exits restart automatically;
+clean exits and manual stops remain stopped. A failed health check alone does
+not trigger this process-exit policy.
 
 Queue and processing bounds apply per worker or consumer as documented in
 settings. Inline limits include keys, duplicate headers and encoded arguments.
@@ -142,11 +147,11 @@ Kubernetes startup/liveness probes use `live`; readiness and the local compose
 health check use `ready`. Metrics and customer-facing health presentation remain
 separate Visibility concerns.
 
-Hard deletion is allowed only for unused Kafka sources with no initialization
-history or retained Executions, after the existing lifecycle and lease checks.
-Once a source has initialized, its workflow and versions remain protected from
-hard deletion. An expired lease cannot prove that every accepted Temporal run
-has been saved as an Execution. Unpublish or remove the listener to stop intake;
+Hard deletion releases a retired source only after consumer drain, settled
+handoff evidence and terminal executions. Sources initialized before durable
+handoff tracking remain protected: an expired lease cannot prove that every
+accepted Temporal run has been saved as an Execution. See **Handoff fences and
+source retirement** below. Unpublish or remove the listener to stop intake;
 this does not cancel accepted workflows.
 
 ## Sizing and rollout
@@ -227,3 +232,41 @@ launcher and Containerfile COPY instructions; they do not build or deploy the
 backend image. Operator schema, Deployment builders and reconciliation are
 verified separately in the AO operator repository. Live deployment, broker/TLS,
 scale/soak and restore verification remain separate work.
+
+## Handoff fences and source retirement
+
+Migration `e0b259f80479` adds `event_source_handoffs` and a source's
+`handoff_tracking` marker. Stop and drain event workers before upgrading or
+restarting workers with this migration. Workflow workers and the API must use
+the same schema. The downgrade refuses to erase unresolved handoffs.
+
+New source generations track each Temporal start attempt before making the
+request. Confirmed acceptance and its normal Execution row settle the fence in
+one transaction. Only a positively rejected start releases its own attempt;
+timeouts and lost responses retain evidence until recovery confirms the
+Execution. Non-matches and decoding/filter rejections create no handoff rows.
+Unresolved handoffs retain their runtime credential reference. This adds one
+short pre-start database transaction for matching records. Local argument
+validation errors before submission release their attempt; unclassified
+launcher errors retain it because acceptance may already have occurred.
+
+An initialized source can be released after it is retired, its assigned consumer
+is drained, its handoff fences are settled, and its executions are terminal.
+Workflow deletion retains the existing guard for every non-terminal execution.
+Safe retired sources are also released when deleting historical Integration or
+credential bindings. Sources and credentials with unresolved evidence remain
+protected.
+
+Existing initialized sources are intentionally not marked as tracked during
+migration. Neither an expired lease nor an absence of Execution rows proves
+that an older worker did not receive Temporal acceptance. Those legacy sources
+continue to return `source_handoff_safety_unproven`; their old handoffs require
+independent reconciliation before their evidence can be released. Never flip
+`handoff_tracking` manually to bypass that guard. New source generations use the
+tracked retirement path.
+
+SSL without SASL and explicitly enabled PLAINTEXT retain the required Kafka
+credential reference, project, `Kafka` credential type and enabled checks, but
+do not load a secret.
+An empty credential created by CredentialService is valid for those modes.
+SASL_SSL still requires the credential's encrypted SASL login.

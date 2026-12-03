@@ -1859,6 +1859,18 @@ class TestActivitySyncTerminalCleanup:
             ),
             (
                 ActivityStatus.FAILED,
+                {"status": "failed", "delivery_status": "not_sent", "error_code": "kafka_mtls_wrong_passphrase"},
+                "not_sent",
+                "kafka_mtls_wrong_passphrase",
+            ),
+            (
+                ActivityStatus.FAILED,
+                {"status": "failed", "delivery_status": "unconfirmed", "error_code": "kafka_mtls_handshake_failed"},
+                "unconfirmed",
+                "kafka_mtls_handshake_failed",
+            ),
+            (
+                ActivityStatus.FAILED,
                 {"status": "failed", "delivery_status": "not_sent", "error_code": "private-broker-error"},
                 "unconfirmed",
                 None,

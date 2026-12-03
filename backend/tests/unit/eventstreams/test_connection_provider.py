@@ -13,6 +13,7 @@ from syntara.core.lib.encryption import EncryptionError
 from syntara.core.services.secret_service import SecretService
 from syntara.core.storage_exceptions import StorageBackendNotFoundError
 from syntara.credentials.lib.kafka_connection import KafkaSecurityProtocol
+from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
@@ -129,9 +130,27 @@ async def test_non_sasl_protocol_does_not_require_sasl_fields(protocol: KafkaSec
     assert isinstance(config, KafkaConfiguration)
     config.security_protocol = protocol
     config.allow_plaintext = protocol == KafkaSecurityProtocol.PLAINTEXT
+    context.credential.secret_id = None
     context.credential_type.injectors = {}
-    context.secrets.retrieve_secret.return_value = {}
-    assert await context.provider.resolve_revision(context.snapshot)
+    context.secrets.retrieve_secret.side_effect = AssertionError("Non-SASL must not retrieve a secret")
+    revision = await context.provider.resolve_revision(context.snapshot)
+    assert revision.secret_id is None
+    assert revision.secret_updated_at is None
+    context.secrets.retrieve_secret.assert_not_awaited()
+
+
+async def test_mtls_identity_requires_a_secret_on_ssl() -> None:
+    context = connection_context()
+    config = context.integration.configuration
+    assert isinstance(config, KafkaConfiguration)
+    config.security_protocol = KafkaSecurityProtocol.SSL
+    context.credential_type.name = MTLS_CLIENT_IDENTITY_TYPE_NAME
+    context.credential.secret_id = None
+
+    with pytest.raises(SafeValueError, match="runtime credential is unavailable"):
+        await context.provider.resolve_revision(context.snapshot)
+
+    context.secrets.retrieve_secret.assert_not_awaited()
 
 
 async def test_project_scoped_integration_requires_assignment() -> None:

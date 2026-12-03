@@ -71,6 +71,7 @@ export function buildKafkaSubscribeTrigger(
 ): KafkaSubscribeTrigger {
   const parameters = kafkaSubscribeDraftParameters(data)
   const previous = previousTrigger?.type === TriggerTypeEnum.EVENT_SUBSCRIBE ? previousTrigger.parameters : undefined
+  const payloadMode = previous ? previous.payload_mode : 'message'
   const sourceChanged =
     previous !== undefined &&
     (previous.integration_id !== parameters.integration_id || previous.topic !== parameters.topic)
@@ -84,6 +85,7 @@ export function buildKafkaSubscribeTrigger(
         group_id: sourceChanged ? null : previous.group_id,
       }),
       ...parameters,
+      ...(payloadMode !== undefined && { payload_mode: payloadMode }),
     },
   }
 }

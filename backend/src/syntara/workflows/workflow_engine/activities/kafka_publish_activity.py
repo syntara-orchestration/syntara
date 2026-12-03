@@ -13,11 +13,13 @@ from sqlalchemy.exc import OperationalError
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME
 from syntara.integrations.adapters.kafka import KafkaAdapter
 from syntara.integrations.lib.kafka_producer import create_kafka_publish_producer
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
 from syntara.workflows.workflow_engine.activities.common import HEARTBEAT_STOP_MONITOR
 from syntara.workflows.workflow_engine.activities.kafka_publish_connection import (
+    MTLS_PUBLISH_REVISION_PREFIX,
     _session_factory,
     current_publish_resources,
 )
@@ -97,10 +99,17 @@ def _reuse_profile(config: KafkaConfiguration, options: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-async def _recheck_connection(parameters: KafkaPublishParameters, config: KafkaConfiguration, project_id: str) -> None:
+async def _recheck_connection(
+    parameters: KafkaPublishParameters, config: KafkaConfiguration, project_id: str, prepared_revision: str
+) -> None:
+    has_versioned_mtls_revision = prepared_revision.startswith(MTLS_PUBLISH_REVISION_PREFIX)
     async with _session_factory() as session:
-        current, _revision = await current_publish_resources(session, parameters, project_id)
-    if current.model_dump(mode="json") != config.model_dump(mode="json"):
+        current, revision, credential_type_name = await current_publish_resources(
+            session, parameters, project_id, legacy_mtls_revision=not has_versioned_mtls_revision
+        )
+    checks_identity = has_versioned_mtls_revision or credential_type_name == MTLS_CLIENT_IDENTITY_TYPE_NAME
+    identity_changed = checks_identity and revision != prepared_revision
+    if identity_changed or current.model_dump(mode="json") != config.model_dump(mode="json"):
         fail_publish("kafka_connection_settings_changed")
 
 
@@ -112,15 +121,16 @@ async def _publish_once(
     )
     value, key, headers, size = compile_publish_message(parameters, cloudevents=input_config.get("_kafka_cloudevents"))
     config = KafkaConfiguration.model_validate(input_config["_resolved_integration"])
-    await _recheck_connection(parameters, config, project_id)
+    prepared_revision = input_config["_kafka_revision"]
+    await _recheck_connection(parameters, config, project_id, prepared_revision)
     options = _producer_options(config, input_config["_resolved_credentials"]["extra_vars"])
     identity = f"{parameters.integration_id}:{parameters.credential_id}"
-    reuse_key = f"{identity}:{input_config['_kafka_revision']}:{_reuse_profile(config, options)}"
+    reuse_key = f"{identity}:{prepared_revision}:{_reuse_profile(config, options)}"
     pool = get_kafka_publish_pool()
 
     async def before_send() -> None:
         attempt.waiting_for_capacity = False
-        await _recheck_connection(parameters, config, project_id)
+        await _recheck_connection(parameters, config, project_id, prepared_revision)
 
     def admitted(entry: ProducerEntry) -> None:
         attempt.entry = entry
@@ -178,6 +188,8 @@ async def execute_kafka_publish_activity(
     except (ValidationError, ValueError, TypeError, KeyError):
         fail_publish("kafka_invalid_message", uncertain=attempt.uncertain)
     except Exception as exc:  # noqa: BLE001 - sanitize unknown SDK/driver errors without exposing their contents
+        if isinstance(exc, TimeoutError) and attempt.send is not None:
+            attempt.send.cancel_before_enqueue()
         code, retryable, fatal = classify_publish_error(exc)
         if isinstance(exc, TimeoutError) and attempt.waiting_for_capacity:
             code, retryable = "kafka_capacity_unavailable", True
