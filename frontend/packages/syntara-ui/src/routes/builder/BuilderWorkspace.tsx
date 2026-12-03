@@ -84,6 +84,7 @@ export function BuilderWorkspace({
         <FlexItem
           className={styles.canvasFlexItem}
           style={{ pointerEvents: isStepEditorOpen && !versionPanel.isViewingVersion ? 'none' : 'auto' }}
+          inert={isStepEditorOpen}
         >
           <SynPanelStack>
             {workspace.showCanvas && (
@@ -105,6 +106,7 @@ export function BuilderWorkspace({
                     activeEdgeButtonHandle={isAddStepPanelOpen ? sourceHandle : null}
                     activeEdgeId={isAddStepPanelOpen ? edgeIdToReplace : null}
                     executionStatus={workspace.canvasExecutionStatus}
+                    isVersionLoading={versionPanel.isVersionViewPending}
                     copiedRunActivityIds={copiedRunActivityIds}
                     disableDeleteKey={isStepEditorOpen}
                     disableSpacePanning={isStepEditorOpen || confirmDialogOpen}
