@@ -1,7 +1,7 @@
 import { Alert, Button, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import type { Node } from '@xyflow/react'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 
 import { SynPanel } from '../../components/layout/SynPanel'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
@@ -47,7 +47,6 @@ function resolvePanelLabel(panelHeadingText: string | undefined, mode: 'add' | '
 
 type StepEditorToolbarProps = Readonly<{
   closeAriaLabel: string
-  closeButtonRef: React.RefObject<HTMLButtonElement | null>
   docLink?: string
   formId?: string
   headerActions?: ReactNode
@@ -59,7 +58,6 @@ type StepEditorToolbarProps = Readonly<{
 
 function StepEditorToolbar({
   closeAriaLabel,
-  closeButtonRef,
   docLink,
   formId,
   headerActions,
@@ -95,7 +93,6 @@ function StepEditorToolbar({
         <>
           <FlexItem>
             <Button
-              ref={closeButtonRef}
               variant={readOnly ? 'secondary' : 'link'}
               size={readOnly ? 'sm' : undefined}
               onClick={() => {
@@ -171,16 +168,9 @@ export function StepEditorLayout({
 }: StepEditorLayoutProps) {
   const { inputData, outputData } = useStepExecutionData(nodeId ?? '', executionId, workflowId)
   const headingId = useId()
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
   const closeAriaLabel = resolveCloseAriaLabel(mode, readOnly)
   const panelLabel = resolvePanelLabel(panelHeadingText, mode)
-
-  useEffect(() => {
-    if (mode !== 'edit') {
-      return
-    }
-    closeButtonRef.current?.focus()
-  }, [mode, nodeId])
+  const hasVisibleHeading = Boolean(panelHeadingText && headerContent)
 
   return (
     <SynPanel
@@ -189,8 +179,8 @@ export function StepEditorLayout({
       isGlass={false}
       opaqueFloatingFill
       role="dialog"
-      aria-label={panelHeadingText ? undefined : panelLabel}
-      aria-labelledby={panelHeadingText ? headingId : undefined}
+      aria-label={hasVisibleHeading ? undefined : panelLabel}
+      aria-labelledby={hasVisibleHeading ? headingId : undefined}
       style={{
         height: '100%',
         maxHeight: '100%',
@@ -216,13 +206,12 @@ export function StepEditorLayout({
                     {headerIcon}
                   </FlexItem>
                 )}
-                {headerContent && <FlexItem id={panelHeadingText ? headingId : undefined}>{headerContent}</FlexItem>}
+                {headerContent && <FlexItem id={hasVisibleHeading ? headingId : undefined}>{headerContent}</FlexItem>}
               </Flex>
             </FlexItem>
             <FlexItem>
               <StepEditorToolbar
                 closeAriaLabel={closeAriaLabel}
-                closeButtonRef={closeButtonRef}
                 docLink={docLink}
                 formId={formId}
                 headerActions={headerActions}

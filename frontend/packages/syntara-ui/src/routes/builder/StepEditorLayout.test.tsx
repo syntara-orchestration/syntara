@@ -525,6 +525,42 @@ describe('StepEditorLayout', () => {
     expect(results).toHaveNoViolations()
   })
 
+  describe('dialog accessible name', () => {
+    it('uses aria-label when heading text is set without visible header content', () => {
+      render(
+        <StepEditorLayout
+          parametersContent={<div>Parameters</div>}
+          showInputPanel={false}
+          nodeId="node-1"
+          mode="edit"
+          panelHeadingText="Run script"
+        />
+      )
+
+      const dialog = screen.getByRole('dialog', { name: 'Step settings: Run script' })
+      expect(dialog).not.toHaveAttribute('aria-labelledby')
+      expect(dialog).toHaveAttribute('aria-label', 'Step settings: Run script')
+    })
+
+    it('uses aria-labelledby when heading text and header content are both present', () => {
+      render(
+        <StepEditorLayout
+          parametersContent={<div>Parameters</div>}
+          showInputPanel={false}
+          nodeId="node-1"
+          mode="edit"
+          panelHeadingText="Run script"
+          headerContent={<h2>Run script</h2>}
+        />
+      )
+
+      const dialog = screen.getByRole('dialog', { name: 'Run script' })
+      expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toBeVisible()
+      expect(dialog.getAttribute('aria-labelledby')).toBeTruthy()
+      expect(dialog).not.toHaveAttribute('aria-label')
+    })
+  })
+
   it('does not render navigation arrows when showNavigation is false', () => {
     render(
       <StepEditorLayout
