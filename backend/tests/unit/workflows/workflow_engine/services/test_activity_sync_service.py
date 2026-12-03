@@ -609,6 +609,24 @@ class TestActivityEventProcessing:
         assert update["temporal_activity_id"] == "approval-node_iter_1_iter_0"
         assert update["loop_iteration_path"] == [1, 0]
 
+    def test_process_activity_scheduled_form_prompt_marks_routing_data_for_sync(self) -> None:
+        """Form prompt routing is persisted with the activity's recorded result."""
+        self.metadata.activity_definitions_map["prompt"] = {"id": "prompt", "type": NodeType.FORM_PROMPT}
+        event = self._create_mock_event(
+            EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED,
+            event_id=9,
+            activity_id="prompt_iter_1_iter_0",
+        )
+
+        self.service._process_activity_scheduled(event, self.metadata)
+
+        update = self.metadata.pending_activity_updates[9]
+        assert update["activity_id"] == "prompt"
+        assert update["_is_loop_iteration"] is True
+        assert update["_is_loop_control"] is False
+        assert update["_has_control_data"] is True
+        assert update["loop_iteration_path"] == [1, 0]
+
     def test_process_activity_scheduled_loop_type_iter_suffix_is_loop_control(self) -> None:
         """A LOOP-typed node with _iter_N suffix is still classified as loop control."""
         self.metadata.activity_definitions_map["loop-node"] = {"id": "loop-node", "type": NodeType.LOOP}

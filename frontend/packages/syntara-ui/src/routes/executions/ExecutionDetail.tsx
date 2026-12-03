@@ -18,6 +18,11 @@ import { executionDetailHasTitleRowExtras, executionDetailPageHeading } from './
 import { ExecutionDetailSidePanel } from './ExecutionDetailSidePanel'
 import { useExecutionDetailPageModel, useResetOnExecutionChange } from './hooks/useExecutionDetailPageModel'
 
+function getWorkflowEditorRoute(workflowId: string | undefined): string | undefined {
+  if (!workflowId) return undefined
+  return AppRoute.WorkflowBuilder.Edit.replace(':workflowId', workflowId)
+}
+
 /** Returns true when the page should render a fallback (missing ID, loading, or error) instead of the main content. */
 function shouldShowFallbackState(
   executionId: string | undefined,
@@ -72,13 +77,7 @@ export default function ExecutionDetail() {
               onRespondClick={page.formPromptPanel.open}
               historyCardOpen={page.historyCardOpen}
               onToggleHistory={page.toggleHistoryCard}
-              onBackToEditor={() => {
-                if (execution?.workflow_id) {
-                  detachPromise(
-                    navigate({ to: '/workflow-builder/$workflowId', params: { workflowId: execution.workflow_id } })
-                  )
-                }
-              }}
+              editorTo={getWorkflowEditorRoute(execution?.workflow_id)}
               onCopyToEditor={() => page.copyToEditorDialog.open(undefined)}
               isCancellable={page.isCancellable}
               executionId={executionId}

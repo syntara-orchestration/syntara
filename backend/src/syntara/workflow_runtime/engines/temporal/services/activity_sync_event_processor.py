@@ -77,6 +77,7 @@ class ActivitySyncEventProcessorMixin:
                 NodeType.CONDITION,
                 NodeType.CONVERGE,
                 NodeType.APPROVAL,
+                NodeType.FORM_PROMPT,
                 NodeType.SWITCH,
             )
         configured_timeout_seconds: float | None = None

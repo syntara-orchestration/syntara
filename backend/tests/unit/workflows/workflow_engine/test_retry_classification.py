@@ -952,6 +952,26 @@ def test_loop_body_nodes_are_restored_per_iteration() -> None:
     assert wf._source_temporal_activity_id(outside) == "step_2"
 
 
+def test_form_prompt_source_id_uses_its_canonical_nested_loop_path() -> None:
+    """Form prompts keep unique IDs even when ordinary nodes replay old histories."""
+    wf = _make_workflow()
+    wf.loop_body_map = {"prompt": "inner_loop", "ordinary": "inner_loop", "inner_loop": "outer_loop"}
+    wf.node_control_data = {
+        "outer_loop": {"current_index": 1},
+        "inner_loop": {"current_index": 2},
+    }
+    prompt = ActivityNode("prompt", NodeType.FORM_PROMPT, {})
+    ordinary = ActivityNode("ordinary", NodeType.SCRIPT, {})
+    loop_ids_workflow = "syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids.workflow"
+
+    with (
+        patch(f"{loop_ids_workflow}.in_workflow", return_value=True),
+        patch(f"{loop_ids_workflow}.patched", return_value=False),
+    ):
+        assert wf._source_temporal_activity_id(prompt) == "prompt_iter_1_iter_2"
+        assert wf._source_temporal_activity_id(ordinary) == "ordinary"
+
+
 @pytest.mark.asyncio
 async def test_restoring_a_loop_body_uses_its_canonical_temporal_path(mock_wf: MagicMock) -> None:
     wf = _injectable_workflow(source_statuses={"body_a": ActivityStatus.COMPLETED.value})
@@ -1974,6 +1994,53 @@ def _approval_graph() -> WorkflowGraph:
     return WorkflowGraph(backend)
 
 
+def _form_prompt_graph() -> WorkflowGraph:
+    """Trigger -> prompt -> submitted/fallback path -> failed_step."""
+    backend = InMemoryGraphBackend()
+    backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+    backend.add_node("prompt", {"id": "prompt", "type": "form_prompt", "parameters": {}})
+    backend.add_node("submitted_path", {"id": "submitted_path", "type": "script", "parameters": {}})
+    backend.add_node("fallback_path", {"id": "fallback_path", "type": "script", "parameters": {}})
+    backend.add_node("failed_step", {"id": "failed_step", "type": "script", "parameters": {}})
+    backend.add_edge("trigger", "prompt", None)
+    backend.add_edge("prompt", "submitted_path", {"from_port": "submitted"})
+    backend.add_edge("prompt", "fallback_path", {"from_port": "fallback"})
+    backend.add_edge("submitted_path", "failed_step", None)
+    backend.add_edge("fallback_path", "failed_step", None)
+    return WorkflowGraph(backend)
+
+
+@pytest.mark.parametrize("port", ["submitted", "fallback"])
+def test_a_restored_form_prompt_uses_its_recorded_route(port: str) -> None:
+    """A restored form prompt must select one original route, never every edge."""
+    control = WorkflowRetryMixin._restored_form_prompt_control(
+        {"outcome": "submitted"},
+        {"next_port": port},
+    )
+
+    assert control == {"next_port": port}
+
+
+def test_a_restored_form_prompt_can_infer_the_submitted_route_from_legacy_output() -> None:
+    """Older source rows can still recover the only successful prompt route."""
+    control = WorkflowRetryMixin._restored_form_prompt_control({"outcome": "submitted"}, None)
+
+    assert control == {"next_port": "submitted"}
+
+
+@pytest.mark.parametrize(
+    ("output", "control_data"),
+    [({"outcome": "submitted"}, {"next_port": "unexpected"}), ({}, None)],
+)
+def test_a_restored_form_prompt_without_a_usable_route_fails_loudly(
+    output: dict[str, Any],
+    control_data: dict[str, Any] | None,
+) -> None:
+    """Corrupt source routing must not fan out into both form prompt branches."""
+    with pytest.raises(SafeValueError, match="restored form prompt has no usable port"):
+        WorkflowRetryMixin._restored_form_prompt_control(output, control_data)
+
+
 def test_an_approval_node_is_restored_and_routes_on_its_recorded_decision() -> None:
     """An approval is restored rather than re-prompted, and follows its own decision.
 
@@ -2106,6 +2173,32 @@ async def test_restoring_an_approval_returns_the_port_the_scheduler_needs(mock_w
     # The port has to be a real one, or get_next_activities_by_port returns every
     # successor and the rejected path runs alongside the approved one.
     assert result["control"]["next_port"] in ("approved", "rejected")
+
+
+@pytest.mark.asyncio
+async def test_restoring_a_form_prompt_returns_its_recorded_port(mock_wf: MagicMock) -> None:
+    """The real restore path returns the source route to the scheduler."""
+    wf = _injectable_workflow(source_statuses={"prompt": ActivityStatus.COMPLETED.value})
+    wf.retry_context = _retry("failed_step")
+    graph = _form_prompt_graph()
+    prompt = graph.get_node("prompt")
+    mock_wf.execute_activity = AsyncMock(
+        return_value={
+            "status": ActivityStatus.COMPLETED.value,
+            "input_data": {},
+            "output_data": {"outcome": "submitted"},
+            "control_data": {"next_port": "submitted"},
+            "error_details": None,
+        }
+    )
+
+    result = await wf._restore_node_state(prompt, graph)
+
+    assert result is not None
+    assert result["control"] == {"next_port": "submitted"}
+    assert [node.id for node in graph.get_next_activities_by_port("prompt", result["control"]["next_port"])] == [
+        "submitted_path"
+    ]
 
 
 @pytest.mark.asyncio

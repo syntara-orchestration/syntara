@@ -22,6 +22,23 @@ type Execution = ExecutionsAPI.components['schemas']['ExecutionRead']
 /** Matches the truncation length used for the same label in `historyRowModel`. */
 const TRUNCATED_ID_LENGTH = 8
 
+function BackToEditorLink({
+  editorTo,
+  showApprovalActionStrip,
+  showFormPromptActionStrip,
+}: Readonly<{
+  editorTo: string | undefined
+  showApprovalActionStrip: boolean
+  showFormPromptActionStrip: boolean
+}>) {
+  if (!editorTo) return null
+  return (
+    <SynLink to={editorTo} variant={showApprovalActionStrip || showFormPromptActionStrip ? 'secondary' : 'primary'}>
+      Back to editor
+    </SynLink>
+  )
+}
+
 export function ExecutionDetailTitleRowAddons({ execution }: Readonly<{ execution: Execution | undefined }>) {
   if (!execution?.status && !execution?.created_at) {
     return null
@@ -69,7 +86,7 @@ export type ExecutionDetailHeaderToolbarProps = Readonly<{
   onRespondClick: () => void
   historyCardOpen: boolean
   onToggleHistory: () => void
-  onBackToEditor: () => void
+  editorTo?: string
   onCopyToEditor: () => void
   isCancellable: boolean
   executionId: string
@@ -89,7 +106,7 @@ export function ExecutionDetailHeaderToolbar({
   onRespondClick,
   historyCardOpen,
   onToggleHistory,
-  onBackToEditor,
+  editorTo,
   onCopyToEditor,
   isCancellable,
   executionId,
@@ -147,12 +164,11 @@ export function ExecutionDetailHeaderToolbar({
       <Button variant="secondary" onClick={onCopyToEditor}>
         Copy to editor
       </Button>
-      <Button
-        variant={showApprovalActionStrip || showFormPromptActionStrip ? 'secondary' : 'primary'}
-        onClick={onBackToEditor}
-      >
-        Back to editor
-      </Button>
+      <BackToEditorLink
+        editorTo={editorTo}
+        showApprovalActionStrip={showApprovalActionStrip}
+        showFormPromptActionStrip={showFormPromptActionStrip}
+      />
       <RunHistoryToggleButton onClick={onToggleHistory} isActive={historyCardOpen} />
     </>
   )
