@@ -53,7 +53,7 @@
   padding-bottom: var(--pf-t--global--spacer--sm);
 }
 
-.errorText {
+.errorCodeBlock {
   color: var(--pf-t--global--color--status--danger--default);
 }
 
