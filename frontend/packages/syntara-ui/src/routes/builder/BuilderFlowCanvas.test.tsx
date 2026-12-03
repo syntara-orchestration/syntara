@@ -149,6 +149,19 @@ describe('BuilderFlowCanvas', () => {
     expect(screen.getByRole('progressbar', { name: 'Loading version' })).toBeInTheDocument()
   })
 
+  it('announces in a persistent status region when a previous version starts loading', () => {
+    const { rerender } = render(<BuilderFlowCanvas {...defaultProps} />)
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('')
+
+    rerender(<BuilderFlowCanvas {...defaultProps} isVersionLoading />)
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status).toHaveTextContent('Loading version')
+
+    rerender(<BuilderFlowCanvas {...defaultProps} />)
+    expect(status).toHaveTextContent('')
+  })
+
   it('renders the React Flow canvas shell', () => {
     render(<BuilderFlowCanvas {...defaultProps} />)
 
@@ -334,7 +347,7 @@ describe('BuilderFlowCanvas', () => {
   it('shows the execution spinner when status is running', () => {
     render(<BuilderFlowCanvas {...defaultProps} effectiveExecutionStatus="running" />)
 
-    expect(screen.getByRole('progressbar')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Workflow running' })).toBeInTheDocument()
   })
 
   it('allows edge-only deletion without opening the confirmation dialog', async () => {
