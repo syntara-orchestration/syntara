@@ -34,21 +34,6 @@ export const STEP_TYPE_COLORS = {
 export type StepTypeColorKey = keyof typeof STEP_TYPE_COLORS
 
 /**
- * Resolved light-mode accent hex values (PatternFly non-status tokens). Used for contrast regression tests.
- */
-export const STEP_TYPE_LIGHT_MODE_ACCENTS = {
-  trigger: '#383838',
-  logic: '#b1380b',
-  approval: '#004d4d',
-  actionScript: '#5e40be',
-  actionHttpRequest: '#5e40be',
-  actionAap: '#4d4d4d',
-  actionAgentic: '#004d99',
-  actionDefault: '#5e40be',
-  generic: '#383838',
-} as const satisfies Record<StepTypeColorKey, string>
-
-/**
  * Returns the color token for the colored bar at the top of a workflow step.
  * In v2, task step type maps to its executor (e.g. 'script', 'http_request', 'agentic', 'aap_job_template', 'approval').
  */

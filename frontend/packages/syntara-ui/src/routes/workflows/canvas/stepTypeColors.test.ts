@@ -1,3 +1,4 @@
+import patternFlyBaseCss from '@patternfly/react-core/dist/styles/base.css?raw'
 import { ExecutorTypeEnum } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
@@ -9,12 +10,13 @@ import {
   getAddStepPanelColor,
   getStepTypeColor,
   STEP_TYPE_COLORS,
-  STEP_TYPE_LIGHT_MODE_ACCENTS,
   type StepTypeColorKey,
 } from './stepTypeColors'
 
 const LIGHT_STEP_SURFACE = '#ffffff'
 const MIN_NON_TEXT_ACCENT_CONTRAST = 3
+const PF_LIGHT_NONSTATUS_VAR_RE =
+  /^light-dark\(\s*var\(--pf-t--global--color--nonstatus--([^)]+)\)\s*,/
 
 function parseHexColor(hex: string): [number, number, number] {
   const normalized = hex.replace('#', '')
@@ -45,18 +47,87 @@ function contrastRatio(foregroundHex: string, backgroundHex: string): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-/** Light-mode PF token suffix embedded in each `light-dark()` accent string. */
-const STEP_TYPE_LIGHT_TOKEN_BY_KEY: Record<StepTypeColorKey, string> = {
-  trigger: 'gray--500',
-  logic: 'orangered--400',
-  approval: 'teal--400',
-  actionScript: 'purple--400',
-  actionHttpRequest: 'purple--400',
-  actionAap: 'gray--400',
-  actionAgentic: 'blue--400',
-  actionDefault: 'purple--400',
-  generic: 'gray--500',
+function extractPlainRootBlockBodies(css: string): string[] {
+  const blocks: string[] = []
+  const rootToken = ':root'
+  let cursor = 0
+  while (cursor < css.length) {
+    const rootIndex = css.indexOf(rootToken, cursor)
+    if (rootIndex === -1) {
+      break
+    }
+    let braceIndex = rootIndex + rootToken.length
+    while (braceIndex < css.length && /\s/.test(css[braceIndex])) {
+      braceIndex += 1
+    }
+    const selectorTail = css.slice(rootIndex + rootToken.length, braceIndex).trim()
+    if (selectorTail.startsWith(':')) {
+      cursor = rootIndex + rootToken.length
+      continue
+    }
+    if (css[braceIndex] !== '{') {
+      cursor = rootIndex + 1
+      continue
+    }
+    braceIndex += 1
+    let depth = 1
+    const bodyStart = braceIndex
+    while (braceIndex < css.length && depth > 0) {
+      const ch = css[braceIndex]
+      if (ch === '{') {
+        depth += 1
+      } else if (ch === '}') {
+        depth -= 1
+      }
+      braceIndex += 1
+    }
+    blocks.push(css.slice(bodyStart, braceIndex - 1))
+    cursor = braceIndex
+  }
+  return blocks
 }
+
+function parsePatternFlyLightCustomProperties(css: string): Map<string, string> {
+  const variables = new Map<string, string>()
+  for (const block of extractPlainRootBlockBodies(css)) {
+    const declarationPattern = /(--[a-zA-Z0-9-]+)\s*:\s*([^;]+);/g
+    let match = declarationPattern.exec(block)
+    while (match) {
+      variables.set(match[1], match[2].trim())
+      match = declarationPattern.exec(block)
+    }
+  }
+  return variables
+}
+
+function resolvePatternFlyVarToHex(varName: string, variables: Map<string, string>, seen = new Set<string>()): string {
+  if (seen.has(varName)) {
+    throw new Error(`Circular PatternFly variable reference at ${varName}`)
+  }
+  seen.add(varName)
+  const raw = variables.get(varName)
+  if (!raw) {
+    throw new Error(`Missing PatternFly variable ${varName}`)
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) {
+    return raw.toLowerCase()
+  }
+  const varRef = /^var\((--[^)]+)\)$/.exec(raw)
+  if (varRef) {
+    return resolvePatternFlyVarToHex(varRef[1], variables, seen)
+  }
+  throw new Error(`Unsupported PatternFly variable value for ${varName}: ${raw}`)
+}
+
+function lightModeNonstatusVarName(lightDarkAccent: string): string {
+  const match = PF_LIGHT_NONSTATUS_VAR_RE.exec(lightDarkAccent)
+  if (!match) {
+    throw new Error(`Expected light-dark() with light nonstatus var, got ${lightDarkAccent}`)
+  }
+  return `--pf-t--global--color--nonstatus--${match[1]}`
+}
+
+const patternFlyLightVariables = parsePatternFlyLightCustomProperties(patternFlyBaseCss)
 
 describe('getStepTypeColor', () => {
   it('returns trigger color for trigger step type', () => {
@@ -182,7 +253,7 @@ describe('STEP_TYPE_COLORS light-mode accents', () => {
     for (const key of Object.keys(STEP_TYPE_COLORS) as StepTypeColorKey[]) {
       const value = STEP_TYPE_COLORS[key]
       expect(value).toMatch(/^light-dark\(/)
-      expect(value).toContain(`nonstatus--${STEP_TYPE_LIGHT_TOKEN_BY_KEY[key]}`)
+      expect(lightModeNonstatusVarName(value)).toMatch(/^--pf-t--global--color--nonstatus--/)
       expect(value).toContain('nonstatus--')
     }
   })
@@ -195,10 +266,13 @@ describe('STEP_TYPE_COLORS light-mode accents', () => {
   })
 
   it('meets at least 3:1 contrast on white for every resolved light-mode accent', () => {
-    for (const key of Object.keys(STEP_TYPE_LIGHT_MODE_ACCENTS) as StepTypeColorKey[]) {
-      const accent = STEP_TYPE_LIGHT_MODE_ACCENTS[key]
+    for (const key of Object.keys(STEP_TYPE_COLORS) as StepTypeColorKey[]) {
+      const varName = lightModeNonstatusVarName(STEP_TYPE_COLORS[key])
+      const accent = resolvePatternFlyVarToHex(varName, patternFlyLightVariables)
       const ratio = contrastRatio(accent, LIGHT_STEP_SURFACE)
-      expect(ratio, `${key} (${accent}) vs white`).toBeGreaterThanOrEqual(MIN_NON_TEXT_ACCENT_CONTRAST)
+      expect(ratio, `${key} (${varName} -> ${accent}) vs white`).toBeGreaterThanOrEqual(
+        MIN_NON_TEXT_ACCENT_CONTRAST
+      )
     }
   })
 })
