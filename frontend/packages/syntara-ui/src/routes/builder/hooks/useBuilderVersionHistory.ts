@@ -1,6 +1,6 @@
 import type { Activity, WorkflowAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, type Dispatch } from 'react'
+import { useCallback, useEffect, useMemo, type Dispatch } from 'react'
 
 import { workflowClient } from '../../../client'
 import { useDialogState } from '../../../hooks/useDialogState'
@@ -35,14 +35,13 @@ type UseBuilderVersionHistoryParams = {
   onVersionUpdated?: (version: number) => void
 }
 
-function loadDefinitionIntoStore(
-  workflowDef: Record<string, unknown>,
-  loadWorkflowWithEdges: (
-    def: WorkflowDefinition,
-    edges: EdgeConnection[],
-    positions?: Record<string, { x: number; y: number }>
-  ) => void
-) {
+type LoadWorkflowWithEdges = (
+  def: WorkflowDefinition,
+  edges: EdgeConnection[],
+  positions?: Record<string, { x: number; y: number }>
+) => void
+
+function toCanvasWorkflow(workflowDef: Record<string, unknown>) {
   const rawNodes = (workflowDef.nodes ?? []) as Array<Record<string, unknown>>
   const rawTriggers = (workflowDef.triggers ?? []) as Array<Record<string, unknown>>
   const v2Edges = (workflowDef.edges ?? []) as V2Edge[]
@@ -56,6 +55,15 @@ function loadDefinitionIntoStore(
     workflow: { activities: flattenedActivities },
   } as unknown as WorkflowDefinition
 
+  return { flattenedWorkflow, edges, nodePositions }
+}
+
+function isOnCanvas(canvas: ReturnType<typeof toCanvasWorkflow> | undefined, currentWorkflow: unknown) {
+  return canvas !== undefined && canvas.flattenedWorkflow === currentWorkflow
+}
+
+function loadDefinitionIntoStore(workflowDef: Record<string, unknown>, loadWorkflowWithEdges: LoadWorkflowWithEdges) {
+  const { flattenedWorkflow, edges, nodePositions } = toCanvasWorkflow(workflowDef)
   loadWorkflowWithEdges(flattenedWorkflow, edges, nodePositions)
 }
 
@@ -72,7 +80,7 @@ export function useBuilderVersionHistory({
   setSearchParams,
   onVersionUpdated,
 }: UseBuilderVersionHistoryParams) {
-  const { loadWorkflowWithEdges, markClean } = useWorkflowStore()
+  const { currentWorkflow, loadWorkflowWithEdges, markClean } = useWorkflowStore()
   const queryClient = useQueryClient()
   const restoreDialog = useDialogState<RestoreDialogItem>()
   const {
@@ -105,14 +113,24 @@ export function useBuilderVersionHistory({
   const viewedVersionPublishedAt = viewedVersionQuery.data?.last_published_at ?? null
   const viewedVersionUnpublishedAt = viewedVersionQuery.data?.last_unpublished_at ?? null
   const viewedVersionDefinition = viewedVersionQuery.data?.workflow_definition
+  const viewedVersionCanvas = useMemo(
+    () =>
+      viewedVersionDefinition
+        ? toCanvasWorkflow(viewedVersionDefinition as unknown as Record<string, unknown>)
+        : undefined,
+    [viewedVersionDefinition]
+  )
+  // The fetched version reaches the canvas in the effect below, after a render, and never when the fetch
+  // fails. Until then the canvas still shows the draft's or another version's steps.
+  const isVersionViewPending = isViewingVersion && !isOnCanvas(viewedVersionCanvas, currentWorkflow)
 
   useEffect(() => {
-    if (!isViewingVersion || !viewedVersionQuery.data?.workflow_definition) return
-    const def = viewedVersionQuery.data.workflow_definition as unknown as Record<string, unknown>
-    loadDefinitionIntoStore(def, loadWorkflowWithEdges)
+    if (!isViewingVersion || !viewedVersionCanvas) return
+    const { flattenedWorkflow, edges, nodePositions } = viewedVersionCanvas
+    loadWorkflowWithEdges(flattenedWorkflow, edges, nodePositions)
     markClean()
     expandAllEvent?.dispatchEvent(new Event('expandAll'))
-  }, [isViewingVersion, viewedVersionQuery.data, loadWorkflowWithEdges, markClean, expandAllEvent])
+  }, [isViewingVersion, viewedVersionCanvas, loadWorkflowWithEdges, markClean, expandAllEvent])
 
   const clearVersionParam = useCallback(() => {
     const params = new URLSearchParams(searchParams)
@@ -194,6 +212,7 @@ export function useBuilderVersionHistory({
     viewedVersionPublishedAt,
     viewedVersionUnpublishedAt,
     viewedVersionDefinition,
+    isVersionViewPending,
     viewedVersionIsLoading: viewedVersionQuery.isLoading,
     refetchViewedVersion: viewedVersionQuery.refetch,
     handleExitVersionView,
