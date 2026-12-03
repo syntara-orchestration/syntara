@@ -25,7 +25,7 @@ import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import type { PendingImportData } from './useWorkflowImportExport'
 import { ValidationBanner } from './ValidationBanner'
-import { StepFormReadOnlyContext, StepActionsPendingContext } from './VersionViewContext'
+import { getStepFormReadOnlyReason, StepFormReadOnlyContext, StepActionsPendingContext } from './VersionViewContext'
 import { VersionViewProvider } from './VersionViewProvider'
 
 export function BuilderContent(props: BuilderContentProps) {
@@ -94,7 +94,14 @@ export function BuilderContent(props: BuilderContentProps) {
   return (
     <StepActionsContext.Provider value={workspace.stepActionsValue}>
       <SynStepExpandedAllContext.Provider value={session.expandAllEvents}>
-        <StepFormReadOnlyContext.Provider value={!builderPermissions.canEdit && builderPermissions.tooltips.edit}>
+        <StepFormReadOnlyContext.Provider
+          value={getStepFormReadOnlyReason({
+            canEdit: builderPermissions.canEdit,
+            isBuiltin,
+            hasBlockedStepTypes: session.stepTypePermissions.blockedStepTypes.length > 0,
+            editTooltip: builderPermissions.tooltips.edit,
+          })}
+        >
           <VersionViewProvider value={versionPanel.isViewingVersion}>
             <StepActionsPendingContext.Provider
               value={versionPanel.isVersionViewPending || builderPermissions.isLoading}

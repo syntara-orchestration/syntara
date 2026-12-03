@@ -14,6 +14,18 @@ type BuilderReadOnlyBannerProps = Readonly<{
   runUsesSavedVersion?: boolean
 }>
 
+const PERMISSIONS_PATH = `${AppRoute.MyProfile.Root}/permissions`
+
+/** The step editor's read-only notice when blocked step types lock the workflow. */
+export function StepTypesReadOnlyReason() {
+  return (
+    <>
+      This step is read-only because your permissions restrict editing some step types in this workflow. Check your{' '}
+      <SynLink to={PERMISSIONS_PATH}>permissions</SynLink>.
+    </>
+  )
+}
+
 type PermissionStatus = 'checking' | 'error' | 'read-only' | 'editable'
 
 function usePermissionAnnouncement(status: PermissionStatus) {
@@ -59,7 +71,7 @@ export function BuilderReadOnlyBanner({
     description = (
       <>
         This workflow contains step types that your assigned policies don&apos;t allow you to edit. Check your{' '}
-        <SynLink to={`${AppRoute.MyProfile.Root}/permissions`}>permissions</SynLink>.
+        <SynLink to={PERMISSIONS_PATH}>permissions</SynLink>.
       </>
     )
   }
