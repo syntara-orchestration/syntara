@@ -1,8 +1,7 @@
-import js from '@eslint/js';
-import tseslint from 'typescript-eslint';
-import boundaries from 'eslint-plugin-boundaries';
-import { correctnessRules, eslintIgnores } from '../eslint.base.js';
-
+import js from '@eslint/js'
+import tseslint from 'typescript-eslint'
+import boundaries from 'eslint-plugin-boundaries'
+import { correctnessRules, eslintIgnores } from '../eslint.base.js'
 
 export default tseslint.config(
   { ignores: eslintIgnores, linterOptions: { reportUnusedDisableDirectives: 'error' } },
@@ -66,5 +65,5 @@ export default tseslint.config(
         },
       ],
     },
-  },
-);
+  }
+)

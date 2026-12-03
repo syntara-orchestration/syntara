@@ -28,8 +28,8 @@ make dev        # Start backend API (port 8000) + frontend dev server (port 5173
 The private workspace under `packages/` provides the Syn lifecycle CLI and QA
 plan/run commands. It supports Node.js `>=22.13.0 <25` (including Node 24).
 Syn also needs `uv`, Git, Make, Podman with a machine, and libmagic on macOS.
-After the normal repository setup, install this workspace from the repository
-root:
+`make install` installs the tooling workspace. To install just this workspace
+from the repository root, run:
 
 ```bash
 npm ci --prefix packages
@@ -40,8 +40,12 @@ Validate a plan with
 `npm --prefix packages/qa-tools run -s qa-plan -- validate --input <plan.json>`.
 Use `npm --prefix packages run check` for package checks and
 `python3 -m unittest discover -s .agents/skills/qa-test-plan/tests -p 'test_*.py'`
-for the Python bridge checks. The `qa-test-plan` and `qa-pr-run` skills cover
-the full workflow.
+for the Python QA seeder unit tests. The `qa-test-plan` and `qa-pr-run` skills
+cover the full workflow.
+
+Run `make format` to apply the repository's formatters. The frontend, GitHub
+scripts, and tooling use `@syntara/prettier-config` from
+`frontend/config/prettier/`.
 
 QA run records normally live under `.git/qa-runs/` and can be redirected with
 `QA_RUN_STATE_DIR`. Syn's shared lifecycle state lives under

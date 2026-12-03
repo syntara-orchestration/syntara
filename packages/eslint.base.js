@@ -1,5 +1,5 @@
 /** Shared strict TypeScript lint rules for the contributor tooling workspace. */
-export const eslintIgnores = ['dist/**', 'node_modules/**'];
+export const eslintIgnores = ['dist/**', 'node_modules/**']
 
 export const correctnessRules = {
   'no-regex-spaces': 'off',
@@ -40,4 +40,4 @@ export const correctnessRules = {
   'no-unsafe-finally': 'error',
   'no-async-promise-executor': 'error',
   'require-atomic-updates': 'error',
-};
+}

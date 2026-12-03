@@ -30,6 +30,7 @@ COPY packages/syntara-ui/LICENSE /licenses/syntara-ui-LICENSE
 
 # Copy package files for dependency installation
 COPY package.json package-lock.json ./
+COPY config/prettier ./config/prettier
 COPY packages/syntara-contracts/package.json ./packages/syntara-contracts/
 COPY packages/syntara-ui/package.json ./packages/syntara-ui/
 
