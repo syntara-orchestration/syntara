@@ -180,7 +180,7 @@ describe('buildWorkflowRowActions', () => {
       for (const key of ['edit', 'duplicate', 'publish', 'unpublish', 'delete']) {
         expect(actions.find((action) => action.key === key)?.isAriaDisabled).toBe(true)
         expect(actions.find((action) => action.key === key)?.tooltipProps?.content).toBe(
-          "This workflow includes Script steps, but your assigned policies don't allow you to write them."
+          "This workflow contains step types that your assigned policies don't allow you to edit."
         )
       }
       expect(actions.find((action) => action.key === 'run')?.isAriaDisabled).toBe(false)

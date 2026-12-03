@@ -3519,30 +3519,34 @@ describe('BuilderContent', () => {
       expect(screen.queryByRole('menuitem', { name: 'Local trigger' })).not.toBeInTheDocument()
     })
 
-    it('opens a blocked workflow read-only and unlocks it when permissions change', async () => {
-      mockStepTypePermissions.canAuthor = false
-      mockStepTypePermissions.blockedStepTypes = [
-        {
-          kind: 'script',
-          label: 'Script',
-        },
-      ]
-      const props = { workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' }
-      const view = await renderBuilder(props)
-      expect(
-        screen.getByText(
-          "This workflow includes Script steps, but your assigned policies don't allow you to write them."
-        )
-      ).toBeInTheDocument()
-      expect(screen.getByPlaceholderText('Workflow name')).toBeDisabled()
-      expect(screen.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
-      expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
-      mockStepTypePermissions.canAuthor = true
-      mockStepTypePermissions.blockedStepTypes = []
-      view.rerender(<BuilderContent {...props} />)
-      expect(screen.getByPlaceholderText('Workflow name')).toBeEnabled()
-      expect(screen.queryByText('You are viewing this workflow in read-only mode.')).not.toBeInTheDocument()
-    })
+    it.each([1, 2])(
+      'opens a workflow with %i blocked step types read-only and unlocks it when permissions change',
+      async (count) => {
+        mockStepTypePermissions.canAuthor = false
+        mockStepTypePermissions.blockedStepTypes = [
+          { kind: 'script', label: 'Script' },
+          { kind: 'http_request', label: 'REST API' },
+        ].slice(0, count)
+        const props = { workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' }
+        const view = await renderBuilder(props)
+        expect(
+          screen.getByText(
+            (_, element) =>
+              element?.textContent ===
+              "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
+          )
+        ).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'permissions' })).toHaveAttribute('href', '/my-profile/permissions')
+        expect(screen.getByPlaceholderText('Workflow name')).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
+        expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
+        mockStepTypePermissions.canAuthor = true
+        mockStepTypePermissions.blockedStepTypes = []
+        view.rerender(<BuilderContent {...props} />)
+        expect(screen.getByPlaceholderText('Workflow name')).toBeEnabled()
+        expect(screen.queryByText('You are viewing this workflow in read-only mode.')).not.toBeInTheDocument()
+      }
+    )
 
     afterEach(() => {
       mockBuilderPermissions.canEdit = true
