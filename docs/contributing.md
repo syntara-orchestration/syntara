@@ -39,8 +39,8 @@ Run Syn with `make syn ARGS="doctor"` or `make syn ARGS="status --json"`.
 Validate a plan with
 `npm --prefix packages/qa-tools run -s qa-plan -- validate --input <plan.json>`.
 Use `npm --prefix packages run check` for package checks and
-`python3 -m unittest discover -s .agents/skills/qa-test-plan/tests -p 'test_*.py'`
-for the Python QA seeder unit tests. The `qa-test-plan` and `qa-pr-run` skills
+`python3 -m unittest discover -s .agents/skills/create-pr-test-plan/tests -p 'test_*.py'`
+for the Python QA seeder unit tests. The `create-pr-test-plan` and `verify-pr` skills
 cover the full workflow.
 
 Run `make format` to apply the repository's formatters. The frontend, GitHub

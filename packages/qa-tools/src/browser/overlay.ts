@@ -224,5 +224,5 @@ export function renderInputOverlay(): string {
 
 /** The generated browser asset kept next to the skill instructions. */
 export function overlayScriptPath(): string {
-  return fileURLToPath(new URL('../../../../.agents/skills/qa-pr-run/scripts/agent-input-overlay.js', import.meta.url))
+  return fileURLToPath(new URL('../../../../.agents/skills/verify-pr/scripts/agent-input-overlay.js', import.meta.url))
 }

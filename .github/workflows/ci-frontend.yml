@@ -110,7 +110,7 @@ jobs:
           else
             echo "frontend=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -qE '^(packages/|frontend/config/prettier/|\.agents/skills/qa-pr-run/|\.agents/skills/qa-test-plan/|\.github/workflows/ci-frontend\.yml$)' <<< "$FILES"; then
+          if grep -qE '^(packages/|frontend/config/prettier/|\.agents/skills/verify-pr/|\.agents/skills/create-pr-test-plan/|\.github/workflows/ci-frontend\.yml$)' <<< "$FILES"; then
             echo "tooling=true" >> "$GITHUB_OUTPUT"
           else
             echo "tooling=false" >> "$GITHUB_OUTPUT"
@@ -371,8 +371,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Test Python bridges
-        run: python3 -m unittest discover -s .agents/skills/qa-test-plan/tests -p "test_*.py"
+      - name: Test the Python QA seeder
+        run: python3 -m unittest discover -s .agents/skills/create-pr-test-plan/tests -p "test_*.py"
 
   sonarcloud:
     name: (Frontend) SonarCloud Analysis

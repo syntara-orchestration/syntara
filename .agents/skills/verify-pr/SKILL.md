@@ -1,16 +1,16 @@
 ---
-name: qa-pr-run
+name: verify-pr
 description: "Execute a user-selected, source-tracked QA plan in an isolated local browser, review findings, and publish only to destinations the user selects."
 ---
 
-# Run pull request QA
+# Verify a pull request
 
 Run the current pull request or one the user identifies:
 
 ```text
-$qa-pr-run
-$qa-pr-run 123
-$qa-pr-run 123 --local-only
+$verify-pr
+$verify-pr 123
+$verify-pr 123 --local-only
 ```
 
 Local-only execution is the default. A publication destination must be named
@@ -27,7 +27,7 @@ checked-out branch and record the full current head. If there is no unambiguous
 open pull request, ask for its number or URL and stop before changing local
 application state.
 
-Follow [qa-test-plan](../qa-test-plan/SKILL.md) to collect the
+Follow [create-pr-test-plan](../create-pr-test-plan/SKILL.md) to collect the
 user-selected source list, requirements, fixture evidence, and source coverage.
 Preserve unavailable sources and resulting coverage gaps. Do not treat missing
 requirements as complete. Build the versioned execution packet in

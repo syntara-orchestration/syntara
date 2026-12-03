@@ -1,15 +1,19 @@
 ---
-name: qa-test-plan
+name: create-pr-test-plan
 description: "Build a manual QA plan from user-selected sources, the current change, and verified local fixtures; preserve retrieval gaps and requirement coverage."
 ---
 
-# Build a QA plan
+# Create a PR test plan
 
 Create a reviewable manual test plan for a pull request or another user-selected
 change. Use the exact sources the user requests. If no source list is supplied,
 ask which records, documents, or configured tools to consult. When a current
 pull request is available, offer its metadata and diff as the default minimum
 source set; do not silently add other sources.
+
+```text
+$create-pr-test-plan for PR #123 using the PR description and diff
+```
 
 ## Resolve the selected sources
 
@@ -98,6 +102,6 @@ as local run artifacts. Do not publish results from this skill.
 
 ## Handoff
 
-For interactive execution, use [qa-pr-run](../qa-pr-run/SKILL.md).
+For interactive execution, use [verify-pr](../verify-pr/SKILL.md).
 Include the source inventory, retrieved requirements, requirement-to-check
 mapping, unresolved gaps, fixture evidence, and exact head in the handoff.

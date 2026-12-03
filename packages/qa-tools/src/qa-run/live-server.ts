@@ -98,7 +98,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   }
   indexChecks()
   const template =
-    store !== null ? await readFile(join(repoDir, '.agents/skills/qa-test-plan/template.html'), 'utf8') : null
+    store !== null ? await readFile(join(repoDir, '.agents/skills/create-pr-test-plan/template.html'), 'utf8') : null
   let baseHtml: string
   if (store !== null) {
     baseHtml = renderQaPlan(plan, template ?? '', runId, 'run')
