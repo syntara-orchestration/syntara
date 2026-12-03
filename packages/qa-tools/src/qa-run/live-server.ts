@@ -906,7 +906,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     const address = server.address();
     if (address !== null && typeof address !== 'string') {
       process.stdout.write(
-        `Split view: http://127.0.0.1:${address.port}/split\nLive view: http://127.0.0.1:${address.port}/watch\nCompleted bundle: http://127.0.0.1:${address.port}/export\n`,
+        [
+          `Split view: http://127.0.0.1:${address.port}/split`,
+          `Live view: http://127.0.0.1:${address.port}/watch`,
+          'Open the live view in your local browser; do not route it through a remote or CUA browser service.',
+          `Completed bundle: http://127.0.0.1:${address.port}/export`,
+          '',
+        ].join('\n'),
       );
     }
   });
