@@ -166,9 +166,17 @@ async def login(
     """
     settings = get_settings()
 
-    # Normalize (trim + drop invisible characters) and lowercase before
-    # lookup: a padded or zero-width username must resolve to the plain
-    # stored name, never to a lookalike row planted under a spoofed name.
+    # Bound the input before normalizing: the login body has no length
+    # limit of its own, usernames cannot exceed the field limit, and the
+    # normalizer scans per character, so an oversized value would give an
+    # unauthenticated caller a cheap way to occupy the event loop.
+    if len(body.username) > FieldLimits.NAME_MAX_LENGTH:
+        raise AuthenticationRequiredError
+
+    # Normalize (NFKC + trim + drop invisible characters) and lowercase
+    # before lookup: a padded or zero-width username must resolve to the
+    # plain stored name, never to a lookalike row planted under a spoofed
+    # name.
     username = normalize_username(body.username).lower()
     client_host = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")
