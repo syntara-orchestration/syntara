@@ -1,6 +1,13 @@
 ---
 # Walk phase: consumes reusable oasdiff workflow from ansible/actions (PR #161).
 # Replaces the inlined crawl-phase implementation.
+#
+# The contract-regeneration check that previously ran here is retired.
+# "Check Contract Drift" (.github/workflows/check-contract-drift.yml) is the
+# authoritative check: it regenerates the contracts from the spec and diffs
+# them on every PR. The retired check was an informational proxy (did contract
+# files appear in the diff) whose `no-contract-regen` PR-body exception only
+# ever suppressed false-positive nags — it never bypassed drift enforcement.
 name: OpenAPI Breaking Changes
 
 on:
