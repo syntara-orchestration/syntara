@@ -1,7 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
-import { formatStepTypeWriteDenial } from '../../utils/nodeKindDenials'
 import { accessFetchClient } from '../access/accessClient'
 
 const STEP_TYPE_LABELS: Record<string, string> = {
@@ -38,7 +37,7 @@ export function getStepTypePermissionMessage(
   if (permissions.isError) return 'Unable to check step-type permissions. Retry the check.'
   if (permissions.isChecking) return 'Checking step-type permissions.'
   return permissions.blockedStepTypes.length
-    ? formatStepTypeWriteDenial(permissions.blockedStepTypes)
+    ? "This workflow contains step types that your assigned policies don't allow you to edit."
     : 'Step-type permission is required.'
 }
 
