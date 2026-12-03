@@ -584,7 +584,7 @@ describe('flat ESLint config rule inheritance', () => {
   it('allows XMLHttpRequest only in the upload progress hook', async () => {
     const [uploadConfig, regularConfig] = await Promise.all([
       eslint.calculateConfigForFile('src/hooks/useFileUploadWithProgress.ts'),
-      eslint.calculateConfigForFile('src/app/useAuthProviders.ts'),
+      eslint.calculateConfigForFile('src/routes/access-management/AssignRoleModal.tsx'),
     ])
     const ruleId = '@ansible/no-unapproved-http-client'
     const uploadRule = uploadConfig?.rules[ruleId]
@@ -602,6 +602,42 @@ describe('flat ESLint config rule inheritance', () => {
       disallowXMLHttpRequest: true,
       clientModules: ['axios', 'cross-fetch', 'got', 'ky', 'node-fetch', 'ofetch', 'superagent', 'undici'],
     })
+  })
+
+  it('allows direct fetch only in auth lifecycle and external xfail source files', async () => {
+    const fetchExceptionFiles = [
+      'e2e/xfailFromUrl.ts',
+      'src/app/useAuthProviders.ts',
+      'src/client.tsx',
+      'src/stores/useAuthStore.ts',
+    ]
+    const ruleId = '@ansible/no-unapproved-http-client'
+    const [exceptionConfigs, regularConfig] = await Promise.all([
+      Promise.all(fetchExceptionFiles.map((filePath) => eslint.calculateConfigForFile(filePath))),
+      eslint.calculateConfigForFile('src/routes/access-management/AssignRoleModal.tsx'),
+    ])
+    const [exceptionMessages, regularMessages] = await Promise.all([
+      Promise.all(
+        fetchExceptionFiles.map((filePath) => lintMessages(filePath, "fetch('https://example.com/data.md')"))
+      ),
+      lintMessages('src/routes/access-management/AssignRoleModal.tsx', "fetch('https://example.com/data.md')"),
+    ])
+    const ruleOptions = {
+      disallowFetch: false,
+      disallowXMLHttpRequest: true,
+      clientModules: ['axios', 'cross-fetch', 'got', 'ky', 'node-fetch', 'ofetch', 'superagent', 'undici'],
+    }
+
+    expect(exceptionConfigs.every((config) => config?.rules[ruleId]?.[0] === 2)).toBe(true)
+    for (const config of exceptionConfigs) {
+      expect(config?.rules[ruleId]?.[1]).toMatchObject(ruleOptions)
+    }
+    expect(regularConfig?.rules[ruleId]?.[1]).toMatchObject({
+      ...ruleOptions,
+      disallowFetch: true,
+    })
+    expect(exceptionMessages.flat().some((message) => message.ruleId === ruleId)).toBe(false)
+    expect(regularMessages.some((message) => message.ruleId === ruleId && message.severity === 2)).toBe(true)
   })
 
   it('enforces the configured complexity and file-size thresholds', async () => {
