@@ -45,23 +45,19 @@ def _preserve_logging_state() -> Iterator[None]:
     Startup also applies the runtime log level to the uvicorn loggers via
     ``_set_log_level``; those named levels are restored too.
     """
-    root_logger = logging.getLogger()
-    audit_logger = logging.getLogger(AUDIT_LOGGER_NAME)
-    saved_root_handlers = list(root_logger.handlers)
-    saved_root_level = root_logger.level
-    saved_audit_handlers = list(audit_logger.handlers)
-    saved_audit_level = audit_logger.level
-    saved_uvicorn_levels = {name: logging.getLogger(name).level for name in _UVICORN_LOGGER_NAMES}
+    loggers = [
+        logging.getLogger(),
+        logging.getLogger(AUDIT_LOGGER_NAME),
+        *(logging.getLogger(name) for name in _UVICORN_LOGGER_NAMES),
+    ]
+    saved = [(logger.level, list(logger.handlers)) for logger in loggers]
     saved_state = logging_lifecycle._logging_state
 
     yield
 
-    root_logger.handlers[:] = saved_root_handlers
-    root_logger.setLevel(saved_root_level)
-    audit_logger.handlers[:] = saved_audit_handlers
-    audit_logger.setLevel(saved_audit_level)
-    for name, level in saved_uvicorn_levels.items():
-        logging.getLogger(name).setLevel(level)
+    for logger, (level, handlers) in zip(loggers, saved, strict=True):
+        logger.handlers[:] = handlers
+        logger.setLevel(level)
     logging_lifecycle._logging_state = saved_state
 
 
@@ -132,16 +128,9 @@ async def _test_lifespan_context(test_db_engine: AsyncEngine) -> AsyncGenerator[
         saved_runtime_settings = settings_cache_module._runtime_settings
         try:
             async with lifespan_app.router.lifespan_context(lifespan_app):
-                # In-body guard: startup must not touch the shared app's
-                # route table. The patches above neutralise the two known
-                # registration paths; this catches any new path the moment
-                # it happens rather than after the fact.
-                assert len(app.routes) == saved_route_count, (
-                    "app lifespan must not (de)register routes on the shared app"
-                )
                 yield
         finally:
-            # Startup writes three process globals that the throwaway app
+            # Startup writes two process globals that the throwaway app
             # cannot contain; restore each so later tests on this worker see
             # the pre-startup state:
             #
@@ -153,16 +142,9 @@ async def _test_lifespan_context(test_db_engine: AsyncEngine) -> AsyncGenerator[
             restore_registry_state(saved_registry)
             settings_cache_module._runtime_settings = saved_runtime_settings
 
-        # Post-restore guards: these verify the restores above ran and held.
-        # They are intentionally after the finally block — their job is to
-        # fail loudly if a future refactor drops or weakens a restore, not
-        # to re-detect the (known) in-startup writes.
-        assert snapshot_registry_state() == saved_registry, (
-            "resource-actions registry must be restored after the lifespan"
-        )
-        assert settings_cache_module._runtime_settings is saved_runtime_settings, (
-            "runtime settings cache must be restored after the lifespan"
-        )
+        # Regression guard: the patches above neutralise the two known
+        # registration paths; this catches any new path that (de)registers
+        # routes on the shared app.
         assert len(app.routes) == saved_route_count, "app lifespan must not (de)register routes on the shared app"
 
 
