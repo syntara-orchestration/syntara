@@ -17,8 +17,9 @@ class AAPConfiguration:
     Attributes:
         base_url (str): URL of the Ansible Automation Platform
         integration_type (Literal['ansible_automation_platform'] | Unset):  Default: 'ansible_automation_platform'.
-        allow_http (bool | Unset): Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over
-            HTTP. Default: False.
+        allow_http (bool | Unset): Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted
+            for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback. Default:
+            False.
         insecure_skip_tls_verify (bool | Unset): Disable TLS certificate verification for connections to this
             integration. Default: False.
         ca_certificate (None | str | Unset): PEM-encoded CA certificate to trust for this integration's TLS connections.
