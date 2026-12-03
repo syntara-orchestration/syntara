@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _CONTROL_CHAR_TABLE = str.maketrans("", "", "".join(chr(c) for c in (*range(0x20), 0x7F)))
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -45,3 +46,45 @@ def escape_control_chars(value: str) -> str:
         return _NAMED_ESCAPES.get(cp, f"\\x{cp:02x}")
 
     return _CONTROL_CHAR_RE.sub(_replace, value)
+
+
+# Default-ignorable code points that render as nothing in most fonts and can
+# be abused to forge lookalike identifiers (e.g. a username that renders as
+# "admin" while sorting as a distinct value). The Unicode general categories
+# Cc (control) and Cf (format: zero-width space, bidi marks, soft hyphen,
+# tag characters) are handled by category; these ranges cover the remaining
+# default-ignorable code points that belong to other categories.
+_INVISIBLE_CODE_POINT_RANGES: tuple[tuple[int, int], ...] = (
+    (0x034F, 0x034F),  # combining grapheme joiner
+    (0x115F, 0x1160),  # Hangul choseong/jungseong fillers
+    (0x17B4, 0x17B5),  # Khmer vowel inherent AQ/AA
+    (0x180B, 0x180D),  # Mongolian free variation selectors
+    (0xFE00, 0xFE0F),  # variation selectors 1-16
+    (0xFFA0, 0xFFA0),  # halfwidth Hangul filler
+    (0xFFF0, 0xFFF8),  # reserved for ignorable code points
+    (0xE0100, 0xE01EF),  # variation selectors supplement
+)
+
+
+def _is_invisible(ch: str) -> bool:
+    """Return True for control, format, and other default-ignorable characters."""
+    if unicodedata.category(ch) in {"Cc", "Cf"}:
+        return True
+    code_point = ord(ch)
+    return any(lo <= code_point <= hi for lo, hi in _INVISIBLE_CODE_POINT_RANGES)
+
+
+def normalize_username(value: str) -> str:
+    """Normalize a username so its rendered form is what gets stored.
+
+    Removes invisible characters (ASCII and C1 control characters,
+    zero-width characters, bidi marks, soft hyphens, variation selectors,
+    and other default-ignorable code points) and trims leading/trailing
+    whitespace. Two usernames that render the same therefore normalize to
+    the same value, so uniqueness checks cannot be bypassed with padding or
+    invisible characters. Case-folding is left to callers.
+
+    May return an empty string when nothing visible remains; callers that
+    require a non-empty username must reject that result.
+    """
+    return "".join(ch for ch in value if not _is_invisible(ch)).strip()
