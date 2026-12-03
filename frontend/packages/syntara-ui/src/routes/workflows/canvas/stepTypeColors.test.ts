@@ -6,17 +6,11 @@ import { FlowNodeType } from '../../../constants/nodeTypes'
 import { RegistryStepId } from '../../../constants/registryStepIds'
 
 import { DetectedExecutorType } from './nodes/common/detectTaskExecutorType'
-import {
-  getAddStepPanelColor,
-  getStepTypeColor,
-  STEP_TYPE_COLORS,
-  type StepTypeColorKey,
-} from './stepTypeColors'
+import { getAddStepPanelColor, getStepTypeColor, STEP_TYPE_COLORS, type StepTypeColorKey } from './stepTypeColors'
 
 const LIGHT_STEP_SURFACE = '#ffffff'
 const MIN_NON_TEXT_ACCENT_CONTRAST = 3
-const PF_LIGHT_NONSTATUS_VAR_RE =
-  /^light-dark\(\s*var\(--pf-t--global--color--nonstatus--([^)]+)\)\s*,/
+const PF_LIGHT_NONSTATUS_VAR_RE = /^light-dark\(\s*var\(--pf-t--global--color--nonstatus--([^)]+)\)\s*,/
 
 function parseHexColor(hex: string): [number, number, number] {
   const normalized = hex.replace('#', '')
@@ -270,9 +264,7 @@ describe('STEP_TYPE_COLORS light-mode accents', () => {
       const varName = lightModeNonstatusVarName(STEP_TYPE_COLORS[key])
       const accent = resolvePatternFlyVarToHex(varName, patternFlyLightVariables)
       const ratio = contrastRatio(accent, LIGHT_STEP_SURFACE)
-      expect(ratio, `${key} (${varName} -> ${accent}) vs white`).toBeGreaterThanOrEqual(
-        MIN_NON_TEXT_ACCENT_CONTRAST
-      )
+      expect(ratio, `${key} (${varName} -> ${accent}) vs white`).toBeGreaterThanOrEqual(MIN_NON_TEXT_ACCENT_CONTRAST)
     }
   })
 })
