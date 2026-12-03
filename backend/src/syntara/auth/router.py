@@ -181,9 +181,10 @@ async def login(
         )
         raise AuthenticationRequiredError
 
-    # Normalize (drop zero-width characters, trim, lowercase) before lookup:
-    # a padded or zero-width username must resolve to the plain stored name,
-    # never to a lookalike row planted under a spoofed name.
+    # Normalize (NFKC, drop invisible characters, lowercase, trim) before
+    # lookup: a padded, zero-width, or compatibility-form username must
+    # resolve to the plain stored name, never to a lookalike row planted under
+    # a spoofed name.
     username = normalize_username(body.username)
     client_host = request.client.host if request.client else None
     user_agent = request.headers.get("User-Agent")

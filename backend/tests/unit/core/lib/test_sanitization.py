@@ -129,7 +129,7 @@ class TestEscapeControlChars:
 
 
 class TestNormalizeUsername:
-    """Tests for normalize_username (zero-width removal + trim + lowercase).
+    """Tests for normalize_username (NFKC + invisible-character removal + lowercase + trim).
 
     Guards against lookalike usernames: a name that renders as ``admin``
     must normalize to ``admin`` so uniqueness checks catch it.
@@ -221,26 +221,59 @@ class TestNormalizeUsername:
     def test_preserves_letters_digits_and_unicode(self) -> None:
         assert normalize_username("jos\u00e9_garc\u00eda-\u7528\u623742") == "jos\u00e9_garc\u00eda-\u7528\u623742"
 
-    def test_does_not_change_character_encoding(self) -> None:
-        # Only whitespace and zero-width characters are touched: compatibility
-        # forms, decomposed accents and inner spacing are stored as typed
-        assert normalize_username("jose\u0301") == "jose\u0301"
-        assert normalize_username("\uff41\uff44\uff4d\uff49\uff4e") == "\uff41\uff44\uff4d\uff49\uff4e"
-        assert normalize_username("john\u00a0smith") == "john\u00a0smith"
-        assert normalize_username("john  smith") == "john  smith"
+    def test_removes_blank_drawing_symbols(self) -> None:
+        # Braille pattern blank (U+2800) and musical null notehead (U+1D159)
+        # draw as blank space but are not default-ignorable
+        assert normalize_username("admin\u2800") == "admin"
+        assert normalize_username("admin\U0001d159") == "admin"
+
+    def test_nfkc_folds_mathematical_letters(self) -> None:
+        assert normalize_username("\U0001d5ba\U0001d5bd\U0001d5c6\U0001d5c2\U0001d5c7") == "admin"
+
+    def test_nfkc_folds_fullwidth_letters(self) -> None:
+        assert normalize_username("\uff21\uff44\uff4d\uff49\uff4e") == "admin"
+
+    def test_nfkc_folds_ligatures(self) -> None:
+        assert normalize_username("\ufb01le") == "file"
+
+    def test_nfkc_composes_decomposed_accents(self) -> None:
+        assert normalize_username("jose\u0301") == "jos\u00e9"
+
+    def test_recomposes_across_removed_invisible_character(self) -> None:
+        # A zero-width character between a letter and a combining mark keeps
+        # the first NFKC pass from composing them, so a second pass is needed
+        assert normalize_username("e\u200b\u0301") == "\u00e9"
+
+    def test_nfkc_folds_inner_no_break_space(self) -> None:
+        assert normalize_username("john\u00a0smith") == "john smith"
+
+    def test_collapses_inner_whitespace_runs(self) -> None:
+        assert normalize_username("john  smith") == "john smith"
 
     def test_second_pass_changes_nothing(self) -> None:
-        """normalize(normalize(x)) == normalize(x) for every code point.
+        """normalize(normalize(x)) == normalize(x) for every assigned code point.
 
         Login normalizes once and the write path normalizes in the validator
         and again in the service, so both must agree on the stored value.
         """
+        in_ranges = {cp for lo, hi in _INVISIBLE_CODE_POINT_RANGES for cp in range(lo, hi + 1)}
         for cp in range(0x110000):
             ch = chr(cp)
-            # The last shape puts a zero-width character between a base letter
-            # and the swept code point, so removal cannot leave a pair that a
-            # second pass would treat differently
-            for value in ("a" + ch + "b", ch + " A", " " + ch, "e\u200b" + ch):
+            # Unassigned code points are left alone by NFKC and lowercasing, so
+            # only the ones in the removal ranges can affect the result
+            if unicodedata.category(ch) == "Cn" and cp not in in_ranges:
+                continue
+            # The last three shapes put a zero-width character or a case change
+            # between a letter and a combining mark, which is where removal and
+            # lowercasing can leave a pair that a second pass would compose
+            for value in (
+                "a" + ch + "b",
+                ch + " A",
+                " " + ch,
+                "e\u200b" + ch,
+                ch + "\u200b\u0301",
+                ch.upper() + "\u0301",
+            ):
                 once = normalize_username(value)
                 assert normalize_username(once) == once, f"U+{cp:04X}"
 

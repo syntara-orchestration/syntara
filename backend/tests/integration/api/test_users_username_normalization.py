@@ -24,9 +24,9 @@ USERS_URL = "/api/v1/users"
 DIRECTORY_URL = "/api/v1/users/directory"
 LOGIN_URL = "/api/v1/auth/login"
 
-# Lookalikes of the built-in "admin" that differ only by whitespace or
-# zero-width characters, plus the case-variant control that was already
-# rejected before this change.
+# Lookalikes of the built-in "admin": whitespace, zero-width characters,
+# symbols that draw as blank, compatibility forms that NFKC folds, and the
+# case-variant control that was already rejected before this change.
 ADMIN_LOOKALIKES = [
     "admin ",
     " admin",
@@ -36,6 +36,9 @@ ADMIN_LOOKALIKES = [
     "admin\u3164",  # hangul filler, default-ignorable
     "ad" + "\u2065" + "min",  # reserved default-ignorable
     "ad" + "\U000e0080" + "min",  # tag block, default-ignorable
+    "admin\u2800",  # braille pattern blank
+    "\U0001d5ba\U0001d5bd\U0001d5c6\U0001d5c2\U0001d5c7",  # mathematical sans-serif
+    "\uff41\uff44\uff4d\uff49\uff4e",  # fullwidth
     "Admin",
 ]
 
@@ -199,6 +202,46 @@ class TestRenameStoresNormalizedUsername:
         )
 
 
+class TestSpaceLookalikeRejected:
+    """Renames that render like an existing space-containing name must 409.
+
+    HTML collapses whitespace runs and draws no-break spaces like plain
+    spaces, so these variants look the same as the stored name in the UI.
+    """
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "lookalike",
+        [
+            "john\u00a0smith",  # no-break space
+            "john  smith",  # doubled space
+            "john\u3000smith",  # ideographic space
+        ],
+    )
+    async def test_rename_to_space_lookalike_rejected(
+        self,
+        base_client: AsyncClient,
+        user_factory: Callable[..., Awaitable[User]],
+        lookalike: str,
+    ) -> None:
+        """Renaming to a whitespace variant of an existing name returns 409."""
+        from syntara.api.main import app
+
+        await user_factory(username="john smith", email="john-smith@example.com")
+        attacker = await user_factory(username="space-lookalike-attacker", email="space-attacker@example.com")
+
+        async def override() -> User:
+            return attacker
+
+        app.dependency_overrides[get_current_user] = override
+
+        response = await base_client.patch(f"{USERS_URL}/{attacker.id}", json={"username": lookalike})
+
+        assert response.status_code == 409, (
+            f"Renaming to {lookalike!r} must conflict with 'john smith', got {response.status_code}: {response.text}"
+        )
+
+
 class TestPatchNullUsernameIsNoop:
     """PATCH {"username": null} means "no change" and must not fail."""
 
@@ -324,15 +367,29 @@ class TestPaddedLoginCannotUseSpoofedName:
         base_client: AsyncClient,
         user_factory: Callable[..., Awaitable[User]],
     ) -> None:
-        """A username stored in decomposed form (NFD) still signs in.
+        """A username stored in decomposed form (NFD) cannot sign in until renamed.
 
-        Normalization only trims and drops zero-width characters, it does not
-        recompose accents, so the stored value and the typed value match.
+        Login composes accents with NFKC, so a row stored before this change
+        as "jose" + combining acute no longer matches. The pre-upgrade query
+        in the PR description lists these rows so an admin can rename them.
         """
         await user_factory(username="jose\u0301", email="nfd-user@example.com")
 
         response = await base_client.post(LOGIN_URL, json={"username": "jose\u0301", "password": _PASSWORD})
 
-        assert response.status_code == 200, (
-            f"NFD-stored user must still sign in, got {response.status_code}: {response.text}"
+        assert response.status_code == 401, (
+            f"NFD-stored user is expected to need a rename, got {response.status_code}: {response.text}"
         )
+
+    @pytest.mark.asyncio
+    async def test_login_after_rename_to_composed_form(
+        self,
+        base_client: AsyncClient,
+        user_factory: Callable[..., Awaitable[User]],
+    ) -> None:
+        """Once stored in composed form, both typed forms of the name sign in."""
+        await user_factory(username="jos\u00e9", email="nfc-user@example.com")
+
+        for typed in ("jos\u00e9", "jose\u0301"):
+            response = await base_client.post(LOGIN_URL, json={"username": typed, "password": _PASSWORD})
+            assert response.status_code == 200, f"{typed!r} got {response.status_code}: {response.text}"

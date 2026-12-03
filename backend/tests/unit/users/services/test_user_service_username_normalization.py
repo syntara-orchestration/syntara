@@ -123,6 +123,9 @@ class TestBuildUpdateFieldsNormalizesUsername:
     def test_zero_width_name_collapses_to_plain(self) -> None:
         assert self._build("ad" + "\u200b" + "min")["username"] == "admin"
 
+    def test_fullwidth_name_folds_to_plain(self) -> None:
+        assert self._build("\uff21\uff44\uff4d\uff49\uff4e")["username"] == "admin"
+
     def test_bom_padded_name_collapses_to_plain(self) -> None:
         assert self._build("\ufeffadmin")["username"] == "admin"
 
