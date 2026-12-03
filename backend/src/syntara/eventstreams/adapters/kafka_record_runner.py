@@ -59,6 +59,7 @@ from syntara.eventstreams.services.admission_service import EventAdmissionServic
 from syntara.eventstreams.services.execution_preparation_service import EventExecutionPreparationService
 from syntara.eventstreams.services.record_processing_service import EventRecordProcessingService
 from syntara.integrations.adapters.kafka_tls import KafkaMTLSError
+from syntara.metrics.kafka_trigger import kafka_stage
 
 logger = structlog.stdlib.get_logger(__name__)
 _TRANSPORT_ERRORS = (ConsumerNotRunningError, KafkaTransportError, OwnershipRevokedError, StaleEpochError)
@@ -1396,7 +1397,11 @@ class KafkaRecordRunner:
                     if not offsets:
                         return
                     try:
-                        await self._client.commit(offsets, expected_epoch=epoch)
+                        with kafka_stage(
+                            "offset_commit",
+                            labels={"workflow_id": str(self.snapshot.workflow_id)},
+                        ):
+                            await self._client.commit(offsets, expected_epoch=epoch)
                     except (*_TRANSPORT_ERRORS, TimeoutError, OSError) as exc:
                         if isinstance(exc, KafkaCommitUncertainError) and skip_partitions.intersection(offsets):
                             await self._fence_failed_commit(exc)

@@ -91,6 +91,9 @@ class MetricType(StrEnum):
     KAFKA_RETRY = "kafka_retry_total"
     KAFKA_CONSUME_DURATION = "kafka_consume_duration_ms"
     KAFKA_TRIGGER_DURATION = "kafka_trigger_duration_ms"
+    KAFKA_SUBSCRIBE_STAGE_DURATION = "kafka_subscribe_stage_duration_ms"
+    KAFKA_SUBSCRIBE_LATENCY = "kafka_subscribe_latency_ms"
+    KAFKA_SUBSCRIBE_STATUS = "kafka_subscribe_status"
     KAFKA_CONNECT_DURATION = "kafka_connect_duration_ms"
     KAFKA_CREDENTIAL_ROTATION_DURATION = "kafka_credential_rotation_duration_ms"
 
@@ -196,6 +199,9 @@ METRIC_CATEGORIES: dict[MetricsCategoryType, list[MetricType]] = {
         MetricType.KAFKA_RETRY,
         MetricType.KAFKA_CONSUME_DURATION,
         MetricType.KAFKA_TRIGGER_DURATION,
+        MetricType.KAFKA_SUBSCRIBE_STAGE_DURATION,
+        MetricType.KAFKA_SUBSCRIBE_LATENCY,
+        MetricType.KAFKA_SUBSCRIBE_STATUS,
         MetricType.KAFKA_CONNECT_DURATION,
         MetricType.KAFKA_CREDENTIAL_ROTATION_DURATION,
     ],

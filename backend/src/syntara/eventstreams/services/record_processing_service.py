@@ -1,7 +1,7 @@
 """Filter locally before Execution lookup and new Kafka workflow admission."""
 
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractContextManager, asynccontextmanager, nullcontext, suppress
+from contextlib import AbstractContextManager, asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 
 import structlog
@@ -12,7 +12,6 @@ from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.config.base import get_settings
 from syntara.core.constants import EventSchedulingDefaults
 from syntara.core.exceptions import SyntaraError
-from syntara.eventstreams.adapters.kafka_metadata import KafkaSourceMetadata
 from syntara.eventstreams.adapters.record_identity import record_matches_metadata, record_matches_source
 from syntara.eventstreams.audit.record_rejection import EventRecordRejectedEvent
 from syntara.eventstreams.core.deduplication import DeliveryIdentity
@@ -30,7 +29,7 @@ from syntara.eventstreams.services.execution_preparation_service import EventExe
 from syntara.eventstreams.services.lifecycle_admission import lifecycle_admissible
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
 from syntara.filtering.models.result import FilterOutcome, FilterResult
-from syntara.metrics.kafka_trigger import kafka_trigger
+from syntara.metrics.kafka_trigger import kafka_receipt_at, kafka_stage, kafka_trigger, kafka_trigger_outcome
 from syntara.workflows.models.workflow import Workflow
 
 type RecordResult = ResolvedDelivery | HeldRecord | SkippedRecord
@@ -67,6 +66,7 @@ class EventRecordProcessingService:
 
     @staticmethod
     def _hold(reason: str) -> HeldRecord:
+        kafka_trigger_outcome("held", reason=reason)
         return HeldRecord(
             reason=reason,
             retry_at=datetime.now(UTC) + timedelta(seconds=EventSchedulingDefaults.MAX_BACKOFF_SECONDS),
@@ -142,6 +142,7 @@ class EventRecordProcessingService:
         if result.error_code == SchedulingFailureCode.STORAGE_UNAVAILABLE:
             self._dependency_failed(snapshot)
         if isinstance(result, RetryDelivery):
+            kafka_trigger_outcome("held", reason=result.error_code.value)
             return HeldRecord(reason=result.error_code.value, retry_at=result.next_attempt_at)
         return self._hold(result.error_code.value)
 
@@ -151,7 +152,37 @@ class EventRecordProcessingService:
         result = await (
             self._admission.recover_accepted(identity) if recover else self._admission.lookup_execution(identity)
         )
+        if isinstance(result, ResolvedDelivery):
+            kafka_trigger_outcome("redelivery", redelivery=True)
         return None if result is None else self._scheduled(snapshot, result)
+
+    def _measurement(
+        self,
+        event: RawEvent | None,
+        identity: DeliveryIdentity,
+        handoff: PreparedExecution | None,
+        matched_at: datetime | None,
+    ) -> AbstractContextManager[None]:
+        if event is not None:
+            return kafka_trigger(
+                timestamp_ms=event.source_metadata.timestamp_ms,
+                timestamp_type=event.source_metadata.timestamp_type,
+                size=len(event.value or b""),
+                transport=self._metric_transport,
+                retry=matched_at is not None,
+                received_at=event.metrics_received_at,
+                identity=identity,
+            )
+        return kafka_trigger(
+            timestamp_ms=None,
+            timestamp_type=None,
+            size=0,
+            transport=self._metric_transport,
+            retry=True,
+            identity=identity,
+            received_at=handoff.metrics_received_at if handoff is not None else None,
+            legacy=False,
+        )
 
     async def process(
         self,
@@ -166,16 +197,7 @@ class EventRecordProcessingService:
         remember_match: Callable[[datetime], None] | None = None,
     ) -> RecordResult:
         """Complete local skips before I/O; look up Execution only for valid matches."""
-        timer: AbstractContextManager[None] = nullcontext()
-        if event is not None and isinstance(event.source_metadata, KafkaSourceMetadata):
-            timer = kafka_trigger(
-                timestamp_ms=event.source_metadata.timestamp_ms,
-                timestamp_type=event.source_metadata.timestamp_type,
-                size=len(event.value or b""),
-                transport=self._metric_transport,
-                retry=matched_at is not None,
-            )
-        with timer:
+        with self._measurement(event, identity, handoff, matched_at):
             try:
                 if handoff is not None:
                     if handoff.identity != identity:
@@ -236,7 +258,18 @@ class EventRecordProcessingService:
         admission_guard: Callable[[], bool] | None = None,
     ) -> InspectedRecord | EventDecodeFailure | SkippedRecord | HeldRecord:
         """Classify the payload while its bytes are available, without downstream I/O."""
-        decoded = self._decode_event(snapshot, identity, event, admission_guard)
+        metadata = event.source_metadata
+        with kafka_trigger(
+            timestamp_ms=metadata.timestamp_ms,
+            timestamp_type=metadata.timestamp_type,
+            received_at=event.metrics_received_at,
+            identity=identity,
+            size=len(event.value or b""),
+            transport=self._metric_transport,
+            retry=False,
+            inspection=True,
+        ):
+            decoded = self._decode_event(snapshot, identity, event, admission_guard)
         return InspectedRecord(identity=identity) if isinstance(decoded, EventDecodeSuccess) else decoded
 
     async def _process_match(
@@ -253,7 +286,12 @@ class EventRecordProcessingService:
         accepted = await self._accepted(snapshot, identity, recover=recover)
         if accepted is not None:
             return accepted
-        if not self._admission_open(snapshot, guard) or not await self.admission_eligible(snapshot):
+        if not self._admission_open(snapshot, guard):
+            return self._hold("admission_closed")
+        with kafka_stage("lifecycle_check") as measurement:
+            eligible = await self.admission_eligible(snapshot)
+            measurement["result"] = "success" if eligible else "blocked"
+        if not eligible:
             return self._hold("admission_closed")
         return await self._prepare_and_schedule(snapshot, identity, decoded, guard, reserve_handoff)
 
@@ -264,7 +302,12 @@ class EventRecordProcessingService:
         accepted = await self._accepted(snapshot, prepared.identity, recover=True)
         if accepted is not None:
             return accepted.model_copy(update={"handoff": prepared}) if isinstance(accepted, HeldRecord) else accepted
-        if not self._admission_open(snapshot, guard) or not await self.admission_eligible(snapshot):
+        if not self._admission_open(snapshot, guard):
+            return self._hold("admission_closed").model_copy(update={"handoff": prepared})
+        with kafka_stage("lifecycle_check") as measurement:
+            eligible = await self.admission_eligible(snapshot)
+            measurement["result"] = "success" if eligible else "blocked"
+        if not eligible:
             return self._hold("admission_closed").model_copy(update={"handoff": prepared})
         return await self._schedule(snapshot, prepared, already_retained=True)
 
@@ -297,13 +340,16 @@ class EventRecordProcessingService:
     ) -> RecordResult:
         if not self._admission_open(snapshot, guard):
             return self._hold("admission_closed")
-        prepared = await self._preparation.prepare_delivery(snapshot, identity, decoded.envelope)
+        with kafka_stage("preparation"):
+            prepared = await self._preparation.prepare_delivery(snapshot, identity, decoded.envelope)
         if isinstance(prepared, EventDecodeFailure):
             return await self.hold_content_failure(snapshot, identity, prepared, admission_guard=guard)
         if isinstance(prepared, ExecutionCapacityUnavailable):
             return await self._accepted(snapshot, identity, recover=True) or self._hold(prepared.reason)
         if not isinstance(prepared, PreparedExecution):
             return self._hold(prepared.reason)
+        if (receipt_at := kafka_receipt_at()) is not None:
+            prepared.record_metrics_receipt(receipt_at)
         if not self._admission_open(snapshot, guard):
             return self._hold("admission_closed")
         return await self._schedule(snapshot, prepared, reserve_handoff=reserve_handoff)
@@ -372,6 +418,7 @@ class EventRecordProcessingService:
         self._audit_content_failure(snapshot, identity, failure)
         if not self._admission_open(snapshot, guard):
             return self._hold("admission_closed")
+        kafka_trigger_outcome("invalid_content", reason=failure.code.value)
         return SkippedRecord(
             identity=identity,
             configuration_revision=snapshot.configuration_revision,
@@ -424,14 +471,18 @@ class EventRecordProcessingService:
         prepared = snapshot.prepared_filter
         view = EventFilterInput.from_event(event) if prepared is not None else None
         if prepared is not None and view is not None:
-            result = prepared.precheck(view)
+            with kafka_stage("filter", labels={"filter_phase": "precheck"}) as measurement:
+                result = prepared.precheck(view)
+                measurement["outcome"] = result.outcome.value
             if result.outcome != FilterOutcome.MATCH:
                 return self._skip_filter(snapshot, identity, result)
         decoded = self._decode_payload(snapshot, identity, event)
         if isinstance(decoded, EventDecodeSuccess) and prepared is not None and view is not None:
             view.payload = FilterPayload(state="decoded", value=decoded.envelope.payload)
             view.cloudevents = decoded.filter_cloudevents
-            result = prepared.evaluate(view)
+            with kafka_stage("filter", labels={"filter_phase": "payload"}) as measurement:
+                result = prepared.evaluate(view)
+                measurement["outcome"] = result.outcome.value
             if result.outcome != FilterOutcome.MATCH:
                 return self._skip_filter(snapshot, identity, result)
             with suppress(Exception):
@@ -441,11 +492,13 @@ class EventRecordProcessingService:
     def _decode_payload(
         self, snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, event: RawEvent
     ) -> EventDecodeSuccess | EventDecodeFailure:
-        decoded = self._decoder.decode(
-            event,
-            schema=snapshot.model_dump(mode="json")["input_schema"],
-            payload_mode=snapshot.configuration.payload_mode,
-        )
+        with kafka_stage("decode") as measurement:
+            decoded = self._decoder.decode(
+                event,
+                schema=snapshot.model_dump(mode="json")["input_schema"],
+                payload_mode=snapshot.configuration.payload_mode,
+            )
+            measurement["result"] = "rejected" if isinstance(decoded, EventDecodeFailure) else "success"
         if isinstance(decoded, EventDecodeFailure):
             with suppress(Exception):
                 logger.warning(
@@ -471,6 +524,7 @@ class EventRecordProcessingService:
         self, snapshot: SubscriptionSnapshot, identity: DeliveryIdentity, result: FilterResult
     ) -> SkippedRecord:
         """Classify a local skip even when system logging fails."""
+        kafka_trigger_outcome("filter_error" if result.outcome == FilterOutcome.EVALUATION_ERROR else "no_match")
         with suppress(Exception):
             fields = self._record_log_fields(snapshot, identity)
             if result.outcome == FilterOutcome.EVALUATION_ERROR:

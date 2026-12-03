@@ -1,10 +1,11 @@
 """Preparation results, owned independently of downstream Temporal launchers."""
 
 from copy import deepcopy
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 from temporalio.api.common.v1 import Payloads
 from temporalio.converter import DataConverter
 
@@ -52,6 +53,18 @@ class PreparedExecution(DeliveryValue):
     input_data: dict[str, Any] = Field(repr=False)
     workflow_metadata: dict[str, Any] = Field(repr=False)
     is_builtin: bool
+    # Retain the metric receipt boundary across in-memory admission retries.
+    # This must not enter signed bindings, persisted input or Temporal arguments.
+    _metrics_received_at: datetime | None = PrivateAttr(default=None)
+
+    @property
+    def metrics_received_at(self) -> datetime | None:
+        """Original consumer receipt for this in-memory handoff's telemetry."""
+        return self._metrics_received_at
+
+    def record_metrics_receipt(self, received_at: datetime) -> None:
+        """Retain telemetry without changing immutable start arguments or bindings."""
+        super().__setattr__("_metrics_received_at", received_at)
 
     def execution(self) -> Execution:
         """Build the normal Execution without attaching it to a database session."""

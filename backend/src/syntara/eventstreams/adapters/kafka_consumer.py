@@ -14,6 +14,7 @@ import contextlib
 import re
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import structlog
@@ -61,6 +62,7 @@ from syntara.eventstreams.exceptions import (
 from syntara.integrations.lib.kafka_client import KafkaPolicyClient
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.kafka import kafka_transport
+from syntara.metrics.kafka_trigger import kafka_perf_enabled, kafka_stage
 from syntara.metrics.types import MetricType
 
 if TYPE_CHECKING:
@@ -528,11 +530,15 @@ class KafkaPartitionConsumer:
             with consumer._subscription.fetch_context():  # noqa: SLF001 - aiokafka has no public idle poll
                 return {}
         try:
-            batches = await consumer.getmany(
-                *(self._tp(partition) for partition in requested),
-                timeout_ms=timeout_ms,
-                max_records=max_records,
-            )
+            with kafka_stage("consumer_poll"):
+                batches = await consumer.getmany(
+                    *(self._tp(partition) for partition in requested),
+                    timeout_ms=timeout_ms,
+                    max_records=max_records,
+                )
+                # Keep the caller's public received_at unchanged. Actual receipt
+                # is a separate, non-serialized perf-test observation.
+                metrics_received_at = datetime.now(UTC) if kafka_perf_enabled() else None
         except KafkaError as exc:
             raise KafkaTransportError(_sanitize(str(exc))) from None
         self._require_running()
@@ -567,6 +573,9 @@ class KafkaPartitionConsumer:
                 )
                 for record in records
             ]
+            if metrics_received_at is not None:
+                for event in result[tp.partition]:
+                    event.record_metrics_receipt(metrics_received_at)
         return result
 
     async def stop(self) -> None:

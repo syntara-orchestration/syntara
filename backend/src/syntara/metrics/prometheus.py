@@ -61,6 +61,27 @@ class OrchestratorPrometheusMetrics:
         """Initialise metrics and bind them to *registry*."""
         self.registry = registry or CollectorRegistry()
 
+        self.kafka_subscribe_stage_seconds = Histogram(
+            "orchestrator_kafka_subscribe_stage_seconds",
+            "Kafka Subscribe operation duration, including failed attempts",
+            ["phase", "result"],
+            buckets=LATENCY_BUCKETS_FAST,
+            registry=self.registry,
+        )
+        self.kafka_subscribe_latency_seconds = Histogram(
+            "orchestrator_kafka_subscribe_latency_seconds",
+            "Kafka Subscribe confirmed handoff latency; timestamp meaning is explicit",
+            ["phase", "delivery_kind", "timestamp_type"],
+            buckets=LATENCY_BUCKETS_FAST,
+            registry=self.registry,
+        )
+        self.kafka_subscribe_outcomes_total = Counter(
+            "orchestrator_kafka_subscribe_outcomes_total",
+            "Kafka Subscribe record outcomes and timestamp validity",
+            ["phase", "outcome", "delivery_kind", "path"],
+            registry=self.registry,
+        )
+
         # ---- Counters (FR-027) ----
         self.requests_total = Counter(
             "orchestrator_requests_total",

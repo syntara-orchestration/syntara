@@ -1,5 +1,6 @@
 """Temporal-first scheduling with isolated normal Execution transactions."""
 
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -7,7 +8,8 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.exc import OperationalError
 
-from syntara.eventstreams.core.deduplication import TemporalAcceptance
+from syntara.eventstreams.adapters.kafka_metadata import KafkaTimestampType
+from syntara.eventstreams.core.deduplication import TemporalAcceptance, TerminalDelivery
 from syntara.eventstreams.core.envelope import RawEvent
 from syntara.eventstreams.core.handler import BlockedDelivery, EventLaunchError, ResolvedDelivery, SchedulingFailureCode
 from syntara.eventstreams.core.preparation import AcceptedWorkflow, PreparedExecution
@@ -16,6 +18,9 @@ from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapsh
 from syntara.eventstreams.services import admission_service as module
 from syntara.eventstreams.services.admission_service import EventAdmissionService
 from syntara.eventstreams.services.record_processing_service import EventRecordProcessingService
+from syntara.metrics import kafka_trigger as kafka_metrics
+from syntara.metrics.recorder import MetricsRecorder
+from syntara.metrics.types import MetricType
 from tests.helpers.eventstream_sessions import session_factory
 from tests.unit.eventstreams.test_execution_preparation_service import preparation_context
 from tests.unit.eventstreams.test_record_processing_service import terminal
@@ -71,6 +76,70 @@ async def test_start_precedes_execution_write_and_resolution_follows_commit(sche
     context.launcher.lookup.assert_not_awaited()
     assert len(context.sessions) == 1
     context.sessions[0].begin.return_value.__aexit__.assert_awaited_once_with(None, None, None)
+
+
+async def test_record_worker_correlates_acceptance_before_persistence(scheduling, monkeypatch) -> None:
+    """Run the processing/admission services together through the real metric hooks."""
+    recorder = MetricsRecorder()
+    recorder.set_kafka_observer(recorder.store.add, is_active=lambda: True)
+    monkeypatch.setattr(kafka_metrics, "get_metrics_recorder", lambda: recorder)
+    context = scheduling
+    worker = EventRecordProcessingService(context.service._sessions, context.preparation.service, context.service)
+    monkeypatch.setattr(worker, "admission_eligible", AsyncMock(return_value=True))
+    received = datetime.now(UTC) - timedelta(milliseconds=10)
+    metadata = context.preparation.envelope.source_metadata.model_copy(
+        update={
+            "received_at": received,
+            "timestamp_ms": int(received.timestamp() * 1000) - 10,
+            "timestamp_type": KafkaTimestampType.log_append_time,
+        }
+    )
+    terminal_evidence = context.store.persist.return_value
+
+    async def persist(*_args: object) -> TerminalDelivery:
+        assert list(
+            recorder.query(metric_types={MetricType.KAFKA_SUBSCRIBE_LATENCY}, labels={"phase": "record_to_acceptance"})
+        )
+        return terminal_evidence
+
+    context.store.persist.side_effect = persist
+    event = RawEvent(value=b'{"count":2}', source_metadata=metadata)
+    event.record_metrics_receipt(received)
+    result = await worker.process(
+        context.preparation.snapshot,
+        context.prepared.identity,
+        event,
+    )
+    assert isinstance(result, ResolvedDelivery)
+    records = list(
+        recorder.query(metric_types={MetricType.KAFKA_SUBSCRIBE_LATENCY}, labels={"phase": "record_to_acceptance"})
+    )
+    assert len(records) == 1
+    assert records[0].labels["execution_id"] == str(context.prepared.execution_id)
+    phases = {
+        record.labels["phase"] for record in recorder.query(metric_types={MetricType.KAFKA_SUBSCRIBE_STAGE_DURATION})
+    }
+    assert {
+        "decode",
+        "execution_lookup",
+        "preparation",
+        "admission",
+        "temporal_start",
+        "execution_persistence",
+    } <= phases
+    assert "temporal_lookup" not in phases
+
+
+def test_metrics_receipt_does_not_change_detached_start_arguments(scheduling) -> None:
+    prepared = scheduling.prepared
+    before = prepared.model_dump(mode="json")
+    size = prepared.encoded_arguments_size()
+    received = datetime.now(UTC)
+    prepared.record_metrics_receipt(received)
+    assert prepared.model_dump(mode="json") == before
+    assert prepared.encoded_arguments_size() == size
+    assert prepared.model_copy(deep=True).metrics_received_at == received
+    assert "metrics_received_at" not in prepared.model_dump_json()
 
 
 async def test_failed_start_does_not_write_execution(scheduling) -> None:

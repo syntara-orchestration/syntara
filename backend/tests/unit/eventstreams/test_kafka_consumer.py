@@ -61,6 +61,8 @@ from syntara.eventstreams.exceptions import (
     StaleEpochError,
 )
 from syntara.integrations.lib.kafka_client import KafkaPolicyClient
+from syntara.metrics import kafka_trigger as kafka_metrics
+from syntara.metrics.recorder import MetricsRecorder
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -113,7 +115,13 @@ def _fetch_context() -> EventSourceMetadata:
     )
 
 
-async def test_fetch_preserves_bytes_headers_and_trusted_coordinates(mock_aiokafka: MagicMock) -> None:
+@pytest.mark.parametrize("perf_enabled", [False, True])
+async def test_fetch_preserves_bytes_headers_and_trusted_coordinates(
+    mock_aiokafka: MagicMock, monkeypatch: pytest.MonkeyPatch, *, perf_enabled: bool
+) -> None:
+    recorder = MetricsRecorder()
+    recorder.set_kafka_observer(recorder.store.add, is_active=lambda: perf_enabled)
+    monkeypatch.setattr(kafka_metrics, "get_metrics_recorder", lambda: recorder)
     adapter = KafkaPartitionConsumer(_connection(), _source_config())
     await _start_with_partitions(adapter, mock_aiokafka, {0})
     record = SimpleNamespace(
@@ -124,14 +132,31 @@ async def test_fetch_preserves_bytes_headers_and_trusted_coordinates(mock_aiokaf
         timestamp_type=1,
         headers=[("repeat", b"\xff"), ("repeat", None), ("repeat", b"")],
     )
-    mock_aiokafka.return_value.getmany.return_value = {TopicPartition(adapter.topic, 0): [record]}
-    result = await adapter.fetch([0], _fetch_context(), expected_epoch=adapter.epoch, max_records=3, timeout_ms=100)
+    returned_at: list[datetime] = []
+
+    async def poll(*_args: object, **_kwargs: object) -> dict[TopicPartition, list[SimpleNamespace]]:
+        returned_at.append(datetime.now(UTC))
+        return {TopicPartition(adapter.topic, 0): [record]}
+
+    mock_aiokafka.return_value.getmany.side_effect = poll
+    context = _fetch_context()
+    result = await adapter.fetch([0], context, expected_epoch=adapter.epoch, max_records=3, timeout_ms=100)
     event = result[0][0]
     assert event.value == record.value
     assert event.key == record.key
     assert [(header.name, header.value) for header in event.headers] == record.headers
     assert event.source_metadata.offset == "44"
     assert event.source_metadata.timestamp_type == "log_append_time"
+    assert event.source_metadata.received_at == context.received_at
+    assert event.source_metadata.received_at < returned_at[0]
+    if perf_enabled:
+        assert event.metrics_received_at is not None
+        assert event.metrics_received_at >= returned_at[0]
+        assert event.model_copy(deep=True).metrics_received_at == event.metrics_received_at
+    else:
+        assert event.metrics_received_at is None
+    assert "_metrics_received_at" not in event.model_dump()
+    assert "metrics_received_at" not in event.model_json_schema()["properties"]
     mock_aiokafka.return_value.getmany.assert_awaited_once_with(
         TopicPartition(adapter.topic, 0), timeout_ms=100, max_records=3
     )

@@ -26,7 +26,7 @@ from syntara.eventstreams.services.execution_store import EventExecutionStore
 from syntara.eventstreams.services.lifecycle_admission import lifecycle_admissible
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
 from syntara.eventstreams.services.worker_resources import EventWorkerResources
-from syntara.metrics.kafka_trigger import kafka_trigger_accepted
+from syntara.metrics.kafka_trigger import kafka_stage, kafka_trigger_accepted
 from syntara.workflows.models.workflow import Workflow
 
 type SchedulingResult = ResolvedDelivery | RetryDelivery | BlockedDelivery
@@ -67,15 +67,19 @@ class EventAdmissionService:
     async def lookup_execution(self, identity: DeliveryIdentity) -> SchedulingResult | None:
         """Reuse a retained Execution without making a preliminary Temporal call."""
         try:
-            async with self._sessions() as session, session.begin():
-                terminal = await EventExecutionStore(session).lookup(identity)
-                if terminal is not None:
-                    await self._settle(session, identity.execution_id)
-            return ResolvedDelivery(terminal=terminal) if terminal is not None else None
+            with kafka_stage("execution_lookup"):
+                return await self._lookup_execution(identity)
         except _STORAGE_ERRORS:
             return self._storage_failed()
         except (TypeError, ValueError):
             return BlockedDelivery(error_code=SchedulingFailureCode.EVIDENCE_MISMATCH)
+
+    async def _lookup_execution(self, identity: DeliveryIdentity) -> SchedulingResult | None:
+        async with self._sessions() as session, session.begin():
+            terminal = await EventExecutionStore(session).lookup(identity)
+            if terminal is not None:
+                await self._settle(session, identity.execution_id)
+        return ResolvedDelivery(terminal=terminal) if terminal is not None else None
 
     async def recover_accepted(self, identity: DeliveryIdentity) -> SchedulingResult | None:
         """Recover an unfinished handoff using original signed Temporal arguments."""
@@ -83,7 +87,9 @@ class EventAdmissionService:
         if existing is not None:
             return existing
         try:
-            accepted = await self._launcher.lookup(identity)
+            with kafka_stage("temporal_lookup"):
+                accepted = await self._launcher.lookup(identity)
+            kafka_trigger_accepted(recovered=True)
             return await self._confirm(accepted.preparation(), accepted.acceptance)
         except EventLaunchError as exc:
             return None if exc.code == SchedulingFailureCode.TEMPORAL_NOT_FOUND else self._failure(exc)
@@ -98,7 +104,9 @@ class EventAdmissionService:
         if self._resources is not None and not self._resources.scheduling_open:
             return BlockedDelivery(error_code=SchedulingFailureCode.STORAGE_UNAVAILABLE, start_rejected=True)
         try:
-            handoff_id = await self._reserve(prepared)
+            with kafka_stage("admission") as measurement:
+                handoff_id = await self._reserve(prepared)
+                measurement["result"] = "success" if handoff_id is not None else "closed"
         except _STORAGE_ERRORS:
             return self._storage_failed()
         if handoff_id is None:
@@ -107,7 +115,8 @@ class EventAdmissionService:
 
     async def _start_reserved(self, prepared: PreparedExecution, handoff_id: UUID) -> SchedulingResult:
         try:
-            acceptance = await self._launcher.start(prepared)
+            with kafka_stage("temporal_start"):
+                acceptance = await self._launcher.start(prepared)
         except EventLaunchError as exc:
             if exc.start_rejected:
                 return await self._reject_attempt(handoff_id, exc)
@@ -166,12 +175,18 @@ class EventAdmissionService:
         if failure.code not in {SchedulingFailureCode.TEMPORAL_UNAVAILABLE, SchedulingFailureCode.EVIDENCE_MISMATCH}:
             return self._failure(failure)
         try:
-            accepted = await self._launcher.lookup(prepared.identity)
+            with kafka_stage("temporal_lookup"):
+                accepted = await self._launcher.lookup(prepared.identity)
         except EventLaunchError as exc:
             return self._failure(failure if exc.code == SchedulingFailureCode.TEMPORAL_NOT_FOUND else exc)
+        kafka_trigger_accepted(recovered=True)
         return await self._confirm(accepted.preparation(), accepted.acceptance)
 
     async def _persist(self, prepared: PreparedExecution, acceptance: TemporalAcceptance) -> ResolvedDelivery:
+        with kafka_stage("execution_persistence"):
+            return await self._persist_execution(prepared, acceptance)
+
+    async def _persist_execution(self, prepared: PreparedExecution, acceptance: TemporalAcceptance) -> ResolvedDelivery:
         async with self._sessions() as session, session.begin():
             terminal = await EventExecutionStore(session).persist(prepared, acceptance)
             await self._settle(session, prepared.execution_id)

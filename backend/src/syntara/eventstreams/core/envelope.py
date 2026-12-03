@@ -1,8 +1,9 @@
 """Transport-neutral event contracts without client or persistence imports."""
 
+from datetime import datetime
 from typing import Any, ClassVar
 
-from pydantic import ConfigDict, Field, JsonValue
+from pydantic import ConfigDict, Field, JsonValue, PrivateAttr
 from sqlmodel import SQLModel
 
 from syntara.eventstreams.adapters.source_metadata import SourceMetadata
@@ -25,10 +26,21 @@ class RawEvent(SQLModel):
     key: bytes | None = Field(default=None, repr=False)
     headers: tuple[RawEventHeader, ...] = Field(default_factory=tuple, repr=False)
     source_metadata: SourceMetadata
+    # Worker-local telemetry only: never part of CEL metadata or workflow input.
+    _metrics_received_at: datetime | None = PrivateAttr(default=None)
 
     model_config: ClassVar[ConfigDict] = ConfigDict(  # type: ignore[assignment]
         extra="forbid", frozen=True, populate_by_name=True, serialize_by_alias=True
     )
+
+    @property
+    def metrics_received_at(self) -> datetime | None:
+        """Actual consumer receipt, excluded from all serialized event contracts."""
+        return self._metrics_received_at
+
+    def record_metrics_receipt(self, received_at: datetime) -> None:
+        """Attach worker-local telemetry without changing immutable source metadata."""
+        super().__setattr__("_metrics_received_at", received_at)
 
 
 class OriginalEventHeader(SQLModel):
