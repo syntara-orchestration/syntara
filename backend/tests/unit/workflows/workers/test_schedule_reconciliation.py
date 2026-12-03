@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import Select
-from temporalio.client import ScheduleActionStartWorkflow, ScheduleAlreadyRunningError
+from temporalio.client import ScheduleActionStartWorkflow, ScheduleAlreadyRunningError, ScheduleState
 
 import syntara.workflows.services.scheduled_trigger_service as scheduled_trigger_service_mod
 from syntara.core.config.base import get_settings
@@ -522,7 +522,7 @@ class TestBuiltinScheduleRoutedToBackgroundQueue:
         assert calls_by_id[regular_schedule_id].action.task_queue == settings.task_queue
 
 
-def _described_on(task_queue: str) -> SimpleNamespace:
+def _described_on(task_queue: str, *, paused: bool = False, note: str | None = None) -> SimpleNamespace:
     """Stand-in for a schedule description whose action targets *task_queue*."""
     action = ScheduleActionStartWorkflow(
         "scheduled_workflow_launcher",
@@ -530,7 +530,8 @@ def _described_on(task_queue: str) -> SimpleNamespace:
         id="scheduled-run",
         task_queue=task_queue,
     )
-    return SimpleNamespace(schedule=SimpleNamespace(action=action))
+    state = ScheduleState(paused=paused, note=note)
+    return SimpleNamespace(schedule=SimpleNamespace(action=action, state=state))
 
 
 def _client_with_schedules(
@@ -576,11 +577,18 @@ class TestExistingBuiltinScheduleRerouted:
         triggers = _make_triggers(scheduled_triggers=[{"id": node_id, "parameters": self._CONFIG}])
         return (workflow_id, triggers, is_builtin)
 
+    @pytest.mark.parametrize(
+        ("paused", "note"),
+        [
+            pytest.param(False, None, id="running"),
+            pytest.param(True, "paused to reduce load", id="paused-by-operator"),
+        ],
+    )
     @pytest.mark.asyncio
     async def test_builtin_schedule_on_regular_queue_is_updated_to_background_queue(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, monkeypatch: pytest.MonkeyPatch, *, paused: bool, note: str | None
     ) -> None:
-        """The existing builtin schedule is updated; the regular workflow's schedule is not touched."""
+        """The existing builtin schedule moves queue and keeps its state; the regular one is not touched."""
         settings = get_settings()
         assert settings.background_task_queue != settings.task_queue
         builtin_wf_id = str(uuid4())
@@ -596,7 +604,7 @@ class TestExistingBuiltinScheduleRerouted:
 
         mock_client, handles = _client_with_schedules(
             {
-                builtin_schedule_id: _described_on(settings.task_queue),
+                builtin_schedule_id: _described_on(settings.task_queue, paused=paused, note=note),
                 regular_schedule_id: _described_on(settings.task_queue),
             }
         )
@@ -621,7 +629,10 @@ class TestExistingBuiltinScheduleRerouted:
 
         handles[builtin_schedule_id].update.assert_awaited_once()
         updater = handles[builtin_schedule_id].update.call_args.args[0]
-        assert updater(MagicMock()).schedule.action.task_queue == settings.background_task_queue
+        updated = updater(MagicMock()).schedule
+        assert updated.action.task_queue == settings.background_task_queue
+        assert updated.state.paused is paused
+        assert updated.state.note == note
 
     @pytest.mark.asyncio
     async def test_builtin_schedule_on_background_queue_is_left_alone(self) -> None:
@@ -659,10 +670,11 @@ class TestExistingBuiltinScheduleRerouted:
         )
         broken_id = build_schedule_id(broken_wf_id, "t1")
         misrouted_id = build_schedule_id(misrouted_wf_id, "t1")
+        misrouted_description = _described_on(settings.task_queue)
         mock_client, _handles = _client_with_schedules(
             {
                 broken_id: RuntimeError("Temporal error"),
-                misrouted_id: _described_on(settings.task_queue),
+                misrouted_id: misrouted_description,
             }
         )
 
@@ -675,7 +687,13 @@ class TestExistingBuiltinScheduleRerouted:
 
             await reconcile_scheduled_triggers(session_factory)
 
-            mock_svc.create_schedule.assert_awaited_once_with(misrouted_wf_id, "t1", self._CONFIG, is_builtin=True)
+            mock_svc.create_schedule.assert_awaited_once_with(
+                misrouted_wf_id,
+                "t1",
+                self._CONFIG,
+                is_builtin=True,
+                state=misrouted_description.schedule.state,
+            )
 
     @pytest.mark.asyncio
     async def test_describe_timeout_skips_without_waiting_on_hang(self) -> None:
