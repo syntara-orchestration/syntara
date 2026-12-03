@@ -1,8 +1,11 @@
+import { getNodeOutputSchema } from '@syntara/contracts'
 import { useMemo, useState } from 'react'
 
 import { countJsonMatches, formatMatchStatus } from '../../../../utils/highlightText'
 import type { WorkflowMetadata } from '../../types/workflowMetadata'
+import { countInputSchemaPreviewMatches } from '../utils/inputSchemaPreviewSearch'
 import { countPanelViewMatches } from '../utils/panelViewSearch'
+import { getTriggerInputSchemaFields } from '../utils/triggerSchemaUtils'
 import { countVariablesContextMatches } from '../utils/variablesContextSearch'
 import type { PanelView } from '../ViewToggle'
 
@@ -18,6 +21,7 @@ type UseInputJsonFindParams = {
   expandedSections: SectionMap
   setExpandedSections: SetSections
   workflowMetadata?: WorkflowMetadata
+  triggers: { id: string; parameters?: Record<string, unknown> }[] | undefined
 }
 
 /**
@@ -31,6 +35,7 @@ export function useInputJsonFind({
   expandedSections,
   setExpandedSections,
   workflowMetadata,
+  triggers,
 }: UseInputJsonFindParams) {
   const [activeView, setActiveView] = useState<PanelView>('schema')
   const [searchTerm, setSearchTerm] = useState('')
@@ -51,13 +56,23 @@ export function useInputJsonFind({
 
   const viewMatchBySection = useMemo(() => {
     const byId: Record<string, number> = {}
-    if (!mergedExecutionData || !searchTerm.trim()) return byId
+    if (!searchTerm.trim()) return byId
     for (const node of effectiveUpstream) {
-      const matches = countPanelViewMatches(mergedExecutionData[node.id], searchTerm, activeView, 'input')
+      const executionPayload = mergedExecutionData?.[node.id]
+      let matches = 0
+      if (executionPayload) {
+        matches = countPanelViewMatches(executionPayload, searchTerm, activeView, 'input')
+      } else {
+        const previewFields =
+          getNodeOutputSchema(node.type) ?? getTriggerInputSchemaFields(node.id, triggers) ?? undefined
+        if (previewFields) {
+          matches = countInputSchemaPreviewMatches(previewFields, searchTerm, activeView)
+        }
+      }
       if (matches > 0) byId[node.id] = matches
     }
     return byId
-  }, [activeView, effectiveUpstream, mergedExecutionData, searchTerm])
+  }, [activeView, effectiveUpstream, mergedExecutionData, searchTerm, triggers])
 
   const variablesMatchCount = useMemo(
     () => countVariablesContextMatches(workflowMetadata, searchTerm),
@@ -109,12 +124,6 @@ export function useInputJsonFind({
     return Boolean(jsonFindBaseline[id]) || jsonMatchSummary.sectionIds.has(id)
   }
 
-  function formatSectionToggleLabel(sectionTitle: string, matchCount: number): string {
-    if (!searchTerm.trim() || matchCount <= 0) return sectionTitle
-    const status = formatMatchStatus(searchTerm, matchCount)
-    return status ? `${sectionTitle} (${status})` : sectionTitle
-  }
-
   return {
     activeView,
     searchTerm,
@@ -123,7 +132,6 @@ export function useInputJsonFind({
     isUpstreamSectionExpanded,
     toggleUpstreamSection,
     jsonMatchStatus: formatMatchStatus(searchTerm, inputMatchCount),
-    formatSectionToggleLabel,
     getUpstreamSectionMatchCount: (id: string) => viewMatchBySection[id] ?? 0,
     variablesSectionMatchCount: variablesMatchCount,
   }

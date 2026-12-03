@@ -21,7 +21,6 @@ const TRIGGER_TYPES: ReadonlySet<string> = new Set([
 
 export type InputStepContentProps = {
   upstreamNode: UpstreamStepInfo
-  hasData: boolean
   mergedExecutionData: Record<string, Record<string, unknown>> | null
   triggers: { id: string; parameters?: Record<string, unknown> }[] | undefined
   activeView: PanelView
@@ -30,9 +29,50 @@ export type InputStepContentProps = {
   workflowId?: string | null
 }
 
+function ExpectedSchemaPreview({
+  effectiveSchema,
+  expressionNodeId,
+  activeView,
+  searchTerm,
+  onRunPreviousSteps,
+  workflowId,
+}: Readonly<{
+  effectiveSchema: NonNullable<ReturnType<typeof getNodeOutputSchema>>
+  expressionNodeId: string
+  activeView: PanelView
+  searchTerm: string
+  onRunPreviousSteps?: () => void
+  workflowId?: string | null
+}>) {
+  const outsideJsonFindScope = activeView === 'json'
+  const previewSearchTerm = outsideJsonFindScope ? '' : searchTerm
+
+  return (
+    <Stack hasGutter>
+      {onRunPreviousSteps && workflowId && (
+        <StackItem>
+          <Alert variant="info" isInline isPlain title="Expected input fields">
+            <Button variant="link" onClick={onRunPreviousSteps} isInline>
+              Run previous steps
+            </Button>{' '}
+            to see actual values
+          </Alert>
+        </StackItem>
+      )}
+      <StackItem>
+        <InputSchemaPreview
+          fields={effectiveSchema}
+          nodeId={expressionNodeId}
+          searchTerm={previewSearchTerm}
+          outsideJsonFindScope={outsideJsonFindScope}
+        />
+      </StackItem>
+    </Stack>
+  )
+}
+
 export function InputStepContent({
   upstreamNode,
-  hasData,
   mergedExecutionData,
   triggers,
   activeView,
@@ -40,7 +80,7 @@ export function InputStepContent({
   onRunPreviousSteps,
   workflowId,
 }: Readonly<InputStepContentProps>) {
-  const nodeData = hasData ? (mergedExecutionData?.[upstreamNode.id] ?? null) : null
+  const nodeData = mergedExecutionData?.[upstreamNode.id] ?? null
   const expressionNodeId = TRIGGER_TYPES.has(upstreamNode.type) ? 'trigger' : upstreamNode.id
 
   if (!nodeData) {
@@ -54,21 +94,14 @@ export function InputStepContent({
       return <InputEmptyState variant={supportsInputSchema ? 'no-trigger-schema' : 'connected-not-run'} />
     }
     return (
-      <Stack hasGutter>
-        {onRunPreviousSteps && workflowId && (
-          <StackItem>
-            <Alert variant="info" isInline isPlain title="Expected input fields">
-              <Button variant="link" onClick={onRunPreviousSteps} isInline>
-                Run previous steps
-              </Button>{' '}
-              to see actual values
-            </Alert>
-          </StackItem>
-        )}
-        <StackItem>
-          <InputSchemaPreview fields={effectiveSchema} nodeId={expressionNodeId} />
-        </StackItem>
-      </Stack>
+      <ExpectedSchemaPreview
+        effectiveSchema={effectiveSchema}
+        expressionNodeId={expressionNodeId}
+        activeView={activeView}
+        searchTerm={searchTerm}
+        onRunPreviousSteps={onRunPreviousSteps}
+        workflowId={workflowId}
+      />
     )
   }
 

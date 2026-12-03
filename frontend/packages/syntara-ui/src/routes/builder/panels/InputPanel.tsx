@@ -28,6 +28,7 @@ import { useUpstreamSteps, type UpstreamStepInfo } from './hooks/useUpstreamStep
 import { InputEmptyState } from './InputEmptyState'
 import { InputStepContent, InputPanelStepSection } from './InputStepContent'
 import { JsonFindControl } from './JsonFindControl'
+import { PanelSectionToggleLabel } from './PanelSectionToggleLabel'
 import { MockDataEditor } from './MockDataEditor'
 import styles from './panels.module.css'
 import { getUpstreamStepDisplayName } from './utils/getUpstreamStepDisplayName'
@@ -356,7 +357,6 @@ export function InputPanel({
     isUpstreamSectionExpanded,
     toggleUpstreamSection,
     jsonMatchStatus,
-    formatSectionToggleLabel,
     getUpstreamSectionMatchCount,
     variablesSectionMatchCount,
   } = useInputJsonFind({
@@ -365,6 +365,7 @@ export function InputPanel({
     expandedSections,
     setExpandedSections,
     workflowMetadata,
+    triggers,
   })
 
   const isVersionView = useIsVersionView()
@@ -417,7 +418,7 @@ export function InputPanel({
                 Input
               </Title>
             </FlexItem>
-            {hasData && (
+            {hasUpstream && (
               <FlexItem>
                 <ViewToggle activeView={activeView} onChange={handleViewChange} ariaLabel="Input view selection" />
               </FlexItem>
@@ -447,7 +448,7 @@ export function InputPanel({
             <InputEmptyState variant="not-connected" />
           </StackItem>
         )}
-        {hasData && (
+        {hasUpstream && (
           <StackItem>
             <JsonFindControl
               label={activeView === 'json' ? 'Find in input JSON' : 'Search fields'}
@@ -468,10 +469,13 @@ export function InputPanel({
                 return (
                   <ExpandableSection
                     key={upstreamNode.id}
-                    toggleText={formatSectionToggleLabel(
-                      getUpstreamStepDisplayName(upstreamNode),
-                      getUpstreamSectionMatchCount(upstreamNode.id)
-                    )}
+                    toggleText={
+                      <PanelSectionToggleLabel
+                        title={getUpstreamStepDisplayName(upstreamNode)}
+                        searchTerm={searchTerm}
+                        matchCount={getUpstreamSectionMatchCount(upstreamNode.id)}
+                      />
+                    }
                     isIndented
                     isExpanded={isExpanded}
                     onToggle={(_event, expanded) => toggleUpstreamSection(upstreamNode.id, expanded)}
@@ -484,7 +488,6 @@ export function InputPanel({
                     >
                       <InputStepContent
                         upstreamNode={upstreamNode}
-                        hasData={hasData}
                         mergedExecutionData={mergedExecutionData}
                         triggers={triggers}
                         activeView={activeView}
@@ -497,7 +500,13 @@ export function InputPanel({
                 )
               })}
               <ExpandableSection
-                toggleText={formatSectionToggleLabel('Variables and context', variablesSectionMatchCount)}
+                toggleText={
+                  <PanelSectionToggleLabel
+                    title="Variables and context"
+                    searchTerm={searchTerm}
+                    matchCount={variablesSectionMatchCount}
+                  />
+                }
                 isIndented
                 isExpanded={isVarsSectionExpanded}
                 onToggle={(_event, expanded) => setIsVarsSectionExpanded(expanded)}
