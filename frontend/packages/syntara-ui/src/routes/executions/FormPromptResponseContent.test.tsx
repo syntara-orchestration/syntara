@@ -11,6 +11,7 @@ import { useFormPromptPermissions } from './hooks/useFormPromptPermissions'
 
 const mockMutateAsync = vi.hoisted(() => vi.fn())
 const mockShowSuccess = vi.hoisted(() => vi.fn())
+const mockShowAlert = vi.hoisted(() => vi.fn())
 const mockFormsUseQuery = vi.hoisted(() => vi.fn())
 const mockUseCanSubmitFormPrompt = vi.hoisted(() =>
   vi.fn(() => ({ canSubmit: true, isLoading: false, isError: false }))
@@ -85,6 +86,7 @@ vi.mock('../../components/forms/SynDynamicForm', async () => {
 vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({
     showSuccess: mockShowSuccess,
+    showAlert: mockShowAlert,
     showError: vi.fn(),
   }),
 }))
@@ -386,6 +388,43 @@ describe('FormPromptResponseContent', () => {
       params: { path: { form_prompt_id: 'fp-1' } },
       body: { response_data: { reason: 'approved' } },
     })
+    expect(onSubmitted).toHaveBeenCalled()
+  })
+
+  it('shows a persistent warning instead of success when the workflow signal fails', async () => {
+    const user = userEvent.setup()
+    const onSubmitted = vi.fn()
+    const refetch = vi.fn().mockResolvedValue(undefined)
+    mockMutateAsync.mockResolvedValue({
+      ...pendingPrompt,
+      status: 'submitted',
+      signal_delivery_error: 'Workflow signal delivery failed',
+    })
+    mockFormsUseQuery.mockReturnValue({
+      data: { ...pendingPrompt, success_message: 'Saved for this workflow run.' },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch,
+    })
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <FormPromptResponseContent executionId="exec-1" formPromptId="fp-1" onSubmitted={onSubmitted} />
+      </QueryClientProvider>
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    expect(mockShowAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: 'warning',
+        title: 'Response saved, but the workflow did not resume',
+        autoDismiss: false,
+      })
+    )
+    expect(mockShowSuccess).not.toHaveBeenCalled()
     expect(onSubmitted).toHaveBeenCalled()
   })
 
