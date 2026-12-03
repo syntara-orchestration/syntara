@@ -36,6 +36,8 @@ type BuilderFlowCanvasProps = {
   readOnlyProp?: boolean
   effectiveExecutionStatus: string | null
   isReadOnly: boolean
+  /** A previous version is selected and its steps have not arrived yet. */
+  isVersionLoading?: boolean
   nodes: NodeType[]
   edges: EdgeType[]
   onNodesChange: (changes: NodeChange<NodeType>[]) => void
@@ -110,6 +112,7 @@ export function BuilderFlowCanvas({
   readOnlyProp,
   effectiveExecutionStatus,
   isReadOnly,
+  isVersionLoading = false,
   nodes,
   edges,
   onNodesChange,
@@ -137,6 +140,11 @@ export function BuilderFlowCanvas({
       {effectiveExecutionStatus === 'running' && (
         <div className={canvasStyles.executionSpinner}>
           <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} />
+        </div>
+      )}
+      {isVersionLoading && effectiveExecutionStatus !== 'running' && (
+        <div className={canvasStyles.executionSpinner}>
+          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} aria-label="Loading version" />
         </div>
       )}
       <ReactFlow<NodeType, EdgeType>
