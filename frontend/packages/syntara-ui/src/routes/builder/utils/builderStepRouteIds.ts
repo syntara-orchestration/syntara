@@ -17,6 +17,12 @@ export function focusWorkflowCanvasStep(flowNodeId: string): void {
     return
   }
 
+  const editButton = nodeEl.querySelector<HTMLButtonElement>('button[aria-label^="Edit "]')
+  if (editButton) {
+    editButton.focus()
+    return
+  }
+
   const focusTarget =
     nodeEl.querySelector<HTMLElement>('[data-syn-step-root] [tabindex="0"]') ??
     nodeEl.querySelector<HTMLElement>('button[type="button"]') ??

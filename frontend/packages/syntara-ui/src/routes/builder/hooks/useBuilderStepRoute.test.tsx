@@ -8,10 +8,20 @@ import { builderStepNotFoundAlert } from '../utils/builderStepRouteMessages'
 import { useBuilderStepRoute } from './useBuilderStepRoute'
 
 const mockNavigate = vi.fn()
+const mockFocusWorkflowCanvasStep = vi.fn()
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mockNavigate,
 }))
+
+vi.mock('../utils/builderStepRouteIds', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/builderStepRouteIds')>()
+  return {
+    ...actual,
+    focusWorkflowCanvasStep: (...args: Parameters<typeof actual.focusWorkflowCanvasStep>) =>
+      mockFocusWorkflowCanvasStep(...args),
+  }
+})
 
 function makeNode(id: string): Node {
   return { id, position: { x: 0, y: 0 }, data: { name: 'Step' } }
@@ -24,6 +34,7 @@ function mockGetNodeForSteps(stepMap: Record<string, Node>): ReactFlowInstance['
 describe('useBuilderStepRoute', () => {
   beforeEach(() => {
     mockNavigate.mockReset()
+    mockFocusWorkflowCanvasStep.mockReset()
   })
 
   it('returns missingRouteStepId when the route step is not on the canvas', () => {
@@ -122,6 +133,40 @@ describe('useBuilderStepRoute', () => {
 
     await waitFor(() => {
       expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'NODE_CLICK' }))
+    })
+  })
+
+  it('returns focus to the canvas step after cancel clears the step route', async () => {
+    const dispatch = vi.fn()
+    const node = makeNode('task_step')
+    const reactFlowInstance = {
+      getNode: vi.fn().mockReturnValue(node),
+    } as unknown as ReactFlowInstance
+
+    const { result, rerender } = renderHook(
+      (props: { routeStepId?: string; open: boolean }) =>
+        useBuilderStepRoute({
+          workflowId: 'wf-1',
+          isNew: false,
+          routeStepId: props.routeStepId,
+          selectedNode: props.open ? node : null,
+          stepEditorMode: props.open ? 'edit' : null,
+          isStepEditorOpen: props.open,
+          nodesInitialized: true,
+          addStepPanelOpen: false,
+          triggers: [],
+          reactFlowInstance,
+          dispatch,
+          onCloseStepEditor: vi.fn(),
+        }),
+      { initialProps: { routeStepId: 'task_step', open: true } }
+    )
+
+    result.current.closeStepEditorWithRoute()
+    rerender({ routeStepId: undefined, open: false })
+
+    await waitFor(() => {
+      expect(mockFocusWorkflowCanvasStep).toHaveBeenCalledWith('task_step')
     })
   })
 

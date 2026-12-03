@@ -1,7 +1,7 @@
 import { Alert, Button, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import type { Node } from '@xyflow/react'
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 import { SynPanel } from '../../components/layout/SynPanel'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
@@ -171,14 +171,28 @@ export function StepEditorLayout({
   const closeAriaLabel = resolveCloseAriaLabel(mode, readOnly)
   const panelLabel = resolvePanelLabel(panelHeadingText, mode)
   const hasVisibleHeading = Boolean(panelHeadingText && headerContent)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) {
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      panel.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [mode, nodeId])
 
   return (
     <SynPanel
+      ref={panelRef}
       hasNoPadding
       isFullHeight
       isGlass={false}
       opaqueFloatingFill
       role="dialog"
+      tabIndex={-1}
       aria-label={hasVisibleHeading ? undefined : panelLabel}
       aria-labelledby={hasVisibleHeading ? headingId : undefined}
       style={{
