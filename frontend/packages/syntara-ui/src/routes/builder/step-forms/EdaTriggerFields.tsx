@@ -57,11 +57,10 @@ export function EdaFields() {
           name="authorizedServiceAccountIds"
           label="Authorized service accounts"
           fieldId="eda-authorized-service-accounts"
-          isRequired
           labelHelp={
             <FieldHelpPopover
               headerContent="Authorized service accounts"
-              helpText="Select the service accounts that are allowed to invoke this EDA trigger endpoint. Callers must authenticate with a Bearer token from one of these service accounts."
+              helpText="Select the service accounts that are allowed to invoke this EDA trigger endpoint. Callers must authenticate with a Bearer token from one of these service accounts. Required before activation; drafts may be saved without a selection."
             />
           }
         >
