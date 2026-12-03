@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 
 import type { EdgeConnection } from '../routes/builder/types/edge'
+import { isWellFormedUtf16String } from '../utils/truncateToMaxUtf16Length'
 
 import {
   useWorkflowStore,
@@ -620,7 +621,8 @@ describe('useWorkflowStore', () => {
       for (let i = 0; i < 35; i++) {
         const newId = useWorkflowStore.getState().duplicateActivity(lastId)
         expect(newId).not.toBeNull()
-        lastId = newId!
+        if (newId === null) return
+        lastId = newId
       }
 
       const activities = useWorkflowStore.getState().currentWorkflow?.workflow.activities ?? []
@@ -630,7 +632,30 @@ describe('useWorkflowStore', () => {
       // validateNameLength in buildWorkflowDefinition and by the backend
       // ActivityExecution.activity_name column (max_length=255).
       expect(lastClone?.name).toBeDefined()
-      expect(lastClone!.name!.length).toBeLessThanOrEqual(255)
+      expect(lastClone?.name?.length).toBeLessThanOrEqual(255)
+    })
+
+    it('truncates duplicate names without splitting astral characters', () => {
+      const longName = '😀'.repeat(124)
+      const original = createScriptActivity({
+        id: 'act-1',
+        name: longName,
+        language: 'python',
+        code: 'print(1)',
+      })
+      useWorkflowStore.getState().addActivity(original)
+
+      const newId = useWorkflowStore.getState().duplicateActivity('act-1')
+      expect(newId).not.toBeNull()
+
+      const activities = useWorkflowStore.getState().currentWorkflow?.workflow.activities ?? []
+      const clone = activities.find((a) => a.id === newId)
+
+      expect(clone?.name).toBeDefined()
+      expect(clone?.name?.length).toBeLessThanOrEqual(255)
+      if (clone?.name) {
+        expect(isWellFormedUtf16String(clone.name)).toBe(true)
+      }
     })
   })
 
