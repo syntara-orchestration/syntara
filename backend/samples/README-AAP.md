@@ -237,7 +237,7 @@ curl -k https://your-aap.example.com/api/v2/job_templates/42/ \
 
 ### Enable Debug Logging
 
-In Syntara, set log level to DEBUG to see detailed AAP activity logs:
+In Syntara, set log level to DEBUG to see detailed AAP logs:
 
 ```bash
 APP_FALLBACK_LOG_LEVEL=DEBUG

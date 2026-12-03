@@ -188,7 +188,7 @@ def test_disposable_broker_has_no_persistent_storage_or_customer_credentials():
 
 
 def test_operating_guide_defaults_match_code_defaults():
-    guide = (ROOT / "backend/docs/kafka-worker-operations.md").read_text()
+    guide = (ROOT / "backend/docs/kafka.md").read_text()
     documented = dict(re.findall(r"^\| `(event\w+)` \| `(.+?)` \|$", guide, re.MULTILINE))
     defaults = {name: field.default for name, field in Settings.model_fields.items() if name.startswith("event")}
     assert documented.keys() == defaults.keys()
@@ -197,7 +197,7 @@ def test_operating_guide_defaults_match_code_defaults():
 
 
 def test_documented_sizing_examples_match_provider_targets():
-    guide = (ROOT / "backend/docs/kafka-worker-operations.md").read_text()
+    guide = (ROOT / "backend/docs/kafka.md").read_text()
     examples = re.findall(r"^\| (\d+) \| (\d+) \| `([\d, ]+)` \|$", guide, re.MULTILINE)
     assert examples
     for subscriptions, workers, counts in examples:
