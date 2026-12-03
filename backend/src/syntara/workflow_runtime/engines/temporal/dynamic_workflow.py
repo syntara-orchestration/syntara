@@ -2283,6 +2283,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         await self._resolve_and_inject_integration(node, resolved_parameters)
 
         try:
+            if node.type == NodeType.AGENTIC and "prompt" in resolved_parameters:
+                resolved_parameters["prompt"] = self._scrub_data({"prompt": resolved_parameters["prompt"]})["prompt"]
             return await self._dispatch_node_to_executor(node, resolved_parameters, graph, timeout_seconds)
         finally:
             self._scrub_activity_credentials(resolved_parameters)
