@@ -118,7 +118,7 @@ The backend image includes `start-event-stream-worker` and exec probes
 loopback listener; readiness closes during shutdown and liveness does not contact
 Kafka or Redis. Optional compose profiles use the launcher and provide
 a disposable local Kafka fixture; see [local Kafka examples](samples/kafka/README.md)
-and [runtime operating guidance](docs/kafka-worker-operations.md).
+and [worker operations](docs/kafka.md#worker-operations).
 The AO operator's optional `spec.eventStreamWorker` requires this backend-image
 packaging before enablement and supports independent sizing. No autoscaling or
 per-subscription deployments are added.
@@ -169,7 +169,7 @@ Every commit requires current Kafka ownership/assignment epoch, open dependency
 checks and no recovery fence. Only the contiguous completed prefix can advance.
 A new filter cannot abandon an already prepared execution. Decoding/schema failures
 require a committed, claim-fenced delivery rejection before offset advancement.
-Their system error log is best effort; there is no activity-log requirement.
+Their system error log is best effort.
 Uncommitted rejection writes and infrastructure failures hold the record for retry.
 If an unbufferable record arrives after partition checks expire, the listener
 rewinds it and refreshes recovery/lifecycle checks before filtering it again;
@@ -927,4 +927,4 @@ Code quality and coverage are tracked via SonarCloud. SonarCloud analysis runs a
 - 📖 **[Developer Getting Started Guide](docs/developer-getting-started.md)** - Architecture deep dive with examples
 - 📖 **[Development with Worktrees Guide](docs/development-with-worktrees.md)** - Parallel development setup
 - 📖 **[Architecture Decision Records](docs/decision-records.md)** - Design rationale and decisions
-- [Subscription placement and local supervision](docs/subscription-placement.md) - Provider contracts and worker composition boundary
+- [Worker placement and local supervision](docs/eventstreams.md#worker-placement-and-ordering) - Provider contracts and worker composition boundary

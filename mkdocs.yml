@@ -111,6 +111,9 @@ nav:
       - Error Handling Strategy: backend/error-handling-strategy.md
       - Execution Runtime: backend/execution-runtime.md
       - File Storage: backend/file-storage.md
+      - EventStreams: backend/eventstreams.md
+      - Filtering: backend/filtering.md
+      - Kafka: backend/kafka.md
       - Integrations: backend/integrations.md
       - OpenAPI Schema vs Implementation Analysis: backend/openapi-status-code-analysis.md
       - Orchestrator CLI: backend/cli.md
@@ -150,10 +153,12 @@ nav:
           - Converge Node: backend/workflow-engine/converge-node.md
           - Execution Lifecycle: backend/workflow-engine/execution-lifecycle.md
           - Expression System: backend/workflow-engine/expression-system.md
+          - Kafka Publish Node: backend/workflow-engine/kafka-publish-node.md
           - Manual Run and Testing: backend/workflow-engine/manual-run-and-testing.md
           - Node Settings: backend/workflow-engine/node-settings.md
           - Switch Node: backend/workflow-engine/switch-node.md
           - Triggers:
+              - Kafka Subscribe: backend/workflow-engine/triggers/kafka-subscribe.md
               - Manual Trigger: backend/workflow-engine/triggers/manual-trigger.md
               - Scheduled Trigger: backend/workflow-engine/triggers/scheduled-trigger.md
               - Trigger System Architecture: backend/workflow-engine/triggers/overview.md
