@@ -20,6 +20,9 @@ from syntara.execution_plane.exceptions import (
 )
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity as activity_module
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
+    _work_runtime_context as build_runtime_context,
+)
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPUT_BYTES_KEY, ENGINE_TIMEOUT_SECONDS_KEY
 
 ACTIVITY_INFO_PATH = "syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity.activity.info"
@@ -548,3 +551,36 @@ async def test_http_submission_recovery_reuses_the_same_command() -> None:
     assert len(_FakeEPClient.submissions) == 2
     assert _FakeEPClient.submissions[0] == _FakeEPClient.submissions[1]
     assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("activity_name", ["execute_python_script_activity", "execute_bash_script_activity"])
+async def test_script_activity_accepts_existing_three_argument_history(activity_name: str) -> None:
+    expected = {"output": {"return_code": 0, "stdout": "ok\n"}}
+    _FakeEPClient.responses = [{"status": "completed", "result": expected}]
+    execute = getattr(activity_module, activity_name)
+    result = await execute({"code": "print('ok')"}, None, EXECUTION_ID)
+    assert result == expected
+    context_builder = activity_module._work_runtime_context
+    assert isinstance(context_builder, AsyncMock)
+    context_builder.assert_awaited_once_with(UUID(EXECUTION_ID), None, "unit-activity")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("node_id", [None, "canvas-node"])
+async def test_runtime_context_omits_missing_canvas_node(node_id: str | None) -> None:
+    session = AsyncMock()
+    row = MagicMock()
+    row.first.return_value = (UUID(int=1), UUID(int=2))
+    session.exec.return_value = row
+    factory = MagicMock()
+    factory.return_value.__aenter__ = AsyncMock(return_value=session)
+    factory.return_value.__aexit__ = AsyncMock(return_value=None)
+    with patch.object(activity_module, "AsyncSessionLocal", factory):
+        context = await build_runtime_context(UUID(EXECUTION_ID), node_id, "unit-activity")
+    assert context["execution_id"] == EXECUTION_ID
+    assert context["temporal_activity_id"] == "unit-activity"
+    if node_id is None:
+        assert "canvas_node_id" not in context
+    else:
+        assert context["canvas_node_id"] == node_id
