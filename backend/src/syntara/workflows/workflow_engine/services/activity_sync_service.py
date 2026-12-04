@@ -10,9 +10,10 @@ from typing import Any, Literal
 from uuid import UUID
 
 import structlog
+from sqlalchemy import and_, or_
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio.api.enums.v1 import PendingActivityState
 from temporalio.api.history.v1 import HistoryEvent
@@ -22,7 +23,7 @@ from temporalio.exceptions import TemporalError
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.workflows.audit.execution_started import WorkflowStartEvent
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
-from syntara.workflows.models.execution import Execution, ExecutionStatus
+from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution, ExecutionStatus
 from syntara.workflows.models.visualization import JsonPatchOperation
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
@@ -316,18 +317,36 @@ class ActivitySyncService(
     )
 
     async def reconcile_stale_executions(self) -> None:
-        """Reconcile executions stuck in RUNNING status after a worker restart.
+        """Reconcile stale executions and running Sub-workflow rows after worker restart.
 
-        Queries the database for executions in RUNNING status, checks each
-        one's Temporal workflow status, and updates the DB for any that have
-        already completed in Temporal. Executions still running in Temporal
-        are skipped to avoid duplicate monitoring across workers.
+        Queries the database for RUNNING executions and terminal executions
+        with a still-running Sub-workflow activity. It checks each one's
+        Temporal workflow status and repairs rows left unfinished after a
+        worker restart. Executions still running in Temporal are skipped to
+        avoid duplicate monitoring across workers.
         """
         try:
             async with self.session_factory() as session:
+                running_subworkflow_exists = (
+                    select(ActivityExecution.id)
+                    .where(
+                        ActivityExecution.execution_id == Execution.id,
+                        col(ActivityExecution.status) == ActivityStatus.RUNNING,
+                        col(ActivityExecution.node_type) == NodeType.SUB_WORKFLOW,
+                    )
+                    .exists()
+                )
                 query = (
                     select(Execution)
-                    .where(Execution.status == ExecutionStatus.RUNNING)
+                    .where(
+                        or_(
+                            col(Execution.status) == ExecutionStatus.RUNNING,
+                            and_(
+                                col(Execution.status).in_(list(TERMINAL_EXECUTION_STATUSES)),
+                                running_subworkflow_exists,
+                            ),
+                        )
+                    )
                     .options(selectinload(Execution.activities))  # type: ignore[arg-type]
                 )
                 result = await session.exec(query)
@@ -339,13 +358,13 @@ class ActivitySyncService(
 
             logger.info("Found executions to reconcile", count=len(stale_executions))
 
-            reconciled = 0
+            reconciled_count = 0
 
             for execution in stale_executions:
                 try:
                     outcome = await self._reconcile_single_execution(execution)
                     if outcome == "reconciled":
-                        reconciled += 1
+                        reconciled_count += 1
                 except TemporalError:
                     logger.warning(
                         "Temporal error during reconciliation, skipping",
@@ -357,7 +376,7 @@ class ActivitySyncService(
 
             logger.info(
                 "Startup reconciliation complete",
-                reconciled_to_terminal=reconciled,
+                reconciled_count=reconciled_count,
                 total_checked=len(stale_executions),
             )
 
@@ -399,17 +418,31 @@ class ActivitySyncService(
             )
             result = await session.exec(query)
             fresh_execution = result.one_or_none()
-            if not fresh_execution or fresh_execution.status != ExecutionStatus.RUNNING:
+            if not fresh_execution:
                 return "skipped"
 
-            if completed_at <= fresh_execution.created_at:
+            was_running = fresh_execution.status == ExecutionStatus.RUNNING
+            if not was_running and not self._has_running_subworkflow_activity(fresh_execution):
+                return "skipped"
+
+            if not close_event and not was_running:
+                logger.warning(
+                    "Cannot repair terminal execution Sub-workflow row without Temporal close event",
+                    execution_id=fresh_execution.id,
+                )
+                return "skipped"
+
+            if was_running and completed_at <= fresh_execution.created_at:
                 completed_at = fresh_execution.created_at + timedelta(microseconds=1)
 
-            fresh_execution.status = status
-            fresh_execution.completed_at = completed_at
-            if error_details:
-                fresh_execution.error_details = error_details
-            fresh_execution.updated_at = datetime.now(UTC)
+            if was_running:
+                fresh_execution.status = status
+                fresh_execution.completed_at = completed_at
+                if error_details:
+                    fresh_execution.error_details = error_details
+                fresh_execution.updated_at = datetime.now(UTC)
+
+            await self._finalize_reconciled_activities(session, fresh_execution, status, completed_at, close_event)
             await session.commit()
 
             await self._dispatch_subworkflow_invocation_telemetry(
@@ -421,8 +454,44 @@ class ActivitySyncService(
             )
 
         await self._publish_snapshot(execution.id, "final_snapshot")
-        logger.info("Reconciled stale execution", execution_id=execution.id, new_status=status.value)
+        logger.info(
+            "Reconciled stale execution" if was_running else "Reconciled unfinished Sub-workflow activity",
+            execution_id=execution.id,
+            new_status=status.value,
+        )
         return "reconciled"
+
+    @staticmethod
+    def _has_running_subworkflow_activity(execution: Execution) -> bool:
+        """Return whether a terminal execution has an unfinished Sub-workflow activity row."""
+        return any(
+            activity.node_type == NodeType.SUB_WORKFLOW and activity.status == ActivityStatus.RUNNING
+            for activity in execution.activities or []
+        )
+
+    async def _finalize_reconciled_activities(
+        self,
+        session: AsyncSession,
+        execution: Execution,
+        status: ExecutionStatus,
+        completed_at: datetime,
+        close_event: HistoryEvent | None,
+    ) -> None:
+        """Finalize activity rows from a Temporal close event during stale recovery."""
+        if status == ExecutionStatus.CANCELLED:
+            self._update_non_terminal_activities_on_cancel(execution, completed_at)
+            return
+
+        failed_node_map = self._extract_failed_activities_from_event(close_event) if close_event else {}
+        completed_node_ids = self._extract_completed_nodes_from_event(close_event) if close_event else set()
+        child_completed_at = await self._child_completion_times(session, execution)
+        self._finalize_non_terminal_activities(
+            execution,
+            execution.id,
+            failed_node_map,
+            completed_node_ids,
+            child_completed_at,
+        )
 
     async def _initialize_monitoring(
         self,

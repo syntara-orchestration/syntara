@@ -618,6 +618,81 @@ describe('useWorkflowVerification', () => {
       })
     })
 
+    it('keeps warnings visible but allows publish validation to continue', async () => {
+      mockGetState.mockReturnValue({
+        ...workflowState,
+        currentWorkflow: {
+          ...workflowState.currentWorkflow,
+          workflow: {
+            ...workflowState.currentWorkflow.workflow,
+            activities: [{ id: 'child-step', name: 'Invoke child', type: 'sub_workflow', parameters: {} }],
+          },
+        },
+      })
+      mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+      mockPost.mockResolvedValue({
+        data: {
+          is_valid: false,
+          findings: [
+            {
+              message: "The selected child workflow requires input 'release_tag', not provided in input_mapping",
+              node_id: 'child-step',
+              severity: 'warning',
+              field_path: 'parameters.input_mapping.release_tag',
+            },
+          ],
+        },
+        error: undefined,
+        response: { ok: true },
+      })
+
+      const onValid = vi.fn()
+      const { result } = renderVerificationHook()
+
+      act(() => result.current.handleVerify(onValid))
+
+      await waitFor(() => {
+        expect(mockDispatch).toHaveBeenCalledWith({
+          type: 'SET_VALIDATION_ERRORS',
+          payload: [
+            {
+              message: "The selected child workflow requires input 'release_tag', not provided in input_mapping",
+              nodeId: 'child-step',
+              nodeName: 'Invoke child',
+              severity: 'warning',
+              fieldPath: 'parameters.input_mapping.release_tag',
+              blocksPublish: false,
+            },
+          ],
+        })
+        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(0)
+        expect(onValid).toHaveBeenCalledOnce()
+      })
+    })
+
+    it('keeps definition warnings blocking publish', async () => {
+      mockGetState.mockReturnValue(workflowState)
+      mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+      mockPost.mockResolvedValue({
+        data: {
+          is_valid: true,
+          findings: [{ message: 'Approval fallback has no effect', node_id: 'n1', severity: 'warning' }],
+        },
+        error: undefined,
+        response: { ok: true },
+      })
+
+      const onValid = vi.fn()
+      const { result } = renderVerificationHook()
+
+      act(() => result.current.handleVerify(onValid))
+
+      await waitFor(() => {
+        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+        expect(onValid).not.toHaveBeenCalled()
+      })
+    })
+
     it('sets validationErrorCount on invalid response', async () => {
       mockGetState.mockReturnValue(workflowState)
       mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })

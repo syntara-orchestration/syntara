@@ -26,7 +26,7 @@ import { transformExecutionStatusFilter } from '../executions/executionFilters'
 import styles from './BuilderContent.module.css'
 import { BuilderFlow } from './BuilderFlow'
 import { BuilderReadOnlyBanner } from './BuilderReadOnlyBanner'
-import { builderReducer, getInitialBuilderState } from './builderReducer'
+import { builderReducer, countBlockingValidationErrors, getInitialBuilderState } from './builderReducer'
 import { BuilderWorkflowPageHeader } from './BuilderWorkflowPageHeader'
 import { BuilderDialogs } from './components/BuilderDialogs'
 import { BuilderSidePanels } from './components/BuilderSidePanels'
@@ -263,7 +263,7 @@ export function BuilderContent(props: BuilderContentProps) {
         return
       }
       dispatch({ type: 'SET_VALIDATION_ERRORS', payload: errors, source: 'save' })
-      useWorkflowStore.getState().setValidationErrorCount(errors.length)
+      useWorkflowStore.getState().setValidationErrorCount(countBlockingValidationErrors(errors))
     },
     createWorkflow: createWorkflow,
     updateWorkflow,
