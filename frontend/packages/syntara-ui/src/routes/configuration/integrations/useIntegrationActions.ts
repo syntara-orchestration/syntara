@@ -30,12 +30,12 @@ export function useIntegrationActions(refetch: () => Promise<unknown>) {
   const { mutate: deleteIntegration } = integrationsClient.useMutation(
     'delete',
     deleteDialog.item?.integration_type === 'http'
-      ? '/http-integrations/{integration_id}'
+      ? '/http_integrations/{integration_id}'
       : '/integrations/{integration_id}'
   )
   const { mutate: patchIntegration } = integrationsClient.useMutation('patch', '/integrations/{integration_id}')
 
-  const httpPatch = integrationsClient.useMutation('patch', '/http-integrations/{integration_id}')
+  const httpPatch = integrationsClient.useMutation('patch', '/http_integrations/{integration_id}')
 
   function handleValidate() {
     const item = validateDialog.item

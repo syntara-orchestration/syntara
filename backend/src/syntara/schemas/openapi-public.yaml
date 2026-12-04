@@ -12545,7 +12545,7 @@ paths:
         - bearerAuth: []
       tags:
         - Integrations
-  /http-integrations:
+  /http_integrations:
     get:
       summary: List HTTP integrations
       description: List integrations with filtering and pagination.
@@ -12883,7 +12883,7 @@ paths:
                 retryable: true
       security:
         - bearerAuth: []
-  /http-integrations/{integration_id}:
+  /http_integrations/{integration_id}:
     get:
       summary: Get HTTP integration
       description: Get an integration by ID.
@@ -13258,7 +13258,7 @@ paths:
                 retryable: true
       security:
         - bearerAuth: []
-  /integration-catalog:
+  /integration_catalog:
     get:
       summary: List catalog integrations
       description: List integrations with filtering and pagination.
@@ -13474,7 +13474,7 @@ paths:
                 retryable: true
       security:
         - bearerAuth: []
-  /integration-catalog/{integration_id}:
+  /integration_catalog/{integration_id}:
     get:
       summary: Get catalog integration
       description: Get an integration by ID.

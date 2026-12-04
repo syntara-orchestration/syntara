@@ -21,7 +21,7 @@ def _get_kwargs(
 
     _kwargs: dict[str, Any] = {
         "method": "patch",
-        "url": f"/http-integrations/{integration_id}",
+        "url": f"/http_integrations/{integration_id}",
     }
 
     _kwargs["json"] = body.to_dict()

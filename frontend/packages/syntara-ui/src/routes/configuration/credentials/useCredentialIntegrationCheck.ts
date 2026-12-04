@@ -20,7 +20,7 @@ type CredentialIntegrationCheck = {
 export function useCredentialIntegrationCheck(credentialId: string | null): CredentialIntegrationCheck {
   const integrationsQuery = integrationsClient.useQuery(
     'get',
-    '/integration-catalog',
+    '/integration_catalog',
     { params: { query: { management_credential_id: credentialId ?? '' } } },
     { enabled: !!credentialId }
   )

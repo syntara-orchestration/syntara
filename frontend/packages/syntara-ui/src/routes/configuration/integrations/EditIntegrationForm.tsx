@@ -308,7 +308,7 @@ function EditFormFooter({ isSaving, cancelTo }: Readonly<{ isSaving: boolean; ca
 
 function useSaveIntegration() {
   const standard = integrationsClient.useMutation('patch', '/integrations/{integration_id}')
-  const http = integrationsClient.useMutation('patch', '/http-integrations/{integration_id}')
+  const http = integrationsClient.useMutation('patch', '/http_integrations/{integration_id}')
 
   async function save(integrationId: string, integration: IntegrationRead, values: EditIntegrationFormValues) {
     const integrationType = integration.integration_type ?? IntegrationTypeEnum.MCP_SERVER
@@ -343,7 +343,7 @@ export function EditIntegrationForm() {
   const { showAlert } = useAlerts()
   const docLink = useDocLink('integrations')
 
-  const query = integrationsClient.useQuery('get', '/integration-catalog/{integration_id}', {
+  const query = integrationsClient.useQuery('get', '/integration_catalog/{integration_id}', {
     params: { path: { integration_id: integrationId ?? '' } },
   })
   const integration = query.data
@@ -450,7 +450,7 @@ export function EditIntegrationForm() {
       (async () => {
         try {
           await save(integrationId, integration, values)
-          await queryClient.invalidateQueries({ queryKey: ['get', '/integration-catalog/{integration_id}'] })
+          await queryClient.invalidateQueries({ queryKey: ['get', '/integration_catalog/{integration_id}'] })
           await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}/projects'] })
 
           let variant: 'success' | 'warning' = 'success'

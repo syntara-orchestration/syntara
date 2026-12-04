@@ -105,7 +105,7 @@ describe('useCredentialIntegrationCheck', () => {
 
     expect(integrationsClient.useQuery).toHaveBeenCalledWith(
       'get',
-      '/integration-catalog',
+      '/integration_catalog',
       { params: { query: { management_credential_id: 'test-cred-456' } } },
       { enabled: true }
     )
@@ -123,7 +123,7 @@ describe('useCredentialIntegrationCheck', () => {
 
     expect(integrationsClient.useQuery).toHaveBeenCalledWith(
       'get',
-      '/integration-catalog',
+      '/integration_catalog',
       { params: { query: { management_credential_id: '' } } },
       { enabled: false }
     )

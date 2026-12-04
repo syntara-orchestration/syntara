@@ -203,7 +203,7 @@ export default function Integrations() {
 
   const query = integrationsClient.useQuery(
     'get',
-    '/integration-catalog',
+    '/integration_catalog',
     {
       params: { query: queryParams },
     },

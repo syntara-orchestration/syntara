@@ -36,14 +36,14 @@ import { validateGroupJmespathExpression } from './utils/jmespathValidation'
 import { users, userIdentities, type UserRead, type UserIdentityRead } from './resources/users'
 import { groups, userGroupMemberships, type GroupRead } from './resources/groups'
 
-const writableIntegrationCollections = ['integrations', 'http-integrations'] as const
-const readableIntegrationCollections = [...writableIntegrationCollections, 'integration-catalog'] as const
+const writableIntegrationCollections = ['integrations', 'http_integrations'] as const
+const readableIntegrationCollections = [...writableIntegrationCollections, 'integration_catalog'] as const
 type IntegrationCollection = (typeof readableIntegrationCollections)[number]
 
 function matchesIntegrationCollection(collection: IntegrationCollection, integrationType: unknown) {
   return (
-    collection === 'integration-catalog' ||
-    (collection === 'http-integrations') === (integrationType === IntegrationTypeEnum.HTTP)
+    collection === 'integration_catalog' ||
+    (collection === 'http_integrations') === (integrationType === IntegrationTypeEnum.HTTP)
   )
 }
 

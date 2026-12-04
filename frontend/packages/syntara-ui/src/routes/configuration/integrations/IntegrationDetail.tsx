@@ -302,7 +302,7 @@ export function IntegrationDetail() {
 
   const query = integrationsClient.useQuery(
     'get',
-    '/integration-catalog/{integration_id}',
+    '/integration_catalog/{integration_id}',
     { params: { path: { integration_id: integrationId } } },
     { enabled: integrationId.length > 0 }
   )

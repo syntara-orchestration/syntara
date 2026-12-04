@@ -13,6 +13,7 @@ import syntara.integrations.adapters.llm_provider  # register LLM provider adapt
 import syntara.integrations.adapters.mcp_server
 import syntara.integrations.adapters.openshift  # noqa: F401 — register OpenShift adapter
 from syntara.api.responses import UPSTREAM_PROVIDER_ERROR_RESPONSES
+import syntara.integrations.models.integration_resources as resources
 from syntara.audit.decorators import audit
 from syntara.audit.models.audit_event import EventCategory
 from syntara.auth import get_current_user
@@ -35,7 +36,6 @@ from syntara.integrations.models import (
     IntegrationProjectAssignmentRead,
     IntegrationRead,
 )
-from syntara.integrations.models import integration_resources as resources
 from syntara.integrations.models.integration import (
     Integration,
     IntegrationTestConnection,
@@ -271,7 +271,7 @@ async def delete_integration(
 
 
 @router.post(
-    "/http-integrations",
+    "/http_integrations",
     summary="Create HTTP integration",
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(_perm_create)],
@@ -288,7 +288,7 @@ async def create_http_integration(
 
 
 @router.get(
-    "/http-integrations",
+    "/http_integrations",
     summary="List HTTP integrations",
     dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
     response_model=resources.HTTPIntegrationListResponse,
@@ -305,7 +305,7 @@ async def list_http_integrations(
 
 
 @router.get(
-    "/http-integrations/{integration_id}",
+    "/http_integrations/{integration_id}",
     summary="Get HTTP integration",
     dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
     response_model=resources.HTTPIntegrationRead,
@@ -321,7 +321,7 @@ async def get_http_integration(
 
 
 @router.patch(
-    "/http-integrations/{integration_id}",
+    "/http_integrations/{integration_id}",
     summary="Update HTTP integration",
     dependencies=[Depends(_perm_update)],
     response_model=resources.HTTPIntegrationRead,
@@ -338,7 +338,7 @@ async def update_http_integration(
 
 
 @router.delete(
-    "/http-integrations/{integration_id}",
+    "/http_integrations/{integration_id}",
     summary="Delete HTTP integration",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(_perm_delete)],
@@ -354,7 +354,7 @@ async def delete_http_integration(
 
 
 @router.get(
-    "/integration-catalog",
+    "/integration_catalog",
     summary="List catalog integrations",
     dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
     operation_id="list_catalog_integrations",
@@ -370,7 +370,7 @@ async def list_catalog_integrations(
 
 
 @router.get(
-    "/integration-catalog/{integration_id}",
+    "/integration_catalog/{integration_id}",
     summary="Get catalog integration",
     dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
     operation_id="get_catalog_integration",
