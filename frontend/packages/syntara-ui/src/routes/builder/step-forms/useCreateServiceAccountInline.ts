@@ -3,8 +3,14 @@ import { useCallback, useState } from 'react'
 import type { useFormMutationErrorHandler } from '../../../hooks/useFormMutationErrorHandler'
 import { accessClient } from '../../access/accessClient'
 import type { CreateServiceAccountFormData } from '../../access-management/service-accounts/serviceAccountFormSchema'
+import type { ServiceAccountCredentialCreateResponse } from '../../access-management/service-accounts/serviceAccountTypes'
 
-export type CredentialInfo = Readonly<{ identifier: string; client_secret: string; expiresAt?: string | null }>
+/** Credential fields surfaced by the inline create flow, derived from the generated API response type. */
+export type CredentialInfo = Readonly<{
+  identifier: ServiceAccountCredentialCreateResponse['identifier']
+  client_secret: NonNullable<ServiceAccountCredentialCreateResponse['client_secret']>
+  expiresAt?: ServiceAccountCredentialCreateResponse['expires_at']
+}>
 
 export function useCreateServiceAccountInline(expiresAt: string) {
   const [credentials, setCredentials] = useState<CredentialInfo | null>(null)
@@ -40,11 +46,10 @@ export function useCreateServiceAccountInline(expiresAt: string) {
             ...(expiresAt ? { expires_at: `${expiresAt}T00:00:00Z` } : {}),
           },
         })
-        const cred = credResponse as { identifier: string; client_secret?: string | null; expires_at?: string | null }
         setCredentials({
-          identifier: cred.identifier,
-          client_secret: cred.client_secret ?? '',
-          expiresAt: cred.expires_at,
+          identifier: credResponse.identifier,
+          client_secret: credResponse.client_secret ?? '',
+          expiresAt: credResponse.expires_at,
         })
       } catch (error: unknown) {
         handleError({ title: 'Failed to create service account', context: formData.name })(error)

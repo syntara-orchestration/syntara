@@ -223,7 +223,8 @@ export function RoleAssignmentsPanel({
 
   const assignmentPermissions = useAssignmentPermissions()
   const [assignModalOpen, setAssignModalOpen] = useState(false)
-  const canOpenAssign = assignmentPermissions.canAssign && !assignmentPermissions.isLoading
+  const canOpenAssign =
+    (assignmentPermissions.canAssign || assignmentPermissions.canAssignSystem) && !assignmentPermissions.isLoading
   const openAssignIfAllowed = canOpenAssign ? () => setAssignModalOpen(true) : undefined
   const [rowToUnassign, setRowToUnassign] = useState<RoleAssignmentRow | null>(null)
   const { filters, setAllFilters, clearAllFilters } = useFilterState()

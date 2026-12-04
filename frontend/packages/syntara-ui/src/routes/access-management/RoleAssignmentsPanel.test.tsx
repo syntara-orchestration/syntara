@@ -676,6 +676,27 @@ describe('RoleAssignmentsPanel', () => {
       })
     })
 
+    it('opens assign role modal for a system-only assigner', async () => {
+      vi.mocked(useAssignmentPermissions).mockReturnValue({
+        canAssign: false,
+        canRevoke: false,
+        canAssignSystem: true,
+        canRevokeSystem: true,
+        isLoading: false,
+        tooltips: { assign: '', revoke: '' },
+      })
+      const user = userEvent.setup()
+      render(<RoleAssignmentsPanel principalType="user" principalId="u1" />, { wrapper })
+
+      const assignButton = screen.getByRole('button', { name: 'Assign role' })
+      expect(assignButton).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(assignButton)
+
+      await waitFor(() => {
+        expect(screen.getByText('Assign roles')).toBeInTheDocument()
+      })
+    })
+
     it('closes assign role modal when Cancel is clicked', async () => {
       const user = userEvent.setup()
       render(<RoleAssignmentsPanel principalType="user" principalId="u1" />, { wrapper })

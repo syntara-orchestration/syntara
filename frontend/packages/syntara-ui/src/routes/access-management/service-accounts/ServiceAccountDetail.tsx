@@ -1,7 +1,8 @@
-import { Button, DescriptionList, Switch, Tab, TabTitleText } from '@patternfly/react-core'
+import { Button, DescriptionList, Switch, Tab, TabTitleText, Truncate } from '@patternfly/react-core'
 import { RhUiCheckCircleIcon, RhUiEditIcon, RhUiMinusCircleIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
 import { createContext, use, useCallback, useMemo } from 'react'
+import type { ReactNode } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
 import {
@@ -39,17 +40,22 @@ import { ServiceAccountNotFoundState } from './ServiceAccountNotFoundState'
 import type { ServiceAccountRead } from './serviceAccountTypes'
 import { useServiceAccountPermissions } from './useServiceAccountPermissions'
 
+/** Renders the owning-project detail: project link when the name is known, the raw ID when it is not, or Global. */
+function renderOwningProject(serviceAccount: ServiceAccountRead): ReactNode {
+  if (serviceAccount.project_id && serviceAccount.project_name) {
+    return <SynLink to={getProjectDetailPath(serviceAccount.project_id)}>{serviceAccount.project_name}</SynLink>
+  }
+  if (serviceAccount.project_id) {
+    return <Truncate content={serviceAccount.project_id} />
+  }
+  return 'Global'
+}
+
 function DetailsTab({ serviceAccount }: Readonly<{ serviceAccount: ServiceAccountRead }>) {
   return (
     <DescriptionList isHorizontal>
       <SynDetail label="Name">{serviceAccount.name}</SynDetail>
-      <SynDetail label="Owning project">
-        {serviceAccount.project_id && serviceAccount.project_name ? (
-          <SynLink to={getProjectDetailPath(serviceAccount.project_id)}>{serviceAccount.project_name}</SynLink>
-        ) : (
-          (serviceAccount.project_id ?? 'Global')
-        )}
-      </SynDetail>
+      <SynDetail label="Owning project">{renderOwningProject(serviceAccount)}</SynDetail>
       <SynDetail label="Description">{serviceAccount.description}</SynDetail>
       <SynDetail label="State">
         {serviceAccount.status === 'active' ? (

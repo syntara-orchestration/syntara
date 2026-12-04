@@ -1389,6 +1389,24 @@ describe('AssignmentsTab', () => {
       )
     })
 
+    it('opens the add dialog for a system-only assigner', async () => {
+      mockPermissionsState.canAssign = false
+      mockPermissionsState.canRevoke = false
+      mockPermissionsState.canAssignSystem = true
+      mockPermissionsState.canRevokeSystem = true
+      setupAssignmentsQuery(sampleAssignments)
+      const user = userEvent.setup()
+      render(<AssignmentsTab />, { wrapper })
+
+      const addButton = screen.getByRole('button', { name: /Add assignment/i })
+      expect(addButton).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(addButton)
+
+      await waitFor(() => {
+        expect(screen.getByTestId('assign-role-dialog')).toBeInTheDocument()
+      })
+    })
+
     it('disables only edit when canAssign is false but canRevoke is true', async () => {
       mockPermissionsState.canAssign = false
       mockPermissionsState.canRevoke = true
