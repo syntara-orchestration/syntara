@@ -24,7 +24,7 @@ export default function TasksAccessGate() {
   const queryClient = useQueryClient()
   const { visibleTabs, isChecking, canViewTasks, isError } = useTasksTabAccess()
   const [activeTab] = useUrlTab(TASKS_BASE_PATH, visibleTabs[0] ?? 'approvals')
-  const docKey = activeTab === TASKS_TAB_FORM_RESPONSES ? 'formResponses' : 'tasks'
+  const docKey = activeTab === TASKS_TAB_FORM_RESPONSES ? 'formResponses' : 'approvalResponses'
   const tasksDocLink = useDocLink(docKey)
 
   const retryPermissionChecks = () => {
