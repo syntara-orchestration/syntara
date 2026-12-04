@@ -1306,7 +1306,9 @@ class TestAgentPromptCredentialScrubbing:
     """Echoed HTTP credentials must be masked before dispatching agent prompts."""
 
     @staticmethod
-    def _echo_credential_workflow_fixtures(bearer_value: str) -> tuple[ActivityNode, ActivityNode, WorkflowGraph, Any]:
+    def _echo_credential_workflow_fixtures(
+        bearer_value: str,
+    ) -> tuple[ActivityNode, ActivityNode, WorkflowGraph, dict[str, dict[str, Any]]]:
         http_node = ActivityNode(
             "h1",
             NodeType.HTTP_REQUEST,
