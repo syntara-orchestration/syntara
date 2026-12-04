@@ -221,9 +221,12 @@ malformed denials keep their existing error handling; the frontend does not pars
 
 The add-step panel gets every step type's verdict in one `GET /step_types` call
 (`useStepTypesQuery(projectId)`), and `routes/builder/stepTypePaletteGating.ts` applies it: blocked
-types are hidden unless **Show restricted steps** is on, and every entry is disabled when no project
-is selected or the request fails. Adding, duplicating and pasting blocked types on the canvas are
-refused the same way (`stepTypeCanvasGuards.ts`).
+types are hidden unless **Show restricted steps** is on. While the switch is off, the top level
+counts restricted step types across the palette and each category counts its own. The switch keeps
+its setting as you navigate. With the switch on, fully restricted categories appear with a lock and
+can be opened to see each disabled step type and its permission message. Every entry is disabled
+when no project is selected or the request fails. Adding, duplicating and pasting blocked types on
+the canvas are refused the same way (`stepTypeCanvasGuards.ts`).
 
 ## Cache Behavior
 

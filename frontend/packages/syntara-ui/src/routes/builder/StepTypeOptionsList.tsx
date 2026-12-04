@@ -8,11 +8,11 @@ import {
   Stack,
   StackItem,
   Title,
+  Tooltip,
 } from '@patternfly/react-core'
 import { RhUiLockIcon } from '@patternfly/react-icons'
 import type { CSSProperties } from 'react'
 
-import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { AAP_STEP_IDS, RegistryStepId } from '../../constants/registryStepIds'
 import { renderStepIcon } from '../workflows/canvas/nodes/renderStepIcon'
@@ -28,8 +28,10 @@ export type StepTypeOption = Pick<
 > & {
   /** Entry is listed but cannot be added (for example a revealed restricted step type); shown padlocked. */
   isDisabled?: boolean
-  /** Explains why the entry is disabled; shown in a tooltip on hover and focus. */
-  disabledTooltip?: string
+  /** A fully restricted category stays openable and displays a lock. */
+  isRestrictedCategory?: boolean
+  /** Explains the restriction on hover and focus. */
+  restrictionTooltip?: string
 }
 
 type StepTypeOptionsListProps = {
@@ -40,6 +42,7 @@ type StepTypeOptionsListProps = {
 export function StepTypeOptionsList(props: StepTypeOptionsListProps) {
   return props.stepTypes.map((stepType) => {
     const isDisabled = stepType.isDisabled === true
+    const showLock = isDisabled || stepType.isRestrictedCategory
     const { icon, id } = resolveIconForType({ stepTypeId: stepType.id })
     const accentColor = getAddStepPanelColor(stepType.id)
     // AAP steps use gray icons (no color tint)
@@ -47,73 +50,81 @@ export function StepTypeOptionsList(props: StepTypeOptionsListProps) {
     const iconColor = isAAPStep ? undefined : accentColor
     const stepIcon = renderStepIcon(icon, id, 'list', iconColor)
 
+    const card = (
+      <SynPanel
+        variant="bordered"
+        isGlass={false}
+        isScrollable={false}
+        onClick={isDisabled ? undefined : () => props.onSelect(stepType.id)}
+        onKeyDown={(e) => {
+          if (isDisabled) return
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            props.onSelect(stepType.id)
+          }
+        }}
+        className={accentColor ? styles.stepTypeOption : undefined}
+        style={{
+          cursor: isDisabled ? 'not-allowed' : 'pointer',
+          ...(isDisabled ? { opacity: 0.5 } : {}),
+          ...(accentColor ? ({ '--step-type-accent': accentColor } as CSSProperties) : {}),
+        }}
+        role="button"
+        tabIndex={0}
+        aria-label={stepType.label}
+        aria-disabled={isDisabled || undefined}
+      >
+        <Stack hasGutter>
+          <StackItem>
+            <Split hasGutter>
+              <SplitItem isFilled={false} style={{ width: '2rem', flexShrink: 0 }}>
+                {stepIcon}
+              </SplitItem>
+              <SplitItem isFilled>
+                <Flex
+                  alignItems={{ default: 'alignItemsCenter' }}
+                  gap={{ default: 'gapSm' }}
+                  flexWrap={{ default: 'wrap' }}
+                >
+                  <FlexItem flex={{ default: showLock ? 'flex_1' : 'flexNone' }} style={{ minWidth: 0 }}>
+                    <Title headingLevel="h3" size="md">
+                      {stepType.label}
+                    </Title>
+                  </FlexItem>
+                  {showLock && (
+                    <FlexItem
+                      flex={{ default: 'flexNone' }}
+                      aria-hidden="true"
+                      data-testid="step-type-lock-icon"
+                      style={{ color: 'var(--pf-t--global--icon--color--disabled)' }}
+                    >
+                      <RhUiLockIcon />
+                    </FlexItem>
+                  )}
+                </Flex>
+              </SplitItem>
+            </Split>
+          </StackItem>
+          <StackItem>
+            {stepType.description && (
+              <Content data-testid="step-type-description" component={ContentVariants.small}>
+                {stepType.description}
+              </Content>
+            )}
+          </StackItem>
+        </Stack>
+      </SynPanel>
+    )
+
     return (
       <StackItem key={stepType.id}>
-        <DisabledWithTooltip isDisabled={isDisabled} content={stepType.disabledTooltip ?? ''} position="left">
-          <SynPanel
-            variant="bordered"
-            isGlass={false}
-            isScrollable={false}
-            onClick={isDisabled ? undefined : () => props.onSelect(stepType.id)}
-            onKeyDown={(e) => {
-              if (isDisabled) return
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                props.onSelect(stepType.id)
-              }
-            }}
-            className={accentColor ? styles.stepTypeOption : undefined}
-            style={{
-              cursor: isDisabled ? 'not-allowed' : 'pointer',
-              ...(isDisabled ? { opacity: 0.5 } : {}),
-              ...(accentColor ? ({ '--step-type-accent': accentColor } as CSSProperties) : {}),
-            }}
-            role="button"
-            tabIndex={0}
-            aria-label={stepType.label}
-            aria-disabled={isDisabled || undefined}
-          >
-            <Stack hasGutter>
-              <StackItem>
-                <Split hasGutter>
-                  <SplitItem isFilled={false} style={{ width: '2rem', flexShrink: 0 }}>
-                    {stepIcon}
-                  </SplitItem>
-                  <SplitItem isFilled>
-                    <Flex
-                      alignItems={{ default: 'alignItemsCenter' }}
-                      gap={{ default: 'gapSm' }}
-                      flexWrap={{ default: 'wrap' }}
-                    >
-                      <FlexItem flex={{ default: isDisabled ? 'flex_1' : 'flexNone' }} style={{ minWidth: 0 }}>
-                        <Title headingLevel="h3" size="md">
-                          {stepType.label}
-                        </Title>
-                      </FlexItem>
-                      {isDisabled && (
-                        <FlexItem
-                          flex={{ default: 'flexNone' }}
-                          aria-hidden="true"
-                          data-testid="step-type-lock-icon"
-                          style={{ color: 'var(--pf-t--global--icon--color--disabled)' }}
-                        >
-                          <RhUiLockIcon />
-                        </FlexItem>
-                      )}
-                    </Flex>
-                  </SplitItem>
-                </Split>
-              </StackItem>
-              <StackItem>
-                {stepType.description && (
-                  <Content data-testid="step-type-description" component={ContentVariants.small}>
-                    {stepType.description}
-                  </Content>
-                )}
-              </StackItem>
-            </Stack>
-          </SynPanel>
-        </DisabledWithTooltip>
+        {stepType.restrictionTooltip ? (
+          <Tooltip content={stepType.restrictionTooltip} position="left">
+            {card}
+          </Tooltip>
+        ) : (
+          card
+        )}
       </StackItem>
     )
   })
