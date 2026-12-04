@@ -94,7 +94,7 @@ export function AddStepPanelHeader({
 const SHOW_RESTRICTED_STEPS_LABEL = 'Show restricted steps'
 
 function hiddenRestrictedStepsText(count: number): string {
-  return count === 1 ? '1 step you cannot add is hidden.' : `${count} steps you cannot add are hidden.`
+  return count === 1 ? '1 restricted step type is hidden.' : `${count} restricted step types are hidden.`
 }
 
 type RestrictedStepsSwitchProps = {
@@ -255,9 +255,8 @@ export function AddStepPanel(props: AddStepPanelProps) {
 
   // When failing closed every entry is restricted: hiding them all would leave
   // an empty palette, so they stay listed, disabled, with an explanation.
-  const currentEntries: StepTypeOption[] = isShowingSubtypeList ? gatedSubtypes : stepTypes
-  const { entries: visibleEntries, restrictedCount } = filterRestrictedEntries(
-    currentEntries,
+  const { entries: visibleEntries, restrictedCount } = filterRestrictedEntries<StepTypeOption>(
+    isShowingSubtypeList ? gatedSubtypes : stepTypes,
     isFailClosed || showRestricted
   )
   const hiddenCount = showRestricted ? 0 : restrictedCount
