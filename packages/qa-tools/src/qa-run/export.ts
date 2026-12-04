@@ -547,7 +547,17 @@ export async function exportRun(request: ExportRequest): Promise<ExportResult> {
       ['-q', '-r', archive, 'index.html', 'report.md', 'pr-comment.md', 'manifest.json', 'evidence'],
       { cwd: scratch, encoding: 'utf8' }
     )
-    if (zipped.status !== 0) throw new Error(zipped.stderr === '' ? 'ZIP export failed' : zipped.stderr)
+    if (zipped.error !== undefined) {
+      if ('code' in zipped.error && zipped.error.code === 'ENOENT')
+        throw new Error('Install zip and add it to PATH to export a QA run.', { cause: zipped.error })
+      throw new Error(`Could not launch zip: ${zipped.error.message}`, { cause: zipped.error })
+    }
+    if (zipped.status !== 0) {
+      const stderr = zipped.stderr.trim()
+      throw new Error(
+        `ZIP export failed: ${stderr === '' ? (zipped.signal ?? `exit status ${String(zipped.status)}`) : stderr}`
+      )
+    }
     return { bytes: await readFile(archive), counts, report }
   } finally {
     await rm(scratch, { recursive: true, force: true })

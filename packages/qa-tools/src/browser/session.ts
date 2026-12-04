@@ -165,8 +165,8 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   function ensureAppOrigin(): void {
     const url = page.url()
     if (isAppOrigin(url, app.origin)) return
-    paused = true
     if (isRecoverableNavigationError(url)) throw new Error('The page is on a browser error page; retry goto to recover')
+    paused = true
     leftAppOrigin = true
     throw new Error('The browser left the local app origin; the session no longer accepts commands')
   }
@@ -196,10 +196,11 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     const frameUrl = new URL('/live/frame', server)
     frameUrl.searchParams.set('width', String(viewport.width))
     frameUrl.searchParams.set('height', String(viewport.height))
+    frameUrl.searchParams.set('message', message.slice(0, 160))
     if (appliedViewport.id !== null) frameUrl.searchParams.set('requestId', appliedViewport.id)
     const response = await fetch(frameUrl, {
       method: 'POST',
-      headers: { origin: server.origin, 'content-type': 'image/jpeg', 'x-qa-message': message },
+      headers: { origin: server.origin, 'content-type': 'image/jpeg' },
       body: new Uint8Array(jpeg),
     })
     if (!response.ok) throw new Error(`Live frame rejected with HTTP ${response.status}`)
@@ -392,8 +393,17 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         ],
         { cwd: scratch, encoding: 'utf8' }
       )
-      if (run.status !== 0)
-        throw new Error(`Video encoder failed: ${run.stderr === '' ? 'ffmpeg unavailable' : run.stderr}`)
+      if (run.error !== undefined) {
+        if ('code' in run.error && run.error.code === 'ENOENT')
+          throw new Error('Install ffmpeg and add it to PATH to encode QA video.', { cause: run.error })
+        throw new Error(`Could not launch ffmpeg: ${run.error.message}`, { cause: run.error })
+      }
+      if (run.status !== 0) {
+        const stderr = run.stderr.trim()
+        throw new Error(
+          `Video encoder failed: ${stderr === '' ? (run.signal ?? `exit status ${String(run.status)}`) : stderr}`
+        )
+      }
       return attach(command, command.name, 'video/mp4', await readFile(output), recordingViewport)
     } finally {
       await rm(scratch, { recursive: true, force: true })
@@ -613,10 +623,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       }
       case 'script': {
         ensureAppOrigin()
-        const kind = classifyScriptPath(command.path, { overlayScript })
+        if (command.path.length === 0) throw new Error('Script path is required')
+        const scriptPath = resolve(process.env['INIT_CWD'] ?? process.cwd(), command.path)
+        const kind = classifyScriptPath(scriptPath, { overlayScript })
         paused = true
         if (kind === 'overlay') {
-          await page.addScriptTag({ path: resolve(command.path) })
+          await page.addScriptTag({ path: scriptPath })
           overlayEnabled = true
           message = 'Input overlay ready'
           return { paused: true, script: 'overlay' }
@@ -624,7 +636,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
         let evaluated: unknown
         let failed = false
         try {
-          evaluated = await page.evaluate(await readFile(resolve(command.path), 'utf8'))
+          evaluated = await page.evaluate(await readFile(scriptPath, 'utf8'))
         } catch {
           failed = true
         }

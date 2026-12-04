@@ -95,6 +95,12 @@ await test('rendering is reproducible for fixed plan and generation ID and encod
   const second = renderQaPlan(examplePlan, template, 'fixed-generation-123')
   assert.equal(first, second)
   assert.ok(first.includes('test-plan-pr-123-fixed-generation-123'))
+  const titleText = `PR #${examplePlan.pr.number}: ${examplePlan.pr.title}`
+  const jsTitle = JSON.stringify(titleText)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('>', '\\u003e')
+    .replaceAll('&', '\\u0026')
+  assert.ok(first.includes(`const planTitle  = ${jsTitle}`))
   assert.ok(first.includes('\\u003c/script\\u003e'))
   assert.equal(first.includes('</script><script>alert(1)'), false)
   assert.ok(first.includes('\\u0026lt;svg onload=alert(1)\\u0026gt;'))

@@ -68,6 +68,20 @@ try {
     assert.match(help.stdout, /--cleanup/)
   })
 
+  await test('missing zip reports how to enable QA export', async () => {
+    const path = process.env['PATH']
+    try {
+      process.env['PATH'] = scratch
+      await assert.rejects(
+        exportRun({ baseHtml, plan, state, assets: [], recommendations: '', runId: 'missing-zip' }),
+        /Install zip and add it to PATH to export a QA run/
+      )
+    } finally {
+      if (path === undefined) delete process.env['PATH']
+      else process.env['PATH'] = path
+    }
+  })
+
   await test('exports the filled plan UI, all result states, and evidence into one ZIP', async () => {
     const png = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==',

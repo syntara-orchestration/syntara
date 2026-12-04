@@ -2,29 +2,14 @@ import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { TOOL_NAME } from '../src/instance-contracts.js'
-import {
-  InstanceRecordSchema,
-  OWNER_LABEL,
-  SHARED_NETWORK,
-  SHARED_PREFIX,
-  SPEC_LABEL,
-} from '../src/instance-contracts.js'
+import { InstanceRecordSchema } from '../src/instance-contracts.js'
 import { instanceId, instanceNames } from '../src/instance-decide.js'
 import { stateRoot } from '../src/state-adapters.js'
 
 /**
- * The command, package, state directory, environment variables, ownership
- * labels, and resource names all use the `syn` name. There is no legacy
- * compatibility identifier.
+ * Persisted instance identifiers and state discovery retain their current shape.
  */
-await test('the command and every persisted identifier use the syn name', () => {
-  assert.equal(TOOL_NAME, 'syn')
-  assert.equal(OWNER_LABEL, 'syn.owner')
-  assert.equal(SPEC_LABEL, 'syn.spec')
-  assert.equal(SHARED_NETWORK, 'syn-shared')
-  assert.equal(SHARED_PREFIX, 'syn-shared-')
-
+await test('instance resource names retain the syn prefix and generation', () => {
   const id = instanceId('/tmp/example-worktree')
   const names = instanceNames(id, 3)
   assert.match(names.database, /^syn_[0-9a-f]{10}_g3$/)

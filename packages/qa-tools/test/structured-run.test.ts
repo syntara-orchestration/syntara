@@ -145,9 +145,12 @@ await test('structured live runs require both viewports, recover checkpoints, an
 
   try {
     await start()
-    const frameResponse = await fetch(`${origin}/live/frame?width=1280&height=800`, {
+    const statusMessage = 'Clicked Save… ✅\nViewing A & B'
+    const frameUrl = new URL('/live/frame', origin)
+    frameUrl.search = new URLSearchParams({ width: '1280', height: '800', message: statusMessage }).toString()
+    const frameResponse = await fetch(frameUrl, {
       method: 'POST',
-      headers: { origin, 'content-type': 'image/jpeg', 'x-qa-message': 'Viewing A & B' },
+      headers: { origin, 'content-type': 'image/jpeg' },
       body: Buffer.from('ffd8ff', 'hex'),
     })
     assert.equal(frameResponse.status, 200)
@@ -156,7 +159,7 @@ await test('structured live runs require both viewports, recover checkpoints, an
     assert.equal(liveStatus.headers.get('x-content-type-options'), 'nosniff')
     const liveStatusBody = await liveStatus.text()
     assert.match(liveStatusBody, /Viewing A \\u0026 B/)
-    assert.equal(requireRecord(JSON.parse(liveStatusBody))['message'], 'Viewing A & B')
+    assert.equal(requireRecord(JSON.parse(liveStatusBody))['message'], statusMessage)
     await submit(result(ui, 'phone', { width: 1280, height: 800 }), 400)
     const evidenceResponse = await fetch(`${origin}/asset?checkId=${ui.id}&name=desktop.png&leg=desktop`, {
       method: 'POST',
