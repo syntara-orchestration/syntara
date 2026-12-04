@@ -17,6 +17,7 @@ the base-node status to each of them.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -29,10 +30,12 @@ from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 from syntara.workflows.workflow_engine.services.activity_sync_service import ActivitySyncService
+from syntara.workflows.workflow_engine.services.activity_sync_types import ExecutionMonitorMetadata
 
 if TYPE_CHECKING:
     from uuid import UUID
 
+    from sqlalchemy.ext.asyncio import async_sessionmaker
     from sqlmodel.ext.asyncio.session import AsyncSession
 
     from syntara.core.models import User
@@ -182,6 +185,75 @@ async def test_failed_child_persists_failed(
         failed_map={"sub_wf_node": "child failed"},
     )
     assert statuses["sub_wf_node"] == ActivityStatus.FAILED
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_cancelled_subworkflow_step_status_and_reason_persist_to_history(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """The activity-sync cancellation path persists the cancelled step and its message."""
+    exec_id = await _create_execution_with_activities(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        activities=_PENDING_SUB_WF,
+    )
+    service = ActivitySyncService(Mock(), test_db_session_factory, AsyncMock())
+    metadata = ExecutionMonitorMetadata(
+        execution_id=exec_id,
+        last_processed_event_id=0,
+        activity_definitions_map={"sub_wf_node": {"id": "sub_wf_node", "type": NodeType.SUB_WORKFLOW}},
+        activity_index_map={"sub_wf_node": 0},
+        pending_activity_updates={},
+    )
+    handle = AsyncMock()
+    handle.query = AsyncMock(return_value={"sub_wf_node": "Sub-workflow cancelled"})
+
+    await service._sync_cancelled_step_nodes(metadata, handle)
+
+    [row] = await _read_rows(test_db_session, exec_id)
+    assert row.status == ActivityStatus.CANCELLED
+    assert row.error_details == "Sub-workflow cancelled"
+    assert row.completed_at is not None
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_subworkflow_timeout_reason_persists_to_activity_history(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """The activity-sync failure path preserves timeout detail in the node history row."""
+    exec_id = await _create_execution_with_activities(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        activities=_PENDING_SUB_WF,
+    )
+    service = ActivitySyncService(Mock(), test_db_session_factory, AsyncMock())
+    metadata = ExecutionMonitorMetadata(
+        execution_id=exec_id,
+        last_processed_event_id=0,
+        activity_definitions_map={"sub_wf_node": {"id": "sub_wf_node", "type": NodeType.SUB_WORKFLOW}},
+        activity_index_map={"sub_wf_node": 0},
+        pending_activity_updates={},
+    )
+    timeout_message = "Sub-workflow timed out"
+    handle = AsyncMock()
+    handle.query = AsyncMock(return_value={"sub_wf_node": timeout_message})
+
+    await service._sync_failed_nodes(metadata, handle)
+
+    [row] = await _read_rows(test_db_session, exec_id)
+    assert row.status == ActivityStatus.FAILED
+    assert row.error_details == timeout_message
+    assert row.completed_at is not None
 
 
 @pytest.mark.integration
