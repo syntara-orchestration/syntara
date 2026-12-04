@@ -33,6 +33,8 @@ from syntara.workflow_runtime.engines.temporal.services.temporal_execution_servi
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_version import WorkflowVersion
+from tests.fixtures.execution_plane import SCRIPT_BASH_TEST_IMAGE_REFERENCE
+from tests.fixtures.execution_plane import SCRIPT_BASH_TEST_IMAGE_REFERENCE
 
 if TYPE_CHECKING:
     from temporalio.client import Client
@@ -77,7 +79,7 @@ def ep_submission(
                 return_value=SimpleNamespace(
                     name="script-bash",
                     node_type=NodeType.SCRIPT_BASH,
-                    image_reference="quay.io/example/script-bash:test",
+                    image_reference=SCRIPT_BASH_TEST_IMAGE_REFERENCE,
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_PLUGIN_MANIFEST,
                 )
@@ -296,7 +298,7 @@ async def test_loop_body_completion_correlates_canvas_activity(
                 return_value=SimpleNamespace(
                     name="script-bash",
                     node_type=NodeType.SCRIPT_BASH,
-                    image_reference="quay.io/example/script-bash:test",
+                    image_reference=SCRIPT_BASH_TEST_IMAGE_REFERENCE,
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_PLUGIN_MANIFEST,
                 )

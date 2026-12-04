@@ -12,11 +12,15 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.utils import execution_plane_supported_node_types, execution_plane_work_item_id
-from syntara.workflow_core.models import ActivityName, NodeType
+from syntara.workflow_core.models import ActivityName, APIExecutorParameters, ExecutionTargetProfile, NodeType
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
 )
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
+    matches_loop_iteration_id,
+    strip_loop_iteration_suffixes,
+)
+from syntara.workflows.models.activity_execution import ActivityExecution
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import WorkflowDefinition, WorkflowNode
 
@@ -113,20 +117,26 @@ class CompletionRuntimeContextResolutionStrategy:
         execution = await _load_execution(context.session, identity.execution_id)
         if execution is None:
             return None
+        legacy = runtime_context is not None and "canvas_node_id" not in runtime_context
         canvas_node = _canvas_node(execution, identity.canvas_node_id)
-        if canvas_node is None:
+        if legacy:
+            node = await _resolve_canvas_node(context.session, execution, identity, canvas_node, legacy=True)
+            if node is None:
+                return None
+        elif canvas_node is None:
             return TerminalCompletionResolution(
                 execution=execution,
                 temporal_activity_id=identity.temporal_activity_id,
                 error="Workflow definition could not be validated",
             )
-        node = canvas_node.node
-        if node is None:
+        elif canvas_node.node is None:
             return TerminalCompletionResolution(
                 execution=execution,
                 temporal_activity_id=identity.temporal_activity_id,
                 error=f"Workflow node '{identity.canvas_node_id}' was not found",
             )
+        else:
+            node = canvas_node.node
         return CompletionResolution(
             execution=execution,
             node=node,
@@ -151,10 +161,15 @@ class CredentialRuntimeContextResolutionStrategy:
         execution = await _load_execution(context.session, identity.execution_id)
         if execution is None:
             return None
-        canvas_node = _canvas_node(execution, identity.canvas_node_id)
-        if canvas_node is None or canvas_node.node is None:
+        node = await _resolve_canvas_node(
+            context.session,
+            execution,
+            identity,
+            _canvas_node(execution, identity.canvas_node_id),
+            legacy=runtime_context is not None and "canvas_node_id" not in runtime_context,
+        )
+        if node is None:
             return None
-        node = canvas_node.node
 
         terminal = await _temporal_activity_is_terminal(
             context.temporal_service,
@@ -178,7 +193,10 @@ def _runtime_activity_identity(
     """Validate the runtime identities carried by an Execution Plane command."""
     execution_id = runtime_context.get("execution_id") if runtime_context is not None else None
     temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context is not None else None
-    canvas_node_id = runtime_context.get("canvas_node_id") if runtime_context is not None else None
+    legacy = runtime_context is not None and "canvas_node_id" not in runtime_context
+    canvas_node_id = (
+        runtime_context.get("canvas_node_id", temporal_activity_id) if runtime_context is not None else None
+    )
     if (
         not isinstance(execution_id, str)
         or not isinstance(temporal_activity_id, str)
@@ -191,7 +209,7 @@ def _runtime_activity_identity(
         return None
     if work_item_id != execution_plane_work_item_id(execution_uuid, temporal_activity_id):
         return None
-    if strip_loop_iteration_suffixes(temporal_activity_id) != canvas_node_id:
+    if not legacy and strip_loop_iteration_suffixes(temporal_activity_id) != canvas_node_id:
         return None
     return RuntimeActivityIdentity(
         execution_id=execution_uuid,
@@ -226,6 +244,41 @@ def _validated_definition(execution: Execution) -> WorkflowDefinition | None:
     return definition
 
 
+async def _resolve_canvas_node(
+    session: AsyncSession,
+    execution: Execution,
+    identity: RuntimeActivityIdentity,
+    canvas_node: CanvasNodeResolution | None,
+    *,
+    legacy: bool,
+) -> WorkflowNode | None:
+    """Use persisted activity evidence for old loop callbacks lacking a canvas ID."""
+    if canvas_node is not None and canvas_node.node is not None:
+        return canvas_node.node
+    if not legacy:
+        return None
+    activity = await session.get(
+        ActivityExecution, execution_plane_work_item_id(execution.id, identity.temporal_activity_id)
+    )
+    if (
+        activity is None
+        or activity.execution_id != execution.id
+        or activity.temporal_activity_id != identity.temporal_activity_id
+    ):
+        return None
+    definition = _validated_definition(execution)
+    if definition is None:
+        return None
+    candidates = [
+        candidate
+        for candidate in definition.nodes
+        if candidate.type == activity.node_type.value
+        and matches_loop_iteration_id(activity.activity_name, candidate.id)
+        and matches_loop_iteration_id(identity.temporal_activity_id, candidate.id)
+    ]
+    return candidates[0] if len(candidates) == 1 else None
+
+
 async def _temporal_activity_is_terminal(
     temporal_service: TemporalExecutionService | None,
     execution: Execution,
@@ -236,7 +289,12 @@ async def _temporal_activity_is_terminal(
     if temporal_service is None:
         return None
     node_type = NodeType(node.type)
-    if node_type not in execution_plane_supported_node_types():
+    is_ep_http = (
+        node_type == NodeType.HTTP_REQUEST
+        and isinstance(node.parameters, APIExecutorParameters)
+        and isinstance(node.parameters.execution_profile, ExecutionTargetProfile)
+    )
+    if node_type not in execution_plane_supported_node_types() and not is_ep_http:
         return None
     # AAP workflow nodes dispatch to the Execution Plane under their own
     # activity, which does not share the node type's name. Executions started

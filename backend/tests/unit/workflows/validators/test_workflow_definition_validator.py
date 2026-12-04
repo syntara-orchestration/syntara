@@ -60,6 +60,30 @@ class TestValidWorkflowDefinition:
     def test_v2_0_script_nodes_fail(self, validator: WorkflowValidator, node_type: str) -> None:
         with pytest.raises(SafeValueError, match=r"schema_version|schema validation failed"):
             validator.validate_workflow_definition(_definition("2.0.0", node_type))
+    @pytest.mark.parametrize("with_integration", [False, True])
+    def test_http_execution_target_passes_save_validation(
+        self, validator: WorkflowValidator, *, with_integration: bool
+    ) -> None:
+        definition = _valid_definition()
+        parameters: dict[str, Any] = {
+            "method": "GET",
+            "url": "https://example.com",
+            "execution_profile": {
+                "type": "execution_target",
+                "execution_target_id": "00000000-0000-0000-0000-000000000001",
+            },
+        }
+        if with_integration:
+            parameters["integration_id"] = "00000000-0000-0000-0000-000000000002"
+            parameters["credential_bindings"] = [
+                {
+                    "credential_recipe_id": "syntara.http.bearer",
+                    "credential_ref": "00000000-0000-0000-0000-000000000003",
+                }
+            ]
+        definition["nodes"][0].update(type="http_request", parameters=parameters)
+
+        assert validator.collect_findings(definition).error_count == 0
 
     def test_http_request_credential_bindings_pass(self, validator: WorkflowValidator) -> None:
         definition = _valid_definition()

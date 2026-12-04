@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+SCRIPT_BASH_TEST_IMAGE_REFERENCE = "registry.example/test/ao-bash@sha256:" + "b" * 64
+
 ECHO_ACTION_MANIFEST: dict[str, Any] = {
     "apiVersion": "syntara.io/v1alpha1",
     "kind": "Action",

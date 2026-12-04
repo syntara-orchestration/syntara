@@ -30,15 +30,16 @@ from syntara.execution_plane.commands.errors import (
     CommandResourceStateError,
     CommandResourceStateReason,
 )
+from syntara.execution_plane.http_credentials import HTTP_BEARER_RECIPE, authorize_http_binding
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     get_execution_plane_plugin_by_node_type,
 )
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
-from syntara.integrations.lib.infrastructure_credentials import is_infrastructure_credential
 from syntara.integrations.models.integration import Integration, IntegrationType
-from syntara.workflow_core.models import NodeType
+from syntara.workflow_core.models import APIExecutorParameters, NodeType
+from syntara.integrations.lib.infrastructure_credentials import is_infrastructure_credential
 from syntara.workflows.models.workflow_definition import WorkflowNode
 
 if TYPE_CHECKING:
@@ -215,6 +216,13 @@ class CredentialResolveWorkloadCommandHandler:
             raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_NOT_BOUND)
         if not await self._recipe_is_plugin_reachable(context.session, node, payload.credential_recipe_id):
             raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_RECIPE_UNAVAILABLE)
+        is_http = resolution.node.type == NodeType.HTTP_REQUEST.value
+        if is_http:
+            if payload.credential_recipe_id != HTTP_BEARER_RECIPE or not isinstance(
+                resolution.node.parameters, APIExecutorParameters
+            ):
+                raise CommandResourceStateError(CommandResourceStateReason.CREDENTIAL_RECIPE_UNAVAILABLE)
+            await authorize_http_binding(context.session, resolution.node.parameters, resolution.execution.project_id)
         credential = await self._resolve_credential_document(
             context.session,
             payload.credential_ref,
@@ -228,6 +236,12 @@ class CredentialResolveWorkloadCommandHandler:
                 service_identity=message.source_id,
             )
         )
+        if is_http:
+            token = credential.get("bearer_token")
+            if not token:
+                raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_EMPTY)
+            credential = {"token": token}
+
         return HandlingResult(
             resource=ResourceReference(kind="work_item", resource_id=work_item_id),
             result=CredentialResolveWorkloadCommandResult(credential=credential),

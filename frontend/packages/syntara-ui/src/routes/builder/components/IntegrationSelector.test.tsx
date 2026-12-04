@@ -7,16 +7,10 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { integrationsClient } from '../../../client'
-
 import { IntegrationSelector } from './IntegrationSelector'
+import { useIntegrationOptions } from './useIntegrationOptions'
 
-vi.mock('../../../client', () => ({
-  integrationsClient: {
-    useQuery: vi.fn(),
-    useMutation: vi.fn(),
-  },
-}))
+vi.mock('./useIntegrationOptions', () => ({ useIntegrationOptions: vi.fn() }))
 
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
@@ -52,30 +46,30 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 )
 
 function mockQuerySuccess(resources = mockIntegrations) {
-  vi.mocked(integrationsClient.useQuery).mockReturnValue({
+  vi.mocked(useIntegrationOptions).mockReturnValue({
     data: { resources, next: null, prev: null },
     isPending: false,
     isError: false,
     refetch: vi.fn(),
-  } as ReturnType<typeof integrationsClient.useQuery>)
+  } as ReturnType<typeof useIntegrationOptions>)
 }
 
 function mockQueryLoading() {
-  vi.mocked(integrationsClient.useQuery).mockReturnValue({
+  vi.mocked(useIntegrationOptions).mockReturnValue({
     data: undefined,
     isPending: true,
     isError: false,
     refetch: vi.fn(),
-  } as ReturnType<typeof integrationsClient.useQuery>)
+  })
 }
 
 function mockQueryError() {
-  vi.mocked(integrationsClient.useQuery).mockReturnValue({
+  vi.mocked(useIntegrationOptions).mockReturnValue({
     data: undefined,
     isPending: false,
     isError: true,
     refetch: vi.fn(),
-  } as ReturnType<typeof integrationsClient.useQuery>)
+  })
 }
 
 function renderSelector(props: Partial<Parameters<typeof IntegrationSelector>[0]> = {}) {
@@ -233,20 +227,12 @@ describe('IntegrationSelector', () => {
 
   it('passes project_id to the integrations query when projectId is provided', () => {
     renderSelector({ projectId: 'proj-123' })
-    expect(integrationsClient.useQuery).toHaveBeenCalledWith('get', '/integrations', {
-      params: {
-        query: { integration_type: 'mcp_server', enabled: true, project_id: 'proj-123' },
-      },
-    })
+    expect(useIntegrationOptions).toHaveBeenCalledWith('mcp_server', 'proj-123')
   })
 
   it('does not include project_id in the query when projectId is omitted', () => {
     renderSelector()
-    expect(integrationsClient.useQuery).toHaveBeenCalledWith('get', '/integrations', {
-      params: {
-        query: { integration_type: 'mcp_server', enabled: true },
-      },
-    })
+    expect(useIntegrationOptions).toHaveBeenCalledWith('mcp_server', undefined)
   })
 
   it('renders only project-scoped integrations when projectId filters the result set', async () => {
@@ -260,4 +246,27 @@ describe('IntegrationSelector', () => {
     expect(screen.getByRole('option', { name: /Primary MCP Server/i })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /Dev MCP Server/i })).not.toBeInTheDocument()
   })
+})
+
+it('reuses the integration selector for HTTP with accessible controls', async () => {
+  mockQuerySuccess(mockIntegrations)
+  const onChange = vi.fn()
+  const onIntegrationChange = vi.fn()
+  const user = userEvent.setup()
+  const { container } = render(
+    <IntegrationSelector
+      integrationType="http"
+      label="HTTP integration"
+      fieldId="http-integration"
+      onChange={onChange}
+      onIntegrationChange={onIntegrationChange}
+    />,
+    { wrapper }
+  )
+  expect(useIntegrationOptions).toHaveBeenCalledWith('http', undefined)
+  await user.click(screen.getByRole('button', { name: 'HTTP integration' }))
+  expect(await axe(container)).toHaveNoViolations()
+  await user.click(screen.getByRole('option', { name: /Primary MCP Server/ }))
+  expect(onChange).toHaveBeenCalledWith('int-1')
+  expect(onIntegrationChange).toHaveBeenCalledWith(mockIntegrations[0])
 })

@@ -2427,7 +2427,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
         return None
 
-    def _executor_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
+    def _executor_extra_args(
+        self, node_type: str, node_id: str, resolved_parameters: dict[str, Any]
+    ) -> list[Any] | None:
         """Build activity arguments that depend on the executor node type."""
         if node_type == NodeType.AAP_JOB_TEMPLATE:
             # Keep the prior argument layout so scheduled and replayed AAP activities remain compatible.
@@ -2438,6 +2440,24 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 # The AAP workflow activity also attributes audit events
                 # to the user who started the execution.
                 extra_args.append(self._created_by_user_id)
+            return extra_args
+        if (
+            node_type == NodeType.HTTP_REQUEST
+            and resolved_parameters.get("execution_profile") is not None
+            and workflow.patched("http-ep-dispatch-v1")
+        ):
+            extra_args = [self.execution_id]
+            if workflow.patched("http-ep-runtime-context-v1"):
+                extra_args.append(node_id)
+            self._active_ep_nodes.add(node_id)
+            if workflow.patched("http-ep-cancellation-identity-v1"):
+                activity_ids = getattr(self, "_active_ep_activity_ids", {})
+                self._active_ep_activity_ids = activity_ids
+                activity_ids.setdefault(node_id, set()).add(
+                    loop_body_temporal_activity_id(
+                        node_id, getattr(self, "loop_body_map", {}), getattr(self, "node_control_data", {})
+                    )
+                )
             return extra_args
         if node_type in self._AAP_NODE_TYPES:
             return [self.execution_id, self._created_by_user_id]
@@ -2461,11 +2481,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         node_type = node.type
 
         if node_type in self._EXECUTOR_ACTIVITY_MAP:
-            extra_args = self._executor_extra_args(node_type, node_id)
+            extra_args = self._executor_extra_args(node_type, node_id, resolved_parameters)
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
             if _ep_supported_node_type(node_type, self._runtime_settings):
+                parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
+                    node, self._runtime_settings
+                )
+            elif node_type == NodeType.HTTP_REQUEST and extra_args is not None:
                 parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
                     node, self._runtime_settings
                 )

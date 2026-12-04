@@ -18,6 +18,7 @@ from syntara.execution_plane.exceptions import (
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
+from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity as activity_module
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPUT_BYTES_KEY, ENGINE_TIMEOUT_SECONDS_KEY
 
@@ -111,6 +112,7 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
             AsyncMock(
                 return_value=SimpleNamespace(
                     name="script-bash",
+                    node_type=NodeType.SCRIPT_BASH,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_plugin_manifest(),
@@ -175,6 +177,7 @@ class TestScriptActivityValidation:
             AsyncMock(
                 return_value=SimpleNamespace(
                     name="script-bash",
+                    node_type=NodeType.SCRIPT_BASH,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_plugin_manifest(require_environment=True),
@@ -403,6 +406,7 @@ class TestScriptActivityDispatch:
                 AsyncMock(
                     return_value=SimpleNamespace(
                         name="script-bash",
+                        node_type=NodeType.SCRIPT_BASH,
                         image_reference="quay.io/example/script-bash:test",
                         step_identity="syntara.script-bash.script-bash",
                         manifest=_plugin_manifest(),
@@ -494,3 +498,53 @@ async def test_conflict_recovers_existing_work_instead_of_failing_activity():
     assert len(_FakeEPClient.submissions) == 1
     assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
     assert _FakeEPClient.submissions[0].command.command_type == "work.execute"
+
+
+@pytest.mark.asyncio
+async def test_integration_context_cannot_replace_execution_context() -> None:
+    with pytest.raises(ApplicationError, match="cannot replace execution correlation"):
+        await activity_module._dispatch_to_ep(
+            {"code": ":"},
+            None,
+            UUID(EXECUTION_ID),
+            NODE_ID,
+            None,
+            "script-bash",
+            runtime_context_additions={"project_id": "different-project"},
+        )
+    assert _FakeEPClient.submissions == []
+
+
+@pytest.mark.asyncio
+async def test_http_submission_recovery_reuses_the_same_command() -> None:
+    from syntara.execution_plane.registry.seeder import _load_manifest
+    from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
+
+    expected = {"output": {"status_code": 200, "body": "ok", "headers": {}, "elapsed": 0.1}}
+    _FakeEPClient.responses = [
+        ExecutionPlaneUnavailableError(),
+        {"id": str(WORK_ITEM_ID), "status": "completed", "result": expected},
+    ]
+    plugin = SimpleNamespace(
+        name="http-request",
+        node_type=NodeType.HTTP_REQUEST,
+        image_reference="registry.example/http@sha256:" + "a" * 64,
+        step_identity="syntara.http-request.http-request",
+        manifest=_load_manifest("http-request.yaml", "http-request"),
+    )
+    inputs = {
+        "url": "https://example.com/items",
+        "method": "POST",
+        "body": {"item": "one"},
+        "execution_profile": {"type": "execution_target", "execution_target_id": str(EXECUTION_TARGET_ID)},
+    }
+    with (
+        patch.object(activity_module, "get_execution_plane_plugin", AsyncMock(return_value=plugin)),
+        patch.object(activity_module, "execution_plane_plugin_credential_recipe_ids", AsyncMock(return_value=())),
+        patch.object(asyncio, "sleep", AsyncMock()),
+    ):
+        result = await execute_http_request_activity(inputs, None, EXECUTION_ID, NODE_ID)
+    assert result == expected
+    assert len(_FakeEPClient.submissions) == 2
+    assert _FakeEPClient.submissions[0] == _FakeEPClient.submissions[1]
+    assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID

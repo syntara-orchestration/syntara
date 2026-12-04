@@ -24,13 +24,14 @@ from syntara.execution_plane.commands.activity_resolution import (
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandDependencyUnavailableError, CommandResourceNotFoundError
 from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
+from syntara.execution_plane.http_results import http_failure_error, project_http_result
 from syntara.execution_plane.registry.models import ExecutionPlanePlugin
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_output_schema,
     get_execution_plane_plugin_by_node_type,
 )
 from syntara.execution_plane.utils import execution_plane_work_item_id
-from syntara.workflow_core.models import NodeType
+from syntara.workflow_core.models import APIExecutorParameters, NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import (
     emit_aap_terminal_work_item_failure,
     project_aap_workflow_result,
@@ -109,6 +110,46 @@ class CompletionCommandHandler:
         error_type = str(result.get("error_type", "ScriptExecutionError"))
         return ApplicationError(error_message, result, type=error_type, non_retryable=True)
 
+    @staticmethod
+    def _project_result(
+        status: CompletionStatus,
+        node_type: NodeType,
+        result: dict[str, Any],
+        outputs: dict[str, Any] | None,
+    ) -> tuple[dict[str, Any], ApplicationError | None]:
+        """Project HTTP outputs when the completion includes a response body."""
+        if status not in (CompletionStatus.COMPLETED, CompletionStatus.FAILED) or node_type != NodeType.HTTP_REQUEST:
+            return result, None
+        if status is CompletionStatus.FAILED and not isinstance(result.get("output"), dict):
+            return result, None
+        try:
+            return project_http_result(result, outputs), None
+        except ApplicationError as error:
+            if status is CompletionStatus.FAILED:
+                return result, None
+            return result, error
+
+    def _completion_failure_error(
+        self,
+        status: CompletionStatus,
+        result: dict[str, Any],
+        node_type: NodeType,
+        parameters: object,
+        runtime_context: Mapping[str, object] | None,
+    ) -> ApplicationError:
+        """Choose the HTTP-specific or standard failure reported to Temporal."""
+        if (
+            status is CompletionStatus.FAILED
+            and node_type == NodeType.HTTP_REQUEST
+            and isinstance(parameters, APIExecutorParameters)
+        ):
+            return http_failure_error(
+                result,
+                parameters.method.value,
+                allow_retry=(runtime_context or {}).get("httpRequestRetries") is True,
+            )
+        return self._failure_error(status, result)
+
     async def _complete_activity(
         self,
         *,
@@ -170,6 +211,10 @@ class CompletionCommandHandler:
             activity_id=temporal_activity_id,
             status=status,
             result=result,
+            node_type=node_type,
+            parameters=resolution.node.parameters,
+            outputs=resolution.node.outputs,
+            runtime_context=runtime_context,
         )
         return True
 
@@ -182,11 +227,17 @@ class CompletionCommandHandler:
         activity_id: str,
         status: CompletionStatus,
         result: dict[str, Any],
+        node_type: NodeType,
+        parameters: object,
+        outputs: dict[str, Any] | None,
+        runtime_context: Mapping[str, object] | None,
     ) -> None:
         """Deliver a non-AAP completion through the generic Temporal activity signaling."""
         output_validation_error = (
             await self._output_validation_error(plugin, result) if status is CompletionStatus.COMPLETED else None
         )
+        if output_validation_error is None:
+            result, output_validation_error = self._project_result(status, node_type, result, outputs)
         if output_validation_error is not None:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
@@ -208,7 +259,7 @@ class CompletionCommandHandler:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
                 activity_id=activity_id,
-                error=self._failure_error(status, result),
+                error=self._completion_failure_error(status, result, node_type, parameters, runtime_context),
             )
 
     async def _deliver_aap_completion(

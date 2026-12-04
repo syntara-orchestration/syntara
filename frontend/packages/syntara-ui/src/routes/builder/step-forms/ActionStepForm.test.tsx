@@ -10,6 +10,7 @@ import { useSynForm } from '../../../hooks/useSynForm'
 import { useAllProjects, useSelectableProjects } from '../../access/useAllProjects'
 import { useExecutionTargetPermissions } from '../../execution-plane/useExecutionTargetPermissions'
 import { useAllCredentials } from '../components/useAllCredentials'
+import { useIntegrationOptions } from '../components/useIntegrationOptions'
 import { ScriptAffinityEnum } from '../utils/scriptExecutionProfile'
 
 import { actionFormSchema } from './actionFormSchema'
@@ -19,7 +20,10 @@ import { useAllEnabledExecutionTargets } from './useAllEnabledExecutionTargets'
 
 // Mock credentialsClient used by CredentialSelector (now only for /credential_types
 // and the single-credential read-only lookup — the credentials list comes from useAllCredentials)
+vi.mock('../components/useIntegrationOptions', () => ({ useIntegrationOptions: vi.fn() }))
+
 vi.mock('../../../client', () => ({
+  integrationsClient: { useQuery: vi.fn() },
   credentialsClient: {
     useQuery: vi.fn(),
     useMutation: vi.fn(),
@@ -85,6 +89,20 @@ describe('ActionStepForm', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useIntegrationOptions).mockReturnValue({
+      data: {
+        resources: [
+          {
+            id: '550e8400-e29b-41d4-a716-446655440001',
+            name: 'Trusted API',
+            management_credential_id: '550e8400-e29b-41d4-a716-446655440002',
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useIntegrationOptions>)
     vi.mocked(credentialsClient.useQuery).mockReturnValue({
       data: { resources: [] },
       isPending: false,
@@ -723,5 +741,38 @@ describe('ActionStepForm', () => {
         )
       })
     })
+  })
+
+  it('configures HTTP EP authentication with the existing integration selector', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    renderWithHeader(
+      <ActionStepForm
+        onSubmit={onSubmit}
+        initialData={{
+          name: 'HTTP',
+          executor: ExecutorTypeEnum.HTTP_REQUEST,
+          method: 'GET',
+          url: 'https://api.example.com/status',
+          affinity: ScriptAffinityEnum.REQUIRED_TARGET,
+          execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
+        }}
+      />
+    )
+    await user.click(screen.getByRole('tab', { name: 'Execution' }))
+    await user.click(screen.getByRole('button', { name: 'HTTP integration' }))
+    await user.click(screen.getByRole('option', { name: 'Trusted API' }))
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          integration_id: '550e8400-e29b-41d4-a716-446655440001',
+          credential_bindings: [
+            { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
+          ],
+          execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
+        })
+      )
+    )
   })
 })

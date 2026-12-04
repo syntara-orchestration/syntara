@@ -332,6 +332,7 @@ async def _dispatch_to_ep(
     canvas_node_id: str,
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
+    *,
     runtime_context_additions: dict[str, object] | None = None,
     *,
     read_work_state: bool = True,

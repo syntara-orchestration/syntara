@@ -763,3 +763,62 @@ async def test_loop_correlation_escapes_like_wildcards_in_node_ids() -> None:
     # "deployXa#iter-N" rows.
     assert "deploy/_a#iter-" in params.values()
     assert "deploy_a#iter-" not in params.values()
+@pytest.mark.asyncio
+@pytest.mark.parametrize("authorized", [True, False])
+async def test_http_callback_rechecks_integration_before_reading_secret(
+    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch, *, authorized: bool
+) -> None:
+    app, _ = callback
+    message, payload = workload_command(credential_ref=uuid4(), credential_recipe_id="syntara.http.bearer")
+    expected = resolution()
+    definition = WorkflowDefinition.model_validate(
+        {
+            "schema_version": "2.0.0",
+            "name": "http",
+            "edges": [],
+            "triggers": [{"id": "trigger", "type": "manual"}],
+            "nodes": [
+                {
+                    "id": "approval",
+                    "type": "http_request",
+                    "parameters": {
+                        "method": "GET",
+                        "url": "https://example.com",
+                        "integration_id": str(uuid4()),
+                        "credential_bindings": [
+                            {
+                                "credential_recipe_id": "syntara.http.bearer",
+                                "credential_ref": str(payload.credential_ref),
+                            }
+                        ],
+                    },
+                }
+            ],
+        },
+    )
+    expected = CredentialResolution(
+        execution=expected.execution,
+        node=definition.nodes[0],
+        temporal_activity_is_terminal=False,
+    )
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
+    _allow_plugin_recipe(monkeypatch, "syntara.http.bearer")
+    authorize = AsyncMock(return_value="https://example.com")
+    if not authorized:
+        authorize.side_effect = CommandResourceStateError
+    monkeypatch.setattr(command_credentials, "authorize_http_binding", authorize)
+    resolve = AsyncMock(return_value={"bearer_token": "http-token", "auth_type": "bearer"})
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveWorkloadCommandHandler, "_resolve_credential_document", resolve
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+    if authorized:
+        assert response.status_code == 200
+        assert response.json()["result"]["credential"] == {"token": "http-token"}
+        resolve.assert_awaited_once()
+    else:
+        assert response.status_code >= 400
+        resolve.assert_not_awaited()

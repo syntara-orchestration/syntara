@@ -2,6 +2,7 @@ import { IntegrationTypeEnum, LLMProviderHintEnum } from '@syntara/contracts'
 import { z } from 'zod'
 
 import { addRequiredCaCertificateIssue } from '../caCertificate'
+import { httpIntegrationOriginError } from '../httpIntegrationOrigin'
 import { PROVIDERS_REQUIRING_BASE_URL } from '../integrationFilters'
 
 const securityFields = {
@@ -73,6 +74,22 @@ const aapSchema = z.object({
     }),
 })
 
+const httpSchema = z.object({
+  ...sharedFields,
+  integration_type: z.literal(IntegrationTypeEnum.HTTP),
+  management_credential_id: z.uuid('Select an HTTP bearer credential'),
+  configuration: z.object({
+    integration_type: z.literal(IntegrationTypeEnum.HTTP),
+    base_url: z.string().superRefine((value, ctx) => {
+      const error = httpIntegrationOriginError(value)
+      if (error) ctx.addIssue({ code: 'custom', message: error })
+    }),
+    allow_http: z.literal(false),
+    insecure_skip_tls_verify: z.literal(false),
+    ca_certificate: z.null().optional(),
+  }),
+})
+
 const llmProviderSchema = z.object({
   ...sharedFields,
   integration_type: z.literal(IntegrationTypeEnum.LLM_PROVIDER),
@@ -130,7 +147,7 @@ const openshiftSchema = z.object({
  * Backend 422 errors are still applied via useFormMutationErrorHandler.
  */
 export const integrationFormSchema = z
-  .discriminatedUnion('integration_type', [mcpServerSchema, aapSchema, llmProviderSchema, openshiftSchema])
+  .discriminatedUnion('integration_type', [mcpServerSchema, aapSchema, llmProviderSchema, openshiftSchema, httpSchema])
   .superRefine((data, ctx) => {
     if (data.scope === 'project' && data.project_ids.length === 0) {
       ctx.addIssue({
@@ -154,6 +171,7 @@ export function getStep1Fields(integrationType: string, scope?: string): string[
   const shared = ['name']
   if (scope === 'project') shared.push('project_ids')
   switch (integrationType) {
+    case IntegrationTypeEnum.HTTP:
     case IntegrationTypeEnum.MCP_SERVER:
       return [...shared, 'configuration.base_url']
     case IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM:
@@ -169,6 +187,8 @@ export function getStep1Fields(integrationType: string, scope?: string): string[
 
 export function getDefaultConfiguration(integrationType: string): IntegrationFormData['configuration'] {
   switch (integrationType) {
+    case IntegrationTypeEnum.HTTP:
+      return { integration_type: IntegrationTypeEnum.HTTP, base_url: '', ...SECURITY_DEFAULTS }
     case IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM:
       return {
         integration_type: 'ansible_automation_platform' as const,
@@ -196,6 +216,7 @@ export function getDefaultConfiguration(integrationType: string): IntegrationFor
 }
 
 export const INTEGRATION_TYPE_OPTIONS = [
+  { value: IntegrationTypeEnum.HTTP, label: 'HTTP' },
   { value: IntegrationTypeEnum.MCP_SERVER, label: 'MCP Server' },
   { value: IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM, label: 'Ansible Automation Platform' },
   { value: IntegrationTypeEnum.LLM_PROVIDER, label: 'LLM Provider' },
