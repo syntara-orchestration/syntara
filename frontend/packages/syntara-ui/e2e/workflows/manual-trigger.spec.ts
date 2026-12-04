@@ -25,6 +25,7 @@ import { ensureProject } from '../utils/api'
 
 test.describe('Manual Trigger', () => {
   test('creates workflow with manual trigger and verifies canvas display', async ({ app }) => {
+    test.slow()
     const workflowName = buildUniqueName('e2e-manual')
 
     await ensureProject(app)
@@ -71,6 +72,9 @@ test.describe('Manual Trigger', () => {
           () => document.querySelector('svg g.react-flow__edge path')?.getAttribute('d') ?? null
         )
         expect(pathData).toMatch(/^M/)
+
+        const edgeCount = await app.locator('[role="group"][aria-roledescription="edge"]').count()
+        expect(edgeCount).toBeGreaterThanOrEqual(1)
       }).toPass({ timeout: edgeRetryTimeoutMs, intervals: [500, 1_000, 2_000] })
 
       // Test the full end-to-end journey: now run the workflow from the canvas
@@ -86,12 +90,16 @@ test.describe('Manual Trigger', () => {
       await dialog.getByRole('button', { name: /Run now|Save and run/ }).click()
       await expect(dialog).not.toBeVisible()
 
-      // Verify the run details panel appears after execution starts
-      await expect(app.getByRole('heading', { name: 'Run details' })).toBeVisible({ timeout: 30_000 })
+      const runDetailsTimeoutMs = process.env.CI ? 45_000 : 30_000
+      const triggerSuccessTimeoutMs = process.env.CI ? 90_000 : 60_000
+
+      await expect(app.getByRole('heading', { name: 'Run details' })).toBeVisible({ timeout: runDetailsTimeoutMs })
 
       // Trigger completed successfully. do not require the script node's badge;
       // see file header note.
-      await expect(triggerNode.getByRole('img', { name: 'Success' })).toBeVisible({ timeout: 60_000 })
+      await expect(triggerNode.getByRole('img', { name: 'Success' })).toBeVisible({
+        timeout: triggerSuccessTimeoutMs,
+      })
     } finally {
       await deleteWorkflow(app, workflowName)
     }
