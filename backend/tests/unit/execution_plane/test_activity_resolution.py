@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 
 from syntara.execution_plane.commands.activity_resolution import (
+    CompletionResolution,
     CompletionRuntimeContextResolutionStrategy,
     CredentialRuntimeContextResolutionStrategy,
 )
@@ -126,6 +127,7 @@ async def test_completion_resolves_loop_delivery_identity() -> None:
     )
 
     assert resolution is not None
+    assert isinstance(resolution, CompletionResolution)
     assert resolution.execution is value
     assert resolution.node.id == "script"
     assert resolution.temporal_activity_id == temporal_activity_id

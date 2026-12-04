@@ -72,18 +72,20 @@ class _MonitoringWorkflowInboundInterceptor(WorkflowInboundInterceptor):
                 temporal_workflow_id=temporal_workflow_id,
             )
 
-            # Start activity monitoring in background (non-blocking)
+            # Wait for monitoring registration so workflows that fail or finish
+            # before the database row is committed still receive a close event.
             # This activity will handle:
             # 1. Waiting for the Execution record to be created in DB
             # 2. Checking if monitoring is already running
             # 3. Starting the monitoring if needed
-            workflow.start_activity(
+            monitor = workflow.start_activity(
                 ActivityName.ACTIVITY_MONITORING,
                 args=[execution_id, temporal_workflow_id, request_id],
                 activity_id="__internal__register_monitoring",
                 start_to_close_timeout=timedelta(seconds=30),
                 retry_policy=None,  # No automatic retry - activity handles retries internally
             )
+            await monitor
 
         # Continue with normal workflow execution
         return await super().execute_workflow(input)
