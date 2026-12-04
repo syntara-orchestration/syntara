@@ -19,8 +19,9 @@ class LLMProviderConfiguration:
         provider_hint (LLMProviderHint): LLM provider backend type.
         integration_type (Literal['llm_provider'] | Unset):  Default: 'llm_provider'.
         base_url (None | str | Unset): Base URL for the LLM provider API. Required for red_hat_ai and custom providers.
-        allow_http (bool | Unset): Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over
-            HTTP. Default: False.
+        allow_http (bool | Unset): Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted
+            for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback. Default:
+            False.
         insecure_skip_tls_verify (bool | Unset): Disable TLS certificate verification for connections to this
             integration. Default: False.
         ca_certificate (None | str | Unset): PEM-encoded CA certificate to trust for this integration's TLS connections.

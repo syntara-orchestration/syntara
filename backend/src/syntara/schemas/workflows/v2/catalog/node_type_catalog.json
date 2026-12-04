@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://automation.example.com/schemas/workflows/v2/catalog/node_type_catalog",
-  "schema_version": "2.0.0",
+  "schema_version": "2.1.0",
   "title": "Node Type Catalog",
   "description": "Machine-readable registry of all available node types with metadata",
   "categories": [
@@ -64,7 +64,7 @@
       },
       "schema_ref": "../executors/script_python.schema.json",
       "deprecated": false,
-      "since": "2.0.0"
+      "since": "2.1.0"
     },
     {
       "type": "script_bash",
@@ -75,7 +75,7 @@
       },
       "schema_ref": "../executors/script_bash.schema.json",
       "deprecated": false,
-      "since": "2.0.0"
+      "since": "2.1.0"
     },
     {
       "type": "eda_trigger",

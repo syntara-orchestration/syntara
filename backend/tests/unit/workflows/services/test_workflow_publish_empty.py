@@ -69,7 +69,7 @@ class TestPublishEmptyWorkflow:
         mock_version = MagicMock()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "empty",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
@@ -100,7 +100,7 @@ class TestPublishEmptyWorkflow:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "with-nodes",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
@@ -154,7 +154,7 @@ class TestPublishEmptyWorkflow:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": workflow_name,
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -207,7 +207,7 @@ class TestPublishEmptyWorkflow:
         mock_version.name = None
         mock_version.change_description = None
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
@@ -254,7 +254,7 @@ class TestPublishEmptyWorkflow:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "old",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
@@ -262,7 +262,7 @@ class TestPublishEmptyWorkflow:
         }
 
         new_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "new",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "print(1)"}}],
@@ -389,7 +389,7 @@ class TestUnpublishWorkflow:
         mock_version.name = "Original Name"
         mock_version.change_description = "Original Desc"
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
@@ -481,7 +481,7 @@ class TestBuildWorkflowWithVersionResponse:
         version.id = version_id
         version.workflow_id = workflow.id
         version.version = 1
-        version.schema_version = "2.0.0"
+        version.schema_version = "2.1.0"
         version.workflow_definition = {"nodes": []}
         version.change_description = None
         version.name = None
@@ -527,7 +527,7 @@ class TestBuildWorkflowWithVersionResponse:
         version.id = uuid4()
         version.workflow_id = workflow.id
         version.version = 2
-        version.schema_version = "2.0.0"
+        version.schema_version = "2.1.0"
         version.workflow_definition = {"nodes": []}
         version.change_description = None
         version.name = None
@@ -630,7 +630,7 @@ class TestPublishImplicitUnpublishEvent:
         mock_version.id = uuid4()
         mock_version.version = 2
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
@@ -674,7 +674,7 @@ class TestPublishImplicitUnpublishEvent:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
@@ -719,7 +719,7 @@ class TestPublishImplicitUnpublishEvent:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "with-scheduled",
             "triggers": [
                 {
@@ -1223,7 +1223,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "timezone-test",
             "triggers": [
                 {
@@ -1274,7 +1274,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "interval-test",
             "triggers": [
                 {
@@ -1318,7 +1318,7 @@ class TestPublishRejectsInvalidScheduledTriggerConfig:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "timezone-test",
             "triggers": [
                 {
@@ -1425,7 +1425,7 @@ class TestValidateTriggerConfigsSharedContract:
         from syntara.workflows.validators import collect_scheduled_trigger_config_findings, workflow_validator
 
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "shared-path-wf",
             "triggers": [
                 {

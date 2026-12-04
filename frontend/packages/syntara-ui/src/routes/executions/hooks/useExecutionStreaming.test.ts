@@ -170,10 +170,10 @@ describe('useSyncActivityStore', () => {
     expect(mockSetActivityExecutions).toHaveBeenCalledWith(activities)
   })
 
-  it('clears activity executions when no activities and execution is completed', () => {
+  it('does not clear activity executions when no activities and execution is completed', () => {
     renderHook(() => useSyncActivityStore(baseExecution, []))
 
-    expect(mockSetActivityExecutions).toHaveBeenCalledWith([])
+    expect(mockSetActivityExecutions).not.toHaveBeenCalled()
   })
 
   it('creates pending activities from workflow definition when running with no activities', () => {
@@ -181,7 +181,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -203,7 +203,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'pending' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -222,7 +222,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'paused' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -246,7 +246,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'paused' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -266,7 +266,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -279,10 +279,10 @@ describe('useSyncActivityStore', () => {
     expect(mockInjectPendingStates).not.toHaveBeenCalled()
   })
 
-  it('clears activities when execution is undefined', () => {
+  it('does not clear activities when execution is undefined', () => {
     renderHook(() => useSyncActivityStore(undefined, []))
 
-    expect(mockSetActivityExecutions).toHaveBeenCalledWith([])
+    expect(mockSetActivityExecutions).not.toHaveBeenCalled()
   })
 
   it('uses node ID, not display name', () => {
@@ -290,7 +290,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],
@@ -312,7 +312,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [{ id: 'manual-trigger' }],
         edges: [],
@@ -334,7 +334,7 @@ describe('useSyncActivityStore', () => {
       ...baseExecution,
       status: 'running' as const,
       workflow_definition: {
-        schema_version: '2.0.0' as const,
+        schema_version: '2.1.0' as const,
         name: 'test',
         triggers: [],
         edges: [],

@@ -53,7 +53,7 @@ def _workflow_definition_with_nodes(
     return WorkflowDefinition.from_dict(
         {
             "name": workflow_name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": list(nodes),
             "edges": edges or [],

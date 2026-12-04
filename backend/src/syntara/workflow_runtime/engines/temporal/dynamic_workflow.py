@@ -98,6 +98,8 @@ LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH = "loop-wait-completion-activity-id"
 # get_settings() from workflow code would perform configuration I/O during a
 # deterministic workflow replay.
 _EXECUTION_PLANE_SUPPORTED_NODE_TYPES = execution_plane_supported_node_types()
+_SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
+_SPLIT_SCRIPT_NODE_TYPE_NAMES = frozenset({"script_python", "script_bash"})
 _SCRIPT_NODE_TYPES = frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH})
 
 
@@ -153,6 +155,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # by the application code BEFORE starting the workflow execution.
         # This keeps the workflow logic independent of infrastructure concerns.
         try:
+            self._validate_workflow_definition(workflow_definition)
             graph = WorkflowGraph.from_dict(workflow_definition)
             self._initialize_state(
                 execution_id,
@@ -1530,7 +1533,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """Execute an executor node via the activity map."""
         activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
         if not activity_name:
-            return {"output": {"status": "skipped", "reason": f"Unknown executor type: {node_type}"}}
+            message = f"Unknown executor type: {node_type}"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
         args: list[Any] = [resolved_parameters, outputs]
         if extra_args:
             args.extend(extra_args)
@@ -2362,8 +2366,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         if node_type in self._EXECUTOR_ACTIVITY_MAP:
             extra_args: list[Any] | None = None
-            if node_type in _SCRIPT_NODE_TYPES:
-                extra_args = [self.execution_id]
+            if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
+                extra_args = [self.execution_id, node_id]
             elif node_type in self._AAP_NODE_TYPES:
                 extra_args = [self.execution_id, self._created_by_user_id]
             elif node_type == NodeType.AGENTIC:
@@ -2371,7 +2375,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
-            if node_type in _SCRIPT_NODE_TYPES:
+            if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
                 parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
                     node, self._runtime_settings
                 )
@@ -2401,7 +2405,30 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 node_id, node, resolved_parameters, timeout_seconds=timeout_seconds, graph=graph
             )
 
-        return {"output": {"status": "skipped", "reason": f"Unsupported node type: {node_type}"}}
+        message = f"Unknown executor type: {node_type}"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+    def _validate_workflow_definition(self, workflow_definition: dict[str, Any]) -> None:
+        """Validate node types and schema version before graph execution."""
+        schema_version = workflow_definition.get("schema_version")
+        if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
+            message = (
+                f"Unsupported schema_version: {schema_version}. "
+                "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
+            )
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+        for node in workflow_definition.get("nodes", []):
+            node_type = node.get("type")
+            if node_type == "script":
+                message = (
+                    f"Unsupported node type '{node_type}' in workflow definition. "
+                    "Use 'script_python' or 'script_bash' instead."
+                )
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
+            if schema_version == "2.0.0" and node_type in _SPLIT_SCRIPT_NODE_TYPE_NAMES:
+                message = f"Node type '{node_type}' requires schema_version=2.1.0; current schema_version=2.0.0."
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
 
     def _process_supplied_result(self, node: ActivityNode, result: dict[str, Any]) -> dict[str, Any]:
         """Bypass dispatch for a supplied result; normal completion publishes it.
@@ -2528,7 +2555,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     ) -> dict[str, Any]:
         """Wait until an activity's effective routing control is stored or advanced."""
         await workflow.wait_condition(
-            lambda: (activity_id in self.node_control_data and self.node_control_data[activity_id] != previous_control),
+            lambda: activity_id in self.node_control_data and self.node_control_data[activity_id] != previous_control,
             timeout=timedelta(seconds=30),
         )
         return self.node_control_data[activity_id]
@@ -2548,9 +2575,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         ``except TemporalError`` and falls back to a sleep + query retry.
         """
         await workflow.wait_condition(
-            lambda: self._activity_history_value(getattr(self, "activity_output_history", {}), activity_id, iteration)
-            is not None
-            or (iteration is None and self.resolver.has_namespace(activity_id)),
+            lambda: (
+                self._activity_history_value(getattr(self, "activity_output_history", {}), activity_id, iteration)
+                is not None
+                or (iteration is None and self.resolver.has_namespace(activity_id))
+            ),
             timeout=timedelta(seconds=30),
         )
         data = self._activity_history_value(getattr(self, "activity_output_history", {}), activity_id, iteration)

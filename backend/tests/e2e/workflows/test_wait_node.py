@@ -22,7 +22,7 @@ def _wait_definition(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -
     """Build a workflow definition with the standard trigger wired to the given nodes."""
     return {
         "name": "nodes",
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [
             {"id": "trigger", "type": "manual_trigger", "parameters": {}},
         ],

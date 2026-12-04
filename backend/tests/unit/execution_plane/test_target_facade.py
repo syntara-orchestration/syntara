@@ -32,7 +32,6 @@ TARGET = {
     "labels": {},
     "created_at": "2026-10-01T00:00:00Z",
     "status_message": None,
-    "last_ran_at": None,
     "api_key": "must-not-leak",
 }
 

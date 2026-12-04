@@ -15,7 +15,7 @@ from tests.helpers.workflow import create_minimal_workflow_definition
 def _create_invalid_workflow_definition() -> dict[str, Any]:
     """Create a workflow definition with validation errors (orphaned node)."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "invalid-test",
         "description": "Test",
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
@@ -393,7 +393,7 @@ async def test_publish_with_unsaved_step_includes_all_nodes(jwt_client: AsyncCli
         for i in range(len(node_ids) - 1):
             edges.append({"from": node_ids[i], "to": node_ids[i + 1]})
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "unsaved-step-test",
             "description": "test",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],

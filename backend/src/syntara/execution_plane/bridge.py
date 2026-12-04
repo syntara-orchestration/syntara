@@ -54,7 +54,7 @@ class ExecutionPlaneCallbackIdentity:
         """Reject requests that do not present every required EP identity."""
         settings = get_settings()
         if (
-            not getattr(request.state, "is_cert_authenticated", False)
+            not getattr(request.state, "is_allowlisted_client_cert", False)
             or getattr(request.state, "cert_cn", None) != settings.ep_callback_service_cn
             or message.source_id != EP_AUDIENCE
             or message.destination_id != EP_CLIENT_ID
@@ -113,10 +113,8 @@ async def receive_execution_plane_command(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="No matching AO activity for this work item"
         ) from None
-    except CommandResourceStateError:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="Work item is not eligible for credential resolution"
-        ) from None
+    except CommandResourceStateError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=error.detail) from None
     except (ValidationError, UnsupportedCommand, ProtocolConflict):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid command") from None
     return _transport_receipt(message, handled)

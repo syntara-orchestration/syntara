@@ -5,7 +5,7 @@
  * workflows using the v2 schema format.
  *
  * V2 schema key differences from v1:
- *   - schema_version: "2.0.0" (was schemaVersion: "1.0.0")
+ *   - schema_version: "2.1.0" (was schemaVersion: "1.0.0")
  *   - Top-level arrays: triggers[], nodes[], edges[]
  *   - No nested workflow.activities wrapper
  *   - Each executor is its own node type ("script", "http_request", …)
@@ -47,7 +47,7 @@ import { apiRequest, createWorkflowViaApi, deleteWorkflowViaApi, ensureProject }
 
 /** Inline v2 schema type (formerly in toV2Definition.ts stub, now replaced by generated contracts). */
 type V2WorkflowDefinition = {
-  schema_version: '2.0.0'
+  schema_version: '2.1.0'
   name: string
   description?: string
   triggers: { id: string; type: string; name?: string; parameters: Record<string, unknown> }[]
@@ -62,7 +62,7 @@ type V2WorkflowDefinition = {
 /** Assert a workflow_definition payload follows the v2 schema structure. */
 function expectV2SchemaStructure(def: V2WorkflowDefinition) {
   // Must use v2 schema version
-  expect(def.schema_version).toBe('2.0.0')
+  expect(def.schema_version).toBe('2.1.0')
 
   // Must have v2 top-level arrays
   expect(Array.isArray(def.triggers)).toBe(true)

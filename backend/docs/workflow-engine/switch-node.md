@@ -104,7 +104,7 @@ nodes:
 - Handle unexpected values via the default path
 
 ```yaml
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: approval-routing
 description: Route requests based on approval status
 

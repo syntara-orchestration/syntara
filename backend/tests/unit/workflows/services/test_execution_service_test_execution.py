@@ -44,9 +44,9 @@ def _make_mock_workflow(
     wv = Mock(spec=WorkflowVersion)
     wv.id = version_id or uuid4()
     wv.version = 1
-    wv.schema_version = "2.0.0"
+    wv.schema_version = "2.1.0"
     wv.workflow_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger_1", "type": "manual"}],
         "nodes": [{"id": nid, "type": "script_python"} for nid in (node_ids or ["target_node"])],
         "edges": [],
@@ -365,7 +365,7 @@ class TestCreateTestExecution:
         wf, wv = _make_mock_workflow(node_ids=["target_node"])
         # Override workflow_definition to include a valid trigger type
         wv.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_1", "type": NodeType.WEBHOOK_TRIGGER}],
             "nodes": [{"id": "target_node", "type": "script_python"}],
             "edges": [],
@@ -389,7 +389,7 @@ class TestCreateTestExecution:
         wf, wv = _make_mock_workflow(node_ids=["target_node"])
         # Override workflow_definition with no triggers
         wv.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [],
             "nodes": [{"id": "target_node", "type": "script_python"}],
             "edges": [],

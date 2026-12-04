@@ -160,7 +160,7 @@ function getOrCreateVersionStore(workflowId: string, workflow: WorkflowWithVersi
         id,
         workflow_id: workflowId,
         version: 1,
-        schema_version: workflow.version?.schema_version ?? '2.0.0',
+        schema_version: workflow.version?.schema_version ?? '2.1.0',
         workflow_definition: workflow.version?.workflow_definition,
         change_description: 'Initial version',
         status: 'draft',
@@ -478,8 +478,6 @@ export const handlers = [
     const statusEq = url.searchParams.get('status')
     const statusIn = url.searchParams.get('status[in]')
     const enabledParam = url.searchParams.get('enabled')
-    const lastRanAtGte = url.searchParams.get('last_ran_at[gte]')
-    const lastRanAtLte = url.searchParams.get('last_ran_at[lte]')
     const sort = url.searchParams.get('sort')
     const cursor = url.searchParams.get('cursor')
     const parsedLimit = Number.parseInt(url.searchParams.get('limit') ?? '20', 10)
@@ -512,25 +510,6 @@ export const handlers = [
       const enabled = enabledParam === 'true'
       filtered = filtered.filter((target) => target.enabled === enabled)
     }
-    if (lastRanAtGte) {
-      const gteMs = Date.parse(lastRanAtGte)
-      if (!Number.isNaN(gteMs)) {
-        filtered = filtered.filter((target) => {
-          if (!target.last_ran_at) return false
-          return Date.parse(target.last_ran_at) >= gteMs
-        })
-      }
-    }
-    if (lastRanAtLte) {
-      const lteMs = Date.parse(lastRanAtLte)
-      if (!Number.isNaN(lteMs)) {
-        filtered = filtered.filter((target) => {
-          if (!target.last_ran_at) return false
-          return Date.parse(target.last_ran_at) <= lteMs
-        })
-      }
-    }
-
     if (sort) {
       const isDesc = sort.startsWith('-')
       const field = isDesc ? sort.slice(1) : sort
@@ -780,7 +759,6 @@ export const handlers = [
         integration_id: openshiftIntegration.id,
       },
       created_at: mockDate.now,
-      last_ran_at: null,
     }
 
     if (created.is_default) {
@@ -1683,7 +1661,7 @@ export const handlers = [
       version: {
         id: versionId,
         version: 1,
-        schema_version: body.workflow_definition?.schema_version ?? '2.0.0',
+        schema_version: body.workflow_definition?.schema_version ?? '2.1.0',
         workflow_definition: body.workflow_definition,
         created_by: MOCK_VERSION_USER_REF,
         created_at: now,
@@ -1819,7 +1797,7 @@ export const handlers = [
         id: uuidv4(),
         workflow_id: String(workflowId),
         version: currentVersionNum,
-        schema_version: workflow.version?.schema_version ?? '2.0.0',
+        schema_version: workflow.version?.schema_version ?? '2.1.0',
         workflow_definition: JSON.parse(JSON.stringify(workflow.version?.workflow_definition)),
         change_description: workflow.version?.change_description ?? `Version ${currentVersionNum}`,
         status: 'draft',
@@ -1846,7 +1824,7 @@ export const handlers = [
     mutableWorkflow.version = {
       id: nextVersionId,
       version: nextVersion,
-      schema_version: nextDefinition?.schema_version ?? workflow.version?.schema_version ?? '2.0.0',
+      schema_version: nextDefinition?.schema_version ?? workflow.version?.schema_version ?? '2.1.0',
       workflow_definition: nextDefinition,
       created_by: workflow.version?.created_by ?? MOCK_VERSION_USER_REF,
       created_at: now,
@@ -1857,7 +1835,7 @@ export const handlers = [
       id: nextVersionId,
       workflow_id: String(workflowId),
       version: nextVersion,
-      schema_version: mutableWorkflow.version.schema_version ?? '2.0.0',
+      schema_version: mutableWorkflow.version.schema_version ?? '2.1.0',
       workflow_definition: JSON.parse(JSON.stringify(nextDefinition)),
       change_description: mutableWorkflow.version.change_description ?? '',
       status: 'draft',

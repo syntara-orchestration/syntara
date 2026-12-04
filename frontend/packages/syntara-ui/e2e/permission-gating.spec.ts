@@ -64,7 +64,7 @@ async function createTestWorkflow(adminApp: Page): Promise<{ id: string; name: s
       name,
       project_id: project.id,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
         nodes: [],
@@ -134,7 +134,7 @@ async function createPublishedWorkflowForProjectAdmin(
         name,
         project_id: projectId,
         workflow_definition: {
-          schema_version: '2.0.0',
+          schema_version: '2.1.0',
           name,
           triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
           nodes: [
@@ -589,9 +589,9 @@ test.describe('Permission gating — Workflow actions', () => {
       await expect(projectAdminApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
       await expect(projectAdminApp.getByPlaceholder('All projects')).toBeVisible()
 
-      const createButton = projectAdminApp.getByRole('button', { name: /Create workflow/i })
-      await expect(createButton).toBeVisible()
-      await expect(createButton).not.toHaveAttribute('aria-disabled', 'true')
+      const createLink = projectAdminApp.getByRole('link', { name: /Create workflow/i })
+      await expect(createLink).toBeVisible()
+      await expect(createLink).not.toHaveAttribute('aria-disabled', 'true')
 
       await filterWorkflowsByName(projectAdminApp, workflow.name)
 
@@ -680,7 +680,7 @@ test.describe('Permission gating — Project actions', () => {
           name: workflowName,
           project_id: project.id,
           workflow_definition: {
-            schema_version: '2.0.0',
+            schema_version: '2.1.0',
             name: workflowName,
             triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
             nodes: [],
@@ -746,7 +746,7 @@ test.describe('Permission gating — Project actions', () => {
           name: workflowName,
           project_id: project.id,
           workflow_definition: {
-            schema_version: '2.0.0',
+            schema_version: '2.1.0',
             name: workflowName,
             triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
             nodes: [],
@@ -811,7 +811,7 @@ test.describe('Permission gating — Project actions', () => {
           name: workflowName,
           project_id: project.id,
           workflow_definition: {
-            schema_version: '2.0.0',
+            schema_version: '2.1.0',
             name: workflowName,
             triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
             nodes: [],

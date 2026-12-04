@@ -186,9 +186,9 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -267,9 +267,9 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -313,9 +313,9 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = uuid4()
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -366,7 +366,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -438,7 +438,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -572,7 +572,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.WEBHOOK_TRIGGER, "parameters": {}}],
         }
@@ -620,7 +620,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -668,7 +668,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -721,7 +721,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -912,7 +912,7 @@ class TestCreateExecutionByName:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = uuid4()
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "builtin_trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
