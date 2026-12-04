@@ -8,7 +8,7 @@ import { RegistryStepId } from '../../../constants/registryStepIds'
 import { DetectedExecutorType } from './nodes/common/detectTaskExecutorType'
 import { getAddStepPanelColor, getStepTypeColor, STEP_TYPE_COLORS, type StepTypeColorKey } from './stepTypeColors'
 
-const LIGHT_STEP_SURFACE = '#ffffff'
+const PF_LIGHT_STEP_SURFACE_VAR = '--pf-t--global--background--color--floating--default'
 const MIN_NON_TEXT_ACCENT_CONTRAST = 3
 const PF_LIGHT_NONSTATUS_VAR_RE = /^light-dark\(\s*var\(--pf-t--global--color--nonstatus--([^)]+)\)\s*,/
 
@@ -122,6 +122,7 @@ function lightModeNonstatusVarName(lightDarkAccent: string): string {
 }
 
 const patternFlyLightVariables = parsePatternFlyLightCustomProperties(patternFlyBaseCss)
+const lightStepSurfaceHex = resolvePatternFlyVarToHex(PF_LIGHT_STEP_SURFACE_VAR, patternFlyLightVariables)
 
 describe('getStepTypeColor', () => {
   it('returns trigger color for trigger step type', () => {
@@ -259,12 +260,15 @@ describe('STEP_TYPE_COLORS light-mode accents', () => {
     expect(getAddStepPanelColor(RegistryStepId.AAP_EXECUTION)).toBe(STEP_TYPE_COLORS.actionAap)
   })
 
-  it('meets at least 3:1 contrast on white for every resolved light-mode accent', () => {
+  it('meets at least 3:1 contrast on the floating step surface for every resolved light-mode accent', () => {
     for (const key of Object.keys(STEP_TYPE_COLORS) as StepTypeColorKey[]) {
       const varName = lightModeNonstatusVarName(STEP_TYPE_COLORS[key])
       const accent = resolvePatternFlyVarToHex(varName, patternFlyLightVariables)
-      const ratio = contrastRatio(accent, LIGHT_STEP_SURFACE)
-      expect(ratio, `${key} (${varName} -> ${accent}) vs white`).toBeGreaterThanOrEqual(MIN_NON_TEXT_ACCENT_CONTRAST)
+      const ratio = contrastRatio(accent, lightStepSurfaceHex)
+      expect(
+        ratio,
+        `${key} (${varName} -> ${accent}) vs ${PF_LIGHT_STEP_SURFACE_VAR} (${lightStepSurfaceHex})`
+      ).toBeGreaterThanOrEqual(MIN_NON_TEXT_ACCENT_CONTRAST)
     }
   })
 })
