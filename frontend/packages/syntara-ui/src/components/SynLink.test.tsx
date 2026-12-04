@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { SynLink } from './SynLink'
@@ -42,5 +42,20 @@ describe('SynLink', () => {
   it('has no accessibility violations', async () => {
     const { container } = render(<SynLink to="/path">Accessible link</SynLink>)
     expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('does not invoke custom onClick for modified navigation clicks', () => {
+    const onClick = vi.fn()
+    render(
+      <SynLink to="/path" onClick={onClick}>
+        Link
+      </SynLink>
+    )
+
+    const link = screen.getByRole('link', { name: 'Link' })
+    // eslint-disable-next-line testing-library/prefer-user-event -- mirrors Playwright-style modifier clicks (nativeEvent without modifier flags)
+    fireEvent.click(link, { ctrlKey: true, nativeEvent: new Event('click') })
+
+    expect(onClick).not.toHaveBeenCalled()
   })
 })

@@ -50,6 +50,7 @@ type StepEditorLayoutProps = {
   tabBarAction?: ReactNode
   readOnly?: boolean
   mode?: 'add' | 'edit'
+  onRegisterResetView?: (resetView: (() => void) | null) => void
 }
 
 export function StepEditorLayout({
@@ -74,6 +75,7 @@ export function StepEditorLayout({
   tabBarAction,
   readOnly,
   mode = 'edit',
+  onRegisterResetView,
 }: StepEditorLayoutProps) {
   const { inputData, outputData } = useStepExecutionData(nodeId ?? '', executionId, workflowId)
   let closeAriaLabel = 'Cancel without saving'
@@ -125,7 +127,9 @@ export function StepEditorLayout({
                     <DocumentationButton href={docLink} />
                   </FlexItem>
                 ) : null}
-                {headerActions && !readOnly && <FlexItem>{headerActions}</FlexItem>}
+                {headerActions && !readOnly && (
+                  <FlexItem data-testid="step-editor-header-actions">{headerActions}</FlexItem>
+                )}
                 {showClose && (
                   <>
                     <FlexItem>
@@ -201,6 +205,7 @@ export function StepEditorLayout({
             onNavigateToStep={onNavigateToStep}
             onAddStep={onAddStep}
             workflowMetadata={workflowMetadata}
+            onRegisterResetView={onRegisterResetView}
           />
         </StackItem>
       </Stack>

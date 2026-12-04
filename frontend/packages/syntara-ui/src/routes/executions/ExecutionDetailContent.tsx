@@ -261,11 +261,11 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
   const { showError } = useAlerts()
   const prevStatusRef = useRef(execution?.status)
   const [panelHeight, setPanelHeight] = useState(300)
-  const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
+  const isRunDetailsPanelExpandEnabled = useFeatureFlag('workflow_builder_qol')
   const { isPanelExpanded, panelExpandControl } = useRunDetailsPanelExpand(
     panelHeight,
     setPanelHeight,
-    isWorkflowBuilderQolEnabled
+    isRunDetailsPanelExpandEnabled
   )
   const [retryPreviewPointIds, setRetryPreviewPointIds] = useState<string[]>([])
   const retryPreviewEdges = useMemo(
