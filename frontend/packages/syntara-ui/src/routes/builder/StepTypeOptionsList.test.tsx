@@ -122,7 +122,7 @@ describe('StepTypeOptionsList', () => {
             label: 'Script',
             icon: vi.fn(),
             isDisabled: true,
-            disabledTooltip: "You don't have permission to write this step.",
+            restrictionTooltip: "You don't have permission to write this step.",
           },
           { id: 'loop', label: 'Loop', icon: vi.fn() },
         ]}
