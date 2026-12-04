@@ -50,7 +50,6 @@ function ExecutionPlaneTableContent({
   handleToggleEnabled,
   isPatchPending,
   permissions,
-  onEdit,
   onTestConnection,
   isTestingTarget,
 }: Readonly<{
@@ -60,7 +59,6 @@ function ExecutionPlaneTableContent({
   handleToggleEnabled: (target: ExecutionTarget) => void
   isPatchPending: boolean
   permissions: ReturnType<typeof useExecutionTargetPermissions>
-  onEdit: (target: ExecutionTarget) => void
   onTestConnection: (target: ExecutionTarget) => void
   isTestingTarget: (targetId: string) => boolean
 }>) {
@@ -128,7 +126,7 @@ function ExecutionPlaneTableContent({
             <Td isActionCell>
               <SynKebabMenu
                 actions={[
-                  buildExecutionTargetEditAction(target, permissions, onEdit),
+                  buildExecutionTargetEditAction(target, permissions),
                   buildExecutionTargetTestConnectionAction(target, onTestConnection, {
                     isDisabled: isTestingTarget(target.id),
                   }),
@@ -208,10 +206,6 @@ export default function ExecutionPlane() {
     ? () => detachPromise(navigate({ to: AppRoute.ExecutionPlane.Create }))
     : undefined
 
-  const handleEdit = (target: ExecutionTarget) => {
-    detachPromise(navigate({ to: AppRoute.ExecutionPlane.Edit.replace(':executionTargetId', target.id) }))
-  }
-
   return (
     <SynPage>
       <SynPageTitle segments={['Execution Plane']} />
@@ -264,7 +258,6 @@ export default function ExecutionPlane() {
                   handleToggleEnabled={handleToggleEnabled}
                   isPatchPending={isPatchPending}
                   permissions={permissions}
-                  onEdit={handleEdit}
                   onTestConnection={testConnection}
                   isTestingTarget={isTestingTarget}
                 />
