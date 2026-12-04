@@ -533,7 +533,7 @@ If an existing deployment still has `email=NULL` on the builtin admin, the next 
 
 If the password file is not configured or missing, the application still starts but logs a warning — the admin user will be created without a password (unable to log in locally).
 
-On every startup, if the bootstrap `admin` user already exists, seeding checks whether the stored hash still verifies against the mounted password file. When verification fails (for example after a failed deployment left a stale hash in the database), the hash is rewritten from the current secret. When verification succeeds, the row is left unchanged. The mounted secret is therefore the source of truth on each restart: a self-service password change via the API persists only until the next seed run unless the password file is updated to match (for example via `automation-orchestrator-admin reset-password` with `--password-stdin`).
+On every startup, if the bootstrap `admin` user already exists, seeding stores a fingerprint of the mounted password file (in the user's `preferences`). The password hash is rewritten from the secret **only** when that fingerprint changes (for example a redeploy mounted a new K8s secret) or once for legacy rows whose hash never verified against the current secret (for example stale state left by a failed deployment). When the fingerprint is unchanged, CLI/API password changes are left intact. A resync revokes sessions, increments `token_version`, and emits a `password_reset` audit event, matching `automation-orchestrator-admin reset-password`.
 
 > **Recommended**: Run `make secrets-generate` before first startup to create the password file.
 
