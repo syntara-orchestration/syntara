@@ -8,7 +8,7 @@ on:
     branches: [devel, early-access]
     paths:
       - 'backend/src/syntara/schemas/openapi.yaml'
-      - 'changelogs/fragments/**'
+      - 'api_changelog/fragments/**'
 
 permissions:
   contents: read
@@ -19,4 +19,4 @@ jobs:
     uses: ansible/actions/.github/workflows/openapi-changelog-fragment.yml@216419226018c512a37ed606e85b9df6aca50fee
     with:
       spec-paths: "backend/src/syntara/schemas/openapi.yaml"
-      fragment-dir: "changelogs/fragments"
+      fragment-dir: "api_changelog/fragments"
