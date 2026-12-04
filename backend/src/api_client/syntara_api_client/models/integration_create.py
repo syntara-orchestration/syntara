@@ -12,7 +12,6 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.aap_configuration import AAPConfiguration
-    from ..models.http_configuration import HTTPConfiguration
     from ..models.initial_model_selection import InitialModelSelection
     from ..models.initial_tool_selection import InitialToolSelection
     from ..models.integration_create_labels import IntegrationCreateLabels
@@ -30,8 +29,8 @@ class IntegrationCreate:
 
     Attributes:
         name (str): Human-readable name for the integration
-        integration_type (IntegrationType): Type of external integration.
-        configuration (AAPConfiguration | HTTPConfiguration | LLMProviderConfiguration | MCPServerConfigurationInput |
+        integration_type (IntegrationType):
+        configuration (AAPConfiguration | LLMProviderConfiguration | MCPServerConfigurationInput |
             OpenShiftConfiguration): Integration-specific configuration
         description (None | str | Unset): Detailed description of the integration
         management_credential_id (None | Unset | UUID): Optional credential for admin operations
@@ -46,13 +45,7 @@ class IntegrationCreate:
 
     name: str
     integration_type: IntegrationType
-    configuration: (
-        AAPConfiguration
-        | HTTPConfiguration
-        | LLMProviderConfiguration
-        | MCPServerConfigurationInput
-        | OpenShiftConfiguration
-    )
+    configuration: AAPConfiguration | LLMProviderConfiguration | MCPServerConfigurationInput | OpenShiftConfiguration
     description: None | str | Unset = UNSET
     management_credential_id: None | Unset | UUID = UNSET
     enabled: bool | Unset = True
@@ -65,7 +58,6 @@ class IntegrationCreate:
         from ..models.aap_configuration import AAPConfiguration
         from ..models.llm_provider_configuration import LLMProviderConfiguration
         from ..models.mcp_server_configuration_input import MCPServerConfigurationInput
-        from ..models.openshift_configuration import OpenShiftConfiguration
 
         name = self.name
 
@@ -77,8 +69,6 @@ class IntegrationCreate:
         elif isinstance(self.configuration, LLMProviderConfiguration):
             configuration = self.configuration.to_dict()
         elif isinstance(self.configuration, AAPConfiguration):
-            configuration = self.configuration.to_dict()
-        elif isinstance(self.configuration, OpenShiftConfiguration):
             configuration = self.configuration.to_dict()
         else:
             configuration = self.configuration.to_dict()
@@ -160,7 +150,6 @@ class IntegrationCreate:
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         from ..models.aap_configuration import AAPConfiguration
-        from ..models.http_configuration import HTTPConfiguration
         from ..models.initial_model_selection import InitialModelSelection
         from ..models.initial_tool_selection import InitialToolSelection
         from ..models.integration_create_labels import IntegrationCreateLabels
@@ -175,13 +164,7 @@ class IntegrationCreate:
 
         def _parse_configuration(
             data: object,
-        ) -> (
-            AAPConfiguration
-            | HTTPConfiguration
-            | LLMProviderConfiguration
-            | MCPServerConfigurationInput
-            | OpenShiftConfiguration
-        ):
+        ) -> AAPConfiguration | LLMProviderConfiguration | MCPServerConfigurationInput | OpenShiftConfiguration:
             try:
                 if not isinstance(data, dict):
                     raise TypeError()
@@ -206,19 +189,11 @@ class IntegrationCreate:
                 return configuration_type_2
             except (TypeError, ValueError, AttributeError, KeyError):
                 pass
-            try:
-                if not isinstance(data, dict):
-                    raise TypeError()
-                configuration_type_3 = OpenShiftConfiguration.from_dict(data)
-
-                return configuration_type_3
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
             if not isinstance(data, dict):
                 raise TypeError()
-            configuration_type_4 = HTTPConfiguration.from_dict(data)
+            configuration_type_3 = OpenShiftConfiguration.from_dict(data)
 
-            return configuration_type_4
+            return configuration_type_3
 
         configuration = _parse_configuration(d.pop("configuration"))
 

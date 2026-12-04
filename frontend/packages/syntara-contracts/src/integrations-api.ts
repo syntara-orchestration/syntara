@@ -305,16 +305,104 @@ export interface paths {
     patch: operations['bulk_update_integration_tools']
     trace?: never
   }
+  '/http-integrations': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List HTTP integrations
+     * @description List integrations with filtering and pagination.
+     */
+    get: operations['list_http_integrations']
+    put?: never
+    /**
+     * Create HTTP integration
+     * @description Create a new integration.
+     */
+    post: operations['create_http_integration']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/http-integrations/{integration_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get HTTP integration
+     * @description Get an integration by ID.
+     */
+    get: operations['get_http_integration']
+    put?: never
+    post?: never
+    /**
+     * Delete HTTP integration
+     * @description Delete an integration.
+     */
+    delete: operations['delete_http_integration']
+    options?: never
+    head?: never
+    /**
+     * Update HTTP integration
+     * @description Update an HTTP integration.
+     */
+    patch: operations['update_http_integration']
+    trace?: never
+  }
+  '/integration-catalog': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List catalog integrations
+     * @description List integrations with filtering and pagination.
+     */
+    get: operations['list_catalog_integrations']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/integration-catalog/{integration_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get catalog integration
+     * @description Get an integration by ID.
+     */
+    get: operations['get_catalog_integration']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
-    /**
-     * IntegrationType
-     * @description Type of external integration.
-     * @enum {string}
-     */
-    IntegrationType: 'mcp_server' | 'llm_provider' | 'ansible_automation_platform' | 'openshift' | 'http'
+    /** @enum {string} */
+    IntegrationType: 'mcp_server' | 'llm_provider' | 'ansible_automation_platform' | 'openshift'
     /**
      * IntegrationStatus
      * @description Validation status of an integration.
@@ -386,7 +474,6 @@ export interface components {
         | components['schemas']['LLMProviderConfiguration']
         | components['schemas']['AAPConfiguration']
         | components['schemas']['OpenShiftConfiguration']
-        | components['schemas']['HTTPConfiguration']
       /**
        * Management Credential Id
        * @description Optional credential for admin operations
@@ -510,7 +597,6 @@ export interface components {
             | components['schemas']['LLMProviderConfiguration']
             | components['schemas']['AAPConfiguration']
             | components['schemas']['OpenShiftConfiguration']
-            | components['schemas']['HTTPConfiguration']
           )
         | null
       /**
@@ -539,7 +625,7 @@ export interface components {
      */
     IntegrationTestConnection: {
       /** @description Type of external integration */
-      integration_type: components['schemas']['IntegrationType']
+      integration_type: components['schemas']['CatalogIntegrationType']
       /**
        * Configuration
        * @description Integration-specific configuration
@@ -587,7 +673,6 @@ export interface components {
         | components['schemas']['LLMProviderConfiguration']
         | components['schemas']['AAPConfiguration']
         | components['schemas']['OpenShiftConfiguration']
-        | components['schemas']['HTTPConfiguration']
       /** Last Validated At */
       last_validated_at?: string | null
       /** Management Credential Id */
@@ -1232,6 +1317,270 @@ export interface components {
        * @description Timestamp of the update
        */
       updated_at: string
+    }
+    /**
+     * CatalogIntegrationType
+     * @description Type of external integration.
+     * @enum {string}
+     */
+    CatalogIntegrationType: 'mcp_server' | 'llm_provider' | 'ansible_automation_platform' | 'openshift' | 'http'
+    /** @description Schema for integration API responses. */
+    CatalogIntegrationRead: components['schemas']['NamedResource'] & {
+      /**
+       * Created By
+       * @description User who created the integration
+       */
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the integration
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
+      integration_type: components['schemas']['CatalogIntegrationType']
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled?: boolean
+      /** @default unknown */
+      validation_status?: components['schemas']['IntegrationStatus']
+      /** @default global */
+      scope?: components['schemas']['IntegrationScope']
+      /**
+       * Configuration
+       * @description Integration-specific configuration
+       */
+      configuration:
+        | components['schemas']['MCPServerConfigurationInput']
+        | components['schemas']['LLMProviderConfiguration']
+        | components['schemas']['AAPConfiguration']
+        | components['schemas']['OpenShiftConfiguration']
+        | components['schemas']['HTTPConfiguration']
+      /** Last Validated At */
+      last_validated_at?: string | null
+      /** Management Credential Id */
+      management_credential_id?: string | null
+      /** Validation Error */
+      validation_error?: string | null
+      refresh_status?: components['schemas']['IntegrationRefreshStatus'] | null
+      /** Last Refreshed At */
+      last_refreshed_at?: string | null
+      /** Last Successful Refresh At */
+      last_successful_refresh_at?: string | null
+      /** Refresh Error */
+      refresh_error?: string | null
+      /**
+       * Project Ids
+       * @description IDs of projects this integration is assigned to (empty for global scope)
+       */
+      project_ids?: string[]
+      /**
+       * Total Tool Count
+       * @description Total number of tools linked to this integration
+       * @default 0
+       */
+      total_tool_count?: number
+      /**
+       * Enabled Tool Count
+       * @description Number of enabled tools linked to this integration
+       * @default 0
+       */
+      enabled_tool_count?: number
+      /**
+       * Total Model Count
+       * @description Total number of models linked to this integration
+       * @default 0
+       */
+      total_model_count?: number
+      /**
+       * Enabled Model Count
+       * @description Number of enabled models linked to this integration
+       * @default 0
+       */
+      enabled_model_count?: number
+    }
+    /** @description Return an HTTP integration. */
+    HTTPIntegrationRead: components['schemas']['NamedResource'] & {
+      /**
+       * Created By
+       * @description User who created the integration
+       */
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the integration
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
+      /**
+       * Integration Type
+       * @constant
+       */
+      integration_type: 'http'
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled?: boolean
+      /** @default unknown */
+      validation_status?: components['schemas']['IntegrationStatus']
+      /** @default global */
+      scope?: components['schemas']['IntegrationScope']
+      configuration: components['schemas']['HTTPConfiguration']
+      /** Last Validated At */
+      last_validated_at?: string | null
+      /** Management Credential Id */
+      management_credential_id?: string | null
+      /** Validation Error */
+      validation_error?: string | null
+      refresh_status?: components['schemas']['IntegrationRefreshStatus'] | null
+      /** Last Refreshed At */
+      last_refreshed_at?: string | null
+      /** Last Successful Refresh At */
+      last_successful_refresh_at?: string | null
+      /** Refresh Error */
+      refresh_error?: string | null
+      /**
+       * Project Ids
+       * @description IDs of projects this integration is assigned to (empty for global scope)
+       */
+      project_ids?: string[]
+      /**
+       * Total Tool Count
+       * @description Total number of tools linked to this integration
+       * @default 0
+       */
+      total_tool_count?: number
+      /**
+       * Enabled Tool Count
+       * @description Number of enabled tools linked to this integration
+       * @default 0
+       */
+      enabled_tool_count?: number
+      /**
+       * Total Model Count
+       * @description Total number of models linked to this integration
+       * @default 0
+       */
+      total_model_count?: number
+      /**
+       * Enabled Model Count
+       * @description Number of enabled models linked to this integration
+       * @default 0
+       */
+      enabled_model_count?: number
+    }
+    /**
+     * HTTPIntegrationCreate
+     * @description Create an HTTP integration.
+     */
+    HTTPIntegrationCreate: {
+      /**
+       * Name
+       * @description Human-readable name for the integration
+       */
+      name: string
+      /**
+       * Description
+       * @description Detailed description of the integration
+       */
+      description?: string | null
+      /**
+       * Integration Type
+       * @constant
+       */
+      integration_type: 'http'
+      configuration: components['schemas']['HTTPConfiguration']
+      /**
+       * Management Credential Id
+       * @description Optional credential for admin operations
+       */
+      management_credential_id?: string | null
+      /**
+       * Enabled
+       * @description Whether the integration is active
+       * @default true
+       */
+      enabled?: boolean
+      /**
+       * @description Visibility scope: global or project
+       * @default global
+       */
+      scope?: components['schemas']['IntegrationScope']
+      /**
+       * Labels
+       * @description Key-value labels
+       */
+      labels?: {
+        [key: string]: string
+      }
+      /**
+       * Discovered Tools
+       * @description Tools discovered during setup with enabled/disabled selections
+       */
+      discovered_tools?: components['schemas']['InitialToolSelection'][] | null
+      /**
+       * Discovered Models
+       * @description Models discovered during setup with enabled/disabled selections
+       */
+      discovered_models?: components['schemas']['InitialModelSelection'][] | null
+    }
+    /**
+     * HTTPIntegrationUpdate
+     * @description Update an HTTP integration.
+     */
+    HTTPIntegrationUpdate: {
+      /**
+       * Name
+       * @description Human-readable name for the integration
+       */
+      name?: string | null
+      /**
+       * Description
+       * @description Detailed description of the integration
+       */
+      description?: string | null
+      configuration?: components['schemas']['HTTPConfiguration'] | null
+      /**
+       * Management Credential Id
+       * @description Optional credential for admin operations
+       */
+      management_credential_id?: string | null
+      /**
+       * Enabled
+       * @description Whether the integration is active
+       */
+      enabled?: boolean | null
+      /** @description Visibility scope: global or project */
+      scope?: components['schemas']['IntegrationScope'] | null
+      /**
+       * Labels
+       * @description Key-value labels
+       */
+      labels?: {
+        [key: string]: string
+      } | null
+    }
+    /**
+     * CatalogIntegrationListResponse
+     * @description Paginated list response for integrations.
+     */
+    CatalogIntegrationListResponse: components['schemas']['ResourcesResponseBase'] & {
+      /**
+       * Resources
+       * @description Array of resources in current page
+       */
+      resources: components['schemas']['CatalogIntegrationRead'][]
+    }
+    /**
+     * HTTPIntegrationListResponse
+     * @description Paginated list of HTTP integrations.
+     */
+    HTTPIntegrationListResponse: components['schemas']['ResourcesResponseBase'] & {
+      /**
+       * Resources
+       * @description Array of resources in current page
+       */
+      resources: components['schemas']['HTTPIntegrationRead'][]
     }
     /**
      * Paginated Response Base
@@ -2316,6 +2665,258 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ToolBulkUpdateResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  list_http_integrations: {
+    parameters: {
+      query?: {
+        /** @description Maximum number of results per page */
+        limit?: components['parameters']['limitParam']
+        /** @description Pagination cursor from previous response */
+        cursor?: components['parameters']['cursorParam']
+        /** @description Sort parameter (e.g., 'name', '-created_at') */
+        sort?: components['parameters']['sortParam']
+        /** @description Include total count in response (expensive) */
+        include_total?: components['parameters']['includeTotalParam']
+        /** @description Filter by integration type */
+        integration_type?: components['schemas']['CatalogIntegrationType'] | null
+        /** @description Filter by validation status */
+        validation_status?: components['schemas']['IntegrationStatus'] | null
+        /** @description Filter by enabled status */
+        enabled?: boolean | null
+        /** @description Filter by visibility scope */
+        scope?: components['schemas']['IntegrationScope'] | null
+        /** @description Filter by management credential ID (credential used for admin operations like validation and tool/model discovery) */
+        management_credential_id?: string | null
+        /** @description Filter to integrations that are global or assigned to this project. Restricted to projects the user has RBAC access to; querying inaccessible projects returns only global integrations. */
+        project_id?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPIntegrationListResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  create_http_integration: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HTTPIntegrationCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPIntegrationRead']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  get_http_integration: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        integration_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPIntegrationRead']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  delete_http_integration: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        integration_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  update_http_integration: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        integration_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HTTPIntegrationUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPIntegrationRead']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  list_catalog_integrations: {
+    parameters: {
+      query?: {
+        /** @description Maximum number of results per page */
+        limit?: components['parameters']['limitParam']
+        /** @description Pagination cursor from previous response */
+        cursor?: components['parameters']['cursorParam']
+        /** @description Sort parameter (e.g., 'name', '-created_at') */
+        sort?: components['parameters']['sortParam']
+        /** @description Include total count in response (expensive) */
+        include_total?: components['parameters']['includeTotalParam']
+        /** @description Filter by integration type */
+        integration_type?: components['schemas']['CatalogIntegrationType'] | null
+        /** @description Filter by validation status */
+        validation_status?: components['schemas']['IntegrationStatus'] | null
+        /** @description Filter by enabled status */
+        enabled?: boolean | null
+        /** @description Filter by visibility scope */
+        scope?: components['schemas']['IntegrationScope'] | null
+        /** @description Filter by management credential ID (credential used for admin operations like validation and tool/model discovery) */
+        management_credential_id?: string | null
+        /** @description Filter to integrations that are global or assigned to this project. Restricted to projects the user has RBAC access to; querying inaccessible projects returns only global integrations. */
+        project_id?: string | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogIntegrationListResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  get_catalog_integration: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        integration_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogIntegrationRead']
         }
       }
       400: components['responses']['BadRequestError']

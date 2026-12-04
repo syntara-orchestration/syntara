@@ -234,7 +234,9 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
                 missing=missing,
             )
 
-    async def _get_or_raise(self, integration_id: UUID, *, for_update: bool = False) -> Integration:
+    async def _get_or_raise(
+        self, integration_id: UUID, *, for_update: bool = False, http_only: bool | None = None
+    ) -> Integration:
         query = select(Integration).filter(
             Integration.id == integration_id,  # type: ignore[arg-type]
         )
@@ -243,7 +245,9 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
         result = await self.session.exec(query)
         integration = result.one_or_none()
 
-        if not integration:
+        if integration is None or (
+            http_only is not None and (integration.integration_type == IntegrationType.HTTP) != http_only
+        ):
             raise IntegrationNotFoundError(integration_id)
 
         return integration
@@ -523,10 +527,11 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
         self,
         integration_id: UUID,
         *,
+        http_only: bool | None = None,
         allowed_projects: AllowedProjectsResult | None = None,
     ) -> IntegrationRead:
         """Get an integration by ID, optionally enforcing project-scoped visibility."""
-        integration = await self._get_or_raise(integration_id)
+        integration = await self._get_or_raise(integration_id, http_only=http_only)
         if allowed_projects is not None:
             await self._enforce_visibility(integration, allowed_projects)
         return await self._to_read_with_counts(integration, allowed_projects=allowed_projects)
@@ -549,6 +554,7 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
         include_total: bool = False,
         allowed_projects: AllowedProjectsResult,
         project_id: UUID | None = None,
+        http_only: bool | None = None,
     ) -> IntegrationListResponse:
         """List integrations with filtering, sorting, and pagination.
 
@@ -570,7 +576,14 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
             )
             id_restriction = self._intersect_id_restrictions(id_restriction, project_scoped_ids)
 
-        filtered_params = [(k, v) for k, v in query_params_items if k != "project_id"] if query_params_items else None
+        filtered_params = dict(query_params_items or ())
+        filtered_params.pop("project_id", None)
+        if http_only is not None:
+            excluded = [kind.value for kind in IntegrationType if (kind == IntegrationType.HTTP) != http_only]
+            # Combine the collection boundary with any exclusions supplied by the caller.
+            if existing := filtered_params.get("integration_type[not_in]"):
+                excluded.append(existing)
+            filtered_params["integration_type[not_in]"] = ",".join(excluded)
 
         response = await self.list_resources(
             model=Integration,
@@ -578,7 +591,7 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
             limit=limit,
             cursor=cursor,
             sort=sort,
-            query_params_items=filtered_params,
+            query_params_items=filtered_params.items(),
             include_total=include_total,
             id_restriction=id_restriction,
         )
@@ -733,10 +746,12 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
                 ) from exc
             raise
 
-    async def update_integration(self, integration_id: UUID, data: IntegrationUpdate) -> IntegrationRead:
+    async def update_integration(
+        self, integration_id: UUID, data: IntegrationUpdate, *, http_only: bool | None = None
+    ) -> IntegrationRead:
         """Apply partial updates to an integration."""
         try:
-            integration = await self._get_or_raise(integration_id, for_update=True)
+            integration = await self._get_or_raise(integration_id, for_update=True, http_only=http_only)
         except IntegrationNotFoundError:
             AuditEventDispatcher.dispatch(
                 IntegrationUpdateEvent(
@@ -1310,10 +1325,10 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
 
         return synced_count, updated_count, missing_count
 
-    async def delete_integration(self, integration_id: UUID) -> None:
+    async def delete_integration(self, integration_id: UUID, *, http_only: bool | None = None) -> None:
         """Hard-delete an integration and all linked resources."""
         try:
-            integration = await self._get_or_raise(integration_id, for_update=True)
+            integration = await self._get_or_raise(integration_id, for_update=True, http_only=http_only)
         except IntegrationNotFoundError:
             AuditEventDispatcher.dispatch(
                 IntegrationDeleteEvent(

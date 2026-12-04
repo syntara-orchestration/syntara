@@ -2,7 +2,7 @@
 
 The HTTP workload already consumes a declared bearer credential through the SDK callback. This change connects AO's stored integration settings and credential authorization to that invocation.
 
-1. Add a stored HTTP integration with a validated HTTPS origin and a selected HTTP Bearer Token credential. Use the existing integration API, project visibility, credential checks, and Alembic migration mechanism.
+1. Add a stored HTTP integration with a validated HTTPS origin and a selected HTTP Bearer Token credential. Use the dedicated `/api/v1/http-integrations` resource, existing project visibility, credential checks, and Alembic migration mechanism.
 2. Add an optional integration reference to the HTTP workflow node. Resolve its stored origin and authorized credential in the HTTP activity using the execution's persisted project. Require the invocation binding to match the integration's selected credential.
 3. Pass only the credential reference and a server-derived `httpEndpoint` into EP. Skip early secret resolution for EP HTTP activities. Keep correlation fields owned by shared dispatch.
 4. At credential callback time, recheck the workflow binding, project, enabled state, integration selection, and credential pairing. Return the bearer document expected by the HTTP SDK handler.
