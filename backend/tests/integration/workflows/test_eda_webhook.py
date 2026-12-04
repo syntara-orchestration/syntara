@@ -87,6 +87,12 @@ async def webhook_service_account_id(
 
 
 @pytest.fixture
+def workflow_service(session_app: FastAPI, test_db_session: AsyncSession, test_user: User) -> WorkflowService:
+    """Use the app's test evaluator for workflow service account binding checks."""
+    return WorkflowService(test_db_session, test_user, opa_client=session_app.state.authz_evaluator)
+
+
+@pytest.fixture
 def _no_temporal(session_app: FastAPI) -> Generator[None]:
     """Override Temporal dependency to return None (simulate unavailability)."""
     session_app.dependency_overrides[get_webhook_temporal_service] = lambda: None
@@ -96,8 +102,7 @@ def _no_temporal(session_app: FastAPI) -> Generator[None]:
 
 @pytest_asyncio.fixture
 async def eda_workflow(
-    test_db_session: AsyncSession,
-    test_user: User,
+    workflow_service: WorkflowService,
     test_project_id: UUID,
     webhook_service_account_id: str,
 ) -> Workflow:
@@ -121,23 +126,21 @@ async def eda_workflow(
         "edges": [{"from": "eda_trigger_1", "to": "n1"}],
     }
 
-    service = WorkflowService(test_db_session, test_user)
-    workflow, _version, _ = await service.create_workflow(
+    workflow, _version, _ = await workflow_service.create_workflow(
         name="Test EDA Workflow",
         description="Test workflow for EDA triggers",
         labels={},
         workflow_definition=workflow_definition,
         project_id=test_project_id,
     )
-    workflow, _version, _warning = await service.publish_workflow_version(workflow.id, version=1)
+    workflow, _version, _warning = await workflow_service.publish_workflow_version(workflow.id, version=1)
 
     return workflow
 
 
 @pytest_asyncio.fixture
 async def eda_workflow_with_schema(
-    test_db_session: AsyncSession,
-    test_user: User,
+    workflow_service: WorkflowService,
     test_project_id: UUID,
     webhook_service_account_id: str,
 ) -> Workflow:
@@ -171,15 +174,14 @@ async def eda_workflow_with_schema(
         "edges": [{"from": "eda_trigger_validated", "to": "n1"}],
     }
 
-    service = WorkflowService(test_db_session, test_user)
-    workflow, _version, _ = await service.create_workflow(
+    workflow, _version, _ = await workflow_service.create_workflow(
         name="Test EDA Workflow With Schema",
         description="EDA workflow with input_schema for validation tests",
         labels={},
         workflow_definition=workflow_definition,
         project_id=test_project_id,
     )
-    workflow, _version, _warning = await service.publish_workflow_version(workflow.id, version=1)
+    workflow, _version, _warning = await workflow_service.publish_workflow_version(workflow.id, version=1)
 
     return workflow
 
@@ -344,12 +346,10 @@ class TestEDAWebhookWorkflowMatching:
         self,
         base_client: AsyncClient,
         eda_workflow: Workflow,
-        test_db_session: AsyncSession,
-        test_user: User,
+        workflow_service: WorkflowService,
     ) -> None:
         """Does not trigger disabled workflows."""
-        service = WorkflowService(test_db_session, test_user)
-        await service.unpublish_workflow(eda_workflow.id)
+        await workflow_service.unpublish_workflow(eda_workflow.id)
 
         response = await base_client.post(
             "/api/v1/webhooks/eda/github-deployments",
@@ -436,16 +436,14 @@ class TestCrossTypePathIsolation:
     @pytest_asyncio.fixture
     async def shared_path_workflows(
         self,
-        test_db_session: AsyncSession,
-        test_user: User,
+        workflow_service: WorkflowService,
         test_project_id: UUID,
         webhook_service_account_id: str,
     ) -> tuple[Workflow, Workflow]:
         """Create a generic and an EDA workflow sharing the same webhook_path."""
         shared_path = "shared-path"
-        service = WorkflowService(test_db_session, test_user)
 
-        wf_a, _v_a, _ = await service.create_workflow(
+        wf_a, _v_a, _ = await workflow_service.create_workflow(
             name="Generic Webhook Workflow",
             description=None,
             labels={},
@@ -469,9 +467,9 @@ class TestCrossTypePathIsolation:
             },
             project_id=test_project_id,
         )
-        wf_a, _v_a, _warning = await service.publish_workflow_version(wf_a.id, version=1)
+        wf_a, _v_a, _warning = await workflow_service.publish_workflow_version(wf_a.id, version=1)
 
-        wf_b, _v_b, _ = await service.create_workflow(
+        wf_b, _v_b, _ = await workflow_service.create_workflow(
             name="EDA Webhook Workflow",
             description=None,
             labels={},
@@ -495,7 +493,7 @@ class TestCrossTypePathIsolation:
             },
             project_id=test_project_id,
         )
-        wf_b, _v_b, _warning = await service.publish_workflow_version(wf_b.id, version=1)
+        wf_b, _v_b, _warning = await workflow_service.publish_workflow_version(wf_b.id, version=1)
 
         return wf_a, wf_b
 
