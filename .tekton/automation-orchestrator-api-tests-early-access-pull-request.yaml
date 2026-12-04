@@ -50,7 +50,7 @@ spec:
     - name: ao-operator-revision
       value: early-access
     - name: aap-dev-revision
-      value: feat/ANSTRAT-1803
+      value: feature/execution-plane
     - name: step-types-git-url
       value: https://github.com/syntara-orchestration/syntara-step-types.git
     - name: step-types-revision
