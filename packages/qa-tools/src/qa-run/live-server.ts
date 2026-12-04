@@ -515,7 +515,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
   }
 
-  /** Stream data as bytes. The caller sets its response type before sending. */
+  /** Stream typed data separately from HTML rendering for Snyk's javascript/XSS check. */
   function streamData(response: ServerResponse, body: Buffer): void {
     Readable.from([body]).pipe(response)
   }
@@ -645,9 +645,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     if (request.method === 'POST' && url.pathname === '/live/frame') {
       if (!sameOrigin() || request.headers['content-type'] !== 'image/jpeg')
         return sendJson(response, 403, { error: 'same_origin_required' })
-      const header = request.headers['x-qa-message']
-      const rawMessage = Array.isArray(header) ? header[0] : header
-      const message = (rawMessage ?? 'Viewing the isolated browser').replace(/[<>]/g, '').slice(0, 160)
+      const message = (url.searchParams.get('message') ?? 'Viewing the isolated browser')
+        .replace(/[<>]/g, '')
+        .slice(0, 160)
       if (message.length === 0) return sendJson(response, 400, { error: 'invalid_message' })
       const width = Number(url.searchParams.get('width'))
       const height = Number(url.searchParams.get('height'))

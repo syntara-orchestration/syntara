@@ -28,6 +28,7 @@ make dev        # Start backend API (port 8000) + frontend dev server (port 5173
 The private workspace under `packages/` provides the Syn lifecycle CLI and QA
 plan/run commands. It supports Node.js `>=22.13.0 <25` (including Node 24).
 Syn also needs `uv`, Git, Make, Podman with a machine, and libmagic on macOS.
+QA run export requires `zip`. Encoding video evidence requires `ffmpeg`.
 `make install` installs the tooling workspace. To install just this workspace
 from the repository root, run:
 

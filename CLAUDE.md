@@ -41,7 +41,8 @@ change `.claude/`) is documented in
 [`.github/AI_AGENT_POLICY.md`](.github/AI_AGENT_POLICY.md).
 
 Canonical skill files live in `.agents/skills/` at the repo root.
-Workspace-specific skills use a workspace prefix. `.claude/skills/` contains
+Skills are prefixed by workspace. The cross-workspace QA skills
+`create-pr-test-plan` and `verify-pr` use their workflow names. `.claude/skills/` contains
 tracked relative symlinks to those directories for Claude Code:
 
 - **`frontend-*`** — Frontend-specific skills (coding standards, PR review, PatternFly UX, testing, Playwright E2E, library references, a11y audit)

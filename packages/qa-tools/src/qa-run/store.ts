@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { createServer } from 'node:net'
 import {
   appendFileSync,
   chmodSync,
   existsSync,
+  linkSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -54,62 +55,116 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/** Acquire a kernel-owned lock; process exit releases it without stale-file recovery. */
+function sqliteBusy(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  const errcode = 'errcode' in error ? error.errcode : undefined
+  return (
+    (typeof errcode === 'number' && ((errcode & 0xff) === 5 || (errcode & 0xff) === 6)) ||
+    /database is (?:locked|busy)|SQLITE_(?:BUSY|LOCKED)/i.test(error.message)
+  )
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function sameFile(
+  left: NonNullable<ReturnType<typeof lstatSync>>,
+  right: NonNullable<ReturnType<typeof lstatSync>>
+): boolean {
+  return left.dev === right.dev && left.ino === right.ino
+}
+
+/** Remove a stale marker without deleting a replacement that appeared after it was inspected. */
+function removeStaleMarker(lock: string): void {
+  let before: ReturnType<typeof lstatSync>
+  try {
+    before = lstatSync(lock)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
+    throw error
+  }
+  if (!before.isFile()) throw new Error('The run writer marker is not a regular file; it was left untouched.')
+  const raw = readFileSync(lock, 'utf8').trim()
+  const afterRead = lstatSync(lock)
+  if (!afterRead.isFile() || !sameFile(before, afterRead))
+    throw new Error('The run writer marker changed while checking stale ownership; retry acquisition.')
+  const pid = /^\d+$/.test(raw) ? Number(raw) : undefined
+  if (pid !== undefined && pid > 0 && processAlive(pid))
+    throw new Error(`Run directory is locked by a legacy process (${String(pid)}).`)
+
+  const stale = `${lock}.${randomUUID()}.stale`
+  renameSync(lock, stale)
+  const moved = lstatSync(stale)
+  if (!sameFile(moved, before)) {
+    const replacement = readFileSync(stale, 'utf8').trim()
+    const replacementPid = /^\d+$/.test(replacement) ? Number(replacement) : undefined
+    try {
+      linkSync(stale, lock)
+    } catch (error) {
+      throw new Error('Could not restore a replaced run writer marker.', { cause: error })
+    }
+    rmSync(stale, { force: true })
+    if (replacementPid !== undefined && replacementPid > 0 && processAlive(replacementPid))
+      throw new Error(`Run directory is locked by a legacy process (${String(replacementPid)}).`)
+    throw new Error('The run writer marker changed during stale-lock recovery; retry acquisition.')
+  }
+  rmSync(stale, { force: true })
+}
+
+/** Acquire a SQLite write transaction; the OS releases it after normal exit or a crash. */
 export async function acquireWriterLock(lock: string, timeoutMs = 120_000): Promise<() => void> {
   const canonical = join(realpathSync(dirname(lock)), basename(lock))
-  const port = 45_000 + (Number.parseInt(createHash('sha256').update(canonical).digest('hex').slice(0, 8), 16) % 10_000)
+  const { DatabaseSync } = await import('node:sqlite')
+  const database = new DatabaseSync(`${canonical}.sqlite`)
   const until = Date.now() + timeoutMs
-  while (Date.now() <= until) {
-    const server = createServer((socket) => socket.destroy())
-    const result = await new Promise<{ readonly listening: boolean; readonly error?: NodeJS.ErrnoException }>(
-      (resolve) => {
-        server.once('error', (error: NodeJS.ErrnoException) => resolve({ listening: false, error }))
-        server.listen({ host: '127.0.0.1', port, exclusive: true }, () => resolve({ listening: true }))
-      }
-    )
-    if (result.listening) {
-      server.unref()
-      let released = false
-      let markerOwned = false
-      const release = (): void => {
-        if (released) return
-        released = true
-        process.removeListener('exit', release)
-        try {
-          if (markerOwned && existsSync(lock) && readFileSync(lock, 'utf8').trim() === String(process.pid))
-            rmSync(lock, { force: true })
-        } catch {
-          /* The kernel lock is still released when the owner closes or exits. */
-        }
-        server.close()
-      }
-      process.once('exit', release)
+  let acquired = false
+  try {
+    while (Date.now() <= until) {
       try {
-        if (existsSync(lock)) {
-          let pid: number | undefined
-          try {
-            const raw = readFileSync(lock, 'utf8').trim()
-            if (/^\d+$/.test(raw)) pid = Number(raw)
-          } catch {
-            /* An unreadable legacy lock can no longer identify an owner. */
-          }
-          if (pid !== undefined && pid > 0 && processAlive(pid))
-            throw new Error(`Run directory is locked by a legacy process (${String(pid)}).`)
-          rmSync(lock, { force: true })
-        }
-        writeFileSync(lock, String(process.pid), { mode: 0o600, flag: 'wx', flush: true })
-        markerOwned = true
-        return release
+        database.exec('BEGIN IMMEDIATE')
+        acquired = true
+        break
       } catch (error) {
-        release()
-        throw error
+        if (!sqliteBusy(error)) throw error
       }
+      await delay(Math.min(50, Math.max(1, until - Date.now())))
     }
-    if (result.error?.code !== 'EADDRINUSE')
-      throw result.error ?? new Error(`Could not acquire the run writer lock: ${lock}`)
-    await new Promise((resolve) => setTimeout(resolve, Math.min(100, Math.max(1, until - Date.now()))))
+    if (!acquired) throw new Error('Run directory is locked by another process.')
+  } catch (error) {
+    database.close()
+    throw error
   }
-  throw new Error(`Run directory is locked by another process (127.0.0.1:${String(port)}).`)
+
+  let released = false
+  let markerOwned = false
+  const release = (): void => {
+    if (released) return
+    released = true
+    process.removeListener('exit', release)
+    try {
+      if (markerOwned && existsSync(canonical) && readFileSync(canonical, 'utf8').trim() === String(process.pid))
+        rmSync(canonical, { force: true })
+    } catch {
+      /* Closing the SQLite connection still releases the process lock. */
+    }
+    try {
+      database.close()
+    } catch {
+      /* The OS releases the SQLite lock when the process exits. */
+    }
+  }
+
+  try {
+    if (existsSync(canonical)) removeStaleMarker(canonical)
+    writeFileSync(canonical, String(process.pid), { mode: 0o600, flag: 'wx', flush: true })
+    markerOwned = true
+    process.once('exit', release)
+    return release
+  } catch (error) {
+    release()
+    throw error
+  }
 }
 
 /** QA run state belongs to the checkout, so keep it under the shared Git directory. */
