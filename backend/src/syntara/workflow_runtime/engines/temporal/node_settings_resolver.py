@@ -132,11 +132,6 @@ def resolve_continue_on_failure(node: ActivityNode, runtime_settings: dict[str, 
     return bool(runtime_settings.get("workflow_engine.continue_on_failure", False))
 
 
-def aap_job_template_ep_dispatch_enabled(runtime_settings: dict[str, Any]) -> bool:
-    """Return whether AAP job-template nodes dispatch to the Execution Plane."""
-    return bool(runtime_settings.get("workflow_engine.aap_job_template_ep_dispatch_enabled", False))
-
-
 def resolve_retry_policy(
     node: ActivityNode,
     runtime_settings: dict[str, Any],
