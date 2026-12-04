@@ -365,6 +365,9 @@ components:
         - kafka_retry_total
         - kafka_consume_duration_ms
         - kafka_trigger_duration_ms
+        - kafka_subscribe_stage_duration_ms
+        - kafka_subscribe_latency_ms
+        - kafka_subscribe_status
         - kafka_connect_duration_ms
         - kafka_credential_rotation_duration_ms
         - scheduled_trigger_fires_total
