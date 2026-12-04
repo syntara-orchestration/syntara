@@ -89,6 +89,11 @@ PRE_RESOLVED_MARKER = "__pre_resolved"
 # with an iteration-specific Temporal activity ID.
 LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH = "loop-wait-completion-activity-id"
 
+# Version marker for scrubbing echoed credentials out of agent prompts before dispatch.
+# Older histories scheduled agentic activities with unredacted prompts; replay must
+# keep matching those recorded activity inputs.
+AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH = "agent-prompt-credential-scrub"
+
 
 def _parse_items(items: Any) -> Any:  # noqa: ANN401
     """Parse loop items from string JSON to a list if needed."""
@@ -2283,7 +2288,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         await self._resolve_and_inject_integration(node, resolved_parameters)
 
         try:
-            if node.type == NodeType.AGENTIC and "prompt" in resolved_parameters:
+            if (
+                workflow.patched(AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH)
+                and node.type == NodeType.AGENTIC
+                and "prompt" in resolved_parameters
+            ):
                 resolved_parameters["prompt"] = self._scrub_data({"prompt": resolved_parameters["prompt"]})["prompt"]
             return await self._dispatch_node_to_executor(node, resolved_parameters, graph, timeout_seconds)
         finally:
