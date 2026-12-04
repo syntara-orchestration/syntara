@@ -73,6 +73,7 @@ class ActivitySyncEventProcessorMixin:
         metadata.pending_activity_updates[event.event_id] = {
             "activity_id": base_activity_id,
             "activity_name": base_activity_id,
+            "temporal_activity_id": attrs.activity_id,
             "_is_loop_iteration": is_loop_iteration,
             "_is_loop_control": is_loop_control,
             "_has_control_data": has_control_data,

@@ -7,7 +7,7 @@ from uuid import UUID
 
 import structlog
 from execution_plane_client.commands.bulk_work import WorkItemSelector
-from sqlmodel import col, or_, select
+from sqlmodel import col, select
 
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import AsyncSessionLocal
@@ -39,22 +39,33 @@ async def reconcile_work_item_cancellations(session: AsyncSession, client: Execu
         page = await client.list_work_items(
             limit=_PAGE_SIZE, cursor=cursor, sort="id", filters={"status": _CANCELLABLE_STATUSES}
         )
-        item_ids = [UUID(item["id"]) for item in page["resources"]]
-        if item_ids:
+        identities: set[tuple[UUID, str]] = set()
+        for item in page["resources"]:
+            runtime_context = item.get("runtime_context") or {}
+            try:
+                identities.add((UUID(runtime_context["execution_id"]), str(runtime_context["temporal_activity_id"])))
+            except (KeyError, ValueError):
+                continue
+        if identities:
+            execution_ids = {execution_id for execution_id, _ in identities}
+            temporal_activity_ids = {temporal_activity_id for _, temporal_activity_id in identities}
             rows = await session.exec(
-                select(ActivityExecution.id, ActivityExecution.execution_id, ActivityExecution.activity_name)
+                select(ActivityExecution.execution_id, ActivityExecution.temporal_activity_id)
                 .join(Execution, col(Execution.id) == col(ActivityExecution.execution_id))
                 .where(
-                    col(ActivityExecution.id).in_(item_ids),
                     Execution.status == ExecutionStatus.CANCELLED,
-                    or_(col(ActivityExecution.iteration).is_(None), col(ActivityExecution.iteration) == 0),
+                    col(ActivityExecution.execution_id).in_(execution_ids),
+                    col(ActivityExecution.temporal_activity_id).in_(temporal_activity_ids),
+                    col(ActivityExecution.temporal_activity_id).is_not(None),
                 )
             )
-            eligible = [
-                item_id
-                for item_id, execution_id, activity_name in rows.all()
-                if item_id == execution_plane_work_item_id(execution_id, activity_name)
-            ]
+            owned_item_ids = {
+                execution_plane_work_item_id(execution_id, temporal_activity_id)
+                for execution_id, temporal_activity_id in rows.all()
+                if (execution_id, temporal_activity_id) in identities
+            }
+            item_ids = {UUID(item["id"]) for item in page["resources"]}
+            eligible = sorted(owned_item_ids.intersection(item_ids))
             if eligible:
                 try:
                     await client.cancel_work_items(selector=WorkItemSelector(work_item_ids=eligible))

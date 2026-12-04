@@ -46,7 +46,19 @@ async def test_reconciliation_only_cancels_work_for_cancelled_executions(test_db
     test_execution.status = status
     await test_db_session.commit()
     client = AsyncMock()
-    client.list_work_items.return_value = {"resources": [{"id": str(item_id)}, {"id": str(uuid4())}], "next": None}
+    client.list_work_items.return_value = {
+        "resources": [
+            {
+                "id": str(item_id),
+                "runtime_context": {
+                    "execution_id": str(test_execution.id),
+                    "temporal_activity_id": "script-node",
+                },
+            },
+            {"id": str(uuid4())},
+        ],
+        "next": None,
+    }
 
     assert await reconcile_work_item_cancellations(test_db_session, client) == int(status is ExecutionStatus.CANCELLED)
     if status is ExecutionStatus.CANCELLED:

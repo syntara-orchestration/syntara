@@ -8,26 +8,38 @@ import pytest
 from syntara.execution_plane.reconciliation import reconcile_work_item_cancellations
 
 
+def _work_item(item_id, execution_id, temporal_activity_id) -> dict[str, object]:
+    return {
+        "id": str(item_id),
+        "runtime_context": {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    }
+
+
 @pytest.mark.asyncio
 async def test_reconciliation_pages_and_continues_after_a_failed_cancel():
     execution_id = uuid4()
     ids = [uuid5(execution_id, name) for name in ("first", "second", "third")]
     client = AsyncMock()
     client.list_work_items.side_effect = [
-        {"resources": [{"id": str(item)} for item in ids[:2]], "next": "page-two"},
-        {"resources": [{"id": str(ids[2])}], "next": None},
+        {
+            "resources": [
+                _work_item(item, execution_id, name) for item, name in zip(ids[:2], ("first", "second"), strict=False)
+            ],
+            "next": "page-two",
+        },
+        {"resources": [_work_item(ids[2], execution_id, "third")], "next": None},
     ]
     client.cancel_work_items.side_effect = [RuntimeError("EP unavailable"), None]
     session = AsyncMock()
     session.exec.side_effect = [
-        Mock(all=lambda: [(ids[0], execution_id, "first"), (ids[1], execution_id, "second")]),
-        Mock(all=lambda: [(ids[2], execution_id, "third")]),
+        Mock(all=lambda: [(execution_id, "first"), (execution_id, "second")]),
+        Mock(all=lambda: [(execution_id, "third")]),
     ]
 
     assert await reconcile_work_item_cancellations(session, client) == 1
     assert [call.kwargs["selector"].work_item_ids for call in client.cancel_work_items.await_args_list] == [
-        ids[:2],
-        ids[2:],
+        sorted(ids[:2]),
+        sorted(ids[2:]),
     ]
     calls = client.list_work_items.await_args_list
     assert [call.kwargs["cursor"] for call in calls] == [None, "page-two"]
@@ -41,9 +53,9 @@ async def test_failed_cancellation_can_be_retried_in_a_later_pass():
     execution_id = uuid4()
     item_id = uuid5(execution_id, "script")
     session = AsyncMock()
-    session.exec.return_value = Mock(all=lambda: [(item_id, execution_id, "script")])
+    session.exec.return_value = Mock(all=lambda: [(execution_id, "script")])
     client = AsyncMock()
-    client.list_work_items.return_value = {"resources": [{"id": str(item_id)}], "next": None}
+    client.list_work_items.return_value = {"resources": [_work_item(item_id, execution_id, "script")], "next": None}
     client.cancel_work_items.side_effect = [RuntimeError("offline"), None]
 
     assert await reconcile_work_item_cancellations(session, client) == 0
@@ -67,12 +79,29 @@ async def test_missing_ownership_is_ignored_without_deleting_work():
 async def test_unrelated_activity_identity_is_not_cancelled():
     execution_id, item_id = uuid4(), uuid4()
     session = AsyncMock()
-    session.exec.return_value = Mock(all=lambda: [(item_id, execution_id, "script")])
+    session.exec.return_value = Mock(all=lambda: [(execution_id, "script")])
     client = AsyncMock()
-    client.list_work_items.return_value = {"resources": [{"id": str(item_id)}], "next": None}
+    client.list_work_items.return_value = {"resources": [_work_item(item_id, execution_id, "script")], "next": None}
 
     assert await reconcile_work_item_cancellations(session, client) == 0
     client.cancel_work_items.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_reconciliation_matches_loop_body_temporal_activity_id():
+    execution_id = uuid4()
+    item_id = uuid5(execution_id, "node_iter_2")
+    session = AsyncMock()
+
+    session.exec.return_value = Mock(all=lambda: [(execution_id, "node_iter_2")])
+    client = AsyncMock()
+    client.list_work_items.return_value = {
+        "resources": [_work_item(item_id, execution_id, "node_iter_2")],
+        "next": None,
+    }
+
+    assert await reconcile_work_item_cancellations(session, client) == 1
+    client.cancel_work_items.assert_awaited_once()
 
 
 def test_periodic_cancellation_defaults_and_configuration(monkeypatch):
