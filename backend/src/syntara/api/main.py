@@ -51,7 +51,7 @@ from syntara.authz.exceptions import (  # noqa: F401
     RoleNameConflictError,
     RoleNotFoundError,
 )
-from syntara.core.config.base import get_settings, validate_encryption_key_at_startup
+from syntara.core.config.base import get_settings, validate_encryption_key_at_startup, validate_execution_plane_settings
 from syntara.core.database.session import AsyncSessionLocal, engine
 from syntara.core.error_handlers import (
     generic_exception_handler,
@@ -176,6 +176,7 @@ async def _lifespan_startup(app: FastAPI) -> dict[str, Any]:  # noqa: PLR0915
     Returns a dict of resources needed for shutdown.
     """
     validate_encryption_key_at_startup()
+    validate_execution_plane_settings()
     await validate_file_storage_at_startup(get_settings())
 
     # Fail fast if timezone data is missing (AAP-86297: ubi-minimal strips zone files)
