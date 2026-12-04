@@ -7,6 +7,7 @@ assignments (which reference roles by name).
 """
 
 import hashlib
+import hmac
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -29,6 +30,7 @@ BOOTSTRAP_ADMIN_FIRST_NAME = "Administrator"
 # Placeholder only — operators should change this after install (self email update is allowed).
 BOOTSTRAP_ADMIN_EMAIL = "admin@example.com"
 _BOOTSTRAP_SECRET_FINGERPRINT_PREF = "bootstrap_admin_secret_fingerprint"  # noqa: S105
+_BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE = b"syntara-bootstrap-admin-secret-v1"
 _SEED_PASSWORD_RESET_ACTOR_USERNAME = "bootstrap-seed"  # noqa: S105
 _SEED_PASSWORD_RESET_ACTOR_SOURCE = "seed"  # noqa: S105
 
@@ -324,9 +326,15 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
         if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
             _set_bootstrap_secret_fingerprint(admin_user, secret_password)
             return
-        should_resync = True
-    else:
-        should_resync = stored_fingerprint != current_fingerprint
+        logger.warning(
+            "Bootstrap admin password does not match the mounted secret and no deployment "
+            "fingerprint is stored; leaving the password unchanged. Sync with "
+            "tools/set_admin_password.py or automation-orchestrator-admin reset-password.",
+            user_id=str(admin_user.id),
+        )
+        return
+
+    should_resync = stored_fingerprint != current_fingerprint
 
     if not should_resync:
         return
@@ -381,8 +389,15 @@ async def _record_bootstrap_password_resync_security_effects(
 
 
 def _fingerprint_bootstrap_secret(plain: str) -> str:
-    """Return a stable fingerprint for bootstrap secret file contents."""
-    return hashlib.sha256(plain.encode("utf-8")).hexdigest()
+    """Return a keyed fingerprint for bootstrap secret file contents.
+
+    The value is suitable for equality checks only; it is not a password hash and
+    is useless without the server ``APP_SECRET_ENCRYPTION_KEY``.
+    """
+    from syntara.core.config.base import get_encryption_key  # noqa: PLC0415
+
+    key_material = get_encryption_key().get_secret_value().encode() + _BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE
+    return hmac.new(key_material, plain.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def _get_bootstrap_secret_fingerprint(admin_user: User) -> str | None:

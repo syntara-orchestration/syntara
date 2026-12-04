@@ -96,13 +96,14 @@ async def _run_seed(session: AsyncMock) -> None:
     users_group = MagicMock()
     default_project = MagicMock()
     default_project.id = uuid4()
+    mock_store = MagicMock()
+    mock_store.revoke_all_for_user = AsyncMock(return_value=0)
+    mock_store.increment_token_version = AsyncMock()
     with (
         patch("syntara.authz.seed._ensure_role_assignment", new_callable=AsyncMock),
         patch("syntara.authz.seed._ensure_group_membership", new_callable=AsyncMock),
-        patch(
-            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
-            new_callable=AsyncMock,
-        ),
+        patch("syntara.auth.session.create_session_store", return_value=mock_store),
+        patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch"),
     ):
         await _seed_assignments_and_admin(
             session, auth_group, admin_group, auditors_group, users_group, default_project
@@ -146,17 +147,8 @@ _BOOTSTRAP_TEST_PASSWORD = "BootstrapResync1!"  # noqa: S105
 
 
 @pytest.mark.asyncio
-async def test_seed_resyncs_password_for_existing_admin_from_current_secret() -> None:
-    """Redeploy must sync the admin password to the current secret file.
-
-    Reproduces the reported bug: when the admin user already exists in the
-    database (e.g. left over from a prior failed deployment whose seeding
-    ran before the deployment failed), seeding leaves its password_hash
-    untouched even though a subsequent successful deployment's K8s secret
-    contains a different password. The stored hash and the current secret
-    then disagree and the operator cannot log in with the password from the
-    K8s secret.
-    """
+async def test_seed_preserves_legacy_password_without_fingerprint() -> None:
+    """Pre-upgrade operator passwords must survive when no fingerprint was stored."""
     stale_hash = "stale-hash-from-failed-deployment"
     admin = User(
         id=uuid4(),
@@ -172,12 +164,8 @@ async def test_seed_resyncs_password_for_existing_admin_from_current_secret() ->
     with patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD):
         await _run_seed(session)
 
-    assert admin.password_hash is not None
-    assert admin.password_hash != stale_hash
-    assert verify_password(_BOOTSTRAP_TEST_PASSWORD, admin.password_hash)
-    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(
-        _BOOTSTRAP_TEST_PASSWORD
-    )
+    assert admin.password_hash == stale_hash
+    assert "bootstrap_admin_secret_fingerprint" not in admin.preferences
 
 
 @pytest.mark.asyncio
@@ -248,13 +236,63 @@ async def test_seed_resyncs_when_deployment_secret_fingerprint_changes() -> None
         },
     )
     session = _mock_seed_session(admin=admin)
+    mock_store = MagicMock()
+    mock_store.revoke_all_for_user = AsyncMock(return_value=3)
+    mock_store.increment_token_version = AsyncMock()
+    mock_dispatch = MagicMock()
 
-    with patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret):
-        await _run_seed(session)
+    auth_group = MagicMock()
+    admin_group = MagicMock()
+    auditors_group = MagicMock()
+    users_group = MagicMock()
+    default_project = MagicMock()
+    default_project.id = uuid4()
+    with (
+        patch("syntara.authz.seed._ensure_role_assignment", new_callable=AsyncMock),
+        patch("syntara.authz.seed._ensure_group_membership", new_callable=AsyncMock),
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
+        patch("syntara.auth.session.create_session_store", return_value=mock_store),
+        patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch", mock_dispatch),
+    ):
+        await _seed_assignments_and_admin(
+            session, auth_group, admin_group, auditors_group, users_group, default_project
+        )
 
     assert admin.password_hash is not None
     assert verify_password(new_secret, admin.password_hash)
     assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(new_secret)
+    mock_store.revoke_all_for_user.assert_awaited_once_with(admin.id)
+    mock_store.increment_token_version.assert_awaited_once_with(admin.id)
+    mock_dispatch.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_seed_skips_security_effects_when_fingerprint_unchanged() -> None:
+    """Operator password changes must not revoke sessions when the secret file is unchanged."""
+    mock_effects = AsyncMock()
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=hash_password("OperatorChanged1!"),
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(_BOOTSTRAP_TEST_PASSWORD),
+        },
+    )
+    session = _mock_seed_session(admin=admin)
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _run_seed(session)
+
+    mock_effects.assert_not_awaited()
 
 
 @pytest.mark.asyncio

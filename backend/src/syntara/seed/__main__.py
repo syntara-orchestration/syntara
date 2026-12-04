@@ -82,6 +82,9 @@ async def _main(args: argparse.Namespace) -> None:
     failed = False
     try:
         start_audit_subsystems()
+        from syntara.audit.registration import discover_and_register_all_handlers  # noqa: PLC0415
+
+        discover_and_register_all_handlers()
         from syntara.core.database.session import AsyncSessionLocal  # noqa: PLC0415
         from syntara.core.seed import get_seeders, run_seeders  # noqa: PLC0415
 
