@@ -92,6 +92,23 @@ terminal EP result through the status API. An uncertain gRPC outcome becomes
 AO, and AO fails the activity with `WorkloadOutcomeUnknownError` while
 preserving EP's WorkItem for operator investigation.
 
+While script work runs, EP can send `work.execute.partial_result` revision 1
+to the same authenticated `POST /api/execution_plane/v1/commands` endpoint.
+The command carries the ActivityExecution UUID, attempt generation, invocation
+ID, sequence, `is_last`, and a complete output snapshot. Include the same
+`runtime_context` supplied on `work.execute` so AO can correlate loop-iteration
+callbacks whose ActivityExecution rows use separate database IDs. AO records accepted
+snapshots as Temporal heartbeat details; the activity sync probe writes each
+new sequence to `ActivityExecution.output_data` and publishes the update through
+the existing live-status path. Duplicate, out-of-order, superseded-attempt,
+and post-completion snapshots are acknowledged without changing the output.
+`is_last: true` persists the final partial snapshot and stops that probe; it
+does not complete the Temporal activity. The normal completion callback still
+sets the terminal result. For script activities, the existing initial
+`STOP_MONITOR` heartbeat is not treated as the final partial-result marker.
+A probe without any Temporal heartbeat for ten
+minutes expires, and each new heartbeat resets that idle window.
+
 AO cancellation is persisted and delivered to EP by stable request ID. EP
 forwards cooperative cancellation over gRPC and only reports confirmed
 cancellation after the cold-start worker has stopped. A result received during

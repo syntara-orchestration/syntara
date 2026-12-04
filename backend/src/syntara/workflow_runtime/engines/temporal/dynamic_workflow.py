@@ -1510,7 +1510,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     # Mapping from node type to activity name.
     # Approval is NOT in this map — it needs custom args and routing logic.
     _EXECUTOR_ACTIVITY_MAP: ClassVar[dict[str, str]] = {
-        NodeType.AAP_JOB_TEMPLATE: ActivityName.AAP_JOB_TEMPLATE,
+        NodeType.AAP_JOB_TEMPLATE: ActivityName.AAP_JOB_TEMPLATE_EP,
         NodeType.AAP_WORKFLOW_JOB_TEMPLATE: ActivityName.AAP_WORKFLOW_JOB_TEMPLATE,
         NodeType.HTTP_REQUEST: ActivityName.HTTP_REQUEST,
         NodeType.INTERNAL_ACTIVITY: ActivityName.INTERNAL_ACTIVITY,
@@ -1531,8 +1531,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         extra_args: list[Any] | None = None,
     ) -> dict[str, Any]:
         """Execute an executor node via the activity map."""
-        activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
-        if not activity_name:
+        resolved_activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
+        if not resolved_activity_name:
             message = f"Unknown executor type: {node_type}"
             raise ApplicationError(message, type="ConfigError", non_retryable=True)
         args: list[Any] = [resolved_parameters, outputs]
@@ -1554,7 +1554,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         return cast(
             "dict[str, Any]",
             await workflow.execute_activity(
-                activity_name,
+                resolved_activity_name,
                 args=args,
                 activity_id=loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data),
                 start_to_close_timeout=timedelta(seconds=timeout_seconds),
@@ -2353,6 +2353,18 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         finally:
             self._scrub_activity_credentials(resolved_parameters)
 
+    def _executor_activity_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
+        """Build activity arguments that depend on the executor node type."""
+        if node_type == NodeType.AAP_JOB_TEMPLATE:
+            return [self.execution_id, node_id, self._created_by_user_id]
+        if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
+            return [self.execution_id, node_id]
+        if node_type in self._AAP_NODE_TYPES:
+            return [self.execution_id, self._created_by_user_id]
+        if node_type == NodeType.AGENTIC:
+            return [self.execution_id, self.request_id, self._project_id, self._created_by_user_id]
+        return None
+
     async def _dispatch_node_to_executor(
         self,
         node: ActivityNode,
@@ -2365,13 +2377,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         node_type = node.type
 
         if node_type in self._EXECUTOR_ACTIVITY_MAP:
-            extra_args: list[Any] | None = None
-            if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
-                extra_args = [self.execution_id, node_id]
-            elif node_type in self._AAP_NODE_TYPES:
-                extra_args = [self.execution_id, self._created_by_user_id]
-            elif node_type == NodeType.AGENTIC:
-                extra_args = [self.execution_id, self.request_id, self._project_id, self._created_by_user_id]
+            extra_args = self._executor_activity_extra_args(node_type, node_id)
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}

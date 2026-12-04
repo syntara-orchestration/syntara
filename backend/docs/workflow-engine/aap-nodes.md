@@ -2,16 +2,18 @@
 
 ## Overview
 
-The AAP nodes launch and monitor jobs on an Ansible Automation Platform controller. Both node types (`aap_job_template` and `aap_workflow_job_template`) follow the same fire-and-poll execution pattern with early output delivery via Temporal heartbeats.
+The AAP nodes launch jobs on an Ansible Automation Platform controller. `aap_job_template` is always dispatched to the Execution Plane, where the AAP Job Template Action runs. `aap_workflow_job_template` continues to run as a Temporal activity in the native worker.
 
 For configuration fields, see `AAPJobTemplateExecutorParameters` and `AAPWorkflowJobTemplateExecutorParameters` in `workflow_core/models.py`. For output fields, see `AAPJobTemplateOutput` and `AAPWorkflowJobTemplateOutput` in the same file.
 
-## Execution Pattern: Fire and Poll
+## Workflow Job Template: Fire and Poll
+
+The fire-and-poll flow below describes `aap_workflow_job_template`, which runs in the native Temporal worker. `aap_job_template` runs through the Execution Plane dispatcher and the AAP Job Template Action instead.
 
 ```mermaid
 sequenceDiagram
     participant Engine as Workflow Engine
-    participant Activity as AAP Activity
+    participant Activity as AAP Workflow Job Template Activity
     participant AAP as AAP Controller
     participant Sync as activity_sync_service
     participant DB as PostgreSQL
@@ -35,13 +37,13 @@ sequenceDiagram
 
 ### Why Fire-and-Poll (Not Webhooks)?
 
-AAP lacks an outbound webhook/callback mechanism to notify Temporal of job completion. For the general rationale behind fire-and-poll (vs. async completion), see [Workflow Engine Overview — Execution Patterns](workflow-engine-overview.md#why-fire-and-poll-for-aap-job-template). The detailed mechanics — heartbeat-based early output, two-phase probe, and poll loop — are specific to AAP and documented below.
+AAP lacks an outbound webhook/callback mechanism to notify Temporal of job completion. The native Workflow Job Template activity therefore polls AAP and uses Temporal heartbeats for liveness and early output. For the general rationale behind fire-and-poll (vs. async completion), see [Workflow Engine Overview — Execution Patterns](workflow-engine-overview.md#why-fire-and-poll-for-aap-job-template). The detailed mechanics — heartbeat-based early output, two-phase probe, and poll loop — are specific to this native activity and documented below.
 
 Poll interval is configurable via `aap_poll_interval_seconds`.
 
 ## Early Output via Heartbeat
 
-The most important design pattern in these nodes: **job ID and job URL are available to the UI before the AAP job finishes.**
+For the native Workflow Job Template activity, **job ID and job URL are available to the UI before the AAP job finishes.**
 
 Immediately after launch (before polling begins), the activity sends a Temporal heartbeat with `partial_output`:
 
@@ -55,7 +57,7 @@ The `activity_sync_service`'s **describe probe** detects this heartbeat and writ
 1. **Phase 1**: Detect activity STARTED state → update DB status to RUNNING
 2. **Phase 2**: Detect `HEARTBEAT_STOP_MONITOR` flag → extract `partial_output` and persist to DB as `SyntheticPartialOutput`
 
-Once the probe sees `stop_monitor: true`, it exits — the activity continues sending heartbeats to Temporal during polling (to extend the activity timeout), but the sync service no longer needs to probe.
+Once the probe sees `stop_monitor: true`, it exits — the activity continues sending heartbeats to Temporal during polling (to extend the activity timeout), but the sync service no longer needs to probe. Callback-driven activities can send multiple partial snapshots; their probe persists each new sequence and exits when the callback sets `stop_monitor: true`. For either path, a probe with no heartbeat for ten minutes expires as a safety limit. Each fresh heartbeat restarts that idle window.
 
 **Why this matters**: Users can click through to the AAP job output page to monitor progress while the node is still running. Without early output, they'd have to wait for the entire job to complete before seeing the job URL.
 
@@ -67,11 +69,11 @@ Where `job_type` is `playbook` (job templates) or `workflow` (workflow job templ
 
 ## Resource Resolution
 
-Both node types support referencing AAP resources by ID or by name. Name-based references are resolved to IDs at launch time via AAP API calls:
+Both node types support referencing AAP resources by ID or by name. Name-based references are resolved to IDs at launch time via AAP API calls. Job Template resolution runs inside the EP Action; Workflow Job Template resolution runs in the native activity:
 
-- **Template**: `_resolve_job_template_id()` / `_resolve_workflow_job_template_id()`
-- **Inventory**: `_resolve_inventory_id()` (optional)
-- **Instance group**: `_resolve_instance_group_id()` (job templates only)
+- **Template**: Resolved by the EP Action for Job Templates and by the native activity for Workflow Job Templates
+- **Inventory**: Optional for Job Templates
+- **Instance group**: Optional for Job Templates
 - **Credentials**: name-to-ID resolution (job templates only)
 - **Labels**: name-to-ID resolution with **auto-creation** for missing labels
 
@@ -87,7 +89,7 @@ AAP **execution** nodes require an **AAP integration** (`integration_id` on the 
 
 ## Cancellation Propagation
 
-When a Syntara execution is cancelled, the Temporal activity receives `CancelledError`. The `handle_cancellation()` function in `aap_common.py`:
+When a Syntara execution is cancelled, the native Workflow Job Template activity receives `CancelledError`. The `handle_cancellation()` function in `aap_common.py`:
 
 1. Detects `activity.is_cancelled()`
 2. Sends `POST /api/controller/v2/{job_type}/{job_id}/cancel/` to AAP (best-effort — failure is logged, not retried)
@@ -116,13 +118,13 @@ HTTP 5xx or connection errors during the poll loop are **absorbed** — logged a
 | Job-specific config | `verbosity`, `job_type`, `forks`, `job_slicing`, `diff_mode`, `instance_group`, `credentials` | `scm_branch` |
 | Resource resolution | Supports inventory, instance group, and credential name-to-ID resolution | No inventory/instance group/credential overrides |
 
-Both node types use the same terminal status set (`AAP_JOB_TERMINAL_STATUSES` in `aap_common.py`), which includes `canceled`, `failed`, `error`, and `successful`. The execution pattern, authentication, polling, heartbeat, and cancellation logic are identical — shared via `aap_common.py`.
+Both node types use the same terminal status set (`AAP_JOB_TERMINAL_STATUSES` in `aap_common.py`), which includes `canceled`, `failed`, `error`, and `successful`. The native Workflow Job Template activity shares helpers from `aap_common.py`; the Job Template Action runs in the Execution Plane.
 
 ## Key Files
 
 | File | What it does |
 |------|-------------|
-| `workflow_runtime/engines/temporal/activities/aap_job_template_activity.py` | Job template activity: config validation, launch, poll, output |
+| `workflow_runtime/engines/temporal/activities/ep/aap_job_template_dispatch_activity.py` | Dispatches Job Template actions to the Execution Plane |
 | `workflow_runtime/engines/temporal/activities/aap_workflow_job_template_activity.py` | Workflow job template activity (same pattern) |
 | `workflow_runtime/engines/temporal/activities/aap_common.py` | Shared: `resolve_aap_auth()`, `poll_until_complete()`, `handle_cancellation()`, `build_aap_job_url()` |
 | `workflow_core/models.py` | `AAPJobTemplateExecutorParameters`, `AAPWorkflowJobTemplateExecutorParameters`, output models |
