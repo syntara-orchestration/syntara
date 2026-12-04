@@ -369,9 +369,10 @@ class TestPaddedLoginCannotUseSpoofedName:
     ) -> None:
         """A username stored in decomposed form (NFD) cannot sign in until renamed.
 
-        Login composes accents with NFKC, so a row stored before this change
-        as "jose" + combining acute no longer matches. The pre-upgrade query
-        in the PR description lists these rows so an admin can rename them.
+        Login composes accents with NFKC, so a row still stored as "jose" +
+        combining acute no longer matches. The normalize_stored_usernames
+        migration rewrites such rows on upgrade, so this only applies to a row
+        written in that form after the migration ran.
         """
         await user_factory(username="jose\u0301", email="nfd-user@example.com")
 
