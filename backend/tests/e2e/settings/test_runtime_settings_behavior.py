@@ -109,7 +109,7 @@ def test_script_timeout_setting_affects_execution(
             "e2e-settings-script-timeout",
             {
                 "name": "runtime_setting",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
@@ -153,7 +153,7 @@ def test_max_loop_iterations_setting_affects_execution(
             "e2e-settings-max-loop",
             {
                 "name": "runtime_setting",
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {

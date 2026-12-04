@@ -87,7 +87,7 @@ async def test_delete_workflow_cascades_executions_and_versions(
         id=version_id,
         workflow_id=workflow_id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name="cascade-test"),
         created_by=test_user.id,
     )
@@ -145,7 +145,7 @@ async def test_delete_workflow_blocked_by_active_execution(
         id=version_id,
         workflow_id=workflow_id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name="active-exec-test"),
         created_by=test_user.id,
     )
@@ -201,7 +201,7 @@ async def test_delete_workflow_cleans_up_approval_requests(
         id=version_id,
         workflow_id=workflow_id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name="approval-cleanup"),
         created_by=test_user.id,
     )

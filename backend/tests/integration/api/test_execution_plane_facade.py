@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 from uuid import uuid4
 
+import httpx
 import pytest
 import respx
 from execution_plane_client.catalog import CommandCatalog
@@ -51,7 +52,6 @@ _TARGET_1: dict[str, Any] = {
     "status_message": None,
     "labels": {},
     "created_at": "2026-10-01T00:00:00Z",
-    "last_ran_at": None,
 }
 
 _TARGET_2: dict[str, Any] = {
@@ -75,10 +75,18 @@ _WORK_ITEM_1: dict[str, Any] = {
 
 @pytest.fixture(autouse=True)
 def _ep_settings(override_settings: Callable[..., AbstractContextManager[object]]) -> Generator[None, None, None]:
-    """Point the EP client at the respx test base URL and supply a dummy JWT."""
+    """Point the EP client at the respx test base URL and supply a dummy JWT.
+
+    s2s_tls_enabled is on because the client refuses an https EP URL without
+    it; the mTLS context builder is stubbed out so no
+    certificate material is needed — respx intercepts the transport anyway.
+    """
     with (
-        override_settings(ep_api_url=_EP_BASE),
+        override_settings(ep_api_url=_EP_BASE, s2s_tls_enabled=True),
         patch.object(ep_client_module, "create_ep_service_token", return_value="test-token"),
+        patch.object(
+            ep_client_module, "build_internal_http_client", side_effect=lambda **kwargs: httpx.AsyncClient(**kwargs)
+        ),
     ):
         yield
 
@@ -229,13 +237,27 @@ class TestExecutionTargetsPagination:
         auth_client: AsyncClient,
     ) -> None:
         """Validate sort field against EP sortable fields metadata."""
-        # last_ran_at is filterable but NOT sortable
+        # Removed target fields are not sortable
         resp = await auth_client.get(
             "/api/execution_plane/v1/execution_targets",
             params={"sort": "last_ran_at"},
         )
         assert resp.status_code == 422
         assert "Invalid sort field: last_ran_at" in resp.json()["detail"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("field", ["last_ran_at", "last_ran_at[gte]"])
+    async def test_removed_last_ran_at_filter_returns_422(
+        self,
+        auth_client: AsyncClient,
+        field: str,
+    ) -> None:
+        resp = await auth_client.get(
+            "/api/execution_plane/v1/execution_targets",
+            params={field: "2026-01-01T00:00:00Z"},
+        )
+        assert resp.status_code == 422
+        assert "Invalid filter field: last_ran_at" in resp.json()["detail"]
 
     @pytest.mark.asyncio
     async def test_invalid_filter_field_returns_422(

@@ -15,7 +15,7 @@ function makeActivity(id: string, type: string, name?: string): Activity {
 // Helper to create a WorkflowDefinition
 function makeWorkflow(activities: Activity[], triggers: Activity[] = []) {
   return {
-    schema_version: '2.0.0' as const,
+    schema_version: '2.1.0' as const,
     name: 'test-workflow',
     description: '',
     triggers,

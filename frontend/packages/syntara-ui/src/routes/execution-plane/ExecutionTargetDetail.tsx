@@ -9,7 +9,7 @@ import {
   Switch,
   Title,
 } from '@patternfly/react-core'
-import { RhUiArrowLeftIcon, RhUiEditIcon, RhUiSearchIcon, RhUiSyncIcon } from '@patternfly/react-icons'
+import { RhUiArrowLeftIcon, RhUiSearchIcon, RhUiSyncIcon } from '@patternfly/react-icons'
 import type { ExecutionPlaneAPI } from '@syntara/contracts'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -30,6 +30,7 @@ import { SynPanel } from '../../components/layout/SynPanel'
 import { SynPanelContentStack } from '../../components/layout/SynPanelContentStack'
 import { SynErrorState } from '../../components/states/SynErrorState'
 import { useQueryState } from '../../components/states/useQueryState'
+import { SynDetailEditLink } from '../../components/SynDetailEditLink'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
 import { SynLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
@@ -183,15 +184,9 @@ function ExecutionTargetDetailToolbar({
         />
       </DisabledWithTooltip>
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        {permissions.canUpdate ? (
-          <SynLink to={editPath} variant="primary" icon={<RhUiEditIcon />}>
-            Edit execution target
-          </SynLink>
-        ) : (
-          <Button variant="primary" icon={<RhUiEditIcon />} isAriaDisabled>
-            Edit execution target
-          </Button>
-        )}
+        <SynDetailEditLink to={editPath} isAriaDisabled={!permissions.canUpdate}>
+          Edit execution target
+        </SynDetailEditLink>
       </DisabledWithTooltip>
       <SynKebabMenu
         actions={[

@@ -88,7 +88,7 @@ async def stub_setup_scheduled_execution(workflow_id_str: str, trigger_node_id: 
 _SCHEDULE_TEST_ACTIVITIES.append(stub_setup_scheduled_execution)
 
 SIMPLE_WORKFLOW = {
-    "schema_version": "2.0.0",
+    "schema_version": "2.1.0",
     "name": "auth-test",
     "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
     "nodes": [
@@ -182,6 +182,7 @@ class TestWorkflowAuthIntegration:
             launcher_result = await asyncio.wait_for(handle.result(), timeout=60)
             assert "execution_id" in launcher_result
 
+    @pytest.mark.parametrize("test_workflow_definition", [SIMPLE_WORKFLOW], indirect=True)
     async def test_schedule_baked_auth_header_accepted(
         self, temporal_env: WorkflowEnvironment, test_execution: Execution
     ) -> None:
@@ -225,6 +226,7 @@ class TestWorkflowAuthIntegration:
             workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
             assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
 
+    @pytest.mark.parametrize("test_workflow_definition", [SIMPLE_WORKFLOW], indirect=True)
     async def test_authorized_workflow_succeeds(
         self, temporal_env: WorkflowEnvironment, test_execution: Execution
     ) -> None:

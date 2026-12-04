@@ -43,7 +43,7 @@ class WorkflowFactory:
         version = WorkflowVersion(
             workflow_id=wf.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=create_minimal_workflow_definition(name=name),
             created_by=self.user.id,
         )
@@ -208,7 +208,7 @@ async def get_or_create_builtin_agent_workflow(
     version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=workflow_definition,
         created_by=user.id,
     )

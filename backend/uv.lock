@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12, <3.15"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -975,14 +975,14 @@ wheels = [
 
 [[package]]
 name = "execution-plane-client"
-version = "0.1.27"
+version = "0.1.32"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f2/1f/7d3cfc4b6f080efcfab9127ab1ecddfae02fcf68ccc8ea67892000dfe81c/execution_plane_client-0.1.27.tar.gz", hash = "sha256:60ff35261f039b48421f585bf3d1ecafcd42b3043680c3225ce1cb5ae95ce009", size = 21559, upload-time = "2026-11-24T01:06:06.526Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6c/01/95984a97cef5de64207fe1a0a5df687679e0b4947b116ecc3fa906e1c42e/execution_plane_client-0.1.32.tar.gz", hash = "sha256:a32f2cdf530879f298b8e04d024c8240aaa14a284b45e83744d998d95ddc609f", size = 21600, upload-time = "2026-12-03T07:23:17.321Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/12/20/5bf84d695145286580b527d987231b3ac7787e6c8e8dbb869a604a79f86d/execution_plane_client-0.1.27-py3-none-any.whl", hash = "sha256:f3bff596555a6f15393bfd83c416d319e9a48e2ac9bd3001131cf66cc0d7c6c7", size = 34063, upload-time = "2026-11-24T01:06:05.527Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/cf/ef4839844407fdb5e72969828e6ec402782e348a931478052c0715e58ac2/execution_plane_client-0.1.32-py3-none-any.whl", hash = "sha256:bb96c510edd676134c12f8f2af293924f74062a546d226a9749790fac6409f1d", size = 34165, upload-time = "2026-12-03T07:23:16.384Z" },
 ]
 
 [[package]]
@@ -4455,7 +4455,7 @@ requires-dist = [
     { name = "boto3-stubs", extras = ["s3"], marker = "extra == 'dev'", specifier = ">=1.35.0" },
     { name = "cachetools", specifier = ">=5.0" },
     { name = "cryptography", specifier = ">=48.0.1" },
-    { name = "execution-plane-client", specifier = ">=0.1.27,<0.2.0" },
+    { name = "execution-plane-client", specifier = ">=0.1.32,<0.2.0" },
     { name = "fastapi", specifier = ">=0.135.0" },
     { name = "fastmcp", marker = "extra == 'dev'", specifier = ">=3.2.0,<4.0.0" },
     { name = "filelock", specifier = ">=4.2.1" },

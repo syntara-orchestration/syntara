@@ -114,7 +114,12 @@ async def temporal_env(
         work_item_activity_ids[work_item_id] = (execution_id, activity_id, temporal_workflow_id, node_type)
         return work_item_id
 
-    async def deliver_completion(work_item_id: UUID, status: str, result: dict[str, Any]) -> None:
+    async def deliver_completion(
+        work_item_id: UUID,
+        status: str,
+        result: dict[str, Any],
+        runtime_context: dict[str, Any],
+    ) -> None:
         await asyncio.sleep(0.1)
         execution_id, activity_id, temporal_workflow_id, node_type = work_item_activity_ids[work_item_id]
         async with test_db_session_factory() as session:
@@ -143,7 +148,7 @@ async def temporal_env(
                 work_id=work_item_id,
                 status=CompletionStatus(status),
                 result=result,
-                runtime_context={},
+                runtime_context=runtime_context,
             )
         if not delivered:
             message = f"No activity found for fake Execution Plane work item {work_item_id}"
