@@ -12,15 +12,19 @@ from uuid import UUID, uuid4
 
 import pytest
 from execution_plane_client.models.work_item import WorkItemStatus
+from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from syntara.agent_orchestrator.executor import container_runtime as runtime
-from syntara.agent_orchestrator.models.context_data import InvocationContextData
+from syntara.agent_orchestrator.models.agent_state import AgentStateFactory
+from syntara.agent_orchestrator.models.context_data import InvocationContextData, InvocationMetadata
+from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.execution_plane.client import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 
 if TYPE_CHECKING:
     from syntara.agent_orchestrator.models.invocation import Invocation
+    from syntara.agent_orchestrator.services.orchestration_service import OrchestrationService
 
 
 def _context(*, timeout: int = 5) -> InvocationContextData:
@@ -29,12 +33,12 @@ def _context(*, timeout: int = 5) -> InvocationContextData:
         activity_id="agent-node",
         activity_name="Agent",
         timeout_seconds=timeout,
-        metadata={"request_id": str(uuid4())},
+        metadata=InvocationMetadata(request_id=str(uuid4())),
     )
 
 
-def _invocation() -> SimpleNamespace:
-    return SimpleNamespace(id=uuid4(), session_id="session-1", prompt="Find the answer")
+def _invocation() -> Invocation:
+    return cast("Invocation", SimpleNamespace(id=uuid4(), session_id="session-1", prompt="Find the answer"))
 
 
 def _resolved_execution() -> dict[str, Any]:
@@ -78,7 +82,7 @@ def _mock_submit_dependencies(monkeypatch: pytest.MonkeyPatch, client: object) -
     monkeypatch.setattr(runtime, "get_settings", lambda: SimpleNamespace(ep_request_timeout_seconds=20))
     monkeypatch.setattr(runtime, "_runtime_context", AsyncMock(return_value={"execution_id": ctx.execution_id}))
     monkeypatch.setattr(runtime, "ExecutionPlaneHttpClient", lambda **_kwargs: client)
-    monkeypatch.setattr(runtime.activity, "heartbeat", MagicMock())
+    monkeypatch.setattr(activity, "heartbeat", MagicMock())
     return execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
 
 
@@ -125,7 +129,7 @@ async def test_submit_and_wait_submits_stable_work_and_returns_result(monkeypatc
     )
     _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
 
-    result = await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {"contract_version": 1})
+    result = await runtime._submit_and_wait(invocation, ctx, {"contract_version": 1})
 
     assert result == {"output": {"content": "ok"}}
     client.submit_command.assert_awaited_once()
@@ -148,7 +152,7 @@ async def test_submit_and_wait_recovers_conflict_and_normalizes_non_mapping_resu
     )
     _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
 
-    result = await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+    result = await runtime._submit_and_wait(invocation, ctx, {})
 
     assert result == {}
     client.get_work_item.assert_awaited_once_with(work_item_id=work_id)
@@ -167,7 +171,7 @@ async def test_submit_and_wait_rejects_invalid_receipt_and_terminal_failed_work(
     )
     _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
     with pytest.raises(ApplicationError) as error:
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentRuntimeProtocolError"
 
     work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
@@ -179,7 +183,7 @@ async def test_submit_and_wait_rejects_invalid_receipt_and_terminal_failed_work(
         "result": {"error": "agent failed", "error_type": "AgentFailed"},
     }
     with pytest.raises(ApplicationError) as error:
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentFailed"
 
 
@@ -193,21 +197,21 @@ async def test_submit_and_wait_validates_registered_plugin_and_input_schema(
     _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
     monkeypatch.setattr(runtime, "get_execution_plane_plugin", AsyncMock(return_value=None))
     with pytest.raises(ApplicationError) as error:
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentRuntimeConfigError"
 
     monkeypatch.setattr(
         runtime, "get_execution_plane_plugin", AsyncMock(return_value=_plugin(resolved_execution={"bad": True}))
     )
     with pytest.raises(ApplicationError) as error:
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentRuntimeConfigError"
 
     plugin = _plugin()
     plugin.resolved_execution = {"bindings": []}
     monkeypatch.setattr(runtime, "get_execution_plane_plugin", AsyncMock(return_value=plugin))
     with pytest.raises(ApplicationError) as error:
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentRuntimeConfigError"
 
     plugin = _plugin()
@@ -216,7 +220,7 @@ async def test_submit_and_wait_validates_registered_plugin_and_input_schema(
         runtime, "execution_plane_plugin_input_schema", lambda _plugin: {"type": "object", "required": ["x"]}
     )
     with pytest.raises(ApplicationError) as error:
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentRuntimeConfigError"
 
 
@@ -228,7 +232,7 @@ async def test_submit_and_wait_translates_unavailable_and_non_conflict_rejection
     invocation = _invocation()
     _mock_submit_dependencies(monkeypatch, _AsyncContext(None, ExecutionPlaneUnavailableError()))
     with pytest.raises(ApplicationError) as error:
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "ExecutionPlaneUnavailable"
 
     work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
@@ -239,7 +243,7 @@ async def test_submit_and_wait_translates_unavailable_and_non_conflict_rejection
     )
     _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
     with pytest.raises(ExecutionPlaneRejectedError):
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert client.get_work_item.await_count == 0
     assert work_id
 
@@ -262,9 +266,9 @@ async def test_submit_and_wait_times_out_and_cancels_work(monkeypatch: pytest.Mo
     async def expire(_duration: float) -> None:
         await real_sleep(1.05)
 
-    monkeypatch.setattr(runtime.asyncio, "sleep", expire)
+    monkeypatch.setattr(asyncio, "sleep", expire)
     with pytest.raises(ApplicationError) as error:
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentRuntimeTimeout"
     client.cancel_work_items.assert_awaited_once()
 
@@ -280,7 +284,7 @@ async def test_submit_and_wait_cancels_work_on_task_cancellation(monkeypatch: py
     monkeypatch.setattr(runtime, "ExecutionPlaneHttpClient", lambda **_kwargs: next(clients))
 
     with pytest.raises(asyncio.CancelledError):
-        await runtime._submit_and_wait(cast("Invocation", invocation), ctx, {})
+        await runtime._submit_and_wait(invocation, ctx, {})
     cleanup.cancel_work_items.assert_awaited_once()
 
 
@@ -314,7 +318,7 @@ async def test_execute_container_agent_builds_result_and_signals_completion(monk
         "prompt": "expanded prompt",
         "context_package": {"package_id": "context-1", "citations": ["doc-1"], "grounding_score": 0.9},
     }
-    monkeypatch.setattr(runtime.AgentStateFactory, "create_initial_state", MagicMock(return_value={"initial": True}))
+    monkeypatch.setattr(AgentStateFactory, "create_initial_state", MagicMock(return_value={"initial": True}))
     orchestrator_agent = SimpleNamespace(execute=AsyncMock(return_value=prepared_state))
     monkeypatch.setattr(runtime, "OrchestratorAgent", lambda _manager: orchestrator_agent)
     schema_model = SimpleNamespace(model_json_schema=MagicMock(return_value={"type": "string"}))
@@ -353,7 +357,7 @@ async def test_execute_container_agent_builds_result_and_signals_completion(monk
     )
     monkeypatch.setattr(runtime, "_submit_and_wait", submitted)
     monkeypatch.setattr(runtime, "get_metrics_recorder", MagicMock(return_value=SimpleNamespace(record=MagicMock())))
-    monkeypatch.setattr(runtime.AuditEventDispatcher, "dispatch", MagicMock())
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
     monkeypatch.setattr(runtime, "aggregate_token_usage", lambda _entries: (2, 3, 5, {}))
     monkeypatch.setattr(runtime, "get_invocation_stream_id", lambda _id: "stream-1")
 
@@ -367,7 +371,11 @@ async def test_execute_container_agent_builds_result_and_signals_completion(monk
     monkeypatch.setattr(runtime, "StreamClient", StreamContext)
 
     result = await runtime.execute_container_agent(
-        cast("Invocation", invocation), orchestration, ctx, cast("Any", None), {"type": "object"}
+        invocation,
+        cast("OrchestrationService", orchestration),
+        ctx,
+        cast("Any", None),
+        {"type": "object"},
     )
 
     assert result["content"] == "answer"
@@ -378,7 +386,9 @@ async def test_execute_container_agent_builds_result_and_signals_completion(monk
     assert result["response_metadata"]["stream_id"] == "stream-1"
     assert prepared_state["messages"] == []
     orchestration._handle_completion_callback.assert_awaited_once()
-    assert submitted.await_args.args[2]["tools"] == [
+    submit_args = submitted.await_args
+    assert submit_args is not None
+    assert submit_args.args[2]["tools"] == [
         {"handle": "tool-1", "name": "lookup", "description": "find", "input_schema": {"type": "string"}},
         {"handle": "tool-2", "name": "browse", "description": "", "input_schema": {"type": "object"}},
         {"handle": "tool-3", "name": "other", "description": "", "input_schema": {"type": "object", "properties": {}}},
@@ -392,12 +402,10 @@ async def test_execute_container_agent_rejects_invalid_context_tools_and_result(
     invocation = _invocation()
     handler = runtime.execute_container_agent
     with pytest.raises(ApplicationError):
-        await handler(
-            cast("Invocation", invocation), cast("Any", None), InvocationContextData(), cast("Any", None), None
-        )
+        await handler(invocation, cast("Any", None), InvocationContextData(), cast("Any", None), None)
 
     ctx = _context()
-    monkeypatch.setattr(runtime.AgentStateFactory, "create_initial_state", MagicMock(return_value={"prompt": "p"}))
+    monkeypatch.setattr(AgentStateFactory, "create_initial_state", MagicMock(return_value={"prompt": "p"}))
     monkeypatch.setattr(
         runtime, "OrchestratorAgent", lambda _manager: SimpleNamespace(execute=AsyncMock(return_value={"prompt": "p"}))
     )
@@ -405,7 +413,7 @@ async def test_execute_container_agent_rejects_invalid_context_tools_and_result(
         context_manager=object(), _get_tools=AsyncMock(return_value=[SimpleNamespace(metadata={}, name="bad")])
     )
     with pytest.raises(ApplicationError) as error:
-        await handler(cast("Invocation", invocation), orchestration, ctx, cast("Any", None), None)
+        await handler(invocation, cast("OrchestrationService", orchestration), ctx, cast("Any", None), None)
     assert error.value.type == "AgentToolConfigError"
 
     orchestration._get_tools.return_value = []
@@ -414,7 +422,7 @@ async def test_execute_container_agent_rejects_invalid_context_tools_and_result(
     )
     monkeypatch.setattr(runtime, "_submit_and_wait", AsyncMock(return_value={"output": {"content": 123}}))
     monkeypatch.setattr(runtime, "get_metrics_recorder", MagicMock(return_value=SimpleNamespace(record=MagicMock())))
-    monkeypatch.setattr(runtime.AuditEventDispatcher, "dispatch", MagicMock())
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
     with pytest.raises(ApplicationError) as error:
-        await handler(cast("Invocation", invocation), orchestration, ctx, cast("Any", None), None)
+        await handler(invocation, cast("OrchestrationService", orchestration), ctx, cast("Any", None), None)
     assert error.value.type == "AgentRuntimeProtocolError"
