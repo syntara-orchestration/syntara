@@ -236,10 +236,10 @@ function StartDateTimeField({
   )
 }
 
-function buildEndDateValidators(startDate: string): ((date: Date) => string)[] {
+function buildEndDateValidators(startDate: string, endDate: string): ((date: Date) => string)[] {
   return [
     (date: Date) => {
-      if (!startDate) return ''
+      if (!startDate || !endDate) return ''
       const start = new Date(`${startDate}T00:00:00`)
       return date < start ? 'End date must be on or after the start date.' : ''
     },
@@ -251,7 +251,7 @@ function EndDateField({
   startDate,
   dispatch,
 }: Readonly<{ endDate: string; startDate: string; dispatch: DispatchBuilder }>) {
-  const validators = useMemo(() => buildEndDateValidators(startDate), [startDate])
+  const validators = useMemo(() => buildEndDateValidators(startDate, endDate), [endDate, startDate])
   const endBeforeStart = Boolean(endDate && startDate && endDate < startDate)
 
   return (
@@ -396,8 +396,16 @@ export function ScheduleBuilderFields({
   error = false,
   errorMessage,
 }: ScheduleBuilderFieldsProps) {
-  const { state, dispatch } = useScheduleBuilder(value, timezone, onChange)
+  const { state, dispatch, emitTimezoneChange } = useScheduleBuilder(value, timezone, onChange)
   const { startDate, startTime, endDate, frequency, intervalCount } = state
+  const handleTimezoneChange = useCallback(
+    (nextTimezone: string) => {
+      if (!onTimezoneChange) return
+      onTimezoneChange(nextTimezone)
+      if (nextTimezone !== timezone) emitTimezoneChange(nextTimezone)
+    },
+    [emitTimezoneChange, onTimezoneChange, timezone]
+  )
 
   return (
     <Stack hasGutter data-testid="schedule-builder-fields">
@@ -406,7 +414,7 @@ export function ScheduleBuilderFields({
         startTime={startTime}
         timezone={timezone}
         dispatch={dispatch}
-        onTimezoneChange={onTimezoneChange}
+        onTimezoneChange={handleTimezoneChange}
         required={required}
         error={error}
         errorMessage={errorMessage}
