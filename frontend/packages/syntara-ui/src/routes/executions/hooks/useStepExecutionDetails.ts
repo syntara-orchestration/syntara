@@ -15,6 +15,12 @@ type StepExecutionDetails = {
   refetch: () => Promise<unknown>
 }
 
+export type UseStepExecutionDetailsOptions = {
+  iteration?: number | null
+  /** Client-side output when the backend has no ActivityExecution (e.g. skipped mock data) */
+  fallbackOutputData?: Record<string, unknown> | null
+}
+
 /**
  * Fetches execution details (input/output data) for a specific workflow step.
  *
@@ -33,10 +39,10 @@ export function useStepExecutionDetails(
   stepId: string,
   executionId: string | null | undefined,
   activityStatus?: ActivityStatus,
-  iteration?: number | null,
-  fallbackOutputData?: Record<string, unknown> | null
+  options?: UseStepExecutionDetailsOptions
 ): StepExecutionDetails {
   const { baseId, iteration: keyIteration } = parseCompositeKey(stepId)
+  const { iteration, fallbackOutputData } = options ?? {}
   const effectiveIteration = iteration ?? keyIteration
   const activityName =
     effectiveIteration != null && effectiveIteration > 0 ? `${baseId}#iter-${effectiveIteration}` : baseId
