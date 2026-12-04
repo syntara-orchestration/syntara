@@ -131,7 +131,6 @@ class ActivityName(StrEnum):
     SWITCH = "switch"
     WAIT = "wait"
     # Executor nodes
-    AAP_JOB_TEMPLATE = "execute_aap_job_template_activity"
     AAP_JOB_TEMPLATE_EP = "execute_aap_job_template_ep_activity"
     # Legacy in-process executor, kept registered so workflow histories from
     # before the Execution Plane switch (AAP_WORKFLOW_EP_DISPATCH_PATCH) keep

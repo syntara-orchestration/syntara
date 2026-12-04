@@ -11,5 +11,12 @@ def execution_plane_work_item_id(execution_id: UUID, activity_id: str) -> UUID:
 
 
 def execution_plane_supported_node_types() -> frozenset[str]:
-    """Return node types that are dispatched to the Execution Plane."""
-    return frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH, NodeType.AAP_WORKFLOW_JOB_TEMPLATE})
+    """Return node types that can be dispatched to the Execution Plane."""
+    return frozenset(
+        {
+            NodeType.SCRIPT_PYTHON,
+            NodeType.SCRIPT_BASH,
+            NodeType.AAP_JOB_TEMPLATE,
+            NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
+        }
+    )
