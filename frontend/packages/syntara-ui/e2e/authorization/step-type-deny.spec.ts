@@ -193,8 +193,8 @@ async function openAuthorPage(browser: Browser, username: string) {
   return { context, page }
 }
 
-/** Open a new workflow in `projectId`, add a manual trigger, and open the Action step list. */
-async function openActionStepList(page: Page, projectId: string) {
+/** Open a new workflow in `projectId`, add a manual trigger, and open the Add step palette. */
+async function openStepPalette(page: Page, projectId: string) {
   await openNewWorkflowBuilder(page, { projectId })
   await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
   await page.getByRole('button', { name: 'Manual trigger' }).click()
@@ -202,11 +202,7 @@ async function openActionStepList(page: Page, projectId: string) {
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Create', exact: true })).not.toBeAttached()
 
-  const panel = await clickAddConnectedStep(page)
-  await panel.getByRole('button', { name: 'Action', exact: true }).click()
-  const actionList = addStepPanel(page)
-  await expect(actionList.getByRole('button', { name: 'REST API', exact: true })).toBeVisible()
-  return actionList
+  return clickAddConnectedStep(page)
 }
 
 /** Write a workflow definition with one Script step to a file the import control can read. */
@@ -270,22 +266,28 @@ test.describe('Step type deny with a real project role', () => {
       authorContext = context
 
       // Script is hidden by default, then shown padlocked; REST API stays addable.
-      const actionList = await openActionStepList(page, setup.projectA.id)
+      const hiddenCountText = '1 restricted step type is hidden.'
+      const palette = await openStepPalette(page, setup.projectA.id)
+      await expect(palette.getByText(hiddenCountText, { exact: true })).toBeVisible()
+      await palette.getByRole('button', { name: 'Action', exact: true }).click()
+      const actionList = addStepPanel(page)
       const restApi = actionList.getByRole('button', { name: 'REST API', exact: true })
       await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
       await expect(actionList.getByRole('button', { name: 'Script', exact: true })).toHaveCount(0)
-      await expect(actionList.getByText('1 step you cannot add is hidden.', { exact: true })).toBeVisible()
+      await expect(actionList.getByText(hiddenCountText, { exact: true })).toBeVisible()
 
       // The switch's toggle track covers its input, so click the label as a user would.
       await actionList.getByText('Show restricted steps', { exact: true }).click()
       await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
-      await expect(actionList.getByText('1 step you cannot add is hidden.', { exact: true })).toHaveCount(0)
+      await expect(actionList.getByText(hiddenCountText, { exact: true })).toHaveCount(0)
       const script = actionList.getByRole('button', { name: 'Script', exact: true })
       await expect(script).toHaveAttribute('aria-disabled', 'true')
       await expect(script.getByTestId('step-type-lock-icon')).toBeVisible()
       await script.hover()
       await expect(page.getByRole('tooltip')).toHaveText(SCRIPT_BLOCKED_TOOLTIP)
       await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
+      await actionList.getByRole('button', { name: 'Back', exact: true }).click()
+      await expect(addStepPanel(page).getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
     } finally {
       // A timed-out test may already have torn the context down; still attempt the API cleanup.
       await authorContext?.close().catch(() => undefined)
@@ -341,7 +343,10 @@ test.describe('Step type deny with a real project role', () => {
       authorContext = context
 
       // Script is addable with no restriction switch.
-      const actionList = await openActionStepList(page, setup.projectB.id)
+      const palette = await openStepPalette(page, setup.projectB.id)
+      await expect(palette.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
+      await palette.getByRole('button', { name: 'Action', exact: true }).click()
+      const actionList = addStepPanel(page)
       const script = actionList.getByRole('button', { name: 'Script', exact: true })
       await expect(script).toBeVisible()
       await expect(script).not.toHaveAttribute('aria-disabled', 'true')
