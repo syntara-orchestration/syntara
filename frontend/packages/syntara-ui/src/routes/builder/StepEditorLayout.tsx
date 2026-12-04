@@ -1,4 +1,4 @@
-import { Alert, Button, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
+import { Alert, Button, Flex, FlexItem, Stack, StackItem, Title } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import type { Node } from '@xyflow/react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
@@ -189,14 +189,12 @@ export function StepEditorLayout({
   return (
     <SynPanel
       ref={panelRef}
+      data-testid="step-editor-panel"
       hasNoPadding
       isFullHeight
       isGlass={false}
       opaqueFloatingFill
-      role="dialog"
       tabIndex={-1}
-      aria-label={hasVisibleHeading ? undefined : panelLabel}
-      aria-labelledby={hasVisibleHeading ? headingId : undefined}
       style={{
         height: '100%',
         maxHeight: '100%',
@@ -222,7 +220,16 @@ export function StepEditorLayout({
                     {headerIcon}
                   </FlexItem>
                 )}
-                {headerContent && <FlexItem id={hasVisibleHeading ? headingId : undefined}>{headerContent}</FlexItem>}
+                {panelHeadingText && !headerContent ? (
+                  <FlexItem>
+                    <Title headingLevel="h2" id={headingId} className="pf-v6-u-screen-reader">
+                      {panelLabel}
+                    </Title>
+                  </FlexItem>
+                ) : null}
+                {headerContent ? (
+                  <FlexItem id={hasVisibleHeading ? headingId : undefined}>{headerContent}</FlexItem>
+                ) : null}
               </Flex>
             </FlexItem>
             <FlexItem>

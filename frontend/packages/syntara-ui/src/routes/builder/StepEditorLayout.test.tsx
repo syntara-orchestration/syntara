@@ -525,19 +525,33 @@ describe('StepEditorLayout', () => {
     expect(results).toHaveNoViolations()
   })
 
-  it('moves focus into the dialog panel when a step opens', async () => {
+  it('moves focus into the step panel when a step opens', async () => {
     render(
       <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} nodeId="node-1" mode="edit" />
     )
 
-    const dialog = screen.getByRole('dialog')
     await waitFor(() => {
-      expect(dialog).toHaveFocus()
+      expect(screen.getByTestId('step-editor-panel')).toHaveFocus()
     })
   })
 
-  describe('dialog accessible name', () => {
-    it('uses aria-label when heading text is set without visible header content', () => {
+  it('does not expose the step panel as a dialog', () => {
+    render(
+      <StepEditorLayout
+        parametersContent={<div>Parameters</div>}
+        showInputPanel={false}
+        nodeId="node-1"
+        mode="edit"
+        panelHeadingText="Run script"
+        headerContent={<h2>Run script</h2>}
+      />
+    )
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  describe('step panel heading', () => {
+    it('renders a screen-reader heading when heading text is set without visible header content', () => {
       render(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
@@ -548,12 +562,11 @@ describe('StepEditorLayout', () => {
         />
       )
 
-      const dialog = screen.getByRole('dialog', { name: 'Step settings: Run script' })
-      expect(dialog).not.toHaveAttribute('aria-labelledby')
-      expect(dialog).toHaveAttribute('aria-label', 'Step settings: Run script')
+      const heading = screen.getByRole('heading', { name: 'Step settings: Run script', level: 2 })
+      expect(heading).toHaveClass('pf-v6-u-screen-reader')
     })
 
-    it('uses aria-labelledby when heading text and header content are both present', () => {
+    it('renders a visible heading when heading text and header content are both present', () => {
       render(
         <StepEditorLayout
           parametersContent={<div>Parameters</div>}
@@ -561,14 +574,12 @@ describe('StepEditorLayout', () => {
           nodeId="node-1"
           mode="edit"
           panelHeadingText="Run script"
-          headerContent={<h2>Run script</h2>}
+          headerContent={<h2 id="visible-step-title">Run script</h2>}
         />
       )
 
-      const dialog = screen.getByRole('dialog', { name: 'Run script' })
       expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toBeVisible()
-      expect(dialog.getAttribute('aria-labelledby')).toBeTruthy()
-      expect(dialog).not.toHaveAttribute('aria-label')
+      expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toHaveAttribute('id', 'visible-step-title')
     })
   })
 
