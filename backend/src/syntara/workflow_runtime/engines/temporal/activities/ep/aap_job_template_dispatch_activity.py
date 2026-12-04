@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 logger = structlog.stdlib.get_logger(__name__)
 
 _NODE_TYPE = "aap_job_template"
-_PLUGIN_NAME = "aap-job-template"
+_PLUGIN_NAME = "aap-job"
 _RESOLVED_INTEGRATION_KEY = "_resolved_integration"
 
 

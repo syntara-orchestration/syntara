@@ -64,10 +64,10 @@ _PLUGIN_SEEDS = (
         None,
     ),
     (
-        "aap-job-template",
+        "aap-job",
         NodeType.AAP_JOB_TEMPLATE,
         "syntara.aap-job.aap-job",
-        "aap-job-template.yaml",
+        "aap-job.yaml",
         "RELATED_IMAGE_AO_AAP_JOB",
         "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel",
         None,
