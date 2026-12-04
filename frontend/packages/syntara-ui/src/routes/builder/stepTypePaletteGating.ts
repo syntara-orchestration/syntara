@@ -14,6 +14,8 @@ export type PaletteEntryGate = {
   isBlocked: boolean
   /** Why the step type is blocked, when it is. */
   blockedBy: BlockedStepType | null
+  /** Number of individual step types restricted by a permission verdict. */
+  restrictedCount: number
 }
 
 /**
@@ -91,26 +93,33 @@ export function gatePaletteEntry(
   isUnavailable = false
 ): PaletteEntryGate {
   if (isUnavailable) {
-    return { kind: null, isBlocked: true, blockedBy: null }
+    return { kind: null, isBlocked: true, blockedBy: null, restrictedCount: 0 }
   }
 
   if (entry.subtypes?.length) {
     const subtypeGates = entry.subtypes.map((subtype) => gateForKind(nodeKindByKind.get(subtype.id)))
-    const allBlocked = subtypeGates.every((gate) => gate.isBlocked)
+    const restrictedCount = subtypeGates.filter((gate) => gate.isBlocked).length
+    const allBlocked = restrictedCount === entry.subtypes.length
     const firstBlocked = subtypeGates.find((gate) => gate.isBlocked && gate.blockedBy) ?? null
-    return { kind: null, isBlocked: allBlocked, blockedBy: allBlocked ? (firstBlocked?.blockedBy ?? null) : null }
+    return {
+      kind: null,
+      isBlocked: allBlocked,
+      blockedBy: allBlocked ? (firstBlocked?.blockedBy ?? null) : null,
+      restrictedCount,
+    }
   }
 
   // Palette ids are the backend kinds themselves; ids the endpoint did not
   // report (container entries, the generic placeholder) have no verdict.
   const nodeKind = nodeKindByKind.get(entry.id)
-  if (!nodeKind) return { kind: null, isBlocked: false, blockedBy: null }
+  if (!nodeKind) return { kind: null, isBlocked: false, blockedBy: null, restrictedCount: 0 }
 
-  return { kind: entry.id, ...gateForKind(nodeKind) }
+  return { kind: entry.id, ...gateForKind(nodeKind), restrictedCount: nodeKind.can_write ? 0 : 1 }
 }
 
 /** A palette entry plus the presentation flags the list renderer needs. */
 export type GatedPaletteEntry<T extends GateablePaletteEntry> = T & {
+  restrictedCount: number
   isDisabled?: boolean
   disabledTooltip?: string
 }
@@ -133,14 +142,13 @@ export function gatePaletteEntries<T extends GateablePaletteEntry>(
   isUnavailable = false,
   unavailableTooltip: string = STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
 ): GatedPaletteEntry<T>[] {
-  if (nodeKindByKind.size === 0 && !isUnavailable) return entries.map((entry) => ({ ...entry }))
-
   return entries.map((entry) => {
     const gate = gatePaletteEntry(entry, nodeKindByKind, isUnavailable)
-    if (!gate.isBlocked) return { ...entry }
+    if (!gate.isBlocked) return { ...entry, restrictedCount: gate.restrictedCount }
 
     return {
       ...entry,
+      restrictedCount: gate.restrictedCount,
       isDisabled: true,
       disabledTooltip: gate.blockedBy != null ? stepTypeBlockedTooltip(gate.blockedBy) : unavailableTooltip,
     }
@@ -155,13 +163,13 @@ export function gatePaletteEntries<T extends GateablePaletteEntry>(
  *
  * @param entries Gated palette entries in display order.
  * @param showRestricted True to keep restricted entries in the list.
- * @returns The entries to render and how many restricted entries the list holds.
+ * @returns The entries to render and how many restricted step types they represent.
  */
 export function filterRestrictedEntries<T extends GateablePaletteEntry>(
   entries: readonly GatedPaletteEntry<T>[],
   showRestricted: boolean
 ): { entries: GatedPaletteEntry<T>[]; restrictedCount: number } {
-  const restrictedCount = entries.filter((entry) => entry.isDisabled === true).length
+  const restrictedCount = entries.reduce((count, entry) => count + entry.restrictedCount, 0)
   return {
     entries: showRestricted ? [...entries] : entries.filter((entry) => entry.isDisabled !== true),
     restrictedCount,

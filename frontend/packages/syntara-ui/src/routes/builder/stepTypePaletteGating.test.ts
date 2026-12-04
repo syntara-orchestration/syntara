@@ -50,6 +50,7 @@ describe('gatePaletteEntry', () => {
       kind: 'http_request',
       isBlocked: false,
       blockedBy: null,
+      restrictedCount: 0,
     })
   })
 
@@ -60,6 +61,7 @@ describe('gatePaletteEntry', () => {
       kind: 'script',
       isBlocked: true,
       blockedBy: scriptDeny,
+      restrictedCount: 1,
     })
   })
 
@@ -74,7 +76,7 @@ describe('gatePaletteEntry', () => {
         },
         kinds
       )
-    ).toEqual({ kind: null, isBlocked: false, blockedBy: null })
+    ).toEqual({ kind: null, isBlocked: false, blockedBy: null, restrictedCount: 1 })
   })
 
   it('disables a container entry only when every subtype is blocked', () => {
@@ -91,7 +93,7 @@ describe('gatePaletteEntry', () => {
         },
         kinds
       )
-    ).toMatchObject({ kind: null, isBlocked: true })
+    ).toMatchObject({ kind: null, isBlocked: true, restrictedCount: 2 })
   })
 
   it('leaves entries with no backend kind untouched', () => {
@@ -99,6 +101,7 @@ describe('gatePaletteEntry', () => {
       kind: null,
       isBlocked: false,
       blockedBy: null,
+      restrictedCount: 0,
     })
   })
 
@@ -107,6 +110,7 @@ describe('gatePaletteEntry', () => {
       kind: null,
       isBlocked: true,
       blockedBy: null,
+      restrictedCount: 0,
     })
   })
 })
@@ -176,9 +180,9 @@ describe('gatePaletteEntries', () => {
 
 describe('filterRestrictedEntries', () => {
   const gated = [
-    { id: 'script', isDisabled: true, disabledTooltip: 'Blocked by p (all projects)' },
-    { id: 'http_request' },
-    { id: 'agentic', isDisabled: true, disabledTooltip: 'Blocked by p (all projects)' },
+    { id: 'script', isDisabled: true, restrictedCount: 1 },
+    { id: 'http_request', restrictedCount: 0 },
+    { id: 'agentic', isDisabled: true, restrictedCount: 1 },
   ]
 
   it('hides restricted entries by default and counts them', () => {
@@ -196,8 +200,9 @@ describe('filterRestrictedEntries', () => {
   })
 
   it('reports no restricted entries when nothing is blocked', () => {
-    expect(filterRestrictedEntries([{ id: 'script' }], false)).toEqual({
-      entries: [{ id: 'script' }],
+    const entry = { id: 'script', restrictedCount: 0 }
+    expect(filterRestrictedEntries([entry], false)).toEqual({
+      entries: [entry],
       restrictedCount: 0,
     })
   })
