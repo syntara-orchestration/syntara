@@ -322,6 +322,7 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
     })
   }, [workflow?.name, showError])
 
+  /* eslint-disable reactYouMightNotNeedAnEffect/no-event-handler -- toast when run transitions to failed */
   useEffect(() => {
     const prevStatus = prevStatusRef.current
     prevStatusRef.current = execution?.status
@@ -330,6 +331,7 @@ export function ExecutionDetailContent(props: ExecutionDetailContentProps) {
       showFailureToast()
     }
   }, [execution?.status, showFailureToast])
+  /* eslint-enable reactYouMightNotNeedAnEffect/no-event-handler */
 
   const handleResize = useCallback((deltaY: number) => {
     setPanelHeight((prev) => Math.min(600, Math.max(100, prev - deltaY)))

@@ -7,7 +7,7 @@ type UseRetryFromFailurePanelParams = Readonly<{
   navigate: ReturnType<typeof useNavigate>
   executionId: string
   historyCardOpen: boolean
-  closeApprovalPanel: () => void
+  closeOtherPanels: () => void
 }>
 
 /** Owns the retry review panel lifecycle and restores focus to its opener on close. */
@@ -15,14 +15,14 @@ export function useRetryFromFailurePanel({
   navigate,
   executionId,
   historyCardOpen,
-  closeApprovalPanel,
+  closeOtherPanels,
 }: UseRetryFromFailurePanelParams) {
   const [isOpen, setIsOpen] = useState(false)
   const triggerRef = useRef<HTMLElement | null>(null)
 
   const open = (trigger: HTMLElement) => {
     triggerRef.current = trigger
-    closeApprovalPanel()
+    closeOtherPanels()
     if (historyCardOpen) {
       detachPromise(
         navigate({
