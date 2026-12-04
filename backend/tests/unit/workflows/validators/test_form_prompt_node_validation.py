@@ -1,10 +1,12 @@
 """Unit tests for form prompt node validation rules."""
 
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
+from syntara.workflows.models.workflow import WorkflowCreate, WorkflowUpdate
 from syntara.workflows.validators.workflow_definition import (
     WorkflowValidator,
     _merge_form_field_findings_by_index,
@@ -424,6 +426,31 @@ class TestFormPromptFindingPaths:
         finding = next(f for f in result.findings if f.node_id == "form")
         assert finding.category == ValidationCategory.form_prompt_configuration
         assert finding.field_path == "parameters.form_definition.fields.1.default"
+
+    @pytest.mark.parametrize("request_model", ["create", "update"])
+    def test_invalid_default_in_save_request_is_reported_as_finding(self, request_model: str) -> None:
+        """An invalid default must reach the validator instead of failing request parsing.
+
+        Request models fall back to the raw dict when typed parsing fails; an error
+        that escapes that parsing surfaces as a 500 instead of a validation finding.
+        """
+        workflow_def = _workflow_with_form_prompt(
+            [{"type": "email", "value_name": "contact", "label": "Contact", "default": "not-an-email"}]
+        )
+
+        parsed: object
+        if request_model == "create":
+            parsed = WorkflowCreate.model_validate(
+                {"name": "wf", "project_id": str(uuid4()), "workflow_definition": workflow_def}
+            ).workflow_definition
+        else:
+            parsed = WorkflowUpdate.model_validate({"workflow_definition": workflow_def}).workflow_definition
+
+        assert isinstance(parsed, dict)
+        result = WorkflowValidator().collect_findings(parsed)
+        finding = next(f for f in result.findings if f.node_id == "form")
+        assert finding.category == ValidationCategory.form_prompt_configuration
+        assert finding.field_path == "parameters.form_definition.fields.0.default"
 
     def test_field_findings_are_ordered_without_reordering_non_field_findings(self) -> None:
         def field_finding(index: int) -> ValidationFinding:

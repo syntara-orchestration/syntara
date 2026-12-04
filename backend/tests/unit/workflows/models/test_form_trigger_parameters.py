@@ -137,8 +137,9 @@ class TestFormTriggerParameters:
             }
         ]
         parameters = _parameters(*fields)
-        with pytest.raises(FormDefinitionError, match="invalid field definition"):
+        with pytest.raises(ValidationError, match="invalid field definition") as exc_info:
             FormTriggerParameters.model_validate(parameters)
+        assert isinstance(exc_info.value.errors()[0]["ctx"]["error"], FormDefinitionError)
 
     def test_unknown_parameters_are_rejected(self) -> None:
         parameters = _parameters(_text_field(), unexpected="value")
