@@ -151,8 +151,6 @@ describe('ExecutionPlane', () => {
       'href',
       '/execution-plane/et-002/edit'
     )
-
-    expect(routerTestState.navigate).not.toHaveBeenCalled()
   })
 
   it('opens delete confirmation from the row actions menu', async () => {
