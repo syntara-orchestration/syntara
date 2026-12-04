@@ -4,8 +4,6 @@ import {
   appendFileSync,
   chmodSync,
   existsSync,
-  linkSync,
-  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -45,16 +43,6 @@ function saveFile(path: string, bytes: string | Buffer): void {
   }
 }
 
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    // A process owned by another user still exists even when signalling is denied.
-    return error instanceof Error && 'code' in error && error.code === 'EPERM'
-  }
-}
-
 function sqliteBusy(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   const errcode = 'errcode' in error ? error.errcode : undefined
@@ -66,50 +54,6 @@ function sqliteBusy(error: unknown): boolean {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-function sameFile(
-  left: NonNullable<ReturnType<typeof lstatSync>>,
-  right: NonNullable<ReturnType<typeof lstatSync>>
-): boolean {
-  return left.dev === right.dev && left.ino === right.ino
-}
-
-/** Remove a stale marker without deleting a replacement that appeared after it was inspected. */
-function removeStaleMarker(lock: string): void {
-  let before: ReturnType<typeof lstatSync>
-  try {
-    before = lstatSync(lock)
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
-    throw error
-  }
-  if (!before.isFile()) throw new Error('The run writer marker is not a regular file; it was left untouched.')
-  const raw = readFileSync(lock, 'utf8').trim()
-  const afterRead = lstatSync(lock)
-  if (!afterRead.isFile() || !sameFile(before, afterRead))
-    throw new Error('The run writer marker changed while checking stale ownership; retry acquisition.')
-  const pid = /^\d+$/.test(raw) ? Number(raw) : undefined
-  if (pid !== undefined && pid > 0 && processAlive(pid))
-    throw new Error(`Run directory is locked by a legacy process (${String(pid)}).`)
-
-  const stale = `${lock}.${randomUUID()}.stale`
-  renameSync(lock, stale)
-  const moved = lstatSync(stale)
-  if (!sameFile(moved, before)) {
-    const replacement = readFileSync(stale, 'utf8').trim()
-    const replacementPid = /^\d+$/.test(replacement) ? Number(replacement) : undefined
-    try {
-      linkSync(stale, lock)
-    } catch (error) {
-      throw new Error('Could not restore a replaced run writer marker.', { cause: error })
-    }
-    rmSync(stale, { force: true })
-    if (replacementPid !== undefined && replacementPid > 0 && processAlive(replacementPid))
-      throw new Error(`Run directory is locked by a legacy process (${String(replacementPid)}).`)
-    throw new Error('The run writer marker changed during stale-lock recovery; retry acquisition.')
-  }
-  rmSync(stale, { force: true })
 }
 
 /** Acquire a SQLite write transaction; the OS releases it after normal exit or a crash. */
@@ -137,34 +81,15 @@ export async function acquireWriterLock(lock: string, timeoutMs = 120_000): Prom
   }
 
   let released = false
-  let markerOwned = false
   const release = (): void => {
     if (released) return
     released = true
     process.removeListener('exit', release)
-    try {
-      if (markerOwned && existsSync(canonical) && readFileSync(canonical, 'utf8').trim() === String(process.pid))
-        rmSync(canonical, { force: true })
-    } catch {
-      /* Closing the SQLite connection still releases the process lock. */
-    }
-    try {
-      database.close()
-    } catch {
-      /* The OS releases the SQLite lock when the process exits. */
-    }
+    database.close()
   }
 
-  try {
-    if (existsSync(canonical)) removeStaleMarker(canonical)
-    writeFileSync(canonical, String(process.pid), { mode: 0o600, flag: 'wx', flush: true })
-    markerOwned = true
-    process.once('exit', release)
-    return release
-  } catch (error) {
-    release()
-    throw error
-  }
+  process.once('exit', release)
+  return release
 }
 
 /** QA run state belongs to the checkout, so keep it under the shared Git directory. */

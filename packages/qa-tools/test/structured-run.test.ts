@@ -63,14 +63,17 @@ await test('structured live runs require both viewports, recover checkpoints, an
   let child: ChildProcess | undefined
   let origin = ''
   let directory = ''
+  let stderr = ''
 
-  async function start(...extra: string[]): Promise<void> {
+  async function start(extra: readonly string[] = [], path = process.env['PATH']): Promise<void> {
+    stderr = ''
     const processHandle = spawn(
       process.execPath,
       ['--import', loader, qaRunCli, 'serve', input, 'http://127.0.0.1:5173/', ...extra],
       {
         env: {
           ...process.env,
+          PATH: path,
           QA_RUN_STATE_DIR: dir,
           QA_RUN_RUNTIME_IDENTITY: 'fixture-revision',
           QA_PLAN_PROTOTYPE_PORT: '0',
@@ -78,7 +81,6 @@ await test('structured live runs require both viewports, recover checkpoints, an
       }
     )
     child = processHandle
-    let stderr = ''
     processHandle.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString()
     })
@@ -103,7 +105,7 @@ await test('structured live runs require both viewports, recover checkpoints, an
   }
   async function stop(): Promise<void> {
     if (child === undefined || child.exitCode !== null) return
-    const exited = once(child, 'exit')
+    const exited = once(child, 'close')
     child.kill()
     await exited
   }
@@ -144,7 +146,12 @@ await test('structured live runs require both viewports, recover checkpoints, an
   }
 
   try {
-    await start()
+    await start([], dir)
+    assert.equal((await fetch(`${origin}/state`)).status, 200)
+    await stop()
+    assert.match(stderr, /Warning: QA bundle export requires zip/)
+    assert.match(stderr, /Warning: QA video requires ffmpeg/)
+    await start(['--resume', directory])
     const statusMessage = 'Clicked Save… ✅\nViewing A & B'
     const frameUrl = new URL('/live/frame', origin)
     frameUrl.search = new URLSearchParams({ width: '1280', height: '800', message: statusMessage }).toString()
@@ -199,9 +206,9 @@ await test('structured live runs require both viewports, recover checkpoints, an
     await stop()
 
     await writeFile(input, `${raw}\n`)
-    await assert.rejects(start('--resume', directory), /planSha256 differs/)
+    await assert.rejects(start(['--resume', directory]), /planSha256 differs/)
     await writeFile(input, raw)
-    await start('--resume', directory)
+    await start(['--resume', directory])
     const resumed = requireRecord(
       await fetch(`${origin}/run`).then(async (response): Promise<unknown> => response.json())
     )
