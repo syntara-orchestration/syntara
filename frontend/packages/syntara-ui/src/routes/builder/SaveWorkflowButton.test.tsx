@@ -16,10 +16,10 @@ const defaultProps = {
 }
 
 describe('SaveWorkflowButton', () => {
-  it('renders Save workflow with a save icon', () => {
+  it('renders Save with a save icon', () => {
     render(<SaveWorkflowButton {...defaultProps} />)
-    const button = screen.getByRole('button', { name: /save workflow/i })
-    expect(button).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Save' })
+    expect(button).toHaveTextContent(/^Save$/)
     expect(within(button).getByRole('img', { hidden: true })).toBeInTheDocument()
   })
 
