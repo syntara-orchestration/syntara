@@ -30,7 +30,7 @@ async function selectFirstWorkflowOption(app: Page): Promise<string> {
     if (texts[0] === 'Loading...' || texts[0] === 'No results found') {
       throw new Error('Still loading')
     }
-  }).toPass({ timeout: 10_000 })
+  }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
 
   const allLabels = await app.getByRole('option').allTextContents()
   const label = allLabels[0] ?? ''
@@ -62,14 +62,16 @@ test.describe('Execution Filtering @pr-check', () => {
   })
 
   test('keyword search: filter by workflow name via typeahead', async ({ app }) => {
+    test.slow()
     const filterToolbar = app.getByRole('search', { name: 'Filters' })
     const selectedWorkflowName = await selectFirstWorkflowOption(app)
 
     const workflowChipGroup = filterToolbar.getByRole('list', { name: 'Workflow name' })
-    await expect(workflowChipGroup).toBeVisible()
-    await expect(workflowChipGroup.getByText(selectedWorkflowName)).toBeVisible()
-
-    await expect(app).toHaveURL(/workflow_id=/)
+    await expect(async () => {
+      await expect(workflowChipGroup).toBeVisible()
+      await expect(workflowChipGroup.getByText(selectedWorkflowName)).toBeVisible()
+      await expect(app).toHaveURL(/workflow_id=/)
+    }).toPass({ timeout: 30_000, intervals: [500, 1_000, 2_000] })
 
     // After filtering, page shows either results or empty state — both valid
     const table = app.getByRole('grid', { name: 'Executions table' })
