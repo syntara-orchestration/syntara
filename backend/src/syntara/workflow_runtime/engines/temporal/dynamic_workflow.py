@@ -1353,6 +1353,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         # Check if all have completed
         for node_id in loop_body_nodes:
+            # A node an ANY converge detached (still in flight when the gate fired)
+            # or that was skipped (e.g. downstream of a continue-on-failure step)
+            # has already reached a final, successful-for-the-loop outcome even
+            # though it will never get a resolver namespace entry here — don't
+            # let it block re-iteration forever.
+            if node_id in self._detached_nodes or node_id in self.skipped_nodes:
+                continue
+
             if not self.resolver.has_namespace(node_id):
                 return False
 
@@ -1423,6 +1431,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             del self.loop_body_map[node_id]
             self.loop_state.pop(node_id, None)
             self.loop_iteration_results.pop(node_id, None)
+            # A node detached by an ANY converge in this iteration must not be
+            # treated as already resolved in the next one — node IDs are reused
+            # across iterations, and a fresh occurrence deserves its own race.
+            self._detached_nodes.discard(node_id)
 
         workflow.logger.info(f"Cleared {len(loop_body_nodes)} loop body nodes from tracking for loop {loop_id}")
 
