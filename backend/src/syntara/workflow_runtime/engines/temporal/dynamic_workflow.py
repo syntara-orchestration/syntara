@@ -98,6 +98,8 @@ LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH = "loop-wait-completion-activity-id"
 # get_settings() from workflow code would perform configuration I/O during a
 # deterministic workflow replay.
 _EXECUTION_PLANE_SUPPORTED_NODE_TYPES = execution_plane_supported_node_types()
+_SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
+_SPLIT_SCRIPT_NODE_TYPE_NAMES = frozenset({"script_python", "script_bash"})
 _SCRIPT_NODE_TYPES = frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH})
 
 
@@ -2553,7 +2555,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     ) -> dict[str, Any]:
         """Wait until an activity's effective routing control is stored or advanced."""
         await workflow.wait_condition(
-            lambda: (activity_id in self.node_control_data and self.node_control_data[activity_id] != previous_control),
+            lambda: activity_id in self.node_control_data and self.node_control_data[activity_id] != previous_control,
             timeout=timedelta(seconds=30),
         )
         return self.node_control_data[activity_id]
@@ -2573,9 +2575,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         ``except TemporalError`` and falls back to a sleep + query retry.
         """
         await workflow.wait_condition(
-            lambda: self._activity_history_value(getattr(self, "activity_output_history", {}), activity_id, iteration)
-            is not None
-            or (iteration is None and self.resolver.has_namespace(activity_id)),
+            lambda: (
+                self._activity_history_value(getattr(self, "activity_output_history", {}), activity_id, iteration)
+                is not None
+                or (iteration is None and self.resolver.has_namespace(activity_id))
+            ),
             timeout=timedelta(seconds=30),
         )
         data = self._activity_history_value(getattr(self, "activity_output_history", {}), activity_id, iteration)

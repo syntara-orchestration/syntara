@@ -201,10 +201,6 @@ export default function ExecutionPlane() {
 
   const isEmpty = results.length === 0
 
-  const handleConfigure = permissions.canCreate
-    ? () => detachPromise(navigate({ to: AppRoute.ExecutionPlane.Create }))
-    : undefined
-
   return (
     <SynPage>
       <SynPageTitle segments={['Execution Plane']} />

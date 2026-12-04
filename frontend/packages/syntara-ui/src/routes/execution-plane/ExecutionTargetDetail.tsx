@@ -32,7 +32,7 @@ import { SynErrorState } from '../../components/states/SynErrorState'
 import { useQueryState } from '../../components/states/useQueryState'
 import { SynDetailEditLink } from '../../components/SynDetailEditLink'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
-import { SynLink, TanStackRouterButtonLink } from '../../components/SynLink'
+import { SynLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { getErrorStatus } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
@@ -184,15 +184,9 @@ function ExecutionTargetDetailToolbar({
         />
       </DisabledWithTooltip>
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        {permissions.canUpdate ? (
-          <SynLink to={editPath} variant="primary" icon={<RhUiEditIcon />}>
-            Edit execution target
-          </SynLink>
-        ) : (
-          <Button variant="primary" icon={<RhUiEditIcon />} isAriaDisabled>
-            Edit execution target
-          </Button>
-        )}
+        <SynDetailEditLink to={editPath} isAriaDisabled={!permissions.canUpdate}>
+          Edit execution target
+        </SynDetailEditLink>
       </DisabledWithTooltip>
       <SynKebabMenu
         actions={[
