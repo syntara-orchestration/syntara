@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import timedelta
 from types import SimpleNamespace
@@ -1882,7 +1883,7 @@ def _parent_workflow_def_child_failure_cof() -> dict[str, Any]:
 class TestSubWorkflowPublishedVersionLifecycle:
     """Exercise publication changes across actual parent and child Temporal runs."""
 
-    async def test_draft_is_ignored_inflight_run_stays_pinned_and_next_run_uses_republished_version(
+    async def test_draft_is_ignored_compatible_republish_keeps_inflight_version_and_next_run_uses_latest(
         self, temporal_env: object
     ) -> None:
         from temporalio.testing import WorkflowEnvironment
@@ -1900,19 +1901,25 @@ class TestSubWorkflowPublishedVersionLifecycle:
             published_version_id=version_v1_id,
             is_enabled=True,
         )
+        version_v1_definition = _child_workflow_def_with_versioned_output("hold-version:v1")
+        version_v2_definition = _child_workflow_def_with_versioned_output("version:v2")
+        assert (
+            version_v1_definition["triggers"][0]["parameters"]["output_schema"]
+            == version_v2_definition["triggers"][0]["parameters"]["output_schema"]
+        )
         versions: dict[str, object] = {
             str(version_v1_id): SimpleNamespace(
                 id=version_v1_id,
                 workflow_id=_CHILD_WF_ID,
                 version=1,
-                workflow_definition=_child_workflow_def_with_versioned_output("hold-version:v1"),
+                workflow_definition=version_v1_definition,
             ),
             # This version exists as a draft while v1 remains the published version.
             str(version_v2_id): SimpleNamespace(
                 id=version_v2_id,
                 workflow_id=_CHILD_WF_ID,
                 version=2,
-                workflow_definition=_child_workflow_def_with_versioned_output("version:v2"),
+                workflow_definition=version_v2_definition,
             ),
         }
         factory = _mock_session_factory_for_published_versions(
@@ -1923,6 +1930,7 @@ class TestSubWorkflowPublishedVersionLifecycle:
         script_started, release_script = _reset_controlled_script_gate()
         _CAPTURED_ADDS.clear()
         parent_definition = _parent_workflow_def_with_failing_child()
+        parent_definition_before_runs = deepcopy(parent_definition)
 
         async with Worker(
             temporal_env.client,
@@ -1959,6 +1967,7 @@ class TestSubWorkflowPublishedVersionLifecycle:
         assert first_result["activity_outputs"]["sub_wf_node"]["outputs"]["version"] == "v1"
         assert second_result["status"] == "completed"
         assert second_result["activity_outputs"]["sub_wf_node"]["outputs"]["version"] == "v2"
+        assert parent_definition == parent_definition_before_runs
 
         child_executions = [record for record in _CAPTURED_ADDS if getattr(record, "workflow_id", None) == _CHILD_WF_ID]
         assert len(child_executions) == 2
@@ -2796,7 +2805,7 @@ class TestSubWorkflowCancellation:
             (True, "completed_with_errors", True),
         ],
     )
-    async def test_child_cancellation_is_a_cancelled_step_and_honors_continue_on_failure(
+    async def test_child_initiated_cancellation_while_parent_waits_marks_step_cancelled_and_honors_continue_on_failure(
         self,
         temporal_env: object,
         continue_on_failure: bool,  # noqa: FBT001
@@ -2829,7 +2838,12 @@ class TestSubWorkflowCancellation:
                 workflow_metadata=_parent_workflow_metadata(parent_execution_id),
             )
             await asyncio.wait_for(script_started.wait(), timeout=10)
+            parent_description = await parent_handle.describe()
+            assert parent_description.status is not None
+            assert parent_description.status.name == "RUNNING"
             child_handle = temporal_env.client.get_workflow_handle(_child_temporal_workflow_id(parent_execution_id))
+            # The child activity is deliberately held here, so the parent is still
+            # awaiting it when cancellation is initiated directly on the child.
             await child_handle.cancel()
             result = await asyncio.wait_for(parent_handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
             with pytest.raises(WorkflowFailureError) as child_failure:
