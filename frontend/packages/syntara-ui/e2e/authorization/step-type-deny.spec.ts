@@ -8,7 +8,7 @@
  *
  * Critical paths covered:
  * - In the denied project the add-step panel hides Script, reveals it
- *   padlocked behind "Show restricted step type" with the permission tooltip, and
+ *   padlocked behind "Show restricted steps" with the permission tooltip, and
  *   keeps REST API addable
  * - A fully restricted AAP Execution category opens with the mouse or keyboard
  *   and shows individual permission messages for its disabled templates
@@ -279,8 +279,8 @@ test.describe('Step type deny with a real project role', () => {
       await expect(actionList.getByText(hiddenCountText, { exact: true })).toBeVisible()
 
       // The switch's toggle track covers its input, so click the label as a user would.
-      await actionList.getByText('Show restricted step type', { exact: true }).click()
-      await expect(actionList.getByRole('switch', { name: 'Show restricted step type' })).toBeChecked()
+      await actionList.getByText('Show restricted steps', { exact: true }).click()
+      await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
       await expect(actionList.getByText(hiddenCountText, { exact: true })).toHaveCount(0)
       const script = actionList.getByRole('button', { name: 'Script', exact: true })
       await expect(script).toHaveAttribute('aria-disabled', 'true')
@@ -289,7 +289,7 @@ test.describe('Step type deny with a real project role', () => {
       await expect(page.getByRole('tooltip')).toHaveText(SCRIPT_BLOCKED_TOOLTIP)
       await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
       await actionList.getByRole('button', { name: 'Back', exact: true }).click()
-      await expect(addStepPanel(page).getByRole('switch', { name: 'Show restricted step type' })).toBeChecked()
+      await expect(addStepPanel(page).getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
     } finally {
       // A timed-out test may already have torn the context down; still attempt the API cleanup.
       await authorContext?.close().catch(() => undefined)
@@ -316,7 +316,7 @@ test.describe('Step type deny with a real project role', () => {
       await expect(palette.getByText('3 restricted step types are hidden.', { exact: true })).toBeVisible()
       const category = palette.getByRole('button', { name: 'AAP Execution', exact: true })
       await expect(category).toHaveCount(0)
-      await palette.getByText('Show restricted step type', { exact: true }).click()
+      await palette.getByText('Show restricted steps', { exact: true }).click()
       await expect(category.getByTestId('step-type-lock-icon')).toBeVisible()
       await category.hover()
       await expect(page.getByRole('tooltip')).toHaveText(
@@ -343,9 +343,9 @@ test.describe('Step type deny with a real project role', () => {
       for (const key of ['Enter', 'Space']) {
         await aapList.getByRole('button', { name: 'Back', exact: true }).click()
         await category.press(key)
-        await expect(aapList.getByRole('switch', { name: 'Show restricted step type' })).toBeChecked()
+        await expect(aapList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
       }
-      await aapList.getByText('Show restricted step type', { exact: true }).click()
+      await aapList.getByText('Show restricted steps', { exact: true }).click()
       await expect(aapList.getByText('2 restricted step types are hidden.', { exact: true })).toBeVisible()
     } finally {
       await authorContext?.close().catch(() => undefined)
@@ -402,13 +402,13 @@ test.describe('Step type deny with a real project role', () => {
 
       // Script is addable with no restriction switch.
       const palette = await openStepPalette(page, setup.projectB.id)
-      await expect(palette.getByRole('switch', { name: 'Show restricted step type' })).toHaveCount(0)
+      await expect(palette.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
       await palette.getByRole('button', { name: 'Action', exact: true }).click()
       const actionList = addStepPanel(page)
       const script = actionList.getByRole('button', { name: 'Script', exact: true })
       await expect(script).toBeVisible()
       await expect(script).not.toHaveAttribute('aria-disabled', 'true')
-      await expect(actionList.getByRole('switch', { name: 'Show restricted step type' })).toHaveCount(0)
+      await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
 
       // The saved Script workflow is editable: add another Script step and save.
       await openWorkflowInBuilder(page, scriptInB.name, scriptInB.id)
