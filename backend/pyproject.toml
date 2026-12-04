@@ -72,7 +72,7 @@ dependencies = [
     "uuid-utils>=0.9.0",
     "pypdf>=6.19.0",
     "nh3>=0.2.21",
-    "execution-plane-client>=0.1.32,<0.2.0",
+    "execution-plane-client>=0.1.27,<0.2.0",
 ]
 
 [project.optional-dependencies]
@@ -138,6 +138,7 @@ constraint-dependencies = [
 ]
 
 [tool.uv.sources]
+execution-plane-client = { git = "https://github.com/syntara-orchestration/syntara-execution-plane.git", rev = "6a22bad3a53b8e6380c076d19acb432921e1fe2e", subdirectory = "src/execution_plane_client" }
 syntara-api-client = { path = "src/api_client", editable = true }
 orchestrator-cli = { path = "src/cli", editable = true }
 orchestrator-test-sdk = { path = "test-sdk", editable = true }
@@ -155,7 +156,7 @@ Issues = "https://github.com/syntara-orchestration/syntara/issues"
 # Hatchling configuration for multiple modules
 [tool.hatch.build.targets.wheel]
 packages = ["src/syntara"]
-include = ["src/syntara/execution_plane/registry/manifests/*.yaml"]
+include = ["src/syntara/execution_plane/registry/manifests/*.yaml", "src/syntara/execution_plane/registry/manifests/*.json"]
 
 [tool.hatch.build.targets.sdist]
 only-include = [

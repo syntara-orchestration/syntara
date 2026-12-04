@@ -247,17 +247,22 @@ class TestExecutionTargetsPagination:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("field", ["last_ran_at", "last_ran_at[gte]"])
-    async def test_removed_last_ran_at_filter_returns_422(
+    async def test_last_ran_at_filter_is_forwarded_to_ep(
         self,
         auth_client: AsyncClient,
         field: str,
     ) -> None:
-        resp = await auth_client.get(
-            "/api/execution_plane/v1/execution_targets",
-            params={field: "2026-01-01T00:00:00Z"},
-        )
-        assert resp.status_code == 422
-        assert "Invalid filter field: last_ran_at" in resp.json()["detail"]
+        ep_page: dict[str, Any] = {"resources": [], "next": None, "prev": None, "total": None}
+        filter_value = "2026-01-01T00:00:00Z"
+        with respx.mock(base_url=_EP_BASE, assert_all_called=True) as ep:
+            route = ep.get("/v1/execution-targets").mock(return_value=Response(200, json=ep_page))
+            resp = await auth_client.get(
+                "/api/execution_plane/v1/execution_targets",
+                params={field: filter_value},
+            )
+
+        assert resp.status_code == 200
+        assert route.calls.last.request.url.params[field] == filter_value
 
     @pytest.mark.asyncio
     async def test_invalid_filter_field_returns_422(

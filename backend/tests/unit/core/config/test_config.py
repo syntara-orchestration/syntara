@@ -630,6 +630,24 @@ class TestWorkflowEngineSettings:
         settings = Settings()
         assert str(settings.agent_orchestrator_base_url) == "http://agent.example.com/api/v1"
 
+    def test_agent_runtime_settings_default_to_disabled(self) -> None:
+        """Container runtime selection stays opt-in and has a packaged image default."""
+        settings = Settings(_env_file=None)
+        assert settings.agent_runtime_enabled is False
+        assert settings.agent_runtime_image.endswith(":devel")
+
+    def test_enabled_agent_runtime_requires_an_immutable_image(self) -> None:
+        """Enabling the container runtime rejects mutable image tags."""
+        digest = "registry.example/ao-task-agent@sha256:" + "a" * 64
+        assert Settings(_env_file=None, agent_runtime_enabled=True, agent_runtime_image=digest).agent_runtime_enabled
+
+        with pytest.raises(ValidationError, match="immutable sha256 digest"):
+            Settings(
+                _env_file=None,
+                agent_runtime_enabled=True,
+                agent_runtime_image="registry.example/ao-task-agent:latest",
+            )
+
 
 # =============================================================================
 # RetrieverServiceSettings Tests

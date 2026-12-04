@@ -106,6 +106,11 @@ class CompletionCommandHandler:
         plugin = await get_execution_plane_plugin_by_node_type(context.session, node_type)
         if plugin is None:
             return False
+        if node_type is NodeType.AGENTIC:
+            # AO Task Agent work is observed by InvocationExecutor, which persists
+            # the AO invocation result before sending its established workflow signal.
+            # Completing this async activity from EP would race that finalization.
+            return True
         temporal_service = context.temporal_service
         if temporal_service is None:
             raise CommandDependencyUnavailableError

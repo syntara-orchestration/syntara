@@ -1,0 +1,153 @@
+"""Unit tests for the seeded AO Task Agent Action and callback registry."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
+from unittest.mock import AsyncMock
+
+import pytest
+from execution_plane_client.errors import UnsupportedCommand
+
+from syntara.execution_plane.commands import registry as command_registry
+from syntara.execution_plane.registry import repository, seeder
+
+if TYPE_CHECKING:
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from syntara.execution_plane.registry.models import ExecutionPlanePlugin
+
+
+def test_plugin_revision_match_requires_exact_identity_and_revision() -> None:
+    plugin = cast(
+        "ExecutionPlanePlugin",
+        SimpleNamespace(
+            step_identity="syntara.ao-task-agent.ao-task-agent",
+            resolved_execution={
+                "bindings": [
+                    {
+                        "step_identity": "syntara.ao-task-agent.ao-task-agent",
+                        "step_revision_id": "sha256:revision-1",
+                    }
+                ]
+            },
+        ),
+    )
+    assert repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-1")
+    assert not repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-2")
+    plugin.resolved_execution = {"bindings": [{"step_identity": "other", "step_revision_id": "sha256:revision-1"}]}
+    assert not repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-1")
+    plugin.resolved_execution = {"bindings": "invalid"}
+    assert not repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-1")
+    plugin.resolved_execution = None
+    assert not repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-1")
+
+
+def test_resolved_execution_manifest_is_optional_and_identity_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    expected = "syntara.ao-task-agent.ao-task-agent"
+    assert seeder._load_resolved_execution(None, expected) is None
+    binding = seeder._load_resolved_execution("ao-task-agent-resolved-execution.json", expected)
+    assert binding is not None
+    assert binding["bindings"][0]["step_identity"] == expected
+    with pytest.raises(ValueError, match="wrong Action identity"):
+        seeder._load_resolved_execution("ao-task-agent-resolved-execution.json", "other.action")
+
+    class InvalidResource:
+        def joinpath(self, _filename: str) -> InvalidResource:
+            return self
+
+        def read_text(self, *, encoding: str) -> str:
+            assert encoding == "utf-8"
+            return "[]"
+
+    monkeypatch.setattr(seeder, "files", lambda _package: InvalidResource())
+    with pytest.raises(TypeError, match="must be a JSON object"):
+        seeder._load_resolved_execution("invalid.json", expected)
+
+
+def test_image_resolution_uses_agent_setting_and_script_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    configured = "registry.example/ao-task-agent@sha256:" + "a" * 64
+    monkeypatch.setattr(seeder, "get_settings", lambda: SimpleNamespace(agent_runtime_image=configured))
+    monkeypatch.setenv("RELATED_IMAGE_SCRIPT_PYTHON", "registry.example/python:custom")
+    assert seeder._resolve_image_reference("ao-task-agent", None, "unused") == configured
+    assert seeder._resolve_image_reference("script-python", "RELATED_IMAGE_SCRIPT_PYTHON", "default") == (
+        "registry.example/python:custom"
+    )
+    monkeypatch.delenv("RELATED_IMAGE_SCRIPT_PYTHON")
+    assert seeder._resolve_image_reference("script-python", "RELATED_IMAGE_SCRIPT_PYTHON", "default") == "default"
+    assert seeder._resolve_image_reference("script-bash", None, "bash-default") == "bash-default"
+
+
+@pytest.mark.asyncio
+async def test_plugin_seeder_persists_action_images_and_resolved_execution(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Statement:
+        def __init__(self) -> None:
+            self.excluded = SimpleNamespace(
+                step_identity="excluded-step-identity",
+                node_type="excluded-node-type",
+                manifest="excluded-manifest",
+                resolved_execution="excluded-resolved-execution",
+                image_reference="excluded-image-reference",
+                updated_at="excluded-updated-at",
+            )
+            self.rows: list[dict[str, Any]] = []
+            self.upsert: dict[str, Any] = {}
+
+        def values(self, rows: list[dict[str, Any]]) -> Statement:
+            self.rows = rows
+            return self
+
+        def on_conflict_do_update(self, *, index_elements: object, set_: object) -> Statement:
+            self.upsert = {"index_elements": index_elements, "set_": set_}
+            return self
+
+    statement = Statement()
+    monkeypatch.setattr(seeder, "insert", lambda _model: statement)
+    monkeypatch.setattr(
+        seeder,
+        "get_settings",
+        lambda: SimpleNamespace(agent_runtime_image="registry.example/agent@sha256:" + "a" * 64),
+    )
+    monkeypatch.setenv("RELATED_IMAGE_SCRIPT_PYTHON", "registry.example/python@sha256:" + "b" * 64)
+    session = SimpleNamespace(exec=AsyncMock(), commit=AsyncMock())
+
+    await seeder.seed_execution_plane_plugins(cast("AsyncSession", session))
+
+    assert {row["name"] for row in statement.rows} == {"script-python", "script-bash", "ao-task-agent"}
+    by_name = {row["name"]: row for row in statement.rows}
+    assert by_name["script-python"]["image_reference"] == "registry.example/python@sha256:" + "b" * 64
+    assert by_name["script-bash"]["resolved_execution"] is None
+    assert by_name["ao-task-agent"]["image_reference"] == "registry.example/agent@sha256:" + "a" * 64
+    assert by_name["ao-task-agent"]["resolved_execution"]["bindings"][0]["step_identity"] == (
+        "syntara.ao-task-agent.ao-task-agent"
+    )
+    assert statement.upsert["set_"]["resolved_execution"] == "excluded-resolved-execution"
+    session.exec.assert_awaited_once_with(statement)
+    session.commit.assert_awaited_once()
+
+
+def test_registry_skips_missing_optional_callback_unless_runtime_is_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    module: Any = command_registry
+    original_catalog = module.CommandCatalog
+
+    class CatalogWithoutAgentOperation:
+        def __init__(self) -> None:
+            self._catalog = original_catalog()
+
+        def definition(self, name: str, revision: int) -> object:
+            if name == "agent.operation":
+                raise UnsupportedCommand(name)
+            return self._catalog.definition(name, revision)
+
+    monkeypatch.setattr(module, "CommandCatalog", CatalogWithoutAgentOperation)
+    monkeypatch.setattr(
+        command_registry,
+        "get_settings",
+        lambda: SimpleNamespace(agent_runtime_enabled=False),
+    )
+    registry = command_registry.build_ao_registry()
+    assert registry is not None
+
+    monkeypatch.setattr(command_registry, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
+    with pytest.raises(RuntimeError, match=r"does not support agent\.operation"):
+        command_registry.build_ao_registry()
