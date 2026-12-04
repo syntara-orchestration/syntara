@@ -166,21 +166,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # by the application code BEFORE starting the workflow execution.
         # This keeps the workflow logic independent of infrastructure concerns.
         try:
-            try:
-                self._validate_workflow_definition(workflow_definition)
-            except ApplicationError as error:
-                if error.type != "ConfigError":
-                    raise
-                return {
-                    "status": "failed",
-                    "execution_id": execution_id,
-                    "activity_outputs": {},
-                    "activity_inputs": {},
-                    "failed_activity_inputs": {},
-                    "failed_activity_occurrences": {},
-                    "completed_activities": [],
-                    "failed_activities": {"workflow_definition": error.message},
-                }
+            self._validate_workflow_definition(workflow_definition)
             graph = WorkflowGraph.from_dict(workflow_definition)
             self._initialize_state(
                 execution_id,

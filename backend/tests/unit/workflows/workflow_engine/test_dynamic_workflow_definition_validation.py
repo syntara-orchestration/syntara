@@ -1,6 +1,5 @@
 """Workflow-initialization validation tests for versioned script node types."""
 
-import asyncio
 from typing import Any
 
 import pytest
@@ -18,22 +17,6 @@ def _workflow(schema_version: str, node_type: str) -> dict[str, Any]:
         "nodes": [{"id": "script", "type": node_type, "parameters": {"code": "print('ignored')"}}],
         "edges": [{"from": "trigger", "to": "script"}],
     }
-
-
-def test_startup_validation_failure_returns_failed_result() -> None:
-    """A pre-activity validation failure returns a failed workflow result."""
-    workflow = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
-    definition = _workflow("2.1.0", "wait")
-    definition["nodes"][0]["parameters"] = {"duration": 0}
-
-    result = asyncio.run(workflow.run(definition, "execution-1", "trigger", {}))
-
-    assert result["status"] == "failed"
-    assert result["execution_id"] == "execution-1"
-    failure = result["failed_activities"]["workflow_definition"]
-    assert failure.startswith("Invalid workflow definition:")
-    assert "duration" in failure
-    assert "greater than or equal to 1" in failure
 
 
 def test_extra_node_parameter_fails_full_definition_validation() -> None:

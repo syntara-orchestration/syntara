@@ -1,5 +1,6 @@
 """Unit tests for MonitoringWorkflowInterceptor."""
 
+from collections.abc import Generator
 from datetime import timedelta
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
@@ -27,14 +28,16 @@ class TestMonitoringWorkflowInterceptor:
         assert issubclass(result, WorkflowInboundInterceptor)
 
 
-def _monitor_handle(order: list[str] | None = None) -> object:
-    """Return an awaitable stand-in for a Temporal activity handle."""
+class _MonitorHandle:
+    """Awaitable stand-in for a Temporal activity handle."""
 
-    async def monitor() -> None:
-        if order is not None:
-            order.append("monitor")
+    def __init__(self, order: list[str] | None = None) -> None:
+        self.order = order
 
-    return monitor()
+    def __await__(self) -> Generator[None, None, None]:
+        if self.order is not None:
+            self.order.append("monitor")
+        yield
 
 
 class TestMonitoringWorkflowInboundInterceptor:
@@ -53,7 +56,7 @@ class TestMonitoringWorkflowInboundInterceptor:
         mock_workflow_info.workflow_id = temporal_workflow_id
         mock_workflow_info.workflow_type = "orchestrator_workflow"
 
-        mock_start_activity = _monitor_handle()
+        mock_start_activity = _MonitorHandle()
 
         interceptor = _MonitoringWorkflowInboundInterceptor(Mock())
 
@@ -85,13 +88,23 @@ class TestMonitoringWorkflowInboundInterceptor:
         execution_id = str(uuid4())
         order: list[str] = []
         mock_input = Mock(spec=WorkflowInterceptorClassInput)
-        mock_input.args = [{"schema_version": "2.1.0"}, execution_id, {}]
+        mock_input.args = [
+            {"schema_version": "2.1.0"},
+            execution_id,
+            "trigger",
+            {},
+            False,
+            None,
+            None,
+            None,
+            {"workflow": {}},
+        ]
 
         mock_workflow_info = Mock()
         mock_workflow_info.workflow_id = "workflow-123"
         mock_workflow_info.workflow_type = "orchestrator_workflow"
 
-        monitor_handle = _monitor_handle(order)
+        monitor_handle = _MonitorHandle(order)
         interceptor = _MonitoringWorkflowInboundInterceptor(Mock())
 
         with (
@@ -106,6 +119,34 @@ class TestMonitoringWorkflowInboundInterceptor:
             await interceptor.execute_workflow(mock_input)
 
         assert order == ["monitor", "workflow"]
+
+    @pytest.mark.asyncio
+    async def test_execute_workflow_does_not_wait_without_metadata(self) -> None:
+        """Direct test launches keep non-blocking monitoring behavior."""
+        execution_id = str(uuid4())
+        order: list[str] = []
+        mock_input = Mock(spec=WorkflowInterceptorClassInput)
+        mock_input.args = [{"schema_version": "2.1.0"}, execution_id, {}]
+
+        mock_workflow_info = Mock()
+        mock_workflow_info.workflow_id = "workflow-123"
+        mock_workflow_info.workflow_type = "orchestrator_workflow"
+
+        monitor_handle = _MonitorHandle(order)
+        interceptor = _MonitoringWorkflowInboundInterceptor(Mock())
+
+        with (
+            patch("temporalio.workflow.info", return_value=mock_workflow_info),
+            patch("temporalio.workflow.start_activity", return_value=monitor_handle),
+        ):
+            mock_next_execute = AsyncMock(return_value="workflow_result")
+            mock_next_execute.side_effect = lambda *_: order.append("workflow")
+            interceptor.next = Mock()
+            interceptor.next.execute_workflow = mock_next_execute
+
+            await interceptor.execute_workflow(mock_input)
+
+        assert order == ["workflow"]
 
     @pytest.mark.asyncio
     async def test_execute_workflow_handles_insufficient_args(self) -> None:
@@ -196,7 +237,7 @@ class TestMonitoringWorkflowInboundInterceptor:
         mock_workflow_info.workflow_id = temporal_workflow_id
         mock_workflow_info.workflow_type = "orchestrator_workflow"
 
-        mock_start_activity = _monitor_handle()
+        mock_start_activity = _MonitorHandle()
 
         interceptor = _MonitoringWorkflowInboundInterceptor(Mock())
 
@@ -226,7 +267,7 @@ class TestMonitoringWorkflowInboundInterceptor:
         mock_workflow_info.workflow_id = temporal_workflow_id
         mock_workflow_info.workflow_type = "orchestrator_workflow"
 
-        mock_start_activity = _monitor_handle()
+        mock_start_activity = _MonitorHandle()
 
         interceptor = _MonitoringWorkflowInboundInterceptor(Mock())
 
@@ -257,7 +298,7 @@ class TestMonitoringWorkflowInboundInterceptor:
         mock_workflow_info.workflow_id = temporal_workflow_id
         mock_workflow_info.workflow_type = "orchestrator_workflow"
 
-        mock_start_activity = _monitor_handle()
+        mock_start_activity = _MonitorHandle()
 
         interceptor = _MonitoringWorkflowInboundInterceptor(Mock())
 
@@ -292,7 +333,7 @@ class TestMonitoringWorkflowInboundInterceptor:
 
         with (
             patch("temporalio.workflow.info", return_value=mock_workflow_info),
-            patch("temporalio.workflow.start_activity", return_value=_monitor_handle()),
+            patch("temporalio.workflow.start_activity", return_value=_MonitorHandle()),
         ):
             mock_next_execute = AsyncMock(return_value=expected_result)
             interceptor.next = Mock()
