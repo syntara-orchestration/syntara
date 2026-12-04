@@ -138,6 +138,7 @@ async def execute_aap_job_template_ep_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
+    canvas_node_id: str,
     created_by_user_id: str | None = None,
 ) -> dict[str, Any]:
     """Submit an AAP job-template Action and await its completion callback."""
@@ -168,6 +169,7 @@ async def execute_aap_job_template_ep_activity(
             dispatch_config,
             output_config,
             execution_uuid,
+            canvas_node_id,
             None,
             _PLUGIN_NAME,
             runtime_context_additions=integration_context,
