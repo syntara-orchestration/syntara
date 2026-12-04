@@ -1766,13 +1766,14 @@ class TestCredentialLeakageRegression:
             )
 
             # The artifact payload must NOT appear in the serialized audit record
-            assert "artifacts" not in audit_event.model_dump()["structured_data"]
+            structured_data = audit_event.model_dump()["structured_data"]
+            assert "artifacts" not in structured_data
 
             # The audit record MUST contain expected job metadata
             assert "123" in audit_event.event_message  # job_id appears in message
             assert audit_event.execution_id == completed_events[0].execution_id
-            assert audit_event.structured_data.job_status == "successful"
-            assert audit_event.structured_data.duration_ms is not None
+            assert structured_data["job_status"] == "successful"
+            assert structured_data["duration_ms"] is not None
             assert audit_event.resource_urn == "urn:syntara:aap:job:123"
 
             # The activity result MUST still contain the harmless stats artifact
