@@ -31,8 +31,8 @@ BOOTSTRAP_ADMIN_FIRST_NAME = "Administrator"
 BOOTSTRAP_ADMIN_EMAIL = "admin@example.com"
 _BOOTSTRAP_SECRET_FINGERPRINT_PREF = "bootstrap_admin_secret_fingerprint"  # noqa: S105
 _BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE = b"syntara-bootstrap-admin-secret-v1"
-_SEED_PASSWORD_RESET_ACTOR_USERNAME = "bootstrap-seed"  # noqa: S105
-_SEED_PASSWORD_RESET_ACTOR_SOURCE = "seed"  # noqa: S105
+_SEED_RESET_ACTOR_USERNAME = "bootstrap-seed"
+_SEED_RESET_ACTOR_SOURCE = "seed"
 
 
 def _is_duplicate_email_error(exc: IntegrityError) -> bool:
@@ -367,15 +367,15 @@ async def _record_bootstrap_password_resync_security_effects(
     with actor_context(
         actor=AuditActorContext(
             actor_id=None,
-            actor_username=_SEED_PASSWORD_RESET_ACTOR_USERNAME,
+            actor_username=_SEED_RESET_ACTOR_USERNAME,
             actor_type=PrincipalType.USER,
         )
     ):
         await store.increment_token_version(admin_user.id)
 
     audit_event = PasswordResetEvent(
-        actor_username=_SEED_PASSWORD_RESET_ACTOR_USERNAME,
-        actor_source=_SEED_PASSWORD_RESET_ACTOR_SOURCE,
+        actor_username=_SEED_RESET_ACTOR_USERNAME,
+        actor_source=_SEED_RESET_ACTOR_SOURCE,
         target_username=admin_user.username,
         sessions_revoked=revoked_count,
     )
