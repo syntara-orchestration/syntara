@@ -80,6 +80,18 @@ function useActivityMapsForExecution(
 type ActivityData = ExecutionsAPI.components['schemas']['ActivityData']
 type ActivityExecution = ExecutionsAPI.components['schemas']['ActivityExecution']
 
+function getWorkflowEditorRoute(workflowId: string | undefined): string | undefined {
+  if (!workflowId) return undefined
+  return AppRoute.WorkflowBuilder.Edit.replace(':workflowId', workflowId)
+}
+
+function getCurrentApprovalNodeId(
+  currentApproval: ReturnType<typeof useExecutionStepClick>['currentApproval']
+): string | undefined {
+  if (!currentApproval) return undefined
+  return canvasNodeIdFromApprovalNodeId(currentApproval.approval_node_id)
+}
+
 // Inner component that has access to React Flow context
 export default function ExecutionDetail() {
   const executionsDocLink = useDocLink('executions')
@@ -165,6 +177,32 @@ export default function ExecutionDetail() {
     )
   }
 
+  const replaceExecution = () => {
+    copyToEditorDialog.close()
+    if (execution?.workflow_id && executionId) {
+      detachPromise(
+        navigate({
+          to: '/workflow-builder/$workflowId',
+          params: { workflowId: execution.workflow_id },
+          search: { fromExecution: executionId },
+        })
+      )
+    }
+  }
+
+  const forkExecution = async () => {
+    const id = await forkAsNewWorkflow()
+    if (!id || !executionId) return
+    copyToEditorDialog.close()
+    detachPromise(
+      navigate({
+        to: '/workflow-builder/$workflowId',
+        params: { workflowId: id },
+        search: { linkExecution: executionId },
+      })
+    )
+  }
+
   if (shouldShowFallbackState(executionId, executionQuery)) {
     return (
       <ExecutionDetailErrorStates
@@ -179,7 +217,7 @@ export default function ExecutionDetail() {
   return (
     <SynPage>
       <SynPageTitle segments={[executionDetailPageHeading(execution, executionId), 'Workflow Runs']} />
-      <SynReactFlowViewportGuard onReturn={() => detachPromise(navigate({ to: AppRoute.Executions.Root }))}>
+      <SynReactFlowViewportGuard returnTo={AppRoute.Executions.Root}>
         <SynPageHeader
           title={executionDetailPageHeading(execution, executionId)}
           docLink={executionsDocLink}
@@ -197,13 +235,7 @@ export default function ExecutionDetail() {
               onReviewClick={approval.open}
               historyCardOpen={historyCardOpen}
               onToggleHistory={toggleHistoryCard}
-              onBackToEditor={() => {
-                if (execution?.workflow_id) {
-                  detachPromise(
-                    navigate({ to: '/workflow-builder/$workflowId', params: { workflowId: execution.workflow_id } })
-                  )
-                }
-              }}
+              editorTo={getWorkflowEditorRoute(execution?.workflow_id)}
               onCopyToEditor={() => copyToEditorDialog.open(undefined)}
               isCancellable={isCancellable}
               executionId={executionId}
@@ -252,9 +284,7 @@ export default function ExecutionDetail() {
             selectedStepId={selectedStepId}
             selectedStepName={selectedStepName}
             onStepSelect={selectStep}
-            currentApprovalNodeId={
-              currentApproval ? canvasNodeIdFromApprovalNodeId(currentApproval.approval_node_id) : undefined
-            }
+            currentApprovalNodeId={getCurrentApprovalNodeId(currentApproval)}
           />
         </SynPageBody>
       </SynReactFlowViewportGuard>
@@ -262,29 +292,8 @@ export default function ExecutionDetail() {
       <CopyToEditorDialog
         isOpen={copyToEditorDialog.isOpen}
         onClose={copyToEditorDialog.close}
-        onReplace={() => {
-          copyToEditorDialog.close()
-          if (execution?.workflow_id && executionId)
-            detachPromise(
-              navigate({
-                to: '/workflow-builder/$workflowId',
-                params: { workflowId: execution.workflow_id },
-                search: { fromExecution: executionId },
-              })
-            )
-        }}
-        onFork={async () => {
-          const id = await forkAsNewWorkflow()
-          if (!id || !executionId) return
-          copyToEditorDialog.close()
-          detachPromise(
-            navigate({
-              to: '/workflow-builder/$workflowId',
-              params: { workflowId: id },
-              search: { linkExecution: executionId },
-            })
-          )
-        }}
+        onReplace={replaceExecution}
+        onFork={forkExecution}
         isForkLoading={isForkLoading}
       />
     </SynPage>

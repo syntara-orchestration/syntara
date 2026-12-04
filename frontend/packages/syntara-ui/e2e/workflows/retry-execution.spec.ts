@@ -116,11 +116,21 @@ test.describe('Retry Execution', () => {
       await expect(app.getByRole('heading', { level: 1 })).toBeVisible()
 
       await app.getByRole('button', { name: 'Retry run' }).click()
-
       const dialog = app.getByRole('dialog')
+      const retryMenuItem = app.getByRole('menuitem', { name: 'Retry run', exact: true })
+
+      // Retryable runs that support retry from failure expose the standard
+      // retry action in a menu; older runs open the confirmation dialog
+      // directly. Accept both states while still requiring the action to open
+      // one of them.
+      await expect.poll(async () => (await dialog.isVisible()) || (await retryMenuItem.isVisible())).toBe(true)
+      if (await retryMenuItem.isVisible()) await retryMenuItem.click()
+
       await expect(dialog).toBeVisible()
       await expect(dialog.getByText('Retry run?')).toBeVisible()
-      await expect(dialog.getByText(/You are about to retry this workflow run/)).toBeVisible()
+      await expect(dialog).toContainText(
+        /You are about to retry this workflow run|This run used an older version of the workflow/
+      )
 
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       await expect(dialog).not.toBeVisible()
@@ -133,9 +143,12 @@ test.describe('Retry Execution', () => {
       await app.getByRole('button', { name: 'Retry run' }).click()
 
       const dialog = app.getByRole('dialog')
+      const retryMenuItem = app.getByRole('menuitem', { name: 'Retry run', exact: true })
+      await expect.poll(async () => (await dialog.isVisible()) || (await retryMenuItem.isVisible())).toBe(true)
+      if (await retryMenuItem.isVisible()) await retryMenuItem.click()
       await expect(dialog).toBeVisible()
 
-      await dialog.getByRole('button', { name: 'Retry run' }).click()
+      await dialog.getByRole('button', { name: /^(Retry run|Retry original version)$/ }).click()
 
       await expect(app.getByText('Execution retry started')).toBeVisible({ timeout: 10_000 })
 
