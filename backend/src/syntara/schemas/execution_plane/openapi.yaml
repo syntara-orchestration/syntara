@@ -192,6 +192,16 @@ paths:
             description: Filter by created_at
             title: Created At
           description: Filter by created_at
+        - name: last_ran_at
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+              - type: 'null'
+            description: Filter by last_ran_at
+            title: Last Ran At
+          description: Filter by last_ran_at
       responses:
         '200':
           description: Successful Response
@@ -703,6 +713,13 @@ components:
           format: date-time
           title: Created At
           description: Creation timestamp
+        last_ran_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+          title: Last Ran At
+          description: Last execution timestamp
       type: object
       required:
         - id
