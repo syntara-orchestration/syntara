@@ -573,9 +573,9 @@ class TestCredentialWorkflows:
         version = WorkflowVersion(
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": workflow.name,
                 "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
                 "nodes": [
@@ -651,9 +651,9 @@ class TestCredentialWorkflows:
         version = WorkflowVersion(
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition={
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": workflow.name,
                 "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
                 "nodes": [

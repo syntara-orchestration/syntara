@@ -297,7 +297,7 @@ def connected_definition() -> dict[str, Any]:
     return copy.deepcopy(
         {
             "name": "verification-e2e",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [_TRIGGER],
             "nodes": [_CONDITION_NODE, _ACTION_NODE],
             "edges": [
@@ -313,7 +313,7 @@ def orphaned_definition() -> dict[str, Any]:
     return copy.deepcopy(
         {
             "name": "verification-e2e",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [_TRIGGER],
             "nodes": [_CONDITION_NODE, _ACTION_NODE],
             "edges": [
@@ -328,7 +328,7 @@ def extended_definition() -> dict[str, Any]:
     return copy.deepcopy(
         {
             "name": "verification-e2e",
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [_TRIGGER],
             "nodes": [_CONDITION_NODE, _EXTRA_NODE, _ACTION_NODE],
             "edges": [

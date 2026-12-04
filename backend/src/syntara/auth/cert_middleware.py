@@ -114,6 +114,13 @@ class ClientCertAuthMiddleware:
         self.app = app
         settings = get_settings()
         self._tls_enabled = settings.s2s_tls_enabled
+        from syntara.core.models.principal import KNOWN_SERVICE_CNS  # noqa: PLC0415
+
+        if settings.ep_callback_service_cn in KNOWN_SERVICE_CNS:
+            msg = (
+                f"Execution Plane callback CN must not match an internal service CN: {settings.ep_callback_service_cn}"
+            )
+            raise ValueError(msg)
         self._cn_allowlist: frozenset[str] | None = (
             frozenset(settings.s2s_tls_cn_allowlist) if settings.s2s_tls_cn_allowlist is not None else None
         )
@@ -127,7 +134,7 @@ class ClientCertAuthMiddleware:
             if missing:
                 logger.warning(
                     "Service certificate CNs missing from APP_S2S_TLS_CN_ALLOWLIST: %s — "
-                    "these services will authenticate via TLS but not receive service identity",
+                    "these certificates will not receive AO certificate identity",
                     ", ".join(sorted(missing)),
                 )
 
@@ -142,6 +149,7 @@ class ClientCertAuthMiddleware:
             return
 
         state = scope.setdefault("state", {})
+        state["is_allowlisted_client_cert"] = False
         # The peercert is already CA-verified by the TLS handshake when present.
         peercert = scope.get("extensions", {}).get("tls", {}).get("peercert")
 
@@ -159,11 +167,15 @@ class ClientCertAuthMiddleware:
                 await _send_403(send, exc.detail)
                 return
 
-            is_service = self._cn_allowlist is not None and cert_cn in self._cn_allowlist
-            if not is_service:
+            is_allowlisted = self._cn_allowlist is not None and cert_cn in self._cn_allowlist
+            from syntara.core.models.principal import KNOWN_SERVICE_CNS  # noqa: PLC0415
+
+            is_service = is_allowlisted and cert_cn in KNOWN_SERVICE_CNS
+            if not is_allowlisted:
                 logger.debug("Client certificate CN '%s' not in allowlist; treating as proxy", cert_cn)
                 cert_cn = None
 
+            state["is_allowlisted_client_cert"] = is_allowlisted
         state["is_cert_authenticated"] = is_service
         state["cert_cn"] = cert_cn
 

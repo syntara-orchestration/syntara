@@ -25,7 +25,7 @@ class FakeExecutionPlaneHttpClient:
         self,
         *,
         timeout: float | None = None,
-        on_completion: Callable[[UUID, str, dict[str, Any]], Coroutine[Any, Any, None]] | None = None,
+        on_completion: Callable[[UUID, str, dict[str, Any], dict[str, Any]], Coroutine[Any, Any, None]] | None = None,
     ) -> None:
         """Accept the production client's request timeout configuration."""
         self.timeout = timeout
@@ -44,7 +44,12 @@ class FakeExecutionPlaneHttpClient:
         """Execute the shared work command and return its receipt."""
         payload = WorkExecute.model_validate(message.command.payload)
         result, status = await execute_fixture_script(payload.model_dump(mode="json"))
-        self.work_items[payload.work_item_id] = {"id": str(payload.work_item_id), "status": status, "result": result}
+        self.work_items[payload.work_item_id] = {
+            "id": str(payload.work_item_id),
+            "status": status,
+            "result": result,
+            "runtime_context": payload.runtime_context,
+        }
         return TransportReceipt(
             message_id=message.message_id,
             resource=ResourceReference(kind="work_item", resource_id=payload.work_item_id),
@@ -54,7 +59,14 @@ class FakeExecutionPlaneHttpClient:
         """Read the separate resource state following a command receipt."""
         response = self.work_items[work_item_id]
         if self.on_completion is not None and response["status"] in {"completed", "failed", "cancelled"}:
-            task = asyncio.create_task(self.on_completion(work_item_id, str(response["status"]), response["result"]))
+            task = asyncio.create_task(
+                self.on_completion(
+                    work_item_id,
+                    str(response["status"]),
+                    response["result"],
+                    response["runtime_context"],
+                )
+            )
             self._completion_tasks.add(task)
             task.add_done_callback(self._completion_tasks.discard)
             # Let the callback complete the Temporal activity instead of racing

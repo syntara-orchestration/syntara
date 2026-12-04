@@ -23,7 +23,7 @@ from syntara.workflow_runtime.engines.temporal.services.temporal_execution_servi
 def valid_workflow_dict() -> dict[str, Any]:
     """Fixture providing a valid V2 workflow definition as dict."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test-workflow",
         "description": "Test",
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
@@ -35,6 +35,18 @@ def valid_workflow_dict() -> dict[str, Any]:
             }
         ],
         "edges": [{"from": "trigger_manual", "to": "task1"}],
+    }
+
+
+@pytest.fixture
+def legacy_compatible_workflow_dict() -> dict[str, Any]:
+    """Fixture providing a 2.0.0 definition without split script nodes."""
+    return {
+        "schema_version": "2.0.0",
+        "name": "legacy-compatible-workflow",
+        "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
+        "nodes": [],
+        "edges": [],
     }
 
 
@@ -107,6 +119,46 @@ class TestStartWorkflow:
 
         # Verify Temporal client was called
         mock_client.start_workflow.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_start_workflow_accepts_v2_0_definition_without_script_nodes(
+        self,
+        legacy_compatible_workflow_dict: dict[str, Any],
+    ) -> None:
+        """A 2.0.0 definition remains executable when it has no split script nodes."""
+        mock_client = Mock()
+        mock_handle = Mock()
+        mock_handle.first_execution_run_id = "run-legacy-compatible"
+        mock_client.start_workflow = AsyncMock(return_value=mock_handle)
+        service = TemporalExecutionService(temporal_client=mock_client, task_queue="test-queue")
+
+        result = await service.start_workflow(
+            workflow_def=legacy_compatible_workflow_dict,
+            workflow_name="legacy-compatible-workflow",
+            trigger_node_id="trigger_manual",
+        )
+
+        assert result.status == "running"
+        mock_client.start_workflow.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_start_workflow_rejects_v2_0_split_script_node(
+        self,
+        valid_workflow_dict: dict[str, Any],
+    ) -> None:
+        """Split script nodes belong to schema version 2.1.0."""
+        valid_workflow_dict["schema_version"] = "2.0.0"
+        mock_client = Mock()
+        service = TemporalExecutionService(temporal_client=mock_client, task_queue="test-queue")
+
+        with pytest.raises(SafeValueError, match=r"schema_version=2\.1\.0"):
+            await service.start_workflow(
+                workflow_def=valid_workflow_dict,
+                workflow_name="test-workflow",
+                trigger_node_id="trigger_manual",
+            )
+
+        mock_client.start_workflow.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_start_workflow_with_custom_id(
@@ -411,4 +463,4 @@ class TestWorkflowDataConversion:
         workflow_def_arg = captured_args[0]
         assert isinstance(workflow_def_arg, dict)
         assert "schema_version" in workflow_def_arg
-        assert workflow_def_arg["schema_version"] == "2.0.0"
+        assert workflow_def_arg["schema_version"] == "2.1.0"

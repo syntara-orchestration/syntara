@@ -153,6 +153,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # by the application code BEFORE starting the workflow execution.
         # This keeps the workflow logic independent of infrastructure concerns.
         try:
+            self._validate_workflow_definition(workflow_definition)
             graph = WorkflowGraph.from_dict(workflow_definition)
             self._initialize_state(
                 execution_id,
@@ -1530,7 +1531,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """Execute an executor node via the activity map."""
         activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
         if not activity_name:
-            return {"output": {"status": "skipped", "reason": f"Unknown executor type: {node_type}"}}
+            message = f"Unknown executor type: {node_type}"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
         args: list[Any] = [resolved_parameters, outputs]
         if extra_args:
             args.extend(extra_args)
@@ -2362,8 +2364,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         if node_type in self._EXECUTOR_ACTIVITY_MAP:
             extra_args: list[Any] | None = None
-            if node_type in _SCRIPT_NODE_TYPES:
-                extra_args = [self.execution_id]
+            if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
+                extra_args = [self.execution_id, node_id]
             elif node_type in self._AAP_NODE_TYPES:
                 extra_args = [self.execution_id, self._created_by_user_id]
             elif node_type == NodeType.AGENTIC:
@@ -2371,7 +2373,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
-            if node_type in _SCRIPT_NODE_TYPES:
+            if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
                 parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
                     node, self._runtime_settings
                 )
@@ -2401,7 +2403,30 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 node_id, node, resolved_parameters, timeout_seconds=timeout_seconds, graph=graph
             )
 
-        return {"output": {"status": "skipped", "reason": f"Unsupported node type: {node_type}"}}
+        message = f"Unknown executor type: {node_type}"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+    def _validate_workflow_definition(self, workflow_definition: dict[str, Any]) -> None:
+        """Validate node types and schema version before graph execution."""
+        schema_version = workflow_definition.get("schema_version")
+        if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
+            message = (
+                f"Unsupported schema_version: {schema_version}. "
+                "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
+            )
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+        for node in workflow_definition.get("nodes", []):
+            node_type = node.get("type")
+            if node_type == "script":
+                message = (
+                    f"Unsupported node type '{node_type}' in workflow definition. "
+                    "Use 'script_python' or 'script_bash' instead."
+                )
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
+            if schema_version == "2.0.0" and node_type in _SPLIT_SCRIPT_NODE_TYPE_NAMES:
+                message = f"Node type '{node_type}' requires schema_version=2.1.0; current schema_version=2.0.0."
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
 
     def _process_supplied_result(self, node: ActivityNode, result: dict[str, Any]) -> dict[str, Any]:
         """Bypass dispatch for a supplied result; normal completion publishes it.

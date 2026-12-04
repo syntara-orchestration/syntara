@@ -18,9 +18,9 @@ from syntara.workflows.utils.loop_iteration_names import strip_all_iteration_suf
 
 TRIGGERS: list[dict[str, Any]] = [{"id": "trigger_1", "type": "manual_trigger", "parameters": {}}]
 NODES: list[dict[str, Any]] = [
-    {"id": "step_1", "type": "script", "parameters": {"code": "echo hi"}, "position": {"x": 0}},
-    {"id": "step_2", "type": "script", "parameters": {"code": "exit 1"}, "position": {"x": 1}},
-    {"id": "step_3", "type": "script", "parameters": {"code": "echo done"}, "position": {"x": 2}},
+    {"id": "step_1", "type": "script_bash", "parameters": {"code": "echo hi"}, "position": {"x": 0}},
+    {"id": "step_2", "type": "script_bash", "parameters": {"code": "exit 1"}, "position": {"x": 1}},
+    {"id": "step_3", "type": "script_bash", "parameters": {"code": "echo done"}, "position": {"x": 2}},
 ]
 EDGES: list[dict[str, Any]] = [
     {"from": "trigger_1", "to": "step_1"},
@@ -44,7 +44,7 @@ def _loop_definition() -> dict[str, Any]:
         "triggers": TRIGGERS,
         "nodes": [
             {"id": "loop_1", "type": "loop", "parameters": {}},
-            {"id": "body_step", "type": "script", "parameters": {"code": "exit 1"}},
+            {"id": "body_step", "type": "script_bash", "parameters": {"code": "exit 1"}},
         ],
         "edges": [
             {"from": "trigger_1", "to": "loop_1"},
@@ -400,18 +400,18 @@ async def test_validate_retry_default_selection_auto_includes_sanitized_dependen
 async def test_validate_retry_default_selection_cascades_through_chained_dependencies() -> None:
     """Auto-inclusion repeats until no sanitized dependency remains (multi-level chain)."""
     execution = _make_execution(ExecutionStatus.FAILED)
-    step_0 = {"id": "step_0", "type": "script", "parameters": {"code": "echo hi"}}
+    step_0 = {"id": "step_0", "type": "script_bash", "parameters": {"code": "echo hi"}}
     step_1 = {
         "id": "step_1",
-        "type": "script",
+        "type": "script_bash",
         "parameters": {"code": "echo hi", "input_ref": "${step_0.value}"},
     }
     step_2 = {
         "id": "step_2",
-        "type": "script",
+        "type": "script_bash",
         "parameters": {"code": "exit 1", "input_ref": "${step_1.token}"},
     }
-    step_3 = {"id": "step_3", "type": "script", "parameters": {"code": "echo done"}}
+    step_3 = {"id": "step_3", "type": "script_bash", "parameters": {"code": "echo done"}}
     nodes = [step_0, step_1, step_2, step_3]
     edges = [
         {"from": "trigger_1", "to": "step_0"},
@@ -444,18 +444,18 @@ async def test_validate_retry_default_selection_cascades_through_chained_depende
 
 def _chained_sanitized_session(execution: Mock) -> AsyncSession:
     """step_0 -> step_1 -> failed step_2, with both upstream outputs redacted."""
-    step_0 = {"id": "step_0", "type": "script", "parameters": {"code": "echo hi"}}
+    step_0 = {"id": "step_0", "type": "script_bash", "parameters": {"code": "echo hi"}}
     step_1 = {
         "id": "step_1",
-        "type": "script",
+        "type": "script_bash",
         "parameters": {"code": "echo hi", "input_ref": "${step_0.value}"},
     }
     step_2 = {
         "id": "step_2",
-        "type": "script",
+        "type": "script_bash",
         "parameters": {"code": "exit 1", "input_ref": "${step_1.token}"},
     }
-    step_3 = {"id": "step_3", "type": "script", "parameters": {"code": "echo done"}}
+    step_3 = {"id": "step_3", "type": "script_bash", "parameters": {"code": "echo done"}}
     snapshot = _make_version(1, nodes=[step_0, step_1, step_2, step_3])
     snapshot.workflow_definition["edges"] = [
         {"from": "trigger_1", "to": "step_0"},
@@ -529,16 +529,16 @@ async def test_explicit_replacement_does_not_expand_another_selected_failure() -
     """A selected replacement must not widen an unrelated failed branch's retry scope."""
     execution = _make_execution(ExecutionStatus.FAILED)
     nodes = [
-        {"id": "step_a", "type": "script", "parameters": {"code": "echo a"}},
+        {"id": "step_a", "type": "script_bash", "parameters": {"code": "echo a"}},
         {
             "id": "failed_a",
-            "type": "script",
+            "type": "script_bash",
             "parameters": {"code": "exit 1", "input_ref": "${step_a.token}"},
         },
-        {"id": "step_b", "type": "script", "parameters": {"code": "echo b"}},
+        {"id": "step_b", "type": "script_bash", "parameters": {"code": "echo b"}},
         {
             "id": "failed_b",
-            "type": "script",
+            "type": "script_bash",
             "parameters": {"code": "exit 1", "input_ref": "${step_b.token}"},
         },
     ]
@@ -576,16 +576,16 @@ async def test_explicit_both_replacements_retry_both_sanitized_branches() -> Non
     """Selecting both sanitized replacements retries each branch and does not expand extras."""
     execution = _make_execution(ExecutionStatus.FAILED)
     nodes = [
-        {"id": "step_a", "type": "script", "parameters": {"code": "echo a"}},
+        {"id": "step_a", "type": "script_bash", "parameters": {"code": "echo a"}},
         {
             "id": "failed_a",
-            "type": "script",
+            "type": "script_bash",
             "parameters": {"code": "exit 1", "input_ref": "${step_a.token}"},
         },
-        {"id": "step_b", "type": "script", "parameters": {"code": "echo b"}},
+        {"id": "step_b", "type": "script_bash", "parameters": {"code": "echo b"}},
         {
             "id": "failed_b",
-            "type": "script",
+            "type": "script_bash",
             "parameters": {"code": "exit 1", "input_ref": "${step_b.token}"},
         },
     ]
@@ -621,9 +621,9 @@ async def test_explicit_both_replacements_retry_both_sanitized_branches() -> Non
 async def test_explicit_replacement_with_unaffected_failure_stays_eligible() -> None:
     """A sanitized replacement plus an unrelated failed node with no sanitized deps both run."""
     execution = _make_execution(ExecutionStatus.FAILED)
-    step_x = {"id": "step_x", "type": "script", "parameters": {"code": "echo hi"}}
-    step_a = {"id": "step_a", "type": "script", "parameters": {"code": "exit 1", "input_ref": "${step_x.token}"}}
-    step_b = {"id": "step_b", "type": "script", "parameters": {"code": "exit 1"}}
+    step_x = {"id": "step_x", "type": "script_bash", "parameters": {"code": "echo hi"}}
+    step_a = {"id": "step_a", "type": "script_bash", "parameters": {"code": "exit 1", "input_ref": "${step_x.token}"}}
+    step_b = {"id": "step_b", "type": "script_bash", "parameters": {"code": "exit 1"}}
     nodes = [step_x, step_a, step_b]
     edges = [
         {"from": "trigger_1", "to": "step_x"},
@@ -652,9 +652,9 @@ async def test_explicit_replacement_with_unaffected_failure_stays_eligible() -> 
 async def test_validate_retry_explicit_replacement_does_not_force_other_failures() -> None:
     """Two failed branches: the sanitized replacement is selectable independently."""
     execution = _make_execution(ExecutionStatus.FAILED)
-    step_x = {"id": "step_x", "type": "script", "parameters": {"code": "echo hi"}}
-    step_a = {"id": "step_a", "type": "script", "parameters": {"code": "exit 1", "input_ref": "${step_x.token}"}}
-    step_b = {"id": "step_b", "type": "script", "parameters": {"code": "exit 1"}}
+    step_x = {"id": "step_x", "type": "script_bash", "parameters": {"code": "echo hi"}}
+    step_a = {"id": "step_a", "type": "script_bash", "parameters": {"code": "exit 1", "input_ref": "${step_x.token}"}}
+    step_b = {"id": "step_b", "type": "script_bash", "parameters": {"code": "exit 1"}}
     nodes = [step_x, step_a, step_b]
     edges = [
         {"from": "trigger_1", "to": "step_x"},
@@ -706,9 +706,9 @@ async def test_validate_retry_replacements_scoped_to_affected_failed_nodes() -> 
     step_a specifically, while step_b (unaffected) stays selectable.
     """
     execution = _make_execution(ExecutionStatus.FAILED)
-    step_x = {"id": "step_x", "type": "script", "parameters": {"code": "echo hi"}}
-    step_a = {"id": "step_a", "type": "script", "parameters": {"code": "exit 1", "input_ref": "${step_x.token}"}}
-    step_b = {"id": "step_b", "type": "script", "parameters": {"code": "exit 1"}}
+    step_x = {"id": "step_x", "type": "script_bash", "parameters": {"code": "echo hi"}}
+    step_a = {"id": "step_a", "type": "script_bash", "parameters": {"code": "exit 1", "input_ref": "${step_x.token}"}}
+    step_b = {"id": "step_b", "type": "script_bash", "parameters": {"code": "exit 1"}}
     nodes = [step_x, step_a, step_b]
     edges = [
         {"from": "trigger_1", "to": "step_x"},
@@ -760,7 +760,7 @@ async def test_paths_overlap() -> None:
 async def test_validate_retry_ignores_sanitized_unread_on_retry_path() -> None:
     """A redacted output referenced only by an already-completed node does not block."""
     execution = _make_execution(ExecutionStatus.FAILED)
-    step_0 = {"id": "step_0", "type": "script", "parameters": {"input_ref": "${step_1.token}"}}
+    step_0 = {"id": "step_0", "type": "script_bash", "parameters": {"input_ref": "${step_1.token}"}}
     nodes = [step_0, *NODES]
     edges = [{"from": "trigger_1", "to": "step_0"}, {"from": "step_0", "to": "step_1"}, *EDGES[1:]]
     version = _make_version(1, nodes=nodes)
@@ -829,10 +829,10 @@ async def test_validate_retry_dotted_index_matches_taint() -> None:
 
 
 def _converge_definition() -> dict[str, Any]:
-    branch_a = {"id": "step_a", "type": "script", "parameters": {"code": "exit 1"}}
-    branch_b = {"id": "step_b", "type": "script", "parameters": {"code": "echo ok"}}
+    branch_a = {"id": "step_a", "type": "script_bash", "parameters": {"code": "exit 1"}}
+    branch_b = {"id": "step_b", "type": "script_bash", "parameters": {"code": "echo ok"}}
     conv = {"id": "conv_1", "type": "converge", "parameters": {}}
-    after = {"id": "step_3", "type": "script", "parameters": {"code": "echo done"}}
+    after = {"id": "step_3", "type": "script_bash", "parameters": {"code": "echo done"}}
     return {
         "triggers": TRIGGERS,
         "nodes": [branch_a, branch_b, conv, after],
@@ -848,7 +848,7 @@ def _converge_definition() -> dict[str, Any]:
 
 def _loop_converge_definition() -> dict[str, Any]:
     loop = {"id": "loop_1", "type": "loop", "parameters": {}}
-    body = {"id": "step_a", "type": "script", "parameters": {"code": "exit 1"}}
+    body = {"id": "step_a", "type": "script_bash", "parameters": {"code": "exit 1"}}
     converge = {"id": "conv_1", "type": "converge", "parameters": {}}
     return {
         "triggers": TRIGGERS,
@@ -1065,8 +1065,8 @@ async def test_validate_retry_suggests_base_id_for_nested_iteration_selection() 
 async def test_validate_retry_flags_side_branch_taint() -> None:
     """A completed side branch referenced from the retry path is flagged."""
     execution = _make_execution(ExecutionStatus.FAILED)
-    side = {"id": "side", "type": "script", "parameters": {"code": "echo side"}}
-    step_3 = {"id": "step_3", "type": "script", "parameters": {"input_ref": "${side.token}"}}
+    side = {"id": "side", "type": "script_bash", "parameters": {"code": "echo side"}}
+    step_3 = {"id": "step_3", "type": "script_bash", "parameters": {"input_ref": "${side.token}"}}
     nodes = [side, *NODES[:-1], step_3]
     edges = [
         {"from": "trigger_1", "to": "side"},
@@ -1131,11 +1131,11 @@ async def test_validate_retry_mixed_converge_tier_allows() -> None:
     execution = _make_execution(ExecutionStatus.FAILED)
     conv_ok = {"id": "conv_ok", "type": "converge", "parameters": {}}
     conv_bad = {"id": "conv_bad", "type": "converge", "parameters": {}}
-    after = {"id": "step_3", "type": "script", "parameters": {"code": "echo done"}}
+    after = {"id": "step_3", "type": "script_bash", "parameters": {"code": "echo done"}}
     definition = {
         "triggers": TRIGGERS,
         "nodes": [
-            {"id": "step_a", "type": "script", "parameters": {"code": "exit 1"}},
+            {"id": "step_a", "type": "script_bash", "parameters": {"code": "exit 1"}},
             conv_ok,
             conv_bad,
             after,
@@ -1215,10 +1215,10 @@ async def test_validate_retry_ignores_self_reference() -> None:
 
 def _parallel_definition() -> dict[str, Any]:
     """Two independent branches converging back into a shared tail."""
-    branch_a = {"id": "step_a", "type": "script", "parameters": {"code": "exit 1"}}
-    branch_b = {"id": "step_b", "type": "script", "parameters": {"code": "exit 1"}}
+    branch_a = {"id": "step_a", "type": "script_bash", "parameters": {"code": "exit 1"}}
+    branch_b = {"id": "step_b", "type": "script_bash", "parameters": {"code": "exit 1"}}
     conv = {"id": "conv_1", "type": "converge", "parameters": {}}
-    after = {"id": "step_3", "type": "script", "parameters": {"code": "echo done"}}
+    after = {"id": "step_3", "type": "script_bash", "parameters": {"code": "echo done"}}
     return {
         "triggers": TRIGGERS,
         "nodes": [branch_a, branch_b, conv, after],
