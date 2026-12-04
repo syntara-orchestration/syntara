@@ -177,9 +177,15 @@ def test_new_recovery_and_inspection_paths_do_not_add_legacy_metrics(
 ) -> None:
     recorder, _, _ = capture
     recorder.set_kafka_observer(None)
-    for options in ({"legacy": False}, {"inspection": True}):
+    for legacy, inspection in ((False, False), (True, True)):
         with metrics.kafka_trigger(
-            timestamp_ms=None, timestamp_type=None, size=100, transport="plaintext", retry=True, **options
+            timestamp_ms=None,
+            timestamp_type=None,
+            size=100,
+            transport="plaintext",
+            retry=True,
+            legacy=legacy,
+            inspection=inspection,
         ):
             metrics.kafka_trigger_accepted(recovered=True)
     assert not list(recorder.query())
