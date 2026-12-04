@@ -1,18 +1,79 @@
 ---
+# Apply path-based labels to PRs, including PRs from forks.
+#
+# Labeling needs `pull-requests: write`, which the default token does NOT grant
+# to `pull_request` runs triggered by forks. This workflow therefore runs as a
+# `workflow_run` finisher: the "CI Pre-commit" workflow runs on every PR; this
+# workflow then runs in the base-repo context — where the default token DOES have
+# write access — and labels the PR.
+#
+# This replaces an earlier `pull_request_target` trigger. GitHub blocks
+# `pull_request_target` by default on public repositories from 2026-12-02; the
+# `workflow_run` pattern is the supported, admin-independent replacement and is
+# already used by this repo's SonarCloud and OpenAPI comment workflows.
+#
+# SECURITY: the target PR number is resolved from the trusted `workflow_run`
+# head SHA via the API, NOT from an artifact the fork-controlled producer could
+# forge. No fork code is checked out or executed here: the checkout pulls the
+# base repo (default branch) only for the labeler configuration, and
+# actions/labeler reads the PR diff through the API. Do NOT add steps that run
+# fork-controlled code (npm, make, etc.).
 name: Label PR
+
 on:
-  # pull_request_target so the token has write access for fork PRs (safe — no fork code is checked out or executed).
-  # See: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target:~:text=This%20event%20allows%20your%20workflow%20to%20do%20things%20like%20label%20or%20comment%20on%20pull%20requests%20from%20forks.
-  pull_request_target:
-    types: [opened, synchronize, reopened] # cover full PR lifecycle so labels stay accurate after force-pushes or reopens
+  workflow_run:
+    workflows: ["CI Pre-commit"]
+    types: [completed]
+
 permissions:
   contents: read
   pull-requests: write
+
 jobs:
   label:
     runs-on: ubuntu-24.04
+    if: github.event.workflow_run.event == 'pull_request'
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-      - uses: actions/labeler@f27b608878404679385c85cfa523b85ccb86e213 # v6.1.0
+      - name: Checkout base repo (labeler config only)
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Resolve PR from run head
+        id: pr
+        uses: actions/github-script@373c709c69115d41ff229c7e5df9f8788daa9553 # v9
+        with:
+          script: |
+            // Resolve the target PR from trusted workflow_run metadata only.
+            // workflow_run.pull_requests[] is empty for fork PRs, and the
+            // commits->PRs API does not reliably return open fork PRs, so query
+            // open PRs by head (owner:branch) and confirm the head SHA matches.
+            const run = context.payload.workflow_run;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const headOwner = run.head_repository.owner.login;
+            const { data: prs } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: 'open',
+              head: `${headOwner}:${run.head_branch}`,
+            });
+            const match = prs.find((pr) =>
+              pr.head.sha === run.head_sha &&
+              pr.head.repo &&
+              pr.head.repo.full_name === run.head_repository.full_name &&
+              pr.base.repo.full_name === `${owner}/${repo}`
+            );
+            if (!match) {
+              core.info('No matching open PR for this run head — nothing to label.');
+              core.setOutput('number', '');
+              return;
+            }
+            core.setOutput('number', String(match.number));
+
+      - name: Apply labels
+        if: steps.pr.outputs.number != ''
+        uses: actions/labeler@f27b608878404679385c85cfa523b85ccb86e213 # v6.1.0
         with:
           sync-labels: true
+          pr-number: ${{ steps.pr.outputs.number }}
