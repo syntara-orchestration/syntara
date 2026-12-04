@@ -898,10 +898,10 @@ async def test_sync_idp_groups_wildcard_matching(test_db_session: AsyncSession, 
 
 
 @pytest.mark.asyncio
-async def test_sync_idp_groups_session_scoped_clears_other_provider(
+async def test_sync_idp_groups_provider_scoped_preserves_other_provider(
     test_db_session: AsyncSession, test_user: User
 ) -> None:
-    """Logging in with provider B should remove groups from provider A (session-scoped)."""
+    """Logging in with provider B should preserve provider A's grants and tracking."""
     provider_a = await _create_identity_provider(test_db_session, "session-idp-a", test_user)
     provider_b = await _create_identity_provider(test_db_session, "session-idp-b", test_user)
     member = await _create_test_user(test_db_session, "session-user", "session@example.com")
@@ -936,13 +936,13 @@ async def test_sync_idp_groups_session_scoped_clears_other_provider(
     await test_db_session.commit()
     assert await _get_user_group_ids(test_db_session, member.id) == {group_a.id}
 
-    # Login with provider B — provider A's groups should be removed
+    # Login with provider B — provider A's grant remains alongside provider B's.
     result = await sync_idp_groups(test_db_session, member, identity_b, {"groups": ["role-b"]}, config_b)
     await test_db_session.commit()
 
     assert result is True
-    assert await _get_user_group_ids(test_db_session, member.id) == {group_b.id}
-    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == set()
+    assert await _get_user_group_ids(test_db_session, member.id) == {group_a.id, group_b.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == {group_a.id}
     assert await _get_user_idp_group_ids(test_db_session, member.id, provider_b.id) == {group_b.id}
 
 
@@ -979,10 +979,10 @@ async def test_sync_idp_groups_preserves_manual_groups(test_db_session: AsyncSes
 
 
 @pytest.mark.asyncio
-async def test_sync_idp_groups_session_scoped_all_idp_tracking_cleared(
+async def test_sync_idp_groups_preserves_other_provider_tracking(
     test_db_session: AsyncSession, test_user: User
 ) -> None:
-    """After login with provider B, user_idp_groups should have no rows for provider A."""
+    """Logging in with provider B should leave provider A's tracking rows intact."""
     provider_a = await _create_identity_provider(test_db_session, "track-clear-a", test_user)
     provider_b = await _create_identity_provider(test_db_session, "track-clear-b", test_user)
     member = await _create_test_user(test_db_session, "track-clear-user", "trackclear@example.com")
@@ -1021,8 +1021,7 @@ async def test_sync_idp_groups_session_scoped_all_idp_tracking_cleared(
     await sync_idp_groups(test_db_session, member, identity_b, {"groups": ["track-b"]}, config_b)
     await test_db_session.commit()
 
-    # Provider A tracking should be completely cleared
-    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == set()
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == {group_a.id}
     assert await _get_user_idp_group_ids(test_db_session, member.id, provider_b.id) == {group_b.id}
 
 
@@ -1036,7 +1035,7 @@ async def _get_all_user_idp_tracking_rows(session: AsyncSession, user_id: UUID) 
 async def test_sync_idp_groups_overlapping_group_between_providers(
     test_db_session: AsyncSession, test_user: User
 ) -> None:
-    """When providers A and B both map to the same group, login with B should retain that group."""
+    """Provider B's login should preserve both its shared grant and provider A's exclusive grant."""
     provider_a = await _create_identity_provider(test_db_session, "overlap-idp-a", test_user)
     provider_b = await _create_identity_provider(test_db_session, "overlap-idp-b", test_user)
     member = await _create_test_user(test_db_session, "overlap-user", "overlap@example.com")
@@ -1072,13 +1071,13 @@ async def test_sync_idp_groups_overlapping_group_between_providers(
     await test_db_session.commit()
     assert await _get_user_group_ids(test_db_session, member.id) == {shared_group.id, exclusive_a.id}
 
-    # Login with provider B — shared_group should survive (delete+re-insert), exclusive_a removed
+    # Login with provider B — its shared grant and provider A's exclusive grant both remain.
     result = await sync_idp_groups(test_db_session, member, identity_b, {"groups": ["shared-role"]}, config_b)
     await test_db_session.commit()
 
     assert result is True
-    assert await _get_user_group_ids(test_db_session, member.id) == {shared_group.id}
-    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == set()
+    assert await _get_user_group_ids(test_db_session, member.id) == {shared_group.id, exclusive_a.id}
+    assert await _get_user_idp_group_ids(test_db_session, member.id, provider_a.id) == {shared_group.id, exclusive_a.id}
     assert await _get_user_idp_group_ids(test_db_session, member.id, provider_b.id) == {shared_group.id}
 
 
