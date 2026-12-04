@@ -3,28 +3,35 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
 from execution_plane_client.errors import UnsupportedCommand
 
-from syntara.core.config.base import Settings
 from syntara.execution_plane.commands import registry as command_registry
 from syntara.execution_plane.registry import repository, seeder
 
+if TYPE_CHECKING:
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from syntara.execution_plane.registry.models import ExecutionPlanePlugin
+
 
 def test_plugin_revision_match_requires_exact_identity_and_revision() -> None:
-    plugin = SimpleNamespace(
-        step_identity="syntara.ao-task-agent.ao-task-agent",
-        resolved_execution={
-            "bindings": [
-                {
-                    "step_identity": "syntara.ao-task-agent.ao-task-agent",
-                    "step_revision_id": "sha256:revision-1",
-                }
-            ]
-        },
+    plugin = cast(
+        "ExecutionPlanePlugin",
+        SimpleNamespace(
+            step_identity="syntara.ao-task-agent.ao-task-agent",
+            resolved_execution={
+                "bindings": [
+                    {
+                        "step_identity": "syntara.ao-task-agent.ao-task-agent",
+                        "step_revision_id": "sha256:revision-1",
+                    }
+                ]
+            },
+        ),
     )
     assert repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-1")
     assert not repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-2")
@@ -104,7 +111,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     monkeypatch.setenv("RELATED_IMAGE_SCRIPT_PYTHON", "registry.example/python@sha256:" + "b" * 64)
     session = SimpleNamespace(exec=AsyncMock(), commit=AsyncMock())
 
-    await seeder.seed_execution_plane_plugins(session)
+    await seeder.seed_execution_plane_plugins(cast("AsyncSession", session))
 
     assert {row["name"] for row in statement.rows} == {"script-python", "script-bash", "ao-task-agent"}
     by_name = {row["name"]: row for row in statement.rows}
@@ -120,7 +127,8 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
 
 
 def test_registry_skips_missing_optional_callback_unless_runtime_is_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    original_catalog = command_registry.CommandCatalog
+    module: Any = command_registry
+    original_catalog = module.CommandCatalog
 
     class CatalogWithoutAgentOperation:
         def __init__(self) -> None:
@@ -131,8 +139,12 @@ def test_registry_skips_missing_optional_callback_unless_runtime_is_enabled(monk
                 raise UnsupportedCommand(name)
             return self._catalog.definition(name, revision)
 
-    monkeypatch.setattr(command_registry, "CommandCatalog", CatalogWithoutAgentOperation)
-    monkeypatch.setattr(command_registry, "get_settings", lambda: Settings(_env_file=None, agent_runtime_enabled=False))
+    monkeypatch.setattr(module, "CommandCatalog", CatalogWithoutAgentOperation)
+    monkeypatch.setattr(
+        command_registry,
+        "get_settings",
+        lambda: SimpleNamespace(agent_runtime_enabled=False),
+    )
     registry = command_registry.build_ao_registry()
     assert registry is not None
 
