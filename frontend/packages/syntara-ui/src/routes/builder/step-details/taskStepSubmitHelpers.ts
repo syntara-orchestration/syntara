@@ -29,6 +29,8 @@ export function buildRegistryActionInitialData(
   parameters: Record<string, unknown>,
   taskData: TaskActivity
 ): Partial<RegistryActionFormData> {
+  const credFields = parameters as { credentialId?: string; credential_id?: string }
+
   return {
     name: taskData.name,
     executor: executor === ExecutorTypeEnum.SCRIPT ? ExecutorTypeEnum.SCRIPT : ExecutorTypeEnum.HTTP_REQUEST,
@@ -53,10 +55,7 @@ export function buildRegistryActionInitialData(
       }
       return typeof parameters.body === 'string' ? parameters.body : JSON.stringify(parameters.body, null, 2)
     })(),
-    credential_id:
-      (parameters as { credentialId?: string; credential_id?: string }).credentialId ??
-      (parameters as { credentialId?: string; credential_id?: string }).credential_id ??
-      undefined,
+    credential_id: credFields.credentialId ?? credFields.credential_id ?? undefined,
     parameters:
       executor === ExecutorTypeEnum.SCRIPT && parameters.environment
         ? JSON.stringify(parameters.environment, null, 2)
