@@ -1868,9 +1868,9 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             "task_queue": setup_result["task_queue"],
             "parent_close_policy": ParentClosePolicy.REQUEST_CANCEL,
         }
-        # Bound the child workflow execution by the Sub-workflow node timeout.
-        # Keep this command behind a patch so existing histories replay the
-        # original child-start command without an execution timeout.
+        # A Sub-workflow node's timeout bounds the child execution. Keep the new
+        # command behind a patch so existing executions replay their original
+        # child-workflow start command without an execution timeout.
         if timeout_seconds is not None and workflow.patched(_SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH):
             child_workflow_options["execution_timeout"] = timedelta(seconds=timeout_seconds)
 
