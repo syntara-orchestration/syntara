@@ -15,8 +15,9 @@ nodes:
       indexVariable: iteration_num
 
   - id: indexed_task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_ITERATION_NUM: ${loop.index}
       code: |

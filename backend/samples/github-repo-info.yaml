@@ -58,9 +58,10 @@ nodes:
       timeout: 30
 
   - id: analyze_repo
-    type: script_python
+    type: script
     name: Analyze Repository Data
     parameters:
+      language: python
       code: |
         import json
         import os

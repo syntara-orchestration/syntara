@@ -16,17 +16,17 @@ from syntara.workflow_core.models import (
     AgenticExecutorParameters,
     APIExecutorParameters,
     ApprovalNodeParameters,
-    BashScriptExecutorParameters,
     ConditionNodeParameters,
     ConvergeNodeParameters,
     DoWhileLoopParameters,
     ForEachLoopParameters,
+    FormPromptNodeParameters,
     NodeSettingsBase,
     NodeSettingsCof,
     NodeSettingsCofDisabled,
     NodeSettingsFull,
     NodeSettingsNoRetry,
-    PythonScriptExecutorParameters,
+    ScriptExecutorParameters,
     SwitchNodeParameters,
     WaitNodeParameters,
 )
@@ -87,19 +87,11 @@ class AgenticNode(WorkflowNodeBase):
     settings: NodeSettingsNoRetry | None = None
 
 
-class PythonScriptNode(WorkflowNodeBase):
-    """Python script executor node."""
+class ScriptNode(WorkflowNodeBase):
+    """Script executor node."""
 
-    type: Literal["script_python"]
-    parameters: PythonScriptExecutorParameters
-    settings: NodeSettingsNoRetry | None = None
-
-
-class BashScriptNode(WorkflowNodeBase):
-    """Bash script executor node."""
-
-    type: Literal["script_bash"]
-    parameters: BashScriptExecutorParameters
+    type: Literal["script"]
+    parameters: ScriptExecutorParameters
     settings: NodeSettingsNoRetry | None = None
 
 
@@ -109,6 +101,14 @@ class ApprovalNode(WorkflowNodeBase):
     type: Literal["approval"]
     parameters: ApprovalNodeParameters
     settings: NodeSettingsNoRetry | None = None
+
+
+class FormPromptNode(WorkflowNodeBase):
+    """Form prompt node — pauses execution to collect structured user input."""
+
+    type: Literal["form_prompt"]
+    parameters: FormPromptNodeParameters
+    settings: NodeSettingsCofDisabled | None = None
 
 
 class ConditionNode(WorkflowNodeBase):
@@ -156,9 +156,9 @@ _AllNodeTypes = (
     | AAPWorkflowJobTemplateNode
     | HTTPRequestNode
     | AgenticNode
-    | PythonScriptNode
-    | BashScriptNode
+    | ScriptNode
     | ApprovalNode
+    | FormPromptNode
     | ConditionNode
     | SwitchNode
     | LoopNode

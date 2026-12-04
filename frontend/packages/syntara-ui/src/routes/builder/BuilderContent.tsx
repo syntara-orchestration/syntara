@@ -1,5 +1,5 @@
 import { AlertActionLink, Flex, FlexItem, StackItem } from '@patternfly/react-core'
-import type { WorkflowAPI } from '@syntara/contracts'
+import type { FormDefinition, WorkflowAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useReactFlow, useNodesInitialized } from '@xyflow/react'
@@ -60,6 +60,7 @@ import { SaveBeforeViewDialog } from './SaveBeforeViewDialog'
 import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import { useBuilderPermissions } from './useBuilderPermissions'
+import { clearNodeValidationErrorsIfFormDefinitionValid } from './utils/clearNodeValidationErrors'
 import { createAddStepHandler } from './utils/panelActions'
 import { buildWorkflowDefinition, transformStepParameters } from './utils/workflowDefinitionBuilder'
 import { ValidationBanner } from './ValidationBanner'
@@ -70,7 +71,15 @@ type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 /* eslint-disable max-lines */
 // eslint-disable-next-line max-lines-per-function, complexity
 export function BuilderContent(props: BuilderContentProps) {
-  const { workflow, isNew, workflowId, executionCopy, initialViewVersion } = props
+  const {
+    workflow,
+    isNew,
+    workflowId,
+    executionCopy,
+    pendingCopyNavigation,
+    copyNavigationExecutionId,
+    initialViewVersion,
+  } = props
   const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
   const navigate = useNavigate()
   const setLocation = useCallback(
@@ -171,7 +180,7 @@ export function BuilderContent(props: BuilderContentProps) {
     mostRecentRunPanelOpen,
   })
 
-  useBuilderWorkflowLifecycle({
+  const { isWorkflowInitialized } = useBuilderWorkflowLifecycle({
     workflowId,
     isNew,
     workflow,
@@ -185,8 +194,34 @@ export function BuilderContent(props: BuilderContentProps) {
     setWorkflow,
     setStoredEdges,
     loadWorkflowWithEdges,
+    pendingExecutionCopy: !!executionCopy || !!pendingCopyNavigation,
   })
-  useExecutionCopyToEditor({ executionCopy, dispatch, markDirty, showSuccess })
+  useEffect(() => {
+    if (!pendingCopyNavigation || !copyNavigationExecutionId) return
+    if (!isWorkflowInitialized) return
+    if (mostRecentExecutionId === copyNavigationExecutionId && mostRecentRunPanelOpen) return
+    dispatch({
+      type: 'SET_MOST_RECENT_EXECUTION',
+      payload: { executionId: copyNavigationExecutionId },
+    })
+  }, [
+    pendingCopyNavigation,
+    copyNavigationExecutionId,
+    isWorkflowInitialized,
+    mostRecentExecutionId,
+    mostRecentRunPanelOpen,
+    dispatch,
+  ])
+
+  useExecutionCopyToEditor({
+    executionCopy,
+    isWorkflowInitialized,
+    mostRecentExecutionId,
+    mostRecentRunPanelOpen,
+    dispatch,
+    markDirty,
+    showSuccess,
+  })
 
   const initialViewVersionRef = useRef(initialViewVersion)
   useEffect(() => {
@@ -309,6 +344,24 @@ export function BuilderContent(props: BuilderContentProps) {
     if (suppressPanelCloseRef.current) return
     dispatch({ type: 'CLOSE_NODE_EDITOR' })
   }, [dispatch, suppressPanelCloseRef])
+
+  const validationErrorsRef = useRef(state.validationErrors)
+  useEffect(() => {
+    validationErrorsRef.current = state.validationErrors
+  }, [state.validationErrors])
+
+  const handleFormDefinitionCommitted = useCallback(
+    (nodeId: string, formDefinition: FormDefinition) => {
+      clearNodeValidationErrorsIfFormDefinitionValid({
+        dispatch,
+        getValidationErrors: () => validationErrorsRef.current,
+        nodeId,
+        formDefinition,
+      })
+    },
+    [dispatch]
+  )
+
   const [pendingImport, setPendingImport] = useState<import('./useWorkflowImportExport').PendingImportData | null>(null)
   const {
     handleRunWorkflow,
@@ -781,13 +834,20 @@ export function BuilderContent(props: BuilderContentProps) {
                       projectId={builderProjectId}
                       workflowMetadata={workflowMetadata}
                       onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
+                      validationErrors={state.validationErrors}
+                      onFormDefinitionCommitted={handleFormDefinitionCommitted}
                     />
                   </StepEditorAutoSubmitContext.Provider>
                 </Flex>
               </StackItem>
             </SynReactFlowViewportGuard>
 
-            <BuilderDialogs {...dialogProps} conflictDialogProps={conflictDialogProps} />
+            <BuilderDialogs
+              {...dialogProps}
+              canRun={builderPermissions.canRun}
+              runTooltip={builderPermissions.tooltips.run}
+              conflictDialogProps={conflictDialogProps}
+            />
             <UnsavedStepEditorDialog
               isOpen={unsavedStepEditorDialogOpen}
               onClose={() => dispatch({ type: 'SET_UNSAVED_STEP_EDITOR_DIALOG', payload: false })}

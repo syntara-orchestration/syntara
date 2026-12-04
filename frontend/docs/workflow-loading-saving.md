@@ -36,12 +36,12 @@ The only transformation between API and builder is **port name mapping** (e.g., 
 {
   schema_version: '2.0.0',
   triggers: [
-    { id: 'manual_trigger', type: 'manual_trigger', parameters: {} }
+    { id: 'manual_trigger', type: 'manual_trigger', config: {} }
   ],
   nodes: [
-    { id: 'condition-1', type: 'condition', parameters: { condition: '...' } },
-    { id: 'task-1', type: 'script_python', parameters: { code: '...' } },
-    { id: 'task-2', type: 'http_request', parameters: { url: '...' } }
+    { id: 'condition-1', type: 'condition', config: { expression: '...' } },
+    { id: 'task-1', type: 'script', config: { language: 'python', code: '...' } },
+    { id: 'task-2', type: 'http_request', config: { url: '...' } }
   ],
   edges: [
     { from: 'manual_trigger', to: 'condition-1' },
@@ -136,6 +136,16 @@ Every time edges change:
 
 - `sourceHandle: 'approved'` — Approved branch
 - `sourceHandle: 'rejected'` — Rejected branch
+
+### Form prompt step handles
+
+- `sourceHandle: 'submitted'` — Successful form submission branch (at least one successor required)
+- `sourceHandle: 'fallback'` — Timeout / fallback routing when fallback behavior routes to the fallback port
+
+| V2 API Port (`from_port`) | React Flow Handle (`sourceHandle`) |
+| ------------------------- | ---------------------------------- |
+| `submitted`               | `submitted`                        |
+| `fallback`                | `fallback`                         |
 
 ### Standard Handles
 

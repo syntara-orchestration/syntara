@@ -7,8 +7,9 @@ triggers:
     type: manual_trigger
 nodes:
   - id: existing_task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Existing task"
 
   - id: join_missing

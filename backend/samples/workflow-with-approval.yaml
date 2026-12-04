@@ -30,9 +30,10 @@ triggers:
           - change_description
 nodes:
   - id: prepare_deployment
-    type: script_python
+    type: script
     name: Prepare Deployment
     parameters:
+      language: python
       code: |
         import json
         import os
@@ -61,9 +62,10 @@ nodes:
       timeout: 3600
 
   - id: execute_deployment
-    type: script_python
+    type: script
     name: Execute Deployment
     parameters:
+      language: python
       code: |
         import json
         print(json.dumps({
@@ -72,16 +74,18 @@ nodes:
         }))
 
   - id: notify_success
-    type: script_bash
+    type: script
     name: Notify Success
     parameters:
+      language: bash
       code: |
         echo "Deployment approved and completed successfully!"
 
   - id: log_rejection
-    type: script_bash
+    type: script
     name: Log Rejection
     parameters:
+      language: bash
       code: |
         echo "Deployment rejected by approver"
         echo "No changes were deployed"

@@ -25,8 +25,9 @@ nodes:
       indexVariable: index
 
   - id: process_item
-    type: script_python
+    type: script
     parameters:
+      language: python
       environment:
         INPUT_ITEM: ${loop.item}
         INPUT_INDEX: ${loop.index}

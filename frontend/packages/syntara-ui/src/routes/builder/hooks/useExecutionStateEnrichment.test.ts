@@ -29,7 +29,7 @@ vi.mock('../../../stores/useWorkflowStore', () => ({
 }))
 
 const baseNode = { id: 'task-1', position: { x: 0, y: 0 }, data: {} } as NodeType
-const sampleActivity = { id: 'task-1', type: 'script_python', name: 'Task', parameters: {} }
+const sampleActivity = { id: 'task-1', type: 'script', name: 'Task', parameters: {} }
 
 const sampleWorkflow = {
   workflow: { activities: [sampleActivity] },
@@ -154,6 +154,32 @@ describe('useExecutionStateEnrichment', () => {
     expect((updatedNodes[0].data as Record<string, unknown>).__executionState).toMatchObject({
       triggerInputReused: true,
     })
+  })
+
+  it('does not clear execution state when enricher omits it', () => {
+    const setNodes = vi.fn()
+    mockEnrichActivity.mockReturnValue({ label: 'Task', metadata: { __showExecutionBadge: true } })
+
+    const nodeWithState = {
+      ...baseNode,
+      data: { label: 'Task', __executionState: { status: 'running' } },
+    } as NodeType
+
+    renderHook(() =>
+      useExecutionStateEnrichment({
+        effectiveExecutionStatus: 'running',
+        isInitialized: true,
+        currentWorkflow: sampleWorkflow,
+        activityStates: new Map([['task-1', runningActivityState('task-1')]]),
+        preResolvedNodes: new Set(),
+        setNodes,
+      })
+    )
+
+    expect(setNodes).toHaveBeenCalledTimes(1)
+    const updater = setNodes.mock.calls[0][0] as (nodes: NodeType[]) => NodeType[]
+    const updated = updater([nodeWithState])
+    expect((updated[0].data as Record<string, unknown>).__executionState).toEqual({ status: 'running' })
   })
 
   it('skips enrichment when activityStates is empty', () => {

@@ -2,6 +2,8 @@
 
 from typing import ClassVar
 
+from syntara.workflow_core.graph import _NODE_SETTINGS_CLASS
+from syntara.workflow_core.models import NODE_OUTPUT_MODELS, ActivityName, NodeType
 from syntara.workflow_runtime.engines.temporal.activities.registry import (
     ACTIVITY_REGISTRY,
     BACKGROUND_ACTIVITY_REGISTRY,
@@ -29,12 +31,7 @@ class TestBackgroundActivityRegistry:
 
     def test_does_not_contain_user_executor_activities(self) -> None:
         """User-facing executor activities must not leak into the background registry."""
-        user_activities = {
-            "execute_agentic_activity",
-            "execute_python_script_activity",
-            "execute_bash_script_activity",
-            "execute_http_request_activity",
-        }
+        user_activities = {"execute_agentic_activity", "execute_script_activity", "execute_http_request_activity"}
         assert BACKGROUND_ACTIVITY_REGISTRY.keys().isdisjoint(user_activities)
 
     def test_every_builtin_trigger_type_has_a_registered_background_activity(self) -> None:
@@ -50,3 +47,12 @@ class TestBackgroundActivityRegistry:
             f"Builtin workflow trigger type(s) {missing} have no matching activity in "
             "BACKGROUND_ACTIVITY_REGISTRY — workflows using these triggers will fail."
         )
+
+    def test_form_trigger_is_registered_only_in_main_registry(self) -> None:
+        """Form triggers are user-authored and must not be registered for built-in workflows."""
+        assert ActivityName.FORM_TRIGGER.value == "form_trigger"
+        assert NodeType.FORM_TRIGGER.value == "form_trigger"
+        assert ActivityName.FORM_TRIGGER in ACTIVITY_REGISTRY
+        assert ActivityName.FORM_TRIGGER not in BACKGROUND_ACTIVITY_REGISTRY
+        assert NodeType.FORM_TRIGGER not in _NODE_SETTINGS_CLASS
+        assert NodeType.FORM_TRIGGER not in NODE_OUTPUT_MODELS

@@ -10,8 +10,9 @@ triggers:
 nodes:
   - id: failing_task
     name: Failing Task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Attempting task..."
         echo "ERROR: Something went wrong" >&2

@@ -89,8 +89,9 @@ class TestWebhookTrigger:
                         {
                             "id": "echo_node",
                             "name": "Echo Trigger Data",
-                            "type": "script_bash",
+                            "type": "script",
                             "parameters": {
+                                "language": "bash",
                                 "code": "echo 'Webhook received'",
                             },
                         }
@@ -206,8 +207,8 @@ class TestWebhookTrigger:
                         {
                             "id": "echo_node",
                             "name": "Echo Node",
-                            "type": "script_bash",
-                            "parameters": {"code": "echo 'Should not run'"},
+                            "type": "script",
+                            "parameters": {"language": "bash", "code": "echo 'Should not run'"},
                         }
                     ],
                     "edges": [{"from": "webhook_trigger_1", "to": "echo_node"}],

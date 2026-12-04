@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: expression-test
 description: Test input parameter expressions
 
@@ -10,16 +10,18 @@ triggers:
 nodes:
   - id: source
     name: Source Activity
-    type: script_python
+    type: script
     parameters:
+      language: python
       code: |
         import json
         print(json.dumps({"count": 42, "status": "active"}))
 
   - id: consumer
     name: Consumer Activity
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_COUNT: ${source.stdout_json.count}
         INPUT_STATUS: ${source.stdout_json.status}

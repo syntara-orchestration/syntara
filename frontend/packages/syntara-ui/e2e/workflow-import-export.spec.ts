@@ -137,7 +137,7 @@ test.describe('Workflow Import/Export', () => {
     const workflowName = buildUniqueName('import-list')
     const workflowDef = {
       triggers: [{ id: 'trigger_manual', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
-      nodes: [{ id: 'n1', type: 'script_python', name: 'Script', parameters: { code: 'print("test")' } }],
+      nodes: [{ id: 'n1', type: 'script', name: 'Script', parameters: { language: 'python', code: 'print("test")' } }],
       edges: [{ from: 'trigger_manual', to: 'n1' }],
     } as unknown as V2WorkflowDefinition
 
@@ -175,9 +175,9 @@ test.describe('Workflow Import/Export', () => {
       nodes: [
         {
           id: 'n1',
-          type: 'script_python',
+          type: 'script',
           name: 'Imported Script',
-          parameters: { code: 'print("imported")' },
+          parameters: { language: 'python', code: 'print("imported")' },
         },
       ],
       edges: [{ from: 'triggers/0', to: 'n1' }],
@@ -228,9 +228,9 @@ test.describe('Workflow Import/Export', () => {
       nodes: [
         {
           id: 'n1',
-          type: 'script_python',
+          type: 'script',
           name: 'Positioned Script',
-          parameters: { code: 'print("positioned")' },
+          parameters: { language: 'python', code: 'print("positioned")' },
           position: { x: 400, y: 300 },
         },
       ],
@@ -443,7 +443,7 @@ test.describe('Workflow Import/Export', () => {
       const definition = {
         schema_version: '1.0.0',
         triggers: [{ type: 'manual_trigger' }],
-        nodes: [{ id: 'n1', type: 'script_python' }],
+        nodes: [{ id: 'n1', type: 'script' }],
         edges: [],
       }
       const fileInput = app.locator('input[type="file"]')

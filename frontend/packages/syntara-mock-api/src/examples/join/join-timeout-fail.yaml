@@ -12,15 +12,17 @@ nodes:
 
   - id: fast_task
     name: Fast Task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Fast task completed"
 
   - id: slow_task
     name: Slow Task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         sleep 3
         echo "Slow task completed"

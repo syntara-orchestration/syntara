@@ -1,5 +1,6 @@
-import type { ExecutionsAPI } from '@syntara/contracts'
+import { ActivityTypeEnum, type ExecutionsAPI } from '@syntara/contracts'
 
+import { capitalize } from '../../utils/capitalize'
 import type { ActivityStatus } from '../workflows/execution/types'
 
 type ExecutionStatus = ExecutionsAPI.components['schemas']['ExecutionStatus']
@@ -33,6 +34,19 @@ export const activityStatusDisplayLabels: Record<ActivityStatus, string> = {
   retrying: 'Retrying',
   skipped: 'Skipped',
   cancelled: 'Cancelled',
+}
+
+/** User-visible activity status text (badges, list row aria-labels). */
+export function getActivityStatusDisplayLabel(status: ActivityStatus, nodeType?: string): string {
+  if (status === 'waiting') {
+    if (nodeType === ActivityTypeEnum.FORM_PROMPT) {
+      return 'Waiting for input'
+    }
+    if (nodeType === ActivityTypeEnum.WAIT) {
+      return 'Running'
+    }
+  }
+  return activityStatusDisplayLabels[status] ?? capitalize(status)
 }
 
 export const activityStatusColors: Record<ActivityStatus, string> = {

@@ -23,16 +23,18 @@ nodes:
 
   - id: adult_message
     name: Adult Message
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "You are an adult (age >= 18)"
         echo "Access granted"
 
   - id: minor_message
     name: Minor Message
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "You are a minor (age < 18)"
         echo "Access denied"

@@ -14,8 +14,9 @@ nodes:
     # Missing 'condition' field - should raise ValueError
   - id: then_task
 
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Then branch"
 edges:
   - from: invalid_condition

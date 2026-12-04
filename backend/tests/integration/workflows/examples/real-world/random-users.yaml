@@ -39,8 +39,9 @@ nodes:
 
   - id: process_users
     name: Process User Data
-    type: script_python
+    type: script
     parameters:
+      language: python
       environment:
         INPUT_USERS: ${fetch_users.body.results}
       code: |

@@ -21,8 +21,9 @@ nodes:
       index_variable: idx
 
   - id: loop_task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Should not execute"
 edges:
   - from: invalid_foreach

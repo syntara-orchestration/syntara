@@ -7,18 +7,21 @@ triggers:
     type: manual_trigger
 nodes:
   - id: seq1
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Step 1"
 
   - id: seq2
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Step 2"
 
   - id: seq3
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Step 3"
 
   - id: converge_sequential

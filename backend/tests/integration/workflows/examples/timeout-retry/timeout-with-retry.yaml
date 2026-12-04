@@ -10,8 +10,9 @@ triggers:
 nodes:
   - id: task_with_both
     name: Task With Timeout and Retry
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Executing task"
         sleep 1

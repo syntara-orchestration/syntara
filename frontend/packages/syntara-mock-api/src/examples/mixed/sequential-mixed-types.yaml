@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: sequential-mixed-types
 description: Sequential workflow with bash to python to api activities
 
@@ -9,15 +9,17 @@ triggers:
 
 nodes:
   - id: bash_step
-    type: script_python
+    type: script
     parameters:
+      language: python
       code: |
         import json
         print(json.dumps({"data": "from bash"}))
 
   - id: python_step
-    type: script_python
+    type: script
     parameters:
+      language: python
       environment:
         INPUT_BASH_DATA: ${bash_step.stdout_json.data}
       code: |

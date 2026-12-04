@@ -446,8 +446,9 @@ def test_agentic_input_from_upstream_node(
                 {
                     "id": "prep",
                     "name": "Prep Data",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": 'import json; print(json.dumps({"name": "alice"}))',
                     },
                 },
@@ -522,8 +523,9 @@ def test_agentic_output_consumed_by_downstream(
                 {
                     "id": "echo",
                     "name": "Echo Result",
-                    "type": "script_bash",
+                    "type": "script",
                     "parameters": {
+                        "language": "bash",
                         "code": 'echo "Agent said: ${agent.result}"',
                     },
                 },
@@ -828,8 +830,8 @@ def test_agentic_in_condition_true_branch(
                 {
                     "id": "false_branch",
                     "name": "False Branch",
-                    "type": "script_bash",
-                    "parameters": {"code": 'echo "should not run"'},
+                    "type": "script",
+                    "parameters": {"language": "bash", "code": 'echo "should not run"'},
                 },
             ],
             "edges": [
@@ -900,8 +902,8 @@ def test_agentic_parallel_paths_converge(
                 {
                     "id": "final",
                     "name": "Final Step",
-                    "type": "script_bash",
-                    "parameters": {"code": 'echo "Both agents completed"'},
+                    "type": "script",
+                    "parameters": {"language": "bash", "code": 'echo "Both agents completed"'},
                 },
             ],
             "edges": [

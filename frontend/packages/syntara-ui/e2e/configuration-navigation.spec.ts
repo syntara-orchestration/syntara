@@ -1,5 +1,10 @@
 import { test, expect, toAppUrl } from './fixtures'
-import { expectDockedNavGroupChildLinks, mainNavigation, navigateViaConfigurationMenu } from './helpers/docked-nav'
+import {
+  expandDockedNavGroup,
+  expectDockedNavGroupChildLinks,
+  mainNavigation,
+  navigateViaConfigurationMenu,
+} from './helpers/docked-nav'
 
 test.describe('Configuration Navigation & Tabs', () => {
   test('displays all Configuration sub-navigation tabs', async ({ app }) => {
@@ -18,6 +23,28 @@ test.describe('Configuration Navigation & Tabs', () => {
 
     await expect(app).toHaveURL(/configuration\/credentials/)
     await expect(app.getByRole('heading', { level: 1, name: 'Credentials' })).toBeVisible()
+  })
+
+  test('opens an Integrations sub-navigation link in a new tab on modified click', async ({ app }) => {
+    await app.goto(toAppUrl('/workflows'))
+    await expect(app.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
+
+    await expandDockedNavGroup(app, 'Configuration', 'Integrations')
+    const integrationsLink = mainNavigation(app).getByRole('link', { name: 'Integrations', exact: true })
+    await expect(integrationsLink).toHaveAttribute('href', '/configuration/integrations')
+
+    const [integrationsPage] = await Promise.all([
+      app.context().waitForEvent('page'),
+      integrationsLink.click({ modifiers: ['ControlOrMeta'] }),
+    ])
+
+    try {
+      await expect(integrationsPage).toHaveURL(toAppUrl('/configuration/integrations'))
+      await expect(integrationsPage.getByRole('heading', { level: 1, name: 'Integrations' })).toBeVisible()
+      await expect(app).toHaveURL(toAppUrl('/workflows'))
+    } finally {
+      await integrationsPage.close()
+    }
   })
 
   test('persists active tab after page refresh', async ({ app }) => {

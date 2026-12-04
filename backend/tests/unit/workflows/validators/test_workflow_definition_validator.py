@@ -7,9 +7,13 @@ import pytest
 from syntara.core.exceptions import SafeValueError
 from syntara.workflows.models.validation_finding import (
     ValidationCategory,
+    ValidationResult,
     ValidationSeverity,
 )
-from syntara.workflows.validators.workflow_definition import WorkflowValidator, _best_branch_messages
+from syntara.workflows.validators.workflow_definition import (
+    WorkflowValidator,
+    _best_branch_messages,
+)
 
 
 @pytest.fixture
@@ -23,7 +27,7 @@ def _valid_definition() -> dict[str, Any]:
         "schema_version": "2.0.0",
         "name": "test-workflow",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-        "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "print(1)"}}],
+        "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
         "edges": [{"from": "t1", "to": "n1"}],
     }
 
@@ -33,42 +37,6 @@ class TestValidWorkflowDefinition:
 
     def test_valid_definition_passes(self, validator: WorkflowValidator) -> None:
         validator.validate_workflow_definition(_valid_definition())
-
-    def test_http_request_credential_bindings_pass(self, validator: WorkflowValidator) -> None:
-        definition = _valid_definition()
-        definition["nodes"][0]["type"] = "http_request"
-        definition["nodes"][0]["parameters"] = {
-            "method": "GET",
-            "url": "https://example.com",
-            "credential_bindings": [
-                {
-                    "credential_recipe_id": "acme.echo.api-token",
-                    "credential_ref": "00000000-0000-0000-0000-000000000001",
-                }
-            ],
-        }
-
-        result = validator.collect_findings(definition)
-
-        assert result.error_count == 0
-
-    def test_http_request_template_credential_recipe_id_passes(self, validator: WorkflowValidator) -> None:
-        definition = _valid_definition()
-        definition["nodes"][0]["type"] = "http_request"
-        definition["nodes"][0]["parameters"] = {
-            "method": "GET",
-            "url": "https://example.com",
-            "credential_bindings": [
-                {
-                    "credential_recipe_id": "${trigger.recipeId}",
-                    "credential_ref": "00000000-0000-0000-0000-000000000001",
-                }
-            ],
-        }
-
-        result = validator.collect_findings(definition)
-
-        assert result.error_count == 0
 
     def test_minimal_valid_definition(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
@@ -98,62 +66,6 @@ class TestMissingSchemaVersion:
         definition: dict[str, Any] = {"schema_version": None, "triggers": [], "nodes": [], "edges": []}
         with pytest.raises(SafeValueError):
             validator.validate_workflow_definition(definition)
-
-
-class TestCredentialBindings:
-    """Credential bindings are validated by executor schemas."""
-
-    @pytest.mark.parametrize(
-        ("node_type", "parameters"),
-        [
-            ("http_request", {"method": "GET", "url": "https://example.com"}),
-            ("agentic", {"prompt": "Say hello"}),
-            ("approval", {}),
-            ("aap_job_template", {"job_template_id": 1}),
-            ("aap_workflow_job_template", {"workflow_job_template_id": 1}),
-        ],
-    )
-    def test_credential_bindings_pass(
-        self, validator: WorkflowValidator, node_type: str, parameters: dict[str, Any]
-    ) -> None:
-        definition = _valid_definition()
-        definition["nodes"][0]["type"] = node_type
-        definition["nodes"][0]["parameters"] = {
-            **parameters,
-            "credential_bindings": [
-                {
-                    "credential_recipe_id": "acme.echo.api-token",
-                    "credential_ref": "00000000-0000-0000-0000-000000000001",
-                }
-            ],
-        }
-        if node_type == "approval":
-            definition["nodes"].append({"id": "n2", "type": "script_python", "parameters": {"code": "pass"}})
-            definition["edges"] = [
-                {"from": "t1", "to": "n1"},
-                {"from": "n1", "to": "n2", "from_port": "approved"},
-            ]
-
-        result = validator.collect_findings(definition)
-
-        assert result.error_count == 0
-
-    def test_non_object_binding_is_rejected(self, validator: WorkflowValidator) -> None:
-        definition = _valid_definition()
-        definition["nodes"][0]["type"] = "http_request"
-        definition["nodes"][0]["parameters"] = {
-            "method": "GET",
-            "url": "https://example.com",
-            "credential_bindings": [None],
-        }
-
-        result = validator.collect_findings(definition)
-
-        assert result.error_count > 0
-        schema_violations = [
-            finding for finding in result.findings if finding.category == ValidationCategory.schema_violation
-        ]
-        assert any(finding.field_path == "parameters.credential_bindings.0" for finding in schema_violations)
 
 
 class TestMissingRequiredFields:
@@ -265,7 +177,7 @@ class TestSchemaValidation:
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python"}],
+            "nodes": [{"id": "n1", "type": "script"}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         with pytest.raises(SafeValueError, match="schema validation failed"):
@@ -277,7 +189,7 @@ class TestSchemaValidation:
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "123-bad!", "type": "script_python", "parameters": {"code": "x"}},
+                {"id": "123-bad!", "type": "script", "parameters": {"language": "python", "code": "x"}},
             ],
             "edges": [{"from": "t1", "to": "n1"}],
         }
@@ -289,7 +201,7 @@ class TestSchemaValidation:
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "x"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "x"}}],
             "edges": [{"from": "t1", "to": "n1", "color": "red", "weight": 5}],
         }
         with pytest.raises(SafeValueError, match="schema validation failed"):
@@ -315,7 +227,7 @@ class TestEdgeReferences:
             "schema_version": "2.0.0",
             "name": "bad-from",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "1"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}}],
             "edges": [{"from": "ghost", "to": "n1"}],
         }
         with pytest.raises(SafeValueError, match="non-existent node 'ghost'"):
@@ -326,7 +238,7 @@ class TestEdgeReferences:
             "schema_version": "2.0.0",
             "name": "bad-to",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "1"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}}],
             "edges": [{"from": "t1", "to": "missing"}],
         }
         with pytest.raises(SafeValueError, match="non-existent node 'missing'"):
@@ -342,9 +254,9 @@ class TestCycleDetection:
             "name": "cycle-test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script_python", "parameters": {"code": "1"}},
-                {"id": "b", "type": "script_python", "parameters": {"code": "2"}},
-                {"id": "c", "type": "script_python", "parameters": {"code": "3"}},
+                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "1"}},
+                {"id": "b", "type": "script", "parameters": {"language": "python", "code": "2"}},
+                {"id": "c", "type": "script", "parameters": {"language": "python", "code": "3"}},
             ],
             "edges": [
                 {"from": "t1", "to": "a"},
@@ -362,7 +274,7 @@ class TestCycleDetection:
             "name": "self-loop",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script_python", "parameters": {"code": "1"}},
+                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "1"}},
             ],
             "edges": [
                 {"from": "t1", "to": "a"},
@@ -378,9 +290,9 @@ class TestCycleDetection:
             "name": "dag",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script_python", "parameters": {"code": "1"}},
-                {"id": "b", "type": "script_python", "parameters": {"code": "2"}},
-                {"id": "c", "type": "script_python", "parameters": {"code": "3"}},
+                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "1"}},
+                {"id": "b", "type": "script", "parameters": {"language": "python", "code": "2"}},
+                {"id": "c", "type": "script", "parameters": {"language": "python", "code": "3"}},
             ],
             "edges": [
                 {"from": "t1", "to": "a"},
@@ -402,7 +314,7 @@ class TestCycleDetection:
                     "type": "loop",
                     "parameters": {"type": "for_each", "items": "${t1.result.items}"},
                 },
-                {"id": "body", "type": "script_python", "parameters": {"code": "1"}},
+                {"id": "body", "type": "script", "parameters": {"language": "python", "code": "1"}},
             ],
             "edges": [
                 {"from": "t1", "to": "loop_node"},
@@ -443,8 +355,9 @@ class TestTemplateExpressionValidation:
             "nodes": [
                 {
                     "id": "n1",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": "print(1)",
                         "environment": {"X": "${ghost.output}"},
                     },
@@ -466,8 +379,9 @@ class TestTemplateExpressionValidation:
             "nodes": [
                 {
                     "id": "n1",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": "print(1)",
                         "environment": {"X": "${loop.item}"},
                     },
@@ -486,8 +400,9 @@ class TestTemplateExpressionValidation:
             "nodes": [
                 {
                     "id": "n1",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": "print(1)",
                         "environment": {"X": "${loop.item}"},
                     },
@@ -516,8 +431,8 @@ class TestCollectFindings:
             "name": "orphan",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "n1", "type": "script_python", "parameters": {"code": "1"}},
-                {"id": "orphan", "type": "script_python", "parameters": {"code": "2"}},
+                {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}},
+                {"id": "orphan", "type": "script", "parameters": {"language": "python", "code": "2"}},
             ],
             "edges": [{"from": "t1", "to": "n1"}],
         }
@@ -549,15 +464,15 @@ class TestCollectFindings:
                 },
                 {
                     "id": "script1",
-                    "type": "script_python",
+                    "type": "script",
                     "name": "Script1",
-                    "parameters": {"code": "print(1)"},
+                    "parameters": {"language": "python", "code": "print(1)"},
                 },
                 {
                     "id": "script3",
-                    "type": "script_python",
+                    "type": "script",
                     "name": "Script3",
-                    "parameters": {"code": "print(3)"},
+                    "parameters": {"language": "python", "code": "print(3)"},
                 },
             ],
             "edges": [
@@ -578,7 +493,7 @@ class TestCollectFindings:
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "123_bad_id", "type": "script_python", "name": "Bad ID", "config": {}}],
+            "nodes": [{"id": "123_bad_id", "type": "script", "name": "Bad ID", "config": {}}],
             "edges": [{"from": "t1", "to": "123_bad_id"}],
         }
         result = validator.collect_findings(definition)
@@ -593,13 +508,136 @@ class TestCollectFindings:
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python", "config": {}}],
+            "nodes": [{"id": "n1", "type": "script", "config": {}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         result = validator.collect_findings(definition)
         messages = [f.message for f in result.findings if f.node_id == "n1"]
         assert "'parameters' is a required property" in messages
+        assert "'language' is a required property" in messages
         assert "'code' is a required property" in messages
+
+    @staticmethod
+    def _schema_violations(result: ValidationResult, node_id: str) -> list[tuple[str, str | None]]:
+        """Return ``(message, field_path)`` for a node's schema findings, in report order."""
+        return [
+            (finding.message, finding.field_path)
+            for finding in result.findings
+            if finding.node_id == node_id and finding.category == ValidationCategory.schema_violation
+        ]
+
+    @pytest.mark.parametrize(
+        ("node_type", "expected"),
+        [
+            ("agentic", [("'prompt' is a required property", "parameters")]),
+            (
+                "script",
+                [
+                    ("'language' is a required property", "parameters"),
+                    ("'code' is a required property", "parameters"),
+                ],
+            ),
+            (
+                "http_request",
+                [
+                    ("'method' is a required property", "parameters"),
+                    ("'url' is a required property", "parameters"),
+                ],
+            ),
+            ("internal_activity", [("'activity' is a required property", "parameters")]),
+            ("form_prompt", [("Field required", "parameters.form_definition")]),
+        ],
+    )
+    def test_empty_parameters_reports_only_that_node_types_required_fields(
+        self,
+        validator: WorkflowValidator,
+        node_type: str,
+        expected: list[tuple[str, str | None]],
+    ) -> None:
+        """Each executor reports its own required parameters and nothing from sibling oneOf branches.
+
+        Exact equality is the point: it proves both that the real errors survive and
+        that no other executor's requirements leak onto the node.
+        """
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "test",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [{"id": "n1", "type": node_type, "parameters": {}}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert self._schema_violations(result, "n1") == expected
+
+    @pytest.mark.parametrize(
+        ("node_type", "valid_parameters", "expected"),
+        [
+            (
+                "script",
+                {"language": "python", "code": "pass"},
+                [("Additional properties are not allowed ('bogus', 'prompt' were unexpected)", "parameters")],
+            ),
+            (
+                "http_request",
+                {"method": "GET", "url": "https://example.com"},
+                [("Additional properties are not allowed ('bogus', 'prompt' were unexpected)", "parameters")],
+            ),
+            (
+                "form_prompt",
+                {"form_definition": {"fields": [{"value_name": "a", "type": "text", "label": "A"}]}},
+                [
+                    # The form prompt model pass reports each rejected key against its own path.
+                    ("Extra inputs are not permitted", "parameters.prompt"),
+                    ("Extra inputs are not permitted", "parameters.bogus"),
+                ],
+            ),
+        ],
+    )
+    def test_cross_type_parameter_keys_are_rejected_against_the_nodes_own_schema(
+        self,
+        validator: WorkflowValidator,
+        node_type: str,
+        valid_parameters: dict[str, Any],
+        expected: list[tuple[str, str | None]],
+    ) -> None:
+        """A leaked key from another step type is rejected, not treated as that type's schema.
+
+        ``prompt`` stands in for the original report: a form_prompt node carrying an
+        agentic/approval leftover must not be validated as an agentic node.
+        """
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "test",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "n1",
+                    "type": node_type,
+                    "name": "Step",
+                    "parameters": {**valid_parameters, "prompt": "leaked", "bogus": 1},
+                }
+            ],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert self._schema_violations(result, "n1") == expected
+
+    def test_unknown_node_type_surfaces_type_discriminator_messages(self, validator: WorkflowValidator) -> None:
+        """Invalid node types must not lose all type-const hints to the misleading-message filter."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "test",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [{"id": "n1", "type": "not_a_real_executor", "name": "Bad"}],
+            "edges": [{"from": "t1", "to": "n1"}],
+        }
+        result = validator.collect_findings(definition)
+        messages = [f.message for f in result.findings if f.node_id == "n1"]
+        assert any(" was expected" in m for m in messages)
 
     def test_schema_version_finding(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {"schema_version": "1.0.0", "triggers": [], "nodes": [], "edges": []}
@@ -621,7 +659,7 @@ class TestCollectFindings:
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "1"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}}],
             "edges": [{"from": "t1", "to": "ghost"}],
         }
         result = validator.collect_findings(definition)
@@ -636,8 +674,8 @@ class TestCollectFindings:
             "name": "cycle",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script_python", "parameters": {"code": "1"}},
-                {"id": "b", "type": "script_python", "parameters": {"code": "2"}},
+                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "1"}},
+                {"id": "b", "type": "script", "parameters": {"language": "python", "code": "2"}},
             ],
             "edges": [
                 {"from": "t1", "to": "a"},
@@ -657,9 +695,9 @@ class TestCollectFindings:
             "name": "mixed-errors",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "n1", "type": "script_python", "parameters": {"code": "1"}},
-                {"id": "n2", "type": "script_python", "config": {}},
-                {"id": "orphan", "type": "script_python", "parameters": {"code": "3"}},
+                {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}},
+                {"id": "n2", "type": "script", "config": {}},
+                {"id": "orphan", "type": "script", "parameters": {"language": "python", "code": "3"}},
             ],
             "edges": [
                 {"from": "t1", "to": "n1"},
@@ -688,20 +726,18 @@ class TestCollectFindings:
         assert len(empty_findings) == 0
 
     def test_unrecognized_node_type_produces_finding(self, validator: WorkflowValidator) -> None:
-        """The removed generic script type is rejected by the node schema."""
+        """Unknown node type falls back to the top-level oneOf message."""
         definition: dict[str, Any] = {
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [
-                {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}},
-            ],
+            "nodes": [{"id": "n1", "type": "totally_fake_type", "parameters": {}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         result = validator.collect_findings(definition)
         assert result.is_valid is False
         schema_findings = [f for f in result.findings if f.category == ValidationCategory.schema_violation]
-        assert schema_findings
+        assert any("not valid under any of the given schemas" in f.message for f in schema_findings)
 
     def test_empty_string_field_includes_field_path(self, validator: WorkflowValidator) -> None:
         """Empty-string schema violations carry field_path (AAP-82550 regression)."""
@@ -709,7 +745,7 @@ class TestCollectFindings:
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": ""}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"code": "", "language": "python"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         result = validator.collect_findings(definition)
@@ -723,7 +759,7 @@ class TestCollectFindings:
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "1"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}}],
             "edges": [{"from": "t1", "to": "ghost"}],
         }
         result = validator.collect_findings(definition)
@@ -745,7 +781,7 @@ def _converge_definition(
         predecessor_ids = ["branch_a", "branch_b"]
 
     nodes: list[dict[str, Any]] = [
-        {"id": pid, "name": f"Branch {pid}", "type": "script_python", "parameters": {"code": "pass"}}
+        {"id": pid, "name": f"Branch {pid}", "type": "script", "parameters": {"language": "python", "code": "pass"}}
         for pid in predecessor_ids
     ]
     converge_node: dict[str, Any] = {
@@ -895,8 +931,8 @@ class TestConvergeNodeValidation:
             "name": "multi-converge",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script_python", "parameters": {"code": "pass"}},
-                {"id": "b", "type": "script_python", "parameters": {"code": "pass"}},
+                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "pass"}},
+                {"id": "b", "type": "script", "parameters": {"language": "python", "code": "pass"}},
                 {"id": "good_converge", "type": "converge", "parameters": {}},
                 {"id": "bad_converge", "type": "converge", "parameters": {}},
             ],
@@ -940,8 +976,8 @@ def _approval_definition(
             {
                 "id": "after_approve",
                 "name": "After Approve",
-                "type": "script_python",
-                "parameters": {"code": "pass"},
+                "type": "script",
+                "parameters": {"language": "python", "code": "pass"},
             },
         ],
         "edges": [
@@ -1078,7 +1114,7 @@ class TestApprovalPortValidation:
             "triggers": [{"id": "t_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {"id": "ap1", "name": "Review", "type": "approval", "parameters": {"prompt": "approve?"}},
-                {"id": "s1", "type": "script_bash", "parameters": {"code": "echo next"}},
+                {"id": "s1", "type": "script", "parameters": {"language": "bash", "code": "echo next"}},
             ],
             "edges": [
                 {"from": "t_manual", "to": "ap1"},
@@ -1116,7 +1152,9 @@ class TestApprovalPortValidation:
     def test_rejected_only_still_errors(self, validator: WorkflowValidator) -> None:
         """A rejected-only successor does not satisfy the mandatory 'approved' port."""
         definition = self._portless_approval_definition()
-        definition["nodes"].append({"id": "s2", "type": "script_bash", "parameters": {"code": "echo rejected"}})
+        definition["nodes"].append(
+            {"id": "s2", "type": "script", "parameters": {"language": "bash", "code": "echo rejected"}}
+        )
         definition["edges"] = [
             {"from": "t_manual", "to": "ap1"},
             {"from": "ap1", "to": "s2", "from_port": "rejected"},
@@ -1132,7 +1170,9 @@ class TestApprovalPortValidation:
 
     def test_both_ports_present_no_error(self, validator: WorkflowValidator) -> None:
         definition = self._portless_approval_definition()
-        definition["nodes"].append({"id": "s2", "type": "script_bash", "parameters": {"code": "echo rejected"}})
+        definition["nodes"].append(
+            {"id": "s2", "type": "script", "parameters": {"language": "bash", "code": "echo rejected"}}
+        )
         definition["edges"] = [
             {"from": "t_manual", "to": "ap1"},
             {"from": "ap1", "to": "s1", "from_port": "approved"},
@@ -1155,7 +1195,7 @@ class TestApprovalPortValidation:
             "nodes": [
                 {"id": "ap_good", "type": "approval", "parameters": {"prompt": "a?"}},
                 {"id": "ap_bad", "type": "approval", "parameters": {"prompt": "b?"}},
-                {"id": "s1", "type": "script_bash", "parameters": {"code": "echo 1"}},
+                {"id": "s1", "type": "script", "parameters": {"language": "bash", "code": "echo 1"}},
             ],
             "edges": [
                 {"from": "t_manual", "to": "ap_good"},
@@ -1184,7 +1224,7 @@ class TestScheduledTriggerConfigFindings:
             "schema_version": "2.0.0",
             "name": "scheduled-wf",
             "triggers": [{"id": "sched_1", "type": "scheduled_trigger", "parameters": params}],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
             "edges": [{"from": "sched_1", "to": "n1"}],
         }
 
@@ -1199,7 +1239,7 @@ class TestScheduledTriggerConfigFindings:
                     "parameters": {"schedule_type": "interval", "interval": interval},
                 }
             ],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
             "edges": [{"from": "sched_1", "to": "n1"}],
         }
 
@@ -1246,7 +1286,7 @@ class TestScheduledTriggerConfigFindings:
                     "parameters": {"schedule_type": "cron", "cron": "0 10 * * *", "timezone": "Fake/B"},
                 },
             ],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
             "edges": [{"from": "sched_a", "to": "n1"}, {"from": "sched_b", "to": "n1"}],
         }
         result = validator.collect_findings(definition)
@@ -1266,7 +1306,7 @@ class TestBestBranchMessages:
             "schema_version": "2.0.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "x"}}],
+            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "x"}}],
             "edges": [{"from": "t1", "to": "n1", "color": "red"}],
         }
         from syntara.workflows.validators.workflow_definition import _get_validator
@@ -1302,8 +1342,8 @@ class TestWebhookServiceAccountSchemaFindings:
             "nodes": [
                 {
                     "id": "log_payload",
-                    "type": "script_python",
-                    "parameters": {"code": "print(1)"},
+                    "type": "script",
+                    "parameters": {"language": "python", "code": "print(1)"},
                 }
             ],
             "edges": [{"from": "snow_trigger", "to": "log_payload"}],
@@ -1331,8 +1371,8 @@ class TestWebhookServiceAccountSchemaFindings:
             "nodes": [
                 {
                     "id": "log_payload",
-                    "type": "script_python",
-                    "parameters": {"code": "print(1)"},
+                    "type": "script",
+                    "parameters": {"language": "python", "code": "print(1)"},
                 }
             ],
             "edges": [{"from": "eda_trigger_1", "to": "log_payload"}],

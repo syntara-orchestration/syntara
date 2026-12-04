@@ -15,9 +15,10 @@ triggers:
 nodes:
   - id: noop
     name: Noop
-    type: script_bash
+    type: script
     parameters:
-      code: "true"
+      language: bash
+      script: "true"
 edges: []
 `
 
@@ -70,8 +71,8 @@ describe('convertYamlToWorkflow audit fields', () => {
         {
           id: 'noop',
           name: 'Noop',
-          type: 'script_bash',
-          parameters: { code: 'true' },
+          type: 'script',
+          parameters: { language: 'bash', script: 'true' },
         },
       ],
       edges: [{ from: 'trigger_manual', to: 'noop' }],

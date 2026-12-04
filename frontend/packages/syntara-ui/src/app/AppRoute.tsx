@@ -12,14 +12,12 @@ export const AppRoute = {
     Root: '/executions',
     Execution: '/executions/:executionId',
   },
+  Tasks: {
+    Root: '/tasks',
+    Tab: '/tasks/$tab',
+  },
   Approvals: {
     Root: '/approvals',
-  },
-  ExecutionPlane: {
-    Root: '/execution-plane',
-    Create: '/execution-plane/create',
-    Detail: '/execution-plane/:executionTargetId',
-    Edit: '/execution-plane/:executionTargetId/edit',
   },
   Configuration: {
     Overview: '/configuration',
@@ -79,4 +77,4 @@ export const AppRoute = {
     Root: '/my-profile',
     Tab: '/my-profile/:tab',
   },
-}
+} as const

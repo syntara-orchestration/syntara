@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: loop-demo
 description: Demonstrates forEach loop
 triggers:
@@ -23,8 +23,9 @@ nodes:
       indexVariable: idx
 
   - id: process_item
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_ITEM: ${loop.item}
         INPUT_INDEX: ${loop.index}
@@ -32,8 +33,9 @@ nodes:
         echo "Processing item #$INPUT_INDEX: $INPUT_ITEM"
 
   - id: summary
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "All items processed!"
 edges:

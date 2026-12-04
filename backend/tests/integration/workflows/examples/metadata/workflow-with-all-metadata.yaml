@@ -17,8 +17,9 @@ triggers:
 nodes:
   - id: validate_metadata
     name: Validate Metadata
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Workflow with complete metadata"
         echo "Tags: test, metadata, comprehensive"

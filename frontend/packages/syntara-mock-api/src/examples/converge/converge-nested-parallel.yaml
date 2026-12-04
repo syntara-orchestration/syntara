@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: converge-nested-parallel-test
 description: Test converge with nested parallel execution
 triggers:
@@ -10,13 +10,15 @@ nodes:
     type: fork
 
   - id: branch1a
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Branch 1A"
 
   - id: branch1b
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Branch 1B"
 
   - id: group1_join
@@ -26,13 +28,15 @@ nodes:
     type: fork
 
   - id: branch2a
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Branch 2A"
 
   - id: branch2b
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Branch 2B"
 
   - id: group2_join

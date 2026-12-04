@@ -19,15 +19,14 @@ export const SETTINGS_MAX_INTERVAL_HELP = 'The maximum delay, in seconds, betwee
 export const SETTINGS_BACKOFF_HELP =
   'The multiplier applied to the retry interval after each attempt. Use 1.0 for a fixed interval, or greater than 1.0 for exponential backoff.'
 
+export const SCRIPT_LANGUAGE_HELP =
+  'Select the scripting language for this step. Python and Bash are supported. The script runs in a sandboxed environment with access to workflow context variables.'
+
 export const SCRIPT_CODE_HELP =
   'Enter the script code to execute. Access input data through the context object. The script must return a value that downstream steps can reference.'
 
 export const SCRIPT_ENV_VARS_HELP =
   "Define input variables as key-value pairs that are passed to the script's execution context. Use expressions like ${previous_step.result} to pass data from earlier steps."
-
-export const SCRIPT_AFFINITY_HELP = 'Routing rules that direct work to execution targets.'
-
-export const SCRIPT_EXECUTION_TARGET_HELP = 'Pin this node to a specific execution target.'
 
 export const HTTP_METHOD_HELP =
   'Select the HTTP method for the request: GET retrieves data; POST creates data; PUT replaces data; PATCH updates data partially; DELETE removes data.'
@@ -87,6 +86,27 @@ export const APPROVAL_FALLBACK_ENABLE_LINK = 'Enable continue on failure'
 
 export const APPROVAL_DECISION_WINDOW_HELP =
   'Enter the amount of time that approvers have to respond. If no approver responds within this window, the request expires and the approval step fails. Falls back to the system default if not set.'
+
+export const FORM_PROMPT_MESSAGE_HELP =
+  'Message shown above the form when the prompt is presented. Supports ${...} template expressions.'
+
+export const FORM_PROMPT_FALLBACK_DECISION_HELP =
+  'When the response window expires with Continue on failure enabled: Fallback routes to the fallback branch; Submit with defaults auto-submits using each field’s default value from the form definition.'
+
+export const FORM_PROMPT_FALLBACK_ENABLED_HELPER =
+  'Determines the routing path when the prompt cannot complete (response window expired).'
+
+export const FORM_PROMPT_FALLBACK_ENABLE_LINK = 'Enable continue on failure'
+
+export const FORM_PROMPT_FALLBACK_DEFAULTS_HELPER =
+  'On timeout, the form is auto-submitted using the default values defined for each field on the Parameters tab.'
+
+export const FORM_PROMPT_RESPONSE_WINDOW_HELP =
+  'How long the user has to submit the form before it expires. Falls back to the system default if not set.'
+
+export const FORM_PROMPT_SUBMIT_LABEL_HELP = 'Label on the submit button when the form is shown to responders.'
+
+export const FORM_PROMPT_SUCCESS_MESSAGE_HELP = 'Message shown after the responder successfully submits the form.'
 
 export const LOOP_ITEMS_HELP =
   'Enter an expression that resolves to a list of items, for example ${previous_step.server_list}. The loop will iterate once for each item in the list.'

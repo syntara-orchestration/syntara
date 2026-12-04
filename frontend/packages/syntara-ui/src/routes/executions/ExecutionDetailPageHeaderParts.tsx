@@ -12,6 +12,7 @@ import { RunHistoryToggleButton } from '../builder/RunHistoryToggleButton'
 import { ApprovalActionButtons } from './ApprovalActionButtons'
 import { CancelExecutionButton } from './CancelExecutionButton'
 import { isExecutionRetryable } from './executionRetryable'
+import { FormPromptActionButtons } from './FormPromptActionButtons'
 import { RetryExecutionButton } from './RetryExecutionButton'
 import { isRetryFromFailureEligible } from './retryFromFailure'
 import { RetryFromFailureButton } from './RetryFromFailureButton'
@@ -20,6 +21,23 @@ type Execution = ExecutionsAPI.components['schemas']['ExecutionRead']
 
 /** Matches the truncation length used for the same label in `historyRowModel`. */
 const TRUNCATED_ID_LENGTH = 8
+
+function BackToEditorLink({
+  editorTo,
+  showApprovalActionStrip,
+  showFormPromptActionStrip,
+}: Readonly<{
+  editorTo: string | undefined
+  showApprovalActionStrip: boolean
+  showFormPromptActionStrip: boolean
+}>) {
+  if (!editorTo) return null
+  return (
+    <SynLink to={editorTo} variant={showApprovalActionStrip || showFormPromptActionStrip ? 'secondary' : 'primary'}>
+      Back to editor
+    </SynLink>
+  )
+}
 
 export function ExecutionDetailTitleRowAddons({ execution }: Readonly<{ execution: Execution | undefined }>) {
   if (!execution?.status && !execution?.created_at) {
@@ -62,9 +80,13 @@ export type ExecutionDetailHeaderToolbarProps = Readonly<{
   isApprovalLoading: boolean
   isApprovalPanelOpen?: boolean
   onReviewClick: () => void
+  showFormPromptActionStrip: boolean
+  isFormPromptLoading: boolean
+  isFormPromptPanelOpen?: boolean
+  onRespondClick: () => void
   historyCardOpen: boolean
   onToggleHistory: () => void
-  onBackToEditor: () => void
+  editorTo?: string
   onCopyToEditor: () => void
   isCancellable: boolean
   executionId: string
@@ -78,9 +100,13 @@ export function ExecutionDetailHeaderToolbar({
   isApprovalLoading,
   isApprovalPanelOpen,
   onReviewClick,
+  showFormPromptActionStrip,
+  isFormPromptLoading,
+  isFormPromptPanelOpen,
+  onRespondClick,
   historyCardOpen,
   onToggleHistory,
-  onBackToEditor,
+  editorTo,
   onCopyToEditor,
   isCancellable,
   executionId,
@@ -117,6 +143,13 @@ export function ExecutionDetailHeaderToolbar({
 
   return (
     <>
+      {showFormPromptActionStrip && (
+        <FormPromptActionButtons
+          isLoading={isFormPromptLoading}
+          isDisabled={isFormPromptPanelOpen}
+          onRespondClick={onRespondClick}
+        />
+      )}
       {showApprovalActionStrip && (
         <ApprovalActionButtons
           isLoading={isApprovalLoading}
@@ -131,9 +164,11 @@ export function ExecutionDetailHeaderToolbar({
       <Button variant="secondary" onClick={onCopyToEditor}>
         Copy to editor
       </Button>
-      <Button variant={showApprovalActionStrip ? 'secondary' : 'primary'} onClick={onBackToEditor}>
-        Back to editor
-      </Button>
+      <BackToEditorLink
+        editorTo={editorTo}
+        showApprovalActionStrip={showApprovalActionStrip}
+        showFormPromptActionStrip={showFormPromptActionStrip}
+      />
       <RunHistoryToggleButton onClick={onToggleHistory} isActive={historyCardOpen} />
     </>
   )

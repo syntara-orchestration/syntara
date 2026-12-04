@@ -81,16 +81,18 @@ class TestWorkflowVersionListing:
                     {
                         "id": "step1",
                         "name": "Step 1",
-                        "type": "script_python",
+                        "type": "script",
                         "parameters": {
+                            "language": "python",
                             "code": "print('step 1')",
                         },
                     },
                     {
                         "id": "step2",
                         "name": "Step 2",
-                        "type": "script_python",
+                        "type": "script",
                         "parameters": {
+                            "language": "python",
                             "code": "print('step 2')",
                         },
                     },
@@ -363,16 +365,18 @@ class TestWorkflowVersionRetrieval:
                     {
                         "id": "task_1",
                         "name": "Task 1",
-                        "type": "script_python",
+                        "type": "script",
                         "parameters": {
+                            "language": "python",
                             "code": "print('task 1')",
                         },
                     },
                     {
                         "id": "task_2",
                         "name": "Task 2",
-                        "type": "script_python",
+                        "type": "script",
                         "parameters": {
+                            "language": "python",
                             "code": "print('task 2')",
                         },
                     },

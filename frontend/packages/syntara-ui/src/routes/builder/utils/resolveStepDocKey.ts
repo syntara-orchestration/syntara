@@ -10,12 +10,7 @@ import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
 const FALLBACK_DOC_KEY: DocKey = 'builder'
 
 /** Registry / executor ids that intentionally have no step documentation link. */
-const STEPS_WITHOUT_DOCUMENTATION = new Set<string>([
-  RegistryStepId.ACTION_SCRIPT_PYTHON,
-  RegistryStepId.ACTION_SCRIPT_BASH,
-  ExecutorTypeEnum.SCRIPT_PYTHON,
-  ExecutorTypeEnum.SCRIPT_BASH,
-])
+const STEPS_WITHOUT_DOCUMENTATION = new Set<string>([RegistryStepId.ACTION_SCRIPT, ExecutorTypeEnum.SCRIPT])
 
 /** Registry subtype / leaf ids → step-type documentation keys (must match docsUrls.json / overlay). */
 const REGISTRY_SUBTYPE_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -33,6 +28,9 @@ const REGISTRY_SUBTYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [RegistryStepId.LOGIC_WAIT]: 'wait',
   [RegistryStepId.AAP_JOB_TEMPLATE]: 'launchAapJobTemplate',
   [RegistryStepId.AAP_WORKFLOW_TEMPLATE]: 'launchAapWorkflowTemplate',
+  [RegistryStepId.TRIGGER_FORM]: 'builder',
+  [RegistryStepId.HUMAN_TASKS]: 'builder',
+  [RegistryStepId.FORM_PROMPT]: 'builder',
 }
 
 const TRIGGER_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -40,6 +38,7 @@ const TRIGGER_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [TriggerTypeEnum.SCHEDULED]: 'scheduleTrigger',
   [TriggerTypeEnum.WEBHOOK_TRIGGER]: 'webhookTrigger',
   [TriggerTypeEnum.EDA_TRIGGER]: 'eventDrivenAnsibleTrigger',
+  [TriggerTypeEnum.FORM_TRIGGER]: 'builder',
 }
 
 const EXECUTOR_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -52,6 +51,7 @@ const EXECUTOR_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
 
 const FLOW_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [FlowNodeType.APPROVAL]: 'approval',
+  [FlowNodeType.FORM_PROMPT]: 'builder',
   [FlowNodeType.CONDITION]: 'conditional',
   [FlowNodeType.CONVERGE]: 'converge',
   [FlowNodeType.LOOP]: 'loop',

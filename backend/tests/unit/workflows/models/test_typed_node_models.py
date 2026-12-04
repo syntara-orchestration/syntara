@@ -9,19 +9,19 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import ValidationError
 
+from syntara.forms.models.form_fields import FormPromptDefinition, TextField
 from syntara.workflow_core.models import (
     ApprovalNodeParameters,
     ConditionNodeParameters,
     ConvergeNodeParameters,
     DoWhileLoopParameters,
     ForEachLoopParameters,
+    FormPromptNodeParameters,
     SwitchCase,
     SwitchNodeParameters,
     WaitNodeParameters,
 )
-from syntara.workflows.models.workflow_definition import (
-    WorkflowDefinition,
-)
+from syntara.workflows.models.workflow_definition import WorkflowDefinition
 
 
 class TestConditionNodeParameters:
@@ -137,21 +137,13 @@ class TestWorkflowNodeDiscriminatedUnion:
             }
         )
 
-    def test_bash_script_node(self) -> None:
+    def test_script_node(self) -> None:
         wf = self._make_workflow(
             [
-                {"id": "n1", "type": "script_bash", "parameters": {"code": "echo hi"}},
+                {"id": "n1", "type": "script", "parameters": {"language": "bash", "code": "echo hi"}},
             ]
         )
-        assert type(wf.nodes[0]).__name__ == "BashScriptNode"
-
-    def test_python_script_node(self) -> None:
-        wf = self._make_workflow(
-            [
-                {"id": "n1", "type": "script_python", "parameters": {"code": "print('hi')"}},
-            ]
-        )
-        assert type(wf.nodes[0]).__name__ == "PythonScriptNode"
+        assert type(wf.nodes[0]).__name__ == "ScriptNode"
 
     def test_switch_node(self) -> None:
         wf = self._make_workflow(
@@ -255,7 +247,7 @@ class TestModelDumpExcludeDefaults:
                 "schema_version": "2.0.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
-                "nodes": [{"id": "n1", "type": "script_bash", "parameters": {"code": "echo"}}],
+                "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "bash", "code": "echo"}}],
                 "edges": [],
             }
         )
@@ -275,9 +267,9 @@ class TestModelDumpExcludeDefaults:
                 "nodes": [
                     {
                         "id": "n1",
-                        "type": "script_bash",
+                        "type": "script",
                         "name": "My Script",
-                        "parameters": {"code": "echo"},
+                        "parameters": {"language": "bash", "code": "echo"},
                         "settings": {"timeout": 5},
                     }
                 ],
@@ -328,8 +320,8 @@ class TestWorkflowNodeBaseFields:
                 "nodes": [
                     {
                         "id": "n1",
-                        "type": "script_bash",
-                        "parameters": {"code": "echo"},
+                        "type": "script",
+                        "parameters": {"language": "bash", "code": "echo"},
                         "position": {"x": 100.0, "y": 200.0},
                     }
                 ],
@@ -348,8 +340,8 @@ class TestWorkflowNodeBaseFields:
                 "nodes": [
                     {
                         "id": "n1",
-                        "type": "script_bash",
-                        "parameters": {"code": "echo"},
+                        "type": "script",
+                        "parameters": {"language": "bash", "code": "echo"},
                         "outputs": {"result": "${result.stdout}"},
                     }
                 ],
@@ -363,7 +355,7 @@ class TestRoundTrip:
     """Test that validate → dump → validate produces identical results (no data loss)."""
 
     _NODE_FIXTURES: ClassVar[list[dict[str, Any]]] = [
-        {"id": "n1", "type": "script_bash", "name": "S", "parameters": {"code": "echo"}},
+        {"id": "n1", "type": "script", "name": "S", "parameters": {"language": "bash", "code": "echo"}},
         {"id": "n2", "type": "http_request", "parameters": {"method": "GET", "url": "http://x.com"}},
         {"id": "n3", "type": "agentic", "parameters": {"prompt": "do"}},
         {"id": "n4", "type": "condition", "parameters": {"condition": "1==1"}},
@@ -433,3 +425,163 @@ class TestSwitchCaseConditionValidation:
         """Empty condition on a switch case is rejected at validation time."""
         with pytest.raises(ValidationError):
             SwitchCase(port="c0", label="Case 0", condition="")
+
+
+class TestFormPromptNodeParameters:
+    """Tests for FormPromptNodeParameters validation."""
+
+    def setup_method(self) -> None:
+        """Set up test fixtures."""
+        self.form_def = self._minimal_form_definition()
+
+    @staticmethod
+    def _minimal_form_definition() -> FormPromptDefinition:
+        """Return a minimal valid authored prompt definition."""
+        return FormPromptDefinition(
+            fields=[
+                TextField(
+                    type="text",
+                    value_name="reason",
+                    label="Reason",
+                    required=False,
+                )
+            ]
+        )
+
+    def test_minimal_valid(self) -> None:
+        """Minimal valid config with form_definition only."""
+        p = FormPromptNodeParameters(form_definition=self.form_def)
+        assert isinstance(p.form_definition, FormPromptDefinition)
+        assert len(p.form_definition.fields) == 1
+        assert p.form_definition.fields[0].value_name == "reason"
+        assert p.message is None
+        assert p.fallback_decision is None
+
+    @pytest.mark.parametrize("field_type", ["dropdown", "multi_select"])
+    def test_resolved_options_rejected_in_authored_definition(self, field_type: str) -> None:
+        """Runtime-materialized option snapshots cannot be authored in workflows."""
+        form_definition = {
+            "fields": [
+                {
+                    "type": field_type,
+                    "value_name": "region",
+                    "label": "Region",
+                    "options": {
+                        "source": "dynamic_resolved",
+                        "values": [{"display_label": "US", "value": 1}],
+                    },
+                }
+            ]
+        }
+
+        with pytest.raises(ValidationError, match="Input tag 'dynamic_resolved'") as exc_info:
+            FormPromptNodeParameters.model_validate({"form_definition": form_definition})
+
+        assert len(exc_info.value.errors()) == 1
+        assert "does not match any of the expected tags" in str(exc_info.value)
+
+    @pytest.mark.parametrize("field_type", ["dropdown", "multi_select"])
+    def test_static_and_dynamic_options_remain_authored_sources(self, field_type: str) -> None:
+        """Static and dynamic source definitions remain valid for authors."""
+        for options in (
+            {"source": "static", "values": [{"display_label": "US", "value": "us"}]},
+            {
+                "source": "dynamic",
+                "expression": "${fetch.output.regions}",
+                "label_key": "display_label",
+                "value_key": "value",
+            },
+        ):
+            form_definition = {
+                "fields": [
+                    {
+                        "type": field_type,
+                        "value_name": "region",
+                        "label": "Region",
+                        "options": options,
+                    }
+                ]
+            }
+            parameters = FormPromptNodeParameters.model_validate({"form_definition": form_definition})
+            assert parameters.form_definition.model_dump()["fields"][0]["options"]["source"] == options["source"]
+
+    def test_fully_populated(self) -> None:
+        """All fields populated."""
+        p = FormPromptNodeParameters(
+            message="Please fill out the form",
+            form_definition=self.form_def,
+            responder_users=["alice", "bob"],
+            responder_groups=["team-a"],
+            response_window=3600,
+            fallback_decision="fallback",
+            submit_label="Send",
+            success_message="Thanks!",
+        )
+        assert p.message == "Please fill out the form"
+        assert p.responder_users == ["alice", "bob"]
+        assert p.response_window == 3600
+        assert p.fallback_decision == "fallback"
+
+    def test_missing_form_definition(self) -> None:
+        """form_definition is required."""
+        with pytest.raises(ValidationError):
+            FormPromptNodeParameters()  # type: ignore[call-arg]
+
+    def test_response_window_zero_rejected(self) -> None:
+        """response_window=0 violates ge=1."""
+        with pytest.raises(ValidationError):
+            FormPromptNodeParameters(form_definition=self.form_def, response_window=0)
+
+    def test_response_window_negative_rejected(self) -> None:
+        """Negative response_window is rejected."""
+        with pytest.raises(ValidationError):
+            FormPromptNodeParameters(form_definition=self.form_def, response_window=-1)
+
+    def test_responder_users_max_100(self) -> None:
+        """responder_users max 100 entries."""
+        with pytest.raises(ValidationError):
+            FormPromptNodeParameters(form_definition=self.form_def, responder_users=["user"] * 101)
+
+    def test_responder_groups_max_50(self) -> None:
+        """responder_groups max 50 entries."""
+        with pytest.raises(ValidationError):
+            FormPromptNodeParameters(form_definition=self.form_def, responder_groups=["group"] * 51)
+
+    def test_message_max_2000(self) -> None:
+        """Message max 2000 chars."""
+        with pytest.raises(ValidationError):
+            FormPromptNodeParameters(form_definition=self.form_def, message="x" * 2001)
+
+    def test_invalid_fallback_decision(self) -> None:
+        """Invalid fallback_decision value rejected."""
+        with pytest.raises(ValidationError):
+            FormPromptNodeParameters(form_definition=self.form_def, fallback_decision="invalid")  # type: ignore[arg-type]
+
+    def test_unknown_parameter_rejected(self) -> None:
+        """extra='forbid' rejects unknown keys."""
+        with pytest.raises(ValidationError):
+            FormPromptNodeParameters(form_definition=self.form_def, unknown_field="value")  # type: ignore[call-arg]
+
+    def test_template_in_message(self) -> None:
+        """Template expressions survive in message."""
+        p = FormPromptNodeParameters(form_definition=self.form_def, message="User: ${trigger.username}")
+        assert p.message == "User: ${trigger.username}"
+
+    def test_discriminated_union(self) -> None:
+        """form_prompt parses through WorkflowDefinition."""
+        wf = WorkflowDefinition.model_validate(
+            {
+                "schema_version": "2.0.0",
+                "name": "test",
+                "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
+                "nodes": [
+                    {
+                        "id": "form_node",
+                        "type": "form_prompt",
+                        "parameters": {"form_definition": self._minimal_form_definition()},
+                    }
+                ],
+                "edges": [],
+            }
+        )
+        assert wf.nodes[0].type == "form_prompt"

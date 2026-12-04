@@ -92,9 +92,10 @@ nodes:
         backoff_coefficient: 2.0
 
   - id: display_results
-    type: script_python
+    type: script
     name: Display Job Results
     parameters:
+      language: python
       code: |
         import json
         import os

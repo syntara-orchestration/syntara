@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: while-loop-basic-test
 description: Test while loop with condition and maxIterations
 
@@ -10,8 +10,9 @@ triggers:
 nodes:
   - id: initialize_counter
     name: Initialize Counter
-    type: script_python
+    type: script
     parameters:
+      language: python
       code: |
         import json
         print(json.dumps({"counter": 0}))
@@ -25,8 +26,9 @@ nodes:
       maxIterations: 10
 
   - id: loop_task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Loop iteration executed"
 edges:

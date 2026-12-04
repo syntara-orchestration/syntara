@@ -48,15 +48,15 @@ async function createTwoStepWorkflowViaApi(app: Page, workflowName: string): Pro
     nodes: [
       {
         id: 'action_1',
-        type: 'script_python',
+        type: 'script',
         name: 'First action',
-        parameters: { code: 'print("first")' },
+        parameters: { language: 'python', code: 'print("first")' },
       },
       {
         id: 'action_2',
-        type: 'script_python',
+        type: 'script',
         name: 'Second action',
-        parameters: { code: 'print("second")' },
+        parameters: { language: 'python', code: 'print("second")' },
       },
     ],
     edges: [

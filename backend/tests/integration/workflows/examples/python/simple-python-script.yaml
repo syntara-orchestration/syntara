@@ -9,8 +9,9 @@ triggers:
 
 nodes:
   - id: hello_python
-    type: script_python
+    type: script
     parameters:
+      language: python
       code: |
         import json
         print(json.dumps({"message": "Hello from Python!"}))

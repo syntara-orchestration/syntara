@@ -10,7 +10,6 @@ These are unit-level contract tests -- no database or Temporal required.
 """
 
 from typing import Any
-from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -21,9 +20,9 @@ from syntara.workflow_core.models import (
     AAPJobTemplateExecutorParameters,
     AgenticExecutorParameters,
     APIExecutorParameters,
-    BashScriptExecutorParameters,
     HTTPMethod,
-    PythonScriptExecutorParameters,
+    ScriptExecutorParameters,
+    ScriptLanguage,
 )
 from syntara.workflow_runtime.engines.models.responses import WorkflowResultResponse
 from syntara.workflows.validators.workflow_definition import WorkflowValidator
@@ -45,8 +44,8 @@ def _minimal_workflow(**overrides: object) -> dict[str, Any]:
         "nodes": [
             {
                 "id": "script_1",
-                "type": "script_python",
-                "parameters": {"code": "print('hello')"},
+                "type": "script",
+                "parameters": {"language": "python", "code": "print('hello')"},
             },
         ],
         "edges": [
@@ -73,13 +72,13 @@ def _multi_node_workflow() -> dict[str, Any]:
             },
             {
                 "id": "script_true",
-                "type": "script_python",
-                "parameters": {"code": "print('true branch')"},
+                "type": "script",
+                "parameters": {"language": "python", "code": "print('true branch')"},
             },
             {
                 "id": "script_false",
-                "type": "script_python",
-                "parameters": {"code": "print('false branch')"},
+                "type": "script",
+                "parameters": {"language": "python", "code": "print('false branch')"},
             },
             {
                 "id": "converge_1",
@@ -199,7 +198,7 @@ class TestWorkflowGraphConstruction:
         defn = {
             "schema_version": "2.0.0",
             "nodes": [
-                {"id": "script_1", "type": "script_python", "parameters": {"code": "x=1"}},
+                {"id": "script_1", "type": "script", "parameters": {"language": "python", "code": "x=1"}},
             ],
             "edges": [],
         }
@@ -210,7 +209,7 @@ class TestWorkflowGraphConstruction:
         """Graph rejects non-trigger nodes with no edges."""
         defn = _minimal_workflow()
         defn["nodes"].append(
-            {"id": "orphan", "type": "script_python", "parameters": {"code": "x=1"}},
+            {"id": "orphan", "type": "script", "parameters": {"language": "python", "code": "x=1"}},
         )
         with pytest.raises(ValueError, match="Orphan node"):
             WorkflowGraph.from_dict(defn)
@@ -304,43 +303,28 @@ class TestTriggerStructure:
 
 
 class TestScriptNodeParameters:
-    """Validate the separate Python and Bash executor parameter contracts."""
+    """Validate ScriptExecutorParameters contract."""
 
     def test_valid_python_script(self) -> None:
-        """Python script parameters contain code without a language selector."""
-        config = PythonScriptExecutorParameters(code="print('hi')")
+        """Python script with code and language is valid."""
+        config = ScriptExecutorParameters(language=ScriptLanguage.PYTHON, code="print('hi')")
+        assert config.language == ScriptLanguage.PYTHON
         assert config.code == "print('hi')"
 
     def test_valid_bash_script(self) -> None:
-        """Bash scripts use their own parameter model."""
-        config = BashScriptExecutorParameters(code="echo hi")
-        assert config.code == "echo hi"
+        """Bash script is a valid language option."""
+        config = ScriptExecutorParameters(language=ScriptLanguage.BASH, code="echo hi")
+        assert config.language == ScriptLanguage.BASH
 
     def test_rejects_empty_code(self) -> None:
         """Script node requires non-empty code."""
         with pytest.raises(ValidationError, match="code"):
-            PythonScriptExecutorParameters(code="")
+            ScriptExecutorParameters(language=ScriptLanguage.PYTHON, code="")
 
     def test_template_expression_bypasses_validation(self) -> None:
         """Template expressions like ${input.code} bypass field validation."""
-        config = PythonScriptExecutorParameters(code="${input.code}")
+        config = ScriptExecutorParameters(language=ScriptLanguage.PYTHON, code="${input.code}")
         assert config.code == "${input.code}"
-
-    def test_execution_target_profile_round_trips_through_workflow(self) -> None:
-        """A Script node keeps its Execution Target profile through validation and graph parsing."""
-        execution_target_id = uuid4()
-        definition = _minimal_workflow()
-        definition["nodes"][0]["parameters"]["execution_profile"] = {
-            "type": "execution_target",
-            "execution_target_id": str(execution_target_id),
-        }
-
-        WorkflowValidator().validate_workflow_definition(definition)
-        graph = WorkflowGraph.from_dict(definition)
-        config = PythonScriptExecutorParameters.model_validate(graph.get_node("script_1").parameters)
-
-        assert config.execution_profile is not None
-        assert config.execution_profile.execution_target_id == execution_target_id
 
 
 class TestAPIExecutorParameters:
@@ -516,9 +500,10 @@ class TestWorkflowResultResponse:
 class TestNodeSettingsValidation:
     """Validate that workflows with node-level settings validate correctly.
 
-    These tests ensure the schema properly validates all three tiers of node settings:
+    These tests ensure the schema properly validates each tier of node settings:
     - nodeSettingsFull: continue_on_failure + timeout + retry_policy
     - nodeSettingsNoRetry: continue_on_failure + timeout (no retry)
+    - nodeSettingsCofDisabled: disabled + continue_on_failure
     - nodeSettingsCof: continue_on_failure only
 
     Regression coverage for the missing nodeSettings $ref bug from PR #1301.
@@ -536,8 +521,8 @@ class TestNodeSettingsValidation:
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script_python",
-                    "parameters": {"code": "print('hello')"},
+                    "type": "script",
+                    "parameters": {"language": "python", "code": "print('hello')"},
                     "settings": {"continue_on_failure": True, "timeout": 300},
                 },
             ],
@@ -580,13 +565,13 @@ class TestNodeSettingsValidation:
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script_python",
-                    "parameters": {"code": "print('a')"},
+                    "type": "script",
+                    "parameters": {"language": "python", "code": "print('a')"},
                 },
                 {
                     "id": "script_2",
-                    "type": "script_python",
-                    "parameters": {"code": "print('b')"},
+                    "type": "script",
+                    "parameters": {"language": "python", "code": "print('b')"},
                 },
                 {
                     "id": "converge_1",
@@ -669,8 +654,8 @@ class TestNodeSettingsValidation:
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script_python",
-                    "parameters": {"code": "print('hello')"},
+                    "type": "script",
+                    "parameters": {"language": "python", "code": "print('hello')"},
                     "settings": {
                         "continue_on_failure": True,
                         "retry_policy": {"max_retries": 3},  # Invalid for script
@@ -691,8 +676,8 @@ class TestNodeSettingsValidation:
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script_python",
-                    "parameters": {"code": "print('a')"},
+                    "type": "script",
+                    "parameters": {"language": "python", "code": "print('a')"},
                 },
                 {
                     "id": "converge_1",
@@ -721,8 +706,8 @@ class TestNodeSettingsValidation:
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script_python",
-                    "parameters": {"code": "print('hello')"},
+                    "type": "script",
+                    "parameters": {"language": "python", "code": "print('hello')"},
                     # No settings field - should use defaults
                 },
                 {
@@ -742,3 +727,74 @@ class TestNodeSettingsValidation:
         }
         # Should not raise - settings is optional
         self.validator.validate_workflow_definition(defn)
+
+    def test_form_prompt_node_parameters_round_trip(self) -> None:
+        """Form prompt node with full parameters persists and validates correctly."""
+        defn = {
+            "schema_version": "2.0.0",
+            "name": "test-workflow",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "form_1",
+                    "type": "form_prompt",
+                    "parameters": {
+                        "message": "Please fill out the form",
+                        "form_definition": {
+                            "fields": [
+                                {
+                                    "type": "text",
+                                    "value_name": "field1",
+                                    "label": "Field 1",
+                                    "required": True,
+                                },
+                                {
+                                    "type": "number",
+                                    "value_name": "field2",
+                                    "label": "Field 2",
+                                    "required": False,
+                                },
+                            ]
+                        },
+                        "responder_users": ["alice", "bob"],
+                        "responder_groups": ["team-a"],
+                        "response_window": 3600,
+                        "fallback_decision": "fallback",
+                        "submit_label": "Submit",
+                        "success_message": "Thanks!",
+                    },
+                    "settings": {"continue_on_failure": True, "disabled": False},
+                },
+                {"id": "s1", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
+                {"id": "s2", "type": "script", "parameters": {"language": "bash", "code": "echo fallback"}},
+            ],
+            "edges": [
+                {"from": "t1", "to": "form_1"},
+                {"from": "form_1", "to": "s1", "from_port": "submitted"},
+                {"from": "form_1", "to": "s2", "from_port": "fallback"},
+            ],
+        }
+        # Validate
+        self.validator.validate_workflow_definition(defn)
+
+        # Serialize via Pydantic model
+        from syntara.workflows.models.workflow_definition import WorkflowDefinition
+
+        wf = WorkflowDefinition.model_validate(defn)
+        serialized = wf.model_dump(mode="json")
+
+        # Verify round trip
+        assert serialized["nodes"][0]["type"] == "form_prompt"
+        params = serialized["nodes"][0]["parameters"]
+        assert params["message"] == "Please fill out the form"
+        assert len(params["form_definition"]["fields"]) == 2
+        assert params["form_definition"]["fields"][0]["value_name"] == "field1"
+        assert params["form_definition"]["fields"][0]["type"] == "text"
+        assert params["responder_users"] == ["alice", "bob"]
+        assert params["response_window"] == 3600
+        assert params["fallback_decision"] == "fallback"
+
+        # Verify settings tier
+        settings = serialized["nodes"][0]["settings"]
+        assert settings["continue_on_failure"] is True
+        assert settings["disabled"] is False

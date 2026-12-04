@@ -213,8 +213,9 @@ class TestWorkflowUpdate:
                     {
                         "id": "step1",
                         "name": "Step 1",
-                        "type": "script_python",
+                        "type": "script",
                         "parameters": {
+                            "language": "python",
                             "code": "print('step 1')",
                         },
                     }
@@ -251,8 +252,9 @@ class TestWorkflowUpdate:
                     {
                         "id": "step1",
                         "name": "Step 1",
-                        "type": "script_python",
+                        "type": "script",
                         "parameters": {
+                            "language": "python",
                             "code": "print('step 1')",
                         },
                     },

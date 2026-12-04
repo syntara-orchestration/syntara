@@ -227,7 +227,7 @@ class ActivityNodeSyncMixin:
             now = datetime.now(UTC)
             for node_id in missing:
                 activity_def = metadata.activity_definitions_map.get(node_id, {})
-                node_type_str = activity_def.get("type", NodeType.INTERNAL_ACTIVITY.value)
+                node_type_str = activity_def.get("type", "script")
 
                 # Safely construct NodeType enum with fallback to INTERNAL_ACTIVITY
                 try:

@@ -34,26 +34,30 @@ nodes:
 
   - id: handle_approved
     name: Handle Approved
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Request approved"
 
   - id: handle_rejected
     name: Handle Rejected
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Request rejected"
 
   - id: handle_escalated
     name: Handle Escalated
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Request escalated"
 
   - id: handle_unknown
     name: Handle Unknown
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Unknown status"
 
 edges:

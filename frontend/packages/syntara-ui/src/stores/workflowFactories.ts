@@ -2,12 +2,11 @@ import {
   ActivityTypeEnum,
   EdgeHandleEnum,
   type Activity,
-  type BashScriptActivity,
+  type FormDefinition,
   type NodeSettings,
-  type PythonScriptActivity,
 } from '@syntara/contracts'
 
-import { buildScriptExecutionProfile, type ScriptAffinity } from '../routes/builder/utils/scriptExecutionProfile'
+import { buildFormPromptActivityParameters } from '../routes/builder/utils/formPromptActivityParameters'
 import { PROTOTYPE_POLLUTION_KEYS, safeJSONReviver } from '../utils/jsonSafeParse'
 import { parseJsonEnvironment } from '../utils/parseJsonEnvironment'
 
@@ -16,6 +15,7 @@ import type { ActivityWithMetadata } from './workflowStoreTypes'
 export {
   createEdaTrigger,
   createEventTrigger,
+  createFormTrigger,
   createManualTrigger,
   createScheduledTrigger,
   createWebhookTrigger,
@@ -40,48 +40,28 @@ function copyDefinedValues(source: Record<string, unknown>, target: Record<strin
 export type CreateScriptActivityOptions = {
   id: string
   name: string
-  code: string
+  language?: string
+  code?: string
+  credentialId?: string
   environment?: string
-  affinity?: ScriptAffinity
-  executionTargetId?: string
   settings?: NodeSettings
 }
 
-function createScriptParameters(
-  code: string,
-  environment?: string,
-  affinity?: ScriptAffinity,
-  executionTargetId?: string
-) {
+/** Create a script node (v2). */
+export function createScriptActivity(options: CreateScriptActivityOptions): Activity {
+  const { id, name, language, code, credentialId, environment, settings } = options
   const parsedEnvironment = parseJsonEnvironment(environment)
-  const executionProfile = buildScriptExecutionProfile(affinity, executionTargetId)
-  return {
-    code,
-    ...(parsedEnvironment && { environment: parsedEnvironment }),
-    ...(executionProfile && { execution_profile: executionProfile }),
-  }
-}
 
-/** Create a Python script node. */
-export function createPythonScriptActivity(options: CreateScriptActivityOptions): PythonScriptActivity {
-  const { id, name, code, environment, affinity, executionTargetId, settings } = options
   return {
     id,
-    type: ActivityTypeEnum.SCRIPT_PYTHON,
+    type: ActivityTypeEnum.SCRIPT,
     name,
-    parameters: createScriptParameters(code, environment, affinity, executionTargetId),
-    ...(settings && { settings }),
-  }
-}
-
-/** Create a Bash script node. */
-export function createBashScriptActivity(options: CreateScriptActivityOptions): BashScriptActivity {
-  const { id, name, code, environment, affinity, executionTargetId, settings } = options
-  return {
-    id,
-    type: ActivityTypeEnum.SCRIPT_BASH,
-    name,
-    parameters: createScriptParameters(code, environment, affinity, executionTargetId),
+    parameters: {
+      ...(language !== undefined && { language }),
+      ...(code !== undefined && { code }),
+      ...(credentialId && { credential_id: credentialId }),
+      ...(parsedEnvironment && { environment: parsedEnvironment }),
+    },
     ...(settings && { settings }),
   }
 }
@@ -376,6 +356,34 @@ export function createApprovalActivity(options: CreateApprovalActivityOptions): 
       ...(approver_users !== undefined && approver_users.length > 0 && { approver_users }),
       ...(approver_groups !== undefined && approver_groups.length > 0 && { approver_groups }),
     },
+    ...(settings ? { settings } : {}),
+  }
+}
+
+export type CreateFormPromptActivityOptions = {
+  id: string
+  name: string
+  form_definition: FormDefinition
+  message?: string | null
+  responder_users?: string[]
+  responder_groups?: string[]
+  response_window?: number | null
+  fallback_decision?: 'submit' | 'fallback' | null
+  submit_label?: string | null
+  success_message?: string | null
+  settings?: Activity['settings']
+}
+
+/**
+ * Create a form_prompt (form step) node (v2).
+ */
+export function createFormPromptActivity(options: CreateFormPromptActivityOptions): Activity {
+  const { id, name, settings, ...parameterInput } = options
+  return {
+    id,
+    type: ActivityTypeEnum.FORM_PROMPT,
+    name,
+    parameters: buildFormPromptActivityParameters(parameterInput),
     ...(settings ? { settings } : {}),
   }
 }

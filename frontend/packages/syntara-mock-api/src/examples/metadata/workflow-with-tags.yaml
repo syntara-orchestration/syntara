@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: tagged-workflow
 description: Workflow demonstrating tags for categorization
 metadata:
@@ -16,8 +16,9 @@ triggers:
 nodes:
   - id: process_data
     name: Process Data
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Processing data with tags: data-processing, production, critical"
         echo "Owner: data-engineering-team"

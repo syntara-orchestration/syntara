@@ -101,16 +101,18 @@ class TestExpressionResolution:
                 {
                     "id": "node_a",
                     "name": "Producer Node",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": 'print(\'{"message": "Hello from Node A", "status": "success", "count": 42}\')',
                     },
                 },
                 {
                     "id": "node_b",
                     "name": "Consumer Node",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": "import os; msg = os.environ.get('MESSAGE', 'default'); print(f'Received: {msg}')",
                         "environment": {
                             "MESSAGE": "${node_a.stdout_json.message}",
@@ -135,7 +137,7 @@ class TestExpressionResolution:
 
         # Expected Result 1: Execution completes successfully
         assert final_execution.status == ExecutionStatus.COMPLETED, (
-            f"Execution should complete successfully, got: {final_execution.status}: {final_execution.error_details}"
+            f"Execution should complete successfully, got: {final_execution.status}"
         )
 
         # Expected Result 2: Both nodes executed successfully
@@ -219,16 +221,18 @@ class TestExpressionResolution:
                 {
                     "id": "node_a",
                     "name": "Data Producer",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": ('print(\'{"name": "test-user", "team": "engineering", "role": "admin"}\')'),
                     },
                 },
                 {
                     "id": "node_b",
                     "name": "Data Consumer",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": (
                             "import os; "
                             "name = os.environ.get('USER_NAME', 'unknown'); "
@@ -258,7 +262,7 @@ class TestExpressionResolution:
 
         # Verify execution completed
         assert final_execution.status == ExecutionStatus.COMPLETED, (
-            f"Execution should complete successfully, got: {final_execution.status}: {final_execution.error_details}"
+            f"Execution should complete successfully, got: {final_execution.status}"
         )
 
         # Verify both nodes completed
@@ -354,8 +358,9 @@ class TestExpressionResolution:
                 {
                     "id": "process_input",
                     "name": "Process Trigger Input",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": (
                             "import os; "
                             "user = os.environ.get('USERNAME', 'unknown'); "
@@ -386,7 +391,7 @@ class TestExpressionResolution:
 
         # Verify execution completed
         assert final_execution.status == ExecutionStatus.COMPLETED, (
-            f"Execution should complete successfully, got: {final_execution.status}: {final_execution.error_details}"
+            f"Execution should complete successfully, got: {final_execution.status}"
         )
 
         # Verify node received resolved input values
@@ -455,8 +460,9 @@ class TestExpressionResolution:
                 {
                     "id": "print_exec_id",
                     "name": "Print Execution ID",
-                    "type": "script_bash",
+                    "type": "script",
                     "parameters": {
+                        "language": "bash",
                         "code": 'echo "exec_id=$EXEC_ID"',
                         "environment": {
                             "EXEC_ID": "${workflow_context.execution.id}",
@@ -543,16 +549,18 @@ class TestUnresolvableExpressionError:
                 {
                     "id": "node_a",
                     "name": "Producer",
-                    "type": "script_bash",
+                    "type": "script",
                     "parameters": {
+                        "language": "bash",
                         "code": 'echo "plain text — no structured output"',
                     },
                 },
                 {
                     "id": "node_b",
                     "name": "Consumer with bad ref",
-                    "type": "script_bash",
+                    "type": "script",
                     "parameters": {
+                        "language": "bash",
                         "code": 'echo "value=$VALUE"',
                         "environment": {
                             "VALUE": "${node_a.nonexistent_field}",
@@ -630,17 +638,19 @@ class TestUnresolvableExpressionError:
                 {
                     "id": "node_a",
                     "name": "Producer",
-                    "type": "script_bash",
+                    "type": "script",
                     "parameters": {
+                        "language": "bash",
                         "code": 'echo "plain text"',
                     },
                 },
                 {
                     "id": "node_bad",
                     "name": "Bad Expression",
-                    "type": "script_bash",
+                    "type": "script",
                     "settings": {"continue_on_failure": True},
                     "parameters": {
+                        "language": "bash",
                         "code": 'echo "value=$VALUE"',
                         "environment": {
                             "VALUE": "${node_a.nonexistent_field}",
@@ -650,8 +660,9 @@ class TestUnresolvableExpressionError:
                 {
                     "id": "node_ok",
                     "name": "Independent Node",
-                    "type": "script_bash",
+                    "type": "script",
                     "parameters": {
+                        "language": "bash",
                         "code": 'echo "independent step"',
                     },
                 },
@@ -731,16 +742,18 @@ class TestUnresolvableExpressionError:
             {
                 "id": "node_a",
                 "name": "Producer",
-                "type": "script_bash",
+                "type": "script",
                 "parameters": {
+                    "language": "bash",
                     "code": 'echo "hello"',
                 },
             },
             {
                 "id": "node_b",
                 "name": "Consumer with ghost namespace",
-                "type": "script_bash",
+                "type": "script",
                 "parameters": {
+                    "language": "bash",
                     "code": 'echo "value=$VALUE"',
                     "environment": {
                         "VALUE": "${ghost_node.output}",

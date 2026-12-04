@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: parallel-demo
 description: Demonstrates parallel execution
 triggers:
@@ -10,24 +10,27 @@ nodes:
     type: fork
 
   - id: task1
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Task 1 starting..."
         sleep 1
         echo "Task 1 complete!"
 
   - id: task2
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Task 2 starting..."
         sleep 1
         echo "Task 2 complete!"
 
   - id: task3
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Task 3 starting..."
         sleep 1
@@ -37,8 +40,9 @@ nodes:
     type: join
 
   - id: summary
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "All parallel tasks completed!"
 edges:

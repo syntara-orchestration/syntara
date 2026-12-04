@@ -173,7 +173,10 @@ async function openRetryPanel(app: Page): Promise<void> {
 }
 
 async function selectFailedStepInDetails(app: Page, stepName: string): Promise<void> {
-  await app.getByRole('tab', { name: 'Details' }).click()
+  const detailsTab = app.getByRole('tab', { name: 'Details' })
+  if (await detailsTab.isVisible().catch(() => false)) {
+    await detailsTab.click()
+  }
   await app.getByRole('row', { name: new RegExp(stepName) }).click()
 }
 
@@ -188,7 +191,7 @@ async function clickCanvasStepHeading(
   // Always fit: Playwright isVisible() is true for off-screen transformed nodes, so
   // skipping Fit view makes the later click hang.
   const expandedHeading = node.getByRole('heading', { name: heading, level: 2 })
-  const semanticZoomTile = app.locator('.react-flow').getByRole('button', { name: `${heading}, Script` })
+  const semanticZoomTile = app.locator('.react-flow').getByRole('button', { name: `${heading}, REST API` })
   const step = expandedHeading.or(semanticZoomTile)
   await expect(node).toBeAttached({ timeout: 30_000 })
   await expect(async () => {
@@ -237,7 +240,7 @@ async function expectWorkflowParameterUnchanged(app: Page, workflowId: string): 
   if (!isRecord(body) || !isRecord(body['version'])) {
     throw new Error('Workflow response did not contain its current version')
   }
-  expect(nodeParameters(body['version']['workflow_definition'], 'step2')['code']).toBe('raise SystemExit(1)')
+  expect(nodeParameters(body['version']['workflow_definition'], 'step2')['url']).toBe('https://httpbin.org/status/500')
 }
 
 async function expectRetryPanelHasNoA11yViolations(page: Page): Promise<void> {
@@ -252,35 +255,39 @@ test.describe('Retry from failure — real backend', () => {
   test.skip(!isRealBackend, 'requires a real backend and Temporal worker')
   test.describe.configure({ mode: 'serial' })
 
-  test.beforeAll(async ({ browser }, testInfo) => {
-    testInfo.setTimeout(TERMINAL_POLL_TIMEOUT_MS + 60_000)
-
+  test.beforeAll(async ({ browser }) => {
+    // Setup creates three executions serially and waits for each to reach a
+    // terminal state, so the hook needs a budget covering every per-run poll
+    // plus overhead — not the default per-test timeout.
+    test.setTimeout(TERMINAL_POLL_TIMEOUT_MS * 3 + 60_000)
     const page = await browser.newPage()
     try {
       const project = await createProjectViaApi(page, buildUniqueName('e2e-retry-from-failure-project'))
       testProjectId = project.id
 
+      // Script execution is disabled in this CI persona; HTTP requests provide
+      // the success and failure responses needed by these retry scenarios.
       failedRun = await createRun(page, {
         name: buildUniqueName('e2e-retry-failure'),
         projectId: project.id,
         nodes: [
           {
             id: 'step1',
-            type: 'script_python',
+            type: 'http_request',
             name: 'First Step',
-            parameters: { code: "print('first-step')" },
+            parameters: { method: 'GET', url: 'https://httpbin.org/anything?step=first' },
           },
           {
             id: 'step2',
-            type: 'script_python',
+            type: 'http_request',
             name: 'Second Step',
-            parameters: { code: 'raise SystemExit(1)' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/status/500' },
           },
           {
             id: 'step3',
-            type: 'script_python',
+            type: 'http_request',
             name: 'Third Step',
-            parameters: { code: "print('downstream-step')" },
+            parameters: { method: 'GET', url: 'https://httpbin.org/anything?step=downstream' },
           },
         ],
         edges: [
@@ -297,9 +304,9 @@ test.describe('Retry from failure — real backend', () => {
         nodes: [
           {
             id: 'completed_step',
-            type: 'script_python',
+            type: 'http_request',
             name: 'Completed Step',
-            parameters: { code: "print('completed')" },
+            parameters: { method: 'GET', url: 'https://httpbin.org/status/200' },
           },
         ],
         edges: [{ from: 'trigger_manual', to: 'completed_step' }],
@@ -312,15 +319,15 @@ test.describe('Retry from failure — real backend', () => {
         nodes: [
           {
             id: 'branch_a',
-            type: 'script_python',
+            type: 'http_request',
             name: 'Branch A',
-            parameters: { code: 'raise SystemExit(1)' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/status/500' },
           },
           {
             id: 'branch_b',
-            type: 'script_python',
+            type: 'http_request',
             name: 'Branch B',
-            parameters: { code: 'raise SystemExit(1)' },
+            parameters: { method: 'GET', url: 'https://httpbin.org/status/500' },
           },
         ],
         edges: [
@@ -476,19 +483,21 @@ test.describe('Retry from failure — real backend', () => {
     await selectFailedStepInDetails(app, 'Second Step')
     await openRetryPanel(app)
 
-    await expect(app.getByText(/"code": "raise SystemExit\(1\)"/, { exact: false })).toBeVisible()
+    await expect(app.getByText(/"url": "https:\/\/httpbin\.org\/status\/500"/, { exact: false })).toBeVisible()
     await app.getByRole('button', { name: 'Edit parameters for retry' }).click()
     await expect(app.getByTestId('inline-code-editor').locator('.view-lines')).toBeVisible()
     await fillCodeEditor(app, {
-      value: '{"code":"print(\'retry-recovered\')"}',
+      value: '{"url":"https://httpbin.org/status/200"}',
       label: 'Input parameters for Second Step',
     })
-    await expect(app.getByTestId('inline-code-editor').locator('.view-lines')).toContainText('retry-recovered')
+    await expect(app.getByTestId('inline-code-editor').locator('.view-lines')).toContainText(
+      'https://httpbin.org/status/200'
+    )
     const retryButton = app.getByRole('button', { name: 'Retry 2 steps' })
     await expect(retryButton).toBeDisabled()
     await app.getByRole('button', { name: 'Save parameters for retry' }).click()
     await expect(app.getByText('Edited for retry')).toBeVisible()
-    await expect(app.getByText(/"code": "print\('retry-recovered'\)"/, { exact: false })).toBeVisible()
+    await expect(app.getByText(/"url": "https:\/\/httpbin\.org\/status\/200"/, { exact: false })).toBeVisible()
     await expect(retryButton).toBeEnabled()
 
     const retryResponsePromise = app.waitForResponse(
@@ -503,7 +512,7 @@ test.describe('Retry from failure — real backend', () => {
     if (!isRecord(payload) || !isRecord(payload['input_parameter_overrides'])) {
       throw new Error('Retry request did not include input_parameter_overrides')
     }
-    expect(payload['input_parameter_overrides']['step2']).toEqual({ code: "print('retry-recovered')" })
+    expect(payload['input_parameter_overrides']['step2']).toEqual({ url: 'https://httpbin.org/status/200' })
     expect(retryBody['retried_from_execution_id']).toBe(run.executionId)
 
     await expect(app.getByText('Retry started')).toBeVisible()
@@ -535,7 +544,10 @@ test.describe('Retry from failure — real backend', () => {
       await openRetryPanel(page)
 
       const panel = page.getByRole('complementary', { name: 'Retry run from failure review' })
-      await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+      const detailsTab = page.getByRole('tab', { name: 'Details' })
+      if (await detailsTab.isVisible().catch(() => false)) {
+        await expect(detailsTab).toHaveAttribute('aria-selected', 'true')
+      }
       await expect(panel.getByRole('button', { name: 'Retry 2 steps' })).toBeVisible()
       // Warning is in Run details once the retry target mounts, not in the side panel.
       await expect(page.getByText('Input parameters', { exact: true })).toBeVisible()

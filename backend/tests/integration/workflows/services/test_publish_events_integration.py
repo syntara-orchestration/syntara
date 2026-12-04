@@ -64,8 +64,9 @@ class _PublishEventsTestBase:
                 {
                     "id": "task1",
                     "name": "Task 1",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": "print('hello')",
                     },
                 }

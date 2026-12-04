@@ -18,24 +18,27 @@ triggers:
 nodes:
   - id: outer_check
     name: Outer Check
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Outer check passed"
 
   - id: inner_check
     name: Inner Check
-    type: script_bash
+    type: script
     condition: ${trigger.outer_value} > 0
     parameters:
+      language: bash
       code: |
         echo "Inner check passed"
 
   - id: final_action
     name: Final Action
-    type: script_bash
+    type: script
     condition: ${trigger.inner_value} > 0
     parameters:
+      language: bash
       code: |
         echo "Both conditions met"
 edges:

@@ -4,28 +4,25 @@ import {
   ContentVariants,
   ExpandableSection,
   Form,
-  FormGroup,
   HelperText,
   HelperTextItem,
   MenuToggle,
   type MenuToggleElement,
   SelectList,
   SelectOption,
+  TextArea,
   Title,
 } from '@patternfly/react-core'
 import { IntegrationTypeEnum } from '@syntara/contracts'
-import { type ReactElement, type ReactNode, type Ref, useCallback, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useState } from 'react'
 import { useWatch, type UseFormSetValue } from 'react-hook-form'
 
 import { SynFormField } from '../../../../components/forms/SynFormField'
 import { SynTextField } from '../../../../components/forms/SynTextField'
 import { SynSelect } from '../../../../components/SynSelect'
-import { CaCertificateField } from '../CaCertificateField'
 import { integrationHelp } from '../integrationFieldHelp'
-import { EXECUTION_PLANE_SINGLETON_HELP } from '../integrationFieldHelpText'
 import { PROVIDERS_HIDING_BASE_URL, PROVIDERS_REQUIRING_BASE_URL } from '../integrationFilters'
 
-import { ExecutionPlaneScopeField } from './ExecutionPlaneScopeField'
 import { INTEGRATION_TYPE_OPTIONS, PROVIDER_HINT_OPTIONS, type IntegrationFormData } from './integrationFormSchema'
 import { ScopeFields } from './ScopeFields'
 import styles from './WizardSteps.module.css'
@@ -110,17 +107,12 @@ function IntegrationTypeSelect({
   onOpenChange,
   onSelect,
   renderToggle,
-  isOpenShiftDisabled,
-  openShiftDisabledDescription,
 }: Readonly<{
   value: string
   isOpen: boolean
   onOpenChange: (open: boolean) => void
   onSelect: (value: string) => void
   renderToggle: (toggleRef: Ref<MenuToggleElement>) => ReactNode
-  isOpenShiftDisabled: boolean
-  /** Shown only when the option is disabled because an EP integration already exists. */
-  openShiftDisabledDescription?: string
 }>) {
   return (
     <SynSelect
@@ -135,19 +127,11 @@ function IntegrationTypeSelect({
       shouldFocusToggleOnSelect
     >
       <SelectList>
-        {INTEGRATION_TYPE_OPTIONS.map((opt) => {
-          const isDisabled = opt.value === IntegrationTypeEnum.OPENSHIFT && isOpenShiftDisabled
-          return (
-            <SelectOption
-              key={opt.value}
-              value={opt.value}
-              isDisabled={isDisabled}
-              description={isDisabled ? openShiftDisabledDescription : undefined}
-            >
-              {opt.label}
-            </SelectOption>
-          )
-        })}
+        {INTEGRATION_TYPE_OPTIONS.map((opt) => (
+          <SelectOption key={opt.value} value={opt.value}>
+            {opt.label}
+          </SelectOption>
+        ))}
       </SelectList>
     </SynSelect>
   )
@@ -211,10 +195,26 @@ function SecurityFields() {
           )}
         </SynFormField>
         {!skipTlsVerify && (
-          <CaCertificateField<IntegrationFormData, 'configuration.ca_certificate'>
+          <SynFormField<IntegrationFormData, 'configuration.ca_certificate'>
             name="configuration.ca_certificate"
+            label="CA certificate"
             fieldId="ca-certificate"
-          />
+            hint="PEM-encoded CA certificate to trust for this integration's TLS connections."
+          >
+            {({ field }) => (
+              <TextArea
+                id="ca-certificate"
+                placeholder={'-----BEGIN CERTIFICATE-----\n\n-----END CERTIFICATE-----'}
+                aria-label="CA certificate"
+                resizeOrientation="vertical"
+                rows={4}
+                value={field.value ?? ''}
+                onChange={(_event, value) => field.onChange(value || null)}
+                onBlur={field.onBlur}
+                name={field.name}
+              />
+            )}
+          </SynFormField>
         )}
       </div>
     </ExpandableSection>
@@ -224,77 +224,9 @@ function SecurityFields() {
 type IntegrationDetailsStepProps = Readonly<{
   setValue: UseFormSetValue<IntegrationFormData>
   onTypeChange: (newType: string) => void
-  /** True when an Execution plane infrastructure integration already exists. */
-  openShiftExists: boolean
-  /** True while the singleton lookup is pending/failed, or when one already exists. */
-  isOpenShiftUnavailable: boolean
 }>
 
-function getTypeConfig(
-  integrationType: string,
-  providerHint: string | undefined
-): {
-  nameLabel: string
-  namePlaceholder: string
-  nameLabelHelp: ReactElement
-  showProviderHint: boolean
-  hideBaseUrl: boolean
-  requireBaseUrl: boolean
-  baseUrlLabel: string
-  baseUrlPlaceholder: string
-  baseUrlLabelHelp: ReactElement
-} {
-  const isLLM = integrationType === IntegrationTypeEnum.LLM_PROVIDER
-  const isAAP = integrationType === IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM
-  const isOpenShift = integrationType === IntegrationTypeEnum.OPENSHIFT
-
-  if (isLLM) {
-    return {
-      nameLabel: 'Name',
-      namePlaceholder: 'Enter provider name',
-      nameLabelHelp: integrationHelp.name,
-      showProviderHint: true,
-      hideBaseUrl: typeof providerHint === 'string' && PROVIDERS_HIDING_BASE_URL.has(providerHint),
-      requireBaseUrl: typeof providerHint === 'string' && PROVIDERS_REQUIRING_BASE_URL.has(providerHint),
-      baseUrlLabel: 'API URL',
-      baseUrlPlaceholder: 'https://api.example.com/v1',
-      baseUrlLabelHelp: integrationHelp.apiUrl,
-    }
-  }
-
-  if (isOpenShift) {
-    return {
-      nameLabel: 'Connection name',
-      namePlaceholder: 'ocp-us-east-prod',
-      nameLabelHelp: integrationHelp.executionPlaneConnectionName,
-      showProviderHint: false,
-      hideBaseUrl: false,
-      requireBaseUrl: true,
-      baseUrlLabel: 'API endpoint',
-      baseUrlPlaceholder: 'https://api.your-cluster.example.com:6443',
-      baseUrlLabelHelp: integrationHelp.executionPlaneApiEndpoint,
-    }
-  }
-
-  return {
-    nameLabel: 'Server name / ID',
-    namePlaceholder: 'Enter server name / ID',
-    nameLabelHelp: integrationHelp.serverName,
-    showProviderHint: false,
-    hideBaseUrl: false,
-    requireBaseUrl: true,
-    baseUrlLabel: 'API URL',
-    baseUrlPlaceholder: isAAP ? 'e.g. https://aap.example.com' : 'https://mcp-server.example.com/mcp',
-    baseUrlLabelHelp: isAAP ? integrationHelp.aapUrl : integrationHelp.apiUrl,
-  }
-}
-
-export function IntegrationDetailsStep({
-  setValue,
-  onTypeChange,
-  openShiftExists,
-  isOpenShiftUnavailable,
-}: IntegrationDetailsStepProps) {
+export function IntegrationDetailsStep({ setValue, onTypeChange }: IntegrationDetailsStepProps) {
   const scope = useWatch<IntegrationFormData, 'scope'>({ name: 'scope' })
   const integrationType = useWatch<IntegrationFormData, 'integration_type'>({ name: 'integration_type' })
   const providerHint = useWatch<IntegrationFormData, 'configuration.provider_hint'>({
@@ -303,8 +235,25 @@ export function IntegrationDetailsStep({
   const [isTypeOpen, setIsTypeOpen] = useState(false)
   const [isProviderOpen, setIsProviderOpen] = useState(false)
 
-  const isOpenShift = integrationType === IntegrationTypeEnum.OPENSHIFT
-  const typeConfig = getTypeConfig(integrationType, providerHint)
+  const isLLM = integrationType === IntegrationTypeEnum.LLM_PROVIDER
+  const isAAP = integrationType === IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM
+  const typeConfig = isLLM
+    ? {
+        nameLabel: 'Name',
+        namePlaceholder: 'Enter provider name',
+        showProviderHint: true,
+        hideBaseUrl: typeof providerHint === 'string' && PROVIDERS_HIDING_BASE_URL.has(providerHint),
+        requireBaseUrl: typeof providerHint === 'string' && PROVIDERS_REQUIRING_BASE_URL.has(providerHint),
+        baseUrlPlaceholder: 'https://api.example.com/v1',
+      }
+    : {
+        nameLabel: 'Server name / ID',
+        namePlaceholder: 'Enter server name / ID',
+        showProviderHint: false,
+        hideBaseUrl: false,
+        requireBaseUrl: true,
+        baseUrlPlaceholder: isAAP ? 'e.g. https://aap.example.com' : 'https://mcp-server.example.com/mcp',
+      }
 
   const renderTypeToggle = useCallback(
     (toggleRef: Ref<MenuToggleElement>) => (
@@ -351,12 +300,9 @@ export function IntegrationDetailsStep({
               value={field.value}
               isOpen={isTypeOpen}
               onOpenChange={setIsTypeOpen}
-              isOpenShiftDisabled={isOpenShiftUnavailable}
-              openShiftDisabledDescription={openShiftExists ? EXECUTION_PLANE_SINGLETON_HELP : undefined}
               onSelect={(value) => {
                 const validType = INTEGRATION_TYPE_OPTIONS.find((opt) => opt.value === value)
                 if (!validType) return
-                if (validType.value === IntegrationTypeEnum.OPENSHIFT && isOpenShiftUnavailable) return
                 onTypeChange(validType.value)
                 setIsTypeOpen(false)
               }}
@@ -364,27 +310,20 @@ export function IntegrationDetailsStep({
             />
           )}
         </SynFormField>
-        {isOpenShift && (
-          <FormGroup label="Infrastructure type" fieldId="infrastructure-type">
-            <Content id="infrastructure-type">OpenShift</Content>
-          </FormGroup>
-        )}
         <SynTextField<IntegrationFormData, 'name'>
           name="name"
           label={typeConfig.nameLabel}
           fieldId="name"
           placeholder={typeConfig.namePlaceholder}
           isRequired
-          labelHelp={typeConfig.nameLabelHelp}
+          labelHelp={isLLM ? integrationHelp.name : integrationHelp.serverName}
         />
-        {!isOpenShift && (
-          <SynTextField<IntegrationFormData, 'description'>
-            name="description"
-            label="Description"
-            fieldId="description"
-            placeholder="Enter description"
-          />
-        )}
+        <SynTextField<IntegrationFormData, 'description'>
+          name="description"
+          label="Description"
+          fieldId="description"
+          placeholder="Enter description"
+        />
         {typeConfig.showProviderHint && (
           <SynFormField<IntegrationFormData, 'configuration.provider_hint'>
             name="configuration.provider_hint"
@@ -416,37 +355,25 @@ export function IntegrationDetailsStep({
         {!typeConfig.hideBaseUrl && (
           <SynTextField<IntegrationFormData, 'configuration.base_url'>
             name="configuration.base_url"
-            label={typeConfig.baseUrlLabel}
+            label="API URL"
             fieldId="base-url"
             placeholder={typeConfig.baseUrlPlaceholder}
             isRequired={typeConfig.requireBaseUrl}
-            labelHelp={typeConfig.baseUrlLabelHelp}
+            labelHelp={isAAP ? integrationHelp.aapUrl : integrationHelp.apiUrl}
           />
         )}
 
-        {isOpenShift ? (
-          <CaCertificateField<IntegrationFormData, 'configuration.ca_certificate'>
-            name="configuration.ca_certificate"
-            fieldId="ca-certificate"
-            isRequired
-          />
-        ) : (
-          <SecurityFields />
-        )}
+        <SecurityFields />
 
-        {isOpenShift ? (
-          <ExecutionPlaneScopeField fieldId="integration-scope" />
-        ) : (
-          <ScopeFields<IntegrationFormData>
-            scope={scope}
-            scopeName="scope"
-            projectIdsName="project_ids"
-            idPrefix="integration"
-            onScopeChange={(newScope) => {
-              if (newScope === 'global') setValue('project_ids', [])
-            }}
-          />
-        )}
+        <ScopeFields<IntegrationFormData>
+          scope={scope}
+          scopeName="scope"
+          projectIdsName="project_ids"
+          idPrefix="integration"
+          onScopeChange={(newScope) => {
+            if (newScope === 'global') setValue('project_ids', [])
+          }}
+        />
       </Form>
     </>
   )

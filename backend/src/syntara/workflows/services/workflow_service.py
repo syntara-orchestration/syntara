@@ -30,7 +30,6 @@ from syntara.core.services.user_reference_resolution import UserReferenceResolve
 from syntara.credentials.lib.auth_types import AUTH_TYPE_URL
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
-from syntara.execution_plane.deletion import delete_execution_plane_work_items
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
@@ -63,6 +62,7 @@ from syntara.workflows.models.validation_finding import (
 )
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
+from syntara.workflows.services.form_response_schema import prepare_workflow_definition_for_persistence
 from syntara.workflows.services.scheduled_trigger_service import ScheduledTriggerService
 from syntara.workflows.services.webhook_trigger_service import WEBHOOK_TRIGGER_TYPES, WebhookTriggerService
 from syntara.workflows.services.workflow_diff import generate_change_summary
@@ -213,7 +213,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if current_version:
             try:
                 stored_normalized = WorkflowDefinition.model_validate(current_version.workflow_definition).model_dump(
-                    mode="json", exclude_defaults=True
+                    exclude_defaults=True
                 )
             except Exception:  # noqa: BLE001
                 stored_normalized = current_version.workflow_definition
@@ -381,7 +381,6 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         Extracts from:
         - node.parameters.credential_id (HTTP request, AAP, etc.)
         - node.parameters.integration_connections[].credential_id (Task Agent)
-        - node.parameters.credential_bindings[].credential_ref
         """
         cred_ids: set[str] = set()
         for node in workflow_definition.get("nodes", []):
@@ -391,16 +390,6 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             for conn in params.get("integration_connections") or []:
                 if cred_id := conn.get("credential_id"):
                     cred_ids.add(cred_id)
-            for binding in params.get("credential_bindings") or []:
-                if not isinstance(binding, dict):
-                    logger.warning(
-                        "Invalid credential binding shape",
-                        node_id=node.get("id"),
-                        binding_type=type(binding).__name__,
-                    )
-                    continue
-                if cred_id := binding.get("credential_ref"):
-                    cred_ids.add(str(cred_id))
         return cred_ids
 
     async def _validate_credential_project_scope(
@@ -608,6 +597,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             MetricType.WORKFLOW_VALIDATION_DURATION,
             labels={"component": component.value, "operation": "create"},
         ):
+            workflow_definition = prepare_workflow_definition_for_persistence(workflow_definition)
             result = workflow_validator.collect_findings(
                 workflow_definition,
                 system_continue_on_failure=system_cof,
@@ -1181,12 +1171,15 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         """
         recorder = get_metrics_recorder()
+        previous_version = await self._get_version_or_none(workflow.id, workflow.current_version)
+        previous_definition = previous_version.workflow_definition if previous_version else None
         system_cof = await get_system_continue_on_failure()
 
         with recorder.time(
             MetricType.WORKFLOW_VALIDATION_DURATION,
             labels={"component": ComponentLabel.WORKFLOW_ENGINE.value, "operation": "version_update"},
         ):
+            workflow_definition = prepare_workflow_definition_for_persistence(workflow_definition, previous_definition)
             result = workflow_validator.collect_findings(
                 workflow_definition,
                 system_continue_on_failure=system_cof,
@@ -1205,10 +1198,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         if workflow.project_id is not None:
             previous_cred_ids: set[str] | None = None
-            if workflow.current_version is not None:
-                prev_version = await self._get_version_or_none(workflow.id, workflow.current_version)
-                if prev_version and prev_version.workflow_definition:
-                    previous_cred_ids = self._extract_credential_ids(prev_version.workflow_definition)
+            if previous_version and previous_version.workflow_definition:
+                previous_cred_ids = self._extract_credential_ids(previous_version.workflow_definition)
             await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             ref_findings = await validate_workflow_references(self.session, workflow_definition, workflow.project_id)
@@ -1372,6 +1363,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             raise WorkflowVersionNotFoundError(workflow_id, version)
 
         if workflow_definition is not None:
+            current_version = await self._get_version_or_none(workflow_id, workflow.current_version)
+            previous_definition = current_version.workflow_definition if current_version else None
+            workflow_definition = prepare_workflow_definition_for_persistence(workflow_definition, previous_definition)
             target_version = await self._create_and_flush_version(
                 workflow, target_version, workflow_definition, change_description
             )
@@ -1703,21 +1697,21 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if non_terminal_count:
             raise WorkflowHasActiveExecutionsError(non_terminal_count, workflow_id=workflow_id)
 
-        await delete_execution_plane_work_items(owner_field="workflow_id", owner_id=workflow_id)
-
         # Explicit cleanup retained so trigger deletion is logged individually
         # (delete_triggers_for_workflow logs each removal); DB CASCADE would also
         # remove these rows, but silently.
         webhook_service = WebhookTriggerService(self.session, self.user)
         await webhook_service.delete_triggers_for_workflow(workflow_id)
 
-        # Clean up ApprovalRequests (soft reference, no FK — CASCADE won't handle these)
+        # Clean up workflow-scoped records with soft execution references (no FK — CASCADE won't handle these).
         from sqlalchemy import delete as sa_delete  # noqa: PLC0415
 
         from syntara.approvals.models.approval_request import ApprovalRequest  # noqa: PLC0415
+        from syntara.forms.models.form_prompt import FormPrompt  # noqa: PLC0415
 
         exec_ids_subq = select(Execution.id).where(Execution.workflow_id == workflow_id).scalar_subquery()
         await self.session.exec(sa_delete(ApprovalRequest).where(col(ApprovalRequest.execution_id).in_(exec_ids_subq)))
+        await self.session.exec(sa_delete(FormPrompt).where(col(FormPrompt.execution_id).in_(exec_ids_subq)))
 
         # Break self-referential FK before delete
         # (constraint: is_enabled must be False when published_version_id is NULL)

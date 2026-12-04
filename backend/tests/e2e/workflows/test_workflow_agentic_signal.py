@@ -92,8 +92,9 @@ class TestWorkflowAgenticSignal:
                             {
                                 "id": "echo_result",
                                 "name": "Echo AI Result",
-                                "type": "script_bash",
+                                "type": "script",
                                 "parameters": {
+                                    "language": "bash",
                                     "code": 'echo "${name_via_ai.result.default_job_template}"',
                                 },
                             },

@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: retry-policy-test
 description: Test retry policy with exponential backoff
 
@@ -10,8 +10,9 @@ triggers:
 nodes:
   - id: task_with_retry
     name: Task With Retry Policy
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Task executed successfully"
     retry_policy:

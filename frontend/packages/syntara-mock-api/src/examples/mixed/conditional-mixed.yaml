@@ -13,15 +13,17 @@ triggers:
           default: true
 nodes:
   - id: check_condition
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo '{"condition_checked": true}'
 
   - id: python_branch
-    type: script_python
+    type: script
     condition: ${trigger.use_python} == true
     parameters:
+      language: python
       code: |
         print("Python branch executed")
 

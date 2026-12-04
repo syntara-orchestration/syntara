@@ -680,8 +680,8 @@ class TestCredentialWorkflows:
                     {
                         "id": "step_3",
                         "name": "Process Data",
-                        "type": "script_python",
-                        "parameters": {"code": "print('done')"},
+                        "type": "script",
+                        "parameters": {"language": "python", "code": "print('done')"},
                     },
                 ],
                 "edges": [

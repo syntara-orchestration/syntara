@@ -15,8 +15,9 @@ nodes:
       url: http://test-api.example.com/api/data
 
   - id: process_data
-    type: script_python
+    type: script
     parameters:
+      language: python
       environment:
         INPUT_RAW_DATA: ${fetch_data.body}
       code: |
@@ -28,8 +29,9 @@ nodes:
         print(json.dumps(processed))
 
   - id: validate_data
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_VALIDATED: ${process_data.stdout_json.processed}
       code: |

@@ -13,8 +13,9 @@ triggers:
 
 nodes:
   - id: prepare_data
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Preparing data for analysis..."
         echo '{"status": "ready", "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'"}'
@@ -35,8 +36,9 @@ nodes:
         3. Recommendations
 
   - id: generate_report
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_ANALYSIS: ${analyze_with_ai.output}
       code: |

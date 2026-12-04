@@ -20,9 +20,9 @@ function createImportFile(name: string): string {
     nodes: [
       {
         id: 'node_1',
-        type: 'script_python',
+        type: 'script',
         name: 'Imported step',
-        parameters: { code: 'print("imported")' },
+        parameters: { language: 'python', code: 'print("imported")' },
       },
     ],
     edges: [{ from: 'trigger_1', to: 'node_1' }],

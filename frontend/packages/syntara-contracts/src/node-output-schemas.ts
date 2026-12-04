@@ -12,6 +12,9 @@ export interface OutputFieldDef {
 }
 
 export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
+  form_trigger: [
+    { name: 'response_data', type: 'object', description: 'Submitted form values keyed by field value_name.' },
+  ],
   scheduled_trigger: [
     {
       name: 'scheduled_at',
@@ -20,7 +23,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
     },
     { name: 'triggered_at', type: 'string', description: 'ISO 8601 timestamp of when the execution actually started' },
   ],
-  script_python: [
+  script: [
     { name: 'status', type: 'string', description: 'Script execution completed' },
     { name: 'return_code', type: 'number', description: 'Script exit code (0 = success)' },
     { name: 'stdout', type: 'string', description: 'Standard output from script execution' },
@@ -31,12 +34,6 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       description:
         'Parsed JSON from stdout (Python scripts only). Present if stdout contains valid JSON (entire stdout or last line).',
     },
-  ],
-  script_bash: [
-    { name: 'status', type: 'string', description: 'Script execution completed' },
-    { name: 'return_code', type: 'number', description: 'Script exit code (0 = success)' },
-    { name: 'stdout', type: 'string', description: 'Standard output from script execution' },
-    { name: 'stderr', type: 'string', description: 'Standard error from script execution' },
   ],
   aap_job_template: [
     { name: 'status', type: 'string', description: 'Execution succeeded' },
@@ -104,6 +101,18 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       type: 'string',
       description: "Optional notes provided by approver or system (e.g., 'Auto-rejected due to timeout')",
     },
+  ],
+  form_prompt: [
+    { name: 'status', type: 'string', description: 'Form was submitted or timed out' },
+    { name: 'outcome', type: 'string', description: 'Specific outcome' },
+    {
+      name: 'responded_by',
+      type: 'string',
+      description: "Username of the user who submitted (or 'system' for timeout/cancellation)",
+    },
+    { name: 'responded_at', type: 'string', description: 'When the response occurred (ISO 8601)' },
+    { name: 'response_data', type: 'object', description: 'Submitted form field values' },
+    { name: 'prompt_id', type: 'string', description: 'ID of the form_prompts row' },
   ],
   internal_activity: [{ name: 'status', type: 'string', description: 'Operation result status' }],
   condition: [

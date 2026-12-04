@@ -739,7 +739,7 @@ export interface components {
       /** Principal Name */
       principal_name: string
       /** Principal Type */
-      principal_type?: ('user' | 'group' | 'service_account' | 'service') | null
+      principal_type?: ('user' | 'group' | 'service_account') | null
       /** Role Name */
       role_name: string
       /** Role Description */
@@ -1112,6 +1112,8 @@ export interface components {
       | 'orphaned_node'
       | 'converge_configuration'
       | 'approval_configuration'
+      | 'form_prompt_configuration'
+      | 'form_trigger_configuration'
       | 'definition_limits'
     /**
      * ValidationFinding
@@ -1250,7 +1252,7 @@ export interface components {
       name: string
       /**
        * Type
-       * @description Activity type (script_python, script_bash, approval, agentic, etc.)
+       * @description Activity type (script, approval, agentic, etc.)
        */
       type: string
     } & {

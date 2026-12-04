@@ -17,8 +17,9 @@ nodes:
       maxIterations: 3
 
   - id: iteration_task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Iteration executed"
 edges:

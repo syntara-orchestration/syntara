@@ -10,8 +10,9 @@ triggers:
 nodes:
   - id: task_with_invalid_timeout
     name: Task With Invalid Timeout
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Should not execute"
     timeout: 5M # Missing PT prefix - should raise ValueError
 edges: []

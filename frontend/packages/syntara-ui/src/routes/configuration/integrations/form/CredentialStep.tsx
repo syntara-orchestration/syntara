@@ -1,6 +1,5 @@
 import { Button, Content, ContentVariants, Form, FormGroup, Title } from '@patternfly/react-core'
 import { IntegrationTypeEnum } from '@syntara/contracts'
-import type { ReactElement } from 'react'
 import type { UseFormSetValue } from 'react-hook-form'
 
 import { SynFormField } from '../../../../components/forms/SynFormField'
@@ -11,56 +10,13 @@ import { CREDENTIAL_REQUIRED_TYPES, CREDENTIAL_TYPES_BY_INTEGRATION } from '../i
 import type { IntegrationFormData } from './integrationFormSchema'
 import styles from './WizardSteps.module.css'
 
-type CredentialStepCopy = {
-  title: string
-  description: string
-  fieldLabel: string
-  placeholder: string
-  labelHelp: ReactElement
-}
-
-function getCredentialStepCopy(integrationTypeValue: string): CredentialStepCopy {
-  if (integrationTypeValue === IntegrationTypeEnum.LLM_PROVIDER) {
-    return {
-      title: 'Connection credential',
-      description:
-        'This credential is used to verify that the LLM provider is reachable and the API key is valid. Workflow credentials are configured separately in the workflow builder.',
-      fieldLabel: 'Health check credential',
-      placeholder: 'Select a credential',
-      labelHelp: integrationHelp.healthCheckCredential,
-    }
-  }
-
-  if (integrationTypeValue === IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM) {
-    return {
-      title: 'Connection credential',
-      description:
-        'This credential is used to verify that the Ansible Automation Platform is reachable and the token is valid. Workflow credentials are configured separately in the workflow builder.',
-      fieldLabel: 'Health check credential',
-      placeholder: 'Select a credential',
-      labelHelp: integrationHelp.healthCheckCredential,
-    }
-  }
-
-  if (integrationTypeValue === IntegrationTypeEnum.OPENSHIFT) {
-    return {
-      title: 'Authentication',
-      description:
-        'Use a service account token to authenticate to the cluster API. Credentials are stored encrypted in the platform credential store.',
-      fieldLabel: 'Service account token',
-      placeholder: 'Select or create a credential',
-      labelHelp: integrationHelp.serviceAccountToken,
-    }
-  }
-
-  return {
-    title: 'Connection credential',
-    description:
-      'This credential is used to discover resources for this integration. Workflow credentials are configured separately in the workflow builder. Test the connection to discover available resources for this integration.',
-    fieldLabel: 'Health check credential',
-    placeholder: 'Select a credential',
-    labelHelp: integrationHelp.healthCheckCredential,
-  }
+const STEP_DESCRIPTION: Record<string, string> = {
+  [IntegrationTypeEnum.MCP_SERVER]:
+    'This credential is used to discover resources for this integration. Workflow credentials are configured separately in the workflow builder. Test the connection to discover available resources for this integration.',
+  [IntegrationTypeEnum.LLM_PROVIDER]:
+    'This credential is used to verify that the LLM provider is reachable and the API key is valid. Workflow credentials are configured separately in the workflow builder.',
+  [IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]:
+    'This credential is used to verify that the Ansible Automation Platform is reachable and the token is valid. Workflow credentials are configured separately in the workflow builder.',
 }
 
 type CredentialStepProps = Readonly<{
@@ -82,23 +38,22 @@ export function CredentialStep({
 }: CredentialStepProps) {
   const isRequired = CREDENTIAL_REQUIRED_TYPES.has(integrationTypeValue)
   const isTestDisabled = isRequired ? !credentialId || isTesting : isTesting
-  const copy = getCredentialStepCopy(integrationTypeValue)
 
   return (
     <>
       <Title headingLevel="h2" size="lg" className={styles.stepTitle}>
-        {copy.title}
+        Connection credential
       </Title>
       <Content component={ContentVariants.p} className={styles.stepDescription}>
-        {copy.description}
+        {STEP_DESCRIPTION[integrationTypeValue] ?? STEP_DESCRIPTION[IntegrationTypeEnum.MCP_SERVER]}
       </Content>
       <Form className={styles.stepForm}>
         <SynFormField<IntegrationFormData, 'management_credential_id'>
           name="management_credential_id"
-          label={copy.fieldLabel}
+          label="Health check credential"
           fieldId="credential-select"
           isRequired={isRequired}
-          labelHelp={copy.labelHelp}
+          labelHelp={integrationHelp.healthCheckCredential}
           hideFormGroupLabel
           hideFooter
         >
@@ -110,12 +65,12 @@ export function CredentialStep({
                 onCredentialChange()
               }}
               compatibleTypeNames={CREDENTIAL_TYPES_BY_INTEGRATION[integrationTypeValue]}
-              label={copy.fieldLabel}
+              label="Health check credential"
               fieldId="credential-select"
               isRequired={isRequired}
               allowCreate
-              placeholder={copy.placeholder}
-              labelHelp={copy.labelHelp}
+              placeholder="Select a credential"
+              labelHelp={integrationHelp.healthCheckCredential}
             />
           )}
         </SynFormField>

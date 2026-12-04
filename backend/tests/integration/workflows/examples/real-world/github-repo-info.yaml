@@ -50,8 +50,9 @@ nodes:
 
   - id: analyze_repo
     name: Analyze Repository Data
-    type: script_python
+    type: script
     parameters:
+      language: python
       environment:
         INPUT_NAME: ${fetch_repo.body.name}
         INPUT_DESCRIPTION: ${fetch_repo.body.description}

@@ -4,9 +4,9 @@ import type {
   ApprovalsAPI,
   AuthAPI,
   CredentialsAPI,
-  ExecutionPlaneAPI,
   ExecutionsAPI,
   FilesAPI,
+  FormsAPI,
   IdentityProvidersAPI,
   IntegrationsAPI,
   SettingsAPI,
@@ -131,6 +131,12 @@ approvalsFetchClient.use(interfaceTagMiddleware)
 approvalsFetchClient.use(authMiddleware)
 export const approvalsClient = createClient(approvalsFetchClient)
 
+const formsFetchClient = createFetchClient<FormsAPI.paths>({ baseUrl: '/api/v1/' })
+formsFetchClient.use(interfaceTagMiddleware)
+formsFetchClient.use(authMiddleware)
+export { formsFetchClient }
+export const formsClient = createClient(formsFetchClient)
+
 const settingsFetchClient = createFetchClient<SettingsAPI.paths>({ baseUrl: '/api/v1/' })
 settingsFetchClient.use(interfaceTagMiddleware)
 settingsFetchClient.use(authMiddleware)
@@ -143,12 +149,6 @@ export const integrationsFetchClient = createFetchClient<IntegrationsAPI.paths>(
 integrationsFetchClient.use(interfaceTagMiddleware)
 integrationsFetchClient.use(authMiddleware)
 export const integrationsClient = createClient(integrationsFetchClient)
-
-// Paths in the Execution Plane OpenAPI spec already include `/api/execution_plane/v1/...`.
-export const executionPlaneFetchClient = createFetchClient<ExecutionPlaneAPI.paths>({ baseUrl: '/' })
-executionPlaneFetchClient.use(interfaceTagMiddleware)
-executionPlaneFetchClient.use(authMiddleware)
-export const executionPlaneClient = createClient(executionPlaneFetchClient)
 
 const identityProvidersFetchClient = createFetchClient<IdentityProvidersAPI.paths>({
   baseUrl: '/api/v1',

@@ -131,9 +131,9 @@ async function probeExecutionEngine(
           nodes: [
             {
               id: 'n1',
-              type: 'script_python',
+              type: 'script',
               name: 'Probe script',
-              parameters: { code: 'print("probe")' },
+              parameters: { language: 'python', code: 'print("probe")' },
             },
           ],
           edges: [{ from: 't1', to: 'n1' }],

@@ -79,8 +79,9 @@ def test_wait_node_downstream_executes_after_wait(syntara_api: SyntaraApiRegistr
                 {
                     "id": "after_wait",
                     "name": "After Wait",
-                    "type": "script_bash",
+                    "type": "script",
                     "parameters": {
+                        "language": "bash",
                         "code": 'echo "Executed after wait"',
                     },
                 },

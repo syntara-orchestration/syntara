@@ -13,8 +13,9 @@ triggers:
 nodes:
   - id: quick_task
     name: Quick Task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Starting quick task"
         sleep 1
@@ -22,8 +23,9 @@ nodes:
 
   - id: slow_task
     name: Slow Task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Starting slow task"
         sleep 10

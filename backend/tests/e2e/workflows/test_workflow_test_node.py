@@ -57,16 +57,18 @@ class TestWorkflowTestNode:
                             {
                                 "id": "node_a",
                                 "name": "Node A",
-                                "type": "script_bash",
+                                "type": "script",
                                 "parameters": {
+                                    "language": "bash",
                                     "code": 'echo "node a output"',
                                 },
                             },
                             {
                                 "id": "node_b",
                                 "name": "Node B",
-                                "type": "script_bash",
+                                "type": "script",
                                 "parameters": {
+                                    "language": "bash",
                                     "code": 'echo "${node_a.stdout}"',
                                 },
                             },

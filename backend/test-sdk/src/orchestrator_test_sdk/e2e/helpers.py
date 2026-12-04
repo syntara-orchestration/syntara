@@ -19,17 +19,19 @@ from syntara_api_client.models import (
 )
 from syntara_api_client.models.approval_request_status import ApprovalRequestStatus
 from syntara_api_client.models.execution_status import ExecutionStatus
+from syntara_api_client.models.form_prompt_status import FormPromptStatus
 from syntara_api_client.models.workflow_definition import WorkflowDefinition
 from syntara_api_client.types import UnexpectedResponseException
 
 if TYPE_CHECKING:
     from syntara_api_client.api import SyntaraApiRegistry
     from syntara_api_client.models.approval_request_read import ApprovalRequestRead
+    from syntara_api_client.models.form_prompt_list_read import FormPromptListRead
 
 POLL_INTERVAL = 1
-POLL_TIMEOUT = 120
-API_RETRIES = int(os.environ.get("E2E_API_RETRIES", "5"))
-API_RETRY_DELAY = float(os.environ.get("E2E_API_RETRY_DELAY", "2"))
+POLL_TIMEOUT = 20
+API_RETRIES = 3
+API_RETRY_DELAY = 2
 
 # Inline frozenset of terminal status strings — avoids importing from syntara app source.
 TERMINAL_EXECUTION_STATUSES: frozenset[str] = frozenset({"completed", "completed_with_errors", "failed", "cancelled"})
@@ -71,7 +73,7 @@ def _retry_api_call(fn, *, retries: int = API_RETRIES, delay: float = API_RETRY_
     for attempt in range(retries):
         try:
             result = fn()
-        except httpx.TransportError as exc:
+        except (httpx.RemoteProtocolError, httpx.ConnectError, httpx.ReadError) as exc:
             last_exc = exc
             if attempt < retries - 1:
                 time.sleep(delay)
@@ -93,34 +95,6 @@ def _activities_settled(execution: ExecutionRead) -> bool:
     (skipped branches with no row yet) are not waited on.
     """
     return all(getattr(a.status, "value", a.status) in TERMINAL_ACTIVITY_STATUSES for a in (execution.activities or []))
-
-
-def _bounded_repr(value: object, limit: int = 500) -> str:
-    """Return a bounded representation suitable for test failure messages."""
-    rendered = repr(value)
-    return rendered if len(rendered) <= limit else f"{rendered[:limit]}…"
-
-
-def _activity_diagnostics(activity: object) -> dict[str, object]:
-    """Build a compact activity snapshot for execution-timeout diagnostics."""
-    output_data = getattr(activity, "output_data", None)
-    if output_data is not None and hasattr(output_data, "to_dict"):
-        output_data = output_data.to_dict()
-    return {
-        "activity_id": getattr(activity, "activity_id", None),
-        "status": getattr(getattr(activity, "status", None), "value", getattr(activity, "status", None)),
-        "output_data": output_data,
-        "error_details": getattr(activity, "error_details", None),
-    }
-
-
-def _execution_diagnostics(execution: ExecutionRead) -> dict[str, object]:
-    """Build the final execution state included in timeout failures."""
-    return {
-        "status": getattr(getattr(execution, "status", None), "value", getattr(execution, "status", None)),
-        "error_details": getattr(execution, "error_details", None),
-        "activities": [_activity_diagnostics(activity) for activity in (execution.activities or [])],
-    }
 
 
 def poll_execution(
@@ -146,10 +120,7 @@ def poll_execution(
                 response = _retry_api_call(lambda: api.executions.get(execution_id=UUID(exec_id), include="activities"))
                 execution = response.assert_and_get()
             return execution
-    pytest.fail(
-        f"Execution {exec_id} did not finish within {timeout}s. "
-        f"Final state: {_bounded_repr(_execution_diagnostics(execution))}"
-    )
+    pytest.fail(f"Execution {exec_id} did not finish within {timeout}s")
 
 
 def poll_for_pending_approval(
@@ -175,6 +146,42 @@ def poll_for_pending_approval(
             return cast("ApprovalRequestRead", result.resources[0])
     pytest.fail(
         f"No PENDING approval for execution {execution_id} within {timeout}s. "
+        "Check that Temporal is running: make temporal-run"
+    )
+
+
+def poll_for_pending_form_prompt(
+    api: SyntaraApiRegistry,
+    execution_id: UUID,
+    timeout: int = 60,
+    interval: int = 1,
+) -> FormPromptListRead:
+    """Poll until a PENDING form prompt appears for the given execution.
+
+    FormPromptListRead carries no form_definition, so callers that need the
+    resolved form must GET the prompt by id.
+    """
+    elapsed = 0
+    while elapsed < timeout:
+        time.sleep(interval)
+        elapsed += interval
+        response = _retry_api_call(
+            lambda: api.form_prompts.list(
+                execution_id=execution_id,
+                status=FormPromptStatus.PENDING,
+                limit=5,
+            )
+        )
+        try:
+            result = response.assert_and_get()
+        except UnexpectedResponseException as exc:
+            if exc.status_code == 502:
+                pytest.skip("Backend returned 502 Bad Gateway - transient infrastructure issue")
+            raise
+        if result.resources:
+            return cast("FormPromptListRead", result.resources[0])
+    pytest.fail(
+        f"No PENDING form prompt for execution {execution_id} within {timeout}s. "
         "Check that Temporal is running: make temporal-run"
     )
 
@@ -280,15 +287,15 @@ _CONDITION_NODE: dict[str, Any] = {
 _ACTION_NODE: dict[str, Any] = {
     "id": "action_node",
     "name": "Run Action",
-    "type": "script_bash",
-    "parameters": {"code": "echo 'action executed'"},
+    "type": "script",
+    "parameters": {"language": "bash", "code": "echo 'action executed'"},
 }
 
 _EXTRA_NODE: dict[str, Any] = {
     "id": "extra_node",
     "name": "Extra Step",
-    "type": "script_bash",
-    "parameters": {"code": "echo 'extra step'"},
+    "type": "script",
+    "parameters": {"language": "bash", "code": "echo 'extra step'"},
 }
 
 

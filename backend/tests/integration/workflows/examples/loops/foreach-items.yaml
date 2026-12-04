@@ -26,8 +26,9 @@ nodes:
 
   - id: process_item
     name: Process Item
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_ITEM: ${loop.item}
       code: |

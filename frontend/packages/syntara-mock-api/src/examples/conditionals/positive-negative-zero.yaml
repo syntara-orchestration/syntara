@@ -14,8 +14,9 @@ triggers:
 nodes:
   - id: check_value
     name: Check Value
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_VALUE: ${trigger.number}
       code: |
@@ -24,25 +25,28 @@ nodes:
 
   - id: positive_branch
     name: Positive Branch
-    type: script_bash
+    type: script
     condition: ${trigger.number} > 0
     parameters:
+      language: bash
       code: |
         echo "Value is positive"
 
   - id: negative_branch
     name: Negative Branch
-    type: script_bash
+    type: script
     condition: ${trigger.number} < 0
     parameters:
+      language: bash
       code: |
         echo "Value is negative"
 
   - id: zero_branch
     name: Zero Branch
-    type: script_bash
+    type: script
     condition: ${trigger.number} == 0
     parameters:
+      language: bash
       code: |
         echo "Value is zero"
 edges:

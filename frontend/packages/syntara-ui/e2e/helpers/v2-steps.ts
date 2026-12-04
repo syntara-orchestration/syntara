@@ -3,7 +3,7 @@
  *
  * V2 step types:
  *   Trigger:      manual, webhook, eda, scheduled
- *   Executors:    script_python, script_bash, http_request, agentic, aap_job_template, approval
+ *   Executors:    script, http_request, agentic, aap_job_template, approval
  *   Control flow: condition, loop (basic)
  *
  * Converge helpers live in v2-steps-converge.ts.
@@ -97,6 +97,16 @@ export async function addManualTrigger(page: Page, name = 'Manual trigger') {
   // Panel auto-closes after adding trigger - no manual close needed
 }
 
+/** Add a form trigger. Must be called on a fresh /workflow-builder/new page. */
+export async function addFormTrigger(page: Page, name = 'Form trigger') {
+  await expect(page.getByRole('progressbar', { name: 'Loading' })).not.toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: /select a trigger step/i })).toBeVisible({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Form trigger' }).click()
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Create', exact: true })).not.toBeAttached({ timeout: 10_000 })
+}
+
 /** Select a service account in the trigger form's "Authorized service accounts" dropdown. */
 async function selectServiceAccount(page: Page, serviceAccountName: string) {
   // Two buttons match /authorized service accounts/i: the toggle (has text "Select service
@@ -149,23 +159,10 @@ export async function addEdaTrigger(page: Page, name: string, webhookPath: strin
 // Executor steps
 // ---------------------------------------------------------------------------
 
-/** Add a script step (v2 type: "script_python"). */
-export async function addPythonScriptStep(page: Page, name: string, code = 'print("hello")') {
+/** Add a script step (v2 type: "script"). */
+export async function addScriptStep(page: Page, name: string, code = 'print("hello")') {
   await openAddStepPanel(page)
-  await selectCategoryAndStepType(page, 'Action', 'Python Script')
-  const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
-  await expect(nameInput).toBeVisible({ timeout: 10_000 })
-  await expect(nameInput).toBeEditable({ timeout: 5_000 })
-  await nameInput.fill(name)
-  await fillCodeEditor(page, { value: code })
-  await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await closeStepEditorPanel(page)
-}
-
-/** Add a Bash script step (v2 type: "script_bash"). */
-export async function addBashScriptStep(page: Page, name: string, code = 'echo hello') {
-  await openAddStepPanel(page)
-  await selectCategoryAndStepType(page, 'Action', 'Bash Script')
+  await selectCategoryAndStepType(page, 'Action', 'Script')
   const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(nameInput).toBeVisible({ timeout: 10_000 })
   await expect(nameInput).toBeEditable({ timeout: 5_000 })
@@ -289,7 +286,7 @@ export async function addAapStep(page: Page, name: string) {
 /** Add an approval step (v2 type: "approval") without completing branches. */
 export async function addApprovalStep(page: Page, name: string) {
   await openAddStepPanel(page)
-  await selectDirectStepType(page, 'Approval')
+  await selectHumanTaskStep(page, 'Approval')
   const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(nameInput).toBeVisible({ timeout: 10_000 })
   await nameInput.fill(name)
@@ -302,13 +299,13 @@ export async function addApprovalStep(page: Page, name: string) {
  * This creates a valid workflow that can be saved.
  * The "rejected" branch is optional per validation rules.
  *
- * Uses `addPythonScriptStepOnHandle` (layout + fit-view retries) instead of `getByText`
+ * Uses `addScriptStepOnHandle` (layout + fit-view retries) instead of `getByText`
  * on the canvas label — React Flow semantic zoom hides step label text once the
  * graph is large enough that fit-view drops below SEMANTIC_ZOOM_MAX_SCALE.
  */
 export async function addApprovalStepWithBranch(page: Page, name: string) {
   await addApprovalStep(page, name)
-  await addPythonScriptStepOnHandle(page, 'approved', `${name} - approved action`, 'print("approved")')
+  await addScriptStepOnHandle(page, 'approved', `${name} - approved action`, 'print("approved")')
 }
 
 // ---------------------------------------------------------------------------
@@ -403,13 +400,13 @@ export async function addConditionStepWithBranch(page: Page, name: string, expre
 
   // Add a step on the "true" branch to satisfy validation
   // The "false" branch is optional
-  await addPythonScriptStepOnHandle(page, 'true', `${name} - true action`, 'print("condition is true")')
+  await addScriptStepOnHandle(page, 'true', `${name} - true action`, 'print("condition is true")')
 }
 
 /** Add a Script step from a specific edge stub (e.g. unused condition `false`). */
-export async function addPythonScriptStepOnHandle(page: Page, handle: string, name: string, code: string) {
+export async function addScriptStepOnHandle(page: Page, handle: string, name: string, code: string) {
   await openAddStepPanel(page, handle)
-  await selectCategoryAndStepType(page, 'Action', 'Python Script')
+  await selectCategoryAndStepType(page, 'Action', 'Script')
   const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(nameInput).toBeVisible({ timeout: 10_000 })
   await expect(nameInput).toBeEditable({ timeout: 5_000 })
@@ -503,7 +500,7 @@ export async function addLoopStepWithBody(page: Page, name: string, items = '${t
   await page.getByRole('button', { name: 'Add step…' }).click()
   await page.getByRole('menuitem', { name: 'In loop' }).click()
   await expect(addStepPanel(page)).toHaveCount(1)
-  await selectCategoryAndStepType(page, 'Action', 'Python Script')
+  await selectCategoryAndStepType(page, 'Action', 'Script')
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`${name} - loop body`)
   await fillCodeEditor(page, { value: 'print("processing item")' })
   await page.getByRole('button', { name: 'Create', exact: true }).click()
@@ -752,3 +749,83 @@ export async function expectAiAgentIntegrationGroupsVisible(page: Page, integrat
     }
   }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] })
 }
+
+// Form prompt / human tasks E2E helpers
+
+export async function addFormPromptNode(page: Page, name: string) {
+  await openFormPromptCreateForm(page)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await closeStepEditorPanel(page)
+}
+
+/**
+ * Enable continue-on-failure and route timeouts to the fallback branch (form_prompt Parameters tab).
+ * Call while the form_prompt node editor is open.
+ */
+
+export async function addFormPromptNodeWithSubmittedBranch(page: Page, name: string) {
+  await addFormPromptNode(page, name)
+  await expect(page.getByText(name)).toBeVisible({ timeout: 5000 })
+
+  await triggerLayout(page)
+  await addScriptOnHandle(page, 'submitted', `${name} submitted path`, 'print("submitted")')
+
+  // Fallback is optional and requires configureFormPromptFallbackRouting before connecting that handle.
+}
+
+// ---------------------------------------------------------------------------
+// Control flow nodes
+// ---------------------------------------------------------------------------
+
+/**
+ * Add a conditional node (v2 type: "condition") using the visual expression builder.
+ * @param page - Playwright page object
+ * @param name - Node name
+ * @param config - Condition configuration
+ * @param config.field - Field name to compare (e.g., "status")
+ * @param config.operator - Comparison operator (default: "is equal to")
+ * @param config.value - Value to compare against
+ */
+
+export async function configureFormPromptFallbackRouting(page: Page) {
+  const enableLink = page.getByRole('button', { name: 'Enable continue on failure' })
+  if (await enableLink.isVisible().catch(() => false)) {
+    await enableLink.click()
+  }
+  const fallbackToggle = page.getByRole('button', { name: 'Fallback decision', exact: true })
+  await expect(fallbackToggle).toBeEnabled({ timeout: 10_000 })
+  await fallbackToggle.click()
+  const visibleFallbackOption = page.getByRole('option', { name: 'Fallback path' }).filter({ visible: true })
+  await expect(visibleFallbackOption).toHaveCount(1, { timeout: 10_000 })
+  await visibleFallbackOption.click()
+}
+
+/**
+ * Add a form prompt with a script step on the submitted branch (minimum wiring for save with default timeout behavior).
+ */
+
+export async function openFormPromptCreateForm(page: Page) {
+  await openAddStepPanel(page)
+  await selectHumanTaskStep(page, 'Form')
+  const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
+  await expect(nameInput).toBeVisible({ timeout: 10_000 })
+}
+
+/** Add a form prompt node (Human tasks → Form) without completing branches. */
+
+export async function selectHumanTaskStep(page: Page, stepName: 'Approval' | 'Form') {
+  const panel = addStepPanel(page)
+  await panel.getByRole('button', { name: 'Human tasks', exact: true }).click()
+  const humanTaskPanel = page.getByRole('region', { name: /select a human task step/i })
+  await expect(humanTaskPanel).toBeVisible({ timeout: 10_000 })
+  await humanTaskPanel.getByRole('button', { name: stepName, exact: true }).click()
+}
+
+// ---------------------------------------------------------------------------
+// Trigger
+// ---------------------------------------------------------------------------
+
+/** Click "Add connected step" on an edge and wait for the add-node panel. */
+
+export const addScriptOnHandle = addScriptStepOnHandle

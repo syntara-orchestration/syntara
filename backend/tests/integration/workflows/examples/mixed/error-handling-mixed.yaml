@@ -9,14 +9,16 @@ triggers:
 
 nodes:
   - id: bash_success
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Bash executed successfully"
 
   - id: python_fail
-    type: script_python
+    type: script
     parameters:
+      language: python
       code: |
         raise Exception("Python intentional error")
     retry_policy:

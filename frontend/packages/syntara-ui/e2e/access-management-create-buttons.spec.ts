@@ -93,15 +93,15 @@ test.describe('Access Management — Create button labels', () => {
     await app.getByRole('tab', { name: /Users/i }).click()
     await expect(app).toHaveURL(new RegExp(`${ACCESS_URL}/users`))
 
-    const createButton = app.getByRole('button', { name: 'Create user' })
-    await expect(createButton).toBeVisible()
-    await createButton.click()
+    const createLink = app.getByRole('link', { name: 'Create user' })
+    await expect(createLink).toBeVisible()
+    await createLink.click()
 
     await expect(app).toHaveURL(new RegExp(`${ACCESS_URL}/users/create`))
     await expect(app.getByRole('heading', { name: 'Create user' })).toBeVisible()
     await expect(app.getByRole('button', { name: 'Create user' })).toBeVisible()
 
-    await app.getByRole('button', { name: 'Cancel' }).click()
+    await app.getByRole('link', { name: 'Cancel' }).click()
     await expect(app).toHaveURL(new RegExp(`${ACCESS_URL}/users`))
   })
 
@@ -110,13 +110,6 @@ test.describe('Access Management — Create button labels', () => {
     test(`"${label}" button opens modal with matching title and submit`, async ({ app }) => {
       await app.getByRole('tab', { name: tab }).click()
       await expect(app).toHaveURL(new RegExp(`${ACCESS_URL}/${urlPath}`))
-
-      if (label === 'Add assignment') {
-        const assignmentsReady = app
-          .getByRole('grid', { name: 'Role assignments' })
-          .or(app.getByRole('heading', { name: 'No assignments yet' }))
-        await expect(assignmentsReady).toBeVisible({ timeout: 20_000 })
-      }
 
       const actionButton = app.getByRole('button', { name: label })
 

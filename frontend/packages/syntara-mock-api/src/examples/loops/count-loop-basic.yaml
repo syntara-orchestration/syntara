@@ -15,8 +15,9 @@ nodes:
       indexVariable: idx
 
   - id: count_task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         echo "Count loop iteration"
 edges:

@@ -1,5 +1,11 @@
 import { createFieldHelp } from '../../../../components/createFieldHelp'
 import { APPROVER_GROUPS_LABEL, APPROVER_USERS_LABEL } from '../approverConstants'
+import {
+  RESPONDER_GROUPS_HELPER_TEXT,
+  RESPONDER_GROUPS_LABEL,
+  RESPONDER_USERS_HELPER_TEXT,
+  RESPONDER_USERS_LABEL,
+} from '../formPromptResponderConstants'
 
 import * as T from './stepFieldHelpText'
 
@@ -15,10 +21,9 @@ export const stepHelp = {
   backoffCoefficient: createFieldHelp('Backoff coefficient', T.SETTINGS_BACKOFF_HELP),
 
   // Script / HTTP
+  scriptLanguage: createFieldHelp('Language', T.SCRIPT_LANGUAGE_HELP),
   scriptCode: createFieldHelp('Script', T.SCRIPT_CODE_HELP),
   scriptEnvVars: createFieldHelp('Environment variables', T.SCRIPT_ENV_VARS_HELP),
-  scriptAffinity: createFieldHelp('Affinity', T.SCRIPT_AFFINITY_HELP),
-  scriptExecutionTarget: createFieldHelp('Execution target', T.SCRIPT_EXECUTION_TARGET_HELP),
   httpMethod: createFieldHelp('HTTP Method', T.HTTP_METHOD_HELP),
   httpUrl: createFieldHelp('URL', T.HTTP_URL_HELP),
   httpHeaders: createFieldHelp('Headers', T.HTTP_HEADERS_HELP),
@@ -39,6 +44,15 @@ export const stepHelp = {
   approvalMessage: createFieldHelp('Message', T.APPROVAL_MESSAGE_HELP),
   approvalFallback: createFieldHelp('Fallback decision', T.APPROVAL_FALLBACK_DECISION_HELP),
   approvalDecisionWindow: createFieldHelp('Decision window', T.APPROVAL_DECISION_WINDOW_HELP),
+
+  // Form prompt
+  formPromptMessage: createFieldHelp('Message', T.FORM_PROMPT_MESSAGE_HELP),
+  formPromptResponderUsers: createFieldHelp(RESPONDER_USERS_LABEL, RESPONDER_USERS_HELPER_TEXT),
+  formPromptResponderGroups: createFieldHelp(RESPONDER_GROUPS_LABEL, RESPONDER_GROUPS_HELPER_TEXT),
+  formPromptFallback: createFieldHelp('Fallback decision', T.FORM_PROMPT_FALLBACK_DECISION_HELP),
+  formPromptResponseWindow: createFieldHelp('Form submission window', T.FORM_PROMPT_RESPONSE_WINDOW_HELP),
+  formPromptSubmitLabel: createFieldHelp('Submit button label', T.FORM_PROMPT_SUBMIT_LABEL_HELP),
+  formPromptSuccessMessage: createFieldHelp('Success message', T.FORM_PROMPT_SUCCESS_MESSAGE_HELP),
 
   // Loop / logic
   loopItems: createFieldHelp('Items expression', T.LOOP_ITEMS_HELP),

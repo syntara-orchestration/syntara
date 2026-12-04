@@ -8,8 +8,7 @@ import { ActivityTypeEnum } from '@syntara/contracts'
  * arbitrary nodes to render with AAP styling via metadata.__executorType injection.
  */
 export const API_EXECUTOR_TYPES = new Set([
-  ActivityTypeEnum.SCRIPT_PYTHON,
-  ActivityTypeEnum.SCRIPT_BASH,
+  ActivityTypeEnum.SCRIPT,
   ActivityTypeEnum.HTTP_REQUEST,
   ActivityTypeEnum.AGENTIC,
   ActivityTypeEnum.AAP_JOB_TEMPLATE,
@@ -21,10 +20,4 @@ export const API_EXECUTOR_TYPES = new Set([
  * TypeScript type for API executor types (from contracts).
  */
 export type ApiExecutorType =
-  | typeof ActivityTypeEnum.SCRIPT_PYTHON
-  | typeof ActivityTypeEnum.SCRIPT_BASH
-  | typeof ActivityTypeEnum.HTTP_REQUEST
-  | typeof ActivityTypeEnum.AGENTIC
-  | typeof ActivityTypeEnum.AAP_JOB_TEMPLATE
-  | typeof ActivityTypeEnum.APPROVAL
-  | typeof ActivityTypeEnum.INTERNAL_ACTIVITY
+  'script' | 'http_request' | 'agentic' | 'aap_job_template' | 'approval' | 'internal_activity'

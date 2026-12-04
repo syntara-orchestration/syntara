@@ -7,8 +7,9 @@ triggers:
     type: manual_trigger
 nodes:
   - id: say_hello
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         GREETING: Hello
         WORLD_NAME: World
@@ -17,8 +18,9 @@ nodes:
         echo "Current time: $(date)"
 
   - id: say_goodbye
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         FAREWELL: Goodbye
       code: |

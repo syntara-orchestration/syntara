@@ -22,7 +22,6 @@ from tests.helpers.workflow import (
 
 
 @pytest.mark.asyncio
-@pytest.mark.usefixtures("ep_deletion_acknowledged")
 async def test_workflow_complete_lifecycle(jwt_client: AsyncClient, test_project_id: UUID) -> None:  # noqa: PLR0915
     """Test complete workflow lifecycle from creation to deletion.
 
@@ -105,16 +104,18 @@ async def test_workflow_complete_lifecycle(jwt_client: AsyncClient, test_project
                 {
                     "id": "activity_1",
                     "name": "Activity 1",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": "print('activity 1')",
                     },
                 },
                 {
                     "id": "activity_2",
                     "name": "Activity 2",
-                    "type": "script_python",
+                    "type": "script",
                     "parameters": {
+                        "language": "python",
                         "code": "print('activity 2')",
                     },
                 },

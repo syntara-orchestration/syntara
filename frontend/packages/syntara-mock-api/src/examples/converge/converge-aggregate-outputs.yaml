@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: converge-aggregate-test
 description: Test converge with output aggregation from multiple branches
 triggers:
@@ -10,19 +10,22 @@ nodes:
     type: fork
 
   - id: data_task1
-    type: script_bash
+    type: script
     parameters:
-      code: "echo '{\"value\": 10}'"
+      language: bash
+      code: 'echo ''{"value": 10}'''
 
   - id: data_task2
-    type: script_bash
+    type: script
     parameters:
-      code: "echo '{\"value\": 20}'"
+      language: bash
+      code: 'echo ''{"value": 20}'''
 
   - id: data_task3
-    type: script_bash
+    type: script
     parameters:
-      code: "echo '{\"value\": 30}'"
+      language: bash
+      code: 'echo ''{"value": 30}'''
 
   - id: parallel_aggregate_join
     type: join

@@ -6,6 +6,8 @@ workflow execution details (which are tested in tests/integration/workflow/).
 """
 
 import asyncio
+from collections.abc import AsyncGenerator
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -14,14 +16,13 @@ from temporalio.client import Client
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import execute_bash_script_activity
 from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
 from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
     fetch_workflow_runtime_settings,
 )
+from syntara.workflow_runtime.engines.temporal.activities.script_activity import execute_script_activity
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
-from syntara.workflows.models.execution import Execution
 
 
 @pytest_asyncio.fixture
@@ -44,14 +45,17 @@ async def execution_service(
     return TemporalExecutionService(temporal_client=temporal_client, task_queue=task_queue)
 
 
+TEST_WORKFLOW_METADATA = {
+    "workflow_context": {"workflow": {"project_id": str(uuid4())}},
+}
+
+
 @pytest.mark.integration
 @pytest.mark.asyncio
 class TestTemporalExecutionServiceIntegration:
     """Integration tests for TemporalExecutionService with real Temporal."""
 
-    async def test_start_and_complete_workflow(
-        self, execution_service: TemporalExecutionService, test_execution: Execution
-    ) -> None:
+    async def test_start_and_complete_workflow(self, execution_service: TemporalExecutionService) -> None:
         """Test starting a workflow and waiting for completion."""
         workflow_yaml = """
 schema_version: "2.0.0"
@@ -62,8 +66,9 @@ triggers:
   type: manual_trigger
 nodes:
 - id: test_task
-  type: script_bash
+  type: script
   parameters:
+    language: bash
     code: echo "Integration test successful"
   settings:
     timeout: 1
@@ -75,15 +80,10 @@ edges:
 
         # Start workflow
         result = await execution_service.start_workflow(
-            execution_id=str(test_execution.id),
             workflow_def=workflow_def,
             workflow_name="integration-test",
             trigger_node_id="trigger_manual",
-            workflow_metadata={
-                "workflow_context": {
-                    "workflow": {"project_id": str(test_execution.project_id), "id": str(test_execution.workflow_id)}
-                }
-            },
+            workflow_metadata=TEST_WORKFLOW_METADATA,
         )
 
         # Verify result structure (Pydantic model)
@@ -99,11 +99,9 @@ edges:
         workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
 
         # Verify completion (activity_outputs are empty when include_node_results=False)
-        assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
+        assert workflow_result["status"] == "completed"
 
-    async def test_start_workflow_with_custom_id(
-        self, execution_service: TemporalExecutionService, test_execution: Execution
-    ) -> None:
+    async def test_start_workflow_with_custom_id(self, execution_service: TemporalExecutionService) -> None:
         """Test starting a workflow with a custom workflow ID."""
         workflow_yaml = """
 schema_version: "2.0.0"
@@ -114,8 +112,9 @@ triggers:
   type: manual_trigger
 nodes:
 - id: task1
-  type: script_bash
+  type: script
   parameters:
+    language: bash
     code: echo "Custom ID test"
   settings:
     timeout: 1
@@ -128,16 +127,11 @@ edges:
         custom_id = "my-custom-workflow-id-12345"
 
         result = await execution_service.start_workflow(
-            execution_id=str(test_execution.id),
             workflow_def=workflow_def,
             workflow_name="custom-id-test",
             workflow_id=custom_id,
             trigger_node_id="trigger_manual",
-            workflow_metadata={
-                "workflow_context": {
-                    "workflow": {"project_id": str(test_execution.project_id), "id": str(test_execution.workflow_id)}
-                }
-            },
+            workflow_metadata=TEST_WORKFLOW_METADATA,
         )
 
         assert result.workflow_id == custom_id
@@ -146,11 +140,9 @@ edges:
             result.temporal_workflow_id, run_id=result.temporal_run_id
         )
         workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
-        assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
+        assert workflow_result["status"] == "completed"
 
-    async def test_start_workflow_with_inputs(
-        self, execution_service: TemporalExecutionService, test_execution: Execution
-    ) -> None:
+    async def test_start_workflow_with_inputs(self, execution_service: TemporalExecutionService) -> None:
         """Test starting a workflow with input parameters."""
         workflow_yaml = """
 schema_version: "2.0.0"
@@ -161,10 +153,11 @@ triggers:
   type: manual_trigger
 nodes:
 - id: use_input
-  type: script_bash
+  type: script
   inputs:
     name: ${input.user_name}
   parameters:
+    language: bash
     code: echo "Hello, $INPUT_NAME!"
   settings:
     timeout: 1
@@ -175,16 +168,11 @@ edges:
         workflow_def = yaml.safe_load(workflow_yaml)
 
         result = await execution_service.start_workflow(
-            execution_id=str(test_execution.id),
             workflow_def=workflow_def,
             workflow_name="input-test",
             input_data={"user_name": "Alice"},
             trigger_node_id="trigger_manual",
-            workflow_metadata={
-                "workflow_context": {
-                    "workflow": {"project_id": str(test_execution.project_id), "id": str(test_execution.workflow_id)}
-                }
-            },
+            workflow_metadata=TEST_WORKFLOW_METADATA,
         )
 
         handle = execution_service.temporal_client.get_workflow_handle(
@@ -193,10 +181,10 @@ edges:
         workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
 
         # Verify workflow completed (activity_outputs are empty when include_node_results=False)
-        assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
+        assert workflow_result["status"] == "completed"
 
     async def test_invalid_workflow_definition_raises_validation_error(
-        self, execution_service: TemporalExecutionService, test_execution: Execution
+        self, execution_service: TemporalExecutionService
     ) -> None:
         """Test that invalid workflow definition raises an error."""
         from syntara.core.exceptions import SafeValueError
@@ -208,8 +196,9 @@ name: invalid-workflow
 description: Missing triggers field
 nodes:
 - id: test_task
-  type: script_bash
+  type: script
   parameters:
+    language: bash
     code: echo "test"
   settings:
     timeout: 1
@@ -219,23 +208,13 @@ edges: []
 
         with pytest.raises(SafeValueError):
             await execution_service.start_workflow(
-                execution_id=str(test_execution.id),
                 workflow_def=workflow_def,
                 workflow_name="invalid-workflow",
                 trigger_node_id="trigger_manual",
-                workflow_metadata={
-                    "workflow_context": {
-                        "workflow": {
-                            "project_id": str(test_execution.project_id),
-                            "id": str(test_execution.workflow_id),
-                        }
-                    }
-                },
+                workflow_metadata=TEST_WORKFLOW_METADATA,
             )
 
-    async def test_cancel_workflow(
-        self, execution_service: TemporalExecutionService, test_execution: Execution
-    ) -> None:
+    async def test_cancel_workflow(self, execution_service: TemporalExecutionService) -> None:
         """Test cancelling a running workflow."""
         workflow_yaml = """
 schema_version: "2.0.0"
@@ -246,8 +225,9 @@ triggers:
   type: manual_trigger
 nodes:
 - id: long_task
-  type: script_bash
+  type: script
   parameters:
+    language: bash
     code: |
       sleep 10
       echo "This should not complete"
@@ -261,15 +241,10 @@ edges:
 
         # Start workflow
         result = await execution_service.start_workflow(
-            execution_id=str(test_execution.id),
             workflow_def=workflow_def,
             workflow_name="cancel-test",
             trigger_node_id="trigger_manual",
-            workflow_metadata={
-                "workflow_context": {
-                    "workflow": {"project_id": str(test_execution.project_id), "id": str(test_execution.workflow_id)}
-                }
-            },
+            workflow_metadata=TEST_WORKFLOW_METADATA,
         )
 
         # Yield control so the worker can pick up the workflow
@@ -287,24 +262,35 @@ class TestCreateTemporalExecutionServiceFactory:
     """Test the factory function for creating TemporalExecutionService."""
 
     async def test_create_execution_service_integration(
-        self, temporal_env: WorkflowEnvironment, temporal_worker: Worker, test_execution: Execution
+        self,
+        temporal_env: AsyncGenerator[None, None],
+        temporal_worker: Worker,
     ) -> None:
         """Test creating TemporalExecutionService via factory function.
 
         Note: This test uses the real test environment but doesn't connect to
         localhost:7233 - it uses the test environment's client instead.
         """
-        # Use the environment paired with the execution-plane completion client.
-        service = TemporalExecutionService(
-            temporal_client=temporal_env.client,
-            task_queue="test-queue",
-        )
+        # For this test, we'll verify the factory function works with the
+        # test environment by checking the service can be created and used
+        # We can't easily test connecting to a real external server in unit tests
 
-        assert service.temporal_client is not None
-        assert service.task_queue == "test-queue"
+        # This is more of a "does the factory function work" test
+        # Real connection to external Temporal would be in manual/system tests
 
-        # Verify we can use it
-        workflow_yaml = """
+        # Instead, let's verify the service structure is created correctly
+        # Create a minimal test to verify the factory creates a valid service
+        async with await WorkflowEnvironment.start_time_skipping() as env:
+            service = TemporalExecutionService(
+                temporal_client=env.client,
+                task_queue="test-queue",
+            )
+
+            assert service.temporal_client is not None
+            assert service.task_queue == "test-queue"
+
+            # Verify we can use it
+            workflow_yaml = """
 schema_version: "2.0.0"
 name: factory-test
 description: Test factory function
@@ -313,8 +299,9 @@ triggers:
   type: manual_trigger
 nodes:
 - id: task1
-  type: script_bash
+  type: script
   parameters:
+    language: bash
     code: echo "Factory test"
   settings:
     timeout: 1
@@ -323,33 +310,25 @@ edges:
   to: task1
 """
 
-        # Need to start a worker for this test
-        async with Worker(
-            temporal_env.client,
-            task_queue="test-queue",
-            workflows=[OrchestratorWorkflow],
-            activities=[execute_bash_script_activity, manual_trigger, fetch_workflow_runtime_settings],
-        ):
-            workflow_def = yaml.safe_load(workflow_yaml)
-            result = await service.start_workflow(
-                execution_id=str(test_execution.id),
-                workflow_def=workflow_def,
-                workflow_name="factory-test",
-                trigger_node_id="trigger_manual",
-                workflow_metadata={
-                    "workflow_context": {
-                        "workflow": {
-                            "project_id": str(test_execution.project_id),
-                            "id": str(test_execution.workflow_id),
-                        }
-                    }
-                },
-            )
+            # Need to start a worker for this test
+            async with Worker(
+                env.client,
+                task_queue="test-queue",
+                workflows=[OrchestratorWorkflow],
+                activities=[execute_script_activity, manual_trigger, fetch_workflow_runtime_settings],
+            ):
+                workflow_def = yaml.safe_load(workflow_yaml)
+                result = await service.start_workflow(
+                    workflow_def=workflow_def,
+                    workflow_name="factory-test",
+                    trigger_node_id="trigger_manual",
+                    workflow_metadata=TEST_WORKFLOW_METADATA,
+                )
 
-            assert result.status == "running"
+                assert result.status == "running"
 
-            handle = service.temporal_client.get_workflow_handle(
-                result.temporal_workflow_id, run_id=result.temporal_run_id
-            )
-            workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
-            assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
+                handle = service.temporal_client.get_workflow_handle(
+                    result.temporal_workflow_id, run_id=result.temporal_run_id
+                )
+                workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
+                assert workflow_result["status"] == "completed"

@@ -10,8 +10,11 @@ metadata:
     pipelinesascode.tekton.dev/max-keep-runs: "3"
     pipelinesascode.tekton.dev/on-cel-expression: >-
       event == "push" && target_branch == "early-access" &&
-      (files.all.exists(x, x.startsWith("backend/")) ||
-      ".tekton/ansible-automation-orchestrator-backend-early-access-push.yaml".pathChanged())
+      body.commits.exists(c,
+        c.added.exists(f, f.startsWith("backend/") || f == ".tekton/ansible-automation-orchestrator-backend-early-access-push.yaml") ||
+        c.modified.exists(f, f.startsWith("backend/") || f == ".tekton/ansible-automation-orchestrator-backend-early-access-push.yaml") ||
+        c.removed.exists(f, f.startsWith("backend/") || f == ".tekton/ansible-automation-orchestrator-backend-early-access-push.yaml")
+      )
   creationTimestamp: null
   labels:
     appstudio.openshift.io/application: ansible-automation-orchestrator-early-access
@@ -44,7 +47,7 @@ spec:
     - name: hermetic
       value: "true"
     - name: prefetch-input
-      value: '[{"type": "pip", "path": "backend", "requirements_files": ["requirements.txt", "requirements-vcs.txt"]}, {"type": "rpm", "path": "backend"}, {"type": "generic", "path": "backend"}]'
+      value: '[{"type": "pip", "path": "backend"}, {"type": "rpm", "path": "backend"}, {"type": "generic", "path": "backend"}]'
     - name: prefetch-mode
       value: permissive
   pipelineRef:

@@ -29,7 +29,7 @@ describe('getStepTypeColor', () => {
   it('returns actionScript color for task with script type', () => {
     expect(
       getStepTypeColor(FlowNodeType.TASK, {
-        type: ExecutorTypeEnum.SCRIPT_PYTHON,
+        type: ExecutorTypeEnum.SCRIPT,
         id: 'test',
         parameters: {},
       } as Parameters<typeof getStepTypeColor>[1])
@@ -102,13 +102,15 @@ describe('getAddStepPanelColor', () => {
     expect(getAddStepPanelColor(RegistryStepId.LOGIC_LOOP)).toBe(STEP_TYPE_COLORS.logic)
   })
 
-  it('returns approval color for approval', () => {
+  it('returns approval color for human tasks category and subtypes', () => {
+    expect(getAddStepPanelColor(RegistryStepId.HUMAN_TASKS)).toBe(STEP_TYPE_COLORS.approval)
     expect(getAddStepPanelColor(RegistryStepId.APPROVAL)).toBe(STEP_TYPE_COLORS.approval)
+    expect(getAddStepPanelColor(RegistryStepId.FORM_PROMPT)).toBe(STEP_TYPE_COLORS.approval)
   })
 
   it('returns actionScript color for action and action subtypes', () => {
     expect(getAddStepPanelColor(RegistryStepId.ACTION)).toBe(STEP_TYPE_COLORS.actionScript)
-    expect(getAddStepPanelColor(RegistryStepId.ACTION_SCRIPT_PYTHON)).toBe(STEP_TYPE_COLORS.actionScript)
+    expect(getAddStepPanelColor(RegistryStepId.ACTION_SCRIPT)).toBe(STEP_TYPE_COLORS.actionScript)
     expect(getAddStepPanelColor(RegistryStepId.ACTION_API)).toBe(STEP_TYPE_COLORS.actionScript)
   })
 

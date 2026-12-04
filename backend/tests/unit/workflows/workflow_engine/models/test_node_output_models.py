@@ -22,6 +22,7 @@ from syntara.workflow_core.models import (
     ApprovalOutput,
     ConditionOutput,
     ConvergeOutput,
+    FormPromptOutput,
     HttpRequestOutput,
     LoopOutput,
     NodeOutput,
@@ -427,18 +428,57 @@ class TestWaitOutputDefaults:
         assert output.dump() == {}
 
 
+class TestFormPromptOutputDefaults:
+    """Verify FormPromptOutput field defaults."""
+
+    def test_all_fields_default_to_none(self) -> None:
+        output = FormPromptOutput()
+        assert output.status is None
+        assert output.outcome is None
+        assert output.response_data is None
+        assert output.responded_by is None
+        assert output.responded_at is None
+        assert output.prompt_id is None
+
+    def test_populated(self) -> None:
+        output = FormPromptOutput(
+            status=ActivityTerminalStatus.COMPLETED,
+            outcome="submitted",
+            response_data={"field1": "value1"},
+            responded_by="jsmith",
+            responded_at="2026-09-14T10:00:00+00:00",
+            prompt_id="prompt-123",
+        )
+        assert output.status == ActivityTerminalStatus.COMPLETED
+        assert output.outcome == "submitted"
+        assert output.response_data == {"field1": "value1"}
+        assert output.responded_by == "jsmith"
+        assert output.responded_at == "2026-09-14T10:00:00+00:00"
+        assert output.prompt_id == "prompt-123"
+
+    def test_dump_with_selective_mapping(self) -> None:
+        output = FormPromptOutput(
+            status=ActivityTerminalStatus.COMPLETED,
+            outcome="submitted",
+            response_data={"email": "user@example.com"},
+            responded_by="jsmith",
+        )
+
+        assert output.dump({"email": "${result.response_data.email}"}) == {"email": "user@example.com"}
+
+
 class TestNodeOutputModelsRegistry:
     """Verify NODE_OUTPUT_MODELS registry is complete and correct."""
 
     def test_registry_maps_all_expected_node_types(self) -> None:
         expected_types = {
-            NodeType.SCRIPT_PYTHON,
-            NodeType.SCRIPT_BASH,
+            NodeType.SCRIPT,
             NodeType.HTTP_REQUEST,
             NodeType.AAP_JOB_TEMPLATE,
             NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
             NodeType.AGENTIC,
             NodeType.APPROVAL,
+            NodeType.FORM_PROMPT,
             NodeType.CONDITION,
             NodeType.SWITCH,
             NodeType.CONVERGE,

@@ -49,7 +49,8 @@ from syntara.workflows.models import (
 )
 from syntara.workflows.models.execution import ExecutionRead, TestExecutionCreate
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
-from syntara.workflows.services import ExecutionService, WorkflowService
+from syntara.workflows.services.execution_service import ExecutionService
+from syntara.workflows.services.workflow_service import WorkflowService
 from syntara.workflows.validators import get_system_continue_on_failure, workflow_validator
 
 
@@ -192,7 +193,7 @@ def _definition_to_dict(wf_def: WorkflowDefinition | dict[str, Any]) -> dict[str
     """
     if isinstance(wf_def, dict):
         return wf_def
-    return wf_def.model_dump(mode="json", exclude_defaults=True)
+    return wf_def.model_dump(exclude_defaults=True)
 
 
 # ============================================================================

@@ -22,8 +22,9 @@ triggers:
 nodes:
   - id: transient_task
     name: Transient Task
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_SEED: ${trigger.seed}
       code: |

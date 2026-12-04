@@ -9,8 +9,9 @@ triggers:
 
 nodes:
   - id: failing_script
-    type: script_python
+    type: script
     parameters:
+      language: python
       code: |
         raise Exception("Intentional error for testing")
     retry_policy:

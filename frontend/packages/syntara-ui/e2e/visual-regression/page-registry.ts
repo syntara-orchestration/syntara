@@ -20,6 +20,7 @@ import { APP_TITLE } from '../helpers/appTitle'
 import { MOCK_IDENTITY_PROVIDER_ID } from './mock-ids'
 import {
   approvalInteractivePages,
+  formPromptInteractivePages,
   authenticationInteractivePages,
   builderInteractivePages,
   credentialDialogPages,
@@ -195,23 +196,23 @@ export const pages: PageEntry[] = [
   },
 
   // ══════════════════════════════════════════════════════════════════════════
-  // APPROVALS
+  // TASKS (approvals + form responses)
   // ══════════════════════════════════════════════════════════════════════════
   {
-    section: 'approvals',
-    name: 'approvals-list',
-    path: AppRoute.Approvals.Root,
+    section: 'tasks',
+    name: 'tasks-approvals-list',
+    path: `${AppRoute.Tasks.Root}/approvals`,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
       await expect(page.locator('table tbody tr').first()).toBeVisible()
     },
   },
   {
-    section: 'approvals',
-    name: 'approvals-list-empty-filter',
-    path: AppRoute.Approvals.Root,
+    section: 'tasks',
+    name: 'tasks-approvals-list-empty-filter',
+    path: `${AppRoute.Tasks.Root}/approvals`,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
       await expect(page.locator('table tbody tr').first()).toBeVisible()
     },
     setup: async (page) => {
@@ -219,62 +220,18 @@ export const pages: PageEntry[] = [
       await expect(page.getByText(/No results found|Adjust your filters/i)).toBeVisible()
     },
   },
+  {
+    section: 'tasks',
+    name: 'tasks-form-responses-list',
+    path: `${AppRoute.Tasks.Root}/form-responses`,
+    waitFor: async (page) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: 'Form responses' })).toBeVisible()
+      await expect(page.locator('table tbody tr').first()).toBeVisible()
+    },
+  },
+  ...formPromptInteractivePages,
   ...approvalInteractivePages,
-
-  // ══════════════════════════════════════════════════════════════════════════
-  // EXECUTION PLANE
-  // ══════════════════════════════════════════════════════════════════════════
-  {
-    section: 'execution-plane',
-    name: 'execution-plane-list',
-    path: AppRoute.ExecutionPlane.Root,
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
-      await expect(page.locator('table tbody tr').first()).toBeVisible()
-    },
-  },
-  {
-    section: 'execution-plane',
-    name: 'execution-plane-list-empty-filter',
-    path: AppRoute.ExecutionPlane.Root,
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
-      await expect(page.locator('table tbody tr').first()).toBeVisible()
-    },
-    setup: async (page) => {
-      await applyNameFilter(page, 'zzz-no-match-zzz')
-      await expect(page.getByText(/No results found|Adjust your filters/i)).toBeVisible()
-    },
-  },
-  {
-    section: 'execution-plane',
-    name: 'execution-target-detail',
-    path: AppRoute.ExecutionPlane.Detail.replace(':executionTargetId', 'a1000000-0000-4000-8000-000000000001'),
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Prod OpenShift West' })).toBeVisible()
-      await expect(page.getByText('Execution namespace')).toBeVisible()
-    },
-  },
-  {
-    section: 'execution-plane',
-    name: 'execution-target-create',
-    path: AppRoute.ExecutionPlane.Create,
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Configure execution target' })).toBeVisible()
-      await expect(page.getByRole('textbox', { name: 'Execution target name' })).toBeVisible()
-      await expect(page.getByText('prod-openshift-west')).toBeVisible()
-    },
-  },
-  {
-    section: 'execution-plane',
-    name: 'execution-target-edit',
-    path: AppRoute.ExecutionPlane.Edit.replace(':executionTargetId', 'a1000000-0000-4000-8000-000000000001'),
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Edit execution target' })).toBeVisible()
-      await expect(page.getByRole('textbox', { name: 'Execution target name' })).toHaveValue('Prod OpenShift West')
-      await expect(page.getByText('prod-openshift-west')).toBeVisible()
-    },
-  },
 
   // ══════════════════════════════════════════════════════════════════════════
   // ACCESS MANAGEMENT — Users
@@ -1060,11 +1017,11 @@ export const pages: PageEntry[] = [
   },
   {
     section: 'permission-gating',
-    name: 'viewer-approvals-list',
-    path: AppRoute.Approvals.Root,
+    name: 'viewer-tasks-approvals-list',
+    path: `${AppRoute.Tasks.Root}/approvals`,
     role: 'viewer',
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
       await expect(page.getByRole('row').nth(1)).toBeVisible()
     },
   },

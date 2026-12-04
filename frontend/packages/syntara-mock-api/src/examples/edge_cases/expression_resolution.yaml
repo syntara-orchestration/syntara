@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: expression-resolution-test
 description: Test expression resolution with multiple placeholders and nested paths
 
@@ -23,17 +23,19 @@ triggers:
 nodes:
   - id: test_multiple_placeholders
     name: Test Multiple Expression Placeholders
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
-        INPUT_GREETING: "Hello, ${trigger.firstName} ${trigger.lastName}!"
+        INPUT_GREETING: 'Hello, ${trigger.firstName} ${trigger.lastName}!'
       code: |
         echo "Greeting: $INPUT_GREETING"
 
   - id: test_variable_reference
     name: Test Trigger Field Reference
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_TIMEOUT_VALUE: ${trigger.timeout}
       code: |
@@ -41,8 +43,9 @@ nodes:
 
   - id: test_activity_output_reference
     name: Test Activity Output Reference
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_PREVIOUS_RESULT: ${test_multiple_placeholders.stdout}
       code: |

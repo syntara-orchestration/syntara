@@ -2,12 +2,7 @@ import { RhUiFileCodeIcon, RhUiElectricityFillIcon, RhUiPlugFillIcon } from '@pa
 import { ExecutorTypeEnum } from '@syntara/contracts'
 
 import { RegistryStepId } from '../../../../constants/registryStepIds'
-import {
-  createApiActivity,
-  createBashScriptActivity,
-  createPythonScriptActivity,
-  useWorkflowStore,
-} from '../../../../stores/useWorkflowStore'
+import { createApiActivity, createScriptActivity, useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import { ActionStepForm } from '../../step-forms/ActionStepForm'
 import type { ActionFormData } from '../../stepFormTypes'
 import { buildNamedActivity } from '../../utils/stepCreationHelpers'
@@ -32,20 +27,12 @@ export default function registerActionStep() {
         selectionTitle: 'Select an action step',
         subtypes: [
           {
-            id: RegistryStepId.ACTION_SCRIPT_PYTHON,
-            label: 'Python Script',
+            id: RegistryStepId.ACTION_SCRIPT,
+            label: 'Script',
             icon: RhUiFileCodeIcon,
-            description: 'Execute Python code in an isolated container.',
-            formTitle: 'Configure Python Script',
-            initialData: { executor: ExecutorTypeEnum.SCRIPT_PYTHON },
-          },
-          {
-            id: RegistryStepId.ACTION_SCRIPT_BASH,
-            label: 'Bash Script',
-            icon: RhUiFileCodeIcon,
-            description: 'Execute Bash code in an isolated container.',
-            formTitle: 'Configure Bash Script',
-            initialData: { executor: ExecutorTypeEnum.SCRIPT_BASH },
+            description: 'Execute code to manage complex conditions, calculate values, or format data.',
+            formTitle: 'Configure Script Actions',
+            initialData: { executor: ExecutorTypeEnum.SCRIPT },
           },
           {
             id: RegistryStepId.ACTION_API,
@@ -60,16 +47,10 @@ export default function registerActionStep() {
       },
       (data, onSuccess, onError) => {
         try {
-          let label = 'Python Script'
-          if (data.executor === ExecutorTypeEnum.HTTP_REQUEST) {
-            label = 'REST API'
-          } else if (data.executor === ExecutorTypeEnum.SCRIPT_BASH) {
-            label = 'Bash Script'
-          }
           const baseName = getDefaultStepBaseName({
             stepTypeId: RegistryStepId.ACTION,
             initialData: { executor: data.executor },
-            label,
+            label: data.executor === ExecutorTypeEnum.HTTP_REQUEST ? 'REST API' : 'Script',
           })
           const { activityId, activity } = buildNamedActivity(baseName, data.name, (id, name) => {
             if (data.executor === ExecutorTypeEnum.HTTP_REQUEST) {
@@ -84,18 +65,15 @@ export default function registerActionStep() {
                 credentialId: data.credential_id,
               })
             }
-            const scriptOptions = {
+            return createScriptActivity({
               id,
               name,
-              code: data.code ?? '',
+              language: data.language,
+              code: data.code,
+              credentialId: data.credential_id,
               environment: data.parameters,
-              affinity: data.affinity,
-              executionTargetId: data.execution_target_id,
               settings: data.settings,
-            }
-            return data.executor === ExecutorTypeEnum.SCRIPT_BASH
-              ? createBashScriptActivity(scriptOptions)
-              : createPythonScriptActivity(scriptOptions)
+            })
           })
 
           useWorkflowStore.getState().addActivity(activity)

@@ -9,8 +9,9 @@ triggers:
 
 nodes:
   - id: json_producer
-    type: script_python
+    type: script
     parameters:
+      language: python
       code: |
         import json
 

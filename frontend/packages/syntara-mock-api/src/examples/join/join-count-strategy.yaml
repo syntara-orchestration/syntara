@@ -10,18 +10,21 @@ nodes:
     type: parallel
 
   - id: count_task1
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Count task 1"
 
   - id: count_task2
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Count task 2"
 
   - id: count_task3
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Count task 3"
 
   - id: join_count

@@ -125,8 +125,9 @@ describe('StepRawDataView Component', () => {
             id: 'nested-task',
             name: 'Nested Task',
             task: {
-              executor: 'script_python',
+              executor: 'script',
               parameters: {
+                language: 'python',
                 code: 'print("nested")',
               },
             },
@@ -141,7 +142,7 @@ describe('StepRawDataView Component', () => {
     const preElement = screen.getByText(/Complex Condition/)
     expect(preElement.textContent).toContain('"condition": "input.value > 10"')
     expect(preElement.textContent).toContain('"then"')
-    expect(preElement.textContent).toContain('"executor": "script_python"')
+    expect(preElement.textContent).toContain('"executor": "script"')
   })
 
   it('applies correct styling classes', () => {

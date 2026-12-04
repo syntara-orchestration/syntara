@@ -24,11 +24,8 @@ import {
   breadcrumbsUserDetailEarlyShell,
   breadcrumbsUserFormLoading,
   breadcrumbsIntegrationDetail,
-  breadcrumbsConfigureExecutionTarget,
-  breadcrumbsEditExecutionTarget,
-  breadcrumbsExecutionTargetDetail,
-  breadcrumbsExecutionTargetDetailEarlyShell,
   breadcrumbsServiceAccountDetail,
+  breadcrumbsTasksTab,
 } from './breadcrumbBuilders'
 
 describe('breadcrumbBuilders', () => {
@@ -96,26 +93,6 @@ describe('breadcrumbBuilders', () => {
     ])
   })
 
-  it('uses page hierarchy only for execution target detail', () => {
-    expect(breadcrumbsExecutionTargetDetail('Prod OpenShift West')).toEqual([
-      { label: 'Execution Plane', href: AppRoute.ExecutionPlane.Root },
-      { label: 'Prod OpenShift West' },
-    ])
-    expect(breadcrumbsExecutionTargetDetailEarlyShell()).toEqual([
-      { label: 'Execution Plane', href: AppRoute.ExecutionPlane.Root },
-      { label: 'Execution target details' },
-    ])
-    expect(breadcrumbsConfigureExecutionTarget()).toEqual([
-      { label: 'Execution Plane', href: AppRoute.ExecutionPlane.Root },
-      { label: 'Configure execution target' },
-    ])
-    expect(breadcrumbsEditExecutionTarget('Prod OpenShift West', '/execution-plane/et-1')).toEqual([
-      { label: 'Execution Plane', href: AppRoute.ExecutionPlane.Root },
-      { label: 'Prod OpenShift West', href: '/execution-plane/et-1' },
-      { label: 'Edit execution target' },
-    ])
-  })
-
   it('covers hub, forms, settings, integrations, approvals, and loading shells', () => {
     expect(breadcrumbsAccessManagementHub()).toEqual([
       { label: 'Access management', href: AppRoute.AccessManagement.Root },
@@ -130,6 +107,14 @@ describe('breadcrumbBuilders', () => {
     expect(breadcrumbsSettingsPage()).toEqual([{ label: 'Settings', href: AppRoute.SystemAdministration.Settings }])
 
     expect(breadcrumbsApprovalsPage('Loading')).toHaveLength(2)
+    expect(breadcrumbsTasksTab('approvals')).toEqual([
+      { label: 'Tasks', href: `${AppRoute.Tasks.Root}/approvals` },
+      { label: 'Approvals' },
+    ])
+    expect(breadcrumbsTasksTab('form-responses')).toEqual([
+      { label: 'Tasks', href: `${AppRoute.Tasks.Root}/approvals` },
+      { label: 'Form responses' },
+    ])
 
     expect(breadcrumbsIntegrationConfigure()).toHaveLength(3)
 

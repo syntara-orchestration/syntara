@@ -1,40 +1,27 @@
 import { TitleSizes } from '@patternfly/react-core'
-import type { ExecutionsAPI } from '@syntara/contracts'
-import { useNavigate, useParams, useRouterState } from '@tanstack/react-router'
 import '@xyflow/react/dist/style.css'
-import { useEffect, useMemo, useRef } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
-import { executionsClient } from '../../client'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynReactFlowViewportGuard } from '../../components/layout/SynReactFlowViewportGuard'
 import { SynPageTitle } from '../../components/SynPageTitle'
-import { useDialogState } from '../../hooks/useDialogState'
 import { detachPromise } from '../../utils/detachPromise'
 import { useDocLink } from '../../utils/docs/useDocLink'
-import { canvasNodeIdFromApprovalNodeId } from '../approvals/approvalNodeId'
-import type { WorkflowDefShape } from '../builder/ExecutionDetailsPanel'
-import { useActivityNameMap } from '../builder/useActivityNameMap'
-import type { ActivityState } from '../workflows/execution/types'
-import { useExecutionStore, useExecutionWithLiveStatus } from '../workflows/stores/useExecutionStore'
 
-import { ApprovalSidePanel } from './ApprovalSidePanel'
 import { ExecutionDetailErrorStates } from './components/ExecutionDetailErrorStates'
 import { CopyToEditorDialog } from './CopyToEditorDialog'
-import { isExecutionCancellable } from './executionCancellable'
 import { ExecutionDetailContent } from './ExecutionDetailContent'
+import { resolveWaitingNodeHighlightId } from './executionDetailHighlight'
 import { ExecutionDetailHeaderToolbar, ExecutionDetailTitleRowAddons } from './ExecutionDetailPageHeaderParts'
 import { executionDetailHasTitleRowExtras, executionDetailPageHeading } from './executionDetailPageHeaderTitle'
-import { executionRefetchInterval } from './executionPolling'
-import { useApprovalNavigation } from './hooks/useApprovalNavigation'
-import { useExecutionApprovalPanel } from './hooks/useExecutionApprovalPanel'
-import { useExecutionRunHistory } from './hooks/useExecutionRunHistory'
-import { useExecutionStepClick } from './hooks/useExecutionStepClick'
-import { useExecutionStreaming, useSyncActivityStore } from './hooks/useExecutionStreaming'
-import { useExecutionWorkflow } from './hooks/useExecutionWorkflow'
-import { useForkWorkflow } from './hooks/useForkWorkflow'
-import { useRetryFromFailurePanel } from './hooks/useRetryFromFailurePanel'
+import { ExecutionDetailSidePanel } from './ExecutionDetailSidePanel'
+import { useExecutionDetailPageModel, useResetOnExecutionChange } from './hooks/useExecutionDetailPageModel'
+
+function getWorkflowEditorRoute(workflowId: string | undefined): string | undefined {
+  if (!workflowId) return undefined
+  return AppRoute.WorkflowBuilder.Edit.replace(':workflowId', workflowId)
+}
 
 /** Returns true when the page should render a fallback (missing ID, loading, or error) instead of the main content. */
 function shouldShowFallbackState(
@@ -44,142 +31,29 @@ function shouldShowFallbackState(
   return !executionId || query.isLoading || !!query.error
 }
 
-/** Reset execution store only when the execution ID actually changes. */
-function useResetOnExecutionChange(executionId: string | undefined) {
-  const { reset } = useExecutionStore.getState()
-  const prevExecutionIdRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (executionId && prevExecutionIdRef.current !== executionId) {
-      reset()
-    }
-    prevExecutionIdRef.current = executionId ?? null
-  }, [executionId, reset])
-}
-
-/** Build activity name and type maps from the retained workflow definition. */
-function useActivityMapsForExecution(
-  workflowDefinition: WorkflowDefShape | undefined | null,
-  activities: (ActivityData | ActivityExecution)[]
-): { nameMap: Map<string, string>; typeMap: Map<string, string> } {
-  const activityStates = useMemo(() => {
-    const map = new Map<string, ActivityState>()
-    for (const activity of activities) {
-      const activityId = 'activity_id' in activity ? activity.activity_id : null
-      if (activityId) {
-        map.set(activityId, { activityId, status: activity.status } as ActivityState)
-      }
-    }
-    return map
-  }, [activities])
-
-  const { nameMap, typeMap } = useActivityNameMap(workflowDefinition, activityStates)
-  return { nameMap, typeMap }
-}
-
-type ActivityData = ExecutionsAPI.components['schemas']['ActivityData']
-type ActivityExecution = ExecutionsAPI.components['schemas']['ActivityExecution']
-
-// Inner component that has access to React Flow context
 export default function ExecutionDetail() {
   const executionsDocLink = useDocLink('executions')
-  const { executionId }: { executionId: string } = useParams({ strict: false })
-  const navigate = useNavigate()
-  const searchParams = useRouterState({ select: (s) => s.location.searchStr.replace(/^\?/, '') })
+  const page = useExecutionDetailPageModel()
 
-  useResetOnExecutionChange(executionId)
+  useResetOnExecutionChange(page.executionId)
 
-  const executionQuery = executionsClient.useQuery(
-    'get',
-    '/executions/{execution_id}',
-    {
-      params: {
-        path: { execution_id: executionId ?? '' },
-        query: {
-          include: 'workflow_definition,activities',
-        },
-      },
-      enabled: !!executionId,
-    },
-    { refetchInterval: executionRefetchInterval }
-  )
-
-  const execution = useExecutionWithLiveStatus(executionQuery.data)
-
-  useExecutionStreaming(executionId, execution)
-
-  const historyCardOpen = useMemo(() => {
-    const params = new URLSearchParams(searchParams)
-    return params.get('history') === 'open'
-  }, [searchParams])
-
-  const { executionFilters, handleExecutionFilterChange, executionsQuery, executionPaginationFooterProps } =
-    useExecutionRunHistory(execution?.workflow_id)
-
-  const { workflow, activities } = useExecutionWorkflow(execution)
-
-  useSyncActivityStore(execution, activities)
-
-  const { nameMap: activityNameMap, typeMap: activityTypeMap } = useActivityMapsForExecution(
-    execution?.workflow_definition,
-    activities
-  )
-
-  const stepClick = useExecutionStepClick(executionId)
-  const { approvals, currentIndex, currentApproval, isApprovalLoading, handleNodeClick, navigateToIndex } = stepClick
-  const { selectedStepId, selectedStepName, selectStep } = stepClick
-  const approval = useExecutionApprovalPanel(
-    executionId,
-    searchParams,
-    stepClick,
-    execution?.workflow_definition ?? undefined
-  )
-  const approvalNavigation = useApprovalNavigation(currentIndex, navigateToIndex, approvals)
-  const copyToEditorDialog = useDialogState<void>()
-  const retryPanel = useRetryFromFailurePanel({
-    navigate,
-    executionId,
-    historyCardOpen,
-    closeApprovalPanel: approval.close,
-  })
-  const isCancellable = isExecutionCancellable(execution?.status)
-
-  const { forkAsNewWorkflow, isForkLoading } = useForkWorkflow({
-    workflowDefinition: execution?.workflow_definition,
-    workflowName: workflow?.name ?? 'Workflow',
-    projectId: execution?.project_id,
-  })
-
-  const toggleHistoryCard = () => {
-    const willOpen = !historyCardOpen
-    if (willOpen) {
-      approval.close()
-      retryPanel.closeWithoutFocus()
-    }
-    detachPromise(
-      navigate({
-        to: '/executions/$executionId',
-        params: { executionId },
-        search: (prev: Record<string, unknown>) => ({ ...prev, history: willOpen ? 'open' : 'closed' }),
-      })
-    )
-  }
-
-  if (shouldShowFallbackState(executionId, executionQuery)) {
+  if (shouldShowFallbackState(page.executionId, page.executionQuery)) {
     return (
       <ExecutionDetailErrorStates
-        executionId={executionId}
-        isLoading={executionQuery.isLoading}
-        error={executionQuery.error}
-        onRetry={executionQuery.refetch}
+        executionId={page.executionId}
+        isLoading={page.executionQuery.isLoading}
+        error={page.executionQuery.error}
+        onRetry={page.executionQuery.refetch}
       />
     )
   }
 
+  const { execution, executionId, navigate } = page
+
   return (
     <SynPage>
       <SynPageTitle segments={[executionDetailPageHeading(execution, executionId), 'Workflow Runs']} />
-      <SynReactFlowViewportGuard onReturn={() => detachPromise(navigate({ to: AppRoute.Executions.Root }))}>
+      <SynReactFlowViewportGuard returnTo={AppRoute.Executions.Root}>
         <SynPageHeader
           title={executionDetailPageHeading(execution, executionId)}
           docLink={executionsDocLink}
@@ -191,79 +65,88 @@ export default function ExecutionDetail() {
           }
           toolbar={
             <ExecutionDetailHeaderToolbar
-              showApprovalActionStrip={Boolean(currentApproval ?? isApprovalLoading)}
-              isApprovalLoading={isApprovalLoading}
-              isApprovalPanelOpen={approval.panelOpen}
-              onReviewClick={approval.open}
-              historyCardOpen={historyCardOpen}
-              onToggleHistory={toggleHistoryCard}
-              onBackToEditor={() => {
-                if (execution?.workflow_id) {
-                  detachPromise(
-                    navigate({ to: '/workflow-builder/$workflowId', params: { workflowId: execution.workflow_id } })
-                  )
-                }
-              }}
-              onCopyToEditor={() => copyToEditorDialog.open(undefined)}
-              isCancellable={isCancellable}
+              showApprovalActionStrip={Boolean(page.currentApproval ?? page.isApprovalLoading)}
+              isApprovalLoading={page.isApprovalLoading}
+              isApprovalPanelOpen={page.approval.panelOpen}
+              onReviewClick={page.approval.open}
+              showFormPromptActionStrip={Boolean(
+                page.isFormPromptLoading || page.currentFormPrompt?.status === 'pending'
+              )}
+              isFormPromptLoading={page.isFormPromptLoading}
+              isFormPromptPanelOpen={page.formPromptPanel.panelOpen}
+              onRespondClick={page.formPromptPanel.open}
+              historyCardOpen={page.historyCardOpen}
+              onToggleHistory={page.toggleHistoryCard}
+              editorTo={getWorkflowEditorRoute(execution?.workflow_id)}
+              onCopyToEditor={() => page.copyToEditorDialog.open(undefined)}
+              isCancellable={page.isCancellable}
               executionId={executionId}
               execution={execution}
-              onRetryFromFailureClick={retryPanel.open}
-              isRetryMode={retryPanel.isOpen}
+              onRetryFromFailureClick={page.retryPanel.open}
+              isRetryMode={page.retryPanel.isOpen}
             />
           }
         />
         <SynPageBody>
           <ExecutionDetailContent
             key={executionId}
-            historyCardOpen={historyCardOpen && !approval.panelOpen && !retryPanel.isOpen}
+            historyCardOpen={
+              page.historyCardOpen &&
+              !page.approval.panelOpen &&
+              !page.formPromptPanel.panelOpen &&
+              !page.retryPanel.isOpen
+            }
             approvalPanel={
-              !retryPanel.isOpen && approval.panelOpen && currentApproval ? (
-                <ApprovalSidePanel
-                  approval={currentApproval}
-                  message={approval.approvalMessage}
-                  activityNameMap={activityNameMap}
-                  onClose={approval.close}
-                  onDecisionSubmitted={approval.dismiss}
+              page.hasOpenExecutionSidePanel && !page.retryPanel.isOpen ? (
+                <ExecutionDetailSidePanel
+                  formPromptPanelOpen={page.formPromptPanel.panelOpen}
+                  currentFormPrompt={page.currentFormPrompt}
+                  formPromptNavigation={page.formPromptNavigation}
+                  formPromptIndex={page.formPromptIndex}
+                  formPromptCount={page.formPrompts.length}
+                  executionId={executionId}
+                  activityNameMap={page.activityNameMap}
+                  onFormPromptClose={page.formPromptPanel.close}
+                  onFormPromptSubmitted={page.formPromptPanel.dismiss}
+                  approvalPanelOpen={page.approval.panelOpen}
+                  currentApproval={page.currentApproval}
+                  approvalMessage={page.approval.approvalMessage}
+                  approvalNavigation={page.approvalNavigation}
+                  currentApprovalIndex={page.currentIndex}
+                  approvalCount={page.approvals.length}
+                  onApprovalClose={page.approval.close}
+                  onApprovalDecisionSubmitted={page.approval.dismiss}
                   onNavigate={(path) => detachPromise(navigate({ to: path }))}
-                  currentIndex={currentIndex}
-                  totalCount={approvals.length}
-                  hasPrev={approvalNavigation.hasPrev}
-                  hasNext={approvalNavigation.hasNext}
-                  onNavigatePrev={approvalNavigation.navigatePrev}
-                  onNavigateNext={approvalNavigation.navigateNext}
                 />
               ) : undefined
             }
-            retryPanelOpen={retryPanel.isOpen}
-            activityNameMap={activityNameMap}
-            activityTypeMap={activityTypeMap}
-            onRetryPanelClose={retryPanel.close}
-            workflow={workflow}
+            retryPanelOpen={page.retryPanel.isOpen}
+            activityNameMap={page.activityNameMap}
+            activityTypeMap={page.activityTypeMap}
+            onRetryPanelClose={page.retryPanel.close}
+            workflow={page.workflow}
             execution={execution}
-            activities={activities}
+            activities={page.activities}
             executionId={executionId}
-            executionsQuery={executionsQuery}
+            executionsQuery={page.executionsQuery}
             navigate={navigate}
-            filters={executionFilters}
-            onFilterChange={handleExecutionFilterChange}
-            paginationFooterProps={executionPaginationFooterProps}
-            onNodeClick={handleNodeClick}
-            selectedStepId={selectedStepId}
-            selectedStepName={selectedStepName}
-            onStepSelect={selectStep}
-            currentApprovalNodeId={
-              currentApproval ? canvasNodeIdFromApprovalNodeId(currentApproval.approval_node_id) : undefined
-            }
+            filters={page.executionFilters}
+            onFilterChange={page.handleExecutionFilterChange}
+            paginationFooterProps={page.executionPaginationFooterProps}
+            onNodeClick={page.onCanvasNodeClick}
+            selectedStepId={page.selectedNodeId}
+            selectedStepName={page.selectedNodeName}
+            onStepSelect={page.onActivityRowSelect}
+            currentApprovalNodeId={resolveWaitingNodeHighlightId(page.currentFormPrompt, page.currentApproval)}
           />
         </SynPageBody>
       </SynReactFlowViewportGuard>
 
       <CopyToEditorDialog
-        isOpen={copyToEditorDialog.isOpen}
-        onClose={copyToEditorDialog.close}
+        isOpen={page.copyToEditorDialog.isOpen}
+        onClose={page.copyToEditorDialog.close}
         onReplace={() => {
-          copyToEditorDialog.close()
+          page.copyToEditorDialog.close()
           if (execution?.workflow_id && executionId)
             detachPromise(
               navigate({
@@ -274,9 +157,9 @@ export default function ExecutionDetail() {
             )
         }}
         onFork={async () => {
-          const id = await forkAsNewWorkflow()
+          const id = await page.forkAsNewWorkflow()
           if (!id || !executionId) return
-          copyToEditorDialog.close()
+          page.copyToEditorDialog.close()
           detachPromise(
             navigate({
               to: '/workflow-builder/$workflowId',
@@ -285,7 +168,7 @@ export default function ExecutionDetail() {
             })
           )
         }}
-        isForkLoading={isForkLoading}
+        isForkLoading={page.isForkLoading}
       />
     </SynPage>
   )

@@ -1,6 +1,7 @@
 import type { OutputFieldDef } from '@syntara/contracts'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { PreviewFieldDef } from './effectiveOutputSchema'
 import { buildMockJsonSkeleton, parseJsonObject } from './mockDataUtils'
 
 const mockGetNodeOutputSchema = vi.fn<(nodeType: string) => OutputFieldDef[] | null>()
@@ -25,7 +26,7 @@ describe('buildMockJsonSkeleton', () => {
       { name: 'status', type: 'string', description: 'Status code' },
     ])
 
-    const result = buildMockJsonSkeleton('script_python', null)
+    const result = buildMockJsonSkeleton('script', null)
     const parsed: unknown = JSON.parse(result)
 
     expect(parsed).toEqual({
@@ -49,20 +50,70 @@ describe('buildMockJsonSkeleton', () => {
     })
   })
 
-  it('uses node type schema over provided schemaFields when both are present', () => {
+  it('uses provided schemaFields over node type schema when both are present', () => {
     mockGetNodeOutputSchema.mockReturnValue([{ name: 'stdout', type: 'string', description: 'Output' }])
 
     const schemaFields: OutputFieldDef[] = [{ name: 'fallback', type: 'string', description: 'Fallback' }]
 
-    const result = buildMockJsonSkeleton('script_python', schemaFields)
+    const result = buildMockJsonSkeleton('script', schemaFields)
     const parsed: unknown = JSON.parse(result)
 
-    expect(parsed).toEqual({ stdout: '' })
+    expect(parsed).toEqual({ fallback: '' })
+  })
+
+  it('nests configured children as an object of empty values', () => {
+    mockGetNodeOutputSchema.mockReturnValue(null)
+    const schemaFields: PreviewFieldDef[] = [
+      { name: 'status', type: 'string', description: '' },
+      {
+        name: 'response_data',
+        type: 'object',
+        description: '',
+        children: [
+          { name: 'email', type: 'string', description: '' },
+          { name: 'age', type: 'number', description: '' },
+        ],
+      },
+    ]
+
+    const parsed: unknown = JSON.parse(buildMockJsonSkeleton('form_prompt', schemaFields))
+
+    expect(parsed).toStrictEqual({ status: '', response_data: { email: '', age: '' } })
+  })
+
+  it('nests children recursively', () => {
+    const schemaFields: PreviewFieldDef[] = [
+      {
+        name: 'outer',
+        type: 'object',
+        description: '',
+        children: [
+          {
+            name: 'inner',
+            type: 'object',
+            description: '',
+            children: [{ name: 'leaf', type: 'string', description: '' }],
+          },
+        ],
+      },
+    ]
+
+    const parsed: unknown = JSON.parse(buildMockJsonSkeleton(null, schemaFields))
+
+    expect(parsed).toStrictEqual({ outer: { inner: { leaf: '' } } })
+  })
+
+  it('treats an empty children array as a plain empty value', () => {
+    const schemaFields: PreviewFieldDef[] = [{ name: 'response_data', type: 'object', description: '', children: [] }]
+
+    const parsed: unknown = JSON.parse(buildMockJsonSkeleton(null, schemaFields))
+
+    expect(parsed).toStrictEqual({ response_data: '' })
   })
 
   it('handles empty schema array', () => {
     mockGetNodeOutputSchema.mockReturnValue([])
-    expect(buildMockJsonSkeleton('script_python', null)).toBe('{}')
+    expect(buildMockJsonSkeleton('script', null)).toBe('{}')
   })
 
   it('handles schema with multiple field types', () => {

@@ -5,7 +5,13 @@ import type { Page } from '../fixtures'
 
 import { apiRequest, ensureProject, getAuthToken } from './api-core'
 
-type WorkflowStepDef = { id: string; type: string; name?: string; parameters: Record<string, unknown> }
+type WorkflowStepDef = {
+  id: string
+  type: string
+  name?: string
+  parameters: Record<string, unknown>
+  settings?: { timeout?: number }
+}
 type WorkflowEdgeDef = { from: string; to: string; from_port?: string }
 
 /** Create a workflow via the API. Returns the new workflow ID. */
@@ -111,9 +117,9 @@ export async function createBasicWorkflowViaApi(
           nodes: [
             {
               id: 'action_1',
-              type: 'script_python',
+              type: 'script',
               name: actionName,
-              parameters: { code: 'print("hello")' },
+              parameters: { language: 'python', code: 'print("hello")' },
             },
           ],
           edges: [{ from: 'trigger_1', to: 'action_1' }],
@@ -135,9 +141,9 @@ export async function createBasicWorkflowViaApi(
     nodes: [
       {
         id: 'action_1',
-        type: 'script_python',
+        type: 'script',
         name: actionName,
-        parameters: { code: 'print("hello")' },
+        parameters: { language: 'python', code: 'print("hello")' },
       },
     ],
     edges: [{ from: 'trigger_1', to: 'action_1' }],

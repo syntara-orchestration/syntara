@@ -30,10 +30,11 @@ vi.mock('@xyflow/react', () => ({
 
 describe('TaskReversedStepComponent', () => {
   const baseTaskNode = {
-    type: 'script_python',
+    type: 'script',
     id: 'task-reversed-1',
     name: 'Loop Back Task',
     parameters: {
+      language: 'python',
       code: 'print("hello")',
     },
   } as TaskActivity
@@ -64,7 +65,8 @@ describe('TaskReversedStepComponent', () => {
     it('renders executor type label', () => {
       render(<TaskReversedStepComponent {...createNodeProps(baseTaskNode)} />)
 
-      expect(screen.getByText('Python Script')).toBeInTheDocument()
+      // Script executor label
+      expect(screen.getByText('Script')).toBeInTheDocument()
     })
   })
 

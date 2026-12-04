@@ -10,28 +10,33 @@ nodes:
     type: parallel
 
   - id: task_a
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Task A"
 
   - id: task_b
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Task B"
 
   - id: task_c
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Task C"
 
   - id: task_d
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Task D"
 
   - id: task_e
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: echo "Task E"
 
   - id: join_majority

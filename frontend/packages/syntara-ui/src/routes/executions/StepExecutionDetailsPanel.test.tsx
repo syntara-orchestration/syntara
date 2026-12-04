@@ -1,3 +1,4 @@
+import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -231,6 +232,163 @@ describe('StepExecutionDetailsPanel', () => {
     expect(screen.getByText(/"VM provisioned successfully"/)).toBeInTheDocument()
   })
 
+  it('orders form-trigger parameters and response fields in each data view', async () => {
+    const user = userEvent.setup()
+    const fieldOrder = ['deployment_name', 'environment', 'id']
+    mockUseQuery.mockReturnValue({
+      data: {
+        resources: [
+          {
+            activity_name: 'form-trigger-1',
+            input_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
+            output_data: {
+              response_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
+            },
+            status: 'completed',
+          },
+        ],
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    })
+
+    render(
+      <StepExecutionDetailsPanel
+        {...defaultProps}
+        stepId="form-trigger-1"
+        stepName="Launch form"
+        stepType={TriggerTypeEnum.FORM_TRIGGER}
+        formFieldOrder={fieldOrder}
+      />,
+      { wrapper }
+    )
+
+    const [parametersJson, outputJson] = screen.getAllByRole('code')
+    const orderedFieldsPattern = /"deployment_name"[\s\S]*"environment"[\s\S]*"id"/
+    expect(parametersJson).toHaveTextContent(orderedFieldsPattern)
+    expect(outputJson).toHaveTextContent(orderedFieldsPattern)
+
+    const tableButtons = screen.getAllByRole('button', { name: 'Table' })
+    await user.click(tableButtons[0])
+    await user.click(tableButtons[1])
+    const grids = screen.getAllByRole('grid', { name: 'Input data' })
+    expect(
+      within(grids[0])
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent)
+    ).toEqual(fieldOrder)
+    expect(
+      within(grids[1])
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent)
+    ).toEqual(['response_data'])
+    expect(within(grids[1]).getByRole('row', { name: /"deployment_name"/ })).toHaveTextContent(orderedFieldsPattern)
+
+    const schemaButtons = screen.getAllByRole('button', { name: 'Schema' })
+    await user.click(schemaButtons[0])
+    await user.click(schemaButtons[1])
+    for (const tree of screen.getAllByRole('tree', { name: 'Input schema' })) {
+      const fieldNames = ['T deployment_name blue', 'T environment stage', 'T id 42']
+      const orderedFields = fieldNames.map((name) =>
+        within(tree).getByRole('treeitem', { name: new RegExp(`^${name}$`) })
+      )
+      expect(
+        within(tree).getAllByRole('treeitem', {
+          name: /^T (deployment_name blue|environment stage|id 42)$/,
+        })
+      ).toEqual(orderedFields)
+    }
+  })
+
+  it('leaves form-prompt parameters alone while ordering response_data', () => {
+    const fieldOrder = ['deployment_name', 'environment', 'id']
+    mockUseQuery.mockReturnValue({
+      data: {
+        resources: [
+          {
+            activity_name: 'form-prompt-1',
+            input_data: { id: 'prompt-1', form_definition: { fields: fieldOrder } },
+            output_data: {
+              status: 'submitted',
+              response_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
+            },
+            status: 'completed',
+          },
+        ],
+      },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    })
+
+    render(
+      <StepExecutionDetailsPanel
+        {...defaultProps}
+        stepId="form-prompt-1"
+        stepName="Intake form"
+        stepType={ActivityTypeEnum.FORM_PROMPT}
+        formFieldOrder={fieldOrder}
+      />,
+      { wrapper }
+    )
+
+    const [parametersJson, outputJson] = screen.getAllByRole('code')
+    expect(parametersJson).toHaveTextContent(/"id"[\s\S]*"form_definition"/)
+    expect(outputJson).toHaveTextContent(/"deployment_name"[\s\S]*"environment"[\s\S]*"id"/)
+  })
+
+  describe('pane layout', () => {
+    it('expanding parameters hides the output pane', async () => {
+      const user = userEvent.setup()
+      render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Expand parameters panel' }))
+
+      expect(screen.getByText('Parameters')).toBeInTheDocument()
+      expect(screen.queryByText('Output')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Restore parameters panel layout', pressed: true })).toBeInTheDocument()
+    })
+
+    it('expanding output hides the parameters pane', async () => {
+      const user = userEvent.setup()
+      render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Expand output panel' }))
+
+      expect(screen.getByText('Output')).toBeInTheDocument()
+      expect(screen.queryByText('Parameters')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Restore output panel layout', pressed: true })).toBeInTheDocument()
+    })
+
+    it('restores split layout from an expanded parameters pane', async () => {
+      const user = userEvent.setup()
+      render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Expand parameters panel' }))
+      await user.click(screen.getByRole('button', { name: 'Restore parameters panel layout' }))
+
+      expect(screen.getByText('Parameters')).toBeInTheDocument()
+      expect(screen.getByText('Output')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Expand parameters panel' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Expand output panel' })).toBeInTheDocument()
+    })
+
+    it('resets to split layout when stepId changes', async () => {
+      const user = userEvent.setup()
+      const { rerender } = render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Expand parameters panel' }))
+      expect(screen.queryByText('Output')).not.toBeInTheDocument()
+
+      rerender(<StepExecutionDetailsPanel {...defaultProps} stepId="provision_disk" stepName="Provision disk" />)
+
+      expect(screen.getByText('Parameters')).toBeInTheDocument()
+      expect(screen.getByText('Output')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Expand parameters panel' })).toBeInTheDocument()
+    })
+  })
+
   it('renders schema view when switching to Schema', async () => {
     const user = userEvent.setup()
     render(<StepExecutionDetailsPanel {...defaultProps} />, { wrapper })
@@ -402,7 +560,7 @@ describe('StepExecutionDetailsPanel', () => {
     expect(searchInputs[0]).toHaveValue('')
   })
 
-  it('renders running status without a separate step elapsed time', () => {
+  it('renders running status with elapsed time updating', () => {
     const propsWithRunning = {
       ...defaultProps,
       stepState: {
@@ -415,7 +573,7 @@ describe('StepExecutionDetailsPanel', () => {
     render(<StepExecutionDetailsPanel {...propsWithRunning} />, { wrapper })
 
     expect(screen.getByText('Running')).toBeInTheDocument()
-    expect(screen.queryByText(/Elapsed time:/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Elapsed time:/)).toBeInTheDocument()
   })
 
   it('renders failed status with error styling on output', () => {
@@ -626,7 +784,7 @@ describe('StepExecutionDetailsPanel', () => {
     })
 
     it('does not show AAP link for non-AAP step types', () => {
-      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script_python" />, { wrapper })
+      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script" />, { wrapper })
 
       expect(screen.queryByRole('link', { name: /View job in AAP/i })).not.toBeInTheDocument()
     })
@@ -735,7 +893,7 @@ describe('StepExecutionDetailsPanel', () => {
         refetch: vi.fn(),
       })
 
-      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script_python" />, { wrapper })
+      render(<StepExecutionDetailsPanel {...defaultProps} stepType="script" />, { wrapper })
 
       expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     })

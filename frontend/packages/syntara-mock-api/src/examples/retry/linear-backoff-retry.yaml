@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: linear-backoff-retry-test
 description: Test retry policy with linear backoff strategy
 
@@ -10,8 +10,9 @@ triggers:
 nodes:
   - id: flaky_task_linear
     name: Flaky Task with Linear Backoff
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       code: |
         # This script fails on first 2 attempts, succeeds on 3rd
         ATTEMPT_FILE="/tmp/linear_backoff_attempts_$WORKFLOW_ID"

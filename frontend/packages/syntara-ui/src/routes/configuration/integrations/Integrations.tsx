@@ -1,9 +1,8 @@
-import { Badge, Button, Truncate } from '@patternfly/react-core'
+import { Badge, Button, Switch, Tooltip, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiCheckCircleIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
 import type { IntegrationsAPI } from '@syntara/contracts'
-import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
@@ -20,6 +19,7 @@ import {
 } from '../../../components/panels/list/SynListPanel'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
+import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
 import { LinkCell } from '../../../components/table/LinkCell'
@@ -28,10 +28,8 @@ import type { FilterFieldDefinition } from '../../../types/filters'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 
-import { ExecutionPlaneEnabledState } from './ExecutionPlaneEnabledState'
 import { IntegrationDialogs } from './IntegrationDialogs'
 import { IntegrationEmptyState } from './IntegrationEmptyState'
-import { IntegrationEnabledSwitch } from './IntegrationEnabledSwitch'
 import {
   INTEGRATION_TYPE_LABELS,
   getIntegrationNameFilterDefinition,
@@ -39,7 +37,7 @@ import {
   getIntegrationTypeFilterDefinition,
 } from './integrationFilters'
 import { integrationDefaultSort, integrationTableColumns } from './integrationTableColumns'
-import { getBaseUrl, getEnabledResourceCount, isExecutionPlaneInfrastructure } from './integrationUtils'
+import { getBaseUrl, getEnabledResourceCount } from './integrationUtils'
 import { StatusLabel } from './StatusLabel'
 import { useIntegrationActions } from './useIntegrationActions'
 import { useIntegrationPermissions } from './useIntegrationPermissions'
@@ -52,7 +50,7 @@ function buildRowActions(
   deleteDialog: { open: (item: IntegrationRead) => void },
   permissions: ReturnType<typeof useIntegrationPermissions>
 ): KebabAction[] {
-  const actions: KebabAction[] = [
+  return [
     {
       key: 'validate',
       title: <IconLabel icon={<RhUiCheckCircleIcon />}>Validate integration</IconLabel>,
@@ -60,23 +58,16 @@ function buildRowActions(
       tooltipProps: permissions.canUpdate ? undefined : { content: permissions.tooltips.validate },
       onClick: permissions.canUpdate ? () => validateDialog.open(integration) : undefined,
     },
+    { key: 'separator', isSeparator: true },
+    {
+      key: 'delete',
+      title: <IconLabel icon={<RhUiTrashIcon />}>Delete integration</IconLabel>,
+      isDanger: true,
+      isAriaDisabled: !permissions.canDelete,
+      tooltipProps: permissions.canDelete ? undefined : { content: permissions.tooltips.delete },
+      onClick: permissions.canDelete ? () => deleteDialog.open(integration) : undefined,
+    },
   ]
-
-  if (!isExecutionPlaneInfrastructure(integration)) {
-    actions.push(
-      { key: 'separator', isSeparator: true },
-      {
-        key: 'delete',
-        title: <IconLabel icon={<RhUiTrashIcon />}>Delete integration</IconLabel>,
-        isDanger: true,
-        isAriaDisabled: !permissions.canDelete,
-        tooltipProps: permissions.canDelete ? undefined : { content: permissions.tooltips.delete },
-        onClick: permissions.canDelete ? () => deleteDialog.open(integration) : undefined,
-      }
-    )
-  }
-
-  return actions
 }
 
 function IntegrationsTableContent({
@@ -147,16 +138,23 @@ function IntegrationsTableContent({
               <DateCell dateString={integration.last_validated_at} />
             </Td>
             <Td dataLabel="State">
-              {isExecutionPlaneInfrastructure(integration) ? (
-                <ExecutionPlaneEnabledState enabled={integration.enabled} />
+              {permissions.isLoading || !permissions.canUpdate ? (
+                <Tooltip content={permissions.tooltips.enable}>
+                  <Switch
+                    id={`toggle-${integration.id}`}
+                    label={integration.enabled ? 'Enabled' : 'Disabled'}
+                    isChecked={integration.enabled ?? true}
+                    isDisabled
+                    aria-label={`Toggle ${integration.name}`}
+                  />
+                </Tooltip>
               ) : (
-                <IntegrationEnabledSwitch
-                  integration={integration}
-                  switchId={`toggle-${integration.id}`}
-                  canUpdate={permissions.canUpdate}
-                  isPermissionsLoading={permissions.isLoading}
-                  updateDeniedTooltip={permissions.tooltips.enable}
-                  onToggle={() => handleToggleEnabled(integration)}
+                <Switch
+                  id={`toggle-${integration.id}`}
+                  label={integration.enabled ? 'Enabled' : 'Disabled'}
+                  isChecked={integration.enabled ?? true}
+                  onChange={() => handleToggleEnabled(integration)}
+                  aria-label={`Toggle ${integration.name}`}
                 />
               )}
             </Td>
@@ -174,7 +172,6 @@ function IntegrationsTableContent({
 }
 
 export default function Integrations() {
-  const navigate = useNavigate()
   const docLink = useDocLink('integrations')
   const permissions = useIntegrationPermissions()
 
@@ -239,20 +236,15 @@ export default function Integrations() {
         toolbar={
           !isEmpty || hasActiveFilters ? (
             <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-              <Button
-                variant="primary"
-                icon={<RhUiAddIcon />}
-                isAriaDisabled={!permissions.canCreate}
-                onClick={
-                  permissions.canCreate
-                    ? () => {
-                        detachPromise(navigate({ to: AppRoute.Configuration.Integrations.Configure }))
-                      }
-                    : undefined
-                }
-              >
-                Configure integration
-              </Button>
+              {permissions.canCreate ? (
+                <SynLink to={AppRoute.Configuration.Integrations.Configure} variant="primary" icon={<RhUiAddIcon />}>
+                  Configure integration
+                </SynLink>
+              ) : (
+                <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+                  Configure integration
+                </Button>
+              )}
             </DisabledWithTooltip>
           ) : undefined
         }

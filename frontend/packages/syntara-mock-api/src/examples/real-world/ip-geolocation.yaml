@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: '2.0.0'
 name: ip-geolocation
 description: Fetch IP geolocation data and generate location report
 metadata:
@@ -34,8 +34,9 @@ nodes:
 
   - id: generate_report
     name: Generate Location Report
-    type: script_bash
+    type: script
     parameters:
+      language: bash
       environment:
         INPUT_IP: ${trigger.ip_address}
         INPUT_COUNTRY: ${fetch_location.body.country}
