@@ -180,13 +180,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             # propagates parent cancellation to the child before ParentClosePolicy
             # takes effect. Keep the new cancellation commands behind a patch so
             # existing executions replay their original cancellation path.
-            if workflow.patched(_PENDING_NODE_CANCELLATION_PATCH):
-                for task in pending_tasks.values():
-                    if not task.done():
-                        task.cancel()
-                if pending_tasks:
-                    await asyncio.gather(*pending_tasks.values(), return_exceptions=True)
-                self._cleanup_timeout_tasks()
+            await self._cancel_pending_nodes_on_workflow_cancellation(pending_tasks)
             await self._cancel_approval_requests()
             await self._cancel_agentic_invocations()
             raise
@@ -647,6 +641,17 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         for task in self._timeout_tasks.values():
             task.cancel()
         self._timeout_tasks.clear()
+
+    async def _cancel_pending_nodes_on_workflow_cancellation(self, pending_tasks: dict[str, asyncio.Task[Any]]) -> None:
+        """Cancel and join node tasks only for workflow histories with the patch marker."""
+        if not workflow.patched(_PENDING_NODE_CANCELLATION_PATCH):
+            return
+        for task in pending_tasks.values():
+            if not task.done():
+                task.cancel()
+        if pending_tasks:
+            await asyncio.gather(*pending_tasks.values(), return_exceptions=True)
+        self._cleanup_timeout_tasks()
 
     def _build_result(self, execution_id: str, include_node_results: bool) -> dict[str, Any]:  # noqa: FBT001
         """Build the final workflow execution result."""

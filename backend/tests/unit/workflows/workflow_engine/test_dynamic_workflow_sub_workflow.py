@@ -9,6 +9,7 @@ Covers:
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
@@ -35,6 +36,7 @@ from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity im
     SubWorkflowSetupActivity,
 )
 from syntara.workflows.workflow_engine.dynamic_workflow import (
+    _PENDING_NODE_CANCELLATION_PATCH,
     _SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH,
     OrchestratorWorkflow,
 )
@@ -1143,3 +1145,35 @@ class TestIdentityPropagation:
             await wf._execute_sub_workflow_node(node, node.parameters)
         args = mock_wf.execute_activity.call_args[1]["args"]
         assert args[3] == user_id
+
+
+@pytest.mark.usefixtures("_mock_temporal_workflow")
+class TestWorkflowCancellationPatch:
+    """Keep the new pending-node cancellation commands replay-safe."""
+
+    async def test_unpatched_history_keeps_pending_nodes_on_old_cancellation_path(self) -> None:
+        wf = _make_workflow_with_depth(0)
+        pending = asyncio.create_task(asyncio.Event().wait())
+        await asyncio.sleep(0)
+
+        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+            mock_wf.patched = MagicMock(return_value=False)
+            await wf._cancel_pending_nodes_on_workflow_cancellation({"sub_wf_node": pending})
+
+        mock_wf.patched.assert_called_once_with(_PENDING_NODE_CANCELLATION_PATCH)
+        assert not pending.cancelled()
+        pending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await pending
+
+    async def test_patched_history_cancels_and_joins_pending_nodes(self) -> None:
+        wf = _make_workflow_with_depth(0)
+        pending = asyncio.create_task(asyncio.Event().wait())
+        await asyncio.sleep(0)
+
+        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+            mock_wf.patched = MagicMock(return_value=True)
+            await wf._cancel_pending_nodes_on_workflow_cancellation({"sub_wf_node": pending})
+
+        mock_wf.patched.assert_called_once_with(_PENDING_NODE_CANCELLATION_PATCH)
+        assert pending.cancelled()
