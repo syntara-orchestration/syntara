@@ -340,7 +340,7 @@ class ActivitySyncService(
                     select(Execution)
                     .where(
                         or_(
-                            Execution.status == ExecutionStatus.RUNNING,
+                            col(Execution.status) == ExecutionStatus.RUNNING,
                             and_(
                                 col(Execution.status).in_(list(TERMINAL_EXECUTION_STATUSES)),
                                 running_subworkflow_exists,
