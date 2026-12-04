@@ -392,7 +392,7 @@ export interface components {
     UserCreate: {
       /**
        * Username
-       * @description Unique username
+       * @description Unique username. Stored in normalized form: Unicode NFKC, invisible characters removed, lowercased, surrounding whitespace trimmed and inner whitespace collapsed. The 255-character limit also applies to the normalized value.
        */
       username: string
       /**
@@ -437,7 +437,7 @@ export interface components {
     UserUpdate: {
       /**
        * Username
-       * @description Update username
+       * @description Update username. Stored in normalized form: Unicode NFKC, invisible characters removed, lowercased, surrounding whitespace trimmed and inner whitespace collapsed. The 255-character limit also applies to the normalized value.
        */
       username?: string | null
       /**

@@ -49,7 +49,16 @@ class UserCreate(SQLModel):
     Excludes auto-generated fields: id, created_at, updated_at, last_login, preferences.
     """
 
-    username: str = Field(..., min_length=1, max_length=FieldLimits.NAME_MAX_LENGTH, description="Unique username")
+    username: str = Field(
+        ...,
+        min_length=1,
+        max_length=FieldLimits.NAME_MAX_LENGTH,
+        description=(
+            "Unique username. Stored in normalized form: Unicode NFKC, invisible characters removed, "
+            "lowercased, surrounding whitespace trimmed and inner whitespace collapsed. "
+            "The 255-character limit also applies to the normalized value."
+        ),
+    )
     email: EmailStr | None = Field(default=None, max_length=FieldLimits.NAME_MAX_LENGTH, description="Email address")
     first_name: str | None = Field(
         default=None, max_length=FieldLimits.NAME_MAX_LENGTH, description="User's first name"
@@ -87,7 +96,14 @@ class UserUpdate(SQLModel):
     """
 
     username: str | None = Field(
-        None, min_length=1, max_length=FieldLimits.NAME_MAX_LENGTH, description="Update username"
+        None,
+        min_length=1,
+        max_length=FieldLimits.NAME_MAX_LENGTH,
+        description=(
+            "Update username. Stored in normalized form: Unicode NFKC, invisible characters removed, "
+            "lowercased, surrounding whitespace trimmed and inner whitespace collapsed. "
+            "The 255-character limit also applies to the normalized value."
+        ),
     )
     first_name: str | None = Field(
         None, min_length=1, max_length=FieldLimits.NAME_MAX_LENGTH, description="Update first name"
