@@ -5,7 +5,12 @@ from syntara.core.lib.url_validation import validate_url_no_ssrf
 from syntara.integrations.lib.in_cluster import in_cluster_kubernetes_api_hosts
 
 
-def validate_integration_url_no_ssrf(url: str, *, allow_http: bool = False) -> None:
+def validate_integration_url_no_ssrf(
+    url: str,
+    *,
+    allow_http: bool = False,
+    allow_loopback_http: bool = False,
+) -> None:
     """Validate an integration base_url to mitigate SSRF attacks.
 
     Thin wrapper over the shared core SSRF policy (:func:`validate_url_no_ssrf`) bound to
@@ -32,6 +37,7 @@ def validate_integration_url_no_ssrf(url: str, *, allow_http: bool = False) -> N
     Args:
         url: The URL to validate.
         allow_http: If True, allow HTTP scheme (from integration security settings).
+        allow_loopback_http: If True, allow loopback HTTP for supported integration types.
 
     Raises:
         ValueError: If the URL fails validation.
@@ -41,6 +47,7 @@ def validate_integration_url_no_ssrf(url: str, *, allow_http: bool = False) -> N
         url,
         allowed_hosts=[*get_settings().integration_url_allowed_hosts, *in_cluster_kubernetes_api_hosts()],
         allow_http=allow_http,
+        allow_loopback_http=allow_loopback_http,
     )
 
 
@@ -75,4 +82,9 @@ def validate_integration_configuration_no_ssrf(configuration: object) -> None:
     if not base_url:
         return
     allow_http = bool(getattr(configuration, "allow_http", False))
-    validate_integration_url_no_ssrf(base_url, allow_http=allow_http)
+    allow_loopback_http = bool(getattr(configuration, "allow_loopback_http", False))
+    validate_integration_url_no_ssrf(
+        base_url,
+        allow_http=allow_http,
+        allow_loopback_http=allow_loopback_http,
+    )

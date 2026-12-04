@@ -27,6 +27,7 @@ def _llm_payload(name: str | None = None, management_credential_id: UUID | None 
             "integration_type": "llm_provider",
             "base_url": "http://localhost:11434",
             "provider_hint": "custom",
+            "allow_http": True,
         },
     }
     if management_credential_id is not None:

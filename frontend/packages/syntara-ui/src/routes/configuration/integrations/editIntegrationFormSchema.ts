@@ -17,7 +17,7 @@ function validateUrl(
   }
   try {
     const parsed = new URL(url)
-    const allowLoopback = opts.allowLoopbackHttp ?? true
+    const allowLoopback = opts.allowLoopbackHttp ?? false
     const effectiveAllowHttp = (opts.allowHttp ?? false) || (allowLoopback && isLoopback(parsed.hostname))
     if (effectiveAllowHttp) {
       if (!/^https?:$/.test(parsed.protocol)) return 'Must be an HTTP or HTTPS URL'
@@ -89,6 +89,7 @@ export function buildEditSchema(requiresBaseUrl: boolean) {
           required: true,
           allowHttp: data.allow_http,
           fieldLabel: 'API URL',
+          allowLoopbackHttp: true,
         })
         if (err) ctx.addIssue({ code: z.ZodIssueCode.custom, message: err, path: ['base_url'] })
       }

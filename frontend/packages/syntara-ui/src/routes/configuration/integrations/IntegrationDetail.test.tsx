@@ -1342,7 +1342,7 @@ describe('IntegrationDetail', () => {
       render(<IntegrationDetail />, { wrapper })
 
       expect(screen.getByText('Security')).toBeInTheDocument()
-      expect(screen.getByText('HTTPS only')).toBeInTheDocument()
+      expect(screen.getByText('HTTPS only; loopback HTTP allowed')).toBeInTheDocument()
       expect(screen.queryByText(/TLS verification disabled/i)).not.toBeInTheDocument()
     })
 

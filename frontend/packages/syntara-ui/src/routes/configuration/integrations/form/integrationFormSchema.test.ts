@@ -620,7 +620,7 @@ describe('integrationFormSchema', () => {
     })
   })
 
-  describe('loopback addresses bypass HTTPS requirement', () => {
+  describe('loopback address HTTPS policy', () => {
     it.each([
       ['localhost', 'http://localhost:8080'],
       ['127.0.0.1', 'http://127.0.0.1:8080'],
@@ -634,7 +634,7 @@ describe('integrationFormSchema', () => {
       expect(result.success).toBe(true)
     })
 
-    it('AAP: accepts HTTP for localhost when allow_http is false', () => {
+    it('AAP: rejects HTTP for localhost when allow_http is false', () => {
       const result = integrationFormSchema.safeParse({
         ...validAapBase,
         name: 'AAP',
@@ -644,10 +644,13 @@ describe('integrationFormSchema', () => {
           ...securityDefaults,
         },
       })
-      expect(result.success).toBe(true)
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.message === 'Must be an HTTPS URL')).toBe(true)
+      }
     })
 
-    it('LLM: accepts HTTP localhost base_url when allow_http is false', () => {
+    it('LLM: rejects HTTP localhost base_url when allow_http is false', () => {
       const result = integrationFormSchema.safeParse({
         ...validLlmBase,
         name: 'Provider',
@@ -658,7 +661,10 @@ describe('integrationFormSchema', () => {
           ...securityDefaults,
         },
       })
-      expect(result.success).toBe(true)
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.message === 'Must be an HTTPS URL')).toBe(true)
+      }
     })
   })
 

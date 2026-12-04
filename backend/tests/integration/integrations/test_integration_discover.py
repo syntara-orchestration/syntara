@@ -50,6 +50,7 @@ def _llm_body(credential_id: str | None = None) -> dict[str, object]:
             "integration_type": "llm_provider",
             "base_url": "http://localhost:11434",
             "provider_hint": "custom",
+            "allow_http": True,
         },
     }
     if credential_id is not None:

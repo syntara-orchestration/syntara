@@ -55,9 +55,13 @@ def bypass_integration_ssrf_validation() -> Iterator[None]:
     # to the real function, so the safety-net call below is not itself patched.
     from syntara.integrations.lib.url_validation import validate_integration_url_no_ssrf
 
-    def _bypass(url: str, *, allow_http: bool = False) -> None:
+    def _bypass(url: str, *, allow_http: bool = False, allow_loopback_http: bool = False) -> None:
         if is_ssrf_probe(url):
-            validate_integration_url_no_ssrf(url, allow_http=allow_http)
+            validate_integration_url_no_ssrf(
+                url,
+                allow_http=allow_http,
+                allow_loopback_http=allow_loopback_http,
+            )
 
     with patch(_SSRF_CHOKE_POINT, side_effect=_bypass):
         yield
