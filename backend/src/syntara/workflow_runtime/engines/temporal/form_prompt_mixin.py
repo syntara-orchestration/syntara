@@ -325,7 +325,6 @@ class WorkflowFormPromptMixin:
         response_data = raw.get("response_data")
         responded_by = raw.get("responded_by")
         responded_at = raw.get("responded_at")
-        prompt_id = raw.get("prompt_id")
 
         form_prompt_output = FormPromptOutput(
             status=ActivityTerminalStatus.COMPLETED,
@@ -333,7 +332,6 @@ class WorkflowFormPromptMixin:
             response_data=response_data,
             responded_by=responded_by,
             responded_at=responded_at,
-            prompt_id=prompt_id,
         )
 
         output = apply_output_mapping(

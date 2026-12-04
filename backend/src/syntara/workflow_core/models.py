@@ -1107,7 +1107,6 @@ class FormPromptOutput(NodeOutput):
     response_data: dict[str, Any] | None = None
     responded_by: str | None = None
     responded_at: str | None = None
-    prompt_id: str | None = None
 
 
 class ConditionOutput(NodeOutput):
