@@ -51,6 +51,8 @@ async def test_record_bootstrap_password_resync_security_effects() -> None:
     mock_dispatch.assert_called_once()
     event = mock_dispatch.call_args.args[0]
     assert isinstance(event, PasswordResetEvent)
+    assert event.actor_username == "bootstrap-seed"
+    assert event.actor_source == "seed"
     assert event.target_username == BOOTSTRAP_ADMIN_USERNAME
     assert event.sessions_revoked == 2
 
