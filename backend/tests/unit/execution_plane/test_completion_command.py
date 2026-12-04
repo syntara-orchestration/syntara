@@ -391,7 +391,6 @@ async def test_partial_result_records_temporal_heartbeat_and_authorizes_partial_
         "workflow-id",
         "activity-id",
         ActivityStatus.RUNNING,
-        NodeType.SCRIPT_BASH,
     )
     temporal.get_async_activity_heartbeat_details.return_value = {}
     temporal.heartbeat_async_activity.return_value = True
@@ -439,7 +438,6 @@ async def test_partial_result_acknowledges_duplicate_sequence_without_heartbeati
         "workflow-id",
         "activity-id",
         ActivityStatus.RUNNING,
-        NodeType.SCRIPT_BASH,
     )
     temporal.get_async_activity_heartbeat_details.return_value = {
         "partial_result_attempt_generation": 4,

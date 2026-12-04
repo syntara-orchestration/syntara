@@ -15,11 +15,9 @@ from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import (
     CommandDependencyUnavailableError,
     CommandResourceNotFoundError,
-    CommandResourceStateError,
 )
 from syntara.execution_plane.commands.partial_result import PartialResult
 from syntara.execution_plane.utils import execution_plane_work_item_id
-from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.common import (
     HEARTBEAT_PARTIAL_OUTPUT_KEY,
     HEARTBEAT_PARTIAL_RESULT_ATTEMPT_GENERATION_KEY,
@@ -47,7 +45,7 @@ class PartialResultCommandHandler:
     async def _correlate_loop_activity(
         context: AOCommandContext,
         payload: PartialResult,
-    ) -> tuple[str, str, NodeType] | None:
+    ) -> tuple[str, str] | None:
         """Resolve a loop iteration from the dispatch context and stable work-item ID."""
         execution_id = payload.runtime_context.get("execution_id")
         temporal_activity_id = payload.runtime_context.get("temporal_activity_id")
@@ -61,9 +59,10 @@ class PartialResultCommandHandler:
             return None
 
         base_activity_id = strip_loop_iteration_suffixes(temporal_activity_id)
-        row = (
+        # Single-column selects yield scalars, not 1-tuples.
+        temporal_workflow_id = (
             await context.session.exec(
-                select(Execution.temporal_workflow_id, ActivityExecution.node_type)
+                select(Execution.temporal_workflow_id)
                 .join(Execution, col(ActivityExecution.execution_id) == col(Execution.id))
                 .where(
                     col(ActivityExecution.execution_id) == execution_uuid,
@@ -72,9 +71,9 @@ class PartialResultCommandHandler:
                 .with_for_update(of=ActivityExecution)
             )
         ).first()
-        if row is None:
+        if temporal_workflow_id is None:
             return None
-        return row[0], temporal_activity_id, NodeType(row[1])
+        return temporal_workflow_id, temporal_activity_id
 
     @staticmethod
     def _is_stale(payload: PartialResult, current: dict[str, Any]) -> bool:
@@ -111,7 +110,6 @@ class PartialResultCommandHandler:
                     Execution.temporal_workflow_id,
                     ActivityExecution.temporal_activity_id,
                     ActivityExecution.status,
-                    ActivityExecution.node_type,
                 )
                 .join(Execution, col(ActivityExecution.execution_id) == col(Execution.id))
                 .where(col(ActivityExecution.id) == payload.work_item_id)
@@ -124,16 +122,18 @@ class PartialResultCommandHandler:
             loop_row = await self._correlate_loop_activity(context, payload)
             if loop_row is None:
                 raise CommandResourceNotFoundError
-            temporal_workflow_id, temporal_activity_id, node_type = loop_row
+            temporal_workflow_id, temporal_activity_id = loop_row
         else:
-            temporal_workflow_id, temporal_activity_id, raw_activity_status, raw_node_type = row
+            temporal_workflow_id, temporal_activity_id, raw_activity_status = row
             activity_status = ActivityStatus(raw_activity_status)
-            node_type = NodeType(raw_node_type)
 
+        # Partial results are node-type agnostic: any Action may publish
+        # snapshots and any Action may publish none, so this handler does not
+        # gate on the node type. Correctness comes from the work-item
+        # correlation above plus the terminal-status, pending-activity, and
+        # staleness checks below.
         if activity_status in TERMINAL_ACTIVITY_STATUSES:
             return HandlingResult(resource=resource)
-        if node_type not in (NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH):
-            raise CommandResourceStateError
 
         temporal_service = context.temporal_service
         if temporal_service is None:

@@ -11,7 +11,6 @@ from syntara.execution_plane.commands.errors import CommandResourceNotFoundError
 from syntara.execution_plane.commands.partial_result import PartialResult
 from syntara.execution_plane.commands.partial_result_handler import PartialResultCommandHandler
 from syntara.execution_plane.utils import execution_plane_work_item_id
-from syntara.workflow_core.models import NodeType
 
 
 @pytest.mark.parametrize(
@@ -45,7 +44,7 @@ async def test_partial_result_uses_runtime_context_for_loop_iteration_activity()
     direct_lookup = MagicMock()
     direct_lookup.first.return_value = None
     base_activity_lookup = MagicMock()
-    base_activity_lookup.first.return_value = ("workflow-id", NodeType.SCRIPT_BASH)
+    base_activity_lookup.first.return_value = "workflow-id"
     session = AsyncMock()
     session.exec.side_effect = [direct_lookup, base_activity_lookup]
     temporal_service = AsyncMock()
