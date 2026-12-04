@@ -17,6 +17,11 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 
+from tests.helpers.execution_plane_settings import (
+    start_execution_plane_settings_patch,
+    stop_execution_plane_settings_patch,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -34,6 +39,8 @@ pytest_plugins = [
 
 def pytest_configure(config: pytest.Config) -> None:
     """Build the resource-actions registry once, after coverage tracking starts."""
+    start_execution_plane_settings_patch()
+
     from syntara.authz.resource_actions import _registry, build_resource_actions
 
     if _registry is None:
@@ -44,6 +51,11 @@ def pytest_configure(config: pytest.Config) -> None:
         _init_app = FastAPI()
         discover_and_register_routers(app=_init_app, prefix="", enable_validation=False)
         build_resource_actions(_init_app)
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    """Remove the unit-only Execution Plane Settings patch."""
+    stop_execution_plane_settings_patch()
 
 
 TEST_ENCRYPTION_KEY = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"

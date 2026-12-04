@@ -37,6 +37,10 @@ from syntara.authz.models.project import Project
 from syntara.authz.resolver import AUTHENTICATED_GROUP_NAME
 from syntara.core.models.group import Group
 from syntara.core.websocket.router import build_websocket_router
+from tests.helpers.execution_plane_settings import (
+    start_execution_plane_settings_patch,
+    stop_execution_plane_settings_patch,
+)
 
 pytest_plugins = [
     "tests.integration.fixtures.database",
@@ -54,6 +58,16 @@ pytest_plugins = [
 
 _MOTO_BUCKET = "orchestrator-integration-test"
 _MOTO_REGION = "us-east-1"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Install the integration-only Execution Plane Settings patch."""
+    start_execution_plane_settings_patch()
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    """Remove the integration-only Execution Plane Settings patch."""
+    stop_execution_plane_settings_patch()
 
 
 @pytest_asyncio.fixture(scope="session")
