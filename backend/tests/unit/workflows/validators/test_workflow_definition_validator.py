@@ -636,6 +636,29 @@ class TestCollectFindings:
         assert result.is_valid is True
         assert result.findings == []
 
+    def test_aap_workflow_job_template_use_input_variables_accepted(self, validator: WorkflowValidator) -> None:
+        """Verify accepts workflow job template nodes saved with use_input_variables."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "aap-workflow-use-input-variables",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "wf1",
+                    "type": "aap_workflow_job_template",
+                    "parameters": {
+                        "workflow_job_template_id": 1,
+                        "organization_name": "Default",
+                        "use_input_variables": True,
+                    },
+                },
+            ],
+            "edges": [{"from": "t1", "to": "wf1"}],
+        }
+        result = validator.collect_findings(definition)
+        assert result.is_valid is True
+        assert result.findings == []
+
     def test_multiple_schema_findings_per_node(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
             "schema_version": "2.1.0",
