@@ -2,6 +2,7 @@
  * Shared QA plan server.
  *   qa-run serve <plan.json> <local-app-url> [--resume <run-dir>]
  */
+import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
@@ -79,6 +80,12 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   if (resume !== undefined && inputPlan.execution === undefined)
     return refuse('Resume requires a structured execution plan')
   const structured = inputPlan.execution !== undefined
+  if (structured && spawnSync('zip', ['-v'], { stdio: 'ignore', timeout: 2000 }).status !== 0)
+    process.stderr.write('Warning: QA bundle export requires zip. Install it and add it to PATH.\n')
+  if (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', timeout: 2000 }).status !== 0)
+    process.stderr.write(
+      'Warning: QA video requires ffmpeg. Install it and add it to PATH, or attach screenshots instead.\n'
+    )
   const store: RunStore | null = structured
     ? await openRun({
         plan: inputPlan,
@@ -543,26 +550,7 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
   /** Send binary evidence or the bundled icon with a fixed media response type. */
   function sendMedia(response: ServerResponse, body: Buffer, type: EvidenceMediaType | 'image/svg+xml'): void {
     setDataHeaders(response)
-    switch (type) {
-      case 'image/png':
-        response.setHeader('Content-Type', 'image/png')
-        break
-      case 'image/jpeg':
-        response.setHeader('Content-Type', 'image/jpeg')
-        break
-      case 'image/webp':
-        response.setHeader('Content-Type', 'image/webp')
-        break
-      case 'video/mp4':
-        response.setHeader('Content-Type', 'video/mp4')
-        break
-      case 'video/webm':
-        response.setHeader('Content-Type', 'video/webm')
-        break
-      case 'image/svg+xml':
-        response.setHeader('Content-Type', 'image/svg+xml')
-        break
-    }
+    response.setHeader('Content-Type', type)
     streamData(response, body)
   }
 

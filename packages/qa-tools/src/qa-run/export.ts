@@ -549,7 +549,10 @@ export async function exportRun(request: ExportRequest): Promise<ExportResult> {
     )
     if (zipped.error !== undefined) {
       if ('code' in zipped.error && zipped.error.code === 'ENOENT')
-        throw new Error('Install zip and add it to PATH to export a QA run.', { cause: zipped.error })
+        throw new Error(
+          'The QA run is saved. Install zip and add it to PATH, then restart the QA server with --resume and retry /export.',
+          { cause: zipped.error }
+        )
       throw new Error(`Could not launch zip: ${zipped.error.message}`, { cause: zipped.error })
     }
     if (zipped.status !== 0) {

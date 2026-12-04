@@ -74,7 +74,7 @@ try {
       process.env['PATH'] = scratch
       await assert.rejects(
         exportRun({ baseHtml, plan, state, assets: [], recommendations: '', runId: 'missing-zip' }),
-        /Install zip and add it to PATH to export a QA run/
+        /The QA run is saved\. Install zip and add it to PATH, then restart the QA server with --resume and retry \/export/
       )
     } finally {
       if (path === undefined) delete process.env['PATH']

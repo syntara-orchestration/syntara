@@ -395,7 +395,9 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
       )
       if (run.error !== undefined) {
         if ('code' in run.error && run.error.code === 'ENOENT')
-          throw new Error('Install ffmpeg and add it to PATH to encode QA video.', { cause: run.error })
+          throw new Error('Install ffmpeg and add it to PATH before recording again, or attach screenshots instead.', {
+            cause: run.error,
+          })
         throw new Error(`Could not launch ffmpeg: ${run.error.message}`, { cause: run.error })
       }
       if (run.status !== 0) {

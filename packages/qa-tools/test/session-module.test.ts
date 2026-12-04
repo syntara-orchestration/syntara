@@ -114,7 +114,10 @@ exports.chromium = { launch: async () => browser }
     run.stdin.end(commands.map((command) => JSON.stringify(command)).join('\n') + '\n')
     assert.equal(await closed, 0, errors)
     assert.match(output, /"id":"error","ok":false,"error":"The page is on a browser error page/)
-    assert.match(output, /"id":"stop-video","ok":false,"error":"Install ffmpeg and add it to PATH/)
+    assert.match(
+      output,
+      /"id":"stop-video","ok":false,"error":"Install ffmpeg and add it to PATH before recording again, or attach screenshots instead/
+    )
     for (const id of ['overlay', 'recover', 'record', 'status', 'paused-recover', 'paused-status']) {
       assert.match(output, new RegExp(`"id":"${id}","ok":true`))
     }
