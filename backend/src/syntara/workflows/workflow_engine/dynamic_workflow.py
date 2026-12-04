@@ -71,6 +71,7 @@ from syntara.workflows.workflow_engine.utils.loop_iteration_ids import (
 _SUBWORKFLOW_ITERATION_IDS_PATCH = "subworkflow-iteration-unique-ids"
 _SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH = "subworkflow-completed-with-errors-success"
 _SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH = "subworkflow-node-execution-timeout"
+_PENDING_NODE_CANCELLATION_PATCH = "workflow-cancel-pending-node-tasks"
 
 # Trigger types allowed for dynamic dispatch via Temporal activities.
 # Each entry must have a corresponding @activity.defn with a matching name.
@@ -174,17 +175,18 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
 
         except asyncio.CancelledError:
             workflow.logger.info("Workflow cancelled, cleaning up pending approvals and agentic invocations")
-            # Node tasks are scheduled independently so the graph can run parallel
-            # branches. Cancel and join them before the root workflow closes; this
-            # is especially important for a sub-workflow node, whose task owns the
-            # awaited Temporal child workflow and must propagate parent cancellation
-            # to that child before ParentClosePolicy can take effect.
-            for task in pending_tasks.values():
-                if not task.done():
-                    task.cancel()
-            if pending_tasks:
-                await asyncio.gather(*pending_tasks.values(), return_exceptions=True)
-            self._cleanup_timeout_tasks()
+            # Cancel and join graph tasks before closing the root workflow. The
+            # sub-workflow node owns the awaited Temporal child workflow, so this
+            # propagates parent cancellation to the child before ParentClosePolicy
+            # takes effect. Keep the new cancellation commands behind a patch so
+            # existing executions replay their original cancellation path.
+            if workflow.patched(_PENDING_NODE_CANCELLATION_PATCH):
+                for task in pending_tasks.values():
+                    if not task.done():
+                        task.cancel()
+                if pending_tasks:
+                    await asyncio.gather(*pending_tasks.values(), return_exceptions=True)
+                self._cleanup_timeout_tasks()
             await self._cancel_approval_requests()
             await self._cancel_agentic_invocations()
             raise
