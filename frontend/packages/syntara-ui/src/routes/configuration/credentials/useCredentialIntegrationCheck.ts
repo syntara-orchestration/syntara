@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 
 import { integrationsClient } from '../../../client'
 
-type Integration = IntegrationsAPI.components['schemas']['IntegrationRead']
+type Integration = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
 
 type CredentialIntegrationCheck = {
   affectedIntegrations: Integration[]
@@ -20,7 +20,7 @@ type CredentialIntegrationCheck = {
 export function useCredentialIntegrationCheck(credentialId: string | null): CredentialIntegrationCheck {
   const integrationsQuery = integrationsClient.useQuery(
     'get',
-    '/integrations',
+    '/integration_catalog',
     { params: { query: { management_credential_id: credentialId ?? '' } } },
     { enabled: !!credentialId }
   )

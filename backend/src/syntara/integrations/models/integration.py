@@ -31,13 +31,17 @@ _ENABLED_DESCRIPTION = "Whether the integration is active"
 _CONFIGURATION_DESCRIPTION = "Integration-specific configuration"
 
 
-class IntegrationType(StrEnum):
+class CatalogIntegrationType(StrEnum):
     """Type of external integration."""
 
     MCP_SERVER = "mcp_server"
     LLM_PROVIDER = "llm_provider"
     ANSIBLE_AUTOMATION_PLATFORM = "ansible_automation_platform"
     OPENSHIFT = "openshift"
+    HTTP = "http"
+
+
+IntegrationType = CatalogIntegrationType
 
 
 class IntegrationStatus(StrEnum):
@@ -392,7 +396,7 @@ class IntegrationCreate(SQLModel):
         return self
 
 
-class IntegrationRead(UserReferenceFieldsMixin, NamedResource, UserOwnedResource):
+class CatalogIntegrationRead(UserReferenceFieldsMixin, NamedResource, UserOwnedResource):
     """Schema for integration API responses."""
 
     created_by: UserReference | UUID | str | None = Field(default=None, description="User who created the integration")  # type: ignore[assignment]
@@ -427,6 +431,9 @@ class IntegrationRead(UserReferenceFieldsMixin, NamedResource, UserOwnedResource
     enabled_tool_count: int = Field(default=0, description="Number of enabled tools linked to this integration")
     total_model_count: int = Field(default=0, description="Total number of models linked to this integration")
     enabled_model_count: int = Field(default=0, description="Number of enabled models linked to this integration")
+
+
+IntegrationRead = CatalogIntegrationRead
 
 
 class IntegrationUpdate(SQLModel):
@@ -505,8 +512,11 @@ class IntegrationTestConnection(SQLModel):
         return self
 
 
-class IntegrationListResponse(ResourcesResponse[IntegrationRead]):
+class CatalogIntegrationListResponse(ResourcesResponse[IntegrationRead]):
     """Paginated list response for integrations."""
+
+
+IntegrationListResponse = CatalogIntegrationListResponse
 
 
 class RefreshResult(SQLModel):

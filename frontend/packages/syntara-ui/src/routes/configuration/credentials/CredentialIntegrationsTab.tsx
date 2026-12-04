@@ -19,7 +19,7 @@ import { StatusLabel } from '../integrations/StatusLabel'
 import { expandableRowIds, hasTrimmedDescription, relatedResourceRowId } from './credentialRelatedTableUtils'
 import { DescriptionExpandableContent } from './DescriptionExpandableContent'
 
-type Integration = IntegrationsAPI.components['schemas']['IntegrationRead']
+type Integration = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
 
 type CredentialIntegrationsTabProps = {
   credentialId: string
@@ -122,7 +122,7 @@ function IntegrationsTable({
 export function CredentialIntegrationsTab({ credentialId }: Readonly<CredentialIntegrationsTabProps>) {
   const { paginate, getFooterProps } = useClientPagination()
 
-  const query = integrationsClient.useQuery('get', '/integrations', {
+  const query = integrationsClient.useQuery('get', '/integration_catalog', {
     params: { query: { management_credential_id: credentialId } },
   })
   const integrations = query.data?.resources ?? []

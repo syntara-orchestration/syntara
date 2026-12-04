@@ -1028,6 +1028,427 @@ paths:
       tags:
         - Integrations
 
+  /http_integrations:
+    get:
+      summary: List HTTP integrations
+      description: |-
+        List integrations with filtering and pagination.
+      operationId: list_http_integrations
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: read
+      parameters:
+        - $ref: "../base/shared-resources.openapi.yaml#/components/parameters/limitParam"
+        - $ref: "../base/shared-resources.openapi.yaml#/components/parameters/cursorParam"
+        - $ref: "../base/shared-resources.openapi.yaml#/components/parameters/sortParam"
+        - $ref: "../base/shared-resources.openapi.yaml#/components/parameters/includeTotalParam"
+        - name: integration_type
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/CatalogIntegrationType'
+              - type: "null"
+            title: Integration Type
+          description: Filter by integration type
+        - name: validation_status
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/IntegrationStatus'
+              - type: "null"
+            title: Validation Status
+          description: Filter by validation status
+        - name: enabled
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: boolean
+              - type: "null"
+            description: Filter by enabled status
+            title: Enabled
+          description: Filter by enabled status
+        - name: scope
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/IntegrationScope'
+              - type: "null"
+            title: Scope
+          description: Filter by visibility scope
+        - name: management_credential_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                format: uuid
+              - type: "null"
+            title: Management Credential Id
+          description: Filter by management credential ID (credential used for admin operations like validation and tool/model discovery)
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                format: uuid
+              - type: "null"
+            title: Project Id
+          description: Filter to integrations that are global or assigned to this project. Restricted to projects the user has RBAC access to; querying inaccessible projects returns only global integrations.
+      responses:
+        "200":
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HTTPIntegrationListResponse"
+        "400":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
+        "401":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError"
+        "404":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/NotFoundError"
+        "409":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ConflictError"
+        "422":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
+        "500":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "429":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+
+      security:
+        - bearerAuth: []
+    post:
+      summary: Create HTTP integration
+      description: |-
+        Create a new integration.
+      operationId: create_http_integration
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HTTPIntegrationCreate"
+      responses:
+        "201":
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HTTPIntegrationRead"
+        "400":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
+        "401":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError"
+        "404":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/NotFoundError"
+        "409":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ConflictError"
+        "422":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
+        "500":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "429":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+
+      security:
+        - bearerAuth: []
+  /http_integrations/{integration_id}:
+    get:
+      summary: Get HTTP integration
+      description: |-
+        Get an integration by ID.
+      operationId: get_http_integration
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: read
+      parameters:
+        - name: integration_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Integration Id
+      responses:
+        "200":
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HTTPIntegrationRead"
+        "400":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
+        "401":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError"
+        "404":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/NotFoundError"
+        "409":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ConflictError"
+        "422":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
+        "500":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "429":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+
+      security:
+        - bearerAuth: []
+    patch:
+      summary: Update HTTP integration
+      description: |-
+        Update an HTTP integration.
+      operationId: update_http_integration
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: update
+      parameters:
+        - name: integration_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Integration Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HTTPIntegrationUpdate"
+      responses:
+        "200":
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HTTPIntegrationRead"
+        "400":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
+        "401":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError"
+        "404":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/NotFoundError"
+        "409":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ConflictError"
+        "422":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
+        "500":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "429":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+
+      security:
+        - bearerAuth: []
+    delete:
+      summary: Delete HTTP integration
+      description: Delete an integration.
+      operationId: delete_http_integration
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: delete
+      parameters:
+        - name: integration_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Integration Id
+      responses:
+        "204":
+          description: Successful Response
+        "400":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
+        "401":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError"
+        "404":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/NotFoundError"
+        "409":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ConflictError"
+        "422":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
+        "500":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "429":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+
+      security:
+        - bearerAuth: []
+
+  /integration_catalog:
+    get:
+      summary: List catalog integrations
+      description: |-
+        List integrations with filtering and pagination.
+      operationId: list_catalog_integrations
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: read
+      parameters:
+        - $ref: "../base/shared-resources.openapi.yaml#/components/parameters/limitParam"
+        - $ref: "../base/shared-resources.openapi.yaml#/components/parameters/cursorParam"
+        - $ref: "../base/shared-resources.openapi.yaml#/components/parameters/sortParam"
+        - $ref: "../base/shared-resources.openapi.yaml#/components/parameters/includeTotalParam"
+        - name: integration_type
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/CatalogIntegrationType'
+              - type: "null"
+            title: Integration Type
+          description: Filter by integration type
+        - name: validation_status
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/IntegrationStatus'
+              - type: "null"
+            title: Validation Status
+          description: Filter by validation status
+        - name: enabled
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: boolean
+              - type: "null"
+            description: Filter by enabled status
+            title: Enabled
+          description: Filter by enabled status
+        - name: scope
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/IntegrationScope'
+              - type: "null"
+            title: Scope
+          description: Filter by visibility scope
+        - name: management_credential_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                format: uuid
+              - type: "null"
+            title: Management Credential Id
+          description: Filter by management credential ID (credential used for admin operations like validation and tool/model discovery)
+        - name: project_id
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: string
+                format: uuid
+              - type: "null"
+            title: Project Id
+          description: Filter to integrations that are global or assigned to this project. Restricted to projects the user has RBAC access to; querying inaccessible projects returns only global integrations.
+      responses:
+        "200":
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogIntegrationListResponse"
+        "400":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
+        "401":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError"
+        "404":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/NotFoundError"
+        "409":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ConflictError"
+        "422":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
+        "500":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "429":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+
+      security:
+        - bearerAuth: []
+  /integration_catalog/{integration_id}:
+    get:
+      summary: Get catalog integration
+      description: |-
+        Get an integration by ID.
+      operationId: get_catalog_integration
+      tags:
+        - Integrations
+      x-app-permission:
+        resource: integration
+        action: read
+      parameters:
+        - name: integration_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            title: Integration Id
+      responses:
+        "200":
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CatalogIntegrationRead"
+        "400":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadRequestError"
+        "401":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ForbiddenError"
+        "404":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/NotFoundError"
+        "409":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ConflictError"
+        "422":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
+        "500":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "429":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+
+      security:
+        - bearerAuth: []
+
 components:
   schemas:
     IntegrationType:
@@ -1037,8 +1458,6 @@ components:
         - llm_provider
         - ansible_automation_platform
         - openshift
-      title: IntegrationType
-      description: Type of external integration.
 
     IntegrationStatus:
       type: string
@@ -1335,7 +1754,7 @@ components:
       additionalProperties: false
       properties:
         integration_type:
-          $ref: "#/components/schemas/IntegrationType"
+          $ref: "#/components/schemas/CatalogIntegrationType"
           description: Type of external integration
         configuration:
           description: Integration-specific configuration
@@ -1346,11 +1765,13 @@ components:
               llm_provider: "#/components/schemas/LLMProviderConfiguration"
               ansible_automation_platform: "#/components/schemas/AAPConfiguration"
               openshift: "#/components/schemas/OpenShiftConfiguration"
+              http: "#/components/schemas/HTTPConfiguration"
           oneOf:
             - $ref: "#/components/schemas/MCPServerConfigurationInput"
             - $ref: "#/components/schemas/LLMProviderConfiguration"
             - $ref: "#/components/schemas/AAPConfiguration"
             - $ref: "#/components/schemas/OpenShiftConfiguration"
+            - $ref: "#/components/schemas/HTTPConfiguration"
           title: Configuration
         credential_id:
           anyOf:
@@ -1602,6 +2023,40 @@ components:
       required:
         - base_url
       title: AAPConfiguration
+      type: object
+
+    HTTPConfiguration:
+      additionalProperties: false
+      description: HTTPS origin for credentialed HTTP workloads.
+      properties:
+        allow_http:
+          default: false
+          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          title: Allow Http
+          type: boolean
+        insecure_skip_tls_verify:
+          default: false
+          description: Disable TLS certificate verification for connections to this integration.
+          title: Insecure Skip Tls Verify
+          type: boolean
+        ca_certificate:
+          anyOf:
+            - type: string
+            - type: 'null'
+          description: PEM-encoded CA certificate to trust for this integration's TLS connections.
+          title: Ca Certificate
+        integration_type:
+          const: http
+          default: http
+          title: Integration Type
+          type: string
+        base_url:
+          description: Authorized HTTPS origin for HTTP requests
+          title: Base Url
+          type: string
+      required:
+        - base_url
+      title: HTTPConfiguration
       type: object
 
     OpenShiftConfiguration:
@@ -2118,6 +2573,397 @@ components:
       $ref: '../tool_manager/openapi.yaml#/components/schemas/ToolBulkUpdate'
     ToolBulkUpdateResponse:
       $ref: '../tool_manager/openapi.yaml#/components/schemas/ToolBulkUpdateResponse'
+
+    CatalogIntegrationType:
+      type: string
+      enum:
+        - mcp_server
+        - llm_provider
+        - ansible_automation_platform
+        - openshift
+        - http
+      title: CatalogIntegrationType
+      description: Type of external integration.
+
+    CatalogIntegrationRead:
+      description: Schema for integration API responses.
+      additionalProperties: false
+      allOf:
+        - $ref: "../base/shared-resources.openapi.yaml#/components/schemas/NamedResource"
+        - type: object
+          title: CatalogIntegrationRead
+          required:
+            - integration_type
+            - configuration
+          properties:
+            created_by:
+              anyOf:
+                - $ref: "../base/shared-resources.openapi.yaml#/components/schemas/UserReference"
+                - type: "null"
+              description: User who created the integration
+              readOnly: true
+              title: Created By
+            updated_by:
+              anyOf:
+                - $ref: "../base/shared-resources.openapi.yaml#/components/schemas/UserReference"
+                - type: "null"
+              description: User who last modified the integration
+              readOnly: true
+              title: Updated By
+            integration_type:
+              $ref: '#/components/schemas/CatalogIntegrationType'
+            enabled:
+              type: boolean
+              title: Enabled
+              default: true
+            validation_status:
+              $ref: '#/components/schemas/IntegrationStatus'
+              default: unknown
+            scope:
+              $ref: '#/components/schemas/IntegrationScope'
+              default: global
+            configuration:
+              oneOf:
+                - $ref: '#/components/schemas/MCPServerConfigurationInput'
+                - $ref: '#/components/schemas/LLMProviderConfiguration'
+                - $ref: '#/components/schemas/AAPConfiguration'
+                - $ref: '#/components/schemas/OpenShiftConfiguration'
+                - $ref: '#/components/schemas/HTTPConfiguration'
+              title: Configuration
+              description: Integration-specific configuration
+              discriminator:
+                propertyName: integration_type
+                mapping:
+                  ansible_automation_platform: '#/components/schemas/AAPConfiguration'
+                  llm_provider: '#/components/schemas/LLMProviderConfiguration'
+                  mcp_server: '#/components/schemas/MCPServerConfigurationInput'
+                  openshift: '#/components/schemas/OpenShiftConfiguration'
+                  http: '#/components/schemas/HTTPConfiguration'
+            last_validated_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              title: Last Validated At
+            management_credential_id:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: "null"
+              title: Management Credential Id
+            validation_error:
+              anyOf:
+                - type: string
+                - type: "null"
+              title: Validation Error
+            refresh_status:
+              anyOf:
+                - $ref: '#/components/schemas/IntegrationRefreshStatus'
+                - type: "null"
+            last_refreshed_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              title: Last Refreshed At
+            last_successful_refresh_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              title: Last Successful Refresh At
+            refresh_error:
+              anyOf:
+                - type: string
+                - type: "null"
+              title: Refresh Error
+            project_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+              title: Project Ids
+              description: IDs of projects this integration is assigned to (empty for global scope)
+            total_tool_count:
+              type: integer
+              default: 0
+              title: Total Tool Count
+              description: Total number of tools linked to this integration
+            enabled_tool_count:
+              type: integer
+              default: 0
+              title: Enabled Tool Count
+              description: Number of enabled tools linked to this integration
+            total_model_count:
+              type: integer
+              default: 0
+              title: Total Model Count
+              description: Total number of models linked to this integration
+            enabled_model_count:
+              type: integer
+              default: 0
+              title: Enabled Model Count
+              description: Number of enabled models linked to this integration
+
+    HTTPIntegrationRead:
+      description: Return an HTTP integration.
+      additionalProperties: false
+      allOf:
+        - $ref: "../base/shared-resources.openapi.yaml#/components/schemas/NamedResource"
+        - type: object
+          title: HTTPIntegrationRead
+          required:
+            - integration_type
+            - configuration
+          properties:
+            created_by:
+              anyOf:
+                - $ref: "../base/shared-resources.openapi.yaml#/components/schemas/UserReference"
+                - type: "null"
+              description: User who created the integration
+              readOnly: true
+              title: Created By
+            updated_by:
+              anyOf:
+                - $ref: "../base/shared-resources.openapi.yaml#/components/schemas/UserReference"
+                - type: "null"
+              description: User who last modified the integration
+              readOnly: true
+              title: Updated By
+            integration_type:
+              type: string
+              const: http
+              title: Integration Type
+            enabled:
+              type: boolean
+              title: Enabled
+              default: true
+            validation_status:
+              $ref: '#/components/schemas/IntegrationStatus'
+              default: unknown
+            scope:
+              $ref: '#/components/schemas/IntegrationScope'
+              default: global
+            configuration:
+              $ref: '#/components/schemas/HTTPConfiguration'
+            last_validated_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              title: Last Validated At
+            management_credential_id:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: "null"
+              title: Management Credential Id
+            validation_error:
+              anyOf:
+                - type: string
+                - type: "null"
+              title: Validation Error
+            refresh_status:
+              anyOf:
+                - $ref: '#/components/schemas/IntegrationRefreshStatus'
+                - type: "null"
+            last_refreshed_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              title: Last Refreshed At
+            last_successful_refresh_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              title: Last Successful Refresh At
+            refresh_error:
+              anyOf:
+                - type: string
+                - type: "null"
+              title: Refresh Error
+            project_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+              title: Project Ids
+              description: IDs of projects this integration is assigned to (empty for global scope)
+            total_tool_count:
+              type: integer
+              default: 0
+              title: Total Tool Count
+              description: Total number of tools linked to this integration
+            enabled_tool_count:
+              type: integer
+              default: 0
+              title: Enabled Tool Count
+              description: Number of enabled tools linked to this integration
+            total_model_count:
+              type: integer
+              default: 0
+              title: Total Model Count
+              description: Total number of models linked to this integration
+            enabled_model_count:
+              type: integer
+              default: 0
+              title: Enabled Model Count
+              description: Number of enabled models linked to this integration
+
+    HTTPIntegrationCreate:
+      description: Create an HTTP integration.
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Name
+          description: Human-readable name for the integration
+        description:
+          anyOf:
+            - type: string
+              maxLength: 2000
+            - type: "null"
+          title: Description
+          description: Detailed description of the integration
+        integration_type:
+          type: string
+          const: http
+          title: Integration Type
+        configuration:
+          $ref: '#/components/schemas/HTTPConfiguration'
+        management_credential_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+          title: Management Credential Id
+          description: Optional credential for admin operations
+        enabled:
+          type: boolean
+          title: Enabled
+          description: Whether the integration is active
+          default: true
+        scope:
+          $ref: '#/components/schemas/IntegrationScope'
+          description: "Visibility scope: global or project"
+          default: global
+        labels:
+          additionalProperties:
+            type: string
+          type: object
+          title: Labels
+          description: Key-value labels
+        discovered_tools:
+          anyOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/InitialToolSelection'
+              maxItems: 200
+            - type: "null"
+          title: Discovered Tools
+          description: Tools discovered during setup with enabled/disabled selections
+        discovered_models:
+          anyOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/InitialModelSelection'
+            - type: "null"
+          title: Discovered Models
+          description: Models discovered during setup with enabled/disabled selections
+      required:
+        - name
+        - integration_type
+        - configuration
+      title: HTTPIntegrationCreate
+      type: object
+
+    HTTPIntegrationUpdate:
+      description: Update an HTTP integration.
+      additionalProperties: false
+      properties:
+        name:
+          anyOf:
+            - type: string
+              maxLength: 255
+              minLength: 1
+            - type: "null"
+          title: Name
+          description: Human-readable name for the integration
+        description:
+          anyOf:
+            - type: string
+              maxLength: 2000
+            - type: "null"
+          title: Description
+          description: Detailed description of the integration
+        configuration:
+          anyOf:
+            - $ref: '#/components/schemas/HTTPConfiguration'
+            - type: "null"
+        management_credential_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: "null"
+          title: Management Credential Id
+          description: Optional credential for admin operations
+        enabled:
+          anyOf:
+            - type: boolean
+            - type: "null"
+          title: Enabled
+          description: Whether the integration is active
+        scope:
+          anyOf:
+            - $ref: '#/components/schemas/IntegrationScope'
+            - type: "null"
+          description: "Visibility scope: global or project"
+        labels:
+          anyOf:
+            - additionalProperties:
+                type: string
+              type: object
+            - type: "null"
+          title: Labels
+          description: Key-value labels
+      title: HTTPIntegrationUpdate
+      type: object
+
+    CatalogIntegrationListResponse:
+      allOf:
+        - $ref: "../base/shared-resources.openapi.yaml#/components/schemas/ResourcesResponseBase"
+        - type: object
+          required:
+            - resources
+          properties:
+            resources:
+              type: array
+              items:
+                $ref: '#/components/schemas/CatalogIntegrationRead'
+              title: Resources
+              description: Array of resources in current page
+      title: CatalogIntegrationListResponse
+      description: Paginated list response for integrations.
+
+    HTTPIntegrationListResponse:
+      allOf:
+        - $ref: "../base/shared-resources.openapi.yaml#/components/schemas/ResourcesResponseBase"
+        - type: object
+          required:
+            - resources
+          properties:
+            resources:
+              type: array
+              items:
+                $ref: '#/components/schemas/HTTPIntegrationRead'
+              title: Resources
+              description: Array of resources in current page
+      title: HTTPIntegrationListResponse
+      description: Paginated list of HTTP integrations.
 
   securitySchemes:
     bearerAuth:

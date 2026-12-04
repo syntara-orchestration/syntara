@@ -63,7 +63,7 @@ import { type IntegrationPermissions, useIntegrationPermissions } from './useInt
 import { useItemSelection } from './useItemSelection'
 import { useResourcesSave } from './useResourcesSave'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
+type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
 
 function IntegrationProjectsList({ integrationId }: Readonly<{ integrationId: string }>) {
   const { data, isPending } = integrationsClient.useQuery('get', '/integrations/{integration_id}/projects', {
@@ -286,7 +286,7 @@ function shouldShowResourcesFooter(
   return tools.length > 0
 }
 
-function hasResourcesTab(integration: IntegrationsAPI.components['schemas']['IntegrationRead']): boolean {
+function hasResourcesTab(integration: IntegrationsAPI.components['schemas']['CatalogIntegrationRead']): boolean {
   return isLLMProvider(integration) || integration.integration_type === IntegrationTypeEnum.MCP_SERVER
 }
 
@@ -302,7 +302,7 @@ export function IntegrationDetail() {
 
   const query = integrationsClient.useQuery(
     'get',
-    '/integrations/{integration_id}',
+    '/integration_catalog/{integration_id}',
     { params: { path: { integration_id: integrationId } } },
     { enabled: integrationId.length > 0 }
   )

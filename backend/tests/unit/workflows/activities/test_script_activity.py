@@ -15,11 +15,16 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from syntara.execution_plane.client import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
+from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity as activity_module
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
+    _work_runtime_context as build_runtime_context,
+)
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPUT_BYTES_KEY, ENGINE_TIMEOUT_SECONDS_KEY
 
 ACTIVITY_INFO_PATH = "syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity.activity.info"
 EXECUTION_ID = "00000000-0000-0000-0000-000000000010"
+NODE_ID = "unit-activity"
 WORK_ITEM_ID = uuid5(UUID(EXECUTION_ID), "unit-activity")
 EXECUTION_TARGET_ID = UUID("00000000-0000-0000-0000-000000000030")
 
@@ -108,6 +113,7 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
             AsyncMock(
                 return_value=SimpleNamespace(
                     name="script-bash",
+                    node_type=NodeType.SCRIPT_BASH,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_plugin_manifest(),
@@ -141,7 +147,7 @@ class TestScriptActivityValidation:
     async def test_invalid_config_is_non_retryable(self, input_config: dict[str, str]) -> None:
         """Invalid script fields fail before AO contacts the remote service."""
         with pytest.raises(ApplicationError) as exc_info:
-            await activity_module.execute_bash_script_activity(input_config, None, EXECUTION_ID)
+            await activity_module.execute_bash_script_activity(input_config, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
         assert _FakeEPClient.submissions == []
@@ -149,7 +155,7 @@ class TestScriptActivityValidation:
     @pytest.mark.asyncio
     async def test_invalid_execution_id_is_non_retryable(self) -> None:
         with pytest.raises(ApplicationError) as exc_info:
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, "invalid")
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, "invalid", NODE_ID)
         assert exc_info.value.type == "ConfigError"
         assert _FakeEPClient.submissions == []
 
@@ -162,6 +168,7 @@ class TestScriptActivityValidation:
             AsyncMock(
                 return_value=SimpleNamespace(
                     name="script-bash",
+                    node_type=NodeType.SCRIPT_BASH,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_plugin_manifest(require_environment=True),
@@ -169,7 +176,7 @@ class TestScriptActivityValidation:
             ),
         ):
             with pytest.raises(ApplicationError) as exc_info:
-                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
 
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
@@ -187,7 +194,7 @@ class TestScriptActivityDispatch:
             {"id": "00000000-0000-0000-0000-000000000002", "status": "completed", "result": expected}
         ]
 
-        result = await activity_module.execute_bash_script_activity({"code": "echo ok"}, None, EXECUTION_ID)
+        result = await activity_module.execute_bash_script_activity({"code": "echo ok"}, None, EXECUTION_ID, NODE_ID)
 
         assert result == expected
         assert len(_FakeEPClient.submissions) == 1
@@ -205,6 +212,7 @@ class TestScriptActivityDispatch:
             },
             None,
             EXECUTION_ID,
+            NODE_ID,
         )
 
         payload = _FakeEPClient.submissions[0].command.payload
@@ -220,7 +228,7 @@ class TestScriptActivityDispatch:
         _FakeEPClient.responses = [{"status": "completed", "result": {}} for _ in range(2)]
         for attempt in (1, 2):
             mock_activity_context.return_value.attempt = attempt
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
 
         assert [UUID(str(message.command.payload["work_item_id"])) for message in _FakeEPClient.submissions] == [
             WORK_ITEM_ID,
@@ -245,6 +253,7 @@ class TestScriptActivityDispatch:
             },
             None,
             EXECUTION_ID,
+            NODE_ID,
         )
 
         assert len(_FakeEPClient.submissions) == 1
@@ -293,6 +302,38 @@ class TestScriptActivityDispatch:
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable is True
 
+    def test_explicit_credential_binding_must_match_plugin_recipe(self) -> None:
+        input_config = {
+            "credential_bindings": [
+                {
+                    "credential_recipe_id": "other.plugin.token",
+                    "credential_ref": "00000000-0000-0000-0000-000000000041",
+                }
+            ]
+        }
+
+        with pytest.raises(ApplicationError) as exc_info:
+            activity_module._build_invocation(input_config, "future-step.v1", ("future.plugin.token",))
+
+        assert exc_info.value.type == "ConfigError"
+        assert exc_info.value.non_retryable is True
+
+    def test_explicit_credential_binding_rejects_plugin_without_recipes(self) -> None:
+        input_config = {
+            "credential_bindings": [
+                {
+                    "credential_recipe_id": "future.plugin.token",
+                    "credential_ref": "00000000-0000-0000-0000-000000000041",
+                }
+            ]
+        }
+
+        with pytest.raises(ApplicationError) as exc_info:
+            activity_module._build_invocation(input_config, "future-step.v1", ())
+
+        assert exc_info.value.type == "ConfigError"
+        assert exc_info.value.non_retryable is True
+
     @pytest.mark.asyncio
     async def test_legacy_credential_is_resolved_from_registry(self) -> None:
         credential_ref = "00000000-0000-0000-0000-000000000040"
@@ -304,6 +345,7 @@ class TestScriptActivityDispatch:
                 AsyncMock(
                     return_value=SimpleNamespace(
                         name="script-bash",
+                        node_type=NodeType.SCRIPT_BASH,
                         image_reference="quay.io/example/script-bash:test",
                         step_identity="syntara.script-bash.script-bash",
                         manifest=_plugin_manifest(),
@@ -317,7 +359,7 @@ class TestScriptActivityDispatch:
             ),
         ):
             await activity_module.execute_bash_script_activity(
-                {"code": ":", "credential_id": credential_ref}, None, EXECUTION_ID
+                {"code": ":", "credential_id": credential_ref}, None, EXECUTION_ID, NODE_ID
             )
 
         invocation = _FakeEPClient.submissions[0].command.payload["invocation"]
@@ -334,7 +376,9 @@ class TestScriptActivityDispatch:
     async def test_pending_response_is_accepted_for_async_completion(self) -> None:
         _FakeEPClient.responses = [{"id": "00000000-0000-0000-0000-000000000002", "status": "pending", "result": None}]
         with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity({"code": "sleep 1"}, None, EXECUTION_ID)
+            result = await activity_module.execute_bash_script_activity(
+                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
+            )
         assert result == {}
         complete_async.assert_called_once()
 
@@ -348,7 +392,9 @@ class TestScriptActivityDispatch:
         monkeypatch.setattr(activity_module, "WorkItemStatus", ExtendedWorkItemStatus)
         _FakeEPClient.responses = [{"id": str(WORK_ITEM_ID), "status": "queued", "result": None}]
         with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity({"code": "sleep 1"}, None, EXECUTION_ID)
+            result = await activity_module.execute_bash_script_activity(
+                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
+            )
 
         assert result == {}
         complete_async.assert_called_once()
@@ -369,7 +415,9 @@ class TestScriptActivityDispatch:
             }
         ]
         with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity({"code": "sleep 1"}, None, EXECUTION_ID)
+            result = await activity_module.execute_bash_script_activity(
+                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
+            )
         assert result == {}
         complete_async.assert_called_once()
 
@@ -377,7 +425,7 @@ class TestScriptActivityDispatch:
     async def test_rejected_request_is_non_retryable(self) -> None:
         _FakeEPClient.responses = [ExecutionPlaneRejectedError("request rejected")]
         with pytest.raises(ApplicationError) as exc_info:
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ExecutionPlaneRejected"
         assert exc_info.value.non_retryable is True
 
@@ -388,7 +436,7 @@ class TestScriptActivityDispatch:
             {"id": "00000000-0000-0000-0000-000000000002", "status": "completed", "result": {}},
         ]
         with patch.object(asyncio, "sleep", new_callable=AsyncMock):
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert len(_FakeEPClient.submissions) == 2
         assert _FakeEPClient.submissions[1] == _FakeEPClient.submissions[0]
 
@@ -399,8 +447,91 @@ async def test_conflict_recovers_existing_work_instead_of_failing_activity():
     conflict.status_code = 409
     expected = {"output": {"stdout": "recovered"}}
     _FakeEPClient.responses = [conflict, {"id": str(WORK_ITEM_ID), "status": "completed", "result": expected}]
-    result = await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID)
+    result = await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
     assert result == expected
     assert len(_FakeEPClient.submissions) == 1
     assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
     assert _FakeEPClient.submissions[0].command.command_type == "work.execute"
+
+
+@pytest.mark.asyncio
+async def test_integration_context_cannot_replace_execution_context() -> None:
+    with pytest.raises(ApplicationError, match="cannot replace execution correlation"):
+        await activity_module._dispatch_to_ep(
+            {"code": ":"},
+            None,
+            UUID(EXECUTION_ID),
+            NODE_ID,
+            None,
+            "script-bash",
+            runtime_context_additions={"project_id": "different-project"},
+        )
+    assert _FakeEPClient.submissions == []
+
+
+@pytest.mark.asyncio
+async def test_http_submission_recovery_reuses_the_same_command() -> None:
+    from syntara.execution_plane.registry.seeder import _load_manifest
+    from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
+
+    expected = {"output": {"status_code": 200, "body": "ok", "headers": {}, "elapsed": 0.1}}
+    _FakeEPClient.responses = [
+        ExecutionPlaneUnavailableError(),
+        {"id": str(WORK_ITEM_ID), "status": "completed", "result": expected},
+    ]
+    plugin = SimpleNamespace(
+        name="http-request",
+        node_type=NodeType.HTTP_REQUEST,
+        image_reference="registry.example/http@sha256:" + "a" * 64,
+        step_identity="syntara.http-request.http-request",
+        manifest=_load_manifest("http-request.yaml", "http-request"),
+    )
+    inputs = {
+        "url": "https://example.com/items",
+        "method": "POST",
+        "body": {"item": "one"},
+        "execution_profile": {"type": "execution_target", "execution_target_id": str(EXECUTION_TARGET_ID)},
+    }
+    with (
+        patch.object(activity_module, "get_execution_plane_plugin", AsyncMock(return_value=plugin)),
+        patch.object(activity_module, "execution_plane_plugin_credential_recipe_ids", AsyncMock(return_value=())),
+        patch.object(asyncio, "sleep", AsyncMock()),
+    ):
+        result = await execute_http_request_activity(inputs, None, EXECUTION_ID, NODE_ID)
+    assert result == expected
+    assert len(_FakeEPClient.submissions) == 2
+    assert _FakeEPClient.submissions[0] == _FakeEPClient.submissions[1]
+    assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("activity_name", ["execute_python_script_activity", "execute_bash_script_activity"])
+async def test_script_activity_accepts_existing_three_argument_history(activity_name: str) -> None:
+    expected = {"output": {"return_code": 0, "stdout": "ok\n"}}
+    _FakeEPClient.responses = [{"status": "completed", "result": expected}]
+    execute = getattr(activity_module, activity_name)
+    result = await execute({"code": "print('ok')"}, None, EXECUTION_ID)
+    assert result == expected
+    context_builder = activity_module._work_runtime_context
+    assert isinstance(context_builder, AsyncMock)
+    context_builder.assert_awaited_once_with(UUID(EXECUTION_ID), None, "unit-activity")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("node_id", [None, "canvas-node"])
+async def test_runtime_context_omits_missing_canvas_node(node_id: str | None) -> None:
+    session = AsyncMock()
+    row = MagicMock()
+    row.first.return_value = (UUID(int=1), UUID(int=2))
+    session.exec.return_value = row
+    factory = MagicMock()
+    factory.return_value.__aenter__ = AsyncMock(return_value=session)
+    factory.return_value.__aexit__ = AsyncMock(return_value=None)
+    with patch.object(activity_module, "AsyncSessionLocal", factory):
+        context = await build_runtime_context(UUID(EXECUTION_ID), node_id, "unit-activity")
+    assert context["execution_id"] == EXECUTION_ID
+    assert context["temporal_activity_id"] == "unit-activity"
+    if node_id is None:
+        assert "canvas_node_id" not in context
+    else:
+        assert context["canvas_node_id"] == node_id

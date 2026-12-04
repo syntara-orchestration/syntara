@@ -32,7 +32,7 @@ class IntegrationRead:
 
     Attributes:
         name (str): Human-readable name for the resource Example: Authentication Service.
-        integration_type (IntegrationType): Type of external integration.
+        integration_type (IntegrationType):
         configuration (AAPConfiguration | LLMProviderConfiguration | MCPServerConfigurationInput |
             OpenShiftConfiguration): Integration-specific configuration
         id (UUID | Unset): Unique identifier for the resource Example: 550e8400-e29b-41d4-a716-446655440000.

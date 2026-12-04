@@ -46,7 +46,7 @@ export async function chunkedBulkUpdate(
 
 async function invalidateModelQueries(queryClient: ReturnType<typeof useQueryClient>, integrationId: string) {
   await queryClient.invalidateQueries({ queryKey: ['all-integration-models', integrationId] })
-  await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}'] })
+  await queryClient.invalidateQueries({ queryKey: ['get', '/integration_catalog/{integration_id}'] })
 }
 
 /**

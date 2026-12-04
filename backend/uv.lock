@@ -975,14 +975,14 @@ wheels = [
 
 [[package]]
 name = "execution-plane-client"
-version = "0.1.27"
+version = "0.1.29"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f2/1f/7d3cfc4b6f080efcfab9127ab1ecddfae02fcf68ccc8ea67892000dfe81c/execution_plane_client-0.1.27.tar.gz", hash = "sha256:60ff35261f039b48421f585bf3d1ecafcd42b3043680c3225ce1cb5ae95ce009", size = 21559, upload-time = "2026-11-24T01:06:06.526Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/d6/80ec07712571e131d7d5258a09b15168760707cc4c98c441b2c6692fe714/execution_plane_client-0.1.29.tar.gz", hash = "sha256:fc7121274aeac6f3f7aeb565c904e53791a092e22e6befe08b985b0c1703723e", size = 21650, upload-time = "2026-11-26T15:26:42.702Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/12/20/5bf84d695145286580b527d987231b3ac7787e6c8e8dbb869a604a79f86d/execution_plane_client-0.1.27-py3-none-any.whl", hash = "sha256:f3bff596555a6f15393bfd83c416d319e9a48e2ac9bd3001131cf66cc0d7c6c7", size = 34063, upload-time = "2026-11-24T01:06:05.527Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/d4/2f984040aa5600eb0908c35ad90de6f8c1950695ba6a59512181ae749573/execution_plane_client-0.1.29-py3-none-any.whl", hash = "sha256:9e2860a0ec5e33eb58e5122765fd14d66f6684efc6dbb232301da38b0ae19455", size = 34203, upload-time = "2026-11-26T15:26:41.739Z" },
 ]
 
 [[package]]
@@ -4455,7 +4455,7 @@ requires-dist = [
     { name = "boto3-stubs", extras = ["s3"], marker = "extra == 'dev'", specifier = ">=1.35.0" },
     { name = "cachetools", specifier = ">=5.0" },
     { name = "cryptography", specifier = ">=48.0.1" },
-    { name = "execution-plane-client", specifier = ">=0.1.27,<0.2.0" },
+    { name = "execution-plane-client", specifier = ">=0.1.29,<0.2.0" },
     { name = "fastapi", specifier = ">=0.135.0" },
     { name = "fastmcp", marker = "extra == 'dev'", specifier = ">=3.2.0,<4.0.0" },
     { name = "filelock", specifier = ">=4.2.1" },
@@ -4547,7 +4547,7 @@ dev = [
 
 [[package]]
 name = "syntara-api-client"
-version = "1.7.0"
+version = "1.8.0"
 source = { editable = "src/api_client" }
 dependencies = [
     { name = "attrs" },

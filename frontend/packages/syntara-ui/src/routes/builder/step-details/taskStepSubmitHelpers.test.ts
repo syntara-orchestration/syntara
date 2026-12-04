@@ -309,3 +309,47 @@ describe('taskStepSubmitHelpers', () => {
     })
   })
 })
+
+it('preserves EP HTTP configuration and unedited query parameters through save and reopen', () => {
+  const parameters = {
+    method: 'GET' as const,
+    url: 'https://api.example.com/status',
+    execution_profile: {
+      type: 'execution_target' as const,
+      execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
+    },
+    integration_id: '550e8400-e29b-41d4-a716-446655440001',
+    credential_bindings: [
+      { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
+    ],
+    query_params: { page: '1' },
+    headers: { 'X-Old': 'remove' },
+    body: 'remove',
+  }
+  const task: TaskActivity = { id: 'http', name: 'HTTP', type: ExecutorTypeEnum.HTTP_REQUEST, parameters }
+  const initial = buildRegistryActionInitialData(ExecutorTypeEnum.HTTP_REQUEST, parameters, task)
+  const updated = buildRegistryActivityUpdate(task, {
+    ...initial,
+    name: 'Renamed HTTP',
+    executor: ExecutorTypeEnum.HTTP_REQUEST,
+    headers: [],
+    body: '',
+  })
+  expect(updated.parameters).toMatchObject({
+    execution_profile: {
+      type: 'execution_target' as const,
+      execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
+    },
+    integration_id: '550e8400-e29b-41d4-a716-446655440001',
+    credential_bindings: [
+      { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
+    ],
+    query_params: { page: '1' },
+  })
+  expect(updated.parameters).not.toHaveProperty('headers')
+  expect(updated.parameters).not.toHaveProperty('body')
+  const reopened = buildRegistryActionInitialData(ExecutorTypeEnum.HTTP_REQUEST, updated.parameters, task)
+  expect(reopened.execution_target_id).toBe('550e8400-e29b-41d4-a716-446655440000')
+  expect(reopened.integration_id).toBe('550e8400-e29b-41d4-a716-446655440001')
+  expect(reopened.credential_bindings).toEqual(parameters.credential_bindings)
+})

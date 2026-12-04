@@ -1234,3 +1234,27 @@ describe('workflowFactories', () => {
     })
   })
 })
+
+it('creates an HTTP activity with explicit EP placement and a trusted bearer binding', () => {
+  const activity = createApiActivity({
+    id: 'http',
+    name: 'HTTP',
+    method: 'HEAD',
+    url: 'https://api.example.com/status',
+    affinity: ScriptAffinityEnum.REQUIRED_TARGET,
+    executionTargetId: '550e8400-e29b-41d4-a716-446655440000',
+    integrationId: '550e8400-e29b-41d4-a716-446655440001',
+    credentialBindings: [
+      { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
+    ],
+  })
+  expect(activity.parameters).toEqual({
+    method: 'HEAD',
+    url: 'https://api.example.com/status',
+    execution_profile: { type: 'execution_target', execution_target_id: '550e8400-e29b-41d4-a716-446655440000' },
+    integration_id: '550e8400-e29b-41d4-a716-446655440001',
+    credential_bindings: [
+      { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
+    ],
+  })
+})
