@@ -10,7 +10,7 @@ export type GateablePaletteEntry = {
 export type PaletteEntryGate = {
   /** The backend step type this entry creates, or `null` for container entries. */
   kind: string | null
-  /** The caller may not author this step type — the entry is hidden by default, or shown inert. */
+  /** The caller may not author any step type represented by this entry. */
   isBlocked: boolean
   /** Why the step type is blocked, when it is. */
   blockedBy: BlockedStepType | null
@@ -53,6 +53,8 @@ export const STEP_TYPE_PERMISSIONS_LOADING_MESSAGE = 'Step type permissions are 
 export const STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP =
   'Step type permissions could not be loaded. Ask an administrator to check the server.'
 
+const RESTRICTED_CATEGORY_TOOLTIP = 'You don’t have permission to write any step types in this category.'
+
 /**
  * Tooltip shown on every entry when no project is selected.
  *
@@ -61,22 +63,14 @@ export const STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP =
  */
 export const STEP_TYPE_NO_PROJECT_TOOLTIP = 'Select a project to check step permissions'
 
-function gateForKind(entry: NodeKind | undefined): { isBlocked: boolean; blockedBy: BlockedStepType | null } {
-  if (!entry) return { isBlocked: false, blockedBy: null }
-  return { isBlocked: !entry.can_write, blockedBy: entry.blocked_by ?? null }
-}
-
 /**
  * Decide, per palette entry, whether it must be shown disabled.
  *
  * A `step_type:write` deny (or a missing allow) blocks the entry: the panel
- * hides it by default and, when restricted steps are revealed, shows it inert
- * with an explanatory tooltip. Steps of that kind already on the canvas are
- * untouched.
+ * hides it by default and shows it with an explanatory tooltip when revealed.
  *
  * Container entries (`trigger`, `action`, `logic`, `aap-execution`) create no
- * step themselves; they inherit the verdict of their subtypes and are only
- * disabled when every subtype is blocked.
+ * step themselves; they are restricted only when every subtype is blocked.
  *
  * When the permissions are unavailable the gate fails closed: every entry is
  * disabled with a tooltip explaining why, so the panel never claims
@@ -97,14 +91,13 @@ export function gatePaletteEntry(
   }
 
   if (entry.subtypes?.length) {
-    const subtypeGates = entry.subtypes.map((subtype) => gateForKind(nodeKindByKind.get(subtype.id)))
-    const restrictedCount = subtypeGates.filter((gate) => gate.isBlocked).length
-    const allBlocked = restrictedCount === entry.subtypes.length
-    const firstBlocked = subtypeGates.find((gate) => gate.isBlocked && gate.blockedBy) ?? null
+    const restrictedCount = entry.subtypes.filter(
+      (subtype) => nodeKindByKind.get(subtype.id)?.can_write === false
+    ).length
     return {
       kind: null,
-      isBlocked: allBlocked,
-      blockedBy: allBlocked ? (firstBlocked?.blockedBy ?? null) : null,
+      isBlocked: restrictedCount === entry.subtypes.length,
+      blockedBy: null,
       restrictedCount,
     }
   }
@@ -114,18 +107,20 @@ export function gatePaletteEntry(
   const nodeKind = nodeKindByKind.get(entry.id)
   if (!nodeKind) return { kind: null, isBlocked: false, blockedBy: null, restrictedCount: 0 }
 
-  return { kind: entry.id, ...gateForKind(nodeKind), restrictedCount: nodeKind.can_write ? 0 : 1 }
+  const isBlocked = !nodeKind.can_write
+  return { kind: entry.id, isBlocked, blockedBy: nodeKind.blocked_by ?? null, restrictedCount: isBlocked ? 1 : 0 }
 }
 
 /** A palette entry plus the presentation flags the list renderer needs. */
 export type GatedPaletteEntry<T extends GateablePaletteEntry> = T & {
   restrictedCount: number
   isDisabled?: boolean
-  disabledTooltip?: string
+  isRestrictedCategory?: boolean
+  restrictionTooltip?: string
 }
 
 /**
- * Mark blocked palette entries as disabled.
+ * Mark blocked step types as disabled and fully restricted categories as openable.
  *
  * Every entry is returned; whether blocked ones are shown is the caller's
  * choice (see {@link filterRestrictedEntries}).
@@ -134,7 +129,7 @@ export type GatedPaletteEntry<T extends GateablePaletteEntry> = T & {
  * @param nodeKindByKind Registry entries from `GET /step_types`, keyed by kind.
  * @param isUnavailable True when the permissions endpoint failed, returned nothing, or no project is selected.
  * @param unavailableTooltip Tooltip for entries disabled because the permissions are unavailable.
- * @returns The entries in display order, blocked ones carrying `isDisabled`.
+ * @returns The entries in display order with their restriction flags and tooltips.
  */
 export function gatePaletteEntries<T extends GateablePaletteEntry>(
   entries: readonly T[],
@@ -144,22 +139,23 @@ export function gatePaletteEntries<T extends GateablePaletteEntry>(
 ): GatedPaletteEntry<T>[] {
   return entries.map((entry) => {
     const gate = gatePaletteEntry(entry, nodeKindByKind, isUnavailable)
-    if (!gate.isBlocked) return { ...entry, restrictedCount: gate.restrictedCount }
+    const gatedEntry = { ...entry, restrictedCount: gate.restrictedCount }
+    if (!gate.isBlocked) return gatedEntry
+
+    if (!isUnavailable && entry.subtypes?.length) {
+      return { ...gatedEntry, isRestrictedCategory: true, restrictionTooltip: RESTRICTED_CATEGORY_TOOLTIP }
+    }
 
     return {
-      ...entry,
-      restrictedCount: gate.restrictedCount,
+      ...gatedEntry,
       isDisabled: true,
-      disabledTooltip: gate.blockedBy != null ? stepTypeBlockedTooltip(gate.blockedBy) : unavailableTooltip,
+      restrictionTooltip: gate.blockedBy ? stepTypeBlockedTooltip(gate.blockedBy) : unavailableTooltip,
     }
   })
 }
 
 /**
- * Hide restricted (disabled) palette entries unless the author asked to see them.
- *
- * Denied step types are hidden from the toolbox by default; a toggle reveals
- * the full catalogue with those entries padlocked and inert.
+ * Hide restricted step types and fully restricted categories unless the author asked to see them.
  *
  * @param entries Gated palette entries in display order.
  * @param showRestricted True to keep restricted entries in the list.
@@ -171,7 +167,9 @@ export function filterRestrictedEntries<T extends GateablePaletteEntry>(
 ): { entries: GatedPaletteEntry<T>[]; restrictedCount: number } {
   const restrictedCount = entries.reduce((count, entry) => count + entry.restrictedCount, 0)
   return {
-    entries: showRestricted ? [...entries] : entries.filter((entry) => entry.isDisabled !== true),
+    entries: showRestricted
+      ? [...entries]
+      : entries.filter((entry) => !entry.isDisabled && !entry.isRestrictedCategory),
     restrictedCount,
   }
 }

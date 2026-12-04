@@ -3,13 +3,15 @@
  *
  * Unlike `step-type-readonly.spec.ts`, nothing here intercepts `authz/can_i`
  * or `step_types`: an admin composes a project role from the built-in
- * `step_type:write:project:deny:script` policy and assigns it to an author in
+ * step-type deny policies and assigns it to an author in
  * one project only, so the backend's own verdicts drive the UI.
  *
  * Critical paths covered:
  * - In the denied project the add-step panel hides Script, reveals it
- *   padlocked behind "Show restricted steps" with the permission tooltip, and
+ *   padlocked behind "Show restricted step type" with the permission tooltip, and
  *   keeps REST API addable
+ * - A fully restricted AAP Execution category opens with the mouse or keyboard
+ *   and shows individual permission messages for its disabled templates
  * - In the denied project a saved workflow containing a Script step opens
  *   read-only with the banner
  * - In the other project Script is addable and a saved Script workflow can be
@@ -164,10 +166,10 @@ async function cleanup(app: Page, created: Created): Promise<void> {
 
 /**
  * Two projects and a non-admin author with the built-in `project-user` role in
- * both. A project role holding only the built-in project-scoped Script deny is
- * assigned to the author in project A, so Script is denied there and nowhere else.
+ * both. A project role holding the built-in Script deny and any additional denies
+ * is assigned to the author in project A alone.
  */
-async function setUpProjectScopedScriptDeny(app: Page, created: Created) {
+async function setUpProjectScopedScriptDeny(app: Page, created: Created, extraDenyPolicies: string[] = []) {
   const projectA = await createProject(app, created, 'step-deny-a')
   const projectB = await createProject(app, created, 'step-deny-b')
 
@@ -179,7 +181,7 @@ async function setUpProjectScopedScriptDeny(app: Page, created: Created) {
   const denyRole = await createProjectRole(app, created, {
     projectId: projectA.id,
     name: buildUniqueName('no-scripts'),
-    policies: [DENY_SCRIPT_IN_PROJECT],
+    policies: [DENY_SCRIPT_IN_PROJECT, ...extraDenyPolicies],
   })
   await assignProjectRole(app, created, { projectId: projectA.id, userId: author.id, roleName: denyRole.name })
 
@@ -277,8 +279,8 @@ test.describe('Step type deny with a real project role', () => {
       await expect(actionList.getByText(hiddenCountText, { exact: true })).toBeVisible()
 
       // The switch's toggle track covers its input, so click the label as a user would.
-      await actionList.getByText('Show restricted steps', { exact: true }).click()
-      await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
+      await actionList.getByText('Show restricted step type', { exact: true }).click()
+      await expect(actionList.getByRole('switch', { name: 'Show restricted step type' })).toBeChecked()
       await expect(actionList.getByText(hiddenCountText, { exact: true })).toHaveCount(0)
       const script = actionList.getByRole('button', { name: 'Script', exact: true })
       await expect(script).toHaveAttribute('aria-disabled', 'true')
@@ -287,9 +289,65 @@ test.describe('Step type deny with a real project role', () => {
       await expect(page.getByRole('tooltip')).toHaveText(SCRIPT_BLOCKED_TOOLTIP)
       await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
       await actionList.getByRole('button', { name: 'Back', exact: true }).click()
-      await expect(addStepPanel(page).getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
+      await expect(addStepPanel(page).getByRole('switch', { name: 'Show restricted step type' })).toBeChecked()
     } finally {
       // A timed-out test may already have torn the context down; still attempt the API cleanup.
+      await authorContext?.close().catch(() => undefined)
+      await cleanup(app, created)
+    }
+  })
+
+  test('a locked AAP category opens with click, Enter, and Space while its templates stay disabled', async ({
+    app,
+    browser,
+  }) => {
+    const created = emptyCreated()
+    let authorContext: BrowserContext | undefined
+
+    try {
+      const setup = await setUpProjectScopedScriptDeny(app, created, [
+        'step_type:write:project:deny:aap_job_template',
+        'step_type:write:project:deny:aap_workflow_job_template',
+      ])
+      const { context, page } = await openAuthorPage(browser, setup.author.username)
+      authorContext = context
+
+      const palette = await openStepPalette(page, setup.projectA.id)
+      await expect(palette.getByText('3 restricted step types are hidden.', { exact: true })).toBeVisible()
+      const category = palette.getByRole('button', { name: 'AAP Execution', exact: true })
+      await expect(category).toHaveCount(0)
+      await palette.getByText('Show restricted step type', { exact: true }).click()
+      await expect(category.getByTestId('step-type-lock-icon')).toBeVisible()
+      await category.hover()
+      await expect(page.getByRole('tooltip')).toHaveText(
+        'You don’t have permission to write any step types in this category.'
+      )
+
+      const aapList = page.getByRole('region', { name: 'Select an AAP execution step', exact: true })
+      await category.click()
+      for (const [name, label] of [
+        ['Launch AAP job template', 'AAP Job Template'],
+        ['Launch AAP workflow template', 'AAP Workflow Template'],
+      ]) {
+        const template = aapList.getByRole('button', { name, exact: true })
+        await expect(template).toHaveAttribute('aria-disabled', 'true')
+        await template.hover()
+        await expect(page.getByRole('tooltip')).toHaveText(`You don't have permission to write ${label} steps.`)
+        await template.click({ force: true })
+        await template.press('Enter')
+        await template.press('Space')
+        await expect(aapList).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Create', exact: true })).toHaveCount(0)
+      }
+
+      for (const key of ['Enter', 'Space']) {
+        await aapList.getByRole('button', { name: 'Back', exact: true }).click()
+        await category.press(key)
+        await expect(aapList.getByRole('switch', { name: 'Show restricted step type' })).toBeChecked()
+      }
+      await aapList.getByText('Show restricted step type', { exact: true }).click()
+      await expect(aapList.getByText('2 restricted step types are hidden.', { exact: true })).toBeVisible()
+    } finally {
       await authorContext?.close().catch(() => undefined)
       await cleanup(app, created)
     }
@@ -344,13 +402,13 @@ test.describe('Step type deny with a real project role', () => {
 
       // Script is addable with no restriction switch.
       const palette = await openStepPalette(page, setup.projectB.id)
-      await expect(palette.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
+      await expect(palette.getByRole('switch', { name: 'Show restricted step type' })).toHaveCount(0)
       await palette.getByRole('button', { name: 'Action', exact: true }).click()
       const actionList = addStepPanel(page)
       const script = actionList.getByRole('button', { name: 'Script', exact: true })
       await expect(script).toBeVisible()
       await expect(script).not.toHaveAttribute('aria-disabled', 'true')
-      await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
+      await expect(actionList.getByRole('switch', { name: 'Show restricted step type' })).toHaveCount(0)
 
       // The saved Script workflow is editable: add another Script step and save.
       await openWorkflowInBuilder(page, scriptInB.name, scriptInB.id)
