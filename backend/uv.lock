@@ -2680,6 +2680,7 @@ version = "0.1.0"
 source = { editable = "src/cli" }
 dependencies = [
     { name = "click" },
+    { name = "httpx" },
     { name = "pyyaml" },
     { name = "syntara-api-client" },
     { name = "typer" },
@@ -2688,6 +2689,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.0" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "syntara-api-client", editable = "src/api_client" },
     { name = "typer", specifier = ">=0.9.0" },
