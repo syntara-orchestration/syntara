@@ -36,7 +36,6 @@ from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity im
     SubWorkflowSetupActivity,
 )
 from syntara.workflows.workflow_engine.dynamic_workflow import (
-    _PENDING_NODE_CANCELLATION_PATCH,
     _SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH,
     OrchestratorWorkflow,
 )
@@ -1156,11 +1155,8 @@ class TestWorkflowCancellationPatch:
         pending = asyncio.create_task(asyncio.Event().wait())
         await asyncio.sleep(0)
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
-            mock_wf.patched = MagicMock(return_value=False)
-            await wf._cancel_pending_nodes_on_workflow_cancellation({"sub_wf_node": pending})
+        await wf._cancel_pending_nodes_on_workflow_cancellation({"sub_wf_node": pending}, patch_enabled=False)
 
-        mock_wf.patched.assert_called_once_with(_PENDING_NODE_CANCELLATION_PATCH)
         assert not pending.cancelled()
         pending.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -1171,9 +1167,6 @@ class TestWorkflowCancellationPatch:
         pending = asyncio.create_task(asyncio.Event().wait())
         await asyncio.sleep(0)
 
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
-            mock_wf.patched = MagicMock(return_value=True)
-            await wf._cancel_pending_nodes_on_workflow_cancellation({"sub_wf_node": pending})
+        await wf._cancel_pending_nodes_on_workflow_cancellation({"sub_wf_node": pending}, patch_enabled=True)
 
-        mock_wf.patched.assert_called_once_with(_PENDING_NODE_CANCELLATION_PATCH)
         assert pending.cancelled()

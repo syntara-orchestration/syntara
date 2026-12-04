@@ -139,6 +139,7 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         # by the application code BEFORE starting the workflow execution.
         # This keeps the workflow logic independent of infrastructure concerns.
         pending_tasks: dict[str, asyncio.Task[Any]] = {}
+        pending_node_cancellation_patch_enabled = False
         try:
             graph = WorkflowGraph.from_dict(workflow_definition)
             self._initialize_state(
@@ -148,6 +149,10 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
                 stop_after_nodes=stop_after_nodes,
                 workflow_metadata=workflow_metadata,
             )
+            # Record the patch at workflow startup. If an older execution is
+            # replayed without this marker, it keeps the original cancellation
+            # behavior; new histories use the child-propagating cleanup below.
+            pending_node_cancellation_patch_enabled = workflow.patched(_PENDING_NODE_CANCELLATION_PATCH)
             self._workflow_definition = workflow_definition
             self._trigger_node_id = trigger_node_id
             self._runtime_settings = cast(
@@ -180,7 +185,10 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             # propagates parent cancellation to the child before ParentClosePolicy
             # takes effect. Keep the new cancellation commands behind a patch so
             # existing executions replay their original cancellation path.
-            await self._cancel_pending_nodes_on_workflow_cancellation(pending_tasks)
+            await self._cancel_pending_nodes_on_workflow_cancellation(
+                pending_tasks,
+                patch_enabled=pending_node_cancellation_patch_enabled,
+            )
             await self._cancel_approval_requests()
             await self._cancel_agentic_invocations()
             raise
@@ -642,9 +650,14 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             task.cancel()
         self._timeout_tasks.clear()
 
-    async def _cancel_pending_nodes_on_workflow_cancellation(self, pending_tasks: dict[str, asyncio.Task[Any]]) -> None:
+    async def _cancel_pending_nodes_on_workflow_cancellation(
+        self,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+        *,
+        patch_enabled: bool,
+    ) -> None:
         """Cancel and join node tasks only for workflow histories with the patch marker."""
-        if not workflow.patched(_PENDING_NODE_CANCELLATION_PATCH):
+        if not patch_enabled:
             return
         for task in pending_tasks.values():
             if not task.done():
