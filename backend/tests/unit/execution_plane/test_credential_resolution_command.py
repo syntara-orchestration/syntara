@@ -64,6 +64,24 @@ def credential_command(*, resource_id: UUID | None = None, credential_ref: UUID 
     )
 
 
+@pytest.mark.asyncio
+async def test_agent_operation_uses_its_callback_permission(callback: tuple[FastAPI, AsyncMock]) -> None:
+    app, session = callback
+    message = SimpleNamespace(command=SimpleNamespace(command_type="agent.operation"), message_id=uuid4())
+    request = SimpleNamespace(
+        app=app,
+        state=SimpleNamespace(cert_cn=get_settings().ep_callback_service_cn),
+    )
+
+    await bridge._authorize_execution_plane_command(request, session, message)
+
+    authorize_call = bridge.authorize.await_args
+    assert authorize_call is not None
+    authz_request = authorize_call.args[2]
+    assert authz_request.resource_type == "execution-plane-callback"
+    assert authz_request.action == "agent-operation"
+
+
 @pytest.fixture
 def command_context() -> AOCommandContext:
     return AOCommandContext(session=AsyncMock(), temporal_service=None)
