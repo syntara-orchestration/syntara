@@ -91,20 +91,26 @@ export function AddStepPanelHeader({
 }
 
 /** Label of the switch that reveals restricted (denied) step types. */
-const SHOW_RESTRICTED_STEPS_LABEL = 'Show restricted step type'
+const SHOW_RESTRICTED_STEPS_LABEL = 'Show restricted steps'
 
 function hiddenRestrictedStepsText(count: number): string {
   return count === 1 ? '1 restricted step type is hidden.' : `${count} restricted step types are hidden.`
 }
 
+function shownRestrictedStepsText(count: number): string {
+  return count === 1 ? '1 restricted step type is now shown.' : `${count} restricted step types are now shown.`
+}
+
 type RestrictedStepsSwitchProps = {
   showRestricted: boolean
-  hiddenCount: number
+  restrictedCount: number
   onChange: (showRestricted: boolean) => void
 }
 
 /** Switch that reveals restricted step types padlocked; hidden ones are counted while it is off. */
-function RestrictedStepsSwitch({ showRestricted, hiddenCount, onChange }: RestrictedStepsSwitchProps) {
+function RestrictedStepsSwitch({ showRestricted, restrictedCount, onChange }: RestrictedStepsSwitchProps) {
+  const [announcement, setAnnouncement] = useState('')
+
   return (
     <StackItem
       style={{
@@ -119,13 +125,19 @@ function RestrictedStepsSwitch({ showRestricted, hiddenCount, onChange }: Restri
             id="add-step-show-restricted"
             label={SHOW_RESTRICTED_STEPS_LABEL}
             isChecked={showRestricted}
-            onChange={(_event, checked) => onChange(checked)}
+            onChange={(_event, checked) => {
+              onChange(checked)
+              setAnnouncement(checked ? shownRestrictedStepsText(restrictedCount) : '')
+            }}
           />
+          <span role="status" aria-atomic="true" className="pf-v6-u-screen-reader">
+            {announcement}
+          </span>
         </StackItem>
-        {hiddenCount > 0 && (
+        {!showRestricted && (
           <StackItem>
             <Content component={ContentVariants.small} data-testid="add-step-hidden-count">
-              {hiddenRestrictedStepsText(hiddenCount)}
+              {hiddenRestrictedStepsText(restrictedCount)}
             </Content>
           </StackItem>
         )}
@@ -295,8 +307,9 @@ export function AddStepPanel(props: AddStepPanelProps) {
         />
         {hasRestrictionSwitch && (
           <RestrictedStepsSwitch
+            key={enforcedSelectedStepType}
             showRestricted={showRestricted}
-            hiddenCount={hiddenCount}
+            restrictedCount={restrictedCount}
             onChange={setShowRestricted}
           />
         )}
