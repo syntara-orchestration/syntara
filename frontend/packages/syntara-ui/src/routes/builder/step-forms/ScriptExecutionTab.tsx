@@ -17,7 +17,7 @@ import {
   Stack,
   StackItem,
 } from '@patternfly/react-core'
-import { PlusCircleIcon, RhUiAddIcon } from '@patternfly/react-icons'
+import { RhUiAddIcon } from '@patternfly/react-icons'
 import React, { useCallback, useState } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
@@ -267,7 +267,7 @@ function ExecutionTargetSelect({
 
 function NoExecutionTargetsGuidance({ canConfigure }: Readonly<{ canConfigure: boolean }>) {
   return (
-    <EmptyState headingLevel="h3" titleText="No execution targets yet" icon={PlusCircleIcon}>
+    <EmptyState headingLevel="h3" titleText="No execution targets yet" icon={RhUiAddIcon}>
       <EmptyStateBody>
         Configure an execution target to register compute capacity before pinning a script to a required target. Opens
         in a new tab so your step draft stays open.

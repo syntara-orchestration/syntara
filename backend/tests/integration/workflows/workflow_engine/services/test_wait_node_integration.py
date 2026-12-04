@@ -16,6 +16,8 @@ from unittest.mock import MagicMock
 import pytest
 import yaml
 from temporalio import activity
+from temporalio.client import WorkflowFailureError
+from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
@@ -123,7 +125,7 @@ class TestWaitNodeIntegration:
             _settings_mod._runtime_settings = original_settings
 
     async def test_wait_node_invalid_config_fails(self, temporal_env: WorkflowEnvironment) -> None:
-        """Wait node with zero duration completes workflow (node fails gracefully)."""
+        """Wait node with zero duration fails before the node is scheduled."""
         task_queue = "wait-invalid-queue"
 
         original_settings = _settings_mod._runtime_settings
@@ -152,9 +154,13 @@ class TestWaitNodeIntegration:
                 handle = execution_service.temporal_client.get_workflow_handle(
                     result.temporal_workflow_id, run_id=result.temporal_run_id
                 )
-                workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
+                with pytest.raises(WorkflowFailureError) as exc_info:
+                    await asyncio.wait_for(handle.result(), timeout=30)
 
-                assert workflow_result["status"] == "failed"
+                cause = exc_info.value.cause
+                assert isinstance(cause, ApplicationError)
+                assert "duration" in cause.message
+                assert cause.type == "ConfigError"
         finally:
             _settings_mod._runtime_settings = original_settings
 

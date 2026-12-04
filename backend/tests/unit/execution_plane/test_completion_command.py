@@ -393,6 +393,51 @@ async def test_completion_resolves_loop_work_from_runtime_context(monkeypatch: p
 
 
 @pytest.mark.asyncio
+async def test_completion_fails_activity_when_valid_definition_has_no_canvas_node(callback):
+    app, temporal, _, execution = callback
+    message = completion(
+        execution_plane_work_item_id(execution.id, "missing"),
+        {
+            "execution_id": str(execution.id),
+            "temporal_activity_id": "missing",
+            "canvas_node_id": "missing",
+        },
+    )
+    body = message.model_dump(mode="json")
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=body)
+
+    assert response.status_code == 200, response.text
+    temporal.complete_async_activity.assert_not_awaited()
+    temporal.fail_async_activity.assert_awaited_once()
+    error = temporal.fail_async_activity.await_args.kwargs["error"]
+    assert error.type == "ConfigError"
+    assert error.non_retryable is True
+    assert "Workflow node 'missing' was not found" in error.message
+
+
+@pytest.mark.asyncio
+async def test_completion_fails_activity_for_invalid_pre_patch_definition(callback):
+    app, temporal, _, execution = callback
+    execution.workflow_version.workflow_definition["nodes"][0]["parameters"]["credential_id"] = (
+        "00000000-0000-0000-0000-000000000000"
+    )
+    message = _completion_for_execution(execution)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    temporal.complete_async_activity.assert_not_awaited()
+    temporal.fail_async_activity.assert_awaited_once()
+    error = temporal.fail_async_activity.await_args.kwargs["error"]
+    assert error.type == "ConfigError"
+    assert error.non_retryable is True
+    assert "Workflow definition could not be validated" in error.message
+
+
+@pytest.mark.asyncio
 async def test_completion_uses_injected_resolution_strategy() -> None:
     execution = _execution()
     definition = execution.workflow_version.workflow_definition
