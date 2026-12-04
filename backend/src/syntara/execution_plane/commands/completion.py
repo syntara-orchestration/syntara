@@ -1,7 +1,8 @@
 """Completion command handling for work dispatched to Execution Plane."""
 
 from collections.abc import Mapping
-from typing import Any, cast
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 import structlog
@@ -17,17 +18,31 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandDependencyUnavailableError, CommandResourceNotFoundError
+from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_output_schema,
     get_execution_plane_plugin_by_node_type,
 )
-from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import project_aap_workflow_result
 from syntara.workflows.models.activity_execution import ActivityExecution
 from syntara.workflows.models.execution import Execution
 
+if TYPE_CHECKING:
+    from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
+
 logger = structlog.stdlib.get_logger(__name__)
+
+# Columns resolving a work item to its async Temporal activity. Selected as a
+# sequence because the typed select() overloads cover at most four entities.
+_ACTIVITY_TARGET_COLUMNS: tuple[Any, ...] = (
+    Execution.temporal_workflow_id,
+    ActivityExecution.temporal_activity_id,
+    ActivityExecution.node_type,
+    ActivityExecution.started_at,
+    Execution.id,
+    Execution.created_by,
+)
 
 
 class CompletionCommandHandler:
@@ -102,9 +117,7 @@ class CompletionCommandHandler:
         """Complete or fail the async activity named by a work-item UUID."""
         row = (
             await context.session.exec(
-                select(
-                    Execution.temporal_workflow_id, ActivityExecution.temporal_activity_id, ActivityExecution.node_type
-                )
+                select(*_ACTIVITY_TARGET_COLUMNS)
                 .join(Execution, col(ActivityExecution.execution_id) == col(Execution.id))
                 .where(col(ActivityExecution.id) == work_id)
             )
@@ -117,11 +130,36 @@ class CompletionCommandHandler:
             )
         if row is None:
             return False
-        temporal_workflow_id, temporal_activity_id, raw_node_type = row
+        temporal_workflow_id, temporal_activity_id, raw_node_type, started_at, execution_id, created_by = row
         node_type = NodeType(raw_node_type)
         temporal_service = context.temporal_service
         if temporal_service is None:
             raise CommandDependencyUnavailableError
+
+        if status is CompletionStatus.COMPLETED and node_type is NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
+            # AAP workflow nodes translate the workload's status union and
+            # emit their audit events on both the synchronous and callback
+            # paths; route the result through the same projection the
+            # dispatch activity uses.
+            output_validation_error = await self._output_validation_error(context, node_type, result)
+            if output_validation_error is not None:
+                await temporal_service.fail_async_activity(
+                    temporal_workflow_id=temporal_workflow_id,
+                    activity_id=temporal_activity_id,
+                    error=output_validation_error,
+                )
+                return True
+            await self._complete_aap_activity(
+                temporal_service=temporal_service,
+                temporal_workflow_id=temporal_workflow_id,
+                temporal_activity_id=temporal_activity_id,
+                result=result,
+                started_at=started_at,
+                execution_id=execution_id,
+                created_by=created_by,
+                runtime_context=runtime_context,
+            )
+            return True
 
         output_validation_error = (
             await self._output_validation_error(context, node_type, result)
@@ -153,43 +191,93 @@ class CompletionCommandHandler:
             )
         return True
 
+    async def _complete_aap_activity(
+        self,
+        *,
+        temporal_service: "TemporalExecutionService",
+        temporal_workflow_id: str,
+        temporal_activity_id: str,
+        result: dict[str, Any],
+        started_at: datetime | None,
+        execution_id: UUID,
+        created_by: UUID | None,
+        runtime_context: Mapping[str, object] | None,
+    ) -> None:
+        """Complete an AAP workflow activity through the shared result projection.
+
+        The dispatch activity stashes the projection inputs (template
+        identifiers, endpoint, output config) in the work item's runtime
+        context; the Completion command echoes that context back. The
+        execution identity and actor come from the persisted rows, and the
+        duration is measured from the activity's persisted start.
+        """
+        workload_result = result.get("output")
+        if not isinstance(workload_result, dict):
+            msg = "Execution Plane result does not contain an output object"
+            await temporal_service.fail_async_activity(
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=temporal_activity_id,
+                error=ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True),
+            )
+            return
+
+        echoed_context = runtime_context or {}
+        raw_output_config = echoed_context.get("aapOutputConfig")
+        duration_ms = int((datetime.now(UTC) - started_at).total_seconds() * 1000) if started_at is not None else 0
+        projection = project_aap_workflow_result(
+            workload_result,
+            execution_uuid=execution_id,
+            template_id=cast("int | None", echoed_context.get("aapJobTemplateId")),
+            template_name=cast("str | None", echoed_context.get("aapJobTemplateName")),
+            actor_id=created_by,
+            base_url=str(echoed_context.get("aapEndpoint", "")),
+            output_config=raw_output_config if isinstance(raw_output_config, dict) else None,
+            duration_ms=duration_ms,
+        )
+        if projection.error is not None:
+            await temporal_service.fail_async_activity(
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=temporal_activity_id,
+                error=projection.error,
+            )
+            return
+        await temporal_service.complete_async_activity(
+            temporal_workflow_id=temporal_workflow_id,
+            activity_id=temporal_activity_id,
+            result=projection.result_payload,
+        )
+
     @staticmethod
     async def _correlate_activity_from_runtime_context(
         *,
         context: AOCommandContext,
         work_id: UUID,
         runtime_context: Mapping[str, object] | None,
-    ) -> tuple[str, str, NodeType] | None:
-        """Resolve loop-body work whose canvas row uses a different primary key."""
-        execution_id = runtime_context.get("execution_id") if runtime_context else None
-        temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context else None
-        if not isinstance(execution_id, str) or not isinstance(temporal_activity_id, str):
-            return None
-        try:
-            execution_uuid = UUID(execution_id)
-        except ValueError:
-            return None
-        if work_id != execution_plane_work_item_id(execution_uuid, temporal_activity_id):
-            return None
+    ) -> tuple[str, str, NodeType, datetime | None, UUID, UUID | None] | None:
+        """Resolve loop-body work whose canvas row uses a different primary key.
 
-        base_activity_id = strip_loop_iteration_suffixes(temporal_activity_id)
-        row = (
-            await context.session.exec(
-                select(
-                    Execution.temporal_workflow_id,
-                    ActivityExecution.temporal_activity_id,
-                    ActivityExecution.node_type,
-                )
-                .join(Execution, col(ActivityExecution.execution_id) == col(Execution.id))
-                .where(
-                    col(ActivityExecution.execution_id) == execution_uuid,
-                    col(ActivityExecution.activity_name) == base_activity_id,
-                )
-            )
-        ).first()
-        if row is None:
+        Correlates the *current* iteration row (the running composite
+        ``{canvas}#iter-N`` row) through the shared loop correlation, so the
+        audit duration is measured from this iteration's start rather than
+        iteration 0. The Temporal activity is still addressed by the echoed
+        suffixed activity ID, which is what the async activity is scheduled
+        under.
+        """
+        temporal_activity_id = runtime_context.get("temporal_activity_id") if runtime_context else None
+        if not isinstance(temporal_activity_id, str):
             return None
-        return cast("tuple[str, str, NodeType]", (row[0], temporal_activity_id, row[2]))
+        activity = await correlate_loop_activity(context.session, work_id, runtime_context)
+        if activity is None:
+            return None
+        execution = activity.execution
+        return (
+            execution.temporal_workflow_id,
+            temporal_activity_id,
+            NodeType(activity.node_type),
+            activity.started_at,
+            execution.id,
+            execution.created_by,
+        )
 
     async def handle(
         self, message: MessageEnvelope, payload: CommandPayload, context: AOCommandContext

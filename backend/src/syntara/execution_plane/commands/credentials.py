@@ -1,5 +1,6 @@
 """Credential-reference resolution for Execution Plane commands."""
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -22,6 +23,11 @@ from syntara.core.services.secret_service import create_secret_service
 from syntara.credentials.lib.injector_resolver import InjectorResolver
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceNotFoundError, CommandResourceStateError
+from syntara.execution_plane.commands.loop_correlation import COMPOSITE_ITER_SEP, correlate_loop_activity
+from syntara.execution_plane.registry.repository import (
+    execution_plane_plugin_credential_recipe_ids,
+    get_execution_plane_plugin_by_node_type,
+)
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
@@ -50,7 +56,10 @@ class CredentialResolveClusterCommandHandler:
         except (EncryptionError, KeyError) as error:
             raise CommandResourceStateError from error
         resolved = InjectorResolver.resolve(credential_type.injectors or {}, secret_data).extra_vars
-        document = {str(key): str(value) for key, value in resolved.items() if value is not None}
+        # Injector templates render absent secret fields as empty strings; a
+        # token-only credential must not emit empty username/password keys,
+        # because the command result contract requires non-empty values.
+        document = {str(key): str(value) for key, value in resolved.items() if value not in (None, "")}
         if not document:
             raise CommandResourceStateError
         return document
@@ -83,6 +92,24 @@ class CredentialResolveWorkloadCommandHandler:
         )
         return result.one_or_none()
 
+    async def _load_loop_activity(
+        self,
+        session: AsyncSession,
+        work_item_id: UUID,
+        runtime_context: Mapping[str, object] | None,
+    ) -> ActivityExecution | None:
+        """Load the current iteration row for loop-body work.
+
+        Loop iterations dispatch under a work-item ID derived from Temporal's
+        suffixed activity ID, while the activity sync layer stores the first
+        iteration under the canvas row and each later iteration under a
+        composite ``{canvas}#iter-N`` row with a generated ID (N is the sync
+        layer's re-schedule counter, not the Temporal loop index). Share the
+        runtime-context correlation with the completion command so both
+        select the same current iteration row.
+        """
+        return await correlate_loop_activity(session, work_item_id, runtime_context)
+
     def _node_for_activity(self, activity: ActivityExecution) -> WorkflowNode:
         """Return the workflow node whose deterministic UUID matches the activity."""
         execution = activity.execution
@@ -91,8 +118,13 @@ class CredentialResolveWorkloadCommandHandler:
             definition = WorkflowDefinition.model_validate(workflow_version.workflow_definition)
         except ValidationError as error:
             raise CommandResourceStateError from error
+        # Composite loop rows carry a generated primary key and a composite
+        # activity_name (``{canvas}#iter-N``); match the node by the canvas ID
+        # with the iteration suffix stripped. Non-loop rows also match through
+        # their derived work-item primary key.
+        canvas_name = activity.activity_name.split(COMPOSITE_ITER_SEP)[0]
         for node in definition.nodes:
-            if execution_plane_work_item_id(execution.id, node.id) == activity.id:
+            if node.id == canvas_name or execution_plane_work_item_id(execution.id, node.id) == activity.id:
                 return node
         raise CommandResourceStateError
 
@@ -104,6 +136,32 @@ class CredentialResolveWorkloadCommandHandler:
             and binding.credential_ref == payload.credential_ref
             for binding in bindings
         )
+
+    async def _legacy_binding_matches(
+        self,
+        session: AsyncSession,
+        activity: ActivityExecution,
+        node: WorkflowNode,
+        payload: CredentialResolveWorkload,
+    ) -> bool:
+        """Accept the node's legacy single credential when it maps to one recipe.
+
+        Mirrors the dispatch-time ``legacy_credential_bindings`` conversion: a
+        node configured with ``credential_id`` instead of explicit
+        ``credential_bindings`` binds its single credential to the plugin
+        Action's sole credential recipe.
+        """
+        legacy_credential_id = getattr(node.parameters, "credential_id", None)
+        if legacy_credential_id is None or str(legacy_credential_id) != str(payload.credential_ref):
+            return False
+        plugin = await get_execution_plane_plugin_by_node_type(session, activity.node_type)
+        if plugin is None:
+            return False
+        try:
+            recipe_ids = await execution_plane_plugin_credential_recipe_ids(session, plugin)
+        except ValueError:
+            return False
+        return len(recipe_ids) == 1 and recipe_ids[0] == payload.credential_recipe_id
 
     async def _resolve_credential_document(
         self,
@@ -124,7 +182,10 @@ class CredentialResolveWorkloadCommandHandler:
         except (EncryptionError, KeyError) as error:
             raise CommandResourceStateError from error
         resolved = InjectorResolver.resolve(credential_type.injectors or {}, secret_data).extra_vars
-        document = {str(key): str(value) for key, value in resolved.items() if value is not None}
+        # Injector templates render absent secret fields as empty strings; a
+        # token-only credential must not emit empty username/password keys,
+        # because the command result contract requires non-empty values.
+        document = {str(key): str(value) for key, value in resolved.items() if value not in (None, "")}
         if not document:
             raise CommandResourceStateError
         return document
@@ -142,11 +203,18 @@ class CredentialResolveWorkloadCommandHandler:
         work_item_id = payload.work_item_id
         activity = await self._load_activity(context.session, work_item_id)
         if activity is None:
+            # Loop iterations dispatch under a work-item ID derived from the
+            # suffixed Temporal activity ID; correlate through the echoed
+            # runtime context before giving up.
+            activity = await self._load_loop_activity(context.session, work_item_id, payload.runtime_context)
+        if activity is None:
             raise CommandResourceNotFoundError
         if activity.status in TERMINAL_ACTIVITY_STATUSES:
             raise CommandResourceStateError
         node = self._node_for_activity(activity)
-        if not self._binding_matches(node, payload):
+        if not self._binding_matches(node, payload) and not await self._legacy_binding_matches(
+            context.session, activity, node, payload
+        ):
             raise CommandResourceStateError
         credential = await self._resolve_credential_document(
             context.session,

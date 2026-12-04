@@ -24,7 +24,7 @@ from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
-from syntara.workflow_core.models import ConditionNodeParameters
+from syntara.workflow_core.models import ConditionNodeParameters, NodeType
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import ConditionNode
@@ -292,6 +292,196 @@ async def test_workload_credential_command_rejects_unbound_recipe_or_reference(
 
 
 @pytest.mark.asyncio
+async def test_workload_credential_command_resolves_loop_iteration_via_runtime_context(
+    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Loop-body work dispatches under a derived ID but stores a composite row."""
+    app, _ = callback
+    message, payload = workload_command(credential_ref=uuid4())
+    row = activity(credential_ref=payload.credential_ref)
+    # The composite loop row carries a generated primary key and keeps the
+    # canvas node ID as its activity_name.
+    row.id = uuid4()
+    temporal_activity_id = "approval_iter_3"
+    loop_work_item_id = execution_plane_work_item_id(row.execution_id, temporal_activity_id)
+    runtime_context = {"execution_id": str(row.execution_id), "temporal_activity_id": temporal_activity_id}
+    message.command.payload["work_item_id"] = str(loop_work_item_id)
+    message.command.payload["runtime_context"] = runtime_context
+    payload = CredentialResolveWorkload.model_validate(message.command.payload)
+
+    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution | None:
+        return None
+
+    loaded: dict[str, object] = {}
+
+    async def load_loop_activity(
+        _handler: object,
+        _session: AsyncMock,
+        work_item_id: UUID,
+        runtime_context: dict[str, object],
+    ) -> ActivityExecution | None:
+        loaded["work_item_id"] = work_item_id
+        loaded["runtime_context"] = runtime_context
+        return row
+
+    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveWorkloadCommandHandler, "_load_loop_activity", load_loop_activity
+    )
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveWorkloadCommandHandler,
+        "_resolve_credential_document",
+        AsyncMock(return_value={"token": "resolved-token"}),
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    assert loaded["work_item_id"] == loop_work_item_id
+    assert loaded["runtime_context"] == payload.runtime_context
+    assert response.json()["result"]["credential"] == {"token": "resolved-token"}
+
+
+def _loop_row(name: str, status: ActivityStatus, iteration: int | None) -> object:
+    return SimpleNamespace(activity_name=name, status=status, iteration=iteration)
+
+
+def _loop_session(rows: list[object]) -> AsyncMock:
+    session = AsyncMock()
+    result = MagicMock()
+    result.all.return_value = rows
+    session.exec.return_value = result
+    return session
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_prefers_the_running_iteration_row() -> None:
+    """Later iterations resolve against their composite row, not the base row."""
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    base = _loop_row("approval", ActivityStatus.COMPLETED, 0)
+    running = _loop_row("approval#iter-2", ActivityStatus.RUNNING, 2)
+    session = _loop_session([base, running])
+    execution_id = uuid4()
+    temporal_activity_id = "approval_iter_2"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await handler._load_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is running
+    statement = session.exec.await_args.args[0]
+    params = statement.compile(compile_kwargs={"literal_binds": False}).params
+    assert "approval" in params.values()
+    assert any(isinstance(value, str) and value.startswith("approval#iter-") for value in params.values())
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_returns_the_base_row_while_it_runs() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    base = _loop_row("approval", ActivityStatus.RUNNING, None)
+    session = _loop_session([base])
+    execution_id = uuid4()
+    temporal_activity_id = "approval_iter_0"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await handler._load_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is base
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_returns_the_latest_row_when_all_are_terminal() -> None:
+    """A fully terminal loop surfaces the latest row so handle() rejects by state."""
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    base = _loop_row("approval", ActivityStatus.COMPLETED, 0)
+    latest = _loop_row("approval#iter-3", ActivityStatus.CANCELLED, 3)
+    earlier = _loop_row("approval#iter-2", ActivityStatus.COMPLETED, 2)
+    session = _loop_session([base, earlier, latest])
+    execution_id = uuid4()
+    temporal_activity_id = "approval_iter_3"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await handler._load_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is latest
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_returns_none_without_any_rows() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    session = _loop_session([])
+    execution_id = uuid4()
+    temporal_activity_id = "approval_iter_1"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await handler._load_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "runtime_context",
+    [
+        {},
+        {"execution_id": "not-a-uuid", "temporal_activity_id": "approval_iter_1"},
+        {"temporal_activity_id": "approval_iter_1"},
+    ],
+)
+async def test_load_loop_activity_rejects_unusable_context(runtime_context: dict[str, object]) -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    session = AsyncMock()
+
+    loaded = await handler._load_loop_activity(session, uuid4(), runtime_context)
+
+    assert loaded is None
+    session.exec.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_load_loop_activity_rejects_mismatched_work_item_id() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    session = AsyncMock()
+    execution_id = uuid4()
+
+    loaded = await handler._load_loop_activity(
+        session,
+        uuid4(),
+        {"execution_id": str(execution_id), "temporal_activity_id": "approval_iter_1"},
+    )
+
+    assert loaded is None
+    session.exec.assert_not_awaited()
+
+
+def test_node_lookup_matches_loop_rows_by_activity_name() -> None:
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    row = activity()
+    row.id = uuid4()  # composite loop rows carry a generated primary key
+    row.activity_name = "approval#iter-2"  # and a composite activity_name
+
+    node = handler._node_for_activity(row)
+
+    assert node.id == "approval"
+
+
+@pytest.mark.asyncio
 async def test_load_activity_returns_the_matching_row() -> None:
     handler = command_credentials.CredentialResolveWorkloadCommandHandler()
     session = AsyncMock()
@@ -498,3 +688,114 @@ async def test_workload_credential_command_requires_explicit_work_item(callback)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
         response = await client.post("/api/execution_plane/v1/commands", json=body)
     assert response.status_code == 422
+
+
+def _aap_activity(credential_ref: UUID) -> ActivityExecution:
+    """Build a running AAP workflow node activity that carries a legacy credential_id."""
+    row = activity(
+        workflow_definition={
+            "schema_version": "2.0.0",
+            "name": "workflow",
+            "triggers": [{"id": "trigger", "type": "manual"}],
+            "nodes": [
+                {
+                    "id": "approval",
+                    "type": "aap_workflow_job_template",
+                    "parameters": {
+                        "credential_id": str(credential_ref),
+                        "workflow_job_template_id": 21,
+                        "organization_name": "org",
+                    },
+                }
+            ],
+            "edges": [],
+        }
+    )
+    row.node_type = NodeType.AAP_WORKFLOW_JOB_TEMPLATE
+    return row
+
+
+@pytest.mark.asyncio
+async def test_workload_credential_command_resolves_legacy_credential_id(
+    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A node configured with credential_id resolves through the plugin's single recipe."""
+    app, _ = callback
+    message, payload = workload_command(credential_recipe_id="syntara.aap.credential")
+    row = _aap_activity(payload.credential_ref)
+    resolved: dict[str, object] = {}
+
+    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution:
+        return row
+
+    async def resolve_document(
+        _handler: object,
+        _session: AsyncMock,
+        credential_ref: object,
+        _project_id: object,
+    ) -> dict[str, str]:
+        resolved["credential_ref"] = credential_ref
+        return {"token": "resolved-token"}
+
+    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveWorkloadCommandHandler, "_resolve_credential_document", resolve_document
+    )
+    monkeypatch.setattr(
+        command_credentials,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow")),
+    )
+    monkeypatch.setattr(
+        command_credentials,
+        "execution_plane_plugin_credential_recipe_ids",
+        AsyncMock(return_value=("syntara.aap.credential",)),
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    assert resolved["credential_ref"] == payload.credential_ref
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("legacy_ref", "recipes"),
+    [
+        (uuid4(), ("syntara.aap.credential",)),  # credential_id points at another credential
+        (None, ("syntara.aap.credential",)),  # node has no legacy credential_id
+        (None, ("recipe.a", "recipe.b")),  # plugin has multiple recipes (no unambiguous legacy mapping)
+    ],
+)
+async def test_workload_credential_command_rejects_unresolvable_legacy_references(
+    callback: tuple[FastAPI, AsyncMock],
+    monkeypatch: pytest.MonkeyPatch,
+    legacy_ref: UUID | None,
+    recipes: tuple[str, ...],
+) -> None:
+    app, _ = callback
+    message, payload = workload_command(credential_recipe_id="syntara.aap.credential")
+    row = _aap_activity(payload.credential_ref)
+    if legacy_ref is not None:
+        row.execution.workflow_version.workflow_definition["nodes"][0]["parameters"]["credential_id"] = str(legacy_ref)
+
+    async def load_activity(_handler: object, _session: AsyncMock, _work_item_id: object) -> ActivityExecution:
+        return row
+
+    monkeypatch.setattr(command_credentials.CredentialResolveWorkloadCommandHandler, "_load_activity", load_activity)
+    monkeypatch.setattr(
+        command_credentials,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow")),
+    )
+    monkeypatch.setattr(
+        command_credentials,
+        "execution_plane_plugin_credential_recipe_ids",
+        AsyncMock(return_value=recipes),
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 409
