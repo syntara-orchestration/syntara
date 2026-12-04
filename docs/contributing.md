@@ -23,6 +23,39 @@ make setup      # First-time: install deps, generate secrets + TLS certs, build 
 make dev        # Start backend API (port 8000) + frontend dev server (port 5173)
 ```
 
+## Syn and QA tooling
+
+The private workspace under `packages/` provides the Syn lifecycle CLI and QA
+plan/run commands. It supports Node.js `>=22.13.0 <25` (including Node 24).
+Syn also needs `uv`, Git, Make, Podman with a machine, and libmagic on macOS.
+QA run export requires `zip`. Encoding video evidence requires `ffmpeg`.
+`make install` installs the tooling workspace. To install just this workspace
+from the repository root, run:
+
+```bash
+npm ci --prefix packages
+```
+
+Run Syn with `make syn ARGS="doctor"` or `make syn ARGS="status --json"`.
+Validate a plan with
+`npm --prefix packages/qa-tools run -s qa-plan -- validate --input <plan.json>`.
+Use `npm --prefix packages run check` for package checks and
+`python3 -m unittest discover -s .agents/skills/create-pr-test-plan/tests -p 'test_*.py'`
+for the Python QA seeder unit tests. The `create-pr-test-plan` and `verify-pr` skills
+cover the full workflow.
+
+Run `make format` to apply the repository's formatters. The frontend, GitHub
+scripts, and tooling use `@syntara/prettier-config` from
+`frontend/config/prettier/`.
+
+QA run records normally live under `.git/qa-runs/` and can be redirected with
+`QA_RUN_STATE_DIR`. Syn's shared lifecycle state lives under
+`~/.local/state/syn/` and can be redirected with `SYN_STATE_DIR` or
+`XDG_STATE_HOME`. Package checks and fixture tests do not qualify a real Podman
+engine. On a prepared macOS machine, run `make syn ARGS="doctor"`,
+`make syn ARGS="start"`, `make syn ARGS="status --json"`, and
+`make syn ARGS="stop"` before claiming real-engine readiness.
+
 ## Running Tests
 
 ```bash

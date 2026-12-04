@@ -1,0 +1,23 @@
+{
+  "name": "@syntara/qa-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0 <25",
+    "npm": ">=10 <13"
+  },
+  "scripts": {
+    "build:overlay": "node --import tsx scripts/build-overlay.ts",
+    "check": "npm run lint && npm run typecheck && npm run knip && npm test",
+    "lint": "eslint . --max-warnings=0",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "qa-plan": "node --import tsx src/qa-plan/cli.ts",
+    "qa-run": "node --import tsx src/qa-run-cli.ts",
+    "knip": "knip"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}
