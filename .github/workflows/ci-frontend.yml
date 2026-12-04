@@ -58,6 +58,7 @@ jobs:
       contracts: ${{ steps.check.outputs.contracts }}
       scripts: ${{ steps.check.outputs.scripts }}
       frontend: ${{ steps.check.outputs.frontend }}
+      e2e_infra: ${{ steps.check.outputs.e2e_infra }}
     steps:
       - id: check
         env:
@@ -70,13 +71,13 @@ jobs:
           set -euo pipefail
           if [ -z "${PR_NUMBER}" ]; then
             echo "::warning::No PR number (merge_group context), running all CI as fallback"
-            { echo "code=true"; echo "backend=true"; echo "contracts=true"; echo "scripts=true"; echo "frontend=true"; } >> "$GITHUB_OUTPUT"
+            { echo "code=true"; echo "backend=true"; echo "contracts=true"; echo "scripts=true"; echo "frontend=true"; echo "e2e_infra=true"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           FILES=$(gh api "repos/${{ github.repository }}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename')
           if [ -z "$FILES" ]; then
             echo "::warning::No files from API, running all CI as fallback"
-            { echo "code=true"; echo "backend=true"; echo "contracts=true"; echo "scripts=true"; echo "frontend=true"; } >> "$GITHUB_OUTPUT"
+            { echo "code=true"; echo "backend=true"; echo "contracts=true"; echo "scripts=true"; echo "frontend=true"; echo "e2e_infra=true"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # Synced Cursor rules live under frontend/.cursor* but are not shipped UI;
@@ -103,6 +104,11 @@ jobs:
             echo "scripts=true" >> "$GITHUB_OUTPUT"
           else
             echo "scripts=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -qE '^(\.github/(scripts|actions)/|\.github/workflows/ci-frontend\.yml$|podman-compose\.yml$)' <<< "$FILES"; then
+            echo "e2e_infra=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "e2e_infra=false" >> "$GITHUB_OUTPUT"
           fi
           if grep -qE '^(frontend/|\.github/workflows/ci-frontend\.yml)' <<< "$FILES"; then
             echo "frontend=true" >> "$GITHUB_OUTPUT"
@@ -527,6 +533,7 @@ jobs:
 
   # E2E UI tests run conditionally to reduce CI costs:
   # - Always run in merge queue (final safety check)
+  # - Run on PRs that change CI scripts/actions or the Compose service topology
   # - Daily scheduled run with Currents reporting (2 AM UTC)
   # - Manual trigger via /run-e2e-ui-tests comment (OWNER/MEMBER only)
   test-compose-e2e:
@@ -549,7 +556,11 @@ jobs:
           ) &&
           (
             github.event_name == 'merge_group' ||
-            github.event_name == 'workflow_dispatch'
+            github.event_name == 'workflow_dispatch' ||
+            (
+              github.event_name == 'pull_request' &&
+              needs.changes.outputs.e2e_infra == 'true'
+            )
           )
         )
       )
@@ -678,9 +689,11 @@ jobs:
 
           # Wave 1: infrastructure (no inter-service dependencies)
           echo "::group::Wave 1: infrastructure"
-          $COMPOSE up --no-deps -d database mcp-server mock-segment
+          $COMPOSE up --no-deps -d database redis moto mcp-server mock-segment
           echo "::endgroup::"
           wait_healthy syntara-ci_database_1 120
+          wait_healthy syntara-ci_redis_1 60
+          wait_healthy syntara-ci_moto_1 60
           wait_healthy syntara-ci_mcp-server_1 60
           wait_healthy syntara-ci_mock-segment_1 60
           echo "Infrastructure is healthy"
@@ -697,8 +710,36 @@ jobs:
           $COMPOSE up --no-deps -d syntara temporal-worker temporal-background-worker syntara-ui
           echo "::endgroup::"
           wait_healthy syntara-ci_syntara_1 120
+          wait_healthy syntara-ci_temporal-worker_1 120
           wait_healthy syntara-ci_temporal-background-worker_1 120
           echo "All backend services are healthy"
+
+      - name: Verify backend service dependencies
+        timeout-minutes: 2
+        run: |
+          podman exec -i syntara-ci_syntara_1 python3 - <<'PY'
+          import os
+          from urllib.request import urlopen
+
+          import redis
+
+          cache = redis.Redis(
+              host=os.environ["APP_CACHE_HOST"],
+              port=int(os.environ.get("APP_CACHE_PORT", "6379")),
+              password=os.environ["APP_CACHE_PASSWORD"],
+              socket_connect_timeout=5,
+              socket_timeout=5,
+          )
+          if not cache.ping():
+              raise SystemExit("Redis did not respond to PING")
+
+          moto_url = os.environ["APP_S3_ENDPOINT_URL"].rstrip("/") + "/moto-api/"
+          with urlopen(moto_url, timeout=5) as response:
+              if response.status != 200:
+                  raise SystemExit(f"Moto health endpoint returned {response.status}")
+
+          print("Redis and Moto are reachable from the backend container")
+          PY
 
       - name: Wait for syntara-ui to be reachable
         timeout-minutes: 3
