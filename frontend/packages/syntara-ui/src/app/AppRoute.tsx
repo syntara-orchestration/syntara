@@ -4,6 +4,7 @@ export const AppRoute = {
   WorkflowBuilder: {
     New: '/workflow-builder/new',
     Edit: '/workflow-builder/:workflowId',
+    Step: '/workflow-builder/:workflowId/steps/:stepId',
   },
   Workflows: {
     Root: '/workflows',
