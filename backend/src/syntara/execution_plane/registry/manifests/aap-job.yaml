@@ -2,13 +2,13 @@
 apiVersion: syntara.io/v1alpha1
 kind: Action
 metadata:
-  name: aap-job-template
+  name: aap-job
   displayName: AAP Job Template
   description: Launches an Ansible Automation Platform job template and waits for completion.
 spec:
   runtime:
     kind: custom-runner
-    entryPoint: "syntara_node_aap_job_template:AAPJobTemplateStep"
+    entryPoint: "syntara_node_aap_job:AAPJobTemplateStep"
   integrationType: ansible_automation_platform
   input:
     kind: inline
