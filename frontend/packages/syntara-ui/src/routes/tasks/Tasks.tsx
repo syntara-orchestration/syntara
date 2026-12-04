@@ -23,7 +23,7 @@ export default function Tasks() {
   const [activeTab] = useUrlTab(TASKS_BASE_PATH, visibleTabs[0] ?? TASKS_TAB_APPROVALS)
   const tabForBreadcrumb = activeTab === TASKS_TAB_FORM_RESPONSES ? TASKS_TAB_FORM_RESPONSES : TASKS_TAB_APPROVALS
   const breadcrumbs = breadcrumbsTasksTab(tabForBreadcrumb)
-  const docKey = activeTab === TASKS_TAB_FORM_RESPONSES ? 'formResponses' : 'tasks'
+  const docKey = activeTab === TASKS_TAB_FORM_RESPONSES ? 'formResponses' : 'approvalResponses'
   const tasksDocLink = useDocLink(docKey)
 
   return (
