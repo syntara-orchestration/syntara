@@ -10,7 +10,8 @@ import structlog
 from sqlmodel import select
 from temporalio.client import WorkflowHandle
 
-from syntara.workflows.models.activity_execution import ActivityExecution
+from syntara.workflows.audit.kafka_publish import is_terminal_kafka_publish, stage_kafka_publish_outcome
+from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.workflow_engine.services.activity_sync_types import ExecutionMonitorMetadata
 
@@ -77,6 +78,18 @@ class ActivityExecutionSynchronizer:
                 execution = exec_result.one_or_none()
                 if execution:
                     execution.last_processed_event_id = metadata.last_processed_event_id
+                    for activity, old_values in updated_activities:
+                        if (
+                            is_terminal_kafka_publish(activity)
+                            and old_values["status"] not in TERMINAL_ACTIVITY_STATUSES
+                        ):
+                            stage_kafka_publish_outcome(
+                                session,
+                                activity,
+                                workflow_id=execution.workflow_id,
+                                execution_principal_id=execution.created_by,
+                                output=activity.output_data,
+                            )
 
                 new_execution_status, approval_pending_changed = self.host._update_execution_flags(
                     execution, updated_activities, list(existing_activities.values())

@@ -8,10 +8,13 @@ from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 import pytest
 import pytest_asyncio
 from sqlalchemy.exc import OperationalError
-from sqlmodel import select
+from sqlmodel import col, select
 
+from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.audit.outbox.models import AuditOutboxRecord
 from syntara.core.config.base import Settings
 from syntara.core.models import User
+from syntara.eventstreams.audit.subscription_firing import EventSubscriptionFiredEvent, EventSubscriptionFiredHandler
 from syntara.eventstreams.core.deduplication import (
     DeliveryIdentity,
     TemporalAcceptance,
@@ -103,7 +106,11 @@ async def scheduling_context(preparation_context: DeliveryContext) -> Scheduling
 
 
 @pytest.mark.parametrize("lose_response", [False, True])
-async def test_execution_is_saved_only_after_confirmed_acceptance(scheduling_context, *, lose_response) -> None:
+async def test_execution_is_saved_only_after_confirmed_acceptance(
+    scheduling_context, monkeypatch, *, lose_response
+) -> None:
+    monkeypatch.setattr(AuditEventDispatcher, "_registry", {})
+    AuditEventDispatcher.register({EventSubscriptionFiredEvent: EventSubscriptionFiredHandler()})
     context = scheduling_context
     context.temporal.lose_response = lose_response
     assert isinstance(await context.admission.schedule(context.prepared), ResolvedDelivery)
@@ -114,6 +121,23 @@ async def test_execution_is_saved_only_after_confirmed_acceptance(scheduling_con
         assert execution.created_by == context.prepared.binding.execution_principal_id
     assert isinstance(await context.admission.recover_accepted(context.prepared.identity), ResolvedDelivery)
     assert len(context.temporal.starts) == 1
+    assert context.temporal.accepted is not None
+    async with context.delivery.session_factory() as session, session.begin():
+        # Repeat confirmation through the persistence branch, as after a lost commit response.
+        await EventExecutionStore(session).persist(context.prepared, context.temporal.accepted.acceptance)
+    async with context.delivery.session_factory() as session:
+        records = await session.exec(
+            select(AuditOutboxRecord).where(
+                col(AuditOutboxRecord.event_payload)["event_action"].as_string() == "event_subscription_fired",
+                col(AuditOutboxRecord.event_payload)["execution_id"].as_string() == str(context.prepared.execution_id),
+            )
+        )
+        audit = records.one().event_payload
+        assert audit["actor_type"] == "service"
+        assert audit["actor_id"] == str(context.prepared.binding.execution_principal_id)
+        assert audit["structured_data"]["subscription_id"] == str(context.prepared.identity.subscription_id)
+        assert audit["structured_data"]["configuration_revision"] == context.prepared.binding.configuration_revision
+        assert {"input_data", "payload", "runtime_credential_id"}.isdisjoint(audit["structured_data"])
 
 
 async def test_failed_start_creates_no_execution(scheduling_context) -> None:

@@ -17,6 +17,7 @@ from syntara.telemetry.events.workflow_emitters import _map_execution_status_to_
 from syntara.telemetry.events.workflow_error import TimedOutComponent
 from syntara.workflows.audit.execution_completed import WorkflowCompletedEvent
 from syntara.workflows.audit.execution_error import WorkflowExecutionErrorEvent
+from syntara.workflows.audit.kafka_publish import stage_kafka_publish_outcome
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 from syntara.workflows.utils.datetime import ensure_timezone_aware
@@ -273,6 +274,13 @@ class ActivityExecutionStateMixin:
                     execution.error_details = error_details
                 execution.updated_at = datetime.now(UTC)
 
+                pending_publishes = [
+                    activity
+                    for activity in execution.activities or []
+                    if activity.node_type == NodeType.KAFKA_PUBLISH
+                    and activity.status not in TERMINAL_ACTIVITY_STATUSES
+                ]
+
                 # If workflow was cancelled, mark running activities as cancelled and pending as skipped
                 updated_activities: list[tuple[ActivityExecution, dict[str, Any]]] = []
                 if status == ExecutionStatus.CANCELLED:
@@ -282,6 +290,14 @@ class ActivityExecutionStateMixin:
                 # completion) handles the fast path. This catches anything still non-terminal
                 # if those earlier syncs missed it (e.g. query failure, race).
                 self._finalize_non_terminal_activities(execution, metadata.execution_id, failed_node_map)
+                for activity in pending_publishes:
+                    stage_kafka_publish_outcome(
+                        session,
+                        activity,
+                        workflow_id=execution.workflow_id,
+                        execution_principal_id=execution.created_by,
+                        output=activity.output_data,
+                    )
 
                 await session.commit()
 
