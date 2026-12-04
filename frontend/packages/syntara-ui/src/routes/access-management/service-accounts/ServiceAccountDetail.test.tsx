@@ -335,13 +335,24 @@ describe('ServiceAccountDetail', () => {
     expect(link).toHaveAttribute('href', '/system-administration/access-management/projects/proj-1')
   })
 
-  it('renders owning project as plain text when project_name is null', () => {
+  it('renders owning project as truncated project ID when project_name is null', () => {
     vi.mocked(accessClient.useQuery).mockReturnValue(buildQueryResult({ ...mockServiceAccount, project_name: null }))
 
     render(<ServiceAccountDetail />, { wrapper })
 
     expect(screen.getByText('proj-1')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'proj-1' })).not.toBeInTheDocument()
+  })
+
+  it('renders Global for a service account without a project', () => {
+    vi.mocked(accessClient.useQuery).mockReturnValue(
+      buildQueryResult({ ...mockServiceAccount, project_id: null, project_name: null })
+    )
+
+    render(<ServiceAccountDetail />, { wrapper })
+
+    expect(screen.getByText('Global')).toBeInTheDocument()
+    expect(screen.queryByText('proj-1')).not.toBeInTheDocument()
   })
 
   it('shows Never for last authenticated when never used', () => {

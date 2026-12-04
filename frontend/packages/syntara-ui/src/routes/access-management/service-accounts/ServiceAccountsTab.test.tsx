@@ -162,7 +162,7 @@ describe('ServiceAccountsTab', () => {
     expect(links[0]).toHaveAttribute('href', '/system-administration/access-management/projects/proj-1')
   })
 
-  it('renders owning project as project ID when project_name is null', () => {
+  it('renders owning project as truncated project ID when project_name is null', () => {
     vi.mocked(accessClient.useQuery).mockReturnValue(
       buildQueryResult({
         resources: [{ ...mockServiceAccounts[0], project_name: null }],
@@ -174,6 +174,20 @@ describe('ServiceAccountsTab', () => {
 
     expect(screen.getByText('proj-1')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'proj-1' })).not.toBeInTheDocument()
+  })
+
+  it('renders Global for a service account without a project', () => {
+    vi.mocked(accessClient.useQuery).mockReturnValue(
+      buildQueryResult({
+        resources: [{ ...mockServiceAccounts[0], project_id: null, project_name: null }],
+        next_cursor: null,
+      })
+    )
+
+    render(<ServiceAccountsTab />, { wrapper })
+
+    expect(screen.getByText('Global')).toBeInTheDocument()
+    expect(screen.queryByText('proj-1')).not.toBeInTheDocument()
   })
 
   it('shows Create service account button', () => {

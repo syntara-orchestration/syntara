@@ -295,11 +295,21 @@ async def _clean_unavailable_tool_selections(
 
 
 def _trigger_account_bindings(definition: dict[str, Any]) -> set[tuple[str, str, UUID]]:
-    bindings = set()
-    for trigger in definition.get("triggers", []):
+    bindings: set[tuple[str, str, UUID]] = set()
+    triggers = definition.get("triggers")
+    if not isinstance(triggers, list):
+        return bindings
+    for trigger in triggers:
         if trigger.get("type") in _WEBHOOK_STYLE_TRIGGER_TYPES:
-            params = trigger.get("parameters") or {}
-            for raw in params.get("authorized_service_account_ids") or []:
+            # Malformed shapes are reported as schema violations by the definition
+            # validator; this pass must not turn them into a server error.
+            params = trigger.get("parameters")
+            if not isinstance(params, dict):
+                continue
+            raw_ids = params.get("authorized_service_account_ids")
+            if not isinstance(raw_ids, list):
+                continue
+            for raw in raw_ids:
                 if _is_valid_uuid(str(raw)):
                     bindings.add((trigger["type"], str(trigger.get("id")), UUID(str(raw))))
     return bindings
@@ -315,10 +325,9 @@ async def _eligible_new_accounts(
     )
     readable = set()
     for account in accounts.all():
-        # Workflow-write permission already covers same-project trigger bindings.
-        if account.project_id is not None:
-            readable.add(account.id)
-            continue
+        # Newly binding a service account as a trigger caller grants its
+        # credential holder invocation access, so every binding (project-owned
+        # or global) requires service_account:read on the account.
         if user is None or evaluator is None:
             msg = "Cannot verify service account read permission"
             raise AuthorizationDeniedError(msg)
@@ -351,7 +360,9 @@ def _sanitize_webhook_service_accounts(
         params = trigger.get("parameters")
         if not isinstance(params, dict):
             continue
-        raw_ids = params.get("authorized_service_account_ids") or []
+        raw_ids = params.get("authorized_service_account_ids")
+        if not isinstance(raw_ids, list):
+            continue
         kept: list[str] = []
         for raw in raw_ids:
             raw_str = str(raw)

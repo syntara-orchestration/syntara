@@ -2,6 +2,7 @@ import { Button, Content, Switch, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiEditFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { useCallback, useMemo } from 'react'
+import type { ReactNode } from 'react'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
@@ -78,6 +79,17 @@ function getRowActions(
   ]
 }
 
+/** Renders the owning-project cell: project link when the name is known, the raw ID when it is not, or Global. */
+function renderOwningProject(sa: ServiceAccountRead): ReactNode {
+  if (sa.project_id && sa.project_name) {
+    return <SynLink to={getProjectDetailPath(sa.project_id)}>{sa.project_name}</SynLink>
+  }
+  if (sa.project_id) {
+    return <Truncate content={sa.project_id} />
+  }
+  return 'Global'
+}
+
 function ServiceAccountRow({
   sa,
   onToggleStatus,
@@ -100,13 +112,7 @@ function ServiceAccountRow({
           <Truncate content={sa.name} />
         </SynLink>
       </Td>
-      <Td dataLabel="Owning project">
-        {sa.project_id && sa.project_name ? (
-          <SynLink to={getProjectDetailPath(sa.project_id)}>{sa.project_name}</SynLink>
-        ) : (
-          (sa.project_id ?? 'Global')
-        )}
-      </Td>
+      <Td dataLabel="Owning project">{renderOwningProject(sa)}</Td>
       <Td dataLabel="Created">
         <DateCell dateString={sa.created_at} />
       </Td>

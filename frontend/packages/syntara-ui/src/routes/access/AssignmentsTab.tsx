@@ -295,7 +295,7 @@ export function AssignmentsTab() {
     }
   }
 
-  const canOpenAssign = permissions.canAssign && !permissions.isLoading
+  const canOpenAssign = (permissions.canAssign || permissions.canAssignSystem) && !permissions.isLoading
   const openAddDialog = canOpenAssign ? () => setIsAddDialogOpen(true) : undefined
   const showToolbar = rows.length > 0 || hasActiveFilters
   const deleteItem = deleteDialog.item

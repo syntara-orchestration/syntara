@@ -564,11 +564,10 @@ class TestWebhookServiceAccountImportWarnings:
         assert len(findings) == 1
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(sa.id)]
 
-    async def test_project_account_keeps_existing_binding_rules(
+    async def test_project_account_binding_requires_read_when_added(
         self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
     ) -> None:
         account = await _create_service_account(test_db_session, test_user, test_project_id)
-        reader.evaluate.return_value = {"allow": False, "deny": True}
         definition = _webhook_trigger_definition(service_account_ids=[str(account.id)])
         assert (
             await validate_workflow_references(
@@ -576,7 +575,52 @@ class TestWebhookServiceAccountImportWarnings:
             )
             == []
         )
-        reader.evaluate.assert_not_called()
+        reader.evaluate.return_value = {"allow": False, "deny": True}
+        from syntara.authz.engine import clear_authz_cache
+
+        clear_authz_cache()
+        with pytest.raises(AuthorizationDeniedError):
+            await validate_workflow_references(
+                test_db_session, definition, test_project_id, user=test_user, evaluator=reader
+            )
+        assert (
+            await validate_workflow_references(
+                test_db_session,
+                definition,
+                test_project_id,
+                user=test_user,
+                evaluator=reader,
+                previous_definition=definition,
+            )
+            == []
+        )
+
+    async def test_malformed_trigger_parameters_do_not_crash(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+    ) -> None:
+        """Non-dict trigger parameters must not turn schema violations into server errors."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "triggers": [
+                {"id": "bad_params", "type": "webhook_trigger", "parameters": "not-a-dict"},
+                {
+                    "id": "bad_ids",
+                    "type": "webhook_trigger",
+                    "parameters": {"authorized_service_account_ids": "not-a-list"},
+                },
+            ],
+            "nodes": [{"id": "node-1", "type": "task", "parameters": {}}],
+            "edges": [{"from": "bad_params", "to": "node-1"}],
+        }
+        assert await validate_workflow_references(test_db_session, definition, test_project_id, user=test_user) == []
+        import_findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user
+        )
+        assert import_findings == []
+        # Malformed shapes are left untouched; the definition validator reports
+        # them separately as schema violations.
+        assert definition["triggers"][0]["parameters"] == "not-a-dict"
+        assert definition["triggers"][1]["parameters"]["authorized_service_account_ids"] == "not-a-list"
 
     async def test_global_binding_requires_read_only_when_added(
         self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
