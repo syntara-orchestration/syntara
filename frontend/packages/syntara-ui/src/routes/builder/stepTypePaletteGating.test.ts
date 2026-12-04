@@ -79,7 +79,7 @@ describe('gatePaletteEntry', () => {
     ).toEqual({ kind: null, isBlocked: false, blockedBy: null, restrictedCount: 1 })
   })
 
-  it('disables a container entry only when every subtype is blocked', () => {
+  it('marks a container as restricted when every subtype is blocked', () => {
     const kinds = registry(
       kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request', can_write: false, blocked_by: scriptDeny })
@@ -93,7 +93,7 @@ describe('gatePaletteEntry', () => {
         },
         kinds
       )
-    ).toMatchObject({ kind: null, isBlocked: true, restrictedCount: 2 })
+    ).toEqual({ kind: null, isBlocked: true, blockedBy: null, restrictedCount: 2 })
   })
 
   it('leaves entries with no backend kind untouched', () => {
@@ -147,7 +147,7 @@ describe('gatePaletteEntries', () => {
 
     expect(gated[0]).toMatchObject({
       isDisabled: true,
-      disabledTooltip: "You don't have permission to write Script steps.",
+      restrictionTooltip: "You don't have permission to write Script steps.",
     })
     expect(gated[1].isDisabled).toBeUndefined()
   })
@@ -158,7 +158,7 @@ describe('gatePaletteEntries', () => {
     expect(gated).toHaveLength(entries.length)
     for (const entry of gated) {
       expect(entry.isDisabled).toBe(true)
-      expect(entry.disabledTooltip).toBe(STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP)
+      expect(entry.restrictionTooltip).toBe(STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP)
     }
   })
 
@@ -167,7 +167,7 @@ describe('gatePaletteEntries', () => {
 
     for (const entry of gated) {
       expect(entry.isDisabled).toBe(true)
-      expect(entry.disabledTooltip).toBe(STEP_TYPE_NO_PROJECT_TOOLTIP)
+      expect(entry.restrictionTooltip).toBe(STEP_TYPE_NO_PROJECT_TOOLTIP)
     }
   })
 
