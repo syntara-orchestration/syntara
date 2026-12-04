@@ -785,7 +785,6 @@ class TestExecuteFormPromptNode:
         graph = _build_form_prompt_graph()
         node = ActivityNode("form1", "form_prompt", {}, name="Form")
         responded_by = str(uuid4())
-        prompt_id = str(uuid4())
 
         mock_prep_args = AsyncMock(return_value={})
         mock_execute = AsyncMock(
@@ -795,7 +794,6 @@ class TestExecuteFormPromptNode:
                     "response_data": {"email": "user@example.com"},
                     "responded_by": responded_by,
                     "responded_at": None,
-                    "prompt_id": prompt_id,
                 }
             }
         )
@@ -813,7 +811,6 @@ class TestExecuteFormPromptNode:
             "outcome": "submitted",
             "response_data": {"email": "user@example.com"},
             "responded_by": responded_by,
-            "prompt_id": prompt_id,
         }
         assert result["control"]["next_port"] == "submitted"
 
@@ -866,7 +863,6 @@ class TestExecuteFormPromptNode:
                     "outcome": "submitted",
                     "response_data": {"email": "user@example.com", "phone": "555-0100"},
                     "responded_by": "user-1",
-                    "prompt_id": "prompt-1",
                 }
             }
         )

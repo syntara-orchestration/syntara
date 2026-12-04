@@ -177,11 +177,6 @@
             "type": "string",
             "format": "date-time",
             "description": "When the response occurred (ISO 8601)"
-          },
-          "prompt_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "ID of the form_prompts row"
           }
         },
         "additionalProperties": false
@@ -208,9 +203,6 @@
             "type": ["string", "null"]
           },
           "responded_at": {
-            "type": ["string", "null"]
-          },
-          "prompt_id": {
             "type": ["string", "null"]
           }
         },

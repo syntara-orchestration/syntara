@@ -183,7 +183,6 @@ class TestFormPromptSignalIntegration:
                 "response_data": {"email": "test@example.com"},
                 "responded_by": str(uuid4()),
                 "responded_at": "2026-04-10T12:00:00Z",
-                "prompt_id": str(uuid4()),
             },
         )
 
@@ -192,6 +191,7 @@ class TestFormPromptSignalIntegration:
         form_output = wf_result["activity_outputs"]["form1"]
         assert form_output["outcome"] == "submitted"
         assert form_output["response_data"]["email"] == "test@example.com"
+        assert "prompt_id" not in form_output
 
         # The submitted port was taken
         assert "process_step" in wf_result["completed_activities"]
