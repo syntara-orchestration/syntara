@@ -490,9 +490,9 @@ test.describe('Integration Wizard @pr-check', () => {
 
         // ── auth_failure, ssl_error, timeout: inject error state via GET mock ─
         // These error types require specific network conditions not reliably available
-        // in the dev environment. We mock GET /integrations/{id} to inject the expected
+        // in the dev environment. We mock GET /integration-catalog/{id} to inject the expected
         // integration state and verify the detail page renders each classification correctly.
-        const routePattern = `**/api/v1/integrations/${integrationId}`
+        const routePattern = `**/api/v1/integration-catalog/${integrationId}`
         for (const { errorMsg } of [
           { errorMsg: 'Authentication failed: the provided credential was rejected.' },
           { errorMsg: "TLS certificate verification failed: unable to verify the server's certificate." },

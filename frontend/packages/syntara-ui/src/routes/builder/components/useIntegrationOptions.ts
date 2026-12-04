@@ -5,14 +5,14 @@ import { integrationsFetchClient } from '../../../client'
 import { fetchAllPages, MAX_PAGE_SIZE } from '../../../utils/fetchAllPages'
 import { projectIdParam } from '../../../utils/queryParams'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
+type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
 
 export function useIntegrationOptions(integrationType: IntegrationRead['integration_type'], projectId?: string) {
   const query = useQuery({
     queryKey: ['integration-options', integrationType, projectId],
     queryFn: async () => ({
       resources: await fetchAllPages<IntegrationRead>((cursor) =>
-        integrationsFetchClient.GET('/integrations', {
+        integrationsFetchClient.GET(integrationType === 'http' ? '/http-integrations' : '/integrations', {
           params: {
             query: {
               integration_type: integrationType,

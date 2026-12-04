@@ -6,7 +6,7 @@ from uuid import UUID
 
 from attrs import define as _attrs_define
 
-from ..models.integration_type import IntegrationType
+from ..models.catalog_integration_type import CatalogIntegrationType
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -25,13 +25,13 @@ class IntegrationTestConnection:
     """Schema for testing a connection without saving an integration.
 
     Attributes:
-        integration_type (IntegrationType): Type of external integration.
+        integration_type (CatalogIntegrationType): Type of external integration.
         configuration (AAPConfiguration | HTTPConfiguration | LLMProviderConfiguration | MCPServerConfigurationInput |
             OpenShiftConfiguration): Integration-specific configuration
         credential_id (None | Unset | UUID): Credential to use for the connection test
     """
 
-    integration_type: IntegrationType
+    integration_type: CatalogIntegrationType
     configuration: (
         AAPConfiguration
         | HTTPConfiguration
@@ -91,7 +91,7 @@ class IntegrationTestConnection:
         from ..models.openshift_configuration import OpenShiftConfiguration
 
         d = dict(src_dict)
-        integration_type = IntegrationType(d.pop("integration_type"))
+        integration_type = CatalogIntegrationType(d.pop("integration_type"))
 
         def _parse_configuration(
             data: object,

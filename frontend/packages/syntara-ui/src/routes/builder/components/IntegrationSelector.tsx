@@ -19,7 +19,7 @@ import { detachPromise } from '../../../utils/detachPromise'
 import { resolveFormGroupLabelHelp } from './resolveFormGroupLabelHelp'
 import { useIntegrationOptions } from './useIntegrationOptions'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
+type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
 type IntegrationStatus = (typeof IntegrationStatusEnum)[keyof typeof IntegrationStatusEnum]
 
 const STATUS_CONFIG: Record<

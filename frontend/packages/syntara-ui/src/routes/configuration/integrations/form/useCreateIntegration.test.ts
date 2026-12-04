@@ -8,6 +8,7 @@ import { useCreateIntegration } from './useCreateIntegration'
 
 const mockShowAlert = vi.fn()
 const mockCreateMutation = vi.fn()
+const mockHttpCreate = vi.fn()
 const mockSyncAssignments = vi.fn()
 const mockHandleError = vi.fn(() => vi.fn())
 
@@ -21,7 +22,9 @@ vi.mock('../../../../providers/alerts/AlertContext', () => ({
 
 vi.mock('../../../../client', () => ({
   integrationsClient: {
-    useMutation: vi.fn(() => ({ mutateAsync: mockCreateMutation })),
+    useMutation: vi.fn((_method: string, path: string) => ({
+      mutateAsync: path === '/http-integrations' ? mockHttpCreate : mockCreateMutation,
+    })),
   },
 }))
 
@@ -73,6 +76,29 @@ describe('useCreateIntegration', () => {
     mockHandleError.mockReturnValue(vi.fn())
     mockInvalidateQueries.mockClear()
     mockFetchQuery.mockClear().mockResolvedValue(false)
+  })
+
+  it('saves an HTTP integration through its dedicated resource', async () => {
+    mockHttpCreate.mockResolvedValue({ id: 'http-id' })
+    const formData = createTestFormData({
+      integration_type: 'http',
+      configuration: {
+        integration_type: 'http',
+        base_url: 'https://example.com',
+        allow_http: false,
+        insecure_skip_tls_verify: false,
+      },
+      management_credential_id: 'bearer-id',
+    })
+    const { result } = renderHook(() => useCreateIntegration({ handleError: mockHandleError }))
+    act(() => result.current(formData))
+    await waitFor(() => expect(mockHttpCreate).toHaveBeenCalledOnce())
+    expect(mockHttpCreate.mock.calls[0]).toMatchObject([
+      {
+        body: { configuration: formData.configuration, management_credential_id: 'bearer-id' },
+      },
+    ])
+    expect(mockCreateMutation).not.toHaveBeenCalled()
   })
 
   it('creates integration with correct body', async () => {

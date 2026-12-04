@@ -187,13 +187,10 @@ class HTTPConfiguration(IntegrationSecurityMixin):
 
 
 # Configuration types (used by DB model, read schema, and create/patch)
-IntegrationConfigurationTypes = (
-    MCPServerConfigurationInput
-    | LLMProviderConfiguration
-    | AAPConfiguration
-    | OpenShiftConfiguration
-    | HTTPConfiguration
+StandardConfigurationTypes = (
+    MCPServerConfigurationInput | LLMProviderConfiguration | AAPConfiguration | OpenShiftConfiguration
 )
+IntegrationConfigurationTypes = StandardConfigurationTypes | HTTPConfiguration
 IntegrationConfiguration = Annotated[
     IntegrationConfigurationTypes,
     Field(discriminator="integration_type"),
