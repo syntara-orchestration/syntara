@@ -14,6 +14,7 @@ from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_EMAIL,
     BOOTSTRAP_ADMIN_FIRST_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
+    _fingerprint_bootstrap_secret,
     _seed_assignments_and_admin,
     try_set_bootstrap_admin_email,
 )
@@ -98,6 +99,10 @@ async def _run_seed(session: AsyncMock) -> None:
     with (
         patch("syntara.authz.seed._ensure_role_assignment", new_callable=AsyncMock),
         patch("syntara.authz.seed._ensure_group_membership", new_callable=AsyncMock),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            new_callable=AsyncMock,
+        ),
     ):
         await _seed_assignments_and_admin(
             session, auth_group, admin_group, auditors_group, users_group, default_project
@@ -170,6 +175,9 @@ async def test_seed_resyncs_password_for_existing_admin_from_current_secret() ->
     assert admin.password_hash is not None
     assert admin.password_hash != stale_hash
     assert verify_password(_BOOTSTRAP_TEST_PASSWORD, admin.password_hash)
+    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(
+        _BOOTSTRAP_TEST_PASSWORD
+    )
 
 
 @pytest.mark.asyncio
@@ -191,6 +199,62 @@ async def test_seed_skips_password_resync_when_hash_verifies_secret() -> None:
         await _run_seed(session)
 
     assert admin.password_hash == stored_hash
+    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(
+        _BOOTSTRAP_TEST_PASSWORD
+    )
+
+
+@pytest.mark.asyncio
+async def test_seed_preserves_password_when_secret_unchanged_but_hash_differs() -> None:
+    """CLI/API password changes must survive restart when the mounted secret is the same."""
+    operator_password = "OperatorChanged1!"  # noqa: S105
+    stored_hash = hash_password(operator_password)
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(_BOOTSTRAP_TEST_PASSWORD),
+        },
+    )
+    session = _mock_seed_session(admin=admin)
+
+    with patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD):
+        await _run_seed(session)
+
+    assert admin.password_hash == stored_hash
+    assert verify_password(operator_password, admin.password_hash)
+
+
+@pytest.mark.asyncio
+async def test_seed_resyncs_when_deployment_secret_fingerprint_changes() -> None:
+    """A new mounted secret after redeploy must realign the bootstrap admin hash."""
+    old_secret = "BootstrapOldSec1!"  # noqa: S105
+    new_secret = "BootstrapNewSec1!"  # noqa: S105
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=hash_password(old_secret),
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(old_secret),
+        },
+    )
+    session = _mock_seed_session(admin=admin)
+
+    with patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret):
+        await _run_seed(session)
+
+    assert admin.password_hash is not None
+    assert verify_password(new_secret, admin.password_hash)
+    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(new_secret)
 
 
 @pytest.mark.asyncio

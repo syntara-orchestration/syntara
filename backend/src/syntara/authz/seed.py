@@ -6,6 +6,7 @@ only creates groups, the default project, the admin user, and role
 assignments (which reference roles by name).
 """
 
+import hashlib
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -27,6 +28,9 @@ BOOTSTRAP_ADMIN_USERNAME = "admin"
 BOOTSTRAP_ADMIN_FIRST_NAME = "Administrator"
 # Placeholder only — operators should change this after install (self email update is allowed).
 BOOTSTRAP_ADMIN_EMAIL = "admin@example.com"
+_BOOTSTRAP_SECRET_FINGERPRINT_PREF = "bootstrap_admin_secret_fingerprint"  # noqa: S105
+_SEED_PASSWORD_RESET_ACTOR_USERNAME = "bootstrap-seed"  # noqa: S105
+_SEED_PASSWORD_RESET_ACTOR_SOURCE = "seed"  # noqa: S105
 
 
 def _is_duplicate_email_error(exc: IntegrityError) -> bool:
@@ -261,7 +265,12 @@ async def _seed_assignments_and_admin(
     existing_admin_user = await session.exec(select(User).where(User.username == BOOTSTRAP_ADMIN_USERNAME))
     admin_user = existing_admin_user.one_or_none()
     if not admin_user:
-        password_hash = _read_admin_password_hash()
+        secret_password = _read_admin_password_plain()
+        password_hash = None
+        if secret_password is not None:
+            from syntara.auth.passwords import hash_password  # noqa: PLC0415
+
+            password_hash = hash_password(secret_password)
         # Assign placeholder email after insert so a taken address cannot fail create.
         admin_user = User(
             id=uuid4(),
@@ -272,29 +281,18 @@ async def _seed_assignments_and_admin(
             is_builtin=True,
             password_hash=password_hash,
         )
+        if secret_password is not None:
+            _set_bootstrap_secret_fingerprint(admin_user, secret_password)
         session.add(admin_user)
         await session.flush()
         await try_set_bootstrap_admin_email(session, admin_user)
         logger.info("Bootstrap admin user created", user_id=str(admin_user.id), email=admin_user.email)
     else:
-        # Align the stored hash with the mounted admin password file when it no
-        # longer verifies (e.g. stale hash left by a failed deployment). Use
-        # verify, not string equality — Argon2 salting produces a new digest on
-        # every hash() call for the same plaintext.
-        #
-        # In clustered installs the secret file is the source of truth on each
-        # startup. A self-service password change in the UI persists only until
-        # the next seed run unless the secret file was updated to match.
-        secret_password = _read_admin_password_plain()
-        if secret_password is not None:
-            from syntara.auth.passwords import hash_password  # noqa: PLC0415
-
-            if not _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
-                admin_user.password_hash = hash_password(secret_password)
-                logger.info(
-                    "Resynced bootstrap admin password from current secret",
-                    user_id=str(admin_user.id),
-                )
+        # Rewrite the stored hash only when the mounted secret file changes (or
+        # once for legacy rows whose hash never matched the current secret).
+        # When the fingerprint is unchanged, leave operator CLI/API password
+        # changes intact.
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin_user)
         # Existing installs seeded before the placeholder email had email=NULL in JWTs.
         if admin_user.email is None and await try_set_bootstrap_admin_email(session, admin_user):
             logger.info(
@@ -308,6 +306,97 @@ async def _seed_assignments_and_admin(
     await _ensure_group_membership(session, admin_user, users_group)
 
     await session.commit()
+
+
+async def _maybe_resync_bootstrap_admin_password_from_secret(
+    session: AsyncSession,
+    admin_user: User,
+) -> None:
+    """Align bootstrap admin password when the deployment secret changes."""
+    secret_password = _read_admin_password_plain()
+    if secret_password is None:
+        return
+
+    stored_fingerprint = _get_bootstrap_secret_fingerprint(admin_user)
+    current_fingerprint = _fingerprint_bootstrap_secret(secret_password)
+
+    if stored_fingerprint is None:
+        if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
+            _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+            return
+        should_resync = True
+    else:
+        should_resync = stored_fingerprint != current_fingerprint
+
+    if not should_resync:
+        return
+
+    from syntara.auth.passwords import hash_password  # noqa: PLC0415
+
+    admin_user.password_hash = hash_password(secret_password)
+    _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+    await _record_bootstrap_password_resync_security_effects(session, admin_user)
+    logger.info(
+        "Resynced bootstrap admin password from current secret",
+        user_id=str(admin_user.id),
+    )
+
+
+async def _record_bootstrap_password_resync_security_effects(
+    session: AsyncSession,
+    admin_user: User,
+) -> None:
+    """Mirror reset-password side effects: revoke sessions, bump token_version, audit."""
+    from syntara.audit.context_managers import actor_context  # noqa: PLC0415
+    from syntara.audit.dispatcher import AuditEventDispatcher  # noqa: PLC0415
+    from syntara.audit.emitter import AuditActorContext  # noqa: PLC0415
+    from syntara.auth.audit.account_management import PasswordResetEvent  # noqa: PLC0415
+    from syntara.auth.session import create_session_store  # noqa: PLC0415
+    from syntara.core.models.principal import PrincipalType  # noqa: PLC0415
+
+    store = create_session_store(session)
+    revoked_count = await store.revoke_all_for_user(admin_user.id)
+    with actor_context(
+        actor=AuditActorContext(
+            actor_id=None,
+            actor_username=_SEED_PASSWORD_RESET_ACTOR_USERNAME,
+            actor_type=PrincipalType.USER,
+        )
+    ):
+        await store.increment_token_version(admin_user.id)
+
+    audit_event = PasswordResetEvent(
+        actor_username=_SEED_PASSWORD_RESET_ACTOR_USERNAME,
+        actor_source=_SEED_PASSWORD_RESET_ACTOR_SOURCE,
+        target_username=admin_user.username,
+        sessions_revoked=revoked_count,
+    )
+    try:
+        AuditEventDispatcher.dispatch(audit_event)
+    except Exception:
+        logger.exception(
+            "Audit dispatch failed for bootstrap admin password resync",
+            user_id=str(admin_user.id),
+        )
+
+
+def _fingerprint_bootstrap_secret(plain: str) -> str:
+    """Return a stable fingerprint for bootstrap secret file contents."""
+    return hashlib.sha256(plain.encode("utf-8")).hexdigest()
+
+
+def _get_bootstrap_secret_fingerprint(admin_user: User) -> str | None:
+    """Read the fingerprint of the secret that last seeded the bootstrap admin."""
+    value = admin_user.preferences.get(_BOOTSTRAP_SECRET_FINGERPRINT_PREF)
+    return value if isinstance(value, str) else None
+
+
+def _set_bootstrap_secret_fingerprint(admin_user: User, secret_password: str) -> None:
+    """Persist which deployment secret last aligned the bootstrap admin password."""
+    admin_user.preferences = {
+        **admin_user.preferences,
+        _BOOTSTRAP_SECRET_FINGERPRINT_PREF: _fingerprint_bootstrap_secret(secret_password),
+    }
 
 
 def _bootstrap_admin_password_verifies(plain: str, stored_hash: str | None) -> bool:
