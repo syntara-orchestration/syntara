@@ -180,6 +180,25 @@ class TestSeedCliExitCode:
         mock_stop.assert_awaited_once()
 
 
+class TestSeedCliAuditRegistration:
+    """Seed CLI registers audit handlers so security events persist during seeding."""
+
+    @pytest.mark.asyncio
+    async def test_main_registers_audit_handlers_after_startup(self) -> None:
+        with (
+            patch("syntara.seed.__main__.start_audit_subsystems") as mock_start,
+            patch(
+                "syntara.audit.registration.discover_and_register_all_handlers",
+            ) as mock_register,
+            patch("syntara.seed.__main__.stop_audit_subsystems", new_callable=AsyncMock),
+            patch.object(seed_module, "run_seeders", new_callable=AsyncMock),
+        ):
+            await _main(_build_parser().parse_args([]))
+
+        mock_start.assert_called_once()
+        mock_register.assert_called_once()
+
+
 class TestSeedCliLifecycleFailures:
     """Startup and shutdown failures are logged without replacing a seeding error."""
 
