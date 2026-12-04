@@ -130,7 +130,6 @@ class TestAAPJobCompletedHandler:
             job_url="https://aap.example.com/execution/jobs/playbook/123/output",
             job_status="successful",
             duration_ms=5000,
-            artifacts={"changed": 5, "ok": 10},
             actor_id=ACTOR_ID,
             actor_username="testuser",
         )
@@ -154,14 +153,12 @@ class TestAAPJobCompletedHandler:
             job_url="https://aap.example.com/execution/jobs/playbook/123/output",
             job_status="successful",
             duration_ms=5000,
-            artifacts={"changed": 5},
         )
         result = AAPJobCompletedHandler().handle(event)
 
         assert result.structured_data.data_type == "aap-job-completed"
         assert result.structured_data.job_status == "successful"
         assert result.structured_data.duration_ms == 5000
-        assert result.structured_data.artifacts == {"changed": 5}
 
     def test_resource_urn(self) -> None:
         event = AAPJobCompletedEvent(
@@ -361,7 +358,6 @@ class TestEmitCompleted:
                 job_url="http://url",
                 final_status="successful",
                 duration_ms=5000,
-                artifacts={"ok": 1},
                 node_type="aap_job_template",
             )
             mock.dispatch.assert_called_once()
@@ -377,7 +373,6 @@ class TestEmitCompleted:
                 job_url="http://url",
                 final_status="successful",
                 duration_ms=5000,
-                artifacts=None,
                 node_type="aap_job_template",
             )
             mock.dispatch.assert_not_called()
@@ -391,7 +386,6 @@ class TestEmitCompleted:
                 job_url="http://url",
                 final_status="successful",
                 duration_ms=5000,
-                artifacts=None,
                 node_type="aap_job_template",
                 actor_id=ACTOR_ID,
             )

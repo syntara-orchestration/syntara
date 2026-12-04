@@ -1711,3 +1711,69 @@ class TestAuditEventIntegration:
         assert isinstance(call_args[0], AAPJobLaunchedEvent)
         assert isinstance(call_args[1], AAPJobFailedEvent)
         assert call_args[1].job_status == "canceled"
+
+
+class TestCredentialLeakageRegression:
+    """Regression tests: artifacts must not leak credentials in audit events."""
+
+    @pytest.mark.asyncio
+    async def test_job_template_completion_audit_excludes_artifacts_with_credentials(
+        self, mock_activity_context: object
+    ) -> None:
+        """Job template completion audit events must not include artifacts (may contain credentials)."""
+        from syntara.workflows.audit.aap_job_execution import AAPJobCompletedEvent, AAPJobCompletedHandler
+
+        # Fake token appearing both standalone and embedded in longer strings
+        fake_token = "DEMO_AUDIT_TOKEN"  # noqa: S105
+        launch_response = create_http_response(200, {"id": 123, "url": "/api/v2/jobs/123/"})
+        status_response = create_job_status_response(
+            job_id=123,
+            artifacts={
+                "result": fake_token,
+                "message": f"Authentication successful using token {fake_token} for deployment",
+                "stats": {"deployed": 5},
+            },
+        )
+
+        with (
+            patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=launch_response),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=status_response),
+            patch(_AUDIT_PATCH) as mock_dispatcher,
+        ):
+            activity_config = build_activity_config(job_template_id=42)
+            result = await execute_aap_job_template_activity(
+                activity_config, None, execution_id="12345678-1234-5678-1234-567812345678"
+            )
+
+            # Find the completion event
+            completed_events = [
+                call.args[0]
+                for call in mock_dispatcher.dispatch.call_args_list
+                if isinstance(call.args[0], AAPJobCompletedEvent)
+            ]
+            assert len(completed_events) == 1
+
+            # Pass through the real audit handler
+            handler = AAPJobCompletedHandler()
+            audit_event = handler.handle(completed_events[0])
+
+            # Serialize the audit record
+            serialized = audit_event.model_dump_json()
+
+            # The fake token must NOT appear anywhere in the serialized audit record
+            assert fake_token not in serialized, (
+                f"Credential {fake_token} leaked into audit event: artifacts should be omitted"
+            )
+
+            # The artifact payload must NOT appear in the serialized audit record
+            assert "artifacts" not in audit_event.model_dump()["structured_data"]
+
+            # The audit record MUST contain expected job metadata
+            assert "123" in audit_event.event_message  # job_id appears in message
+            assert audit_event.execution_id == completed_events[0].execution_id
+            assert audit_event.structured_data.job_status == "successful"
+            assert audit_event.structured_data.duration_ms is not None
+            assert audit_event.resource_urn == "urn:syntara:aap:job:123"
+
+            # The activity result MUST still contain the harmless stats artifact
+            assert result["output"]["artifacts"]["stats"]["deployed"] == 5
