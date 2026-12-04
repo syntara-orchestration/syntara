@@ -44,7 +44,7 @@ export function useResourcesSave(opts: {
           body: { tool_ids: toDisable, enabled: false },
         })
       await queryClient.invalidateQueries({ queryKey: ['all-integration-tools', integrationId] })
-      await queryClient.invalidateQueries({ queryKey: ['get', '/integration-catalog/{integration_id}'] })
+      await queryClient.invalidateQueries({ queryKey: ['get', '/integration_catalog/{integration_id}'] })
       showAlert({
         title: 'Changes saved',
         description: 'Resource selections have been updated.',

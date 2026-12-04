@@ -106,7 +106,7 @@ def _get_kwargs(
 
     _kwargs: dict[str, Any] = {
         "method": "get",
-        "url": "/integration-catalog",
+        "url": "/integration_catalog",
         "params": params,
     }
 

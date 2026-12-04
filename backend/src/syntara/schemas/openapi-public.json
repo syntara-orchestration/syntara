@@ -18124,7 +18124,7 @@
         ]
       }
     },
-    "/http-integrations": {
+    "/http_integrations": {
       "get": {
         "summary": "List HTTP integrations",
         "description": "List integrations with filtering and pagination.",
@@ -18640,7 +18640,7 @@
         ]
       }
     },
-    "/http-integrations/{integration_id}": {
+    "/http_integrations/{integration_id}": {
       "get": {
         "summary": "Get HTTP integration",
         "description": "Get an integration by ID.",
@@ -19182,7 +19182,7 @@
         ]
       }
     },
-    "/integration-catalog": {
+    "/integration_catalog": {
       "get": {
         "summary": "List catalog integrations",
         "description": "List integrations with filtering and pagination.",
@@ -19521,7 +19521,7 @@
         ]
       }
     },
-    "/integration-catalog/{integration_id}": {
+    "/integration_catalog/{integration_id}": {
       "get": {
         "summary": "Get catalog integration",
         "description": "Get an integration by ID.",

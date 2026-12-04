@@ -23,7 +23,7 @@ vi.mock('../../../../providers/alerts/AlertContext', () => ({
 vi.mock('../../../../client', () => ({
   integrationsClient: {
     useMutation: vi.fn((_method: string, path: string) => ({
-      mutateAsync: path === '/http-integrations' ? mockHttpCreate : mockCreateMutation,
+      mutateAsync: path === '/http_integrations' ? mockHttpCreate : mockCreateMutation,
     })),
   },
 }))

@@ -33,7 +33,7 @@ type InitialModelSelection = IntegrationsAPI.components['schemas']['InitialModel
 
 export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreateIntegrationOptions) {
   const { mutateAsync: createIntegration } = integrationsClient.useMutation('post', '/integrations')
-  const { mutateAsync: createHttpIntegration } = integrationsClient.useMutation('post', '/http-integrations')
+  const { mutateAsync: createHttpIntegration } = integrationsClient.useMutation('post', '/http_integrations')
   const { syncAssignments } = useProjectAssignmentSync()
   const queryClient = useQueryClient()
   const { showAlert } = useAlerts()
@@ -99,7 +99,7 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
 
             if (formData.scope === 'project' && formData.project_ids.length > 0 && created.id) {
               const result = await syncAssignments(created.id, [], formData.project_ids)
-              await queryClient.invalidateQueries({ queryKey: ['get', '/integration-catalog/{integration_id}'] })
+              await queryClient.invalidateQueries({ queryKey: ['get', '/integration_catalog/{integration_id}'] })
               await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}/projects'] })
               if (result.errors.length > 0) {
                 showAlert({

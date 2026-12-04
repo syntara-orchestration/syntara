@@ -122,7 +122,7 @@ function IntegrationsTable({
 export function CredentialIntegrationsTab({ credentialId }: Readonly<CredentialIntegrationsTabProps>) {
   const { paginate, getFooterProps } = useClientPagination()
 
-  const query = integrationsClient.useQuery('get', '/integration-catalog', {
+  const query = integrationsClient.useQuery('get', '/integration_catalog', {
     params: { query: { management_credential_id: credentialId } },
   })
   const integrations = query.data?.resources ?? []

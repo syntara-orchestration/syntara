@@ -6,8 +6,8 @@ import pytest
 from httpx import AsyncClient
 
 LEGACY = "/api/v1/integrations"
-HTTP = "/api/v1/http-integrations"
-CATALOG = "/api/v1/integration-catalog"
+HTTP = "/api/v1/http_integrations"
+CATALOG = "/api/v1/integration_catalog"
 
 
 @pytest.mark.asyncio

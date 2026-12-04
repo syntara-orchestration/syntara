@@ -12,7 +12,7 @@ export function useIntegrationOptions(integrationType: IntegrationRead['integrat
     queryKey: ['integration-options', integrationType, projectId],
     queryFn: async () => ({
       resources: await fetchAllPages<IntegrationRead>((cursor) =>
-        integrationsFetchClient.GET(integrationType === 'http' ? '/http-integrations' : '/integrations', {
+        integrationsFetchClient.GET(integrationType === 'http' ? '/http_integrations' : '/integrations', {
           params: {
             query: {
               integration_type: integrationType,

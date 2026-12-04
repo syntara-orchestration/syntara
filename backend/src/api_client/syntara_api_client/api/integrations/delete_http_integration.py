@@ -15,7 +15,7 @@ def _get_kwargs(
 ) -> dict[str, Any]:
     _kwargs: dict[str, Any] = {
         "method": "delete",
-        "url": f"/http-integrations/{integration_id}",
+        "url": f"/http_integrations/{integration_id}",
     }
 
     return _kwargs

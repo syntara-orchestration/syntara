@@ -31,7 +31,7 @@ The EP path supports public HTTP requests and explicit bearer bindings. Credenti
 
 AO obtains `httpEndpoint` from the stored integration and compares the request's HTTPS origin before submission. EP receives the reference only. The HTTP handler reads the bearer document through the SDK callback, where AO checks the pairing again and returns `{"token": "..."}`. The Temporal dispatch path skips eager secret resolution for EP HTTP using a history patch.
 
-Create the HTTP integration with `POST /api/v1/http-integrations` using `integration_type: http`, `configuration: {integration_type: http, base_url: "https://api.example.com"}`, and the selected bearer credential reference. Existing integration API authorization governs this operation. Then use these node parameters, substituting real IDs:
+Create the HTTP integration with `POST /api/v1/http_integrations` using `integration_type: http`, `configuration: {integration_type: http, base_url: "https://api.example.com"}`, and the selected bearer credential reference. Existing integration API authorization governs this operation. Then use these node parameters, substituting real IDs:
 
 ```json
 {
@@ -151,4 +151,4 @@ Target, integration and bearer binding survive save/reopen. Unedited HTTP query
 parameters are retained when editing the step. Create the trusted HTTP integration
 in Configuration → Integrations by choosing HTTP, entering its HTTPS origin and
 selecting an HTTP Bearer Token credential. The same configuration is also
-available through `/api/v1/http-integrations`.
+available through `/api/v1/http_integrations`.

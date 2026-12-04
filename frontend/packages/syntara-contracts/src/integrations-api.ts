@@ -305,7 +305,7 @@ export interface paths {
     patch: operations['bulk_update_integration_tools']
     trace?: never
   }
-  '/http-integrations': {
+  '/http_integrations': {
     parameters: {
       query?: never
       header?: never
@@ -329,7 +329,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/http-integrations/{integration_id}': {
+  '/http_integrations/{integration_id}': {
     parameters: {
       query?: never
       header?: never
@@ -357,7 +357,7 @@ export interface paths {
     patch: operations['update_http_integration']
     trace?: never
   }
-  '/integration-catalog': {
+  '/integration_catalog': {
     parameters: {
       query?: never
       header?: never
@@ -377,7 +377,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/integration-catalog/{integration_id}': {
+  '/integration_catalog/{integration_id}': {
     parameters: {
       query?: never
       header?: never
