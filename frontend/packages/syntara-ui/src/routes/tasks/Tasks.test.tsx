@@ -117,7 +117,7 @@ describe('Tasks', () => {
   it('renders the Approvals tab panel when that tab is active', () => {
     render(<Tasks />)
     expect(screen.getByRole('tabpanel', { name: 'Approvals' })).toBeInTheDocument()
-    expect(mockUseDocLink).toHaveBeenCalledWith('tasks')
+    expect(mockUseDocLink).toHaveBeenCalledWith('approvalResponses')
   })
 
   it('renders only the Approvals tab when form responses are not permitted', () => {
