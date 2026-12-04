@@ -1849,7 +1849,7 @@ class WorkflowClientSettings(BaseSettings):
     )
 
     @model_validator(mode="after")
-    def validate_backoff_relationship(self) -> "WorkflowClientSettings":
+    def validate_workflow_client_backoff_relationship(self) -> "WorkflowClientSettings":
         """Validate that max_backoff >= initial_backoff.
 
         This ensures exponential backoff works as intended. If max < initial,
