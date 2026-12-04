@@ -187,8 +187,9 @@ async def test_monitor_updates_row_created_after_dispatch(
 ) -> None:
     await dispatch._dispatch_to_ep({"code": "echo ok"}, None, test_execution.id, _NODE_ID, None, "script-bash")
     work_id = UUID(ep_submission.call_args.args[1].command.payload["work_item_id"])
-    temporal_client = Mock()
-    temporal_client.get_workflow_handle.return_value = Mock(query=AsyncMock(return_value=False))
+    handle = Mock()
+    handle.query = AsyncMock(side_effect=[False, {"code": "echo ok"}, {"output": {"stdout": "ok"}}])
+    temporal_client = Mock(get_workflow_handle=Mock(return_value=handle))
     monitor = ActivitySyncService(temporal_client, test_db_session_factory, AsyncMock())
     metadata = await monitor._initialize_monitoring(test_execution.id)
     now = datetime.now(UTC)

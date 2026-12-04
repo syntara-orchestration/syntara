@@ -1,7 +1,7 @@
 ---
 # Thin stub: the ao-api-tests bundle pipeline with an Execution Plane.
 #
-# The execution-plane integration dispatches every script-node activity to the standalone
+# The Execution Plane integration dispatches every script-node activity to the standalone
 # Execution Plane, so the e2e environment must deploy one: ep-revision pins
 # the EP source for deploy-ao (aap-konflux-pipelines#4719), and
 # ao-operator-revision pins the operator branch that honors
@@ -61,13 +61,13 @@ spec:
     - name: ep-git-url
       value: https://github.com/syntara-orchestration/syntara-execution-plane.git
     - name: ep-revision
-      value: early-access
+      value: v0.1.32
     - name: ao-operator-git-url
       value: https://github.com/automation-nexus/automation-orchestrator-operator.git
     - name: ao-operator-revision
-      value: feat/ANSTRAT-1803
+      value: feature/execution-plane
     - name: aap-dev-revision
-      value: feat/ANSTRAT-1803
+      value: feature/execution-plane
     - name: step-types-git-url
       value: https://github.com/syntara-orchestration/syntara-step-types.git
     - name: step-types-revision
