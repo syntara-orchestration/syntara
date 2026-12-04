@@ -145,14 +145,17 @@ describe('ExecutionPlane', () => {
     expect(screen.getByRole('button', { name: 'Actions for Staging OpenShift' })).toBeInTheDocument()
   })
 
-  it('navigates to the edit page from the row actions menu', async () => {
+  it('links to the edit page from the row actions menu', async () => {
     const user = userEvent.setup()
     render(<ExecutionPlane />, { wrapper })
 
     await user.click(await screen.findByRole('button', { name: 'Actions for Staging OpenShift' }))
-    await user.click(screen.getByRole('menuitem', { name: /Edit execution target/i }))
+    expect(screen.getByRole('menuitem', { name: /Edit execution target/i })).toHaveAttribute(
+      'href',
+      '/execution-plane/et-002/edit'
+    )
 
-    expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/execution-plane/et-002/edit' })
+    expect(routerTestState.navigate).not.toHaveBeenCalled()
   })
 
   it('opens delete confirmation from the row actions menu', async () => {
