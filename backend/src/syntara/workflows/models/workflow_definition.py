@@ -21,6 +21,7 @@ from syntara.workflow_core.models import (
     ConvergeNodeParameters,
     DoWhileLoopParameters,
     ForEachLoopParameters,
+    InternalActivityExecutorParameters,
     NodeSettingsBase,
     NodeSettingsCof,
     NodeSettingsCofDisabled,
@@ -76,6 +77,14 @@ class HTTPRequestNode(WorkflowNodeBase):
 
     type: Literal["http_request"]
     parameters: APIExecutorParameters
+    settings: NodeSettingsFull | None = None
+
+
+class InternalActivityNode(WorkflowNodeBase):
+    """Built-in system operation executor node."""
+
+    type: Literal["internal_activity"]
+    parameters: InternalActivityExecutorParameters
     settings: NodeSettingsFull | None = None
 
 
@@ -155,6 +164,7 @@ _AllNodeTypes = (
     AAPJobTemplateNode
     | AAPWorkflowJobTemplateNode
     | HTTPRequestNode
+    | InternalActivityNode
     | AgenticNode
     | PythonScriptNode
     | BashScriptNode
