@@ -136,7 +136,7 @@ Run `make api-spec-drift-all` locally to reproduce the same check.
 
 `make api-spec-validation` also runs in CI and validates spec conventions (see below).
 
-When `openapi.yaml` changes, CI also runs a contract regeneration check (informational): if `frontend/packages/syntara-contracts/src/` is not updated in the same PR, run `make gen-contracts` from the repo root and commit the result. For spec-only changes with no type impact, add `no-contract-regen: <justification>` to the PR description.
+Every PR is checked by the `Check Contract Drift` workflow (`.github/workflows/check-contract-drift.yml`): it regenerates `frontend/packages/syntara-contracts/src/` from the spec and fails the PR if the generated types are stale. Spec-only changes with no type impact pass automatically because regeneration produces no diff — no PR-body exception is needed.
 
 ## OpenAPI Sub-spec Conventions
 
