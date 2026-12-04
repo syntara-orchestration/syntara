@@ -95,6 +95,7 @@ async def test_record_worker_correlates_acceptance_before_persistence(scheduling
         }
     )
     terminal_evidence = context.store.persist.return_value
+    assert isinstance(terminal_evidence, TerminalDelivery)
 
     async def persist(*_args: object) -> TerminalDelivery:
         assert list(
