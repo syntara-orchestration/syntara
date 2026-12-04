@@ -87,7 +87,6 @@ class AAPJobCompletedEvent:
     job_url: str
     job_status: str
     duration_ms: int | None = field(default=None)
-    artifacts: dict[str, Any] | None = field(default=None)
     actor_id: UUID | None = field(default=None)
     actor_username: str | None = field(default=None)
 
@@ -150,7 +149,6 @@ def emit_completed(
     job_url: str,
     final_status: str,
     duration_ms: int,
-    artifacts: dict[str, Any] | None,
     node_type: str,
     actor_id: UUID | None = None,
 ) -> None:
@@ -166,7 +164,6 @@ def emit_completed(
             job_url=job_url,
             job_status=final_status,
             duration_ms=duration_ms,
-            artifacts=artifacts,
             actor_id=actor_id,
         )
     )
@@ -248,7 +245,6 @@ class AAPJobCompletedHandler(AuditEventHandler[AAPJobCompletedEvent]):
             data_type="aap-job-completed",
             job_status=event.job_status,
             duration_ms=event.duration_ms,
-            artifacts=event.artifacts,
         )
         actor_type = PrincipalType.USER if event.actor_id else PrincipalType.SYSTEM
         return AuditEvent(
