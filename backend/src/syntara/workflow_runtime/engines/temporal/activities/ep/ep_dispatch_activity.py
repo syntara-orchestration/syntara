@@ -123,7 +123,7 @@ def _validate_input_schema(inputs: dict[str, Any], schema: dict[str, Any]) -> No
 
 async def _work_runtime_context(
     execution_id: uuid.UUID,
-    canvas_node_id: str,
+    canvas_node_id: str | None,
     temporal_activity_id: str,
 ) -> dict[str, object]:
     """Build plugin-visible context from the persisted Execution and its owner IDs.
@@ -140,13 +140,15 @@ async def _work_runtime_context(
     if row is None:
         message = "Execution does not exist"
         raise ApplicationError(message, type="ContextError", non_retryable=True)
-    return {
+    context: dict[str, object] = {
         "execution_id": str(execution_id),
         "project_id": str(row[0]),
         "workflow_id": str(row[1]),
-        "canvas_node_id": canvas_node_id,
         "temporal_activity_id": temporal_activity_id,
     }
+    if canvas_node_id is not None:
+        context["canvas_node_id"] = canvas_node_id
+    return context
 
 
 async def _submit_and_read_work(
@@ -189,7 +191,7 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: uuid.UUID,
-    canvas_node_id: str,
+    canvas_node_id: str | None,
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
     *,
@@ -321,7 +323,7 @@ async def _execute_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
-    canvas_node_id: str,
+    canvas_node_id: str | None,
     *,
     parameters_model: type[ScriptExecutorParametersBase],
     plugin_name: str,
@@ -361,7 +363,7 @@ async def execute_python_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
-    canvas_node_id: str,
+    canvas_node_id: str | None = None,
 ) -> dict[str, Any]:
     """Submit a Python script to the registered Python Action image."""
     return await _execute_script_activity(
@@ -379,7 +381,7 @@ async def execute_bash_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
-    canvas_node_id: str,
+    canvas_node_id: str | None = None,
 ) -> dict[str, Any]:
     """Submit a Bash script to the registered Bash Action image."""
     return await _execute_script_activity(
