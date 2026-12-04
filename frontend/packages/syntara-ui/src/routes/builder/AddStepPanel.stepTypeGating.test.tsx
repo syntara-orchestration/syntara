@@ -113,7 +113,7 @@ describe('AddStepPanel step-type gating', () => {
 
     expect(screen.queryByRole('button', { name: 'Script' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'REST API' })).not.toHaveAttribute('aria-disabled')
-    expect(screen.getByRole('switch', { name: 'Show restricted steps' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Show restricted step type' })).not.toBeChecked()
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('1 restricted step type is hidden.')
   })
 
@@ -126,7 +126,7 @@ describe('AddStepPanel step-type gating', () => {
     const user = userEvent.setup()
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
-    await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
+    await user.click(screen.getByRole('switch', { name: 'Show restricted step type' }))
 
     const script = screen.getByRole('button', { name: 'Script' })
     expect(script).toHaveAttribute('aria-disabled', 'true')
@@ -135,14 +135,14 @@ describe('AddStepPanel step-type gating', () => {
     expect(within(screen.getByRole('button', { name: 'REST API' })).queryByTestId('step-type-lock-icon')).toBeNull()
     expect(screen.queryByTestId('add-step-hidden-count')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
+    await user.click(screen.getByRole('switch', { name: 'Show restricted step type' }))
     expect(screen.queryByRole('button', { name: 'Script' })).not.toBeInTheDocument()
   })
 
   it('does not show the switch when nothing is blocked', () => {
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
-    expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Show restricted step type' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('add-step-hidden-count')).not.toBeInTheDocument()
   })
 
@@ -156,7 +156,7 @@ describe('AddStepPanel step-type gating', () => {
     const user = userEvent.setup()
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} projectId="project-1" />)
-    await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
+    await user.click(screen.getByRole('switch', { name: 'Show restricted step type' }))
     await user.click(screen.getByRole('button', { name: 'Script' }))
 
     expect(onSelectStep).not.toHaveBeenCalled()
@@ -186,7 +186,7 @@ describe('AddStepPanel step-type gating', () => {
     const user = userEvent.setup()
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
-    await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
+    await user.click(screen.getByRole('switch', { name: 'Show restricted step type' }))
     await user.hover(screen.getByRole('button', { name: 'Script' }))
 
     expect(await screen.findByText("You don't have permission to write Script steps.")).toBeInTheDocument()
@@ -203,10 +203,10 @@ describe('AddStepPanel step-type gating', () => {
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
     expect(screen.queryAllByRole('button', { name: /Script|REST API|Task Agent/ })).toHaveLength(0)
-    expect(screen.getByTestId('add-step-all-restricted')).toHaveTextContent('Show restricted steps')
+    expect(screen.getByTestId('add-step-all-restricted')).toHaveTextContent('Show restricted step type')
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('3 restricted step types are hidden.')
 
-    await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
+    await user.click(screen.getByRole('switch', { name: 'Show restricted step type' }))
 
     expect(screen.queryByTestId('add-step-all-restricted')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Task Agent' })).toHaveAttribute('aria-disabled', 'true')
@@ -222,7 +222,7 @@ describe('AddStepPanel step-type gating', () => {
     expect(screen.getByRole('button', { name: 'Script' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('button', { name: 'REST API' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('button', { name: 'Task Agent' })).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Show restricted step type' })).not.toBeInTheDocument()
     expect(screen.getByTestId('add-step-permissions-unavailable')).toHaveTextContent(
       STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
     )
@@ -242,7 +242,7 @@ describe('AddStepPanel step-type gating', () => {
     for (const name of ['Script', 'REST API', 'Task Agent']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
     }
-    expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Show restricted step type' })).not.toBeInTheDocument()
     expect(screen.getByTestId('add-step-permissions-unavailable')).toHaveTextContent(STEP_TYPE_NO_PROJECT_TOOLTIP)
 
     await user.click(screen.getByRole('button', { name: 'REST API' }))
@@ -278,7 +278,7 @@ describe('AddStepPanel step-type gating', () => {
     const user = userEvent.setup()
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
-    await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
+    await user.click(screen.getByRole('switch', { name: 'Show restricted step type' }))
     await user.hover(screen.getByRole('button', { name: 'Script' }))
 
     expect(await screen.findByText("You don't have permission to write Script steps.")).toBeInTheDocument()
@@ -299,8 +299,18 @@ describe('AddStepPanel step-type gating for container entries', () => {
     label: 'AAP Execution',
     selectionTitle: 'Select an AAP execution step',
     subtypes: [
-      { ...apiEntry, id: RegistryStepId.AAP_JOB_TEMPLATE, label: 'Launch AAP job template' },
-      { ...apiEntry, id: RegistryStepId.AAP_WORKFLOW_TEMPLATE, label: 'Launch AAP workflow template' },
+      {
+        ...apiEntry,
+        id: RegistryStepId.AAP_JOB_TEMPLATE,
+        label: 'Launch AAP job template',
+        permissionLabel: 'AAP Job Template',
+      },
+      {
+        ...apiEntry,
+        id: RegistryStepId.AAP_WORKFLOW_TEMPLATE,
+        label: 'Launch AAP workflow template',
+        permissionLabel: 'AAP Workflow Template',
+      },
     ],
   }
   const palette = [actionEntry, aapEntry]
@@ -329,7 +339,7 @@ describe('AddStepPanel step-type gating for container entries', () => {
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} projectId="project-1" />)
 
-    expect(screen.getByRole('switch', { name: 'Show restricted steps' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Show restricted step type' })).not.toBeChecked()
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('1 restricted step type is hidden.')
     await user.click(screen.getByRole('button', { name: 'Action' }))
 
@@ -337,16 +347,16 @@ describe('AddStepPanel step-type gating for container entries', () => {
     expect(screen.queryByRole('button', { name: 'Script' })).not.toBeInTheDocument()
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('1 restricted step type is hidden.')
 
-    await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
+    await user.click(screen.getByRole('switch', { name: 'Show restricted step type' }))
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Show restricted step type' })).toBeChecked()
     expect(screen.queryByTestId('add-step-hidden-count')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'AAP Execution' }))
-    expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Show restricted step type' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Back' }))
     await user.click(screen.getByRole('button', { name: 'Action' }))
-    expect(screen.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Show restricted step type' })).toBeChecked()
 
     const script = screen.getByRole('button', { name: 'Script' })
     expect(script).toHaveAttribute('aria-disabled', 'true')
@@ -357,15 +367,18 @@ describe('AddStepPanel step-type gating for container entries', () => {
     expect(onSelectStep).toHaveBeenCalledWith(actionEntry.id, apiEntry.id)
   })
 
-  it('counts Script and both AAP template types separately at the top level', async () => {
+  it('counts three restricted types and opens the locked AAP category with both templates disabled', async () => {
     setNodeKinds(
       kind({ kind: scriptEntry.id, can_write: false, blocked_by: scriptDeny }),
       kind({ kind: apiEntry.id }),
-      ...aapEntry.subtypes.map(({ id, label }) => kind({ kind: id, can_write: false, blocked_by: { kind: id, label } }))
+      ...aapEntry.subtypes.map(({ id, permissionLabel }) =>
+        kind({ kind: id, can_write: false, blocked_by: { kind: id, label: permissionLabel } })
+      )
     )
+    const onSelectStep = vi.fn()
     const user = userEvent.setup()
 
-    render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
+    render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} projectId="project-1" />)
 
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('3 restricted step types are hidden.')
     expect(screen.queryByRole('button', { name: 'AAP Execution' })).not.toBeInTheDocument()
@@ -373,21 +386,72 @@ describe('AddStepPanel step-type gating for container entries', () => {
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('1 restricted step type is hidden.')
     await user.click(screen.getByRole('button', { name: 'Back' }))
 
-    await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
+    await user.click(screen.getByRole('switch', { name: 'Show restricted step type' }))
     const aap = screen.getByRole('button', { name: 'AAP Execution' })
-    expect(aap).toHaveAttribute('aria-disabled', 'true')
+    expect(aap).not.toHaveAttribute('aria-disabled')
     expect(within(aap).getByTestId('step-type-lock-icon')).toBeInTheDocument()
+    await user.hover(aap)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'You don’t have permission to write any step types in this category.'
+    )
+    await user.click(aap)
+
+    const toggle = screen.getByRole('switch', { name: 'Show restricted step type' })
+    expect(toggle).toBeChecked()
+    for (const { label, permissionLabel } of aapEntry.subtypes) {
+      const template = screen.getByRole('button', { name: label })
+      expect(template).toHaveAttribute('aria-disabled', 'true')
+      expect(within(template).getByTestId('step-type-lock-icon')).toBeInTheDocument()
+      await user.hover(template)
+      expect(
+        await screen.findByText(`You don't have permission to write ${permissionLabel} steps.`)
+      ).toBeInTheDocument()
+      await user.click(template)
+      await user.keyboard('{Enter} ')
+    }
+    expect(onSelectStep).not.toHaveBeenCalled()
+
+    await user.click(toggle)
+    expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('2 restricted step types are hidden.')
+    expect(screen.getByTestId('add-step-all-restricted')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Launch AAP/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('3 restricted step types are hidden.')
+    expect(screen.queryByRole('button', { name: 'AAP Execution' })).not.toBeInTheDocument()
   })
+
+  it.each([
+    { projectId: 'project-1', isUnavailable: true, message: STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP },
+    { projectId: null, isUnavailable: false, message: STEP_TYPE_NO_PROJECT_TOOLTIP },
+  ])(
+    'keeps categories inert when permissions are unknown ($message)',
+    async ({ projectId, isUnavailable, message }) => {
+      mockIsUnavailable.current = isUnavailable
+      const onSelectStep = vi.fn()
+      const user = userEvent.setup()
+      render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} projectId={projectId} />)
+
+      const aap = screen.getByRole('button', { name: 'AAP Execution' })
+      expect(aap).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.queryByRole('switch', { name: 'Show restricted step type' })).not.toBeInTheDocument()
+      await user.hover(aap)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(message)
+      await user.click(aap)
+      await user.keyboard('{Enter} ')
+      expect(screen.queryByRole('button', { name: /Launch AAP/ })).not.toBeInTheDocument()
+      expect(onSelectStep).not.toHaveBeenCalled()
+    }
+  )
 
   it('omits the switch and count when all step types are allowed', async () => {
     const user = userEvent.setup()
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
-    expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Show restricted step type' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('add-step-hidden-count')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Action' }))
     expect(screen.getByRole('button', { name: 'Script' })).toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: 'Show restricted step type' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('add-step-hidden-count')).not.toBeInTheDocument()
   })
 })

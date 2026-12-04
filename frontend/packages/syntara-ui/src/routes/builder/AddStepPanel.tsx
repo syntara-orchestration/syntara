@@ -91,7 +91,7 @@ export function AddStepPanelHeader({
 }
 
 /** Label of the switch that reveals restricted (denied) step types. */
-const SHOW_RESTRICTED_STEPS_LABEL = 'Show restricted steps'
+const SHOW_RESTRICTED_STEPS_LABEL = 'Show restricted step type'
 
 function hiddenRestrictedStepsText(count: number): string {
   return count === 1 ? '1 restricted step type is hidden.' : `${count} restricted step types are hidden.`
