@@ -254,15 +254,15 @@ Backend defines `policy:create`, `policy:update`, `policy:delete`. The UI curren
 
 Integration permission gating uses `useIntegrationPermissions` hook checking `integration:create`, `integration:update`, `integration:delete`.
 
-| Action                      | Permission           | Implementation                                        |
-| --------------------------- | -------------------- | ----------------------------------------------------- |
-| Configure (create)          | `integration:create` | `DisabledWithTooltip` on list page + route guard      |
-| Edit integration            | `integration:update` | `DisabledWithTooltip` on detail toolbar + route guard |
-| Enable/disable integration  | `integration:update` | `Tooltip` on disabled `Switch`                        |
-| Validate integration        | `integration:update` | `isAriaDisabled` + `tooltipProps` on kebab action     |
-| Delete integration          | `integration:delete` | `isAriaDisabled` + `tooltipProps` on kebab action     |
-| Enable/disable tools/models | `integration:update` | `canUpdate` prop on tab checkboxes + save button      |
-| Refresh tools/models        | `integration:update` | `isAriaDisabled` on refresh button                    |
+| Action                      | Permission           | Implementation                                                                                          |
+| --------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------- |
+| Configure (create)          | `integration:create` | `DisabledWithTooltip` on list page + route guard                                                        |
+| Edit integration            | `integration:update` | `DisabledWithTooltip` on detail toolbar + `isAriaDisabled` + `tooltipProps` on list kebab + route guard |
+| Enable/disable integration  | `integration:update` | `Tooltip` on disabled `Switch`                                                                          |
+| Validate integration        | `integration:update` | `isAriaDisabled` + `tooltipProps` on kebab action                                                       |
+| Delete integration          | `integration:delete` | `isAriaDisabled` + `tooltipProps` on kebab action                                                       |
+| Enable/disable tools/models | `integration:update` | `canUpdate` prop on tab checkboxes + save button                                                        |
+| Refresh tools/models        | `integration:update` | `isAriaDisabled` on refresh button                                                                      |
 
 ### Settings — minor UX gap
 
