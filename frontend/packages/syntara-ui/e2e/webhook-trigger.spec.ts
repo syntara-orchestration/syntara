@@ -26,7 +26,7 @@ import {
   selectProjectIfRequired,
   expectCanvasStepTitleVisible,
 } from './helpers/workflows'
-import { createServiceAccountViaApi, deleteServiceAccountViaApi, ensureProject } from './utils/api'
+import { apiRequest, createServiceAccountViaApi, deleteServiceAccountViaApi, ensureProject } from './utils/api'
 
 test.describe('Webhook Trigger', () => {
   test.skip('user creates a workflow with webhook trigger and saves it', async ({ app }) => {
@@ -100,6 +100,23 @@ test.describe('Webhook Trigger', () => {
     await app.getByRole('textbox', { name: 'Webhook path' }).fill('slack-events')
     await expect(urlInput).toHaveValue(/slack-events/)
     await expect(urlInput).not.toHaveValue(/github-push/)
+  })
+
+  test('selects a global account for a project workflow', async ({ app }) => {
+    const name = buildUniqueName('global-webhook')
+    const response = await apiRequest(app, 'post', '/service_accounts', { data: { name } })
+    expect(response.status()).toBe(201)
+    const account = (await response.json()) as { id: string; project_id: string | null }
+    try {
+      expect(account.project_id).toBeNull()
+      const project = await ensureProject(app)
+      await app.goto(toAppUrl('/workflow-builder/new'))
+      await selectProjectIfRequired(app, project?.name)
+      await addWebhookTrigger(app, 'Global caller', 'global-caller', name)
+      await expectCanvasStepTitleVisible(app, 'Global caller')
+    } finally {
+      await deleteServiceAccountViaApi(app, account.id)
+    }
   })
 
   test('webhook form allows creation without path', async ({ app }) => {

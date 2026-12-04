@@ -9,8 +9,8 @@ from enum import StrEnum
 from typing import Any, ClassVar
 from uuid import UUID, uuid4
 
-from sqlalchemy import Index, String, text
-from sqlmodel import CheckConstraint, DateTime, Field
+from sqlalchemy import ColumnElement, Index, String, or_, text
+from sqlmodel import CheckConstraint, DateTime, Field, col
 
 from syntara.core.models.base.base_resource import AuditLevel
 from syntara.core.models.base.named import NamedResource
@@ -51,9 +51,10 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
         index=True,
     )
 
-    project_id: UUID = Field(
+    project_id: UUID | None = Field(
+        default=None,
         foreign_key="projects.id",
-        description="Project namespace for resource isolation",
+        description="Owning project, or null for a global service account",
         index=True,
     )
 
@@ -86,6 +87,7 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
                 *NamedResource.__filterable_fields__,
                 *UserOwnedResource.__filterable_fields__,
                 "status",
+                "workflow_project_id",
                 "project_id",
                 "last_authenticated_at",
             ]
@@ -113,3 +115,8 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
         "created_by",
         "updated_by",
     ]
+
+
+def available_in_workflow_project(project_id: UUID | None) -> ColumnElement[bool]:
+    """Workflow triggers may reference global accounts or accounts owned by their project."""
+    return or_(col(ServiceAccount.project_id).is_(None), col(ServiceAccount.project_id) == project_id)
