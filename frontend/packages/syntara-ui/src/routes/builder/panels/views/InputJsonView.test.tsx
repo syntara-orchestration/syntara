@@ -74,4 +74,30 @@ describe('InputJsonView', () => {
     const results = await axe(container)
     expect(results).toHaveNoViolations()
   })
+
+  it('highlights a search term without removing other lines', () => {
+    const data = { greeting: 'hello', farewell: 'goodbye' }
+    render(<InputJsonView data={data} searchTerm="greeting" />)
+
+    expect(screen.getByText('greeting', { selector: 'mark' })).toBeInTheDocument()
+    expect(screen.getByText(/farewell/)).toBeInTheDocument()
+  })
+
+  it('copies the complete payload while a find is active', async () => {
+    const user = userEvent.setup()
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: mockWriteText },
+      writable: true,
+      configurable: true,
+    })
+
+    const data = { greeting: 'hello', farewell: 'goodbye' }
+    render(<InputJsonView data={data} searchTerm="greeting" />)
+
+    await user.click(screen.getByRole('button', { name: /copy to clipboard/i }))
+
+    await waitFor(() => {
+      expect(mockWriteText).toHaveBeenCalledWith(JSON.stringify(data, null, 2))
+    })
+  })
 })

@@ -2,15 +2,21 @@ import { Button, Label, TreeView, type TreeViewDataItem } from '@patternfly/reac
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import { useMemo } from 'react'
 
+import { highlightText } from '../../../../utils/highlightText'
 import styles from '../panels.module.css'
 import { formatLeafValue, isExpandable, isUrlValue, toTreeItemId } from '../utils/treeHelpers'
 import { getTypeLabelFromValue } from '../utils/typeLabels'
 
 export type OutputSchemaViewProps = {
   data: Record<string, unknown> | null
+  searchTerm?: string
 }
 
-function buildReadOnlyTreeData(data: Record<string, unknown>, parentPath: string[] = []): TreeViewDataItem[] {
+function buildReadOnlyTreeData(
+  data: Record<string, unknown>,
+  searchTerm: string,
+  parentPath: string[] = []
+): TreeViewDataItem[] {
   return Object.entries(data).map(([key, value]) => {
     const currentPath = [...parentPath, key]
     const typeLabel = getTypeLabelFromValue(value)
@@ -20,11 +26,11 @@ function buildReadOnlyTreeData(data: Record<string, unknown>, parentPath: string
         id: toTreeItemId(currentPath),
         name: (
           <Label isCompact color="grey">
-            {typeLabel} {key}
+            {highlightText(`${typeLabel} ${key}`, searchTerm)}
           </Label>
         ),
         defaultExpanded: true,
-        children: buildReadOnlyTreeData(value, currentPath),
+        children: buildReadOnlyTreeData(value, searchTerm, currentPath),
       }
     }
 
@@ -36,9 +42,10 @@ function buildReadOnlyTreeData(data: Record<string, unknown>, parentPath: string
         // eslint-disable-next-line syntara/prefer-pf-text-components, no-restricted-syntax -- span provides aria-label for tree node accessibility; PF6 has no inline text component; aria-label needed here for screen readers to announce the full tree node content
         <span aria-label={`${key}: ${formatted}, type ${typeLabel}`}>
           <Label isCompact color="grey">
-            {typeLabel}
+            {highlightText(typeLabel, searchTerm)}
           </Label>{' '}
-          {key}: <span className={styles.leafValue}>{formatted}</span>
+          {highlightText(`${key}: `, searchTerm)}
+          <span className={styles.leafValue}>{highlightText(formatted, searchTerm)}</span>
         </span>
       ),
       ...(isUrlValue(value) && {
@@ -60,11 +67,11 @@ function buildReadOnlyTreeData(data: Record<string, unknown>, parentPath: string
   })
 }
 
-export function OutputSchemaView({ data }: Readonly<OutputSchemaViewProps>) {
+export function OutputSchemaView({ data, searchTerm = '' }: Readonly<OutputSchemaViewProps>) {
   const treeData = useMemo(() => {
     if (!data) return []
-    return buildReadOnlyTreeData(data)
-  }, [data])
+    return buildReadOnlyTreeData(data, searchTerm)
+  }, [data, searchTerm])
 
   if (!data) {
     return null

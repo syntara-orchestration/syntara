@@ -16,11 +16,14 @@ import { SynPanel } from '../../../components/layout/SynPanel'
 import { useMockDataStore } from '../../../stores/useMockDataStore'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { selectActivities } from '../../../stores/workflowStoreSelectors'
+import { formatMatchStatus } from '../../../utils/highlightText'
 import { useIsVersionView } from '../VersionViewContext'
 
 import { InlineMockEditor } from './InlineMockEditor'
+import { JsonFindControl } from './JsonFindControl'
 import styles from './panels.module.css'
 import { buildMockJsonSkeleton, parseJsonObject } from './utils/mockDataUtils'
+import { countPanelViewMatches } from './utils/panelViewSearch'
 import { OutputJsonView } from './views/OutputJsonView'
 import { OutputSchemaView } from './views/OutputSchemaView'
 import { OutputTableView } from './views/OutputTableView'
@@ -34,6 +37,7 @@ type OutputPanelProps = {
 export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) {
   const isVersionView = useIsVersionView()
   const [activeView, setActiveView] = useState<PanelView>('json')
+  const [outputSearchTerm, setOutputSearchTerm] = useState('')
   const [isEditing, setIsEditing] = useState(false)
   const [mockJsonText, setMockJsonText] = useState('{\n\n}')
   const [jsonError, setJsonError] = useState<string | null>(null)
@@ -50,6 +54,9 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
 
   // Priority: mock data (pinned, authoritative) > real execution data > empty
   const displayData = outputMock ?? outputData
+  const outputMatchCount = countPanelViewMatches(displayData, outputSearchTerm, activeView, 'output')
+  const outputMatchStatus = formatMatchStatus(outputSearchTerm, outputMatchCount)
+  const showOutputSearch = Boolean(displayData) && !isEditing
 
   function buildOutputSkeleton(): string {
     // Best case: use existing execution output as the template
@@ -96,11 +103,11 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
 
     switch (activeView) {
       case 'schema':
-        return <OutputSchemaView data={displayData} />
+        return <OutputSchemaView data={displayData} searchTerm={outputSearchTerm} />
       case 'table':
-        return <OutputTableView data={displayData} />
+        return <OutputTableView data={displayData} searchTerm={outputSearchTerm} />
       case 'json':
-        return <OutputJsonView data={displayData} />
+        return <OutputJsonView data={displayData} searchTerm={outputSearchTerm} />
       default: {
         const _exhaustive: never = activeView
         return _exhaustive
@@ -117,9 +124,13 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
       panelMainBodyProps={{ className: styles.panelBody }}
     >
       <Stack hasGutter className={styles.fillMinHeight}>
-        {/* Row 1: Title, search, and view toggle — matches Input panel layout */}
+        {/* Row 1: Title and view toggle — matches Input panel layout */}
         <StackItem>
-          <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
+          <Flex
+            alignItems={{ default: 'alignItemsCenter' }}
+            justifyContent={{ default: 'justifyContentSpaceBetween' }}
+            gap={{ default: 'gapMd' }}
+          >
             <FlexItem>
               <Title headingLevel="h2" size="md">
                 Output
@@ -178,9 +189,22 @@ export function OutputPanel({ outputData, nodeId }: Readonly<OutputPanelProps>) 
           />
         )}
         {!isEditing && displayData && (
-          <StackItem isFilled className={styles.scrollableContent}>
-            {renderView()}
-          </StackItem>
+          <>
+            {showOutputSearch && (
+              <StackItem>
+                <JsonFindControl
+                  label={activeView === 'json' ? 'Find in output JSON' : 'Search fields'}
+                  ariaLabel={activeView === 'json' ? 'Find in output JSON' : 'Search output fields'}
+                  value={outputSearchTerm}
+                  onChange={setOutputSearchTerm}
+                  matchStatus={outputMatchStatus}
+                />
+              </StackItem>
+            )}
+            <StackItem isFilled className={styles.scrollableContent}>
+              {renderView()}
+            </StackItem>
+          </>
         )}
         {!isEditing && !displayData && (
           <EmptyState headingLevel="h3" titleText="No output data" variant="xs">
