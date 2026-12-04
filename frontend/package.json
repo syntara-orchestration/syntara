@@ -65,11 +65,11 @@
     "monaco-editor": {
       "dompurify": "3.4.17"
     },
-    "vite": "^8.3.1",
+    "vite": "^8.3.7",
     "playwright-core": "1.63.0",
     "playwright": "1.63.0",
-    "qs": "^6.16.0",
-    "seroval": "^1.6.8",
+    "qs": "6.16.1",
+    "seroval": "1.6.11",
     "body-parser": "1.20.9"
   },
   "devDependencies": {
@@ -87,6 +87,8 @@
     "mermaid": "^12.0.0",
     "msw": "2.15.0",
     "prettier": "3.9.9",
+    "qs": "6.16.1",
+    "seroval": "1.6.11",
     "vitest": "^5.0.3"
   },
   "os": [
