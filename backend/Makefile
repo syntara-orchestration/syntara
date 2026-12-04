@@ -247,6 +247,11 @@ else
 	uv run --no-sync pytest $(XFAIL_ARGS) tests/e2e/$(E2E_TARGET) -v -m "not global_revocation" $(E2E_ARGS)
 endif
 
+.PHONY: test-e2e-http-required
+test-e2e-http-required: ## Require live AO and EP HTTP acceptance against a configured deployment
+	@uv run --no-sync python tools/ci/require_http_acceptance_env.py
+	E2E_HTTP_REQUIRED=1 uv run --no-sync pytest tests/e2e/execution_plane/test_http_workflow.py -v --strict-markers
+
 .PHONY: test-e2e-global-revocation
 test-e2e-global-revocation: check-deps ## Run global revocation E2E tests in an isolated session
 ifndef APP_BASE_URL

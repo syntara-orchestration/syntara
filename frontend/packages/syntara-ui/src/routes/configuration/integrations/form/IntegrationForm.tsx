@@ -154,7 +154,7 @@ function useDiscoverConnection(getValues: () => IntegrationFormData) {
   }, [])
 
   const handleDiscoverSuccess = useCallback(
-    (result: DiscoverResult, isLLMType: boolean) => {
+    (result: DiscoverResult, isLLMType: boolean, isHTTPType: boolean) => {
       setTestResult(result)
       if (!result.success) {
         showAlert({
@@ -166,6 +166,15 @@ function useDiscoverConnection(getValues: () => IntegrationFormData) {
         return
       }
 
+      if (isHTTPType) {
+        showAlert({
+          title: 'Connection tested',
+          description: 'The HTTPS origin is reachable.',
+          variant: 'success',
+          autoDismiss: true,
+        })
+        return
+      }
       if (isLLMType) {
         const discoveredModels = result.discovered_models ?? []
         const modelMap = new Map<string, InitialModelSelection>()
@@ -215,7 +224,8 @@ function useDiscoverConnection(getValues: () => IntegrationFormData) {
         },
       },
       {
-        onSuccess: (result) => handleDiscoverSuccess(result, isLLMType),
+        onSuccess: (result) =>
+          handleDiscoverSuccess(result, isLLMType, values.integration_type === IntegrationTypeEnum.HTTP),
         onError: (error: unknown) => {
           showAlert({
             title: 'Connection test failed',

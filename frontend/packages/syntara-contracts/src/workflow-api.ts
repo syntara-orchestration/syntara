@@ -1716,6 +1716,16 @@ export interface components {
      * @description Parameters for API executor (http_request activity).
      */
     APIExecutorParameters: {
+      /**
+       * Integration Id
+       * @description HTTP integration authorizing an EP bearer credential and HTTPS origin
+       */
+      integration_id?: string | null
+      /**
+       * Execution Profile
+       * @description Execution Plane placement profile for this workload.
+       */
+      execution_profile?: components['schemas']['ExecutionTargetProfile'] | null
       /** @description HTTP method */
       method: components['schemas']['HTTPMethod']
       /**

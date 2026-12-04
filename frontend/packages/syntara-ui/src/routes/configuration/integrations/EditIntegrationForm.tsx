@@ -77,6 +77,14 @@ type CredentialSectionCopy = {
 }
 
 function getCredentialSectionCopy(integrationType: string): CredentialSectionCopy {
+  if (integrationType === IntegrationTypeEnum.HTTP) {
+    return {
+      title: 'Bearer authentication',
+      description: 'Used for connection checks and HTTP steps targeting this trusted HTTPS origin.',
+      fieldLabel: 'Bearer credential',
+      labelHelp: integrationHelp.httpBearerCredential,
+    }
+  }
   if (integrationType === IntegrationTypeEnum.OPENSHIFT) {
     return {
       title: 'Authentication',
@@ -101,6 +109,14 @@ type EditDetailsFieldCopy = {
 }
 
 function getEditDetailsFieldCopy(integrationType: string, isLLM: boolean): EditDetailsFieldCopy {
+  if (integrationType === IntegrationTypeEnum.HTTP) {
+    return {
+      nameLabel: 'Name',
+      nameLabelHelp: integrationHelp.name,
+      baseUrlLabel: 'HTTPS origin',
+      baseUrlLabelHelp: integrationHelp.httpOrigin,
+    }
+  }
   if (integrationType === IntegrationTypeEnum.OPENSHIFT) {
     return {
       nameLabel: 'Connection name',
@@ -202,15 +218,14 @@ function EditIntegrationFormFields({
         />
       )}
 
-      {isOpenShift ? (
+      {isOpenShift && (
         <CaCertificateField<EditIntegrationFormValues, 'ca_certificate'>
           name="ca_certificate"
           fieldId="edit-ca-certificate"
           isRequired
         />
-      ) : (
-        <EditSecurityFields />
       )}
+      {!isOpenShift && integrationType !== IntegrationTypeEnum.HTTP && <EditSecurityFields />}
 
       {isOpenShift ? (
         <ExecutionPlaneScopeField fieldId="edit-integration-scope" />

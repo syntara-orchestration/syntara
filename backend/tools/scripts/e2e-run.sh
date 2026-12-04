@@ -84,6 +84,26 @@ load_step_images() {
     done
 }
 
+# Import the exact digest configured for the seeded HTTP Action.
+# The AO seeder remains responsible for signature and approval validation.
+load_http_image() {
+    local reference="${RELATED_IMAGE_HTTP_REQUEST:-}"
+    if [[ -z "${reference}" ]]; then
+        if [[ "${E2E_HTTP_REQUIRED:-0}" == "1" ]]; then
+            echo "RELATED_IMAGE_HTTP_REQUEST is required for HTTP acceptance" >&2
+            return 1
+        fi
+        return 0
+    fi
+    if [[ ! "${reference}" =~ @sha256:[[:xdigit:]]{64}$ ]]; then
+        echo "RELATED_IMAGE_HTTP_REQUEST must identify a workload image digest" >&2
+        return 1
+    fi
+    podman pull "${reference}"
+    podman save "${reference}" | podman exec -i "${EP_KIND_CLUSTER}-control-plane" \
+        ctr --namespace=k8s.io images import -
+}
+
 start_kind_log_collector() {
     if ! kubectl --context "kind-${EP_KIND_CLUSTER}" get ns >/dev/null 2>&1; then
         echo "⚠️  No 'kind-${EP_KIND_CLUSTER}' kubeconfig context; skipping kind log collection"
@@ -296,6 +316,7 @@ if [[ "${E2E_EP}" == "1" ]]; then
     )
 
     load_step_images
+    load_http_image
 
     start_kind_log_collector
 fi

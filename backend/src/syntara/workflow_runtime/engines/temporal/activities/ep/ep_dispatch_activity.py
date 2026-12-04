@@ -25,10 +25,12 @@ from syntara.execution_plane.client import (
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
+from syntara.execution_plane.http_results import http_failure_error
 from syntara.execution_plane.registry.bindings import legacy_credential_bindings
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     execution_plane_plugin_input_schema,
+    execution_plane_plugin_output_schema,
     get_execution_plane_plugin,
 )
 from syntara.execution_plane.utils import execution_plane_work_item_id
@@ -37,6 +39,7 @@ from syntara.workflow_core.models import (
     BashScriptExecutorParameters,
     ExecutionPlaneExecutionProfile,
     ExecutionTargetProfile,
+    NodeType,
     PythonScriptExecutorParameters,
     ScriptExecutorParametersBase,
 )
@@ -79,6 +82,12 @@ def _build_invocation(
     if legacy_credential_id is not None and explicit_bindings:
         message = "Workflow node cannot combine a legacy credential with explicit credential bindings"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    if explicit_bindings:
+        for binding in explicit_bindings:
+            recipe_id = binding.get("credential_recipe_id")
+            if recipe_id not in credential_recipe_ids:
+                message = f"Workflow node binds unreachable credential recipe '{recipe_id}'"
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
     try:
         credential_bindings = explicit_bindings or legacy_credential_bindings(
             legacy_credential_id, credential_recipe_ids
@@ -112,7 +121,11 @@ def _validate_input_schema(inputs: dict[str, Any], schema: dict[str, Any]) -> No
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
 
-async def _work_runtime_context(execution_id: uuid.UUID, temporal_activity_id: str) -> dict[str, object]:
+async def _work_runtime_context(
+    execution_id: uuid.UUID,
+    canvas_node_id: str,
+    temporal_activity_id: str,
+) -> dict[str, object]:
     """Build plugin-visible context from the persisted Execution and its owner IDs.
 
     Values are UUID strings for Execution.id, Project.id, and Workflow.id,
@@ -131,6 +144,7 @@ async def _work_runtime_context(execution_id: uuid.UUID, temporal_activity_id: s
         "execution_id": str(execution_id),
         "project_id": str(row[0]),
         "workflow_id": str(row[1]),
+        "canvas_node_id": canvas_node_id,
         "temporal_activity_id": temporal_activity_id,
     }
 
@@ -175,8 +189,11 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: uuid.UUID,
+    canvas_node_id: str,
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
+    *,
+    runtime_context_additions: dict[str, object] | None = None,
 ) -> dict[str, Any] | None:
     """Submit a stable work command and recover existing work after an ambiguous retry."""
     settings = get_settings()
@@ -203,9 +220,19 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
         msg = f"No Execution Plane image is configured for Action '{plugin_name}'"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True)
     try:
+        runtime_context = await _work_runtime_context(execution_id, canvas_node_id, info.activity_id)
+        if runtime_context_additions:
+            if runtime_context.keys() & runtime_context_additions.keys():
+                msg = "Integration context cannot replace execution correlation fields"
+                raise ApplicationError(
+                    msg,
+                    type="ConfigError",
+                    non_retryable=True,
+                )
+            runtime_context.update(runtime_context_additions)
         message = WorkExecute(
             work_item_id=work_item_id,
-            runtime_context=await _work_runtime_context(execution_id, info.activity_id),
+            runtime_context=runtime_context,
             invocation=WorkloadInvocation.model_validate(
                 _build_invocation(input_config, step_identity, credential_recipe_ids)
             ),
@@ -260,9 +287,26 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
 
         if state == "completed":
             result = response.get("result")
+            if plugin.node_type == NodeType.HTTP_REQUEST:
+                if not isinstance(result, dict) or not isinstance(result.get("output"), dict):
+                    protocol_message = "HTTP completion requires an output object"
+                    raise ApplicationError(protocol_message, type="ExecutionPlaneProtocolError", non_retryable=True)
+                try:
+                    Draft202012Validator(execution_plane_plugin_output_schema(plugin)).validate(result["output"])
+                except (ValueError, JsonSchemaValidationError) as error:
+                    protocol_message = "HTTP result violates the Action output contract"
+                    raise ApplicationError(
+                        protocol_message, type="ExecutionPlaneProtocolError", non_retryable=True
+                    ) from error
             return result if isinstance(result, dict) else {}
         if state in {"failed", "cancelled"}:
             result = response.get("result") or {}
+            if state == "failed" and plugin.node_type == NodeType.HTTP_REQUEST:
+                raise http_failure_error(
+                    result,
+                    str(input_config.get("method", "GET")),
+                    allow_retry=runtime_context.get("httpRequestRetries") is True,
+                )
             error_message = str(result.get("error", "Execution Plane work failed"))
             error_type = str(result.get("error_type", "ExecutionPlaneWorkFailed"))
             if state == "cancelled":
@@ -277,6 +321,7 @@ async def _execute_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
+    canvas_node_id: str,
     *,
     parameters_model: type[ScriptExecutorParametersBase],
     plugin_name: str,
@@ -300,6 +345,7 @@ async def _execute_script_activity(
         input_config,
         output_config,
         execution_uuid,
+        canvas_node_id,
         _execution_target_id(config.execution_profile),
         plugin_name,
     )
@@ -315,12 +361,14 @@ async def execute_python_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
+    canvas_node_id: str,
 ) -> dict[str, Any]:
     """Submit a Python script to the registered Python Action image."""
     return await _execute_script_activity(
         input_config,
         output_config,
         execution_id,
+        canvas_node_id,
         parameters_model=PythonScriptExecutorParameters,
         plugin_name="script-python",
     )
@@ -331,12 +379,14 @@ async def execute_bash_script_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
+    canvas_node_id: str,
 ) -> dict[str, Any]:
     """Submit a Bash script to the registered Bash Action image."""
     return await _execute_script_activity(
         input_config,
         output_config,
         execution_id,
+        canvas_node_id,
         parameters_model=BashScriptExecutorParameters,
         plugin_name="script-bash",
     )

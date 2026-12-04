@@ -24,6 +24,25 @@ from syntara.workflow_runtime.engines.temporal.services.temporal_execution_servi
 from syntara.workflows.models.execution import Execution
 
 
+def _bash_workflow(node_id: str, code: str, inputs: dict[str, str] | None = None) -> dict[str, object]:
+    return {
+        "schema_version": "2.0.0",
+        "name": "integration-test",
+        "description": "Simple integration test",
+        "triggers": [{"id": "trigger_manual", "type": "manual_trigger"}],
+        "nodes": [
+            {
+                "id": node_id,
+                "type": "script_bash",
+                **({"inputs": inputs} if inputs else {}),
+                "parameters": {"code": code},
+                "settings": {"timeout": 1},
+            }
+        ],
+        "edges": [{"from": "trigger_manual", "to": node_id}],
+    }
+
+
 @pytest_asyncio.fixture
 async def execution_service(
     temporal_client: Client,
@@ -49,34 +68,22 @@ async def execution_service(
 class TestTemporalExecutionServiceIntegration:
     """Integration tests for TemporalExecutionService with real Temporal."""
 
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_bash_workflow("test_task", 'echo "Integration test successful"')],
+        indirect=True,
+    )
     async def test_start_and_complete_workflow(
-        self, execution_service: TemporalExecutionService, test_execution: Execution
+        self,
+        execution_service: TemporalExecutionService,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, object],
     ) -> None:
         """Test starting a workflow and waiting for completion."""
-        workflow_yaml = """
-schema_version: "2.0.0"
-name: integration-test
-description: Simple integration test
-triggers:
-- id: trigger_manual
-  type: manual_trigger
-nodes:
-- id: test_task
-  type: script_bash
-  parameters:
-    code: echo "Integration test successful"
-  settings:
-    timeout: 1
-edges:
-- from: trigger_manual
-  to: test_task
-"""
-        workflow_def = yaml.safe_load(workflow_yaml)
-
         # Start workflow
         result = await execution_service.start_workflow(
             execution_id=str(test_execution.id),
-            workflow_def=workflow_def,
+            workflow_def=test_workflow_definition,
             workflow_name="integration-test",
             trigger_node_id="trigger_manual",
             workflow_metadata={
@@ -101,35 +108,23 @@ edges:
         # Verify completion (activity_outputs are empty when include_node_results=False)
         assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
 
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_bash_workflow("task1", 'echo "Custom ID test"')],
+        indirect=True,
+    )
     async def test_start_workflow_with_custom_id(
-        self, execution_service: TemporalExecutionService, test_execution: Execution
+        self,
+        execution_service: TemporalExecutionService,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, object],
     ) -> None:
         """Test starting a workflow with a custom workflow ID."""
-        workflow_yaml = """
-schema_version: "2.0.0"
-name: custom-id-test
-description: Test custom workflow ID
-triggers:
-- id: trigger_manual
-  type: manual_trigger
-nodes:
-- id: task1
-  type: script_bash
-  parameters:
-    code: echo "Custom ID test"
-  settings:
-    timeout: 1
-edges:
-- from: trigger_manual
-  to: task1
-"""
-        workflow_def = yaml.safe_load(workflow_yaml)
-
         custom_id = "my-custom-workflow-id-12345"
 
         result = await execution_service.start_workflow(
             execution_id=str(test_execution.id),
-            workflow_def=workflow_def,
+            workflow_def=test_workflow_definition,
             workflow_name="custom-id-test",
             workflow_id=custom_id,
             trigger_node_id="trigger_manual",
@@ -148,35 +143,21 @@ edges:
         workflow_result = await asyncio.wait_for(handle.result(), timeout=30)
         assert workflow_result["status"] == "completed", f"Unexpected workflow result: {workflow_result!r}"
 
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_bash_workflow("use_input", 'echo "Hello, $INPUT_NAME!"', {"name": "${input.user_name}"})],
+        indirect=True,
+    )
     async def test_start_workflow_with_inputs(
-        self, execution_service: TemporalExecutionService, test_execution: Execution
+        self,
+        execution_service: TemporalExecutionService,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, object],
     ) -> None:
         """Test starting a workflow with input parameters."""
-        workflow_yaml = """
-schema_version: "2.0.0"
-name: input-test
-description: Test workflow inputs
-triggers:
-- id: trigger_manual
-  type: manual_trigger
-nodes:
-- id: use_input
-  type: script_bash
-  inputs:
-    name: ${input.user_name}
-  parameters:
-    code: echo "Hello, $INPUT_NAME!"
-  settings:
-    timeout: 1
-edges:
-- from: trigger_manual
-  to: use_input
-"""
-        workflow_def = yaml.safe_load(workflow_yaml)
-
         result = await execution_service.start_workflow(
             execution_id=str(test_execution.id),
-            workflow_def=workflow_def,
+            workflow_def=test_workflow_definition,
             workflow_name="input-test",
             input_data={"user_name": "Alice"},
             trigger_node_id="trigger_manual",
@@ -286,8 +267,17 @@ edges:
 class TestCreateTemporalExecutionServiceFactory:
     """Test the factory function for creating TemporalExecutionService."""
 
+    @pytest.mark.parametrize(
+        "test_workflow_definition",
+        [_bash_workflow("task1", 'echo "Factory test"')],
+        indirect=True,
+    )
     async def test_create_execution_service_integration(
-        self, temporal_env: WorkflowEnvironment, temporal_worker: Worker, test_execution: Execution
+        self,
+        temporal_env: WorkflowEnvironment,
+        temporal_worker: Worker,
+        test_execution: Execution,
+        test_workflow_definition: dict[str, object],
     ) -> None:
         """Test creating TemporalExecutionService via factory function.
 
@@ -304,25 +294,6 @@ class TestCreateTemporalExecutionServiceFactory:
         assert service.task_queue == "test-queue"
 
         # Verify we can use it
-        workflow_yaml = """
-schema_version: "2.0.0"
-name: factory-test
-description: Test factory function
-triggers:
-- id: trigger_manual
-  type: manual_trigger
-nodes:
-- id: task1
-  type: script_bash
-  parameters:
-    code: echo "Factory test"
-  settings:
-    timeout: 1
-edges:
-- from: trigger_manual
-  to: task1
-"""
-
         # Need to start a worker for this test
         async with Worker(
             temporal_env.client,
@@ -330,10 +301,9 @@ edges:
             workflows=[OrchestratorWorkflow],
             activities=[execute_bash_script_activity, manual_trigger, fetch_workflow_runtime_settings],
         ):
-            workflow_def = yaml.safe_load(workflow_yaml)
             result = await service.start_workflow(
                 execution_id=str(test_execution.id),
-                workflow_def=workflow_def,
+                workflow_def=test_workflow_definition,
                 workflow_name="factory-test",
                 trigger_node_id="trigger_manual",
                 workflow_metadata={
