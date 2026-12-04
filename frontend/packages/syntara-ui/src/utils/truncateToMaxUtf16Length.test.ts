@@ -21,6 +21,12 @@ describe('truncateToMaxUtf16Length', () => {
   })
 })
 
+describe('isWellFormedUtf16String', () => {
+  it('rejects a lone high surrogate at the end', () => {
+    expect(isWellFormedUtf16String('\uD800')).toBe(false)
+  })
+})
+
 describe('truncateWithSuffix', () => {
   it('keeps prefix and suffix within maxLen without splitting surrogates', () => {
     const emoji = '😀'
