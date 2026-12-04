@@ -18,6 +18,8 @@ from temporalio.exceptions import ActivityError, ApplicationError
 from temporalio.exceptions import TimeoutError as TemporalTimeoutError
 
 with workflow.unsafe.imports_passed_through():
+    from pydantic import ValidationError
+
     from syntara.core.exceptions import SafeValueError
     from syntara.execution_plane.utils import execution_plane_supported_node_types
     from syntara.workflow_core.models import ActivityName
@@ -52,6 +54,7 @@ with workflow.unsafe.imports_passed_through():
     )
     from syntara.workflow_runtime.engines.utils.timeout_messages import build_timeout_error_message
     from syntara.workflows.models.activity_execution import ActivityStatus
+    from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
 from syntara.workflow_core.models import (
     NODE_OUTPUT_MODELS,
@@ -95,6 +98,15 @@ PRE_RESOLVED_MARKER = "__pre_resolved"
 _EXECUTION_PLANE_SUPPORTED_NODE_TYPES = execution_plane_supported_node_types()
 _SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
 _SPLIT_SCRIPT_NODE_TYPE_NAMES = frozenset({"script_python", "script_bash"})
+_FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH = "full-workflow-definition-validation"
+
+
+def _use_full_workflow_definition_validation() -> bool:
+    """Return True for new executions and False during pre-patch replay."""
+    if not workflow.in_workflow():
+        return True
+    return workflow.patched(_FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH)
+
 
 # Version marker for the loop-wait completion command change. Older histories
 # completed waits using the canvas node ID, even though loop waits were started
@@ -2428,6 +2440,18 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             if schema_version == "2.0.0" and node_type in _SPLIT_SCRIPT_NODE_TYPE_NAMES:
                 message = f"Node type '{node_type}' requires schema_version=2.1.0; current schema_version=2.0.0."
                 raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+        if not _use_full_workflow_definition_validation():
+            return
+        try:
+            WorkflowDefinition.model_validate(workflow_definition)
+        except ValidationError as error:
+            details = []
+            for issue in error.errors():
+                location = ".".join(str(part) for part in issue["loc"]) or "definition"
+                details.append(f"{location}: {issue['msg']}")
+            message = "Invalid workflow definition: " + "; ".join(details)
+            raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
     def _process_supplied_result(self, node: ActivityNode, result: dict[str, Any]) -> dict[str, Any]:
         """Bypass dispatch for a supplied result; normal completion publishes it.

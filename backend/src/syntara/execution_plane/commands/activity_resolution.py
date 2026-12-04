@@ -42,6 +42,25 @@ class CompletionResolution:
     temporal_activity_id: str
 
 
+@dataclass(frozen=True)
+class TerminalCompletionResolution:
+    """A correlated activity that cannot be resolved to a workflow node."""
+
+    execution: Execution
+    temporal_activity_id: str
+    error: str
+
+
+@dataclass(frozen=True)
+class CanvasNodeResolution:
+    """A canvas-node lookup result for a validated workflow definition."""
+
+    node: WorkflowNode | None
+
+
+CompletionResolutionResult = CompletionResolution | TerminalCompletionResolution | None
+
+
 class CompletionResolutionStrategy(Protocol):
     """Resolve a completion callback without requiring a persisted activity."""
 
@@ -50,7 +69,7 @@ class CompletionResolutionStrategy(Protocol):
         context: AOCommandContext,
         work_item_id: UUID,
         runtime_context: Mapping[str, object] | None,
-    ) -> CompletionResolution | None:
+    ) -> CompletionResolutionResult:
         """Return the completion identities, or None when uncorrelated."""
         ...
 
@@ -85,7 +104,7 @@ class CompletionRuntimeContextResolutionStrategy:
         context: AOCommandContext,
         work_item_id: UUID,
         runtime_context: Mapping[str, object] | None,
-    ) -> CompletionResolution | None:
+    ) -> CompletionResolutionResult:
         """Resolve by the correlated execution and Temporal activity IDs."""
         identity = _runtime_activity_identity(work_item_id, runtime_context)
         if identity is None:
@@ -94,9 +113,20 @@ class CompletionRuntimeContextResolutionStrategy:
         execution = await _load_execution(context.session, identity.execution_id)
         if execution is None:
             return None
-        node = _canvas_node(execution, identity.canvas_node_id)
+        canvas_node = _canvas_node(execution, identity.canvas_node_id)
+        if canvas_node is None:
+            return TerminalCompletionResolution(
+                execution=execution,
+                temporal_activity_id=identity.temporal_activity_id,
+                error="Workflow definition could not be validated",
+            )
+        node = canvas_node.node
         if node is None:
-            return None
+            return TerminalCompletionResolution(
+                execution=execution,
+                temporal_activity_id=identity.temporal_activity_id,
+                error=f"Workflow node '{identity.canvas_node_id}' was not found",
+            )
         return CompletionResolution(
             execution=execution,
             node=node,
@@ -121,9 +151,10 @@ class CredentialRuntimeContextResolutionStrategy:
         execution = await _load_execution(context.session, identity.execution_id)
         if execution is None:
             return None
-        node = _canvas_node(execution, identity.canvas_node_id)
-        if node is None:
+        canvas_node = _canvas_node(execution, identity.canvas_node_id)
+        if canvas_node is None or canvas_node.node is None:
             return None
+        node = canvas_node.node
 
         terminal = await _temporal_activity_is_terminal(
             context.temporal_service,
@@ -176,7 +207,15 @@ async def _load_execution(session: AsyncSession, execution_uuid: UUID) -> Execut
     return execution_result.one_or_none()
 
 
-def _canvas_node(execution: Execution, canvas_node_id: str) -> WorkflowNode | None:
+def _canvas_node(execution: Execution, canvas_node_id: str) -> CanvasNodeResolution | None:
+    definition = _validated_definition(execution)
+    if definition is None:
+        return None
+    node = next((candidate for candidate in definition.nodes if candidate.id == canvas_node_id), None)
+    return CanvasNodeResolution(node=node)
+
+
+def _validated_definition(execution: Execution) -> WorkflowDefinition | None:
     workflow_version = cast("WorkflowVersion | None", execution.workflow_version)
     if workflow_version is None:
         return None
@@ -184,8 +223,7 @@ def _canvas_node(execution: Execution, canvas_node_id: str) -> WorkflowNode | No
         definition = WorkflowDefinition.model_validate(workflow_version.workflow_definition)
     except ValidationError:
         return None
-
-    return next((candidate for candidate in definition.nodes if candidate.id == canvas_node_id), None)
+    return definition
 
 
 async def _temporal_activity_is_terminal(

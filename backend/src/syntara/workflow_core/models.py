@@ -471,6 +471,20 @@ class APIExecutorParameters(CredentialBindingsMixin, TemplateAwareBaseModel):
         return v
 
 
+class InternalActivityExecutorParameters(TemplateAwareBaseModel):
+    """Parameters for built-in internal activity nodes."""
+
+    model_config = ConfigDict(validate_assignment=True, extra="forbid")
+
+    activity: Literal[
+        "document_conversion",
+        "invocation_execution",
+        "integration_health_check",
+        "integration_resource_discovery",
+    ] = Field(description="Built-in operation to execute")
+    input: dict[str, Any] = Field(default_factory=dict, description="Input parameters for the operation")
+
+
 class IntegrationConnectionConfig(BaseModel):
     """Execution credential override for one integration.
 

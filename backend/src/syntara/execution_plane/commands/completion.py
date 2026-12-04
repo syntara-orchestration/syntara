@@ -17,6 +17,7 @@ from temporalio.exceptions import ApplicationError
 from syntara.execution_plane.commands.activity_resolution import (
     CompletionResolutionStrategy,
     CompletionRuntimeContextResolutionStrategy,
+    TerminalCompletionResolution,
 )
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandDependencyUnavailableError, CommandResourceNotFoundError
@@ -102,6 +103,20 @@ class CompletionCommandHandler:
             return False
         temporal_workflow_id = resolution.execution.temporal_workflow_id
         temporal_activity_id = resolution.temporal_activity_id
+        if isinstance(resolution, TerminalCompletionResolution):
+            temporal_service = context.temporal_service
+            if temporal_service is None:
+                raise CommandDependencyUnavailableError
+            await temporal_service.fail_async_activity(
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=temporal_activity_id,
+                error=ApplicationError(
+                    resolution.error,
+                    type="ConfigError",
+                    non_retryable=True,
+                ),
+            )
+            return True
         node_type = NodeType(resolution.node.type)
         plugin = await get_execution_plane_plugin_by_node_type(context.session, node_type)
         if plugin is None:
