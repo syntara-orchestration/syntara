@@ -105,7 +105,7 @@ jobs:
           else
             echo "scripts=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -qE '^(\.github/scripts/|\.github/workflows/ci-frontend\.yml$|podman-compose\.yml$)' <<< "$FILES"; then
+          if grep -qE '^(\.github/(scripts|actions)/|\.github/workflows/ci-frontend\.yml$|podman-compose\.yml$)' <<< "$FILES"; then
             echo "e2e_infra=true" >> "$GITHUB_OUTPUT"
           else
             echo "e2e_infra=false" >> "$GITHUB_OUTPUT"
@@ -533,7 +533,7 @@ jobs:
 
   # E2E UI tests run conditionally to reduce CI costs:
   # - Always run in merge queue (final safety check)
-  # - Run on PRs that change CI scripts or the Compose service topology
+  # - Run on PRs that change CI scripts/actions or the Compose service topology
   # - Daily scheduled run with Currents reporting (2 AM UTC)
   # - Manual trigger via /run-e2e-ui-tests comment (OWNER/MEMBER only)
   test-compose-e2e:
