@@ -14,6 +14,9 @@ export function SecuritySection({ configuration }: Readonly<{ configuration: Int
     return null
   }
 
+  const httpsLabel =
+    configuration.integration_type === 'mcp_server' ? 'HTTPS only; loopback HTTP allowed' : 'HTTPS only'
+
   return (
     <StackItem>
       <Title headingLevel="h2" size="lg">
@@ -26,7 +29,7 @@ export function SecuritySection({ configuration }: Readonly<{ configuration: Int
               HTTP allowed
             </SynLabel>
           ) : (
-            'HTTPS only'
+            httpsLabel
           )}
         </SynDetail>
         <SynDetail label="TLS certificate verification">

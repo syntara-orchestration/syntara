@@ -62,12 +62,14 @@ class TestIntegrationConfigurationModels:
         assert config.base_url == "http://localhost:8080"
 
     def test_llm_provider_configuration(self) -> None:
-        config = LLMProviderConfiguration(base_url="http://localhost:11434", provider_hint="custom")
+        config = LLMProviderConfiguration(base_url="http://localhost:11434", provider_hint="custom", allow_http=True)
         assert config.integration_type == "llm_provider"
         assert config.provider_hint == "custom"
 
     def test_llm_provider_configuration_with_hint(self) -> None:
-        config = LLMProviderConfiguration(base_url="http://localhost:11434", provider_hint="red_hat_ai")
+        config = LLMProviderConfiguration(
+            base_url="http://localhost:11434", provider_hint="red_hat_ai", allow_http=True
+        )
         assert config.provider_hint == "red_hat_ai"
 
     def test_aap_configuration(self) -> None:
@@ -85,7 +87,9 @@ class TestIntegrationConfigurationModels:
 
     def test_llm_provider_rejects_extra_fields(self) -> None:
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-            LLMProviderConfiguration(base_url="http://localhost:11434", provider_hint="custom", extra_field="val")
+            LLMProviderConfiguration(
+                base_url="http://localhost:11434", provider_hint="custom", allow_http=True, extra_field="val"
+            )
 
     def test_aap_rejects_extra_fields(self) -> None:
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
@@ -234,7 +238,7 @@ class TestURLValidation:
             MCPServerConfiguration(base_url="localhost:8080")
 
     def test_llm_provider_allows_url_with_path(self) -> None:
-        config = LLMProviderConfiguration(base_url="http://localhost:11434/v1", provider_hint="custom")
+        config = LLMProviderConfiguration(base_url="http://localhost:11434/v1", provider_hint="custom", allow_http=True)
         assert config.base_url == "http://localhost:11434/v1"
 
     def test_llm_provider_rejects_ftp_scheme(self) -> None:
@@ -304,6 +308,7 @@ class TestIntegrationCreate:
                 "integration_type": "llm_provider",
                 "base_url": "http://localhost:11434",
                 "provider_hint": "custom",
+                "allow_http": True,
             },
         )
         assert data.integration_type == IntegrationType.LLM_PROVIDER
@@ -415,6 +420,7 @@ class TestIntegrationCreateDiscoveredModels:
                 "integration_type": "llm_provider",
                 "base_url": "http://localhost:11434",
                 "provider_hint": "custom",
+                "allow_http": True,
             },
             discovered_models=models,
         )
@@ -429,6 +435,7 @@ class TestIntegrationCreateDiscoveredModels:
                 "integration_type": "llm_provider",
                 "base_url": "http://localhost:11434",
                 "provider_hint": "custom",
+                "allow_http": True,
             },
             discovered_models=[],
         )

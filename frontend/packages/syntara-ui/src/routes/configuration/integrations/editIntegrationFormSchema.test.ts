@@ -136,6 +136,18 @@ describe('buildEditSchema', () => {
       expect(result.success).toBe(true)
     })
 
+    it.each([
+      ['localhost', 'http://localhost:8443'],
+      ['127.0.0.1', 'http://127.0.0.1:8443'],
+      ['[::1]', 'http://[::1]:8443'],
+    ])('rejects HTTP loopback URL (%s) when allow_http is false', (_label, url) => {
+      const result = schema.safeParse({ ...validAap, base_url: url })
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.message === 'Must be an HTTPS URL')).toBe(true)
+      }
+    })
+
     it('rejects FTP scheme', () => {
       const result = schema.safeParse({ ...validAap, base_url: 'ftp://aap.example.com' })
       expect(result.success).toBe(false)
@@ -179,9 +191,16 @@ describe('buildEditSchema', () => {
       expect(result.success).toBe(false)
     })
 
-    it('accepts HTTP URL for loopback host when allow_http is false', () => {
-      const result = schema.safeParse({ ...validLlm, base_url: 'http://localhost:11434' })
-      expect(result.success).toBe(true)
+    it.each([
+      ['localhost', 'http://localhost:11434'],
+      ['127.0.0.1', 'http://127.0.0.1:11434'],
+      ['[::1]', 'http://[::1]:11434'],
+    ])('rejects HTTP loopback URL (%s) when allow_http is false', (_label, url) => {
+      const result = schema.safeParse({ ...validLlm, base_url: url })
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.message === 'Must be an HTTPS URL')).toBe(true)
+      }
     })
 
     it('accepts HTTP URL when allow_http is true', () => {

@@ -35,6 +35,16 @@ describe('SecuritySection', () => {
     expect(screen.getByText('HTTPS only')).toBeInTheDocument()
   })
 
+  it('shows the MCP loopback exception when allow_http is false', () => {
+    render(
+      <SecuritySection
+        configuration={{ integration_type: 'mcp_server', allow_http: false, insecure_skip_tls_verify: false } as never}
+      />
+    )
+
+    expect(screen.getByText('HTTPS only; loopback HTTP allowed')).toBeInTheDocument()
+  })
+
   it('shows "HTTP allowed" warning when allow_http is true', () => {
     render(<SecuritySection configuration={{ allow_http: true, insecure_skip_tls_verify: false } as never} />)
 
