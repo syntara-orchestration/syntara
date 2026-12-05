@@ -2059,6 +2059,12 @@ components:
             - type: 'null'
           title: Instance Group Name
           description: Override instance group by name (requires organization_name for lookup)
+        use_input_variables:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Use Input Variables
+          description: UI-only marker indicating the 'Use input variables' toggle is enabled in the Workflow Builder. Has no effect on execution.
       type: object
       title: AAPJobTemplateExecutorParameters
       description: "Parameters for Ansible Automation Platform Job Template executor.\n\nInherits common Ansible Automation Platform fields from AAPResourceReferenceMixin (credential_id, organization,\ninventory, extra_vars, limit, tags, skip_tags, labels, timeout)."
@@ -2152,6 +2158,12 @@ components:
             - type: 'null'
           title: Scm Branch
           description: SCM branch override for projects in workflow
+        use_input_variables:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Use Input Variables
+          description: UI-only marker indicating the 'Use input variables' toggle is enabled in the Workflow Builder. Has no effect on execution.
       type: object
       title: AAPWorkflowJobTemplateExecutorParameters
       description: "Parameters for Ansible Automation Platform Workflow Job Template executor.\n\nInherits common Ansible Automation Platform fields from AAPResourceReferenceMixin (credential_id, organization,\ninventory, extra_vars, limit, tags, skip_tags, labels, timeout)."
