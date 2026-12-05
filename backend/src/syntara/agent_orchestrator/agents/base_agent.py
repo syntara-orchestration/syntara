@@ -12,6 +12,7 @@ from syntara.agent_orchestrator.exceptions import (
     AgentOrchestratorError,
     AgentRateLimitError,
     AgentTimeoutError,
+    LLMResponseTooLargeError,
 )
 from syntara.agent_orchestrator.models.agent_state import AgentState
 from syntara.metrics.dependencies import get_metrics_recorder
@@ -129,6 +130,9 @@ class BaseAgent(ABC):
             AgentOrchestratorError: For all other errors
 
         """
+        if isinstance(error, LLMResponseTooLargeError):
+            raise error
+
         # Handle timeout errors (orchestrator/LLM timeout — distinct from Temporal StartToClose)
         if isinstance(error, TimeoutError):
             msg = (

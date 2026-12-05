@@ -81,6 +81,9 @@ class AgentState(TypedDict):
     routing_duration_ms: NotRequired[float | None]
     """Time spent in the routing decision, in milliseconds"""
 
+    max_response_bytes: NotRequired[int]
+    """Maximum UTF-8 response size accepted from one LLM request"""
+
 
 class AgentStateFactory:
     """Factory for creating AgentState instances."""
@@ -95,6 +98,7 @@ class AgentStateFactory:
         execution_id: UUID | None = None,
         request_id: UUID | None = None,
         response_schema: dict[str, Any] | None = None,
+        max_response_bytes: int | None = None,
     ) -> AgentState:
         """Create initial state for LangGraph execution.
 
@@ -107,12 +111,13 @@ class AgentStateFactory:
             execution_id: Optional workflow execution ID for telemetry correlation
             request_id: Optional X-Request-Id from the originating HTTP request.
             response_schema: Optional JSON Schema for structured output
+            max_response_bytes: Maximum UTF-8 response size accepted from one LLM request
 
         Returns:
             Initial AgentState ready for orchestration
 
         """
-        return AgentState(
+        state = AgentState(
             prompt=prompt,
             original_prompt=prompt,
             session_id=session_id,
@@ -128,3 +133,6 @@ class AgentStateFactory:
             request_id=request_id or None,
             response_schema=response_schema,
         )
+        if max_response_bytes is not None:
+            state["max_response_bytes"] = max_response_bytes
+        return state
