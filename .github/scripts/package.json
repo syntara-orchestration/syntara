@@ -18,7 +18,7 @@
     "tsc": "tsc --noEmit"
   },
   "dependencies": {
-    "@octokit/graphql": "9.0.5",
+    "@octokit/graphql": "9.0.6",
     "@octokit/rest": "22.0.1",
     "zod": "4.6.7"
   },
