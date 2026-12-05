@@ -127,6 +127,64 @@ describe('ImportWorkflowDialog', () => {
     expect(screen.getByRole('button', { name: /^Import workflow$/i })).toBeEnabled()
   })
 
+  it('prefills the workflow name from the uploaded definition', async () => {
+    const user = userEvent.setup()
+    const importedName = 'Imported workflow from JSON'
+    const definition = {
+      schema_version: '2.0.0',
+      name: importedName,
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const file = new File([JSON.stringify(definition)], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+
+    expect(screen.getByLabelText(/Workflow name/i)).toHaveValue(importedName)
+  })
+
+  it('sanitizes the workflow name prefilled from the uploaded definition', async () => {
+    const user = userEvent.setup()
+    const definition = {
+      schema_version: '2.0.0',
+      name: '<b>Imported workflow</b>',
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const file = new File([JSON.stringify(definition)], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+
+    expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('Imported workflow')
+  })
+
+  it('does not overwrite a manually entered workflow name when a file is uploaded', async () => {
+    const user = userEvent.setup()
+    const customName = 'My custom workflow name'
+    const definition = {
+      schema_version: '2.0.0',
+      name: 'Imported workflow from JSON',
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.type(screen.getByLabelText(/Workflow name/i), customName)
+
+    const file = new File([JSON.stringify(definition)], 'workflow.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+
+    expect(screen.getByLabelText(/Workflow name/i)).toHaveValue(customName)
+  })
+
   it('calls onClose when Cancel is clicked', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
