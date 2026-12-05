@@ -19,6 +19,7 @@ import {
   deleteWorkflowViaApi,
   getAuthToken,
   pollExecutionStatus,
+  pollPendingApprovalId,
   publishWorkflowViaApi,
 } from '../utils/api'
 
@@ -66,12 +67,7 @@ test.describe('Approval Side Panel', () => {
 
       await pollExecutionStatus(page, executionId, ['paused'], { token, timeout: 60_000 })
 
-      await expect(async () => {
-        const r = await apiRequest(page, 'get', `/approvals?execution_id=${executionId}&status=pending`, { token })
-        const data = (await r.json()) as { resources?: Array<{ id: string }> }
-        approvalId = data.resources?.[0]?.id ?? ''
-        expect(approvalId).toBeTruthy()
-      }).toPass({ timeout: 30_000, intervals: [2_000] })
+      approvalId = await pollPendingApprovalId(page, { approvalName, executionId }, { token, timeout: 60_000 })
     } finally {
       await page.close()
     }
@@ -290,15 +286,11 @@ test.describe('Approval Side Panel', () => {
 
         await pollExecutionStatus(app, localExecutionId, ['paused'], { token, timeout: 60_000 })
 
-        let localApprovalId: string | undefined
-        await expect(async () => {
-          const r = await apiRequest(app, 'get', `/approvals?execution_id=${localExecutionId}&status=pending`, {
-            token,
-          })
-          const body = (await r.json()) as { resources?: Array<{ id: string }> }
-          localApprovalId = body.resources?.[0]?.id
-          expect(localApprovalId).toBeTruthy()
-        }).toPass({ timeout: 30_000, intervals: [2_000] })
+        const localApprovalId = await pollPendingApprovalId(
+          app,
+          { approvalName: localApprovalName, executionId: localExecutionId },
+          { token, timeout: 60_000 }
+        )
 
         await app.goto(toAppUrl(`/executions/${localExecutionId}?approval=${localApprovalId}&history=closed`))
         await expect(app.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 })
