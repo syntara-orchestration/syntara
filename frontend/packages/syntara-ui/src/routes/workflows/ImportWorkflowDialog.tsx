@@ -27,7 +27,7 @@ import {
 } from '../../utils/downloadWorkflowExport'
 
 import { getImportWorkflowApiErrorMessage, getImportWorkflowFileErrorMessage } from './importWorkflowErrors'
-import { importWorkflowSchema } from './importWorkflowSchema'
+import { importWorkflowSchema, normalizeImportedWorkflowName } from './importWorkflowSchema'
 import type { ImportWorkflowFormData } from './importWorkflowSchema'
 
 type ImportFinding = { message?: string }
@@ -88,7 +88,22 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
       onClose()
     },
   })
-  const { handleSubmit, handleClose, setError } = form
+  const { getValues, handleSubmit, handleClose, setError, setValue } = form
+
+  const handleFileChange = (file: File | undefined) => {
+    if (!file) return
+
+    detachPromise(
+      file.text().then((content) => {
+        const parsed = parseWorkflowFile(content, file.name)
+        if (getValues('file') !== file || typeof parsed.name !== 'string') return
+        const normalizedName = normalizeImportedWorkflowName(parsed.name)
+        if (normalizedName.length === 0) return
+        if (getValues('name').trim().length > 0) return
+        setValue('name', normalizedName, { shouldValidate: true })
+      })
+    )
+  }
 
   const onImportSuccess = (
     wfName: string,
@@ -176,6 +191,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
               fieldId="import-file"
               isRequired
               dropzoneProps={{ accept: { 'application/json': ['.json'] } }}
+              onFileChange={handleFileChange}
             />
             <SynTextField
               name="name"
