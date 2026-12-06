@@ -9,7 +9,12 @@ from collections.abc import Callable
 from typing import NamedTuple
 from uuid import UUID
 
-from syntara.agent_orchestrator.exceptions import AgentTimeoutError, ToolDiscoveryError, ToolSelectionUnavailableError
+from syntara.agent_orchestrator.exceptions import (
+    AgentTimeoutError,
+    LLMResponseTooLargeError,
+    ToolDiscoveryError,
+    ToolSelectionUnavailableError,
+)
 from syntara.core.models.error import ErrorData
 
 # Base URI for error types
@@ -197,6 +202,16 @@ def classify_streaming_error(exception: Exception, invocation_id: UUID | None = 
 
     """
     instance = _build_instance_uri(invocation_id)
+
+    if isinstance(exception, LLMResponseTooLargeError):
+        return ErrorData(
+            type=f"{ERROR_TYPE_BASE_URI}/llm-response-too-large",
+            title="LLM Response Too Large",
+            detail=str(exception),
+            code="LLM_RESPONSE_TOO_LARGE",
+            retryable=False,
+            instance=instance,
+        )
 
     typed = _classify_by_exception_type(exception, instance)
     if typed is not None:

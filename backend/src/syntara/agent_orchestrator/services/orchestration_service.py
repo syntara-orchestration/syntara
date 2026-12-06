@@ -31,7 +31,10 @@ from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
 from syntara.agent_orchestrator.agents.orchestrator_agent import OrchestratorAgent
 from syntara.agent_orchestrator.constants import AgentRoutes
 from syntara.agent_orchestrator.context_manager.planner import ContextManagerPlanner
-from syntara.agent_orchestrator.exceptions import InvocationCancelledError, ToolSelectionUnavailableError
+from syntara.agent_orchestrator.exceptions import (
+    InvocationCancelledError,
+    ToolSelectionUnavailableError,
+)
 from syntara.agent_orchestrator.models.agent_response import GenericAgentResponse
 from syntara.agent_orchestrator.models.agent_state import AgentState, AgentStateFactory
 from syntara.agent_orchestrator.models.context_data import InvocationContextData
@@ -55,6 +58,12 @@ from syntara.agent_orchestrator.utils.cancellation import (
     raise_if_invocation_cancelled,
 )
 from syntara.agent_orchestrator.utils.context_helpers import extract_request_id
+from syntara.agent_orchestrator.utils.response_size import (
+    DEFAULT_MAX_AGENT_RESPONSE_BYTES,
+    get_max_agent_response_bytes,
+    raise_if_response_too_large,
+    utf8_size_bytes,
+)
 from syntara.agent_orchestrator.utils.token_usage import aggregate_token_usage
 from syntara.agent_orchestrator.utils.used_tools import aggregate_used_tools
 from syntara.agent_orchestrator.utils.workflow_signal_client import WorkflowSignalClient
@@ -81,7 +90,9 @@ class _TraceAccumulator:
     captures tool call/result steps with timing and token metadata.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, max_response_bytes: int = DEFAULT_MAX_AGENT_RESPONSE_BYTES) -> None:
+        self._max_response_bytes = max_response_bytes
+        self._reasoning_bytes = 0
         self._steps: list[dict[str, Any]] = []
         self._reasoning_buffer: list[str] = []
         self._reasoning_start_ns: int | None = None
@@ -94,8 +105,12 @@ class _TraceAccumulator:
 
     def accumulate(self, event_dict: dict[str, Any]) -> None:
         event_type = event_dict.get("event")
-        if event_type == "on_chat_model_stream":
+        if event_type == "on_chat_model_start":
+            self._flush_reasoning()
+        elif event_type == "on_chat_model_stream":
             self._on_chat_stream(event_dict)
+        elif event_type == "on_chat_model_end":
+            self._flush_reasoning()
         elif event_type == "on_tool_start":
             self._on_tool_start(event_dict)
         elif event_type == "on_tool_end":
@@ -108,10 +123,15 @@ class _TraceAccumulator:
         chunk = data.get("chunk")
         if chunk is None:
             return
-        content = chunk.content if hasattr(chunk, "content") else None
-        if not content:
+        content = getattr(chunk, "content", None)
+        if not isinstance(content, str):
+            text_content = getattr(chunk, "text", None)
+            content = text_content if isinstance(text_content, str) else None
+        if not isinstance(content, str) or not content:
             return
 
+        self._reasoning_bytes += utf8_size_bytes(content, self._max_response_bytes - self._reasoning_bytes)
+        raise_if_response_too_large(self._reasoning_bytes, self._max_response_bytes)
         if self._reasoning_start_ns is None:
             self._reasoning_start_ns = time.monotonic_ns()
         self._reasoning_buffer.append(content)
@@ -237,6 +257,7 @@ class _TraceAccumulator:
         self._steps.append(step)
         self._reasoning_buffer.clear()
         self._reasoning_start_ns = None
+        self._reasoning_bytes = 0
         self._reasoning_explicit_tokens = 0
         self._reasoning_fallback_chunks = 0
 
@@ -506,6 +527,7 @@ class OrchestrationService:
 
         stream_id = get_invocation_stream_id(invocation_id)
         request_id = extract_request_id(ctx)
+        max_response_bytes = await get_max_agent_response_bytes()
 
         # Create initial state — AgentState is a LangGraph TypedDict,
         # so we pass a plain dict with secrets revealed.
@@ -518,6 +540,7 @@ class OrchestrationService:
             execution_id=execution_id,
             request_id=request_id,
             response_schema=response_schema,
+            max_response_bytes=max_response_bytes,
         )
 
         cancel_key = get_invocation_cancel_key(invocation_id)
@@ -529,7 +552,7 @@ class OrchestrationService:
         except Exception:  # noqa: BLE001, S110
             pass
 
-        trace_accumulator = _TraceAccumulator()
+        trace_accumulator = _TraceAccumulator(max_response_bytes=max_response_bytes)
 
         async with StreamClient() as client:
             try:
@@ -704,10 +727,10 @@ class OrchestrationService:
                 # Process streaming events (event is StandardStreamEvent | CustomStreamEvent)
                 event_dict = cast("dict[str, Any]", event)
                 ttft_tracker.process_event(event_dict)
-                await self._process_streaming_event(event_dict, invocation_id, stream_id, client)
 
-                # Accumulate for trace persistence
+                # Bound and account for the chunk before it is published to Redis.
                 trace_accumulator.accumulate(event_dict)
+                await self._process_streaming_event(event_dict, invocation_id, stream_id, client)
 
                 # Capture final state from graph end events
                 final_state = self._extract_final_state(event_dict, final_state)
