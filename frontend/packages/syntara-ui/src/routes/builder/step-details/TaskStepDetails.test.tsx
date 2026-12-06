@@ -151,6 +151,34 @@ vi.mock('../step-forms/AAPJobTemplateForm', () => ({
       >
         Update with input variables
       </button>
+      <button
+        onClick={() =>
+          onSubmit({
+            name: 'Updated AAP Task',
+            use_input_variables: false,
+            organization_name: 'Default',
+            job_template_name: 'Deploy App',
+            job_template_id: undefined,
+          })
+        }
+        data-testid="aap-submit-disable-input-vars-button"
+      >
+        Disable input variables after re-enabling picker mode
+      </button>
+      <button
+        onClick={() =>
+          onSubmit({
+            name: 'Updated AAP Task',
+            use_input_variables: false,
+            organization_name: '',
+            job_template_name: '',
+            job_template_id: undefined,
+          })
+        }
+        data-testid="aap-submit-missing-template-button"
+      >
+        Submit without job template id or name
+      </button>
       <button onClick={onCancel} data-testid="aap-cancel-button">
         Cancel
       </button>
@@ -481,6 +509,53 @@ describe('TaskStepDetails Component', () => {
 
     expect(mockShowError).not.toHaveBeenCalled()
     expect(mockUpdateActivity).toHaveBeenCalledWith('task-aap', expect.objectContaining({ name: 'Updated AAP Task' }))
+  })
+
+  // Enabling "Use input variables" on a JT node and saving strips job_template_id
+  // from the stored config (see buildExpressionModeActivity). Re-opening the node and disabling
+  // the toggle again never restores job_template_id, so the save below should still succeed
+  // (the JT must be referenced correctly) instead of failing with a "positive integer" error.
+  it('updates an AAP job template when disabling use_input_variables after it was previously enabled', async () => {
+    const user = userEvent.setup()
+    const taskData = {
+      type: 'aap_job_template' as const,
+      id: 'task-aap',
+      name: 'AAP Task',
+      parameters: {
+        use_input_variables: true,
+        organization_name: 'Default',
+        job_template_name: 'Deploy App',
+      },
+    }
+
+    renderTaskStepDetails(taskData, 'task-aap')
+
+    await user.click(screen.getByTestId('aap-submit-disable-input-vars-button'))
+
+    expect(mockShowError).not.toHaveBeenCalled()
+    expect(mockUpdateActivity).toHaveBeenCalledWith('task-aap', expect.objectContaining({ name: 'Updated AAP Task' }))
+  })
+
+  it('shows an error when neither job template id nor name is provided', async () => {
+    const user = userEvent.setup()
+    const taskData = {
+      type: 'aap_job_template' as const,
+      id: 'task-aap',
+      name: 'AAP Task',
+      parameters: {
+        job_template_id: 123,
+      },
+    }
+
+    renderTaskStepDetails(taskData, 'task-aap')
+
+    await user.click(screen.getByTestId('aap-submit-missing-template-button'))
+
+    expect(mockUpdateActivity).not.toHaveBeenCalled()
+    expect(mockShowError).toHaveBeenCalledWith({
+      title: 'Update failed',
+      description: 'Job Template ID must be a valid positive integer',
+    })
   })
 
   it('calls updateActivity on successful AAP form submission', async () => {
