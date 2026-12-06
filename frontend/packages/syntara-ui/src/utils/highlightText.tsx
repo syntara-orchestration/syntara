@@ -1,5 +1,38 @@
 import type { ReactNode } from 'react'
 
+import styles from './highlightText.module.css'
+
+/**
+ * Pretty-printed JSON used for find-in-JSON highlights, counts, and clipboard text.
+ * Callers must share this formatting so a count matches the marks on screen.
+ */
+export function formatJsonForSearch(data: object): string {
+  return JSON.stringify(data, null, 2)
+}
+
+/**
+ * Counts non-overlapping, case-insensitive literal matches.
+ * Returns 0 when the term is empty or whitespace.
+ */
+export function countTextMatches(text: string, searchTerm: string): number {
+  if (!searchTerm.trim()) return 0
+  return text.match(new RegExp(escapeRegExp(searchTerm), 'gi'))?.length ?? 0
+}
+
+/** Counts matches in formatted JSON. Null and undefined payloads contribute nothing. */
+export function countJsonMatches(data: object | null | undefined, searchTerm: string): number {
+  if (!data || !searchTerm.trim()) return 0
+  return countTextMatches(formatJsonForSearch(data), searchTerm)
+}
+
+/** Visible find status. Undefined when the query is empty so the field stays quiet. */
+export function formatMatchStatus(searchTerm: string, count: number): string | undefined {
+  if (!searchTerm.trim()) return undefined
+  if (count === 0) return 'No matches'
+  if (count === 1) return '1 match'
+  return `${String(count)} matches`
+}
+
 /**
  * Highlights matching text within a string by wrapping matches in <mark> elements.
  * Case-insensitive matching. Returns the original text if no search term provided.
@@ -33,11 +66,7 @@ export function highlightText(text: string, searchTerm: string): ReactNode {
           // Using part content + index for key since parts can repeat
           // eslint-disable-next-line react/no-array-index-key
           key={`match-${part.slice(0, 10)}-${index}`}
-          style={{
-            backgroundColor: 'var(--pf-t--global--color--nonstatus--orange--300)',
-            color: 'inherit',
-            padding: 0,
-          }}
+          className={styles.match}
         >
           {part}
         </mark>
