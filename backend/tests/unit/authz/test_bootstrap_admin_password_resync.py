@@ -1,0 +1,143 @@
+"""Unit tests for bootstrap admin password resync helpers."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
+
+import pytest
+from pydantic import SecretStr
+
+from syntara.auth.audit.account_management import PasswordResetEvent
+from syntara.authz.seed import (
+    BOOTSTRAP_ADMIN_FIRST_NAME,
+    BOOTSTRAP_ADMIN_USERNAME,
+    _bootstrap_admin_password_verifies,
+    _fingerprint_bootstrap_secret,
+    _maybe_resync_bootstrap_admin_password_from_secret,
+    _record_bootstrap_password_resync_security_effects,
+)
+from syntara.core.models import User
+
+_TEST_ENCRYPTION_KEY = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+_TEST_PASSWORD = "BootstrapResync1!"  # noqa: S105
+
+
+@pytest.mark.asyncio
+async def test_record_bootstrap_password_resync_security_effects() -> None:
+    """Resync must revoke sessions, bump token_version, and emit password_reset audit."""
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+    )
+    session = AsyncMock()
+    mock_store = MagicMock()
+    mock_store.revoke_all_for_user = AsyncMock(return_value=2)
+    mock_store.increment_token_version = AsyncMock()
+    mock_dispatch = MagicMock()
+
+    with (
+        patch("syntara.auth.session.create_session_store", return_value=mock_store),
+        patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch", mock_dispatch),
+    ):
+        await _record_bootstrap_password_resync_security_effects(session, admin)
+
+    mock_store.revoke_all_for_user.assert_awaited_once_with(admin.id)
+    mock_store.increment_token_version.assert_awaited_once_with(admin.id)
+    mock_dispatch.assert_called_once()
+    event = mock_dispatch.call_args.args[0]
+    assert isinstance(event, PasswordResetEvent)
+    assert event.actor_username == "bootstrap-seed"
+    assert event.actor_source == "seed"
+    assert event.target_username == BOOTSTRAP_ADMIN_USERNAME
+    assert event.sessions_revoked == 2
+
+
+def test_fingerprint_bootstrap_secret_is_keyed() -> None:
+    """Fingerprints must differ across encryption keys (not bare SHA-256 of the secret)."""
+    with patch(
+        "syntara.core.config.base.get_encryption_key",
+        return_value=SecretStr(_TEST_ENCRYPTION_KEY),
+    ):
+        first = _fingerprint_bootstrap_secret(_TEST_PASSWORD)
+    other_key = "feedbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+    with patch(
+        "syntara.core.config.base.get_encryption_key",
+        return_value=SecretStr(other_key),
+    ):
+        second = _fingerprint_bootstrap_secret(_TEST_PASSWORD)
+    assert first != second
+
+
+def test_bootstrap_admin_password_verifies_rejects_invalid_hash() -> None:
+    assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, "not-an-argon2-hash") is False
+
+
+@pytest.mark.asyncio
+async def test_record_bootstrap_password_resync_logs_when_audit_dispatch_fails() -> None:
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+    )
+    session = AsyncMock()
+    mock_store = MagicMock()
+    mock_store.revoke_all_for_user = AsyncMock(return_value=0)
+    mock_store.increment_token_version = AsyncMock()
+
+    with (
+        patch("syntara.auth.session.create_session_store", return_value=mock_store),
+        patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch", side_effect=RuntimeError("audit down")),
+        patch("syntara.authz.seed.logger.exception") as mock_log,
+    ):
+        await _record_bootstrap_password_resync_security_effects(session, admin)
+
+    mock_log.assert_called_once()
+
+
+def test_get_bootstrap_secret_fingerprint_ignores_non_string_values() -> None:
+    from syntara.authz.seed import _get_bootstrap_secret_fingerprint
+
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        preferences={"bootstrap_admin_secret_fingerprint": 12345},
+    )
+    assert _get_bootstrap_secret_fingerprint(admin) is None
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_skips_when_fingerprint_unchanged() -> None:
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash="not-matching-hash",  # noqa: S106
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(_TEST_PASSWORD),
+        },
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=_TEST_PASSWORD),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
+    assert admin.password_hash == "not-matching-hash"  # noqa: S105
