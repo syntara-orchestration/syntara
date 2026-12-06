@@ -44,7 +44,7 @@ export const NAV_ITEMS: TNavigationItem[] = [
     path: AppRoute.WorkflowBuilder.New,
     // UX requirement: rotate the network icon 270° so it reads as a "builder" shape rather than a network diagram
     icon: <RhUiNetworkIcon style={{ transform: 'rotate(270deg)' }} />,
-    matchPattern: '/workflow-builder/:workflowId',
+    matchPattern: '/workflow-builder/:workflowId/*',
   },
   {
     label: 'Workflows',
