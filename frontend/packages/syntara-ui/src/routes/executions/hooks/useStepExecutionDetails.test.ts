@@ -166,7 +166,7 @@ describe('useStepExecutionDetails', () => {
   })
 
   it('queries the selected loop iteration record', () => {
-    renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', 'completed', 2), {
+    renderHook(() => useStepExecutionDetails('my_activity', 'exec-1', 'completed', { iteration: 2 }), {
       wrapper: makeWrapper(queryClient),
     })
 
@@ -184,7 +184,7 @@ describe('useStepExecutionDetails', () => {
   })
 
   it('does not duplicate an iteration suffix already present in the step ID', () => {
-    renderHook(() => useStepExecutionDetails('my_activity#iter-2', 'exec-1', 'completed', 2), {
+    renderHook(() => useStepExecutionDetails('my_activity#iter-2', 'exec-1', 'completed', { iteration: 2 }), {
       wrapper: makeWrapper(queryClient),
     })
 
