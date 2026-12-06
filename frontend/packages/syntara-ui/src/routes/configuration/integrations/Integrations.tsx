@@ -1,8 +1,9 @@
 import { Badge, Button, Switch, Tooltip, Truncate } from '@patternfly/react-core'
-import { RhUiAddIcon, RhUiCheckCircleIcon, RhUiTrashIcon } from '@patternfly/react-icons'
+import { RhUiAddIcon, RhUiCheckCircleIcon, RhUiEditIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
 import type { IntegrationsAPI } from '@syntara/contracts'
+import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
@@ -44,13 +45,23 @@ import { useIntegrationPermissions } from './useIntegrationPermissions'
 
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
-function buildRowActions(
-  integration: IntegrationRead,
-  validateDialog: { open: (item: IntegrationRead) => void },
-  deleteDialog: { open: (item: IntegrationRead) => void },
+type IntegrationRowActionsContext = {
+  onEdit: (item: IntegrationRead) => void
+  validateDialog: { open: (item: IntegrationRead) => void }
+  deleteDialog: { open: (item: IntegrationRead) => void }
   permissions: ReturnType<typeof useIntegrationPermissions>
-): KebabAction[] {
+}
+
+function buildRowActions(integration: IntegrationRead, ctx: IntegrationRowActionsContext): KebabAction[] {
+  const { onEdit, validateDialog, deleteDialog, permissions } = ctx
   return [
+    {
+      key: 'edit',
+      title: <IconLabel icon={<RhUiEditIcon />}>Edit integration</IconLabel>,
+      isAriaDisabled: !permissions.canUpdate,
+      tooltipProps: permissions.canUpdate ? undefined : { content: permissions.tooltips.update },
+      onClick: permissions.canUpdate ? () => onEdit(integration) : undefined,
+    },
     {
       key: 'validate',
       title: <IconLabel icon={<RhUiCheckCircleIcon />}>Validate integration</IconLabel>,
@@ -73,18 +84,15 @@ function buildRowActions(
 function IntegrationsTableContent({
   results,
   getSortParams,
-  validateDialog,
-  deleteDialog,
+  rowActions,
   handleToggleEnabled,
-  permissions,
 }: Readonly<{
   results: IntegrationRead[]
   getSortParams: (columnField: string) => ThProps['sort']
-  validateDialog: { open: (item: IntegrationRead) => void }
-  deleteDialog: { open: (item: IntegrationRead) => void }
+  rowActions: IntegrationRowActionsContext
   handleToggleEnabled: (integration: IntegrationRead) => void
-  permissions: ReturnType<typeof useIntegrationPermissions>
 }>) {
+  const { permissions } = rowActions
   return (
     <>
       <Thead>
@@ -160,7 +168,7 @@ function IntegrationsTableContent({
             </Td>
             <Td isActionCell>
               <SynKebabMenu
-                actions={buildRowActions(integration, validateDialog, deleteDialog, permissions)}
+                actions={buildRowActions(integration, rowActions)}
                 aria-label={`Actions for ${integration.name}`}
               />
             </Td>
@@ -172,6 +180,7 @@ function IntegrationsTableContent({
 }
 
 export default function Integrations() {
+  const navigate = useNavigate()
   const docLink = useDocLink('integrations')
   const permissions = useIntegrationPermissions()
 
@@ -275,10 +284,20 @@ export default function Integrations() {
                 <IntegrationsTableContent
                   results={results}
                   getSortParams={getSortParams}
-                  validateDialog={validateDialog}
-                  deleteDialog={deleteDialog}
+                  rowActions={{
+                    onEdit: (integration) => {
+                      if (!integration.id) return
+                      const editPath = AppRoute.Configuration.Integrations.Edit.replace(
+                        ':integrationId',
+                        integration.id
+                      )
+                      detachPromise(navigate({ to: editPath }))
+                    },
+                    validateDialog,
+                    deleteDialog,
+                    permissions,
+                  }}
                   handleToggleEnabled={handleToggleEnabled}
-                  permissions={permissions}
                 />
               </SynListPanelTable>
             }

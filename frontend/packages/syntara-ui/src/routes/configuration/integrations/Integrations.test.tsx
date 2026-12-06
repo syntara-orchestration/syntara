@@ -396,6 +396,19 @@ describe('Integrations Component', () => {
       expect(kebabButtons.length).toBe(3)
     })
 
+    it('navigates to edit page when Edit integration action is clicked', async () => {
+      const user = userEvent.setup()
+      render(<Integrations />, { wrapper })
+
+      const actionButtons = screen.getAllByRole('button', { name: /^Actions for /i })
+      await user.click(actionButtons[0])
+
+      const editOption = await screen.findByRole('menuitem', { name: /edit integration/i })
+      await user.click(editOption)
+
+      expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/configuration/integrations/1/edit' })
+    })
+
     it('opens validate dialog when validate action is clicked', async () => {
       const user = userEvent.setup()
       render(<Integrations />, { wrapper })
@@ -1592,6 +1605,18 @@ describe('Integrations Component', () => {
         expect(sw).toBeDisabled()
       })
       expect(screen.getAllByText('Enabled').length).toBeGreaterThan(0)
+    })
+
+    it('disables edit kebab action when canUpdate is false', async () => {
+      mockPermissions.canUpdate = false
+      const user = userEvent.setup()
+      render(<Integrations />, { wrapper })
+
+      const kebab = screen.getAllByRole('button', { name: /Actions for/ })[0]
+      await user.click(kebab)
+
+      const editItem = screen.getByRole('menuitem', { name: /Edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('disables validate kebab action when canUpdate is false', async () => {
