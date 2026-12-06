@@ -59,12 +59,13 @@ test.describe('Manual Trigger', () => {
         .filter({ hasText: 'Start workflow' })
       const scriptNode = app.locator('[role="group"][aria-roledescription="node"]').filter({ hasText: 'Process data' })
 
-      const edgeRetryTimeoutMs = process.env.CI ? 45_000 : 15_000
+      // Konflux does not set CI=true; use the same budgets as merge_group compose E2E.
+      const edgeRetryTimeoutMs = 45_000
 
       // Reset layout positions nodes and paints edges; under MQ load one click is sometimes not enough.
       await expect(async () => {
         await layoutButton.click()
-        await triggerNode.waitFor({ state: 'visible', timeout: 10_000 })
+        await triggerNode.waitFor({ state: 'visible', timeout: 15_000 })
         await expect(triggerNode).toBeVisible()
         await expect(scriptNode).toBeVisible()
 
@@ -90,16 +91,11 @@ test.describe('Manual Trigger', () => {
       await dialog.getByRole('button', { name: /Run now|Save and run/ }).click()
       await expect(dialog).not.toBeVisible()
 
-      const runDetailsTimeoutMs = process.env.CI ? 45_000 : 30_000
-      const triggerSuccessTimeoutMs = process.env.CI ? 90_000 : 60_000
-
-      await expect(app.getByRole('heading', { name: 'Run details' })).toBeVisible({ timeout: runDetailsTimeoutMs })
+      await expect(app.getByRole('heading', { name: 'Run details' })).toBeVisible({ timeout: 45_000 })
 
       // Trigger completed successfully. do not require the script node's badge;
       // see file header note.
-      await expect(triggerNode.getByRole('img', { name: 'Success' })).toBeVisible({
-        timeout: triggerSuccessTimeoutMs,
-      })
+      await expect(triggerNode.getByRole('img', { name: 'Success' })).toBeVisible({ timeout: 90_000 })
     } finally {
       await deleteWorkflow(app, workflowName)
     }
