@@ -1252,3 +1252,223 @@ class TestSubworkflowNestedIterationChildLinks:
             "node-A#iter-1-0": "child-10",
             "node-A#iter-1-1": "child-11",
         }
+
+
+def _child_completed(
+    event_id: int, workflow_id: str, result: dict[str, object] | None, event_time: datetime | None = None
+) -> Mock:
+    event = Mock()
+    event.event_type = EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED
+    event.event_id = event_id
+    event.event_time = event_time or datetime.now(UTC)
+    attrs = Mock()
+    attrs.workflow_execution = Mock(workflow_id=workflow_id)
+    if result is None:
+        attrs.result = None
+    else:
+        payload = Mock()
+        payload.data = json.dumps(result).encode()
+        attrs.result = Mock(payloads=[payload])
+    event.child_workflow_execution_completed_event_attributes = attrs
+    return event
+
+
+_CHILD_WF_ID = "child-temporal-wf-1"
+
+
+class TestChildWorkflowCompletedTerminalizes:
+    """CHILD_WORKFLOW_EXECUTION_COMPLETED terminalizes a non-looped sub-workflow node mid-run."""
+
+    def setup_method(self) -> None:
+        self.service = ActivitySyncService(Mock(), Mock())
+        self.metadata = create_test_metadata()
+
+    def _setup_non_looped(self, sched_id: int = 10, wf_id: str = _CHILD_WF_ID) -> dict[str, Any]:
+        self.service._process_activity_scheduled(_scheduled(sched_id, f"{_PREFIX}node-A"), self.metadata)
+        self.service._process_activity_started(_started(sched_id + 1, sched_id), self.metadata)
+        self.service._process_activity_completed(
+            _completed(sched_id + 2, sched_id, _setup_result(temporal_workflow_id=wf_id)), self.metadata
+        )
+        return self.metadata.pending_activity_updates[sched_id]
+
+    def test_setup_completion_registers_child_index(self) -> None:
+        self._setup_non_looped()
+        assert self.metadata.subworkflow_child_index == {_CHILD_WF_ID: 10}
+
+    def test_completed_status_terminalizes_node(self) -> None:
+        update = self._setup_non_looped()
+        self.service._process_child_workflow_completed(
+            _child_completed(20, _CHILD_WF_ID, {"status": "completed"}), self.metadata
+        )
+        assert update["status"] == ActivityStatus.COMPLETED
+        assert update["completed_at"] is not None
+        assert "node-A" in self.metadata.terminal_activity_ids
+        assert 10 in self.metadata.pending_sync_event_ids
+        # Index entry consumed so a duplicate event cannot reprocess it.
+        assert _CHILD_WF_ID not in self.metadata.subworkflow_child_index
+
+    def test_completed_with_errors_not_terminalized_left_to_finalizer(self) -> None:
+        # completed_with_errors is success in the parent engine ONLY when
+        # _SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH is active; the monitor cannot
+        # observe that per-execution patch state, so it defers to the finalizer.
+        update = self._setup_non_looped()
+        self.service._process_child_workflow_completed(
+            _child_completed(20, _CHILD_WF_ID, {"status": "completed_with_errors"}), self.metadata
+        )
+        assert update["status"] == ActivityStatus.RUNNING
+        assert update["completed_at"] is None
+        assert "node-A" not in self.metadata.terminal_activity_ids
+        # Index entry preserved so the finalizer path still owns the node.
+        assert self.metadata.subworkflow_child_index.get(_CHILD_WF_ID) == 10
+
+    def test_business_failed_child_not_terminalized(self) -> None:
+        update = self._setup_non_looped()
+        self.service._process_child_workflow_completed(
+            _child_completed(20, _CHILD_WF_ID, {"status": "failed"}), self.metadata
+        )
+        assert update["status"] == ActivityStatus.RUNNING
+        assert update["completed_at"] is None
+        assert "node-A" not in self.metadata.terminal_activity_ids
+
+    def test_business_cancelled_child_not_terminalized(self) -> None:
+        update = self._setup_non_looped()
+        self.service._process_child_workflow_completed(
+            _child_completed(20, _CHILD_WF_ID, {"status": "cancelled"}), self.metadata
+        )
+        assert update["status"] == ActivityStatus.RUNNING
+        assert "node-A" not in self.metadata.terminal_activity_ids
+
+    def test_undecodable_result_not_terminalized(self) -> None:
+        update = self._setup_non_looped()
+        self.service._process_child_workflow_completed(_child_completed(20, _CHILD_WF_ID, None), self.metadata)
+        assert update["status"] == ActivityStatus.RUNNING
+        assert "node-A" not in self.metadata.terminal_activity_ids
+
+    def test_unknown_workflow_id_is_inert(self) -> None:
+        update = self._setup_non_looped()
+        self.service._process_child_workflow_completed(
+            _child_completed(20, "some-other-wf", {"status": "completed"}), self.metadata
+        )
+        assert update["status"] == ActivityStatus.RUNNING
+        assert "node-A" not in self.metadata.terminal_activity_ids
+
+    def test_already_terminal_node_not_reprocessed(self) -> None:
+        update = self._setup_non_looped()
+        self.metadata.terminal_activity_ids.add("node-A")
+        update["status"] = ActivityStatus.COMPLETED
+        self.metadata.pending_sync_event_ids.discard(10)
+        self.service._process_child_workflow_completed(
+            _child_completed(20, _CHILD_WF_ID, {"status": "completed"}), self.metadata
+        )
+        assert 10 not in self.metadata.pending_sync_event_ids
+
+    def test_duplicate_child_completed_is_idempotent(self) -> None:
+        update = self._setup_non_looped()
+        evt = _child_completed(20, _CHILD_WF_ID, {"status": "completed"})
+        self.service._process_child_workflow_completed(evt, self.metadata)
+        self.metadata.pending_sync_event_ids.discard(10)  # first sync flushed
+        # A duplicate event must not re-terminalize or re-enqueue a sync: the
+        # index entry was consumed, and the terminal-id guard also backstops it.
+        self.service._process_child_workflow_completed(evt, self.metadata)
+        assert update["status"] == ActivityStatus.COMPLETED
+        assert 10 not in self.metadata.pending_sync_event_ids
+        assert _CHILD_WF_ID not in self.metadata.subworkflow_child_index
+
+    def test_parallel_nodes_terminalize_independently_without_accumulation(self) -> None:
+        a = self._setup_non_looped(sched_id=10, wf_id=_CHILD_WF_ID)
+        self.service._process_activity_scheduled(_scheduled(30, f"{_PREFIX}node-C"), self.metadata)
+        self.service._process_activity_started(_started(31, 30), self.metadata)
+        self.service._process_activity_completed(
+            _completed(32, 30, _setup_result(temporal_workflow_id="child-wf-2")), self.metadata
+        )
+        c = self.metadata.pending_activity_updates[30]
+        assert set(self.metadata.subworkflow_child_index) == {_CHILD_WF_ID, "child-wf-2"}
+        # Completing one child terminalizes only its own node.
+        self.service._process_child_workflow_completed(
+            _child_completed(40, _CHILD_WF_ID, {"status": "completed"}), self.metadata
+        )
+        assert a["status"] == ActivityStatus.COMPLETED
+        assert c["status"] == ActivityStatus.RUNNING
+        # Completing the second drains the index to empty (no accumulation on a
+        # long-running parent that spawns many children over time).
+        self.service._process_child_workflow_completed(
+            _child_completed(41, "child-wf-2", {"status": "completed"}), self.metadata
+        )
+        assert c["status"] == ActivityStatus.COMPLETED
+        assert self.metadata.subworkflow_child_index == {}
+
+    def test_same_child_definition_distinct_executions_map_to_own_rows(self) -> None:
+        # Two nodes invoke the SAME published child; each gets a distinct child
+        # execution (distinct temporal_workflow_id), so correlation is unambiguous.
+        self._setup_non_looped(sched_id=10, wf_id="demo-child-exec-A")
+        self.service._process_activity_scheduled(_scheduled(30, f"{_PREFIX}node-C"), self.metadata)
+        self.service._process_activity_started(_started(31, 30), self.metadata)
+        self.service._process_activity_completed(
+            _completed(32, 30, _setup_result(temporal_workflow_id="demo-child-exec-B")), self.metadata
+        )
+        self.service._process_child_workflow_completed(
+            _child_completed(40, "demo-child-exec-B", {"status": "completed"}), self.metadata
+        )
+        assert self.metadata.pending_activity_updates[30]["status"] == ActivityStatus.COMPLETED
+        assert self.metadata.pending_activity_updates[10]["status"] == ActivityStatus.RUNNING
+
+
+class TestChildWorkflowCompletedLooped:
+    """for_each iterations are not registered; the finalizer owns their terminalization."""
+
+    def setup_method(self) -> None:
+        self.service = ActivitySyncService(Mock(), Mock())
+        self.metadata = create_test_metadata()
+
+    def _setup_looped(self) -> None:
+        self.service._process_activity_scheduled(_scheduled(10, f"{_PREFIX}node-B_iter_0"), self.metadata)
+        self.service._process_activity_started(_started(11, 10), self.metadata)
+        self.service._process_activity_completed(
+            _completed(12, 10, _setup_result(temporal_workflow_id=_CHILD_WF_ID)), self.metadata
+        )
+
+    def test_looped_node_not_registered(self) -> None:
+        self._setup_looped()
+        assert _CHILD_WF_ID not in self.metadata.subworkflow_child_index
+
+    def test_looped_child_completion_is_inert(self) -> None:
+        self._setup_looped()
+        self.service._process_child_workflow_completed(
+            _child_completed(20, _CHILD_WF_ID, {"status": "completed"}), self.metadata
+        )
+        update = self.metadata.pending_activity_updates[10]
+        assert update["status"] == ActivityStatus.RUNNING
+        assert "node-B" not in self.metadata.terminal_activity_ids
+
+
+class TestDecodeChildResultStatus:
+    """_decode_child_result_status parsing and guards."""
+
+    def _attrs(self, result: object | None, *, raw: bytes | None = None) -> Mock:
+        attrs = Mock()
+        if raw is not None:
+            payload = Mock()
+            payload.data = raw
+            attrs.result = Mock(payloads=[payload])
+        elif result is None:
+            attrs.result = None
+        else:
+            payload = Mock()
+            payload.data = json.dumps(result).encode()
+            attrs.result = Mock(payloads=[payload])
+        return attrs
+
+    def test_extracts_status(self) -> None:
+        assert ActivitySyncService._decode_child_result_status(self._attrs({"status": "completed"})) == "completed"
+
+    def test_none_when_no_result(self) -> None:
+        assert ActivitySyncService._decode_child_result_status(self._attrs(None)) is None
+
+    def test_none_when_unparseable(self) -> None:
+        assert ActivitySyncService._decode_child_result_status(self._attrs(None, raw=b"not-json")) is None
+
+    def test_none_when_status_missing(self) -> None:
+        assert ActivitySyncService._decode_child_result_status(self._attrs({"declared_outputs": {}})) is None
+
+    def test_none_when_status_not_str(self) -> None:
+        assert ActivitySyncService._decode_child_result_status(self._attrs({"status": 5})) is None

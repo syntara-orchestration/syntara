@@ -243,3 +243,97 @@ async def test_for_each_iterations_persist_across_batches(
     assert _nn(rows[f"{_NODE}#iter-1"].input_data)["workflow_id"] == "wf-batch1-b"
     assert _nn(rows[f"{_NODE}#iter-2"].input_data)["workflow_id"] == "wf-batch2-a"
     assert _nn(rows[f"{_NODE}#iter-3"].input_data)["workflow_id"] == "wf-batch2-b"
+
+
+def _child_completed(event_id: int, workflow_id: str, result: dict[str, Any] | None) -> Mock:
+    """Build a CHILD_WORKFLOW_EXECUTION_COMPLETED event carrying the child's result."""
+    event = Mock()
+    event.event_type = EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED
+    event.event_id = event_id
+    event.event_time = datetime.now(UTC)
+    attrs = Mock()
+    attrs.workflow_execution = Mock(workflow_id=workflow_id)
+    if result is None:
+        attrs.result = None
+    else:
+        payload = Mock()
+        payload.data = json.dumps(result).encode()
+        attrs.result = Mock(payloads=[payload])
+    event.child_workflow_execution_completed_event_attributes = attrs
+    return event
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_non_looped_node_terminalizes_before_downstream(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Non-looped node is persisted COMPLETED when its child completes, before downstream.
+
+    Exercises the real sync pipeline end-to-end and validates actual persisted
+    ActivityExecution state plus emitted status patches; completion within one
+    consistent sync batch is acceptable (AAP-104797).
+    """
+    exec_id = await _seed_parent_with_node_row(test_db_session, created_by=test_user.id, project_id=test_project_id)
+    # Seed the downstream node row that runs after the sub-workflow node.
+    test_db_session.add(
+        ActivityExecution(
+            execution_id=exec_id,
+            activity_name="downstream",
+            node_type="script",
+            temporal_activity_id="downstream",
+            status=ActivityStatus.RUNNING,
+        )
+    )
+    await test_db_session.commit()
+
+    publisher = AsyncMock()
+    service = ActivitySyncService(Mock(), test_db_session_factory, publisher)
+    metadata = _metadata(exec_id)
+    metadata.activity_index_map["downstream"] = 1
+    metadata.next_activity_index = 2
+
+    child_wf = "child-exec-wf"
+    setup = _setup_result(child_wf, {})
+    setup["temporal_workflow_id"] = child_wf
+
+    # 1) Sub-workflow setup (non-looped) registers the child correlation.
+    service._process_activity_scheduled(_scheduled(10, f"{_PREFIX}{_NODE}"), metadata)
+    service._process_activity_started(_started(11, 10), metadata)
+    service._process_activity_completed(_completed(12, 10, setup), metadata)
+    assert metadata.subworkflow_child_index.get(child_wf) == 10
+
+    # 2) Child workflow completes -> handler terminalizes the sub-workflow node.
+    service._process_child_workflow_completed(_child_completed(20, child_wf, {"status": "completed"}), metadata)
+
+    # 3) Downstream node runs AFTER the child completes (later event ids/times).
+    service._process_activity_scheduled(_scheduled(30, "downstream"), metadata)
+    service._process_activity_started(_started(31, 30), metadata)
+    service._process_activity_completed(_completed(32, 30, {"status": "completed"}), metadata)
+
+    # 4) One consistent sync batch persists + emits both. The downstream script node is terminal,
+    # so IO resolution queries Temporal; a configured AsyncMock handle returns no IO (input {},
+    # output from the event) so the sync runs without a real worker.
+    handle = AsyncMock()
+    handle.query = AsyncMock(return_value=None)
+    handle.execute_update = AsyncMock(return_value=None)
+    await service._sync_activities_to_db(metadata, handle)
+
+    async with test_db_session_factory() as session:
+        result = await session.exec(select(ActivityExecution).where(ActivityExecution.execution_id == exec_id))
+        rows = {r.activity_name: r for r in result.all()}
+
+    # Persisted state: both terminal; the sub-workflow node is COMPLETED.
+    assert rows[_NODE].status == ActivityStatus.COMPLETED
+    assert rows["downstream"].status == ActivityStatus.COMPLETED
+    # Ordering: the node completed at its child's completion, before downstream.
+    node_completed = rows[_NODE].completed_at
+    downstream_completed = rows["downstream"].completed_at
+    assert node_completed is not None
+    assert downstream_completed is not None
+    assert node_completed <= downstream_completed
+    # Status notifications were emitted through the real publisher path.
+    assert publisher.publish_activity_patch.await_count >= 1
