@@ -2,7 +2,7 @@ import { ActivityTypeEnum } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
 import { getActivityMetadata, type ActivityWithMetadata } from '../../../stores/workflowStoreTypes'
-import { kafkaPublishInitialFields, kafkaPublishParametersSchema } from '../node-forms/kafkaPublishFormSchema'
+import { kafkaPublishInitialFields, kafkaPublishParametersSchema } from '../step-forms/kafkaPublishFormSchema'
 
 import { convertV2Definition } from './processExistingWorkflow'
 import { buildWorkflowDefinition } from './workflowDefinitionBuilder'

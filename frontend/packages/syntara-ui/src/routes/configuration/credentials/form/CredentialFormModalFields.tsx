@@ -1,6 +1,5 @@
 import { Fragment } from 'react'
 
-import { FieldHelpPopover } from '../../../../components/FieldHelpPopover'
 import { FormFieldError } from '../../../../components/FormFieldError'
 import { SynForm } from '../../../../components/forms/SynForm'
 import { SynFormField } from '../../../../components/forms/SynFormField'
@@ -10,7 +9,6 @@ import { AuthMethodSelector } from './AuthMethodSelector'
 import { credentialHelp } from './credentialFieldHelp'
 import type { CredentialFormData } from './credentialFormSchema'
 import { CredentialTypeSelect, ProjectSelect } from './CredentialFormSelects'
-import { CREDENTIAL_TYPE_HELP } from './CredentialTypeHelp'
 import { DynamicFieldRenderer } from './DynamicFieldRenderer'
 import type { useCredentialFormModal } from './useCredentialFormModal'
 
@@ -91,7 +89,7 @@ export function CredentialFormModalFields({ form, state }: Readonly<CredentialFo
         label="Credential type"
         fieldId="credential-type"
         isRequired
-        labelHelp={<FieldHelpPopover headerContent="Credential type" helpText={CREDENTIAL_TYPE_HELP} />}
+        labelHelp={credentialHelp.credentialType}
         hint={credentialTypeHint}
       >
         {({ field, fieldState }) => (

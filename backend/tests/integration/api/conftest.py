@@ -216,12 +216,16 @@ async def test_project_id(test_db_session: AsyncSession) -> str:
 
 @pytest.fixture(autouse=True)
 def _mock_evaluator(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Replace the authz evaluator with one that uses regopy directly."""
+    """Replace the authz evaluator with one that uses regopy directly.
+
+    Pytest restores the app evaluator and dependency overrides on teardown.
+    """
     mock_evaluator = AsyncMock()
     mock_evaluator.evaluate = MagicMock(side_effect=_opa_evaluate_cli)
 
     # Update the evaluator, not the provider function captured by Depends().
-    monkeypatch.setattr(app.state, "authz_evaluator", mock_evaluator, raising=False)
+    # State stores attributes in a mapping that monkeypatch.setattr cannot restore.
+    monkeypatch.setitem(app.state._state, "authz_evaluator", mock_evaluator)
     overrides = app.dependency_overrides.copy()
     overrides[get_authz_evaluator] = lambda: mock_evaluator
     monkeypatch.setattr(app, "dependency_overrides", overrides)

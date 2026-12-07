@@ -9,12 +9,12 @@ from pydantic import StrictStr, ValidationError, field_validator
 from sqlmodel import SQLModel
 
 from syntara.core.exceptions import SafeValueError
-from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
-from syntara.workflows.workflow_engine.models.kafka_cloudevents import (
+from syntara.workflow_runtime.engines.models.kafka_cloudevents import (
     KAFKA_CLOUDEVENTS_ERROR_TYPE,
     KAFKA_CLOUDEVENTS_HEADER_COUNT,
 )
-from syntara.workflows.workflow_engine.models.kafka_publish import KAFKA_PUBLISH_MAX_HEADERS, KafkaPublishParameters
+from syntara.workflow_runtime.engines.models.kafka_publish import KAFKA_PUBLISH_MAX_HEADERS, KafkaPublishParameters
+from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 
 _TEMPLATE = re.compile(r"\$\{[^}]+\}")
 _FIELD_MESSAGES = {

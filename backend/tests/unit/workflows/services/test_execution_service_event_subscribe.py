@@ -14,11 +14,11 @@ from syntara.core.models import User
 from syntara.eventstreams.adapters.kafka_metadata import KafkaSourceMetadata
 from syntara.eventstreams.core.envelope import RawEvent
 from syntara.eventstreams.core.serialization import EventDecodeSuccess, JsonEventDecoder, encode_envelope
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.exceptions import TriggerValidationError
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.execution_service import ExecutionService
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 
 def _decoded_envelope(value: bytes) -> dict[str, Any]:

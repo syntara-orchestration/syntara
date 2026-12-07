@@ -9,7 +9,7 @@ import { useKafkaPublishGroups } from './useKafkaPublishGroups'
 
 vi.mock('../../../client', () => ({ workflowFetchClient: { GET: vi.fn() } }))
 const showError = vi.fn()
-vi.mock('../../../providers/alerts', () => ({ useAlerts: () => ({ showError }) }))
+vi.mock('../../../providers/alerts/AlertContext', () => ({ useAlerts: () => ({ showError }) }))
 const definition = {
   schema_version: '2.0.0',
   triggers: [

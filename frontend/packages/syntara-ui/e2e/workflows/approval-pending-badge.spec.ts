@@ -1,6 +1,6 @@
 import { type Page } from '../fixtures'
 import { test, expect } from '../fixtures'
-import { addApprovalNodeWithBranch } from '../helpers/v2-nodes'
+import { addApprovalStepWithBranch } from '../helpers/v2-steps'
 import { runWorkflowFromBuilder, waitForExecutionPaused, waitForExecutionTerminal } from '../helpers/workflow-run'
 import { buildUniqueName, createBasicWorkflowViaApi, openWorkflowInBuilder, deleteWorkflow } from '../helpers/workflows'
 
@@ -32,7 +32,7 @@ async function createPendingApproval(
   if (!workflowId) throw new Error('Failed to extract workflow ID')
 
   // Add approval node and save
-  await addApprovalNodeWithBranch(app, approvalName)
+  await addApprovalStepWithBranch(app, approvalName)
   await app.getByRole('button', { name: 'Save workflow' }).click()
   await runWorkflowFromBuilder(app)
 
@@ -104,10 +104,11 @@ test.describe('Approval Pending Badge', () => {
       await app.goto('/executions')
 
       // Wait for the table to load
-      await expect(app.getByRole('grid')).toBeVisible({ timeout: 10_000 })
+      const executionsTable = app.getByRole('grid', { name: 'Executions table' })
+      await expect(executionsTable).toBeVisible({ timeout: 15_000 })
 
       // Find the row with our execution ID and verify badge is visible
-      const executionRow = app.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
+      const executionRow = executionsTable.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
       const badgeInList = executionRow.getByText('Pending approval')
 
       await expect(badgeInList).toBeVisible({ timeout: 5_000 })
@@ -166,10 +167,11 @@ test.describe('Approval Pending Badge', () => {
 
       // Navigate to executions list
       await app.goto('/executions')
-      await expect(app.getByRole('grid')).toBeVisible({ timeout: 10_000 })
+      const executionsTable = app.getByRole('grid', { name: 'Executions table' })
+      await expect(executionsTable).toBeVisible({ timeout: 15_000 })
 
       // Find the specific row for this execution
-      const executionRow = app.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
+      const executionRow = executionsTable.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
 
       // First ensure the row exists in the table (our execution should be visible)
       await expect(executionRow).toBeVisible({ timeout: 10_000 })

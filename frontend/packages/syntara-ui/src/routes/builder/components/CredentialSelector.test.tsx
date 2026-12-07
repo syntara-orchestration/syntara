@@ -8,7 +8,7 @@ import { axe } from 'vitest-axe'
 import { credentialsClient } from '../../../client'
 import { FieldHelpPopover } from '../../../components/FieldHelpPopover'
 import type { Credential } from '../../configuration/credentials/credentialConstants'
-import { KafkaCredentialConnection } from '../node-forms/KafkaCredentialConnection'
+import { KafkaCredentialConnection } from '../step-forms/KafkaCredentialConnection'
 
 import { CredentialSelector, type CredentialSelectorProps } from './CredentialSelector'
 import { useAllCredentials } from './useAllCredentials'

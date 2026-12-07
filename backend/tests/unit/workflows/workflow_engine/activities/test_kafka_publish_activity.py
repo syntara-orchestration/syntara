@@ -17,11 +17,14 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.integrations.adapters.kafka_tls import KafkaMTLSContext
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
-from syntara.workflows.workflow_engine.activities import kafka_publish_activity as module
-from syntara.workflows.workflow_engine.activities.kafka_publish_connection import MTLS_PUBLISH_REVISION_PREFIX
-from syntara.workflows.workflow_engine.activities.kafka_publish_errors import publish_failure
-from syntara.workflows.workflow_engine.constants import ENGINE_TIMEOUT_SECONDS_KEY
-from syntara.workflows.workflow_engine.services.kafka_publish_pool import KafkaPublishPool, set_kafka_publish_pool
+from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_activity as module
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import MTLS_PUBLISH_REVISION_PREFIX
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import publish_failure
+from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
+from syntara.workflow_runtime.engines.temporal.services.kafka_publish_pool import (
+    KafkaPublishPool,
+    set_kafka_publish_pool,
+)
 from tests.fixtures.tls import generate_self_signed_cert
 
 if TYPE_CHECKING:

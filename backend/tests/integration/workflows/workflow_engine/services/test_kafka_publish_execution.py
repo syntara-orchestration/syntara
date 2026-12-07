@@ -16,12 +16,17 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Replayer, Worker
 
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
-from syntara.workflows.workflow_engine.activities import kafka_publish_activity as sender
-from syntara.workflows.workflow_engine.activities import kafka_publish_connection as preparation
-from syntara.workflows.workflow_engine.activities.manual_trigger import manual_trigger
-from syntara.workflows.workflow_engine.activities.runtime_settings_activity import fetch_workflow_runtime_settings
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.services.kafka_publish_pool import KafkaPublishPool, set_kafka_publish_pool
+from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_activity as sender
+from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_connection as preparation
+from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
+from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
+    fetch_workflow_runtime_settings,
+)
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.engines.temporal.services.kafka_publish_pool import (
+    KafkaPublishPool,
+    set_kafka_publish_pool,
+)
 
 
 def _mock_connection(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:

@@ -26,7 +26,7 @@ from syntara.eventstreams.core.envelope import (
 )
 from syntara.eventstreams.core.results import EventDecodeFailure, EventFailureCode
 from syntara.eventstreams.core.structured_cloudevents import decode_structured_cloudevents
-from syntara.workflows.json_schema_validation import NO_REF_REGISTRY, validate_json_schema_definition
+from syntara.workflow_core.validation import NO_REF_REGISTRY, validate_json_schema_definition
 
 _MEDIA_TYPE_ATOM = r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+"
 _PARAMETER = (

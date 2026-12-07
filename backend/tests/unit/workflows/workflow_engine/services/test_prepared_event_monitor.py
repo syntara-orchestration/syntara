@@ -9,9 +9,9 @@ from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlmodel.ext.asyncio.session import AsyncSession
 from temporalio.service import RPCError, RPCStatusCode
 
+from syntara.workflow_runtime.engines.temporal.services import activity_sync_monitor as module
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor import ActivitySyncMonitorMixin
 from syntara.workflows.models.execution import Execution, ExecutionStatus
-from syntara.workflows.workflow_engine.services import activity_sync_monitor as module
-from syntara.workflows.workflow_engine.services.activity_sync_monitor import ActivitySyncMonitorMixin
 
 
 def monitor(execution: Execution | None) -> tuple[ActivitySyncMonitorMixin, MagicMock]:

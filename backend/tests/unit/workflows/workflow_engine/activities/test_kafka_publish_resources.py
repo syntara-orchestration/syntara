@@ -26,9 +26,9 @@ from syntara.integrations.models.integration import (
 )
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
 from syntara.integrations.services.integration_service import IntegrationService
-from syntara.workflows.workflow_engine.activities import kafka_publish_activity
-from syntara.workflows.workflow_engine.activities.kafka_publish_connection import current_publish_resources
-from syntara.workflows.workflow_engine.models.kafka_publish import KafkaPublishParameters
+from syntara.workflow_runtime.engines.models.kafka_publish import KafkaPublishParameters
+from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_activity
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import current_publish_resources
 from tests.fixtures.tls import generate_self_signed_cert
 
 

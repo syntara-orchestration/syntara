@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { z } from 'zod'
 
 import { test, expect, toAppUrl, type Page } from './fixtures'
-import { buildUniqueName, clickSaveAndWait, openNodeForEditing } from './helpers/workflows'
+import { buildUniqueName, clickSaveAndWait, openStepForEditing } from './helpers/workflows'
 import { isSkipWebServerForPlaywrightTests } from './playwrightWebServerEnv'
 import { deleteIntegrationViaApi } from './seeds/resources'
 import {
@@ -92,7 +92,7 @@ test.describe('Kafka consumer settings', () => {
     })
     try {
       await app.goto(toAppUrl(`/workflow-builder/${id}`))
-      await openNodeForEditing(app, 'Kafka consumer')
+      await openStepForEditing(app, 'Kafka consumer')
       const start = app.getByRole('button', { name: 'Start position', exact: true })
       await expect(start).toHaveText('Latest')
       await start.focus()
@@ -143,7 +143,7 @@ test.describe('Kafka consumer settings', () => {
         },
       })
       await app.reload()
-      await openNodeForEditing(app, 'Kafka consumer')
+      await openStepForEditing(app, 'Kafka consumer')
       await expect(app.getByRole('button', { name: 'Start position', exact: true })).toHaveText('Earliest')
       await expect(app.getByRole('button', { name: 'New partition position', exact: true })).toHaveText('Latest')
       await expect(app.getByRole('button', { name: 'Offset gap policy', exact: true })).toHaveText('Fail')
@@ -155,7 +155,7 @@ test.describe('Kafka consumer settings', () => {
       await app.getByRole('button', { name: 'Update', exact: true }).click()
       await clickSaveAndWait(app)
       await app.reload()
-      await openNodeForEditing(app, 'Kafka consumer')
+      await openStepForEditing(app, 'Kafka consumer')
       await expect(group).toHaveValue('replacement-group')
       await expect(app.getByRole('button', { name: 'Offset gap policy', exact: true })).toHaveText('Fail')
       await expect(app.getByRole('textbox', { name: EXPRESSION, exact: true })).toHaveValue(SOURCE)
@@ -188,7 +188,7 @@ test.describe('Kafka consumer settings', () => {
       workflowId = id
       await publishWorkflowViaApi(app, id, versionNumber)
       await app.goto(toAppUrl(`/workflow-builder/${id}`))
-      await openNodeForEditing(app, 'Published Kafka consumer')
+      await openStepForEditing(app, 'Published Kafka consumer')
       const group = app.getByRole('group', { name: GROUP, exact: true })
       await expect(group).toContainText('published-group')
       await expect(app.getByRole('textbox', { name: GROUP, exact: true })).toHaveCount(0)
@@ -227,7 +227,7 @@ test.describe('Kafka consumer settings', () => {
       const unpublish = await apiRequest(app, 'post', `/workflows/${id}/unpublish`, { token })
       expect(unpublish.ok()).toBe(true)
       await app.reload()
-      await openNodeForEditing(app, 'Published Kafka consumer')
+      await openStepForEditing(app, 'Published Kafka consumer')
       await expect(app.getByRole('textbox', { name: GROUP, exact: true })).toHaveCount(0)
       await expect(group).toContainText('published-group')
     } finally {
@@ -282,7 +282,7 @@ test.describe('Kafka consumer settings', () => {
       const detail = detailSchema.parse(await (await apiRequest(app, 'get', `/workflows/${id}`, { token })).json())
       const originalGroup = detail.kafka_subscription_sources[0]?.group_id
       expect(detail.kafka_subscription_sources[0]?.group_id_is_generated).toBe(true)
-      await openNodeForEditing(app, 'Automatic consumer')
+      await openStepForEditing(app, 'Automatic consumer')
       const automaticGroup = app.getByRole('group', { name: GROUP, exact: true })
       await expect(automaticGroup).toContainText(originalGroup ?? '')
       await automaticGroup.scrollIntoViewIfNeeded()
@@ -477,7 +477,7 @@ test.describe('Kafka consumer settings', () => {
           )
           expect(exported.triggers[0]?.parameters.group_id).toBe('established-A')
           if (entry === 'history') {
-            await openNodeForEditing(app, 'Process order')
+            await openStepForEditing(app, 'Process order')
             await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Unrelated step edit')
             await app.getByRole('button', { name: 'Update', exact: true }).click()
             const savedAgain = app.waitForResponse(

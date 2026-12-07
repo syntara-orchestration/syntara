@@ -10,9 +10,9 @@ from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.audit.handler import AuditEventHandler
 from syntara.audit.models.audit_event import AuditEvent, EventCategory, EventSeverity, EventStatus
 from syntara.audit.models.structured_data import AuditContextData
+from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import known_publish_error_code
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
-from syntara.workflows.workflow_engine.activities.kafka_publish_errors import known_publish_error_code
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 _AUDITED_STATUSES = frozenset(
     {ActivityStatus.COMPLETED, ActivityStatus.FAILED, ActivityStatus.CANCELLED, ActivityStatus.SKIPPED}
