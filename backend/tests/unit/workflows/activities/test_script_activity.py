@@ -13,7 +13,11 @@ from execution_plane_client.protocol import MessageEnvelope, ResourceReference
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from syntara.execution_plane.client import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneInvalidResponseError,
+    ExecutionPlaneRejectedError,
+    ExecutionPlaneUnavailableError,
+)
 from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity as activity_module
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPUT_BYTES_KEY, ENGINE_TIMEOUT_SECONDS_KEY
 
@@ -408,6 +412,14 @@ class TestScriptActivityDispatch:
         with pytest.raises(ApplicationError) as exc_info:
             await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ExecutionPlaneRejected"
+        assert exc_info.value.non_retryable is True
+
+    @pytest.mark.asyncio
+    async def test_invalid_response_is_non_retryable(self) -> None:
+        _FakeEPClient.responses = [ExecutionPlaneInvalidResponseError("invalid receipt")]
+        with pytest.raises(ApplicationError) as exc_info:
+            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
+        assert exc_info.value.type == "ExecutionPlaneInvalidResponse"
         assert exc_info.value.non_retryable is True
 
     @pytest.mark.asyncio

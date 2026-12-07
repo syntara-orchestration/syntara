@@ -7,7 +7,6 @@ interpretation; this transport forwards their wire values unchanged.
 
 from __future__ import annotations
 
-from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Self, cast
@@ -26,6 +25,11 @@ if TYPE_CHECKING:
 from syntara.auth.services.token_service import get_key_manager
 from syntara.core.config.base import get_settings
 from syntara.core.tls.http_client import build_internal_http_client
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneInvalidResponseError,
+    ExecutionPlaneRejectedError,
+    ExecutionPlaneUnavailableError,
+)
 
 EP_CLIENT_ID = "syntara-orchestration"
 EP_AUDIENCE = "execution-plane"
@@ -39,54 +43,17 @@ EP_SCOPES = (
 )
 
 
-class ExecutionPlaneError(RuntimeError):
-    """Base exception for failed Execution Plane requests."""
-
-
-class ExecutionPlaneUnavailableError(ExecutionPlaneError):
-    """Raised when EP cannot accept or answer a request temporarily."""
-
-    def __init__(self, message: str = "Execution Plane is unavailable") -> None:
-        """Describe a retryable communication failure."""
-        super().__init__(message)
-
-
-class ExecutionPlaneRejectedError(ExecutionPlaneError):
-    """Raised when EP rejects an invalid or unauthorized request."""
-
-    def __init__(
-        self,
-        message: str = "Execution Plane rejected the request",
-        *,
-        status_code: int | None = None,
-        detail: object = None,
-        code: str | None = None,
-    ) -> None:
-        """Retain HTTP status so callers can recover existing domain resources."""
-        super().__init__(message)
-        self.status_code = status_code
-        self.detail = detail
-        self.code = code
-
-    @classmethod
-    def from_response(cls, response: httpx.Response) -> Self:
-        """Accept legacy string details and structured EP domain rejections."""
-        detail_str = "Execution Plane rejected the request"
-        raw_detail: object = None
-        error_code: str | None = None
-        with suppress(ValueError, AttributeError):
-            error_body = response.json()
-            if isinstance(error_body, dict) and "detail" in error_body:
-                raw_detail = error_body["detail"]
-                if isinstance(raw_detail, dict):
-                    code = raw_detail.get("code")
-                    error_code = code if isinstance(code, str) else None
-                    message = raw_detail.get("message")
-                    if isinstance(message, str):
-                        raw_detail = message
-                if isinstance(raw_detail, str):
-                    detail_str = raw_detail
-        return cls(detail_str, status_code=response.status_code, detail=raw_detail, code=error_code)
+_RETRYABLE_HTTP_STATUS_CODES = frozenset(
+    {
+        HTTPStatus.REQUEST_TIMEOUT,
+        HTTPStatus.TOO_EARLY,
+        HTTPStatus.TOO_MANY_REQUESTS,
+        HTTPStatus.INTERNAL_SERVER_ERROR,
+        HTTPStatus.BAD_GATEWAY,
+        HTTPStatus.SERVICE_UNAVAILABLE,
+        HTTPStatus.GATEWAY_TIMEOUT,
+    }
+)
 
 
 def create_ep_service_token() -> str:
@@ -150,10 +117,10 @@ class ExecutionPlaneHttpClient:
             receipt = TransportReceipt.model_validate(response)
         except ValueError:
             msg = "Execution Plane returned an invalid command receipt"
-            raise ExecutionPlaneRejectedError(msg) from None
+            raise ExecutionPlaneInvalidResponseError(msg) from None
         if receipt.message_id != message.message_id:
             msg = "Execution Plane returned a receipt for a different message"
-            raise ExecutionPlaneRejectedError(msg)
+            raise ExecutionPlaneInvalidResponseError(msg)
         return receipt
 
     async def get_work_item(self, *, work_item_id: UUID) -> dict[str, Any]:
@@ -268,11 +235,8 @@ class ExecutionPlaneHttpClient:
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            if (
-                exc.response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-                or exc.response.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR
-            ):
-                raise ExecutionPlaneUnavailableError from exc
+            if exc.response.status_code in _RETRYABLE_HTTP_STATUS_CODES:
+                raise ExecutionPlaneUnavailableError(status_code=exc.response.status_code) from exc
             raise ExecutionPlaneRejectedError.from_response(exc.response) from exc
         except httpx.RequestError as exc:
             raise ExecutionPlaneUnavailableError from exc
@@ -282,7 +246,7 @@ class ExecutionPlaneHttpClient:
             body = response.json()
         except ValueError as exc:
             msg = "Execution Plane returned invalid JSON"
-            raise ExecutionPlaneRejectedError(msg) from exc
+            raise ExecutionPlaneInvalidResponseError(msg) from exc
         if isinstance(body, list):
             return cast("list[dict[str, Any]]", body)
         return cast("dict[str, Any]", body)
@@ -292,7 +256,7 @@ class ExecutionPlaneHttpClient:
         """Require an object response for single-resource endpoints."""
         if not isinstance(response, dict):
             msg = "Execution Plane returned an invalid object response"
-            raise ExecutionPlaneRejectedError(msg)
+            raise ExecutionPlaneInvalidResponseError(msg)
         return response
 
     @staticmethod
@@ -300,7 +264,7 @@ class ExecutionPlaneHttpClient:
         """Require a pagination envelope from list endpoints."""
         if not isinstance(response, dict) or not isinstance(response.get("resources"), list):
             msg = "Execution Plane returned an invalid page response"
-            raise ExecutionPlaneRejectedError(msg)
+            raise ExecutionPlaneInvalidResponseError(msg)
         resources = response["resources"]
         total = response.get("total")
         if (
@@ -309,5 +273,5 @@ class ExecutionPlaneHttpClient:
             or (total is not None and (type(total) is not int or total < 0))
         ):
             msg = "Execution Plane returned an invalid page response"
-            raise ExecutionPlaneRejectedError(msg)
+            raise ExecutionPlaneInvalidResponseError(msg)
         return response

@@ -7,6 +7,10 @@ import pytest
 from execution_plane_client.commands.bulk_work import WorkItemSelector
 from sqlmodel import select
 
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneDeletionRejectedError,
+    ExecutionPlaneDeletionUnavailableError,
+)
 from syntara.execution_plane.reconciliation import reconcile_work_item_cancellations
 from syntara.projects.service import ProjectService
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
@@ -132,10 +136,19 @@ async def test_failed_commit_can_follow_acknowledged_ep_deletion(
     monkeypatch.undo()
 
 
-@pytest.mark.parametrize("scope", ["project", "workflow"])
-async def test_ep_failure_retains_owner_and_executions(test_db_session, test_execution, test_user, monkeypatch, scope):
+@pytest.mark.parametrize(
+    ("scope", "failure"),
+    [
+        ("project", "unavailable"),
+        ("project", "rejected"),
+        ("workflow", "unavailable"),
+        ("workflow", "rejected"),
+    ],
+)
+async def test_ep_deletion_failure_retains_owner_and_executions(
+    test_db_session, test_execution, test_user, monkeypatch, scope, failure
+):
     from syntara.authz.models.project import Project
-    from syntara.execution_plane.exceptions import ExecutionPlaneDeletionError
     from syntara.workflows.models.workflow import Workflow
 
     test_execution.status = ExecutionStatus.CANCELLED
@@ -143,9 +156,17 @@ async def test_ep_failure_retains_owner_and_executions(test_db_session, test_exe
     execution_id = test_execution.id
     owner_id = test_execution.project_id if scope == "project" else test_execution.workflow_id
     module = "syntara.projects.service" if scope == "project" else "syntara.workflows.services.workflow_service"
-    monkeypatch.setattr(
-        f"{module}.delete_execution_plane_work_items", AsyncMock(side_effect=ExecutionPlaneDeletionError("offline"))
+    error = (
+        ExecutionPlaneDeletionUnavailableError("offline")
+        if failure == "unavailable"
+        else ExecutionPlaneDeletionRejectedError(
+            "rejected",
+            status_code=422,
+            detail={"message": "Selector is invalid", "code": "SELECTOR_INVALID"},
+            code="SELECTOR_INVALID",
+        )
     )
+    monkeypatch.setattr(f"{module}.delete_execution_plane_work_items", AsyncMock(side_effect=error))
     commit = AsyncMock(wraps=test_db_session.commit)
     monkeypatch.setattr(test_db_session, "commit", commit)
     if scope == "project":
@@ -154,7 +175,7 @@ async def test_ep_failure_retains_owner_and_executions(test_db_session, test_exe
     else:
         service = WorkflowService(test_db_session, test_user)
         operation = service.delete_workflow(owner_id)
-    with pytest.raises(ExecutionPlaneDeletionError):
+    with pytest.raises(type(error)):
         await operation
     commit.assert_not_awaited()
     await test_db_session.rollback()

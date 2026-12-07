@@ -11,7 +11,6 @@ import asyncio
 from typing import TYPE_CHECKING
 
 from execution_plane_client.commands.clusters import ClusterDelete, ClusterRegister
-from fastapi import HTTPException, status
 from sqlmodel import select
 
 from syntara.core.config.base import get_settings
@@ -20,7 +19,9 @@ from syntara.execution_plane.client import (
     EP_AUDIENCE,
     EP_CLIENT_ID,
     ExecutionPlaneHttpClient,
-    ExecutionPlaneRejectedError,
+)
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneInvalidResponseError,
     ExecutionPlaneUnavailableError,
 )
 from syntara.integrations.models.integration import Integration, IntegrationType
@@ -43,7 +44,7 @@ async def _submit(
     )
     if receipt.resource is None or receipt.resource.kind != "cluster" or receipt.resource.resource_id != cluster_id:
         message = "Invalid cluster command receipt"
-        raise ExecutionPlaneRejectedError(message)
+        raise ExecutionPlaneInvalidResponseError(message)
 
 
 def build_integration_cluster_command(integration: Integration) -> ClusterRegister:
@@ -93,12 +94,5 @@ async def delete_integration_cluster(integration: Integration) -> None:
     if integration.integration_type != IntegrationType.OPENSHIFT:
         return
     command = ClusterDelete(resource_id=integration.id)
-    try:
-        async with ExecutionPlaneHttpClient() as client:
-            await _submit(client, command, integration.id)
-    except ExecutionPlaneUnavailableError as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Execution Plane unavailable") from exc
-    except ExecutionPlaneRejectedError as exc:
-        if exc.status_code in {404, 409, 422}:
-            raise HTTPException(exc.status_code, exc.detail or str(exc)) from exc
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Invalid Execution Plane response") from exc
+    async with ExecutionPlaneHttpClient() as client:
+        await _submit(client, command, integration.id)

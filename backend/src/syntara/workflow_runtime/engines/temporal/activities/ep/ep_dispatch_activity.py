@@ -21,6 +21,9 @@ from syntara.execution_plane.client import (
     EP_AUDIENCE,
     EP_CLIENT_ID,
     ExecutionPlaneHttpClient,
+)
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneInvalidResponseError,
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
@@ -189,6 +192,8 @@ async def _submit_work_with_retries(
             async with ExecutionPlaneHttpClient(timeout=min(settings.ep_request_timeout_seconds, remaining)) as client:
                 await _submit_work(client, message, work_item_id)
             return
+        except ExecutionPlaneInvalidResponseError as exc:
+            raise ApplicationError(str(exc), type="ExecutionPlaneInvalidResponse", non_retryable=True) from exc
         except ExecutionPlaneRejectedError as exc:
             raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
         except ExecutionPlaneUnavailableError as exc:
