@@ -3,10 +3,11 @@
 from typing import TYPE_CHECKING
 
 import structlog
-from fastapi import Request, status
+from fastapi import HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
 from syntara.core.error_handlers import PROBLEM_TYPES, create_problem_details_response
+from syntara.core.utils.retry import is_retryable_error
 
 if TYPE_CHECKING:
     from syntara.integrations.exceptions import (
@@ -227,6 +228,6 @@ def integration_cluster_sync_handler(request: Request, exc: "IntegrationClusterS
         title="Integration cluster update failed",
         detail=exc.message,
         code=exc.code,
-        retryable=exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE,
+        retryable=is_retryable_error(HTTPException(status_code=exc.status_code)),
         instance=str(request.url),
     )

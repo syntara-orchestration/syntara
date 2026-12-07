@@ -200,9 +200,11 @@ async def test_ep_delete_failure_uses_integration_error_response_and_preserves_i
         "unprocessable": "INTEGRATION_EP_INVALID_REQUEST",
         "invalid": "INTEGRATION_EP_INVALID_RESPONSE",
     }[failure]
+    expected_retryable = failure in {"unavailable", "invalid"}
     assert response.status_code == expected_status, response.text
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["code"] == expected_code
+    assert response.json()["retryable"] is expected_retryable
     events = [call.args[0] for call in audit.call_args_list if isinstance(call.args[0], IntegrationDeleteEvent)]
     assert len(events) == 1
     assert events[0].error_type == (
