@@ -207,8 +207,7 @@ test('input picker exposes declared nested outputs and inserts their expression 
 
     const nestedOutput = inputPanel
       .getByRole('tree', { name: 'Schema preview' })
-      .locator('[draggable="true"]')
-      .filter({ hasText: 'T version' })
+      .getByRole('treeitem', { name: /T version/ })
     await expect(nestedOutput).toBeVisible()
     await expect(inputPanel.getByText('Child step 63', { exact: false })).not.toBeAttached()
 
