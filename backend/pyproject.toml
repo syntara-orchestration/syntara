@@ -138,7 +138,7 @@ constraint-dependencies = [
 ]
 
 [tool.uv.sources]
-execution-plane-client = { git = "https://github.com/syntara-orchestration/syntara-execution-plane.git", rev = "ad7c2f72cc2ca4e0131832df7ac1f93a17247124", subdirectory = "src/execution_plane_client" }
+execution-plane-client = { git = "https://github.com/syntara-orchestration/syntara-execution-plane.git", rev = "97b73ec22411886009e12d5309628d614e6768ff", subdirectory = "src/execution_plane_client" }
 syntara-api-client = { path = "src/api_client", editable = true }
 orchestrator-cli = { path = "src/cli", editable = true }
 orchestrator-test-sdk = { path = "test-sdk", editable = true }
