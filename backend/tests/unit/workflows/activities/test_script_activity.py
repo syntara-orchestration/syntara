@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Generator
 from types import SimpleNamespace
-from typing import ClassVar, Self
+from typing import Any, ClassVar, Self, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid5
 
@@ -184,6 +184,34 @@ class TestScriptActivityValidation:
         assert exc_info.value.non_retryable is True
         assert "environment" in str(exc_info.value)
         assert _FakeEPClient.submissions == []
+
+    @pytest.mark.parametrize(
+        "invalid_value",
+        [
+            "string-secret-value",
+            {"secret": "object-secret-value"},
+            ["array-secret-value"],
+        ],
+    )
+    def test_registry_input_schema_error_omits_payload_values(self, invalid_value: object) -> None:
+        manifest = _plugin_manifest()
+        spec = cast("dict[str, Any]", manifest["spec"])
+        input_contract = cast("dict[str, Any]", spec["input"])
+        schema = cast("dict[str, Any]", input_contract["value"])
+        schema["properties"]["code"] = {"type": "integer"}
+
+        with patch.object(activity_module, "logger") as logger:
+            with pytest.raises(ApplicationError) as exc_info:
+                activity_module._validate_input_schema({"code": invalid_value}, schema)
+
+        assert exc_info.value.type == "ConfigError"
+        assert exc_info.value.non_retryable is True
+        assert "secret-value" not in exc_info.value.message
+        assert "$.code" in exc_info.value.message
+        assert "type" in exc_info.value.message
+        logger.debug.assert_called_once()
+        logged_error = logger.debug.call_args.kwargs["validation_error"]
+        assert "secret-value" in str(logged_error)
 
 
 class TestScriptActivityDispatch:

@@ -57,7 +57,17 @@ class CompletionCommandHandler:
         try:
             Draft202012Validator(schema).validate(output)
         except JsonSchemaValidationError as error:
-            message = f"Execution Plane result violates the plugin action output schema: {error.message}"
+            logger.debug(
+                "execution_plane.output_schema_validation_failed",
+                validation_error=error,
+            )
+            missing_fields = ""
+            if error.validator == "required" and isinstance(error.validator_value, list):
+                missing_fields = f", missing: {', '.join(str(field) for field in error.validator_value)}"
+            message = (
+                "Execution Plane result violates the plugin action output schema "
+                f"at {error.json_path} (validator: {error.validator}{missing_fields})"
+            )
             return ApplicationError(message, type="ExecutionPlaneProtocolError", non_retryable=True)
         return None
 
