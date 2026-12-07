@@ -71,7 +71,10 @@ def _workload_inputs(input_config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _build_invocation(
-    input_config: dict[str, Any], step_identity: str, credential_recipe_ids: tuple[str, ...]
+    input_config: dict[str, Any],
+    step_identity: str,
+    credential_recipe_ids: tuple[str, ...],
+    input_schema: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the versioned SDK request before AO freezes it for activity retries."""
     explicit_bindings = input_config.get(_CREDENTIAL_BINDINGS_FIELD)
@@ -94,7 +97,12 @@ def _build_invocation(
 
     inputs = _workload_inputs(input_config)
     max_output_bytes = input_config.get(ENGINE_MAX_OUTPUT_BYTES_KEY)
-    if max_output_bytes is not None:
+    # Only Actions whose input contract declares ``max_output_bytes`` (the
+    # script plugins) receive it: other plugins freeze their inputs with
+    # ``additionalProperties: false`` and reject engine-injected keys.
+    if max_output_bytes is not None and (
+        input_schema is None or "max_output_bytes" in (input_schema.get("properties") or {})
+    ):
         inputs["max_output_bytes"] = max_output_bytes
     return {
         "step_revision_id": step_identity,
@@ -308,7 +316,7 @@ async def _dispatch_to_ep(
             work_item_id=work_item_id,
             runtime_context=runtime_context,
             invocation=WorkloadInvocation.model_validate(
-                _build_invocation(input_config, step_identity, credential_recipe_ids)
+                _build_invocation(input_config, step_identity, credential_recipe_ids, input_schema)
             ),
             image=image,
             selectors=selectors,
