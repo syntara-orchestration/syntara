@@ -1,10 +1,11 @@
-"""Used-By reverse-reference query (DB-backed).
+"""Used-By reverse-reference query and lifecycle gates (DB-backed).
 
 Exercises ``WorkflowService.list_published_parents`` against the real alembic-built schema: it
 counts distinct published parents whose published version references a child via a sub_workflow
 node, excludes draft-only references, counts a parent once regardless of how many sub_workflow
 nodes it has, reflects republishes, and filters the returned parent details by the caller's
-allowed projects while keeping the total count unfiltered.
+allowed projects while keeping the total count unfiltered. Publish/delete confirmation alerts are
+count-only by design; names and links remain in the separate RBAC-filtered Used-By view.
 """
 
 from __future__ import annotations
@@ -281,6 +282,53 @@ async def test_republish_reflects_reference_change(
     after = await service.list_published_parents(child_id, allowed_projects=_ALL_PROJECTS)
     assert after.referencing_parent_count == 0
     assert after.resources == []
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_republish_replacement_moves_parent_between_used_by_lists(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """A published parent replaced from child A to B moves between their Used-By results."""
+    service = WorkflowService(test_db_session, test_user)
+    first_child_id = uuid4()
+    replacement_child_id = uuid4()
+    parent_id = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(first_child_id),
+        name=f"parent-{uuid4().hex[:8]}",
+    )
+    assert (
+        await service.list_published_parents(first_child_id, allowed_projects=_ALL_PROJECTS)
+    ).referencing_parent_count == 1
+    assert (
+        await service.list_published_parents(replacement_child_id, allowed_projects=_ALL_PROJECTS)
+    ).referencing_parent_count == 0
+
+    replacement_version_id = uuid4()
+    test_db_session.add(
+        WorkflowVersion(
+            id=replacement_version_id,
+            workflow_id=parent_id,
+            version=2,
+            schema_version="2.0.0",
+            workflow_definition=_referencing_def(replacement_child_id),
+            created_by=test_user.id,
+        )
+    )
+    await test_db_session.flush()
+    parent = await test_db_session.get(Workflow, parent_id)
+    assert parent is not None
+    parent.published_version_id = replacement_version_id
+    await test_db_session.commit()
+
+    no_longer_used = await service.list_published_parents(first_child_id, allowed_projects=_ALL_PROJECTS)
+    now_used = await service.list_published_parents(replacement_child_id, allowed_projects=_ALL_PROJECTS)
+    assert no_longer_used.referencing_parent_count == 0
+    assert now_used.referencing_parent_count == 1
+    assert {resource.id for resource in now_used.resources} == {parent_id}
 
 
 @pytest.mark.integration
@@ -735,12 +783,15 @@ async def test_delete_referenced_requires_confirm_and_audits(
         definition=_referencing_def(child),
         name=f"parent-a-{uuid4().hex[:8]}",
     )
+    other_project = Project(name=f"other-{uuid4().hex[:8]}", created_by=actor_id)
+    test_db_session.add(other_project)
+    await test_db_session.commit()
     parent_b = await _publish(
         test_db_session,
         created_by=actor_id,
-        project_id=test_project_id,
+        project_id=other_project.id,
         definition=_referencing_def(child),
-        name=f"parent-b-{uuid4().hex[:8]}",
+        name=f"hidden-parent-b-{uuid4().hex[:8]}",
     )
 
     events: list[Any] = []
@@ -789,6 +840,65 @@ async def test_delete_referenced_requires_confirm_and_audits(
     assert unreferenced_deletions[0].workflow_id == unreferenced
     assert unreferenced_deletions[0].actor_id == actor_id
     assert unreferenced_deletions[0].referencing_parent_ids is None
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_confirmed_delete_rechecks_current_published_parent_references(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A confirm retry audits current dependencies, not the set from the initial warning."""
+    from syntara.audit.dispatcher import AuditEventDispatcher
+    from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
+    from syntara.workflows.exceptions import WorkflowReferencedByPublishedParentsError
+
+    child_id = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_plain_def(),
+        name=f"child-{uuid4().hex[:8]}",
+    )
+    stale_parent_id = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id),
+        name=f"stale-parent-{uuid4().hex[:8]}",
+    )
+    service = WorkflowService(test_db_session, test_user)
+
+    with pytest.raises(WorkflowReferencedByPublishedParentsError) as warning:
+        await service.delete_workflow(child_id)
+    assert warning.value.referencing_count == 1
+
+    stale_parent = await test_db_session.get(Workflow, stale_parent_id)
+    assert stale_parent is not None
+    await test_db_session.delete(stale_parent)
+    await test_db_session.commit()
+    current_parent_id = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id),
+        name=f"current-parent-{uuid4().hex[:8]}",
+    )
+
+    events: list[object] = []
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", lambda event: events.append(event))
+    await service.delete_workflow(child_id, confirm=True)
+
+    deletion_events = [
+        event
+        for event in events
+        if isinstance(event, WorkflowLifecycleEvent) and event.action == WorkflowAction.DELETED
+    ]
+    assert len(deletion_events) == 1
+    assert deletion_events[0].referencing_parent_ids is not None
+    assert set(deletion_events[0].referencing_parent_ids) == {current_parent_id}
 
 
 def _ref_node_for(child_id: UUID, trigger_node_id: str, index: int = 0) -> dict[str, Any]:
