@@ -10572,6 +10572,30 @@ paths:
                 detail: Rate limit exceeded. Try again in 60 seconds.
                 code: RATE_LIMITED
                 retryable: true
+        '502':
+          description: Bad Gateway
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/provider-error
+                title: Provider Error
+                detail: An upstream provider rejected the request or returned an invalid response
+                code: PROVIDER_ERROR
+                retryable: false
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/service-unavailable
+                title: Service Unavailable
+                detail: The service is temporarily unavailable. Try again later
+                code: SERVICE_UNAVAILABLE
+                retryable: true
       security:
         - bearerAuth: []
   /integrations/discover:
@@ -13962,6 +13986,30 @@ paths:
                 code: VALIDATION_ERROR
                 retryable: false
                 instance: /api/v1/workflows
+        '502':
+          description: Bad Gateway
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/provider-error
+                title: Provider Error
+                detail: An upstream provider rejected the request or returned an invalid response
+                code: PROVIDER_ERROR
+                retryable: false
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/service-unavailable
+                title: Service Unavailable
+                detail: The service is temporarily unavailable. Try again later
+                code: SERVICE_UNAVAILABLE
+                retryable: true
         '500':
           description: Internal Server Error
           content:
@@ -26250,6 +26298,30 @@ paths:
                 code: VALIDATION_ERROR
                 retryable: false
                 instance: /api/v1/workflows
+        '502':
+          description: Bad Gateway
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/provider-error
+                title: Provider Error
+                detail: An upstream provider rejected the request or returned an invalid response
+                code: PROVIDER_ERROR
+                retryable: false
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/service-unavailable
+                title: Service Unavailable
+                detail: The service is temporarily unavailable. Try again later
+                code: SERVICE_UNAVAILABLE
+                retryable: true
         '429':
           description: Too Many Requests
           content:

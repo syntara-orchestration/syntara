@@ -5,8 +5,19 @@ from uuid import UUID
 
 from execution_plane_client.commands.bulk_work import WorkItemSelector
 
-from syntara.execution_plane.client import ExecutionPlaneError, ExecutionPlaneHttpClient
-from syntara.execution_plane.exceptions import ExecutionPlaneDeletionError
+from syntara.execution_plane.client import (
+    ExecutionPlaneHttpClient,
+)
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneDeletionError,
+    ExecutionPlaneDeletionInvalidResponseError,
+    ExecutionPlaneDeletionRejectedError,
+    ExecutionPlaneDeletionUnavailableError,
+    ExecutionPlaneError,
+    ExecutionPlaneInvalidResponseError,
+    ExecutionPlaneRejectedError,
+    ExecutionPlaneUnavailableError,
+)
 
 
 async def delete_execution_plane_work_items(
@@ -21,5 +32,16 @@ async def delete_execution_plane_work_items(
     try:
         async with ExecutionPlaneHttpClient() as client:
             await client.delete_work_items(selector=WorkItemSelector(runtime_context={owner_field: str(owner_id)}))
+    except ExecutionPlaneUnavailableError as exc:
+        raise ExecutionPlaneDeletionUnavailableError(str(exc)) from exc
+    except ExecutionPlaneInvalidResponseError as exc:
+        raise ExecutionPlaneDeletionInvalidResponseError(str(exc)) from exc
+    except ExecutionPlaneRejectedError as exc:
+        raise ExecutionPlaneDeletionRejectedError(
+            str(exc),
+            status_code=exc.status_code,
+            detail=exc.detail,
+            code=exc.code,
+        ) from exc
     except ExecutionPlaneError as exc:
         raise ExecutionPlaneDeletionError from exc

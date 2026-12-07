@@ -8,8 +8,9 @@ import pytest
 from execution_plane_client.commands.bulk_work import WorkCancelBulk, WorkItemSelector
 
 from syntara.execution_plane import client as client_module
-from syntara.execution_plane.client import (
-    ExecutionPlaneHttpClient,
+from syntara.execution_plane.client import ExecutionPlaneHttpClient
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneInvalidResponseError,
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
@@ -49,14 +50,14 @@ async def test_command_transport_sends_shared_envelope_and_checks_receipt(monkey
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("body", [{"received": True, "message_id": str(uuid4())}, {"status": "accepted"}])
-async def test_command_transport_rejects_invalid_or_unrelated_receipt(monkeypatch, body):
+async def test_command_transport_reports_invalid_or_unrelated_receipt(monkeypatch, body):
     monkeypatch.setattr(client_module, "create_ep_service_token", lambda: "test-token")
     client = object.__new__(ExecutionPlaneHttpClient)
     client._client = httpx.AsyncClient(
         base_url="https://ep.example", transport=httpx.MockTransport(lambda _: httpx.Response(202, json=body))
     )
     async with client:
-        with pytest.raises(ExecutionPlaneRejectedError):
+        with pytest.raises(ExecutionPlaneInvalidResponseError):
             await client.submit_command(cancellation())
 
 
@@ -72,6 +73,69 @@ async def test_conflict_preserves_status_for_work_recovery(monkeypatch):
         with pytest.raises(ExecutionPlaneRejectedError) as error:
             await client.submit_command(cancellation())
     assert error.value.status_code == 409
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_code", [408, 425, 429, 500, 502, 503, 504])
+async def test_transport_classifies_retryable_http_failures(monkeypatch, status_code):
+    monkeypatch.setattr(client_module, "create_ep_service_token", lambda: "test-token")
+    client = object.__new__(ExecutionPlaneHttpClient)
+    client._client = httpx.AsyncClient(
+        base_url="https://ep.example",
+        transport=httpx.MockTransport(lambda _: httpx.Response(status_code)),
+    )
+    async with client:
+        with pytest.raises(ExecutionPlaneUnavailableError) as error:
+            await client._request("GET", "/v1/work-items")
+    assert error.value.status_code == status_code
+    assert error.value.retryable is True
+    assert isinstance(error.value.__cause__, httpx.HTTPStatusError)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_code", [400, 401, 403, 404, 405, 409, 410, 422])
+async def test_transport_classifies_permanent_http_rejections(monkeypatch, status_code):
+    monkeypatch.setattr(client_module, "create_ep_service_token", lambda: "test-token")
+    client = object.__new__(ExecutionPlaneHttpClient)
+    client._client = httpx.AsyncClient(
+        base_url="https://ep.example",
+        transport=httpx.MockTransport(lambda _: httpx.Response(status_code, json={"detail": "Rejected"})),
+    )
+    async with client:
+        with pytest.raises(ExecutionPlaneRejectedError) as error:
+            await client._request("GET", "/v1/work-items")
+    assert error.value.status_code == status_code
+    assert error.value.retryable is False
+    assert isinstance(error.value.__cause__, httpx.HTTPStatusError)
+
+
+@pytest.mark.asyncio
+async def test_transport_classifies_invalid_json_as_non_retryable_invalid_response(monkeypatch):
+    monkeypatch.setattr(client_module, "create_ep_service_token", lambda: "test-token")
+    client = object.__new__(ExecutionPlaneHttpClient)
+    client._client = httpx.AsyncClient(
+        base_url="https://ep.example",
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, content=b"not-json")),
+    )
+    async with client:
+        with pytest.raises(ExecutionPlaneInvalidResponseError) as error:
+            await client._request("GET", "/v1/work-items")
+    assert error.value.retryable is False
+    assert isinstance(error.value.__cause__, ValueError)
+
+
+@pytest.mark.asyncio
+async def test_transport_classifies_invalid_receipt_as_non_retryable_invalid_response(monkeypatch):
+    monkeypatch.setattr(client_module, "create_ep_service_token", lambda: "test-token")
+    client = object.__new__(ExecutionPlaneHttpClient)
+    client._client = httpx.AsyncClient(
+        base_url="https://ep.example",
+        transport=httpx.MockTransport(lambda _: httpx.Response(202, json={"received": True})),
+    )
+    async with client:
+        with pytest.raises(ExecutionPlaneInvalidResponseError) as error:
+            await client.submit_command(cancellation())
+    assert error.value.retryable is False
 
 
 @pytest.mark.asyncio
@@ -152,7 +216,7 @@ async def test_default_cluster_conflict_preserves_code_and_message(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("resource_kind", [None, "work_item"])
-async def test_cluster_submission_rejects_missing_or_wrong_resource(resource_kind):
+async def test_cluster_submission_reports_missing_or_wrong_resource(resource_kind):
     from unittest.mock import AsyncMock
 
     from execution_plane_client.commands.clusters import ClusterRegister
@@ -170,7 +234,7 @@ async def test_cluster_submission_rejects_missing_or_wrong_resource(resource_kin
         message_id=uuid4(),
         resource=ResourceReference(kind=resource_kind, resource_id=cluster_id) if resource_kind else None,
     )
-    with pytest.raises(ExecutionPlaneRejectedError, match="Invalid cluster command receipt"):
+    with pytest.raises(ExecutionPlaneInvalidResponseError, match="Invalid cluster command receipt"):
         await _submit(client, command, cluster_id)
 
 

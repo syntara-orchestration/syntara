@@ -111,7 +111,7 @@ async def test_manual_reconciliation_recovers_missing_cluster_and_reuses_it(
     sample_ca_cert: str,
 ) -> None:
     from syntara.execution_plane import cluster_sync_commands
-    from syntara.execution_plane.client import ExecutionPlaneUnavailableError
+    from syntara.execution_plane.exceptions import ExecutionPlaneUnavailableError
 
     def unavailable() -> Never:
         raise ExecutionPlaneUnavailableError
@@ -276,7 +276,7 @@ async def test_scope_only_update_succeeds_while_ep_unavailable(
 ) -> None:
     from unittest.mock import AsyncMock
 
-    from syntara.execution_plane.client import ExecutionPlaneUnavailableError
+    from syntara.execution_plane.exceptions import ExecutionPlaneUnavailableError
     from syntara.integrations.services import integration_service
 
     submit = AsyncMock(side_effect=ExecutionPlaneUnavailableError)
@@ -305,7 +305,7 @@ async def test_mixed_scope_update_rolls_back_when_ep_unavailable(
 ) -> None:
     from unittest.mock import AsyncMock
 
-    from syntara.execution_plane.client import ExecutionPlaneUnavailableError
+    from syntara.execution_plane.exceptions import ExecutionPlaneUnavailableError
     from syntara.integrations.exceptions import IntegrationClusterSyncError
     from syntara.integrations.services import integration_service
 
@@ -341,7 +341,7 @@ async def test_rejected_scope_update_restores_project_assignments(
 
     from sqlmodel import select
 
-    from syntara.execution_plane.client import ExecutionPlaneRejectedError
+    from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError
     from syntara.integrations.exceptions import IntegrationClusterSyncError
     from syntara.integrations.models.integration import IntegrationProjectAssignment
     from syntara.integrations.services import integration_service
