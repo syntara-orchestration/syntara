@@ -138,16 +138,17 @@ class CompletionCommandHandler:
             # emit their audit events on both the synchronous and callback
             # paths; route the result through the same projection the
             # dispatch activity uses.
-            return await self._deliver_aap_completion(
+            await self._deliver_aap_completion(
                 context=context,
                 resolution=resolution,
                 plugin=plugin,
                 temporal_service=temporal_service,
                 temporal_workflow_id=temporal_workflow_id,
-                temporal_activity_id=temporal_activity_id,
+                activity_id=temporal_activity_id,
                 result=result,
                 runtime_context=runtime_context,
             )
+            return True
 
         output_validation_error = (
             await self._output_validation_error(plugin, result) if status is CompletionStatus.COMPLETED else None
@@ -185,38 +186,42 @@ class CompletionCommandHandler:
         plugin: ExecutionPlanePlugin,
         temporal_service: "TemporalExecutionService",
         temporal_workflow_id: str,
-        temporal_activity_id: str,
+        activity_id: str,
         result: dict[str, Any],
         runtime_context: Mapping[str, object] | None,
-    ) -> bool:
-        """Validate and deliver one AAP workflow completion through the shared projection."""
+    ) -> None:
+        """Validate and deliver one AAP workflow completion through the shared projection.
+
+        The Temporal activity is always addressed — a contract violation
+        fails it, anything else is completed through the projection — so the
+        caller reports delivery unconditionally.
+        """
         output_validation_error = await self._output_validation_error(plugin, result)
         if output_validation_error is not None:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
+                activity_id=activity_id,
                 error=output_validation_error,
             )
-            return True
+            return
         started_at = await self._aap_activity_started_at(context, resolution)
         await self._complete_aap_activity(
             temporal_service=temporal_service,
             temporal_workflow_id=temporal_workflow_id,
-            temporal_activity_id=temporal_activity_id,
+            activity_id=activity_id,
             result=result,
             started_at=started_at,
             execution_id=resolution.execution.id,
             created_by=resolution.execution.created_by,
             runtime_context=runtime_context,
         )
-        return True
 
     async def _complete_aap_activity(
         self,
         *,
         temporal_service: "TemporalExecutionService",
         temporal_workflow_id: str,
-        temporal_activity_id: str,
+        activity_id: str,
         result: dict[str, Any],
         started_at: datetime | None,
         execution_id: UUID,
@@ -236,7 +241,7 @@ class CompletionCommandHandler:
             msg = "Execution Plane result does not contain an output object"
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
+                activity_id=activity_id,
                 error=ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True),
             )
             return
@@ -257,13 +262,13 @@ class CompletionCommandHandler:
         if projection.error is not None:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
+                activity_id=activity_id,
                 error=projection.error,
             )
             return
         await temporal_service.complete_async_activity(
             temporal_workflow_id=temporal_workflow_id,
-            activity_id=temporal_activity_id,
+            activity_id=activity_id,
             result=projection.result_payload,
         )
 
