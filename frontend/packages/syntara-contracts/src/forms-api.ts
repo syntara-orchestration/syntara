@@ -219,7 +219,7 @@ export interface components {
     FormPromptSubmitRequest: {
       /**
        * Response Data
-       * @description Submitted form field values, keyed by field name. The serialized aggregate response must not exceed 1 MiB.
+       * @description Submitted form field values, keyed by field name
        */
       response_data: {
         [key: string]: unknown
