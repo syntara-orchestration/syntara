@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
+from syntara.core.constants import JsonbLimits
+from syntara.core.exceptions import SafeValueError
+from syntara.core.jsonb_limits import validate_jsonb_size
 from syntara.forms.exceptions import (
     FormDataValidationError,
     FormPromptAlreadyRespondedError,
@@ -112,6 +115,32 @@ def validate_form_submission(
         raise FormDataValidationError(errors)
 
     return cleaned
+
+
+def validate_submission_size(cleaned: dict[str, Any]) -> None:
+    """Reject cleaned response data that exceeds the JSONB and workflow signal size limit.
+
+    Raises:
+        FormDataValidationError: If the serialized response exceeds the configured limit.
+
+    """
+    try:
+        validate_jsonb_size(
+            cleaned,
+            field_name="Response",
+            max_bytes=JsonbLimits.MAX_FIELD_BYTES,
+        )
+    except SafeValueError as exc:
+        raise FormDataValidationError(
+            [
+                FormFieldError(
+                    field="response_data",
+                    label="Response",
+                    code="too_large",
+                    message=str(exc),
+                )
+            ]
+        ) from exc
 
 
 def _validate_single_field(field: FormField, submitted: Mapping[str, Any]) -> Any | FormFieldError:  # noqa: ANN401

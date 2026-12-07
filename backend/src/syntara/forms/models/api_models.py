@@ -157,7 +157,9 @@ class FormPromptSubmitRequest(SQLModel):
 
     response_data: dict[str, Any] = Field(
         ...,
-        description="Submitted form field values, keyed by field name",
+        description=(
+            "Submitted form field values, keyed by field name. The serialized aggregate response must not exceed 1 MiB."
+        ),
     )
 
 

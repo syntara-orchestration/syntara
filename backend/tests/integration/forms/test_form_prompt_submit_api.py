@@ -433,6 +433,32 @@ class TestFormPromptSubmitAPI:
         assert response.json()["detail"] == "Form validation failed: reason: This field is required"
         assert "errors" not in response.json()
 
+    async def test_submit_oversized_response_returns_422_and_leaves_prompt_pending(
+        self,
+        auth_client: AsyncClient,
+        test_db_session: AsyncSession,
+        test_project_id: UUID,
+    ) -> None:
+        """An oversized response is rejected before it can submit the prompt."""
+        prompt = await _create_prompt(test_db_session, test_project_id)
+
+        with patch("syntara.forms.clients.workflow_client.WorkflowApiClient") as client_class:
+            response = await auth_client.post(
+                f"{FORM_PROMPTS_URL}/{prompt.id}/submit",
+                json={"response_data": {"reason": "x" * 1_100_000}},
+            )
+
+        assert response.status_code == 422
+        assert response.json()["code"] == "FORM_VALIDATION_ERROR"
+        assert response.json()["detail"].startswith(
+            "Form validation failed: response_data: Response exceeds maximum serialized size of"
+        )
+        client_class.assert_not_called()
+
+        reread = await auth_client.get(f"{FORM_PROMPTS_URL}/{prompt.id}")
+        assert reread.status_code == 200
+        assert reread.json()["status"] == "pending"
+
     async def test_submit_whitespace_only_required_value_returns_422_detail(
         self,
         auth_client: AsyncClient,
