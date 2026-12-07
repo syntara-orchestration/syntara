@@ -30,6 +30,25 @@ export const BreakingChangeResultsSchema = z.object({
 export type BreakingChange = z.infer<typeof ChangeSchema>
 export type BreakingChangeResults = z.infer<typeof BreakingChangeResultsSchema>
 
+/** The override label name policed by the in-repo label guard workflow. */
+export const GUARDED_OVERRIDE_LABEL = 'breaking-change-approved'
+
+/**
+ * Fails when the detection workflow reports an override label that differs
+ * from the one the in-repo label guard polices. The guard removes any other
+ * label, so a diverging gate would advertise an override path that can never
+ * be sanctioned — fail loudly instead of rendering it.
+ */
+export function assertOverrideLabelMatchesGuard(results: BreakingChangeResults): void {
+  if (results.override_label !== GUARDED_OVERRIDE_LABEL) {
+    throw new Error(
+      `Detection workflow reported override label "${results.override_label}", ` +
+        `but the label guard polices "${GUARDED_OVERRIDE_LABEL}". ` +
+        'Pin override-label in openapi-breaking-changes.yml so the gate and guard cannot diverge.'
+    )
+  }
+}
+
 /**
  * Escapes Markdown- and HTML-sensitive characters in spec-derived values.
  *
@@ -39,12 +58,16 @@ export type BreakingChangeResults = z.infer<typeof BreakingChangeResultsSchema>
  * OpenAPI spec inject Markdown links, images, or HTML into a bot comment posted
  * with `pull-requests: write`. Each escape below closes one injection class:
  *
+ * - line separators (`\r`, `\n`, U+2028, U+2029) — replaced with spaces so
+ *   crafted text cannot terminate the current block and start headings,
+ *   lists, or code blocks
  * - `& < > " '` — HTML entities, preventing tag and attribute injection
  * - `` ` `` — inline-code breakout
  * - `[ ]` — Markdown link and image syntax
  */
 export function escapeMarkdown(value: string): string {
   return value
+    .replaceAll(/\r\n|[\r\n\u2028\u2029]/g, ' ')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')

@@ -5,6 +5,7 @@ import { server } from '../../__tests__/setup.js'
 import {
   BreakingChangeResultsSchema,
   COMMENT_MARKER,
+  assertOverrideLabelMatchesGuard,
   escapeMarkdown,
   postOrUpdateComment,
   renderBreakingChangesComment,
@@ -68,6 +69,10 @@ describe('escapeMarkdown', () => {
   it('leaves plain spec content untouched', () => {
     expect(escapeMarkdown('removed property user_id from /items')).toBe('removed property user_id from /items')
   })
+
+  it('replaces line separators with spaces so text cannot start new Markdown blocks', () => {
+    expect(escapeMarkdown('a\r\nb\nc\rd\u2028e\u2029f')).toBe('a b c d e f')
+  })
 })
 
 describe('renderBreakingChangesComment', () => {
@@ -82,6 +87,29 @@ describe('renderBreakingChangesComment', () => {
     // The payloads are present but neutralized as HTML entities.
     expect(body).toContain('&lt;img src=x onerror=alert(1)&gt;')
     expect(body).toContain('&#91;click&#93;(https://example.com/phish)')
+  })
+
+  it('regression: newlines in spec-derived text cannot start a new Markdown block', () => {
+    const body = renderBreakingChangesComment(
+      makeResults({
+        changes: [
+          {
+            // A heading needs no unescaped metacharacters — only a line
+            // start — so an unescaped newline is enough to inject a block.
+            text: 'removed property user_id\n\n# Injected Heading\n\n    indented code block',
+            taxonomy_category: 'Category 2: Response Field Removal',
+            path: '/items',
+            method: 'POST',
+          },
+        ],
+      })
+    )
+
+    // Neither the heading nor the indented code block may start its own line.
+    expect(body).not.toContain('\n\n# Injected Heading')
+    expect(body).not.toMatch(/\n {4}indented code block/)
+    // The payload stays on one list-item line with separators as spaces.
+    expect(body).toMatch(/user_id\s+# Injected Heading\s+indented code block/)
   })
 
   it('preserves the trusted comment structure', () => {
@@ -114,6 +142,21 @@ describe('renderBreakingChangesComment', () => {
     expect(body).not.toContain('spec`')
     expect(body).not.toContain('devel`')
     expect(body).toContain('&#96;')
+  })
+})
+
+describe('assertOverrideLabelMatchesGuard', () => {
+  it('passes when the detection workflow reports the guarded label name', () => {
+    expect(() => assertOverrideLabelMatchesGuard(makeResults())).not.toThrow()
+  })
+
+  it('throws when the detection workflow reports a different override label', () => {
+    expect(() => assertOverrideLabelMatchesGuard(makeResults({ override_label: 'some-other-label' }))).toThrow(
+      /some-other-label/
+    )
+    expect(() => assertOverrideLabelMatchesGuard(makeResults({ override_label: 'some-other-label' }))).toThrow(
+      /breaking-change-approved/
+    )
   })
 })
 

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { Octokit } from '@octokit/rest'
 import {
   BreakingChangeResultsSchema,
+  assertOverrideLabelMatchesGuard,
   postOrUpdateComment,
   renderBreakingChangesComment,
   resolvePullRequestNumber,
@@ -41,6 +42,9 @@ async function main(): Promise<void> {
   }
 
   const results = BreakingChangeResultsSchema.parse(JSON.parse(raw))
+  // The in-repo label guard polices exactly one label name; refuse to render
+  // results whose override label diverges from it.
+  assertOverrideLabelMatchesGuard(results)
   const [owner, repo] = repository.split('/')
 
   const octokit = new Octokit({ auth: token })

@@ -1456,3 +1456,11 @@ class TestOpenapiBreakingChangesWorkflow:
         comment = comment_workflow.read_text()
         assert "breaking-change-results" in comment
         assert "comment:oasdiff-breaking-changes" in comment
+
+    def test_pins_override_label_to_match_label_guard(self):
+        workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml"
+        text = workflow.read_text()
+        # The in-repo label guard polices exactly "breaking-change-approved".
+        # The gate must pass the override label explicitly so the shared
+        # workflow's default can never silently diverge from the guard.
+        assert "override-label: breaking-change-approved" in text

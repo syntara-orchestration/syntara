@@ -126,6 +126,8 @@ CI accepts the override when the PR has the `breaking-change-approved` label, bu
 4. After a lead applies the label to a failed PR, the OpenAPI Breaking Changes workflow re-runs on `labeled` / `unlabeled`. Re-run **(Backend) Check OpenAPI Breaking Changes** if that required check still shows the pre-label failure.
 5. Make **Breaking Change Label Guard** a required status check so an unauthorized label cannot merge during the window before the OpenAPI job re-runs.
 
+The detection gate and the guard are coupled by label name: `openapi-breaking-changes.yml` passes `override-label: breaking-change-approved` explicitly to the shared ansible/actions workflow instead of relying on its default, and the comment poster (`post-oasdiff-breaking-changes.ts`) fails if the detection results ever report a different label. Changing the label name therefore requires updating the guard workflow, the `override-label` input, and `TestOpenapiBreakingChangesWorkflow::test_pins_override_label_to_match_label_guard` together.
+
 GitHub has no native per-label permission; the label guard is the enforcement point. The contributor handbook for this process is in the [backend contributor guide](../../backend-contributing.md#breaking-change-override-process).
 
 ## CI Checks
