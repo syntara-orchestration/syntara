@@ -200,13 +200,23 @@ async def test_ep_delete_failure_uses_integration_error_response_and_preserves_i
         "unprocessable": "INTEGRATION_EP_INVALID_REQUEST",
         "invalid": "INTEGRATION_EP_INVALID_RESPONSE",
     }[failure]
+    expected_detail = {
+        "unavailable": "Execution Plane is unavailable. The integration deletion was not saved.",
+        "not_found": "Execution Plane could not find the cluster. The integration deletion was not saved.",
+        "conflict": "Execution Plane rejected the deletion because it conflicts with the cluster state.",
+        "unprocessable": "Execution Plane rejected the deletion request. The integration deletion was not saved.",
+        "invalid": "Execution Plane could not accept the integration deletion.",
+    }[failure]
     expected_retryable = failure in {"unavailable", "invalid"}
+    response_body = response.json()
     assert response.status_code == expected_status, response.text
     assert response.headers["content-type"] == "application/problem+json"
-    assert response.json()["code"] == expected_code
-    assert response.json()["retryable"] is expected_retryable
+    assert response_body["code"] == expected_code
+    assert response_body["detail"] == expected_detail
+    assert response_body["retryable"] is expected_retryable
     events = [call.args[0] for call in audit.call_args_list if isinstance(call.args[0], IntegrationDeleteEvent)]
     assert len(events) == 1
+    assert events[0].tools_deleted == 0
     assert events[0].error_type == (
         "ExecutionPlaneUnavailableError" if failure == "unavailable" else "ExecutionPlaneRejectedError"
     )

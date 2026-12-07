@@ -1318,7 +1318,7 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
                 IntegrationDeleteEvent(
                     integration_id=integration_id,
                     integration_name=integration_name,
-                    tools_deleted=tools_count,
+                    tools_deleted=0,
                     error_type=type(exc).__name__,
                 )
             )
@@ -1328,13 +1328,24 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
                     "INTEGRATION_EP_UNAVAILABLE",
                     "Execution Plane is unavailable. The integration deletion was not saved.",
                 ) from exc
-            if exc.status_code in {404, 409, 422}:
-                code = {
-                    404: "INTEGRATION_EP_CLUSTER_NOT_FOUND",
-                    409: "INTEGRATION_EP_CONFLICT",
-                    422: "INTEGRATION_EP_INVALID_REQUEST",
-                }[exc.status_code]
-                raise IntegrationClusterSyncError(exc.status_code, code, str(exc.detail or exc)) from exc
+            if exc.status_code == status.HTTP_404_NOT_FOUND:
+                raise IntegrationClusterSyncError(
+                    status.HTTP_404_NOT_FOUND,
+                    "INTEGRATION_EP_CLUSTER_NOT_FOUND",
+                    "Execution Plane could not find the cluster. The integration deletion was not saved.",
+                ) from exc
+            if exc.status_code == status.HTTP_409_CONFLICT:
+                raise IntegrationClusterSyncError(
+                    status.HTTP_409_CONFLICT,
+                    "INTEGRATION_EP_CONFLICT",
+                    "Execution Plane rejected the deletion because it conflicts with the cluster state.",
+                ) from exc
+            if exc.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY:
+                raise IntegrationClusterSyncError(
+                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    "INTEGRATION_EP_INVALID_REQUEST",
+                    "Execution Plane rejected the deletion request. The integration deletion was not saved.",
+                ) from exc
             raise IntegrationClusterSyncError(
                 502,
                 "INTEGRATION_EP_INVALID_RESPONSE",
