@@ -8,11 +8,11 @@ The caller is responsible for committing the transaction.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import structlog
-from sqlalchemy import update as sa_update
+from sqlalchemy import DateTime, func, literal_column
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlmodel import select
 
 from syntara.audit.dispatcher import AuditEventDispatcher
@@ -22,6 +22,7 @@ from syntara.auth.models.global_revocation_timestamp import GlobalRevocationTime
 from syntara.auth.session import create_session_store
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from uuid import UUID
 
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -52,17 +53,25 @@ async def set_global_revocation_timestamp(
         The revocation timestamp that was set.
 
     """
-    now = datetime.now(UTC)
-    stmt = (
-        sa_update(GlobalRevocationTimestamp)
-        .where(GlobalRevocationTimestamp.id == 1)  # type: ignore[arg-type]
-        .values(revoked_before=now, updated_at=now, updated_by=actor_username)
+    insert_stmt = pg_insert(GlobalRevocationTimestamp).values(
+        id=1,
+        revoked_before=func.now(),
+        updated_at=func.now(),
+        updated_by=actor_username,
     )
-    result = await db.execute(stmt)
-    if result.rowcount == 0:  # type: ignore[attr-defined]
-        existing = (await db.exec(select(GlobalRevocationTimestamp))).one_or_none()
-        if existing is None:
-            db.add(GlobalRevocationTimestamp(id=1, revoked_before=now, updated_at=now, updated_by=actor_username))
+    stmt = insert_stmt.on_conflict_do_update(
+        index_elements=["id"],
+        set_={
+            "revoked_before": func.greatest(
+                GlobalRevocationTimestamp.revoked_before,
+                insert_stmt.excluded.revoked_before,
+            ),
+            "updated_at": func.now(),
+            "updated_by": insert_stmt.excluded.updated_by,
+        },
+    ).returning(literal_column("revoked_before", type_=DateTime(timezone=True)))
+    result = await db.exec(stmt)
+    now: datetime = result.scalar_one()
 
     timestamp_str = now.isoformat()
     try:
