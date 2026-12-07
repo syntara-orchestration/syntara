@@ -1559,7 +1559,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     # Mapping from node type to activity name.
     # Approval is NOT in this map — it needs custom args and routing logic.
     _EXECUTOR_ACTIVITY_MAP: ClassVar[dict[str, str]] = {
-        NodeType.AAP_JOB_TEMPLATE: ActivityName.AAP_JOB_TEMPLATE_EP,
+        NodeType.AAP_JOB_TEMPLATE: ActivityName.AAP_JOB_TEMPLATE,
         NodeType.AAP_WORKFLOW_JOB_TEMPLATE: ActivityName.AAP_WORKFLOW_JOB_TEMPLATE,
         NodeType.HTTP_REQUEST: ActivityName.HTTP_REQUEST,
         NodeType.INTERNAL_ACTIVITY: ActivityName.INTERNAL_ACTIVITY,
@@ -2418,7 +2418,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     def _executor_activity_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
         """Build activity arguments that depend on the executor node type."""
         if node_type == NodeType.AAP_JOB_TEMPLATE:
-            return [self.execution_id, node_id, self._created_by_user_id]
+            # Keep the prior argument layout so scheduled and replayed AAP activities remain compatible.
+            return [self.execution_id, self._created_by_user_id]
         if _ep_supported_node_type(node_type, self._runtime_settings):
             extra_args: list[Any] = [self.execution_id, node_id]
             if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:

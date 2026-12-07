@@ -14,7 +14,8 @@ from syntara.workflow_core.models import AAPJobTemplateOutput, ActivityName
 from syntara.workflow_runtime.engines.models import AAPJobTemplateExecutorParameters
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import _dispatch_to_ep
 from syntara.workflow_runtime.engines.temporal.activities.output_mapping import dump_output
-from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
+from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPUT_BYTES_KEY, ENGINE_TIMEOUT_SECONDS_KEY
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
 from syntara.workflows.audit.aap_job_execution import emit_completed, emit_failed, emit_launched, is_failure_status
 
 if TYPE_CHECKING:
@@ -133,12 +134,11 @@ def _record_job_result(
     return {"output": dump_output(output, output_config)}
 
 
-@activity.defn(name=ActivityName.AAP_JOB_TEMPLATE_EP)
+@activity.defn(name=ActivityName.AAP_JOB_TEMPLATE)
 async def execute_aap_job_template_ep_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str,
-    canvas_node_id: str,
     created_by_user_id: str | None = None,
 ) -> dict[str, Any]:
     """Submit an AAP job-template Action and await its completion callback."""
@@ -158,11 +158,13 @@ async def execute_aap_job_template_ep_activity(
             logger.warning("Invalid created_by_user_id, audit events disabled", created_by_user_id=created_by_user_id)
 
     integration_context = _runtime_context(input_config)
+    canvas_node_id = strip_loop_iteration_suffixes(activity.info().activity_id)
     timeout_seconds = int(input_config.get(ENGINE_TIMEOUT_SECONDS_KEY, 3600))
     dispatch_config = dict(input_config)
     dispatch_config.update(_plugin_inputs(config, timeout_seconds))
     dispatch_config.pop("integration_id", None)
     dispatch_config.pop("execution_profile", None)
+    dispatch_config.pop(ENGINE_MAX_OUTPUT_BYTES_KEY, None)
 
     try:
         result = await _dispatch_to_ep(
