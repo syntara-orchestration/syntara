@@ -334,16 +334,19 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
         )
         return
 
-    should_resync = stored_fingerprint != current_fingerprint
-
-    if not should_resync:
+    if stored_fingerprint == current_fingerprint:
         return
 
-    from syntara.auth.passwords import hash_password  # noqa: PLC0415
+    # Encryption-key rotation changes the fingerprint without changing the mounted secret.
+    if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
+        _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+        logger.info(
+            "Refreshed bootstrap admin secret fingerprint without password change",
+            user_id=str(admin_user.id),
+        )
+        return
 
-    admin_user.password_hash = hash_password(secret_password)
-    _set_bootstrap_secret_fingerprint(admin_user, secret_password)
-    await _record_bootstrap_password_resync_security_effects(session, admin_user)
+    await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
     logger.info(
         "Resynced bootstrap admin password from current secret",
         user_id=str(admin_user.id),
@@ -353,25 +356,19 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
 async def _record_bootstrap_password_resync_security_effects(
     session: AsyncSession,
     admin_user: User,
+    secret_password: str,
 ) -> None:
     """Mirror reset-password side effects: revoke sessions, bump token_version, audit."""
     from syntara.audit.context_managers import actor_context  # noqa: PLC0415
     from syntara.audit.dispatcher import AuditEventDispatcher  # noqa: PLC0415
     from syntara.audit.emitter import AuditActorContext  # noqa: PLC0415
     from syntara.auth.audit.account_management import PasswordResetEvent  # noqa: PLC0415
+    from syntara.auth.passwords import hash_password  # noqa: PLC0415
     from syntara.auth.session import create_session_store  # noqa: PLC0415
     from syntara.core.models.principal import PrincipalType  # noqa: PLC0415
 
     store = create_session_store(session)
     revoked_count = await store.revoke_all_for_user(admin_user.id)
-    with actor_context(
-        actor=AuditActorContext(
-            actor_id=None,
-            actor_username=_SEED_RESET_ACTOR_USERNAME,
-            actor_type=PrincipalType.USER,
-        )
-    ):
-        await store.increment_token_version(admin_user.id)
 
     audit_event = PasswordResetEvent(
         actor_username=_SEED_RESET_ACTOR_USERNAME,
@@ -379,13 +376,25 @@ async def _record_bootstrap_password_resync_security_effects(
         target_username=admin_user.username,
         sessions_revoked=revoked_count,
     )
-    try:
-        AuditEventDispatcher.dispatch(audit_event)
-    except Exception:
-        logger.exception(
-            "Audit dispatch failed for bootstrap admin password resync",
-            user_id=str(admin_user.id),
+
+    with actor_context(
+        actor=AuditActorContext(
+            actor_id=None,
+            actor_username=_SEED_RESET_ACTOR_USERNAME,
+            actor_type=PrincipalType.USER,
         )
+    ):
+        admin_user.password_hash = hash_password(secret_password)
+        _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+        await session.flush()
+        await store.increment_token_version(admin_user.id)
+        try:
+            AuditEventDispatcher.dispatch(audit_event, session)
+        except Exception:
+            logger.exception(
+                "Audit dispatch failed for bootstrap admin password resync",
+                user_id=str(admin_user.id),
+            )
 
 
 def _fingerprint_bootstrap_secret(plain: str) -> str:

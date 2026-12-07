@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from pydantic import SecretStr
 
+from syntara.audit.emitter import AuditActorContext, actor_context_var
 from syntara.auth.audit.account_management import PasswordResetEvent
 from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_FIRST_NAME,
@@ -44,17 +45,52 @@ async def test_record_bootstrap_password_resync_security_effects() -> None:
         patch("syntara.auth.session.create_session_store", return_value=mock_store),
         patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch", mock_dispatch),
     ):
-        await _record_bootstrap_password_resync_security_effects(session, admin)
+        await _record_bootstrap_password_resync_security_effects(session, admin, _TEST_PASSWORD)
 
     mock_store.revoke_all_for_user.assert_awaited_once_with(admin.id)
     mock_store.increment_token_version.assert_awaited_once_with(admin.id)
+    session.flush.assert_awaited_once()
     mock_dispatch.assert_called_once()
+    assert mock_dispatch.call_args.args[1] is session
     event = mock_dispatch.call_args.args[0]
     assert isinstance(event, PasswordResetEvent)
     assert event.actor_username == "bootstrap-seed"
     assert event.actor_source == "seed"
     assert event.target_username == BOOTSTRAP_ADMIN_USERNAME
     assert event.sessions_revoked == 2
+
+
+@pytest.mark.asyncio
+async def test_record_bootstrap_password_resync_flush_runs_under_seed_actor() -> None:
+    """Password hash updates must flush under actor_context so CRUD audit is attributed."""
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+    )
+    session = AsyncMock()
+    seen_actor: AuditActorContext | None = None
+
+    async def capture_flush() -> None:
+        nonlocal seen_actor
+        seen_actor = actor_context_var.get()
+
+    session.flush = AsyncMock(side_effect=capture_flush)
+    mock_store = MagicMock()
+    mock_store.revoke_all_for_user = AsyncMock(return_value=0)
+    mock_store.increment_token_version = AsyncMock()
+
+    with (
+        patch("syntara.auth.session.create_session_store", return_value=mock_store),
+        patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch"),
+    ):
+        await _record_bootstrap_password_resync_security_effects(session, admin, _TEST_PASSWORD)
+
+    assert seen_actor is not None
+    assert seen_actor.actor_username == "bootstrap-seed"
 
 
 def test_fingerprint_bootstrap_secret_is_keyed() -> None:
@@ -97,7 +133,7 @@ async def test_record_bootstrap_password_resync_logs_when_audit_dispatch_fails()
         patch("syntara.audit.dispatcher.AuditEventDispatcher.dispatch", side_effect=RuntimeError("audit down")),
         patch("syntara.authz.seed.logger.exception") as mock_log,
     ):
-        await _record_bootstrap_password_resync_security_effects(session, admin)
+        await _record_bootstrap_password_resync_security_effects(session, admin, _TEST_PASSWORD)
 
     mock_log.assert_called_once()
 
@@ -141,3 +177,42 @@ async def test_maybe_resync_skips_when_fingerprint_unchanged() -> None:
 
     mock_effects.assert_not_awaited()
     assert admin.password_hash == "not-matching-hash"  # noqa: S105
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_refreshes_fingerprint_when_encryption_key_rotates() -> None:
+    """Fingerprint mismatch from key rotation must not rewrite a still-valid password."""
+    from syntara.auth.passwords import hash_password
+
+    stored_hash = hash_password(_TEST_PASSWORD)
+    rotated_key = "feedbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+    with patch(
+        "syntara.core.config.base.get_encryption_key",
+        return_value=SecretStr(rotated_key),
+    ):
+        stale_fingerprint = _fingerprint_bootstrap_secret(_TEST_PASSWORD)
+
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+        preferences={"bootstrap_admin_secret_fingerprint": stale_fingerprint},
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=_TEST_PASSWORD),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
+    assert admin.password_hash == stored_hash
+    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(_TEST_PASSWORD)
