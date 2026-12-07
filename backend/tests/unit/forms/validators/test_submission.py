@@ -8,6 +8,8 @@ from uuid import uuid4
 import pytest
 
 import syntara.forms.validators.submission as submission_module
+from syntara.core.constants import JsonbLimits
+from syntara.core.jsonb_limits import serialized_json_size
 from syntara.forms.exceptions import (
     FormDataValidationError,
     FormPromptAlreadyRespondedError,
@@ -17,7 +19,11 @@ from syntara.forms.exceptions import (
 from syntara.forms.models.api_models import FormPromptStatus
 from syntara.forms.models.form_fields import DateValue, FormDefinition, FormField
 from syntara.forms.models.form_prompt import FormPrompt
-from syntara.forms.validators.submission import validate_form_submission, validate_prompt_submission_state
+from syntara.forms.validators.submission import (
+    validate_form_submission,
+    validate_prompt_submission_state,
+    validate_submission_size,
+)
 
 _STATIC_OPTIONS: dict[str, Any] = {
     "source": "static",
@@ -111,6 +117,37 @@ class TestValidatePromptSubmissionState:
         prompt = _prompt(FormPromptStatus.PENDING, datetime.now(UTC) + timedelta(hours=1))
 
         validate_prompt_submission_state(prompt)
+
+
+class TestSubmissionSizeLimit:
+    """Aggregate response sizing uses the serialized UTF-8 JSON representation."""
+
+    def test_accepts_normal_and_exact_limit_payloads(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Payloads at or below the byte limit are accepted."""
+        exact_limit_payload = {"answer": "x" * 20}
+        max_bytes = serialized_json_size(exact_limit_payload)
+        monkeypatch.setattr(JsonbLimits, "MAX_FIELD_BYTES", max_bytes)
+
+        validate_submission_size({"answer": "ok"})
+        validate_submission_size(exact_limit_payload)
+
+    def test_rejects_payload_one_byte_over_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Payloads one serialized byte over the limit produce a form validation error."""
+        at_limit_payload = {"answer": "x" * 20}
+        oversized_payload = {"answer": "x" * 21}
+        max_bytes = serialized_json_size(at_limit_payload)
+        assert serialized_json_size(oversized_payload) == max_bytes + 1
+        monkeypatch.setattr(JsonbLimits, "MAX_FIELD_BYTES", max_bytes)
+
+        with pytest.raises(FormDataValidationError) as exc_info:
+            validate_submission_size(oversized_payload)
+
+        assert len(exc_info.value.errors) == 1
+        error = exc_info.value.errors[0]
+        assert error.code == "exceeds_payload_limit"
+        assert error.field == "response_data"
+        assert error.label == "Response"
+        assert error.message.startswith("Response exceeds maximum serialized size of")
 
 
 class TestSubmissionFlow:

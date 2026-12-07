@@ -11,7 +11,9 @@ from uuid import uuid4
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.core.constants import JsonbLimits
 from syntara.forms.exceptions import (
+    FormDataValidationError,
     FormPromptAlreadyRespondedError,
     FormPromptCancelledError,
     FormPromptExpiredError,
@@ -130,6 +132,36 @@ class TestFormPromptServiceSubmit:
         session.rollback.assert_awaited_once()
         session.commit.assert_not_awaited()
         session.get.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_submit_oversized_response_fails_before_update_or_signal(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An oversized response leaves the pending prompt untouched and sends no workflow signal."""
+        prompt_id = uuid4()
+        prompt = Mock(spec=FormPrompt)
+        prompt.id = prompt_id
+        prompt.status = FormPromptStatus.PENDING
+        prompt.timeout_at = None
+        prompt.form_definition = _MINIMAL_FORM_DEFINITION
+
+        service, session, _user = _make_service_with_user(prompt=prompt)
+        monkeypatch.setattr(JsonbLimits, "MAX_FIELD_BYTES", 1)
+
+        with (
+            patch(
+                "syntara.forms.services.form_prompt_service.validate_form_submission",
+                return_value={"field1": "test value"},
+            ),
+            patch("syntara.forms.clients.workflow_client.WorkflowApiClient") as client_class,
+            pytest.raises(FormDataValidationError),
+        ):
+            await service.submit(prompt_id, {"field1": "test value"})
+
+        assert session.exec.await_count == 1
+        session.commit.assert_not_awaited()
+        client_class.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_submit_success_updates_status(self) -> None:

@@ -58,7 +58,11 @@ from syntara.forms.models.api_models import (
 )
 from syntara.forms.models.form_prompt import FormPrompt, FormPromptListRead, FormPromptListResponse, FormPromptRead
 from syntara.forms.models.form_prompt_responders import FormPromptResponderGroup, FormPromptResponderUser
-from syntara.forms.validators.submission import validate_form_submission, validate_prompt_submission_state
+from syntara.forms.validators.submission import (
+    validate_form_submission,
+    validate_prompt_submission_state,
+    validate_submission_size,
+)
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
 from syntara.workflows.exceptions import ExecutionNotFoundError
@@ -724,7 +728,7 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
             FormPromptExpiredError: If prompt has expired
             FormPromptCancelledError: If prompt has been cancelled
             FormPromptAlreadyRespondedError: If prompt already has a response
-            FormDataValidationError: If form data fails validation
+            FormDataValidationError: If form data fails validation or exceeds the response size limit
 
         """
         # Load the prompt, validate its state, then validate the submitted fields.
@@ -735,6 +739,7 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
         await self._validate_responder(prompt)
         validate_prompt_submission_state(prompt)
         cleaned_data = validate_form_submission(prompt.form_definition, submitted_data)
+        validate_submission_size(cleaned_data)
 
         logger.info(
             "Validated form submission",
