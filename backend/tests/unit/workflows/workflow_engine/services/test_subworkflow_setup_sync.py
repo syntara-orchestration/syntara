@@ -1307,13 +1307,19 @@ class TestChildWorkflowCompletedTerminalizes:
         # Index entry consumed so a duplicate event cannot reprocess it.
         assert _CHILD_WF_ID not in self.metadata.subworkflow_child_index
 
-    def test_completed_with_errors_terminalizes_node(self) -> None:
+    def test_completed_with_errors_not_terminalized_left_to_finalizer(self) -> None:
+        # completed_with_errors is success in the parent engine ONLY when
+        # _SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH is active; the monitor cannot
+        # observe that per-execution patch state, so it defers to the finalizer.
         update = self._setup_non_looped()
         self.service._process_child_workflow_completed(
             _child_completed(20, _CHILD_WF_ID, {"status": "completed_with_errors"}), self.metadata
         )
-        assert update["status"] == ActivityStatus.COMPLETED
-        assert "node-A" in self.metadata.terminal_activity_ids
+        assert update["status"] == ActivityStatus.RUNNING
+        assert update["completed_at"] is None
+        assert "node-A" not in self.metadata.terminal_activity_ids
+        # Index entry preserved so the finalizer path still owns the node.
+        assert self.metadata.subworkflow_child_index.get(_CHILD_WF_ID) == 10
 
     def test_business_failed_child_not_terminalized(self) -> None:
         update = self._setup_non_looped()
@@ -1355,6 +1361,56 @@ class TestChildWorkflowCompletedTerminalizes:
             _child_completed(20, _CHILD_WF_ID, {"status": "completed"}), self.metadata
         )
         assert 10 not in self.metadata.pending_sync_event_ids
+
+    def test_duplicate_child_completed_is_idempotent(self) -> None:
+        update = self._setup_non_looped()
+        evt = _child_completed(20, _CHILD_WF_ID, {"status": "completed"})
+        self.service._process_child_workflow_completed(evt, self.metadata)
+        self.metadata.pending_sync_event_ids.discard(10)  # first sync flushed
+        # A duplicate event must not re-terminalize or re-enqueue a sync: the
+        # index entry was consumed, and the terminal-id guard also backstops it.
+        self.service._process_child_workflow_completed(evt, self.metadata)
+        assert update["status"] == ActivityStatus.COMPLETED
+        assert 10 not in self.metadata.pending_sync_event_ids
+        assert _CHILD_WF_ID not in self.metadata.subworkflow_child_index
+
+    def test_parallel_nodes_terminalize_independently_without_accumulation(self) -> None:
+        a = self._setup_non_looped(sched_id=10, wf_id=_CHILD_WF_ID)
+        self.service._process_activity_scheduled(_scheduled(30, f"{_PREFIX}node-C"), self.metadata)
+        self.service._process_activity_started(_started(31, 30), self.metadata)
+        self.service._process_activity_completed(
+            _completed(32, 30, _setup_result(temporal_workflow_id="child-wf-2")), self.metadata
+        )
+        c = self.metadata.pending_activity_updates[30]
+        assert set(self.metadata.subworkflow_child_index) == {_CHILD_WF_ID, "child-wf-2"}
+        # Completing one child terminalizes only its own node.
+        self.service._process_child_workflow_completed(
+            _child_completed(40, _CHILD_WF_ID, {"status": "completed"}), self.metadata
+        )
+        assert a["status"] == ActivityStatus.COMPLETED
+        assert c["status"] == ActivityStatus.RUNNING
+        # Completing the second drains the index to empty (no accumulation on a
+        # long-running parent that spawns many children over time).
+        self.service._process_child_workflow_completed(
+            _child_completed(41, "child-wf-2", {"status": "completed"}), self.metadata
+        )
+        assert c["status"] == ActivityStatus.COMPLETED
+        assert self.metadata.subworkflow_child_index == {}
+
+    def test_same_child_definition_distinct_executions_map_to_own_rows(self) -> None:
+        # Two nodes invoke the SAME published child; each gets a distinct child
+        # execution (distinct temporal_workflow_id), so correlation is unambiguous.
+        self._setup_non_looped(sched_id=10, wf_id="demo-child-exec-A")
+        self.service._process_activity_scheduled(_scheduled(30, f"{_PREFIX}node-C"), self.metadata)
+        self.service._process_activity_started(_started(31, 30), self.metadata)
+        self.service._process_activity_completed(
+            _completed(32, 30, _setup_result(temporal_workflow_id="demo-child-exec-B")), self.metadata
+        )
+        self.service._process_child_workflow_completed(
+            _child_completed(40, "demo-child-exec-B", {"status": "completed"}), self.metadata
+        )
+        assert self.metadata.pending_activity_updates[30]["status"] == ActivityStatus.COMPLETED
+        assert self.metadata.pending_activity_updates[10]["status"] == ActivityStatus.RUNNING
 
 
 class TestChildWorkflowCompletedLooped:

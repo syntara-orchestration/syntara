@@ -33,9 +33,11 @@ class ActivitySyncEventProcessorMixin:
     _SUBWORKFLOW_SETUP_PREFIX = "__internal__setup_sub_workflow_"
 
     # A Temporally-completed child can still be a business failure/cancel (it
-    # returns a status instead of raising); only these statuses terminalize the
-    # sub-workflow node mid-run. FAILED/CANCELLED stay owned by the finalizer.
-    _SUBWORKFLOW_SUCCESS_STATUSES = frozenset({"completed", "completed_with_errors"})
+    # returns a status instead of raising). Only a plain ``completed`` child --
+    # which the parent engine classifies as success unconditionally -- is
+    # terminalized here; ``completed_with_errors`` (whose success classification
+    # is patch-dependent in the parent, see _execute_sub_workflow_node), FAILED
+    # and CANCELLED stay owned by the finalizer so classification lives in one place.
 
     def _process_activity_scheduled(self, event: HistoryEvent, metadata: ExecutionMonitorMetadata) -> None:
         """Process ACTIVITY_TASK_SCHEDULED event."""
@@ -277,15 +279,23 @@ class ActivitySyncEventProcessorMixin:
         setup activity's still-pending update (status RUNNING) for that node.
 
         A Temporally-completed child can still be a business failure/cancel (it
-        returns a status instead of raising), so only a successful child status
-        terminalizes the node here; FAILED/CANCELLED stay owned by the finalizer so
-        continue-on-failure and failure classification remain in one place. The
-        finalizer remains the safety net for everything not closed here (looped
-        iterations, business failures, and missing/undecodable results).
+        returns a status instead of raising), so only a child status of
+        ``completed`` terminalizes the node here. ``completed_with_errors`` is
+        deliberately excluded: the parent engine only classifies it as success
+        when ``_SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH`` is active, and this
+        monitor cannot observe that per-execution patch state -- so it is left to
+        the finalizer, which applies the parent's own (patch-aware) outcome.
+        FAILED/CANCELLED likewise stay finalizer-owned so continue-on-failure and
+        failure classification remain in one place. The finalizer remains the
+        safety net for everything not closed here (looped iterations,
+        ``completed_with_errors``, business failures, and missing/undecodable
+        results).
         """
+        # ``child_workflow_execution_completed_event_attributes`` is a proto3
+        # message field (never None); the monitor only dispatches this handler for
+        # EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED, so an empty/wrong event is
+        # caught by the ``workflow_id`` guard below rather than a None check.
         attrs = event.child_workflow_execution_completed_event_attributes
-        if attrs is None:
-            return
         workflow_execution = attrs.workflow_execution
         workflow_id = workflow_execution.workflow_id if workflow_execution else None
         if not workflow_id:
@@ -297,7 +307,7 @@ class ActivitySyncEventProcessorMixin:
         if update is None or update.get("activity_id") in metadata.terminal_activity_ids:
             return
         child_status = self._decode_child_result_status(attrs, self.temporal_client.data_converter.payload_codec)
-        if child_status not in self._SUBWORKFLOW_SUCCESS_STATUSES:
+        if child_status != "completed":
             return
         update["status"] = ActivityStatus.COMPLETED
         update["completed_at"] = ensure_timezone_aware(event.event_time)
