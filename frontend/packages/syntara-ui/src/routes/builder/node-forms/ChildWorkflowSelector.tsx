@@ -305,14 +305,15 @@ function SelectedWorkflowTriggerFields({
   triggerLabelHelp?: ReactElement
 }>) {
   const triggers = selectedOption?.triggers ?? []
-  if (triggers.length === 1) {
+  const selectedTriggerExists = triggers.some((trigger) => trigger.trigger_node_id === selectedTriggerNodeId)
+  if (triggers.length === 1 && (!selectedTriggerNodeId || selectedTriggerExists)) {
     return (
       <StackItem>
         <StaticInvocationTrigger trigger={triggers[0]} labelHelp={triggerLabelHelp} />
       </StackItem>
     )
   }
-  if (triggers.length > 1 && selectedOption) {
+  if (triggers.length > 0 && selectedOption) {
     return (
       <StackItem>
         <InvocationTriggerSelector
