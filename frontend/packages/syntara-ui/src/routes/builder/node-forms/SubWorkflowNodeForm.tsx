@@ -59,8 +59,7 @@ const subWorkflowFormSchema = z.object({
 })
 
 function resolveSelectedTrigger(triggers: InvocationTrigger[], triggerNodeId: string): InvocationTrigger | undefined {
-  const selectedTrigger = triggers.find((trigger) => trigger.trigger_node_id === triggerNodeId)
-  if (selectedTrigger) return selectedTrigger
+  if (triggerNodeId) return triggers.find((trigger) => trigger.trigger_node_id === triggerNodeId)
   return triggers.length === 1 ? triggers[0] : undefined
 }
 
@@ -131,6 +130,19 @@ function ChildExecutionPermissionPreview({
 
 function getInvocationTriggers(invocation: WorkflowSelectorState): InvocationTrigger[] {
   return invocation.selectedSchema?.triggers ?? invocation.selectedOption?.triggers ?? []
+}
+
+function hasUnavailableTriggerSelection(
+  invocation: WorkflowSelectorState,
+  triggers: InvocationTrigger[],
+  triggerNodeId: string
+): boolean {
+  return Boolean(
+    triggerNodeId &&
+    invocation.selectedSchema?.is_eligible &&
+    triggers.length > 0 &&
+    !triggers.some((trigger) => trigger.trigger_node_id === triggerNodeId)
+  )
 }
 
 function hasExplicitEmptyInputSchema(trigger?: InvocationTrigger): boolean {
@@ -207,6 +219,7 @@ function WorkflowSelectionFields({
   workflowId,
   triggerNodeId,
   hasTriggers,
+  isTriggerUnavailable,
   isVersionView,
 }: Readonly<{
   methods: SubWorkflowMethods
@@ -214,6 +227,7 @@ function WorkflowSelectionFields({
   workflowId: string
   triggerNodeId: string
   hasTriggers: boolean
+  isTriggerUnavailable: boolean
   isVersionView: boolean
 }>) {
   return (
@@ -281,6 +295,16 @@ function WorkflowSelectionFields({
               retry
             </Button>
             .
+          </Alert>
+        </StackItem>
+      )}
+      {workflowId && isTriggerUnavailable && (
+        <StackItem>
+          <Alert variant="warning" isInline title="The configured Sub-workflow Trigger is unavailable.">
+            The child’s current published version no longer exposes trigger “{triggerNodeId}”.{' '}
+            {isVersionView
+              ? 'This saved version still references that trigger.'
+              : 'Select an available trigger to update this step; the saved reference will not change automatically.'}
           </Alert>
         </StackItem>
       )}
@@ -393,6 +417,7 @@ export function SubWorkflowNodeForm({
   })
   const triggers = getInvocationTriggers(invocation)
   const selectedTrigger = resolveSelectedTrigger(triggers, triggerNodeId)
+  const isTriggerUnavailable = hasUnavailableTriggerSelection(invocation, triggers, triggerNodeId)
   const hasNoDeclaredInputs = hasExplicitEmptyInputSchema(selectedTrigger)
   const canConfigureInputMapping =
     Boolean(workflowId) && invocation.selectedSchema?.is_eligible === true && selectedTrigger !== undefined
@@ -448,6 +473,7 @@ export function SubWorkflowNodeForm({
           workflowId={workflowId}
           triggerNodeId={triggerNodeId}
           hasTriggers={triggers.length > 0}
+          isTriggerUnavailable={isTriggerUnavailable}
           isVersionView={isVersionView}
         />
       </StackItem>

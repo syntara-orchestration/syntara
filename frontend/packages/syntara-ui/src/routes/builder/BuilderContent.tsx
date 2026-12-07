@@ -275,9 +275,11 @@ export function BuilderContent(props: BuilderContentProps) {
     breakingChanges,
     contractChanges,
     parentWorkflows,
+    isPublishReviewFailed,
     confirmPublish,
     cancelBreakingChangeWarning,
     reviewOutputContract,
+    reviewOutputContractForPublish,
     triggerRemovalConfirmDialog: publishTriggerRemovalDialog,
   } = usePublishWorkflow({
     workflowId,
@@ -287,6 +289,15 @@ export function BuilderContent(props: BuilderContentProps) {
     expectedVersion: loadedVersion,
     onConflict: handleConflict('publish'),
     onVersionUpdated,
+    onValidationFindings: (errors) => {
+      if (errors.length === 0) {
+        dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
+        useWorkflowStore.getState().setValidationErrorCount(0)
+        return
+      }
+      dispatch({ type: 'SET_VALIDATION_ERRORS', payload: errors })
+      useWorkflowStore.getState().setValidationErrorCount(errors.length)
+    },
   })
 
   const handleSaveWithOutputContractReview = useCallback(
@@ -302,6 +313,9 @@ export function BuilderContent(props: BuilderContentProps) {
     },
     [handleSaveWorkflow, isNew, reviewOutputContract, workflow?.published_version_id]
   )
+  const handleReviewOutputContractOnPublishOpen = useCallback(() => {
+    detachPromise(reviewOutputContractForPublish())
+  }, [reviewOutputContractForPublish])
   const guardedSaveWorkflow = useGuardedSaveWorkflow({
     handleSaveWorkflow: handleSaveWithOutputContractReview,
     isNodeEditorOpen,
@@ -639,11 +653,15 @@ export function BuilderContent(props: BuilderContentProps) {
                   publishedVersionId={workflow?.published_version_id ?? null}
                   currentVersionId={workflow?.version?.id}
                   isPublishing={isPublishing}
+                  isCheckingContractChanges={isCheckingBreakingChanges}
+                  isPublishDisabled={isPublishReviewFailed}
+                  hasContractReviewError={isPublishReviewFailed}
                   breakingChanges={breakingChanges}
                   contractChanges={contractChanges}
                   parentWorkflows={parentWorkflows}
                   onConfirmPublish={confirmPublish}
                   onCancelBreakingChanges={cancelBreakingChangeWarning}
+                  onReviewOutputContract={handleReviewOutputContractOnPublishOpen}
                   ProjectSelector={ProjectSelector}
                   dispatch={dispatch}
                   markDirty={markDirty}

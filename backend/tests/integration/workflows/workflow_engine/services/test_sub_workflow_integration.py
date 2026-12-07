@@ -49,6 +49,7 @@ from syntara.workflows.workflow_engine.services.temporal_execution_service impor
 _CHILD_WF_ID = uuid4()
 _CHILD_VERSION_ID = uuid4()
 _CHILD_PROJECT_ID = uuid4()
+_PARENT_WORKFLOW_ID = uuid4()
 _CHILD_CREATED_BY = uuid4()
 _PARENT_EXECUTION_ID = str(uuid4())
 _PARENT_USER_ID = str(uuid4())
@@ -166,7 +167,7 @@ class _MockSession:
         if model_name == "WorkflowVersion" and str(_id) == str(_CHILD_VERSION_ID):
             return self._child_version
         if model_name == "Execution" and str(_id) == _PARENT_EXECUTION_ID:
-            return SimpleNamespace(project_id=_CHILD_PROJECT_ID)
+            return SimpleNamespace(project_id=_CHILD_PROJECT_ID, workflow_id=_PARENT_WORKFLOW_ID)
         return None
 
     def add(self, _obj: object) -> None:
@@ -388,6 +389,7 @@ async def _run_parent_workflow(
     workflow_def: dict[str, Any] | None = None,
     workflow_name: str = "sub-wf-integration",
     child_workflow_def: dict[str, Any] | None = None,
+    workflow_metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Start a parent workflow and return its raw result."""
     from temporalio.testing import WorkflowEnvironment
@@ -410,7 +412,7 @@ async def _run_parent_workflow(
             trigger_node_id="trigger",
             include_node_results=True,
             execution_id=_PARENT_EXECUTION_ID,
-            workflow_metadata=_parent_workflow_metadata(),
+            workflow_metadata=workflow_metadata or _parent_workflow_metadata(),
         )
         handle = temporal_env.client.get_workflow_handle(start.temporal_workflow_id)
         raw: dict[str, Any] = await asyncio.wait_for(handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
@@ -523,6 +525,7 @@ class TestSubWorkflowLifecycle:
         assert str(child.created_by) != str(_CHILD_CREATED_BY)
         # Lineage metadata points back at the parent execution.
         assert child.execution_metadata["parent_execution_id"] == _PARENT_EXECUTION_ID
+        assert child.execution_metadata["subworkflow_invocation_started_at"]
 
     async def test_trigger_in_completed_activities(self, temporal_env: object) -> None:
         """The manual trigger node appears in completed_activities."""
@@ -744,6 +747,28 @@ def _parent_workflow_def_child_failure_cof() -> dict[str, Any]:
             {"from": "sub_wf_node", "to": "downstream_script"},
         ],
     }
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+class TestSubWorkflowDepthGuard:
+    """Keep the runtime nesting-depth check active as a publication-time fallback."""
+
+    async def test_depth_ten_fails_before_a_child_execution_is_started(self, temporal_env: object) -> None:
+        _CAPTURED_ADDS.clear()
+        metadata = _parent_workflow_metadata()
+        metadata["sub_workflow_depth"] = 10
+
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_name="sub-wf-depth-guard",
+            workflow_metadata=metadata,
+        )
+
+        assert result["status"] == "failed"
+        assert "sub_wf_node" in result["failed_activities"]
+        assert "nesting depth 10 exceeds maximum (10)" in result["failed_activities"]["sub_wf_node"]
+        assert _CAPTURED_ADDS == []
 
 
 @pytest.mark.integration
