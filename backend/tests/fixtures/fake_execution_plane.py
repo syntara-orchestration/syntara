@@ -26,12 +26,12 @@ class FakeExecutionPlaneHttpClient:
         *,
         timeout: float | None = None,
         on_completion: Callable[[UUID, str, dict[str, Any], dict[str, Any]], Coroutine[Any, Any, None]] | None = None,
+        completion_tasks: list[asyncio.Task[None]] | None = None,
     ) -> None:
-        """Accept the production client's request timeout configuration."""
+        """Use the fixture's completion handler and retain background completion tasks."""
         self.timeout = timeout
         self.on_completion = on_completion
-        self.work_items: dict[UUID, dict[str, Any]] = {}
-        self._completion_tasks: set[asyncio.Task[None]] = set()
+        self.completion_tasks = completion_tasks if completion_tasks is not None else []
 
     async def __aenter__(self) -> Self:
         """Mirror the production client's async context-manager contract."""
@@ -41,38 +41,19 @@ class FakeExecutionPlaneHttpClient:
         """Close no resources because the test transport is in-process."""
 
     async def submit_command(self, message: MessageEnvelope) -> TransportReceipt:
-        """Execute the shared work command and return its receipt."""
+        """Return acceptance without work state; complete the activity independently."""
         payload = WorkExecute.model_validate(message.command.payload)
-        result, status = await execute_fixture_script(payload.model_dump(mode="json"))
-        self.work_items[payload.work_item_id] = {
-            "id": str(payload.work_item_id),
-            "status": status,
-            "result": result,
-            "runtime_context": payload.runtime_context,
-        }
+
+        async def complete() -> None:
+            result, status = await execute_fixture_script(payload.model_dump(mode="json"))
+            if self.on_completion is not None:
+                await self.on_completion(payload.work_item_id, status, result, payload.runtime_context)
+
+        self.completion_tasks.append(asyncio.create_task(complete()))
         return TransportReceipt(
             message_id=message.message_id,
             resource=ResourceReference(kind="work_item", resource_id=payload.work_item_id),
         )
-
-    async def get_work_item(self, *, work_item_id: UUID) -> dict[str, Any]:
-        """Read the separate resource state following a command receipt."""
-        response = self.work_items[work_item_id]
-        if self.on_completion is not None and response["status"] in {"completed", "failed", "cancelled"}:
-            task = asyncio.create_task(
-                self.on_completion(
-                    work_item_id,
-                    str(response["status"]),
-                    response["result"],
-                    response["runtime_context"],
-                )
-            )
-            self._completion_tasks.add(task)
-            task.add_done_callback(self._completion_tasks.discard)
-            # Let the callback complete the Temporal activity instead of racing
-            # it with an immediate result that bypasses output validation.
-            return {"id": response["id"], "status": "running", "result": None}
-        return response
 
 
 async def execute_fixture_script(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
@@ -98,7 +79,10 @@ async def execute_fixture_script(payload: dict[str, Any]) -> tuple[dict[str, Any
         stderr=asyncio.subprocess.PIPE,
         env=environment,
     )
-    timeout = max(1, int(input_config.get("_engine_timeout_seconds", 300)))
+    timeout = max(
+        1,
+        int(payload.get("invocation", {}).get("timeout_seconds", input_config.get("_engine_timeout_seconds", 300))),
+    )
     try:
         stdout_bytes, stderr_bytes = await asyncio.wait_for(process.communicate(), timeout=timeout)
     except TimeoutError:
