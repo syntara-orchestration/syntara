@@ -308,6 +308,20 @@ describe('toExecutionTargetUpdateBody', () => {
   it('returns an empty object when nothing is dirty', () => {
     expect(toExecutionTargetUpdateBody(formData, {})).toEqual({})
   })
+
+  it('sends node_selectors as an empty array when all selector rows are cleared', () => {
+    const clearedSelectors = {
+      ...formData,
+      nodeSelectors: EXECUTION_TARGET_FORM_DEFAULT_VALUES.nodeSelectors,
+    }
+    expect(toExecutionTargetUpdateBody(clearedSelectors, { nodeSelectors: [{ key: true }] })).toEqual({
+      placement: {
+        type: 'kubernetes',
+        namespace: 'new-ns',
+        node_selectors: [],
+      },
+    })
+  })
 })
 
 describe('mapExecutionTargetUpdateFieldPath', () => {

@@ -34,6 +34,7 @@ from syntara.api.constants import (
     API_V1_VERSION,
 )
 from syntara.api.execution_plane_facade import router as ep_router
+from syntara.api.openapi_filters import remove_internal_workflow_node_schemas
 from syntara.audit.lifecycle import start_audit_subsystems, stop_audit_subsystems
 from syntara.audit.middleware import AuditMiddleware
 from syntara.audit.registration import discover_and_register_all_handlers
@@ -749,7 +750,9 @@ if _settings.enable_api_docs:
     @app.get(API_DOCS_V1_OPENAPI_PATH, tags=["API Docs"], include_in_schema=False)
     async def api_v1_openapi() -> dict[str, Any]:
         """Return the OpenAPI spec for API v1."""
-        return app.openapi()
+        spec = app.openapi()
+        remove_internal_workflow_node_schemas(spec)
+        return spec
 
     @app.get("/docs", tags=["API Docs"], include_in_schema=False)
     async def docs_redirect() -> RedirectResponse:
@@ -829,6 +832,7 @@ def export_openapi() -> None:
     Run with: python -m syntara.api.main --export-openapi
     """
     spec = app.openapi()
+    remove_internal_workflow_node_schemas(spec)
     docs_dir = Path("docs")
     docs_dir.mkdir(exist_ok=True)
 

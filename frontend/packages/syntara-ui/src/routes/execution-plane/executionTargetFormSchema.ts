@@ -105,21 +105,28 @@ export function parseNodeSelectorPairs(selectors: readonly string[]): ExecutionT
 
 function buildKubernetesPlacement(
   data: ExecutionTargetFormData,
-  options?: { tolerations?: string[] }
+  options?: { tolerations?: string[]; includeEmptyNodeSelectors?: boolean }
 ): KubernetesTargetPlacement {
   const node_selectors = data.nodeSelectors
     .map((pair) => ({ key: pair.key.trim(), value: pair.value.trim() }))
     .filter((pair) => pair.key.length > 0)
     .map((pair) => `${pair.key}=${pair.value}`)
 
-  return {
+  const placement: KubernetesTargetPlacement = {
     type: 'kubernetes',
     namespace: data.namespace.trim(),
-    ...(node_selectors.length > 0 ? { node_selectors } : {}),
-    // Form does not edit tolerations; re-send existing ones when rebuilding placement
-    // so a namespace/selector PATCH does not wipe them on the server.
-    ...(options?.tolerations !== undefined ? { tolerations: options.tolerations } : {}),
   }
+  if (node_selectors.length > 0) {
+    placement.node_selectors = node_selectors
+  } else if (options?.includeEmptyNodeSelectors) {
+    placement.node_selectors = []
+  }
+  // Form does not edit tolerations; re-send existing ones when rebuilding placement
+  // so a namespace/selector PATCH does not wipe them on the server.
+  if (options?.tolerations !== undefined) {
+    placement.tolerations = options.tolerations
+  }
+  return placement
 }
 
 function getExistingKubernetesTolerations(target: ExecutionTargetRead | undefined): string[] | undefined {
@@ -171,8 +178,10 @@ export function toExecutionTargetCreateBody(data: ExecutionTargetFormData): Exec
  * `is_default` is included only when promoting a non-default target (the current default
  * cannot be unchecked in the form; clearing default is a server-side conflict).
  *
- * When placement is rebuilt, pass `existingTarget` so kubernetes kubernetes `tolerations`
- * are preserved (the form does not expose that field).
+ * When placement is rebuilt, pass `existingTarget` so kubernetes `tolerations` are preserved
+ * (the form does not expose that field).
+ * When placement is dirty, `node_selectors` must be included explicitly — use `[]` to clear
+ * selectors; omitting `placement` preserves the server's stored list.
  */
 export function toExecutionTargetUpdateBody(
   data: ExecutionTargetFormData,
@@ -194,6 +203,7 @@ export function toExecutionTargetUpdateBody(
   if (placementDirty) {
     body.placement = buildKubernetesPlacement(data, {
       tolerations: getExistingKubernetesTolerations(existingTarget),
+      includeEmptyNodeSelectors: true,
     })
   }
 
