@@ -1576,6 +1576,42 @@ export interface components {
         'application/problem+json': components['schemas']['ErrorData']
       }
     }
+    /** @description Bad Gateway */
+    BadGatewayError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/provider-error",
+         *       "title": "Provider Error",
+         *       "detail": "An upstream provider rejected the request or returned an invalid response",
+         *       "code": "PROVIDER_ERROR",
+         *       "retryable": false
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
+    /** @description Service Unavailable */
+    ServiceUnavailableError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/service-unavailable",
+         *       "title": "Service Unavailable",
+         *       "detail": "The service is temporarily unavailable. Try again later",
+         *       "code": "SERVICE_UNAVAILABLE",
+         *       "retryable": true
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
   }
   parameters: {
     /** @description Maximum number of results per page */
@@ -1730,6 +1766,8 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+      502: components['responses']['BadGatewayError']
+      503: components['responses']['ServiceUnavailableError']
     }
   }
   update_integration: {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -15286,6 +15286,40 @@
                   "title": "Internal Server Error",
                   "detail": "An unexpected error occurred",
                   "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/provider-error",
+                  "title": "Provider Error",
+                  "detail": "An upstream provider rejected the request or returned an invalid response",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/service-unavailable",
+                  "title": "Service Unavailable",
+                  "detail": "The service is temporarily unavailable. Try again later",
+                  "code": "SERVICE_UNAVAILABLE",
                   "retryable": true
                 }
               }

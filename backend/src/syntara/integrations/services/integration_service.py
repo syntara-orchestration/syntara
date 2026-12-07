@@ -1310,7 +1310,36 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
         integration_name = integration.name
         tools_count = await self._count_linked_tools(integration_id)
 
-        await delete_integration_cluster(integration)
+        try:
+            await delete_integration_cluster(integration)
+        except (ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError) as exc:
+            await self.session.rollback()
+            AuditEventDispatcher.dispatch(
+                IntegrationDeleteEvent(
+                    integration_id=integration_id,
+                    integration_name=integration_name,
+                    tools_deleted=tools_count,
+                    error_type=type(exc).__name__,
+                )
+            )
+            if isinstance(exc, ExecutionPlaneUnavailableError):
+                raise IntegrationClusterSyncError(
+                    503,
+                    "INTEGRATION_EP_UNAVAILABLE",
+                    "Execution Plane is unavailable. The integration deletion was not saved.",
+                ) from exc
+            if exc.status_code in {404, 409, 422}:
+                code = {
+                    404: "INTEGRATION_EP_CLUSTER_NOT_FOUND",
+                    409: "INTEGRATION_EP_CONFLICT",
+                    422: "INTEGRATION_EP_INVALID_REQUEST",
+                }[exc.status_code]
+                raise IntegrationClusterSyncError(exc.status_code, code, str(exc.detail or exc)) from exc
+            raise IntegrationClusterSyncError(
+                502,
+                "INTEGRATION_EP_INVALID_RESPONSE",
+                "Execution Plane could not accept the integration deletion.",
+            ) from exc
 
         await self._hard_delete_linked_tool_params(integration_id)
         await self._hard_delete_linked_tools(integration_id)

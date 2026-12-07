@@ -311,6 +311,10 @@ paths:
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
         "500":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "502":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadGatewayError"
+        "503":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ServiceUnavailableError"
         "429":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
 
