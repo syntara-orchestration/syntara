@@ -105,6 +105,10 @@ async def test_preflight_uses_the_integration_transport(
         await service.test_unsaved(uuid4(), params)
 
     resolve.assert_awaited_once_with(
-        service.session, service.secret_service, runtime_credential_id=params.credential_id, security_protocol=protocol
+        service.session,
+        service.secret_service,
+        runtime_credential_id=params.credential_id,
+        security_protocol=protocol,
+        insecure_skip_tls_verify=config.insecure_skip_tls_verify,
     )
     probe.assert_awaited_once_with(config, login, params.topic)

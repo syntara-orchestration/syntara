@@ -6,8 +6,8 @@ Three layers:
   fake clock, so every readiness rule and failure path runs without containers.
 * Makefile wiring tests run the ``make services-run`` recipe with stubbed
   ``podman-compose`` and wait commands. They check that the services come from
-  ``podman-compose.yml`` and that the wait step runs after ``up`` with exactly
-  the same services.
+  ``podman-compose.yml`` and that the wait step runs after ``up`` for every
+  started service except the opt-in event stream consumer.
 * Real-podman tests start throwaway compose projects and run the tool as a
   subprocess. They are opt-in (``SYNTARA_TEST_WITH_PODMAN=1``) because they
   need a podman machine and pull a small image.
@@ -857,7 +857,7 @@ def _expected_services(profiles: set[str], exclude: set[str]) -> list[str]:
     ]
 
 
-def test_services_run_waits_for_the_same_services_it_starts(tmp_path: Path) -> None:
+def test_services_run_waits_for_started_services_except_eventstream_consumer(tmp_path: Path) -> None:
     result = _run_services_run(tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     [up] = _commands(result, "COMPOSE")
@@ -868,8 +868,8 @@ def test_services_run_waits_for_the_same_services_it_starts(tmp_path: Path) -> N
     waited = _services_after(wait, "--timeout")[1:]  # drop the timeout value
 
     assert prefixes.index("WAIT") > prefixes.index("COMPOSE"), "the wait must run after the services are started"
-    assert started, "services-run must name the services it starts"
-    assert waited == started
+    assert "eventstream-consumer" in started, "services-run must start the event stream consumer"
+    assert waited == [service for service in started if service != "eventstream-consumer"]
     assert wait[wait.index("--project") + 1] == "wiring-test", "waits on the same compose project"
     assert wait[wait.index("--timeout") + 1] == "123", "SERVICES_WAIT_TIMEOUT is honored"
     assert up[up.index("-p") + 1] == "wiring-test"

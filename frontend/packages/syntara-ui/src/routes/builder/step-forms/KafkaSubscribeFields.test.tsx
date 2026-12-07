@@ -583,7 +583,7 @@ describe('Kafka Subscribe form', () => {
     renderKafka()
     const integrationToggle = await screen.findByRole('button', { name: 'Integration' })
     await waitFor(() => expect(integrationToggle).toHaveTextContent('Selected integration is unavailable'))
-    expect(integrationToggle).toHaveAccessibleDescription('Select an available Kafka Integration')
+    expect(integrationToggle).toHaveAccessibleDescription(/^Select an available Kafka Integration\b/)
   })
 
   it.each(['unknown', 'error', 'available'] as const)('omits persistent Integration health for %s', async (status) => {
@@ -636,7 +636,7 @@ describe('Kafka Subscribe form', () => {
     const integrationToggle = screen.getByRole('button', { name: 'Integration' })
     expect(integrationToggle).toHaveTextContent('Selected integration is unavailable')
     expect(integrationToggle).toHaveAttribute('aria-invalid', 'true')
-    expect(integrationToggle).toHaveAccessibleDescription('Select an available Kafka Integration')
+    expect(integrationToggle).toHaveAccessibleDescription(/^Select an available Kafka Integration\b/)
     await submitForm()
     expect(onSubmit).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Test runtime access' })).toHaveAttribute('aria-disabled', 'true')

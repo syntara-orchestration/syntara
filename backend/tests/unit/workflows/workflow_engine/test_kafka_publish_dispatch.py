@@ -105,13 +105,10 @@ async def test_cloud_event_context_is_frozen_before_preparation_and_new_for_each
         "ce_type": "${trigger.event_type}",
         "ce_source": "${trigger.source}",
     }
-    resolved = {
-        **parameters,
-        "ce_type": "com.example.completed",
-        "ce_source": "/workflows/orders",
-        "payload": None,
-        "headers": [],
-    }
+    engine.resolver.set_namespace(
+        "trigger",
+        {"event_type": "com.example.completed", "source": "/workflows/orders", "payload": None, "headers": []},
+    )
 
     async def execute(function: object, *, args: list[Any], **_options: object) -> dict[str, Any]:
         if function == prepare_kafka_publish:
@@ -121,8 +118,8 @@ async def test_cloud_event_context_is_frozen_before_preparation_and_new_for_each
     call.side_effect = execute
     node = ActivityNode("publish", "kafka_publish", parameters)
 
-    await engine._dispatch_kafka_publish(node, resolved, 30)
-    await engine._dispatch_kafka_publish(node, resolved, 30)
+    await engine._dispatch_kafka_publish(node, None, 30)
+    await engine._dispatch_kafka_publish(node, None, 30)
 
     first = call.await_args_list[0].kwargs["args"][4]
     second = call.await_args_list[2].kwargs["args"][4]

@@ -121,7 +121,8 @@ describe('CredentialFormSelects', () => {
       await user.click(screen.getByRole('button', { name: 'Credential type' }))
 
       expect(screen.getByRole('listbox', { name: 'Credential type options' })).toBeInTheDocument()
-      expect(await axe(baseElement)).toHaveNoViolations()
+      // PatternFly mounts the menu under document.body. This component test has no page landmarks.
+      expect(await axe(baseElement, { rules: { region: { enabled: false } } })).toHaveNoViolations()
     })
   })
 })

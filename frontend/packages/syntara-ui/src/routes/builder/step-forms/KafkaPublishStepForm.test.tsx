@@ -206,7 +206,7 @@ describe('Kafka Publish builder', () => {
           taskData={{ id: 'publish', type: ActivityTypeEnum.KAFKA_PUBLISH, parameters }}
           onClose={vi.fn()}
         />
-        <Button type="submit" form="kafka-publish-node-form">
+        <Button type="submit" form="kafka-publish-step-form">
           Save
         </Button>
       </>
@@ -226,7 +226,7 @@ describe('Kafka Publish builder', () => {
     render(
       <>
         <KafkaPublishStepDetails taskData={saved} onClose={vi.fn()} />
-        <Button type="submit" form="kafka-publish-node-form">
+        <Button type="submit" form="kafka-publish-step-form">
           Save
         </Button>
       </>
@@ -254,7 +254,7 @@ describe('Kafka Publish builder', () => {
             headers: [{ name: 'CE_ID', encoding: 'utf-8', value: 'override' }],
           }}
         />
-        <Button type="submit" form="kafka-publish-node-form">
+        <Button type="submit" form="kafka-publish-step-form">
           Save
         </Button>
       </>

@@ -247,7 +247,8 @@ def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> None:
     # Keep direct app-state lookups consistent with Depends(get_authz_evaluator).
     # Keep the provider identity stable: routers discovered during this fixture
     # must not capture a getter bound to this test's evaluator.
-    monkeypatch.setattr(app.state, "authz_evaluator", mock_evaluator, raising=False)
+    # State stores attributes in a mapping that monkeypatch.setattr cannot restore.
+    monkeypatch.setitem(app.state._state, "authz_evaluator", mock_evaluator)
     overrides = app.dependency_overrides.copy()
     overrides[get_authz_evaluator] = lambda: mock_evaluator
     monkeypatch.setattr(app, "dependency_overrides", overrides)
