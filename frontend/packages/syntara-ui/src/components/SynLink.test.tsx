@@ -22,6 +22,14 @@ describe('SynLink', () => {
     )
   })
 
+  it('allows a typed destination to receive keyboard focus', async () => {
+    const user = userEvent.setup()
+    render(<SynLink to={getUserDetailDestination('u-123')}>User detail</SynLink>)
+
+    await user.tab()
+    expect(screen.getByRole('link', { name: 'User detail' })).toHaveFocus()
+  })
+
   it('applies PatternFly link button classes', () => {
     render(<SynLink to="/path">Link</SynLink>)
     const link = screen.getByRole('link', { name: 'Link' })
