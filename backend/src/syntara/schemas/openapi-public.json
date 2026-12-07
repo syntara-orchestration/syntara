@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -45674,19 +45674,13 @@
             "default": false
           },
           "ca_certificate": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Ca Certificate",
-            "description": "PEM-encoded CA certificate to trust for this integration's TLS connections."
+            "description": "PEM-encoded CA certificate required to trust the OpenShift API's TLS connections."
           }
         },
         "required": [
+          "ca_certificate",
           "base_url"
         ],
         "title": "OpenShiftConfiguration",

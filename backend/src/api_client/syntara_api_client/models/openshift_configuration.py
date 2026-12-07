@@ -16,23 +16,25 @@ class OpenShiftConfiguration:
 
     Attributes:
         base_url (str): OpenShift Kubernetes API URL
+        ca_certificate (str): PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.
         integration_type (Literal['openshift'] | Unset):  Default: 'openshift'.
         allow_http (bool | Unset): Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted
             for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback. Default:
             False.
         insecure_skip_tls_verify (bool | Unset): Disable TLS certificate verification for connections to this
             integration. Default: False.
-        ca_certificate (None | str | Unset): PEM-encoded CA certificate to trust for this integration's TLS connections.
     """
 
     base_url: str
+    ca_certificate: str
     integration_type: Literal["openshift"] | Unset = "openshift"
     allow_http: bool | Unset = False
     insecure_skip_tls_verify: bool | Unset = False
-    ca_certificate: None | str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         base_url = self.base_url
+
+        ca_certificate = self.ca_certificate
 
         integration_type = self.integration_type
 
@@ -40,17 +42,12 @@ class OpenShiftConfiguration:
 
         insecure_skip_tls_verify = self.insecure_skip_tls_verify
 
-        ca_certificate: None | str | Unset
-        if isinstance(self.ca_certificate, Unset):
-            ca_certificate = UNSET
-        else:
-            ca_certificate = self.ca_certificate
-
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
             {
                 "base_url": base_url,
+                "ca_certificate": ca_certificate,
             }
         )
         if integration_type is not UNSET:
@@ -59,8 +56,6 @@ class OpenShiftConfiguration:
             field_dict["allow_http"] = allow_http
         if insecure_skip_tls_verify is not UNSET:
             field_dict["insecure_skip_tls_verify"] = insecure_skip_tls_verify
-        if ca_certificate is not UNSET:
-            field_dict["ca_certificate"] = ca_certificate
 
         return field_dict
 
@@ -68,6 +63,8 @@ class OpenShiftConfiguration:
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
         d = dict(src_dict)
         base_url = d.pop("base_url")
+
+        ca_certificate = d.pop("ca_certificate")
 
         integration_type = cast(Literal["openshift"] | Unset, d.pop("integration_type", UNSET))
         if integration_type != "openshift" and not isinstance(integration_type, Unset):
@@ -77,21 +74,12 @@ class OpenShiftConfiguration:
 
         insecure_skip_tls_verify = d.pop("insecure_skip_tls_verify", UNSET)
 
-        def _parse_ca_certificate(data: object) -> None | str | Unset:
-            if data is None:
-                return data
-            if isinstance(data, Unset):
-                return data
-            return cast(None | str | Unset, data)
-
-        ca_certificate = _parse_ca_certificate(d.pop("ca_certificate", UNSET))
-
         openshift_configuration = cls(
             base_url=base_url,
+            ca_certificate=ca_certificate,
             integration_type=integration_type,
             allow_http=allow_http,
             insecure_skip_tls_verify=insecure_skip_tls_verify,
-            ca_certificate=ca_certificate,
         )
 
         return openshift_configuration
