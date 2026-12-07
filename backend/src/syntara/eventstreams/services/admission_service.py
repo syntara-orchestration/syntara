@@ -89,7 +89,7 @@ class EventAdmissionService:
         try:
             with kafka_stage("temporal_lookup"):
                 accepted = await self._launcher.lookup(identity)
-            kafka_trigger_accepted(recovered=True)
+            kafka_trigger_accepted(recovered=True, temporal_run_id=accepted.acceptance.temporal_run_id)
             return await self._confirm(accepted.preparation(), accepted.acceptance)
         except EventLaunchError as exc:
             return None if exc.code == SchedulingFailureCode.TEMPORAL_NOT_FOUND else self._failure(exc)
@@ -125,7 +125,7 @@ class EventAdmissionService:
             # An unclassified launcher error may follow acceptance. Only the
             # adapter can positively identify a rejected, unsubmitted start.
             return BlockedDelivery(error_code=SchedulingFailureCode.EVIDENCE_MISMATCH)
-        kafka_trigger_accepted()
+        kafka_trigger_accepted(temporal_run_id=acceptance.temporal_run_id)
         return await self._confirm(prepared, acceptance)
 
     async def _reject_attempt(self, handoff_id: UUID, failure: EventLaunchError) -> SchedulingResult:
@@ -179,7 +179,7 @@ class EventAdmissionService:
                 accepted = await self._launcher.lookup(prepared.identity)
         except EventLaunchError as exc:
             return self._failure(failure if exc.code == SchedulingFailureCode.TEMPORAL_NOT_FOUND else exc)
-        kafka_trigger_accepted(recovered=True)
+        kafka_trigger_accepted(recovered=True, temporal_run_id=accepted.acceptance.temporal_run_id)
         return await self._confirm(accepted.preparation(), accepted.acceptance)
 
     async def _persist(self, prepared: PreparedExecution, acceptance: TemporalAcceptance) -> ResolvedDelivery:
