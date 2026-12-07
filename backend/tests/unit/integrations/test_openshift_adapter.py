@@ -52,6 +52,34 @@ def test_openshift_configuration_requires_verified_tls(tls_override: dict[str, b
         OpenShiftConfiguration(base_url="https://api.example.com", ca_certificate=sample_ca_cert, **tls_override)
 
 
+def test_openshift_configuration_requires_a_ca_certificate() -> None:
+    with pytest.raises(ValidationError, match="ca_certificate"):
+        OpenShiftConfiguration.model_validate({"base_url": "https://api.example.com:6443"})
+
+
+@pytest.mark.parametrize("ca_certificate", [None, "", "   "])
+def test_openshift_configuration_rejects_missing_or_blank_ca_certificate(ca_certificate: str | None) -> None:
+    with pytest.raises(ValidationError, match="ca_certificate"):
+        OpenShiftConfiguration.model_validate(
+            {"base_url": "https://api.example.com:6443", "ca_certificate": ca_certificate}
+        )
+
+
+def test_openshift_configuration_rejects_non_pem_ca_certificate() -> None:
+    with pytest.raises(ValidationError, match="must be PEM-encoded"):
+        OpenShiftConfiguration.model_validate(
+            {"base_url": "https://api.example.com:6443", "ca_certificate": "not-a-certificate"}
+        )
+
+
+def test_openshift_configuration_rejects_malformed_pem_ca_certificate() -> None:
+    malformed_pem = "-----BEGIN CERTIFICATE-----\nnot-a-certificate\n-----END CERTIFICATE-----"
+    with pytest.raises(ValidationError, match="invalid PEM data"):
+        OpenShiftConfiguration.model_validate(
+            {"base_url": "https://api.example.com:6443", "ca_certificate": malformed_pem}
+        )
+
+
 def test_integration_accepts_openshift_without_execution_plane_target(sample_ca_cert: str) -> None:
     integration = IntegrationCreate(
         name="Dev OpenShift",

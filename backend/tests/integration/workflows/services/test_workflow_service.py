@@ -2466,13 +2466,17 @@ class TestInfrastructureCredentialReservation(TestWorkflowServiceBase):
         return cred
 
     @pytest.fixture
-    async def openshift_integration(self, test_db_session: AsyncSession, credential: Credential) -> Integration:
+    async def openshift_integration(
+        self, test_db_session: AsyncSession, credential: Credential, sample_ca_cert: str
+    ) -> Integration:
         """Create an OpenShift integration that reserves *credential* as its management credential."""
         integration = Integration(
             name=f"ocp-{uuid4().hex[:6]}",
             integration_type=IntegrationType.OPENSHIFT,
             configuration=OpenShiftConfiguration(
-                integration_type="openshift", base_url="https://api.ocp.example.com:6443"
+                integration_type="openshift",
+                base_url="https://api.ocp.example.com:6443",
+                ca_certificate=sample_ca_cert,
             ),
             management_credential_id=credential.id,
             enabled=True,
