@@ -98,6 +98,7 @@ async def temporal_env(
     from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity
 
     work_item_activity_ids: dict[UUID, tuple[UUID, str, str, NodeType]] = {}
+    completion_tasks: list[asyncio.Task[None]] = []
 
     def recorded_work_item_id(execution_id: UUID, activity_id: str) -> UUID:
         work_item_id = original_work_item_id(execution_id, activity_id)
@@ -155,7 +156,11 @@ async def temporal_env(
             raise RuntimeError(message)
 
     def fake_execution_plane_client(*, timeout: float | None = None) -> FakeExecutionPlaneHttpClient:
-        return FakeExecutionPlaneHttpClient(timeout=timeout, on_completion=deliver_completion)
+        return FakeExecutionPlaneHttpClient(
+            timeout=timeout,
+            on_completion=deliver_completion,
+            completion_tasks=completion_tasks,
+        )
 
     database_url = test_db_engine.url
     monkeypatch.setenv("APP_DATABASE_URL", database_url.render_as_string(hide_password=False))
@@ -165,6 +170,9 @@ async def temporal_env(
 
     with _temporal_server.auto_time_skipping_disabled():
         yield _temporal_server
+        for task in completion_tasks:
+            task.cancel()
+        await asyncio.gather(*completion_tasks, return_exceptions=True)
 
 
 @pytest_asyncio.fixture
