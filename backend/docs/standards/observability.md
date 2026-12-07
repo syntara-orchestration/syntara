@@ -58,8 +58,10 @@ Both systems follow the fire-and-forget principle: observability code MUST NEVER
 - `APP_SEGMENT_WRITE_KEY` - Segment.com write key
 - `APP_SEGMENT_ENDPOINT` - Segment.com endpoint URL
 - `APP_ENTITLEMENT_ID` - Optional entitlement identifier (included in all events)
+- `APP_CLUSTER_ID` - Stable opaque ID shared by replicas in one runtime cluster and distinct across clusters; set by deployment configuration. It is included in audit and telemetry events when configured.
 
 **Privacy:** No PII collected. No credentials collected.
+`APP_CLUSTER_ID` must be an opaque deployment-generated value; do not use a pod name, host name, namespace, or customer-provided label.
 
 ## When to Use Which System
 

@@ -116,6 +116,7 @@ class TestInitializeTelemetry:
             override_settings(
                 segment_write_key=SecretStr("test-write-key"),
                 entitlement_id="test-ent-id",
+                cluster_id="cluster-eu-1",
                 db_host="db.example.com",
                 db_name="syntara_prod",
             ),
@@ -128,3 +129,4 @@ class TestInitializeTelemetry:
         # anonymous_id should be a 64-char hex string (SHA-256)
         assert len(call_kwargs["anonymous_id"]) == 64
         assert call_kwargs["entitlement_id"] == "test-ent-id"
+        assert call_kwargs["cluster_id"] == "cluster-eu-1"
