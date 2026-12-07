@@ -35,11 +35,12 @@ vi.mock('../../utils/apiErrors', () => ({
   getErrorMessage: (err: unknown) => (err instanceof Error ? err.message : 'Unknown error'),
 }))
 
-const mockValidateWorkflow = vi.fn<() => { errors: Array<{ message: string; nodeId?: string; severity?: string }> }>()
+const mockValidateWorkflow =
+  vi.fn<(...args: unknown[]) => { errors: Array<{ message: string; nodeId?: string; severity?: string }> }>()
 const mockValidateMinimum = vi.fn<() => Array<{ message: string; nodeId?: string; severity?: string }>>()
 
 vi.mock('./utils/validation', () => ({
-  validateWorkflow: () => mockValidateWorkflow(),
+  validateWorkflow: (...args: unknown[]) => mockValidateWorkflow(...args),
 }))
 
 vi.mock('./utils/validation/rules/validateMinimumWorkflow', () => ({
@@ -80,6 +81,40 @@ describe('useWorkflowVerification', () => {
     nodePositions: {},
     _positionsUserModified: false,
   }
+
+  it('explicit Verify passes the current workflow id into the validation context and propagates the self-reference finding with its node id', async () => {
+    mockGetState.mockReturnValue(workflowState)
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    // Simulate the registered self-reference rule firing for the current workflow id.
+    mockValidateWorkflow.mockReturnValue({
+      errors: [
+        {
+          message:
+            'Sub-workflow step "Call myself" references the workflow it belongs to, which would make the workflow call itself.',
+          nodeId: 'call_self',
+          severity: 'error',
+        },
+      ],
+    })
+    mockPost.mockResolvedValue({ data: { is_valid: true, findings: [] }, error: undefined, response: { ok: true } })
+
+    const { result } = renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'wf-1' }))
+    act(() => result.current.handleVerify())
+
+    // (a) the explicit Verify action supplies the current workflow id to the validation context
+    const context = mockValidateWorkflow.mock.calls[0]?.[2] as { currentWorkflowId?: string } | undefined
+    expect(context).toMatchObject({ currentWorkflowId: 'wf-1' })
+
+    // (b)+(c) the finding is propagated through verification result handling, retaining the node id
+    await waitFor(() => {
+      const setErrors = mockDispatch.mock.calls.find(
+        (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+      )
+      expect(setErrors).toBeDefined()
+      const payload = (setErrors![0] as { payload: Array<{ nodeId: string | null }> }).payload
+      expect(payload.some((e) => e.nodeId === 'call_self')).toBe(true)
+    })
+  })
 
   it('closes kebab when no current workflow', () => {
     const { result } = renderVerificationHook()

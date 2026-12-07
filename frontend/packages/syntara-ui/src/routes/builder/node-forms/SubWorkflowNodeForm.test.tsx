@@ -183,6 +183,51 @@ describe('SubWorkflowNodeForm', () => {
     })
   })
 
+  it('shows an unavailable-trigger warning without using the only remaining trigger schema', async () => {
+    const onSubmit = vi.fn()
+    mocks.get.mockResolvedValue({
+      data: buildInvocationSchema({
+        triggers: [
+          {
+            trigger_node_id: 'maintenance-trigger',
+            name: 'Maintenance entry',
+            input_schema: {
+              type: 'object',
+              required: ['maintenance_id'],
+              properties: { maintenance_id: { type: 'string' } },
+            },
+          },
+        ],
+      }),
+      response: new Response(),
+    })
+    const { container } = renderForm({
+      onSubmit,
+      initialData: {
+        name: 'Call removed trigger',
+        workflow_id: 'workflow-1',
+        trigger_node_id: 'removed-trigger',
+        input_mapping: { maintenance_id: 'MAINT-123' },
+      },
+    })
+
+    expect(await screen.findByText('The configured Sub-workflow Trigger is unavailable.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Workflow trigger' })).toHaveTextContent('Select a trigger...')
+    expect(screen.queryByRole('textbox', { name: 'maintenance_id' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Inputs', level: 3 })).not.toBeInTheDocument()
+
+    submitWorkflowForm()
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          trigger_node_id: 'removed-trigger',
+          input_mapping: { maintenance_id: 'MAINT-123' },
+        })
+      )
+    })
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('submits an incomplete step when no workflow or trigger is selected', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn()

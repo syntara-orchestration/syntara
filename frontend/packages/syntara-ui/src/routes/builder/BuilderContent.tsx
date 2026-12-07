@@ -289,6 +289,15 @@ export function BuilderContent(props: BuilderContentProps) {
     expectedVersion: loadedVersion,
     onConflict: handleConflict('publish'),
     onVersionUpdated,
+    onValidationFindings: (errors) => {
+      if (errors.length === 0) {
+        dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
+        useWorkflowStore.getState().setValidationErrorCount(0)
+        return
+      }
+      dispatch({ type: 'SET_VALIDATION_ERRORS', payload: errors })
+      useWorkflowStore.getState().setValidationErrorCount(errors.length)
+    },
   })
 
   const handleSaveWithOutputContractReview = useCallback(

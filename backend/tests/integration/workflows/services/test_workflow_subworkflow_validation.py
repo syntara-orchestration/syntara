@@ -1385,3 +1385,55 @@ async def test_published_workflow_without_subworkflow_trigger_has_empty_invocati
     assert result.published_version == 1
     assert result.is_eligible is False
     assert result.triggers == []
+
+
+@pytest.mark.asyncio
+async def test_direct_self_reference_is_saved_as_draft_but_blocks_publish(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """A direct self-reference saves as a draft (permissive save) but is rejected at publish.
+
+    Mirrors the Verify/Publish split surfaced in PR #1417 review: save stays permissive
+    (``create_workflow_version`` does not raise and persists the version), while
+    ``validate_self_referencing_subworkflows`` blocks the publish and names the offending step.
+    """
+    service = WorkflowService(test_db_session, test_user)
+
+    with (
+        patch(
+            "syntara.workflows.services.workflow_service.workflow_validator",
+            _valid_workflow_validator(),
+        ),
+        patch(
+            "syntara.workflows.services.workflow_service.get_system_continue_on_failure",
+            new_callable=AsyncMock,
+            return_value=False,
+        ),
+    ):
+        parent, _initial_version, _initial_validation = await service.create_workflow(
+            name=f"parent-{uuid4().hex[:8]}",
+            description=None,
+            labels={},
+            workflow_definition=_definition_without_subworkflow(),
+            project_id=test_project_id,
+        )
+
+        # Draft save of a step that targets the parent itself must remain permissive (no raise).
+        version, _validation_result = await service.create_workflow_version(
+            parent,
+            _definition_with_subworkflow(parent.id),
+            "Introduce a direct self-reference",
+        )
+        assert version is not None
+
+        # Publish is the authoritative gate and rejects the direct self-reference.
+        with pytest.raises(WorkflowPublishValidationError) as exc_info:
+            await service.publish_workflow_version(workflow_id=parent.id, version=version.version)
+
+    findings = exc_info.value.validation_result.findings
+    assert any(
+        finding.category == ValidationCategory.cycle_detected and finding.node_id == "call_child"
+        for finding in findings
+    )
