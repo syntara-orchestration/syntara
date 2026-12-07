@@ -114,6 +114,8 @@ def test_global_permissions(
                 assert (str(account.id) in {sa["id"] for sa in listed["resources"]}) == (role == "auditor")
                 rotated = actor.post(rotate, json={})
                 assert rotated.status_code == (HTTPStatus.OK if role == rotation_role else HTTPStatus.FORBIDDEN)
+                assert actor.post(f"{detail}/enable").status_code == HTTPStatus.FORBIDDEN
+                assert actor.post(f"{detail}/disable").status_code == HTTPStatus.FORBIDDEN
                 attempted = actor.post(PATH, json={"name": unique_name("denied")})
                 assert attempted.status_code == HTTPStatus.FORBIDDEN
     finally:

@@ -353,7 +353,7 @@ async def _eligible_new_accounts(
 def _sanitize_webhook_service_accounts(
     workflow_definition: dict[str, Any], readable_ids: set[UUID]
 ) -> list[ValidationFinding]:
-    """Remove unavailable bindings from an imported workflow and report the affected triggers."""
+    """Remove unavailable or unreadable bindings and report the affected triggers."""
     findings: list[ValidationFinding] = []
     for trigger in iter_workflow_triggers(workflow_definition):
         if trigger.get("type") not in _WEBHOOK_STYLE_TRIGGER_TYPES:
@@ -382,8 +382,8 @@ def _sanitize_webhook_service_accounts(
                     severity=ValidationSeverity.warning,
                     category=ValidationCategory.invalid_reference,
                     message=(
-                        f"{removed_count} authorized service account(s) are not available in this project "
-                        "and were removed during import"
+                        f"{removed_count} authorized service account(s) were removed during import because "
+                        "they are unavailable for this workflow or you do not have permission to read them"
                     ),
                     node_id=trigger.get("id"),
                 )

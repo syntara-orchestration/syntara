@@ -529,6 +529,35 @@ class TestWebhookServiceAccountImportWarnings:
         assert findings == []
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(sa.id)]
 
+    @pytest.mark.parametrize("trigger_type", ["webhook_trigger", "eda_trigger"])
+    async def test_unreadable_project_account_is_removed_on_import(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, trigger_type: str
+    ) -> None:
+        account = await _create_service_account(test_db_session, test_user, test_project_id)
+        test_db_session.add(
+            RoleAssignment(principal_id=test_user.id, role_name="project-user", project_id=test_project_id)
+        )
+        await test_db_session.flush()
+        definition = _webhook_trigger_definition(
+            trigger_type=trigger_type, trigger_id="imported_trigger", service_account_ids=[str(account.id)]
+        )
+        evaluator = MagicMock()
+        evaluator.evaluate.side_effect = evaluate_policy_input
+
+        findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user, evaluator=evaluator
+        )
+
+        assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []
+        assert len(findings) == 1
+        finding = findings[0]
+        assert finding.node_id == "imported_trigger"
+        assert finding.severity == "warning"
+        assert finding.message == (
+            "1 authorized service account(s) were removed during import because "
+            "they are unavailable for this workflow or you do not have permission to read them"
+        )
+
     async def test_foreign_sa_rejected_on_save(
         self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
     ) -> None:

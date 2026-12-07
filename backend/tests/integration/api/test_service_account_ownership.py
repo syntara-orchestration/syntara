@@ -13,7 +13,7 @@ from structlog.testing import capture_logs
 from syntara.authz.models import Project, Role, RoleAssignment
 from syntara.core.models import User
 from syntara.core.models.principal import Principal
-from syntara.service_accounts.models.service_account import ServiceAccount
+from syntara.service_accounts.models.service_account import ServiceAccount, ServiceAccountStatus
 from syntara.service_accounts.models.service_account_credential import ServiceAccountCredential
 
 ACCOUNTS = "/api/v1/service_accounts"
@@ -51,6 +51,7 @@ async def test_ownership_filters_and_immutable_project(admin_client: AsyncClient
 
 async def test_project_admin_can_manage_owned_accounts_only(
     admin_client: AsyncClient,
+    admin_user: User,
     test_db_session: AsyncSession,
     test_project_id: str,
     user_factory: Callable[..., Awaitable[User]],
@@ -76,6 +77,33 @@ async def test_project_admin_can_manage_owned_accounts_only(
     assert {item["id"] for item in visible.json()["resources"]} == {owned.json()["id"]}
     grant = await admin_client.post(GRANTS, json={"principal_id": owned.json()["id"], "role_name": "admin"})
     assert grant.status_code == HTTPStatus.FORBIDDEN
+
+    shared_path = f"{ACCOUNTS}/{shared}"
+    rename = {"name": "renamed"}
+    assert (await admin_client.patch(shared_path, json=rename)).status_code == HTTPStatus.FORBIDDEN
+    assert (await admin_client.delete(shared_path)).status_code == HTTPStatus.FORBIDDEN
+    assert (await admin_client.post(f"{shared_path}/disable")).status_code == HTTPStatus.FORBIDDEN
+
+    auth_as(admin_user)
+    unchanged = (await admin_client.get(shared_path)).json()
+    assert unchanged["name"] == "shared"
+    assert unchanged["status"] == ServiceAccountStatus.ACTIVE
+    disabled = await admin_client.post(f"{shared_path}/disable")
+    assert disabled.status_code == HTTPStatus.OK
+    assert disabled.json()["status"] == ServiceAccountStatus.DISABLED
+
+    auth_as(owner)
+    assert (await admin_client.post(f"{shared_path}/enable")).status_code == HTTPStatus.FORBIDDEN
+
+    auth_as(admin_user)
+    assert (await admin_client.get(shared_path)).json()["status"] == ServiceAccountStatus.DISABLED
+    renamed = await admin_client.patch(shared_path, json=rename)
+    assert renamed.status_code == HTTPStatus.OK
+    assert renamed.json()["name"] == rename["name"]
+    enabled = await admin_client.post(f"{shared_path}/enable")
+    assert enabled.status_code == HTTPStatus.OK
+    assert enabled.json()["status"] == ServiceAccountStatus.ACTIVE
+    assert (await admin_client.delete(shared_path)).status_code == HTTPStatus.NO_CONTENT
 
 
 @pytest.mark.parametrize(
