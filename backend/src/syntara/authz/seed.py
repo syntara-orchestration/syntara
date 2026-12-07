@@ -34,7 +34,9 @@ BOOTSTRAP_ADMIN_FIRST_NAME = "Administrator"
 # Placeholder only — operators should change this after install (self email update is allowed).
 BOOTSTRAP_ADMIN_EMAIL = "admin@example.com"
 _BOOTSTRAP_SECRET_FINGERPRINT_PREF = "bootstrap_admin_secret_fingerprint"  # noqa: S105
+_BOOTSTRAP_SECRET_MARKERS_HISTORY_PREF = "bootstrap_admin_secret_markers_history"  # noqa: S105
 _BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE = b"syntara-bootstrap-admin-secret-v1"
+_MAX_BOOTSTRAP_SECRET_MARKERS_HISTORY = 10
 _SEED_RESET_ACTOR_USERNAME = "bootstrap-seed"
 _SEED_RESET_ACTOR_SOURCE = "seed"
 
@@ -287,10 +289,10 @@ async def _seed_assignments_and_admin(
             is_builtin=True,
             password_hash=password_hash,
         )
-        if secret_password is not None:
-            _set_bootstrap_secret_fingerprint(admin_user, secret_password)
         session.add(admin_user)
         await session.flush()
+        if secret_password is not None:
+            await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
         await try_set_bootstrap_admin_email(session, admin_user)
         logger.info("Bootstrap admin user created", user_id=str(admin_user.id), email=admin_user.email)
     else:
@@ -327,7 +329,7 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
 
     if stored_marker is None:
         if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
-            _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+            await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
             return
         logger.warning(
             "Bootstrap admin password does not match the mounted secret and no deployment "
@@ -339,7 +341,25 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
 
     if _bootstrap_secret_marker_matches(secret_password, stored_marker):
         if not stored_marker.startswith("$argon2"):
-            _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+            await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
+        return
+
+    if _mounted_secret_matches_marker_history(secret_password, admin_user):
+        logger.warning(
+            "Mounted bootstrap secret matches a previously recorded deployment secret; "
+            "skipping automatic password resync. Realign manually with "
+            "tools/set_admin_password.py or automation-orchestrator-admin reset-password "
+            "if this rollback is intentional.",
+            user_id=str(admin_user.id),
+        )
+        return
+
+    if not _bootstrap_admin_secret_complexity_ok(secret_password):
+        logger.warning(
+            "Bootstrap admin password resync skipped — mounted secret does not meet complexity "
+            "requirements. Update the secret file or run 'automation-orchestrator-admin reset-password'.",
+            user_id=str(admin_user.id),
+        )
         return
 
     await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
@@ -372,6 +392,10 @@ async def _record_bootstrap_password_resync_security_effects(
         target_username=admin_user.username,
         sessions_revoked=revoked_count,
     )
+
+    previous_marker = _get_bootstrap_secret_fingerprint(admin_user)
+    if previous_marker is not None:
+        _append_marker_to_history(admin_user, previous_marker)
 
     with actor_context(
         actor=AuditActorContext(
@@ -427,6 +451,67 @@ def _set_bootstrap_secret_fingerprint(admin_user: User, secret_password: str) ->
         **admin_user.preferences,
         _BOOTSTRAP_SECRET_FINGERPRINT_PREF: _bootstrap_secret_marker(secret_password),
     }
+
+
+async def _persist_bootstrap_secret_marker(
+    session: AsyncSession,
+    admin_user: User,
+    secret_password: str,
+) -> None:
+    """Write the deployment-secret marker under the bootstrap-seed audit actor."""
+    from syntara.audit.context_managers import actor_context  # noqa: PLC0415
+    from syntara.audit.emitter import AuditActorContext  # noqa: PLC0415
+    from syntara.core.models.principal import PrincipalType  # noqa: PLC0415
+
+    with actor_context(
+        actor=AuditActorContext(
+            actor_id=None,
+            actor_username=_SEED_RESET_ACTOR_USERNAME,
+            actor_type=PrincipalType.USER,
+        )
+    ):
+        _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+        await session.flush()
+
+
+def _get_bootstrap_secret_markers_history(admin_user: User) -> list[str]:
+    """Return prior Argon2 deployment-secret markers retained for rollback detection."""
+    raw = admin_user.preferences.get(_BOOTSTRAP_SECRET_MARKERS_HISTORY_PREF)
+    if not isinstance(raw, list):
+        return []
+    return [entry for entry in raw if isinstance(entry, str) and entry.startswith("$argon2")]
+
+
+def _append_marker_to_history(admin_user: User, marker: str) -> None:
+    """Remember a superseded deployment-secret marker (bounded list)."""
+    if not marker.startswith("$argon2"):
+        return
+    history = _get_bootstrap_secret_markers_history(admin_user)
+    if marker in history:
+        return
+    trimmed = [*history, marker][-_MAX_BOOTSTRAP_SECRET_MARKERS_HISTORY:]
+    admin_user.preferences = {
+        **admin_user.preferences,
+        _BOOTSTRAP_SECRET_MARKERS_HISTORY_PREF: trimmed,
+    }
+
+
+def _mounted_secret_matches_marker_history(secret_password: str, admin_user: User) -> bool:
+    """Return True when the mounted secret reverts to a previously recorded deployment."""
+    return any(
+        _bootstrap_admin_password_verifies(secret_password, marker)
+        for marker in _get_bootstrap_secret_markers_history(admin_user)
+    )
+
+
+def _bootstrap_admin_secret_complexity_ok(password: str) -> bool:
+    from syntara.auth.passwords import validate_password_complexity  # noqa: PLC0415
+
+    try:
+        validate_password_complexity(password)
+    except ValueError:
+        return False
+    return True
 
 
 def _bootstrap_admin_password_verifies(plain: str, stored_hash: str | None) -> bool:
