@@ -67,6 +67,24 @@ class TestEventCaptureEmitAuditEvent:
         assert call_args.event_message == "Test message"
         assert call_args.structured_data is not None
 
+    @patch("syntara.audit.emitter.get_settings")
+    @patch("syntara.audit.emitter._do_emit_audit_event")
+    def test_emit_audit_event_injects_cluster_id(self, mock_do_emit: Mock, mock_get_settings: Mock) -> None:
+        """Configured cluster identity is available as a structured audit attribute."""
+        mock_get_settings.return_value.cluster_id = "cluster-eu-1"
+        event = AuditEvent(
+            event_category=EventCategory.WORKFLOW_EVENT,
+            event_action="subworkflow_invocation",
+            source_component="test_component",
+            event_message="Sub-workflow invoked",
+            structured_data=AuditContextData(data_type="subworkflow-invocation"),
+        )
+
+        emit_audit_event(event)
+
+        emitted = mock_do_emit.call_args.args[0]
+        assert emitted.structured_data.cluster_id == "cluster-eu-1"
+
     @patch("syntara.audit.emitter._do_emit_audit_event")
     def test_emit_audit_event_with_context_injection(self, mock_do_emit: Mock, test_user: User) -> None:
         """Test audit event emission with context injection."""

@@ -5,6 +5,7 @@ HTTP/API concerns in the FastAPI endpoints.
 """
 
 import asyncio
+import json
 import threading
 from collections.abc import Iterable, Sequence
 from copy import deepcopy
@@ -14,11 +15,12 @@ from uuid import UUID, uuid4
 
 import structlog
 from sqlalchemy import bindparam, or_, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.audit.truncation import DEFAULT_MAX_PAYLOAD_BYTES
 from syntara.authz.engine import AllowedProjectsResult, AuthzRequest, authorize
 from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.exceptions import AuthorizationDeniedError
@@ -82,6 +84,7 @@ from syntara.workflows.services.webhook_trigger_service import WEBHOOK_TRIGGER_T
 from syntara.workflows.services.workflow_diff import generate_change_summary
 from syntara.workflows.validators import (
     get_system_continue_on_failure,
+    validate_self_referencing_subworkflows,
     validate_subworkflow_project_references,
     validate_workflow_references,
     workflow_validator,
@@ -118,6 +121,67 @@ def _on_schedule_delete_done(task: asyncio.Task[None]) -> None:
 
 # Running counters for workflow creation success rate (FR-010).
 _workflow_creation_counts: list[int] = [0, 0]  # [successes, total]
+
+
+def _chunk_referencing_parent_details(
+    *,
+    target_workflow_name: str,
+    project_id: UUID | None,
+    parent_ids: list[UUID],
+    parent_names: list[str] | None,
+) -> tuple[list[tuple[list[UUID], list[str] | None]], UUID | None]:
+    """Split published-parent references into bounded audit payloads without truncating values."""
+    if not parent_ids:
+        return [], None
+
+    batch_id = uuid4()
+    safe_names = (
+        [
+            parent_names[index] if index < len(parent_names) else str(parent_id)
+            for index, parent_id in enumerate(parent_ids)
+        ]
+        if parent_names is not None
+        else None
+    )
+    chunks: list[tuple[list[UUID], list[str] | None]] = []
+    current_ids: list[UUID] = []
+    current_names: list[str] | None = [] if safe_names is not None else None
+    total_count = len(parent_ids)
+    max_chunk_bytes = DEFAULT_MAX_PAYLOAD_BYTES - 512
+
+    def serialized_size(ids: list[UUID], names: list[str] | None) -> int:
+        payload = {
+            "data_type": "workflow-lifecycle",
+            "action": WorkflowAction.DELETED.value,
+            "workflow_name": target_workflow_name,
+            "project_id": str(project_id) if project_id is not None else None,
+            # Reserve for the maximum configured cluster_id, including JSON escaping.
+            "cluster_id": "😀" * 255,
+            "referencing_parent_ids": [str(parent_id) for parent_id in ids],
+            "referencing_parent_count": total_count,
+            "referencing_parent_batch_id": str(batch_id),
+            "referencing_parent_chunk_index": 999_999,
+            "referencing_parent_chunk_count": 999_999,
+        }
+        if names is not None:
+            payload["referencing_parent_names"] = names
+        return len(json.dumps(payload, default=str).encode())
+
+    for index, parent_id in enumerate(parent_ids):
+        candidate_ids = [*current_ids, parent_id]
+        candidate_names = (
+            [*current_names, safe_names[index]] if current_names is not None and safe_names is not None else None
+        )
+        if current_ids and serialized_size(candidate_ids, candidate_names) > max_chunk_bytes:
+            chunks.append((current_ids, current_names))
+            current_ids = [parent_id]
+            current_names = [safe_names[index]] if safe_names is not None else None
+        else:
+            current_ids = candidate_ids
+            current_names = candidate_names
+    chunks.append((current_ids, current_names))
+    return chunks, batch_id if len(chunks) > 1 else None
+
 
 # Thread lock to protect counter from race conditions during concurrent access
 _workflow_creation_lock = threading.Lock()
@@ -163,9 +227,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         """Initialize WorkflowService with database session and user context."""
         super().__init__(session, user, convert_resource_mixin=WorkflowConvertResourceMixin())
         self.opa_client = opa_client
+        self._audit_actor_id = user.id
 
-    @staticmethod
     def _emit_lifecycle_event(
+        self,
         *,
         workflow_id: UUID,
         workflow_name: str,
@@ -174,21 +239,53 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         project_id: UUID | None = None,
         error_type: str | None = None,
         referencing_parent_ids: list[UUID] | None = None,
+        referencing_parent_names: list[str] | None = None,
         new_version_created: bool = False,
         change_summary: dict[str, Any] | None = None,
         user_id: UUID | None = None,
     ) -> None:
-        AuditEventDispatcher.dispatch(
-            WorkflowLifecycleEvent(
-                workflow_id=workflow_id,
-                workflow_name=workflow_name,
-                action=action,
-                version=version,
+        actor_id = user_id if user_id is not None else self._audit_actor_id
+        if action == WorkflowAction.DELETED and referencing_parent_ids:
+            total = len(referencing_parent_ids)
+            reference_chunks, batch_id = _chunk_referencing_parent_details(
+                target_workflow_name=workflow_name,
                 project_id=project_id,
-                error_type=error_type,
-                referencing_parent_ids=referencing_parent_ids,
+                parent_ids=referencing_parent_ids,
+                parent_names=referencing_parent_names,
             )
-        )
+            chunk_count = len(reference_chunks)
+            for chunk_index, (ids_chunk, names_chunk) in enumerate(reference_chunks, start=1):
+                AuditEventDispatcher.dispatch(
+                    WorkflowLifecycleEvent(
+                        workflow_id=workflow_id,
+                        workflow_name=workflow_name,
+                        action=action,
+                        actor_id=actor_id,
+                        version=version,
+                        project_id=project_id,
+                        error_type=error_type,
+                        referencing_parent_ids=ids_chunk,
+                        referencing_parent_names=names_chunk,
+                        referencing_parent_total_count=total,
+                        referencing_parent_batch_id=batch_id,
+                        referencing_parent_chunk_index=chunk_index if chunk_count > 1 else None,
+                        referencing_parent_chunk_count=chunk_count if chunk_count > 1 else None,
+                    )
+                )
+        else:
+            AuditEventDispatcher.dispatch(
+                WorkflowLifecycleEvent(
+                    workflow_id=workflow_id,
+                    workflow_name=workflow_name,
+                    action=action,
+                    actor_id=actor_id,
+                    version=version,
+                    project_id=project_id,
+                    error_type=error_type,
+                    referencing_parent_ids=referencing_parent_ids,
+                    referencing_parent_names=referencing_parent_names,
+                )
+            )
         if new_version_created and version is not None:
             AuditEventDispatcher.dispatch(
                 WorkflowVersionCreatedEvent(
@@ -196,7 +293,59 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     workflow_name=workflow_name,
                     version=version,
                     change_summary=change_summary,
+                    user_id=actor_id,
+                )
+            )
+
+    def _emit_version_published_audit(
+        self,
+        *,
+        workflow_id: UUID,
+        version: int,
+        workflow_name: str,
+        project_id: UUID | None,
+        published_version_id: UUID,
+        user_id: UUID,
+        referencing_parent_ids: list[UUID] | None = None,
+        referencing_parent_names: list[str] | None = None,
+    ) -> None:
+        """Dispatch publish audit records, chunking parent references to protect the payload limit."""
+        if not referencing_parent_ids:
+            AuditEventDispatcher.dispatch(
+                WorkflowVersionPublishedEvent(
+                    workflow_id=workflow_id,
+                    version=version,
+                    workflow_name=workflow_name,
+                    project_id=project_id,
+                    published_version_id=published_version_id,
                     user_id=user_id,
+                )
+            )
+            return
+
+        total = len(referencing_parent_ids)
+        reference_chunks, batch_id = _chunk_referencing_parent_details(
+            target_workflow_name=workflow_name,
+            project_id=project_id,
+            parent_ids=referencing_parent_ids,
+            parent_names=referencing_parent_names,
+        )
+        chunk_count = len(reference_chunks)
+        for chunk_index, (ids_chunk, names_chunk) in enumerate(reference_chunks, start=1):
+            AuditEventDispatcher.dispatch(
+                WorkflowVersionPublishedEvent(
+                    workflow_id=workflow_id,
+                    version=version,
+                    workflow_name=workflow_name,
+                    project_id=project_id,
+                    published_version_id=published_version_id,
+                    user_id=user_id,
+                    referencing_parent_ids=ids_chunk,
+                    referencing_parent_names=names_chunk,
+                    referencing_parent_total_count=total,
+                    referencing_parent_batch_id=batch_id,
+                    referencing_parent_chunk_index=chunk_index if chunk_count > 1 else None,
+                    referencing_parent_chunk_count=chunk_count if chunk_count > 1 else None,
                 )
             )
 
@@ -870,6 +1019,35 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             select(Workflow.id).where(self._references_published_child(child_workflow_id, trigger_node_id))
         )
         return list(result.all())
+
+    async def get_workflow_names_by_ids(self, workflow_ids: Sequence[UUID]) -> list[str]:
+        """Return workflow names aligned with the provided workflow IDs."""
+        if not workflow_ids:
+            return []
+        result = await self.session.exec(select(Workflow.id, Workflow.name).where(col(Workflow.id).in_(workflow_ids)))
+        names_by_id = dict(result.all())
+        return [names_by_id.get(workflow_id, str(workflow_id)) for workflow_id in workflow_ids]
+
+    async def _get_workflow_names_for_audit(
+        self,
+        workflow_ids: Sequence[UUID],
+        *,
+        target_workflow_id: UUID,
+        operation: str,
+    ) -> list[str] | None:
+        """Best-effort resolve audit display names; identifier auditing must still proceed on lookup failure."""
+        if not workflow_ids:
+            return None
+        try:
+            return await self.get_workflow_names_by_ids(workflow_ids)
+        except SQLAlchemyError:
+            logger.warning(
+                "Could not resolve parent workflow names for audit",
+                operation=operation,
+                workflow_id=str(target_workflow_id),
+                exc_info=True,
+            )
+            return None
 
     async def get_referencing_published_parent_ids_for_triggers(
         self, child_workflow_id: UUID, trigger_node_ids: "Sequence[str]"
@@ -1789,6 +1967,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         subworkflow_findings = await validate_subworkflow_project_references(
             self.session, definition, workflow.project_id, workflow_id=workflow.id
         )
+        subworkflow_findings = [
+            *validate_self_referencing_subworkflows(definition, workflow.id),
+            *subworkflow_findings,
+        ]
         validation_result = ValidationResult.from_findings([*definition_findings, *subworkflow_findings])
         if _has_blocking_publish_findings(definition_findings, subworkflow_findings):
             raise WorkflowPublishValidationError(validation_result)
@@ -1892,16 +2074,20 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         ]
         warning = "; ".join(filter(None, [warning, *subworkflow_warning_messages]))
 
-        AuditEventDispatcher.dispatch(
-            WorkflowVersionPublishedEvent(
-                workflow_id=workflow.id,
-                version=target_version.version,
-                workflow_name=workflow.name,
-                project_id=workflow.project_id,
-                published_version_id=target_version.id,
-                user_id=self.user.id,
-                referencing_parent_ids=affected_parent_ids or None,
-            )
+        affected_parent_names = await self._get_workflow_names_for_audit(
+            affected_parent_ids,
+            target_workflow_id=workflow.id,
+            operation="publish",
+        )
+        self._emit_version_published_audit(
+            workflow_id=workflow.id,
+            version=target_version.version,
+            workflow_name=workflow.name,
+            project_id=workflow.project_id,
+            published_version_id=target_version.id,
+            user_id=self.user.id,
+            referencing_parent_ids=affected_parent_ids or None,
+            referencing_parent_names=affected_parent_names,
         )
 
         return workflow, target_version, warning
@@ -2098,6 +2284,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 ``confirm`` is False
 
         """
+        actor_id = self._audit_actor_id
         workflow = await self.get_workflow_by_id(workflow_id)
 
         if workflow.is_builtin:
@@ -2127,6 +2314,11 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         referencing_count = len(referencing_parent_ids)
         if referencing_count and not confirm:
             raise WorkflowReferencedByPublishedParentsError(referencing_count, workflow_id=workflow_id)
+        referencing_parent_names = await self._get_workflow_names_for_audit(
+            referencing_parent_ids,
+            target_workflow_id=workflow_id,
+            operation="deletion",
+        )
 
         # Explicit cleanup retained so trigger deletion is logged individually
         # (delete_triggers_for_workflow logs each removal); DB CASCADE would also
@@ -2159,6 +2351,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 action=WorkflowAction.DELETED,
                 project_id=wf_project_id,
                 error_type=type(exc).__name__,
+                user_id=actor_id,
             )
             raise
 
@@ -2167,7 +2360,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             workflow_name=wf_name,
             action=WorkflowAction.DELETED,
             project_id=wf_project_id,
+            user_id=actor_id,
             referencing_parent_ids=referencing_parent_ids or None,
+            referencing_parent_names=referencing_parent_names or None,
         )
 
         self._schedule_trigger_deletion(workflow_id)

@@ -379,12 +379,12 @@ class AuditOutboxWorker(PeriodicWorker):
         # Update interval for next cycle (batch size already tracked in state machine)
         self._interval_seconds = next_interval
 
-    def write_to_outbox(self, event: AuditEvent, session: Session | None = None) -> None:
+    def write_to_outbox(self, event: AuditEvent, session: Session | AsyncSession | None = None) -> None:
         """Write AuditEvent to outbox.
 
         Args:
             event: The AuditEvent to save
-            session: Optional Session for transactional outbox write.
+            session: Optional SQLAlchemy sync or async session for a transactional outbox write.
                     If provided, the event is written to the outbox in the same
                     transaction as the caller's business logic (guaranteeing
                     at-least-once delivery).
@@ -403,7 +403,7 @@ class AuditOutboxWorker(PeriodicWorker):
             self._write_to_outbox_transactional(event, session)
 
     @staticmethod
-    def _write_to_outbox_transactional(event: AuditEvent, session: Session) -> None:
+    def _write_to_outbox_transactional(event: AuditEvent, session: Session | AsyncSession) -> None:
         """Write audit event to outbox within provided transaction.
 
         Args:
