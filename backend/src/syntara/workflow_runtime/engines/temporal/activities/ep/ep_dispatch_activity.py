@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, NoReturn
@@ -47,6 +48,9 @@ if TYPE_CHECKING:
 
 logger = structlog.stdlib.get_logger(__name__)
 
+INITIAL_RETRY_DELAY_SECONDS = 0.5
+MAX_RETRY_DELAY_SECONDS = 10.0
+MAX_SUBMISSION_RETRIES = 3
 _DEFAULT_TIMEOUT_SECONDS = 300
 _EXECUTION_PROFILE_FIELD = "execution_profile"
 _EXECUTION_TARGET_SELECTOR_FIELD = "_execution_target_id"
@@ -159,6 +163,31 @@ async def _submit_work(client: ExecutionPlaneHttpClient, message: MessageEnvelop
             raise ExecutionPlaneRejectedError(msg)
 
 
+async def _submit_work_with_retries(message: MessageEnvelope, work_item_id: uuid.UUID) -> None:
+    """Submit the same stable command through bounded transient-failure retries."""
+    settings = get_settings()
+    retry_delay = INITIAL_RETRY_DELAY_SECONDS
+
+    for retry_count in range(MAX_SUBMISSION_RETRIES + 1):
+        try:
+            async with ExecutionPlaneHttpClient(timeout=settings.ep_request_timeout_seconds) as client:
+                await _submit_work(client, message, work_item_id)
+            return
+        except ExecutionPlaneRejectedError as exc:
+            raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
+        except ExecutionPlaneUnavailableError as exc:
+            if retry_count == MAX_SUBMISSION_RETRIES:
+                msg = f"Execution Plane remained unavailable (work_item_id={work_item_id})"
+                raise ApplicationError(msg, type="ExecutionPlaneUnavailable") from exc
+            delay = min(retry_delay, MAX_RETRY_DELAY_SECONDS)
+            activity.logger.warning(
+                "Execution Plane unavailable; retrying with the same work_item_id in %.1fs",
+                delay,
+            )
+            await asyncio.sleep(delay)
+            retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY_SECONDS)
+
+
 def _build_work_execute_selectors(execution_target_id: uuid.UUID | None) -> dict[str, str]:
     """Build placement selectors for a selected Execution Target."""
     if execution_target_id is None:
@@ -181,8 +210,7 @@ async def _dispatch_to_ep(
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
 ) -> None:
-    """Submit one stable command, treating duplicate acceptance as success."""
-    settings = get_settings()
+    """Submit one stable command with bounded retries, treating duplicates as acceptance."""
     info = activity.info()
     work_item_id = execution_plane_work_item_id(execution_id, info.activity_id)
     selectors = _build_work_execute_selectors(execution_target_id)
@@ -224,14 +252,7 @@ async def _dispatch_to_ep(
         msg = "Script invocation is invalid for the Execution Plane command protocol"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
-    try:
-        async with ExecutionPlaneHttpClient(timeout=settings.ep_request_timeout_seconds) as client:
-            await _submit_work(client, message, work_item_id)
-    except ExecutionPlaneRejectedError as exc:
-        raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
-    except ExecutionPlaneUnavailableError as exc:
-        msg = f"Execution Plane is unavailable (work_item_id={work_item_id})"
-        raise ApplicationError(msg, type="ExecutionPlaneUnavailable") from exc
+    await _submit_work_with_retries(message, work_item_id)
 
     activity.logger.info("Script accepted by Execution Plane work_item_id=%s", work_item_id)
 

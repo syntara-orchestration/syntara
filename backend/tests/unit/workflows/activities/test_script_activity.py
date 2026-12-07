@@ -1,5 +1,6 @@
 """Unit tests for AO's authenticated Execution Plane dispatch activity."""
 
+import asyncio
 from collections.abc import Generator
 from types import SimpleNamespace
 from typing import ClassVar, Self
@@ -382,17 +383,31 @@ class TestScriptActivityDispatch:
         assert exc_info.value.non_retryable is True
 
     @pytest.mark.asyncio
-    async def test_service_unavailability_propagates_without_internal_retry(self) -> None:
+    async def test_service_unavailability_retries_same_work_item_id(self) -> None:
         unavailable = ExecutionPlaneUnavailableError()
         _FakeEPClient.responses = [unavailable]
 
-        with pytest.raises(ApplicationError) as exc_info:
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
+        with patch.object(asyncio, "sleep", new_callable=AsyncMock) as sleep:
+            with pytest.raises(CompletionDeferred):
+                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
+
+        sleep.assert_awaited_once_with(activity_module.INITIAL_RETRY_DELAY_SECONDS)
+        assert len(_FakeEPClient.submissions) == 2
+        assert _FakeEPClient.submissions[1] == _FakeEPClient.submissions[0]
+
+    @pytest.mark.asyncio
+    async def test_service_unavailability_is_bounded(self) -> None:
+        _FakeEPClient.responses = [ExecutionPlaneUnavailableError() for _ in range(4)]
+
+        with patch.object(asyncio, "sleep", new_callable=AsyncMock) as sleep:
+            with pytest.raises(ApplicationError) as exc_info:
+                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
 
         assert exc_info.value.type == "ExecutionPlaneUnavailable"
         assert exc_info.value.non_retryable is False
-        assert exc_info.value.__cause__ is unavailable
-        assert len(_FakeEPClient.submissions) == 1
+        assert [call.args[0] for call in sleep.await_args_list] == [0.5, 1.0, 2.0]
+        assert len(_FakeEPClient.submissions) == 4
+        assert all(message == _FakeEPClient.submissions[0] for message in _FakeEPClient.submissions)
 
 
 @pytest.mark.asyncio
