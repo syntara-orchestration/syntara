@@ -8,7 +8,7 @@ on:
 
 jobs:
   dequeue-burst-detection:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       actions: read
@@ -21,10 +21,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: env.SLACK_CI_MONITORING_WEBHOOK_URL != ''
         with:
-          node-version: '22.13.0'
+          node-version: '26.14.0'
           cache: 'npm'
           cache-dependency-path: .github/scripts/package-lock.json
 

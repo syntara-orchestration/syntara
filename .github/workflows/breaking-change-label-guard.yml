@@ -44,7 +44,7 @@ jobs:
   verify-label-authority:
     # Only act when the privileged label is the one that was added.
     if: github.event.label.name == 'breaking-change-approved'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Ensure org-read token is configured
         env:
