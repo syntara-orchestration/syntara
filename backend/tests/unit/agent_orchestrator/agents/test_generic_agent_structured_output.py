@@ -765,15 +765,14 @@ class TestGenericAgentStructuredOutputWithTools:
         """A retry replays the node-entry conversation, not the failed attempt's final message.
 
         The tool loop replaces state["messages"] with its final AIMessage before
-        the extraction failure raises; replaying that stale message sends an
-        AIMessage with tool calls but no ToolMessage, which OpenAI-compatible
-        endpoints reject with a non-retryable 400.
+        the extraction failure raises; replaying that stale message makes the
+        retry answer against its own prior answer (and drops the mid-loop tool
+        history on re-entries) instead of the original request.
         """
         sample_state["response_schema"] = server_info_schema
 
         attempt_one_message = AIMessage(
             content="The server hostname is server-01 and IP is 192.168.1.10",
-            tool_calls=[{"id": "call-1", "name": "test_tool", "args": {"query": "server-01"}}],
             response_metadata={"model": "gpt-4"},
             usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
         )
@@ -818,6 +817,43 @@ class TestGenericAgentStructuredOutputWithTools:
         second_call_messages = mock_llm.bind_tools.return_value.ainvoke.call_args_list[1].args[0]
         assert not any(isinstance(message, AIMessage) for message in second_call_messages)
         assert len(second_call_messages) == 2
+
+    @pytest.mark.asyncio
+    async def test_extraction_skipped_on_intermediate_tool_round(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """Extraction must not run while the model is still calling tools.
+
+        Intermediate tool-loop rounds carry preamble text plus tool calls and
+        route to the ToolNode; extracting there would parse the preamble against
+        the schema, fail validation for schemas with required fields, and bill
+        a useless extraction call per round.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        standard_message = AIMessage(
+            content="Let me look up the server details.",
+            tool_calls=[{"id": "call-1", "name": "test_tool", "args": {"query": "server-01"}}],
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock()
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        mock_extraction_llm.ainvoke.assert_not_called()
+        # The tool-call message is preserved so the graph routes to the ToolNode.
+        assert result_state["messages"][-1] is standard_message
 
 
 class TestGenericAgentTokenTracking:

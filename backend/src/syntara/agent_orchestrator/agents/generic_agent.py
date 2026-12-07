@@ -161,8 +161,18 @@ class GenericAgent(BaseAgent):
                 # Standard execution (with or without tools)
                 state = await self._execute_standard(state)
 
-                # Case A: Structured output with tools - run extraction step after tool loop
-                if response_schema and self.available_tools:
+                # Case A: Structured output with tools - run extraction after the
+                # FINAL tool-loop round only. Intermediate rounds carry preamble
+                # text plus tool calls and route to the ToolNode; extracting there
+                # would parse the preamble against the schema (failing validation
+                # for schemas with required fields) and bill a useless extraction
+                # call per round.
+                last_message = state["messages"][-1]
+                if (
+                    response_schema
+                    and self.available_tools
+                    and not (isinstance(last_message, AIMessage) and last_message.tool_calls)
+                ):
                     state = await self._extract_structured_output(state, response_schema)
 
             # Emit COMPLETED event
