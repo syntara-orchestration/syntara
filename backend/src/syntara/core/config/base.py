@@ -1764,6 +1764,9 @@ class MetricsSettings(BaseSettings):
 HttpsUrl = Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"])]
 
 
+_MISSING_EP_API_URL = AnyUrl("https://execution-plane.invalid")
+
+
 class WorkflowClientSettings(BaseSettings):
     """Workflow API client configuration settings.
 
@@ -1802,10 +1805,11 @@ class WorkflowClientSettings(BaseSettings):
         gt=0,
     )
 
-    ep_api_url: HttpsUrl | None = Field(
-        default=None,
+    ep_api_url: HttpsUrl = Field(
+        default=_MISSING_EP_API_URL,
         description="Base URL for the independently deployed Execution Plane API. "
-        "Must be https; configuring it requires S2S TLS (APP_S2S_TLS_ENABLED).",
+        "Must be configured before service startup; must be https and requires "
+        "S2S TLS (APP_S2S_TLS_ENABLED).",
     )
 
     ep_cluster_reconciliation_interval_seconds: float = Field(
@@ -2039,27 +2043,6 @@ class Settings(
         return self
 
     @model_validator(mode="after")
-    def _require_s2s_tls_for_execution_plane(self) -> "Settings":
-        """Refuse a configured Execution Plane without S2S TLS.
-
-        The AO-to-EP transport carries a short-lived ES256 service token with
-        destructive scopes in the Authorization header; command integrity and
-        replay protection rely on TLS. Requiring s2s_tls_enabled here also
-        makes the existing S2S certificate-path validation fail at startup on
-        incomplete configuration, and the EP-to-AO callback direction already
-        fails closed.
-        """
-        if self.ep_api_url and not self.s2s_tls_enabled:
-            msg = (
-                "ep_api_url is configured but S2S TLS is disabled: the Execution Plane "
-                "transport would send the service bearer token over an unverified channel. "
-                "Set APP_S2S_TLS_ENABLED=true with the S2S certificate paths, or unset "
-                "APP_EP_API_URL."
-            )
-            raise ValueError(msg)
-        return self
-
-    @model_validator(mode="after")
     def _validate_cors_production(self) -> "Settings":
         """Warn when CORS origins are empty in production mode (AAP-71274).
 
@@ -2132,6 +2115,26 @@ def get_settings() -> Settings:
 
     """
     return Settings()
+
+
+def validate_execution_plane_settings(settings: Settings | None = None) -> Settings:
+    """Require complete Execution Plane configuration before service startup.
+
+    This is deliberately separate from ``Settings`` construction so importing models
+    or development tools does not require a deployment environment.
+    """
+    settings = settings or get_settings()
+    if settings.ep_api_url == _MISSING_EP_API_URL:
+        msg = "APP_EP_API_URL is required: the Execution Plane is a mandatory Automation Orchestrator dependency."
+        raise RuntimeError(msg)
+    if not settings.s2s_tls_enabled:
+        msg = (
+            "ep_api_url is configured but S2S TLS is disabled: the Execution Plane "
+            "transport would send the service bearer token over an unverified channel. "
+            "Set APP_S2S_TLS_ENABLED=true with the S2S certificate paths."
+        )
+        raise RuntimeError(msg)
+    return settings
 
 
 def validate_encryption_key_at_startup() -> None:
