@@ -133,9 +133,9 @@ def aap_completion(
         runtime_context={
             "execution_id": str(EXECUTION_UUID),
             "temporal_activity_id": temporal_activity_id,
-            "canvas_node_id": canvas_node_id if canvas_node_id is not None else strip_loop_iteration_suffixes(
-                temporal_activity_id
-            ),
+            "canvas_node_id": canvas_node_id
+            if canvas_node_id is not None
+            else strip_loop_iteration_suffixes(temporal_activity_id),
             "aapEndpoint": "https://aap.example.com",
             "aapJobTemplateId": 7,
             "aapJobTemplateName": "deploy",

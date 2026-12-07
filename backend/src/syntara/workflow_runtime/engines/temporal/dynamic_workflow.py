@@ -2383,6 +2383,21 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
         return None
 
+    def _executor_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
+        """Return the trailing positional arguments for a node's activity."""
+        if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
+            extra_args: list[Any] = [self.execution_id, node_id]
+            if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
+                # The AAP workflow activity also attributes audit events
+                # to the user who started the execution.
+                extra_args.append(self._created_by_user_id)
+            return extra_args
+        if node_type in self._AAP_NODE_TYPES:
+            return [self.execution_id, self._created_by_user_id]
+        if node_type == NodeType.AGENTIC:
+            return [self.execution_id, self.request_id, self._project_id, self._created_by_user_id]
+        return None
+
     async def _dispatch_node_to_executor(
         self,
         node: ActivityNode,
@@ -2395,13 +2410,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         node_type = node.type
 
         if node_type in self._EXECUTOR_ACTIVITY_MAP:
-            extra_args: list[Any] | None = None
-            if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
-                extra_args = [self.execution_id, node_id]
-            elif node_type in self._AAP_NODE_TYPES:
-                extra_args = [self.execution_id, self._created_by_user_id]
-            elif node_type == NodeType.AGENTIC:
-                extra_args = [self.execution_id, self.request_id, self._project_id, self._created_by_user_id]
+            extra_args = self._executor_extra_args(node_type, node_id)
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}

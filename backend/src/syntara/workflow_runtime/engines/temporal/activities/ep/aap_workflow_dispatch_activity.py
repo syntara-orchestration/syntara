@@ -94,6 +94,7 @@ async def execute_aap_workflow_ep_activity(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: str | None = None,
+    canvas_node_id: str | None = None,
     created_by_user_id: str | None = None,
 ) -> dict[str, Any]:
     """Submit one AAP workflow job template Action, then await callback completion.
@@ -143,10 +144,15 @@ async def execute_aap_workflow_ep_activity(
     # ``credential_bindings`` are consumed by the invocation builder.
     dispatch_config = {key: value for key, value in input_config.items() if key != "integration_id"}
 
+    if not canvas_node_id:
+        msg = "AAP workflow activity requires a canvas node ID"
+        raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
+
     result = await _dispatch_to_ep(
         dispatch_config,
         output_config,
         execution_uuid,
+        canvas_node_id,
         None,
         _PLUGIN_NAME,
         runtime_context_additions=runtime_context,
