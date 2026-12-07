@@ -89,7 +89,7 @@ def ep_submission(
             AsyncMock(return_value=("acme.echo.api-token", "acme.echo.workspace-token")),
         ),
         patch.object(dispatch, "ExecutionPlaneHttpClient"),
-        patch.object(dispatch, "_submit_and_read_work", return_value={"status": "pending"}) as submission,
+        patch.object(dispatch, "_submit_work", return_value=None) as submission,
     ):
         yield submission
 
@@ -141,10 +141,7 @@ async def test_monitor_and_dispatch_share_identity_in_either_order(
     if monitor_first:
         await monitor._create_all_activities_upfront(test_execution.id, _DEFINITIONS)
 
-    assert (
-        await dispatch._dispatch_to_ep({"code": "echo ok"}, None, test_execution.id, _NODE_ID, None, "script-bash")
-        is None
-    )
+    await dispatch._dispatch_to_ep({"code": "echo ok"}, None, test_execution.id, _NODE_ID, None, "script-bash")
     submitted_payload = ep_submission.call_args.args[1].command.payload
     work_id = UUID(submitted_payload["work_item_id"])
     runtime_context = submitted_payload["runtime_context"]
@@ -306,12 +303,9 @@ async def test_loop_body_completion_correlates_canvas_activity(
             ),
         ),
         patch.object(dispatch, "ExecutionPlaneHttpClient"),
-        patch.object(dispatch, "_submit_and_read_work", return_value={"status": "pending"}),
+        patch.object(dispatch, "_submit_work", return_value=None),
     ):
-        assert (
-            await dispatch._dispatch_to_ep({"code": "echo ok"}, None, test_execution.id, _NODE_ID, None, "script-bash")
-            is None
-        )
+        await dispatch._dispatch_to_ep({"code": "echo ok"}, None, test_execution.id, _NODE_ID, None, "script-bash")
 
     work_id = uuid5(test_execution.id, loop_activity_id)
     runtime_context: dict[str, object] = {
