@@ -46,7 +46,6 @@ with workflow.unsafe.imports_passed_through():
         is_converge_timeout_reason,
     )
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
-        aap_workflow_ep_dispatch_enabled,
         resolve_continue_on_failure,
         resolve_max_iterations,
         resolve_max_output_bytes,
@@ -982,13 +981,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         }
 
     def _runs_on_execution_plane(self, node: ActivityNode) -> bool:
-        """Return whether this node is dispatched to the Execution Plane.
-
-        AAP workflow nodes are included only when container dispatch is enabled.
-        """
-        return node.type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES or (
-            node.type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and aap_workflow_ep_dispatch_enabled(self._runtime_settings)
-        )
+        """Return whether this node is dispatched to the Execution Plane."""
+        return node.type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES
 
     async def _schedule_successors(
         self,
@@ -1532,7 +1526,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     # Approval is NOT in this map — it needs custom args and routing logic.
     _EXECUTOR_ACTIVITY_MAP: ClassVar[dict[str, str]] = {
         NodeType.AAP_JOB_TEMPLATE: ActivityName.AAP_JOB_TEMPLATE,
-        NodeType.AAP_WORKFLOW_JOB_TEMPLATE: ActivityName.AAP_WORKFLOW_JOB_TEMPLATE,
+        # AAP workflow nodes run as the containerized Action on the Execution
+        # Plane; the node contract is identical to the former in-process
+        # executor, only the activity differs.
+        NodeType.AAP_WORKFLOW_JOB_TEMPLATE: ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP,
         NodeType.HTTP_REQUEST: ActivityName.HTTP_REQUEST,
         NodeType.INTERNAL_ACTIVITY: ActivityName.INTERNAL_ACTIVITY,
         NodeType.SCRIPT_PYTHON: ActivityName.SCRIPT_PYTHON,
@@ -2379,11 +2376,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     def _resolve_executor_activity_name(self, node_type: str) -> str | None:
         """Return an activity-name override, or None to use the executor map.
 
-        AAP workflow nodes can run as the containerized Action on the
-        Execution Plane instead of the in-process executor; the node contract
-        is identical, only the activity changes.
+        AAP workflow nodes run as the containerized Action on the Execution
+        Plane; the node contract is identical, only the activity changes.
         """
-        if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and aap_workflow_ep_dispatch_enabled(self._runtime_settings):
+        if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
             return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
         return None
 
@@ -2425,7 +2421,6 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 node.outputs,
                 timeout_seconds=temporal_timeout,
                 extra_args=extra_args,
-                activity_name=self._resolve_executor_activity_name(node_type),
             )
         if node_type == NodeType.APPROVAL:
             return await self._execute_approval_node(node, graph, resolved_parameters)

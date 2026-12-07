@@ -132,7 +132,6 @@ class ActivityName(StrEnum):
     WAIT = "wait"
     # Executor nodes
     AAP_JOB_TEMPLATE = "execute_aap_job_template_activity"
-    AAP_WORKFLOW_JOB_TEMPLATE = "execute_aap_workflow_job_template_activity"
     AAP_WORKFLOW_JOB_TEMPLATE_EP = "execute_aap_workflow_ep_activity"
     AGENTIC = "execute_agentic_activity"
     APPROVAL = "execute_approval_activity"

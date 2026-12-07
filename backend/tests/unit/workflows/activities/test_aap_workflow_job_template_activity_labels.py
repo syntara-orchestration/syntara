@@ -15,8 +15,8 @@ import pytest
 from syntara.workflow_runtime.engines.temporal.activities.aap_common import (
     resolve_label_ids,
 )
-from syntara.workflow_runtime.engines.temporal.activities.aap_workflow_job_template_activity import (
-    AAPWorkflowJobExecutionError,
+from syntara.workflow_runtime.engines.temporal.activities.aap_job_template_activity import (
+    AAPJobExecutionError as AAPWorkflowJobExecutionError,
 )
 
 TEST_AAP_URL = "http://test.aap"
