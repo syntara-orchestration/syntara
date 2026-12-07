@@ -10,6 +10,7 @@ from pydantic import SecretStr
 
 from syntara.audit.emitter import AuditActorContext, actor_context_var
 from syntara.auth.audit.account_management import PasswordResetEvent
+from syntara.auth.passwords import verify_password
 from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_FIRST_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
@@ -17,6 +18,7 @@ from syntara.authz.seed import (
     _bootstrap_secret_marker,
     _legacy_bootstrap_secret_fingerprint,
     _maybe_resync_bootstrap_admin_password_from_secret,
+    _persist_bootstrap_secret_marker,
     _record_bootstrap_password_resync_security_effects,
 )
 from syntara.core.models import User
@@ -168,6 +170,101 @@ async def test_maybe_resync_skips_when_fingerprint_unchanged() -> None:
 
     mock_effects.assert_not_awaited()
     assert admin.password_hash == "not-matching-hash"  # noqa: S105
+
+
+@pytest.mark.asyncio
+async def test_persist_bootstrap_secret_marker_flush_runs_under_seed_actor() -> None:
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+    )
+    session = AsyncMock()
+    seen_actor: AuditActorContext | None = None
+
+    async def capture_flush() -> None:
+        nonlocal seen_actor
+        seen_actor = actor_context_var.get()
+
+    session.flush = AsyncMock(side_effect=capture_flush)
+
+    await _persist_bootstrap_secret_marker(session, admin, _TEST_PASSWORD)
+
+    session.flush.assert_awaited_once()
+    assert seen_actor is not None
+    assert seen_actor.actor_username == "bootstrap-seed"
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_skips_when_secret_matches_marker_history() -> None:
+    from syntara.auth.passwords import hash_password
+
+    old_secret = "BootstrapOldSec1!"  # noqa: S105
+    new_secret = "BootstrapNewSec1!"  # noqa: S105
+    stored_hash = hash_password(new_secret)
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(new_secret),
+            "bootstrap_admin_secret_markers_history": [_bootstrap_secret_marker(old_secret)],
+        },
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=old_secret),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
+    stored_hash_after = admin.password_hash
+    assert stored_hash_after is not None
+    assert verify_password(new_secret, stored_hash_after)
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_skips_when_mounted_secret_fails_complexity() -> None:
+    from syntara.auth.passwords import hash_password
+
+    current_secret = "BootstrapNewSec1!"  # noqa: S105
+    weak_secret = "short"  # noqa: S105
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=hash_password(current_secret),
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(current_secret),
+        },
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=weak_secret),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
 
 
 @pytest.mark.asyncio
