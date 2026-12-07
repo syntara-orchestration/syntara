@@ -314,8 +314,13 @@ async def test_non_looped_node_terminalizes_before_downstream(
     service._process_activity_started(_started(31, 30), metadata)
     service._process_activity_completed(_completed(32, 30, {"status": "completed"}), metadata)
 
-    # 4) One consistent sync batch persists + emits both.
-    await service._sync_activities_to_db(metadata, Mock())
+    # 4) One consistent sync batch persists + emits both. The downstream script node is terminal,
+    # so IO resolution queries Temporal; a configured AsyncMock handle returns no IO (input {},
+    # output from the event) so the sync runs without a real worker.
+    handle = AsyncMock()
+    handle.query = AsyncMock(return_value=None)
+    handle.execute_update = AsyncMock(return_value=None)
+    await service._sync_activities_to_db(metadata, handle)
 
     async with test_db_session_factory() as session:
         result = await session.exec(select(ActivityExecution).where(ActivityExecution.execution_id == exec_id))
