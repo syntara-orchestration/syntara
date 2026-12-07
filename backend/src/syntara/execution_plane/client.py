@@ -118,9 +118,6 @@ class ExecutionPlaneHttpClient:
     def __init__(self, *, timeout: float | None = None) -> None:
         """Initialize the client from AO's EP URL and mTLS settings."""
         settings = get_settings()
-        if not settings.ep_api_url:
-            msg = "Execution Plane is enabled for this activity but APP_EP_API_URL is not configured"
-            raise ExecutionPlaneUnavailableError(msg)
         # Settings validation already rejects these combinations, but direct
         # construction with a hand-built settings object (tests, model_construct)
         # can bypass it: never send the service bearer token over a plaintext
