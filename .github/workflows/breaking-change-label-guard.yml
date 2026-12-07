@@ -9,7 +9,24 @@
 # change only for a CVE/critical security vulnerability with no non-breaking
 # remediation, after escalation to engineering and BU leadership.
 #
-# Team membership requires an `read:org` scoped token. Provision the
+# This is the privileged half of the guard. The read-only
+# "Breaking Change Label Detect" workflow runs on the `labeled` event (safe for
+# forks, no secrets) and acts only as a trigger; this workflow runs as a
+# `workflow_run` finisher in the base-repo context, where it has the org-read
+# token and write access. This split replaces an earlier `pull_request_target`
+# trigger, which GitHub blocks by default on public repositories from 2026-12-02.
+#
+# SECURITY: the detector runs on `pull_request`, so a fork controls that file.
+# This finisher therefore trusts NOTHING the detector produces — it does not read
+# the artifact at all, and does not gate on its presence (an absent marker is
+# fork-controlled and must not be read as "no label was added"). It re-derives
+# the target PR and head SHA from the trusted `workflow_run` head SHA via the
+# API, reads the actor who applied the label from the PR's own timeline, and
+# no-ops only when the privileged label is genuinely not present on the PR.
+# The label's authority is also verified at the point the label is consumed, in
+# the `check-openapi-breaking` job of ci-backend.yml.
+#
+# Team membership requires a `read:org` scoped token. Provision the
 # `SYNTARA_LEADS_READ_TOKEN` secret (a fine-grained PAT or GitHub App token with
 # organization "Members: read"). If it is missing, the guard fails fast with a
 # clear configuration error (a preflight step) rather than silently falling back
@@ -17,33 +34,23 @@
 name: Breaking Change Label Guard
 
 on:
-  # pull_request_target so the token has write access to manage labels/comments,
-  # including on fork PRs. No fork code is checked out or executed here.
-  #
-  # opened/synchronize/reopened are included so this workflow reports a check
-  # result on every PR (the job's `if:` skips them, and GitHub treats a skipped
-  # required check as satisfied). This lets it be made a **required** status
-  # check. That required-check configuration is what closes the TOCTOU window
-  # where the OpenAPI gate could pass on a label this guard is concurrently
-  # removing. It is a manual branch-protection setting on `devel` (see the
-  # repo-admin action items on the PR) and cannot be verified from this workflow
-  # file; until it is in place, the guard still removes an unauthorized label,
-  # but asynchronously (best effort) rather than blocking the merge.
-  pull_request_target:
-    types: [opened, synchronize, reopened, labeled]
+  workflow_run:
+    workflows: ["Breaking Change Label Detect"]
+    types: [completed]
 
 concurrency:
-  group: breaking-change-label-guard-${{ github.event.pull_request.number }}
+  group: breaking-change-label-guard-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
 
 permissions:
   contents: read
   pull-requests: write
+  checks: write
+  issues: read
 
 jobs:
   verify-label-authority:
-    # Only act when the privileged label is the one that was added.
-    if: github.event.label.name == 'breaking-change-approved'
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - name: Ensure org-read token is configured
@@ -55,7 +62,79 @@ jobs:
             exit 1
           fi
 
+      - name: Resolve PR and labeling actor
+        # NOT gated on the detector's artifact: absence of that artifact is
+        # fork-controlled and must not be read as "no label was added" (that was
+        # a fail-open). This step re-derives everything from the API and no-ops
+        # only when the privileged label is genuinely not present on the PR.
+        id: resolve
+        uses: actions/github-script@373c709c69115d41ff229c7e5df9f8788daa9553 # v9
+        with:
+          # Default token: reads PR + timeline in the base-repo context. Every
+          # value below comes from the API, never from the fork-controlled marker.
+          github-token: ${{ github.token }}
+          script: |
+            const label = 'breaking-change-approved';
+            const run = context.payload.workflow_run;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            // Resolve the target PR from trusted run metadata only.
+            // workflow_run.pull_requests[] is empty for fork PRs, and the
+            // commits->PRs API does not reliably return open fork PRs, so query
+            // open PRs by head (owner:branch) and confirm the head SHA matches.
+            const headOwner = run.head_repository.owner.login;
+            const { data: prs } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: 'open',
+              head: `${headOwner}:${run.head_branch}`,
+            });
+            const pr = prs.find((p) =>
+              p.head.sha === run.head_sha &&
+              p.head.repo &&
+              p.head.repo.full_name === run.head_repository.full_name &&
+              p.base.repo.full_name === `${owner}/${repo}`
+            );
+            if (!pr) {
+              core.info('No matching open PR for this run head — nothing to enforce.');
+              core.setOutput('proceed', 'false');
+              return;
+            }
+
+            // Only act if the privileged label is actually present right now.
+            if (!pr.labels.some((l) => l.name === label)) {
+              core.info(`'${label}' is not currently on PR #${pr.number} — nothing to enforce.`);
+              core.setOutput('proceed', 'false');
+              return;
+            }
+
+            // Trusted actor: the most recent 'labeled' event for this label,
+            // read from the PR's own timeline (not the fork-supplied artifact).
+            const events = await github.paginate(github.rest.issues.listEvents, {
+              owner,
+              repo,
+              issue_number: pr.number,
+              per_page: 100,
+            });
+            const labeledEvents = events.filter(
+              (e) => e.event === 'labeled' && e.label && e.label.name === label
+            );
+            if (labeledEvents.length === 0) {
+              core.info(`No 'labeled' event found for '${label}' on PR #${pr.number} — nothing to enforce.`);
+              core.setOutput('proceed', 'false');
+              return;
+            }
+            const actor = labeledEvents[labeledEvents.length - 1].actor.login;
+
+            core.setOutput('proceed', 'true');
+            core.setOutput('pr_number', String(pr.number));
+            core.setOutput('head_sha', pr.head.sha);
+            core.setOutput('actor', actor);
+
       - name: Verify actor is a member of syntara-leads
+        if: steps.resolve.outputs.proceed == 'true'
+        id: membership
         uses: actions/github-script@373c709c69115d41ff229c7e5df9f8788daa9553 # v9
         with:
           # Requires a read:org token; the preflight step above fails the job if
@@ -64,11 +143,8 @@ jobs:
           github-token: ${{ secrets.SYNTARA_LEADS_READ_TOKEN }}
           script: |
             const org = context.repo.owner;
-            const repo = context.repo.repo;
             const team = 'syntara-leads';
-            const label = 'breaking-change-approved';
-            const prNumber = context.payload.pull_request.number;
-            const actor = context.payload.sender.login;
+            const actor = process.env.ACTOR;
 
             let isMember = false;
             try {
@@ -86,13 +162,47 @@ jobs:
               );
               isMember = false;
             }
+            core.setOutput('is_member', isMember ? 'true' : 'false');
+        env:
+          ACTOR: ${{ steps.resolve.outputs.actor }}
+
+      - name: Enforce label authority
+        if: steps.resolve.outputs.proceed == 'true'
+        uses: actions/github-script@373c709c69115d41ff229c7e5df9f8788daa9553 # v9
+        with:
+          # Writes (label removal, comment, check run) use the default token,
+          # which has write access in the base-repo context.
+          github-token: ${{ github.token }}
+          script: |
+            const org = context.repo.owner;
+            const repo = context.repo.repo;
+            const team = 'syntara-leads';
+            const label = 'breaking-change-approved';
+            const prNumber = Number(process.env.PR_NUMBER);
+            const headSha = process.env.HEAD_SHA;
+            const actor = process.env.ACTOR;
+            const isMember = process.env.IS_MEMBER === 'true';
+
+            const checkName = 'Breaking Change Label Authority';
 
             if (isMember) {
               core.info(`'${actor}' is an active member of '${org}/${team}'. Label authorized.`);
+              await github.rest.checks.create({
+                owner: org,
+                repo,
+                name: checkName,
+                head_sha: headSha,
+                status: 'completed',
+                conclusion: 'success',
+                output: {
+                  title: 'Authorized',
+                  summary: `'${actor}' is an authorized member of ${org}/${team}.`,
+                },
+              });
               return;
             }
 
-            // Unauthorized: remove the label, comment, and fail the check.
+            // Unauthorized: remove the label, comment, record a failing check.
             try {
               await github.rest.issues.removeLabel({
                 owner: org,
@@ -122,6 +232,25 @@ jobs:
               body,
             });
 
+            await github.rest.checks.create({
+              owner: org,
+              repo,
+              name: checkName,
+              head_sha: headSha,
+              status: 'completed',
+              conclusion: 'failure',
+              output: {
+                title: 'Unauthorized label removed',
+                summary:
+                  `'${actor}' is not authorized to apply the '${label}' label; it has been removed.`,
+              },
+            });
+
             core.setFailed(
               `'${actor}' is not authorized to apply the '${label}' label; it has been removed.`
             );
+        env:
+          PR_NUMBER: ${{ steps.resolve.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+          ACTOR: ${{ steps.resolve.outputs.actor }}
+          IS_MEMBER: ${{ steps.membership.outputs.is_member }}

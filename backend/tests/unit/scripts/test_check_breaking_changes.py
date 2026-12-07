@@ -1301,6 +1301,8 @@ class TestPostBreakingChangesComment:
 REPO_ROOT = Path(__file__).resolve().parents[4]
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
 LABEL_GUARD_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "breaking-change-label-guard.yml"
+LABEL_DETECT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "breaking-change-label-detect.yml"
+CI_BACKEND_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci-backend.yml"
 
 
 class TestLegacyOverrideRemoved:
@@ -1390,21 +1392,61 @@ class TestLabelInjectionSafety:
 class TestBreakingChangeLabelGuard:
     """Contract tests for unauthorized label application being removed.
 
-    The guard is a pull_request_target GitHub Action (inline JS, no PR code
-    executed). These tests lock the workflow to: verify syntara-leads
-    membership, and on failure remove the label, comment, and fail the check.
+    The guard is split: a read-only ``pull_request`` trigger
+    (``breaking-change-label-detect.yml``) fires a privileged ``workflow_run``
+    finisher (``breaking-change-label-guard.yml``, inline JS, no PR code
+    executed). These tests lock the finisher to verify syntara-leads membership
+    and, on failure, remove the label, comment, and fail the check; lock the
+    trigger to the ``labeled`` event for the privileged label; and lock the
+    OpenAPI gate to verify the label's authority at the point the label is
+    consumed.
     """
 
     def test_workflow_exists(self):
         assert LABEL_GUARD_WORKFLOW.is_file()
 
     def test_triggers_on_label_added(self):
+        guard = LABEL_GUARD_WORKFLOW.read_text()
+        detect = LABEL_DETECT_WORKFLOW.read_text()
+        # The privileged finisher runs off the detect workflow, in the base-repo
+        # context, and must not use the now-blocked pull_request_target trigger.
+        assert "workflow_run:" in guard
+        assert 'workflows: ["Breaking Change Label Detect"]' in guard
+        assert "pull_request_target:" not in guard
+        # The read-only trigger fires only on the privileged label's `labeled`.
+        assert "pull_request:" in detect
+        assert "types: [labeled]" in detect
+        assert "github.event.label.name == 'breaking-change-approved'" in detect
+
+    def test_guard_does_not_gate_on_fork_controlled_artifact(self):
+        # An absent artifact is fork-controlled and must not be read as "no label
+        # added" (that was a fail-open); the finisher re-derives state from the
+        # API and no-ops only when the label is genuinely absent.
         text = LABEL_GUARD_WORKFLOW.read_text()
-        assert "pull_request_target:" in text
-        # Broadened so the guard reports a (skipped) check on every PR and can be
-        # made a required status check; the labeled event is what actually runs it.
-        assert "labeled" in text
-        assert "github.event.label.name == 'breaking-change-approved'" in text
+        assert "download-artifact" not in text
+        assert "steps.download.outcome" not in text
+
+    def test_gate_verifies_approval_authority(self):
+        # Authority is verified where the label is consumed, so a label present
+        # without a verified syntara-leads labeler fails the required job.
+        text = CI_BACKEND_WORKFLOW.read_text()
+        assert "Verify breaking-change approval authority" in text
+        assert "getMembershipForUserInOrg" in text
+        assert "secrets.SYNTARA_LEADS_READ_TOKEN" in text
+        assert "issues: read" in text
+
+    def test_scheduled_sweep_backstop_exists(self):
+        # A scheduled workflow (runs the default-branch definition, which no PR
+        # can edit) reconciles the label, so suppression by editing PR-derived
+        # workflows cannot outlast one sweep interval.
+        sweep = REPO_ROOT / ".github" / "workflows" / "breaking-change-label-sweep.yml"
+        assert sweep.is_file()
+        text = sweep.read_text()
+        assert "schedule:" in text
+        assert "cron:" in text
+        assert "getMembershipForUserInOrg" in text
+        assert "issues.removeLabel" in text
+        assert "secrets.SYNTARA_LEADS_READ_TOKEN" in text
 
     def test_verifies_syntara_leads_membership(self):
         text = LABEL_GUARD_WORKFLOW.read_text()
