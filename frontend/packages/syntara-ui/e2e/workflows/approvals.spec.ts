@@ -451,22 +451,25 @@ test.describe('Approval Workflow Operations', () => {
       // Under merge_group / cluster load the checkbox click can fail to register; retry the whole sequence.
       const selectAllCheckbox = table.getByRole('checkbox', { name: /select all/i })
       await expect(selectAllCheckbox).toBeEnabled()
+      await expect(row1.getByRole('checkbox')).toBeEnabled({ timeout: 30_000 })
+      await expect(row2.getByRole('checkbox')).toBeEnabled({ timeout: 30_000 })
+
       const pageHeader = app.getByTestId('page-header')
-      const selectedText = pageHeader.getByText('2 selected')
+      const selectionToolbar = pageHeader.getByRole('toolbar', { name: '2 selected' })
 
       await expect(async () => {
         await selectAllCheckbox.check()
         await expect(selectAllCheckbox).toBeChecked()
         await expect(row1.getByRole('checkbox')).toBeChecked()
         await expect(row2.getByRole('checkbox')).toBeChecked()
-        await expect(selectedText).toBeVisible()
+        await expect(selectionToolbar).toBeVisible()
       }).toPass({ timeout: 45_000, intervals: [500, 1_000, 2_000] })
 
       // Uncheck header checkbox to deselect all
       await selectAllCheckbox.uncheck()
 
       // Verify selection cleared
-      await expect(selectedText).not.toBeVisible()
+      await expect(selectionToolbar).not.toBeVisible()
 
       // Verify all checkboxes are unchecked
       await expect(rows.filter({ hasText: approval1.approvalName }).getByRole('checkbox')).not.toBeChecked()
