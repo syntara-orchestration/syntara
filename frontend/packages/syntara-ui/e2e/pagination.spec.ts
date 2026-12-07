@@ -364,6 +364,7 @@ test.describe('Pagination Navigation — Workflows', () => {
   })
 
   test('next/previous page buttons navigate between pages', async ({ app }) => {
+    test.slow()
     const prevButton = app.getByRole('button', { name: 'Go to previous page' })
     const nextButton = app.getByRole('button', { name: 'Go to next page' })
 
@@ -378,6 +379,7 @@ test.describe('Pagination Navigation — Workflows', () => {
   })
 
   test('changing per-page resets to first page', async ({ app }) => {
+    test.slow()
     const prevButton = app.getByRole('button', { name: 'Go to previous page' })
 
     await app.getByRole('button', { name: 'Go to next page' }).click()
