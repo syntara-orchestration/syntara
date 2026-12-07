@@ -246,8 +246,8 @@ class TestExecutionTargetsPagination:
         assert "Invalid sort field: last_ran_at" in resp.json()["detail"]
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("field", ["last_ran_at", "last_ran_at[gte]"])
-    async def test_last_ran_at_filter_is_forwarded_to_ep(
+    @pytest.mark.parametrize("field", ["created_at", "created_at[gte]"])
+    async def test_created_at_filter_is_forwarded_to_ep(
         self,
         auth_client: AsyncClient,
         field: str,
