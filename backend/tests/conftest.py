@@ -11,6 +11,8 @@ pytest_plugins = [
     # the resulting import order for the whole session.
     # See docs/standards/imports-and-modules.md ("Native import order").
     "tests.fixtures.regopy_preload",
+    # Shared settings environment must be initialized before plugins import app modules.
+    "tests.fixtures.settings",
     # Logging setup, performance marker, worker_id fixture, and cleanup hooks
     "tests.fixtures.hooks",
     # Dynamic xfail from remote URL (enabled via --xfail-from-url)
@@ -20,7 +22,6 @@ pytest_plugins = [
     "tests.fixtures.users",
     "tests.fixtures.tools",
     "tests.fixtures.mocks",
-    "tests.fixtures.settings",
     "tests.fixtures.factories",
     # Cross-layer fixtures: used by shared factories (tests.fixtures.factories)
     # which are consumed by both unit and integration tests.
