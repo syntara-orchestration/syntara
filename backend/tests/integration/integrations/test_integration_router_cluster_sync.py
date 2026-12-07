@@ -207,7 +207,7 @@ async def test_ep_delete_failure_uses_integration_error_response_and_preserves_i
         "unprocessable": "Execution Plane rejected the deletion request. The integration deletion was not saved.",
         "invalid": "Execution Plane could not accept the integration deletion.",
     }[failure]
-    expected_retryable = failure in {"unavailable", "invalid"}
+    expected_retryable = failure == "unavailable"
     response_body = response.json()
     assert response.status_code == expected_status, response.text
     assert response.headers["content-type"] == "application/problem+json"
