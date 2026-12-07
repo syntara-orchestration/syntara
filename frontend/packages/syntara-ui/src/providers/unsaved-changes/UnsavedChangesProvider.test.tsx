@@ -99,6 +99,21 @@ describe('UnsavedChangesProvider', () => {
       })
     })
 
+    it('keeps the draft when cancelling navigation to a typed destination', async () => {
+      const user = userEvent.setup()
+      render(
+        <UnsavedChangesProvider>
+          <TestConsumer target={getUserDetailDestination('u-123')} />
+        </UnsavedChangesProvider>
+      )
+
+      await user.click(screen.getByText('Navigate Away'))
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      expect(resetAll).not.toHaveBeenCalled()
+      expect(routerTestState.navigate).not.toHaveBeenCalled()
+    })
+
     it('saves and navigates when save succeeds', async () => {
       const user = userEvent.setup()
       const saveHandler = vi.fn().mockResolvedValue(true)

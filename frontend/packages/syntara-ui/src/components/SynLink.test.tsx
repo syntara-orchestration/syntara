@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
 
@@ -18,6 +19,14 @@ describe('SynLink', () => {
       'href',
       '/system-administration/access-management/users/u-123'
     )
+  })
+
+  it('allows a typed destination to receive keyboard focus', async () => {
+    const user = userEvent.setup()
+    render(<SynLink to={getUserDetailDestination('u-123')}>User detail</SynLink>)
+
+    await user.tab()
+    expect(screen.getByRole('link', { name: 'User detail' })).toHaveFocus()
   })
 
   it('applies PatternFly link button classes', () => {
