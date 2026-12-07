@@ -8,6 +8,8 @@ assignments (which reference roles by name).
 
 import hashlib
 import hmac
+import os
+import stat
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
@@ -528,6 +530,31 @@ def _bootstrap_admin_password_verifies(plain: str, stored_hash: str | None) -> b
         return False
 
 
+def _admin_password_path_is_readable_regular_file(path: Path, configured_path: str) -> bool:
+    """Return whether ``path`` is a non-symlink regular file suitable for reading."""
+    if not path.exists():
+        logger.warning("Admin password file not found", path=configured_path)
+        return False
+    try:
+        file_stat = os.lstat(path)
+    except OSError:
+        logger.warning("Admin password file is not readable", path=configured_path)
+        return False
+    if stat.S_ISLNK(file_stat.st_mode):
+        logger.warning(
+            "Admin password path must be a regular file, not a symlink",
+            path=configured_path,
+        )
+        return False
+    if not stat.S_ISREG(file_stat.st_mode):
+        logger.warning(
+            "Admin password path must be a regular file",
+            path=configured_path,
+        )
+        return False
+    return True
+
+
 def _read_admin_password_plain() -> str | None:
     """Read the bootstrap admin password from the configured file.
 
@@ -545,8 +572,7 @@ def _read_admin_password_plain() -> str | None:
         return None
 
     path = Path(password_path)
-    if not path.exists():
-        logger.warning("Admin password file not found", path=password_path)
+    if not _admin_password_path_is_readable_regular_file(path, password_path):
         return None
 
     password = path.read_text().strip()

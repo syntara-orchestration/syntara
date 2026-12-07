@@ -78,6 +78,16 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _print_registered_seeders() -> None:
+    from syntara.core.seed import get_seeders  # noqa: PLC0415
+
+    seeders = get_seeders(include_optional=True)
+    for s in seeders:
+        opt = " (optional)" if s.optional else ""
+        deps = f" [depends: {', '.join(s.depends_on)}]" if s.depends_on else ""
+        print(f"  {s.name}{opt}{deps} -- {s.description}")  # noqa: T201
+
+
 async def _main(args: argparse.Namespace) -> None:
     failed = False
     try:
@@ -89,15 +99,7 @@ async def _main(args: argparse.Namespace) -> None:
 
         discover_and_register_all_handlers()
         from syntara.core.database.session import AsyncSessionLocal  # noqa: PLC0415
-        from syntara.core.seed import get_seeders, run_seeders  # noqa: PLC0415
-
-        if args.list_seeders:
-            seeders = get_seeders(include_optional=True)
-            for s in seeders:
-                opt = " (optional)" if s.optional else ""
-                deps = f" [depends: {', '.join(s.depends_on)}]" if s.depends_on else ""
-                print(f"  {s.name}{opt}{deps} -- {s.description}")  # noqa: T201
-            return
+        from syntara.core.seed import run_seeders  # noqa: PLC0415
 
         await run_seeders(
             AsyncSessionLocal,
@@ -128,6 +130,9 @@ def main() -> None:
     """Parse arguments and run seeders."""
     parser = _build_parser()
     args = parser.parse_args()
+    if args.list_seeders:
+        _print_registered_seeders()
+        return
     try:
         asyncio.run(_main(args))
     except Exception:  # noqa: BLE001 — CLI boundary; _main logs before shutdown.
