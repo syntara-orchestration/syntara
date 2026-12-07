@@ -13,6 +13,7 @@ import yaml
 
 from syntara.core.config.base import get_settings
 from syntara.core.exceptions import SafeValueError
+from syntara.core.tls.temporal import build_temporal_tls_config
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
     create_temporal_execution_service,
@@ -339,7 +340,7 @@ class TestCreateTemporalExecutionService:
             call_args = mock_client_class.connect.await_args
             assert call_args[0][0] == get_settings().temporal_address
             assert call_args[1]["namespace"] == get_settings().temporal_namespace
-            assert call_args[1]["tls"] is None
+            assert call_args[1]["tls"] == build_temporal_tls_config()
             assert len(call_args[1]["interceptors"]) == 1
 
     @pytest.mark.asyncio
@@ -364,7 +365,7 @@ class TestCreateTemporalExecutionService:
             call_args = mock_client_class.connect.await_args
             assert call_args[0][0] == "temporal.example.com:7233"
             assert call_args[1]["namespace"] == "production"
-            assert call_args[1]["tls"] is None
+            assert call_args[1]["tls"] == build_temporal_tls_config()
             assert len(call_args[1]["interceptors"]) == 1
 
 
