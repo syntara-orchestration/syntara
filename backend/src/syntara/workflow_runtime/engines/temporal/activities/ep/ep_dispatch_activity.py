@@ -50,7 +50,6 @@ logger = structlog.stdlib.get_logger(__name__)
 
 INITIAL_RETRY_DELAY_SECONDS = 0.5
 MAX_RETRY_DELAY_SECONDS = 10.0
-MAX_SUBMISSION_RETRIES = 3
 _DEFAULT_TIMEOUT_SECONDS = 300
 _EXECUTION_PROFILE_FIELD = "execution_profile"
 _EXECUTION_TARGET_SELECTOR_FIELD = "_execution_target_id"
@@ -163,23 +162,34 @@ async def _submit_work(client: ExecutionPlaneHttpClient, message: MessageEnvelop
             raise ExecutionPlaneRejectedError(msg)
 
 
-async def _submit_work_with_retries(message: MessageEnvelope, work_item_id: uuid.UUID) -> None:
-    """Submit the same stable command through bounded transient-failure retries."""
+async def _submit_work_with_retries(
+    message: MessageEnvelope,
+    work_item_id: uuid.UUID,
+    timeout_seconds: float,
+) -> None:
+    """Submit the same stable command until the workflow step deadline."""
     settings = get_settings()
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_seconds
     retry_delay = INITIAL_RETRY_DELAY_SECONDS
 
-    for retry_count in range(MAX_SUBMISSION_RETRIES + 1):
+    while True:
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            msg = f"Execution Plane did not accept the script before its deadline (work_item_id={work_item_id})"
+            raise ApplicationError(msg, type="ExecutionPlaneUnavailable")
         try:
-            async with ExecutionPlaneHttpClient(timeout=settings.ep_request_timeout_seconds) as client:
+            async with ExecutionPlaneHttpClient(timeout=min(settings.ep_request_timeout_seconds, remaining)) as client:
                 await _submit_work(client, message, work_item_id)
             return
         except ExecutionPlaneRejectedError as exc:
             raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
         except ExecutionPlaneUnavailableError as exc:
-            if retry_count == MAX_SUBMISSION_RETRIES:
-                msg = f"Execution Plane remained unavailable (work_item_id={work_item_id})"
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                msg = f"Execution Plane remained unavailable until the script deadline (work_item_id={work_item_id})"
                 raise ApplicationError(msg, type="ExecutionPlaneUnavailable") from exc
-            delay = min(retry_delay, MAX_RETRY_DELAY_SECONDS)
+            delay = min(retry_delay, remaining, MAX_RETRY_DELAY_SECONDS)
             activity.logger.warning(
                 "Execution Plane unavailable; retrying with the same work_item_id in %.1fs",
                 delay,
@@ -252,7 +262,8 @@ async def _dispatch_to_ep(
         msg = "Script invocation is invalid for the Execution Plane command protocol"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
-    await _submit_work_with_retries(message, work_item_id)
+    timeout_seconds = float(input_config.get(ENGINE_TIMEOUT_SECONDS_KEY, _DEFAULT_TIMEOUT_SECONDS))
+    await _submit_work_with_retries(message, work_item_id, timeout_seconds)
 
     activity.logger.info("Script accepted by Execution Plane work_item_id=%s", work_item_id)
 

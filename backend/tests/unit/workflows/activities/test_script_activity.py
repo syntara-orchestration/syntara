@@ -397,16 +397,26 @@ class TestScriptActivityDispatch:
 
     @pytest.mark.asyncio
     async def test_service_unavailability_is_bounded(self) -> None:
-        _FakeEPClient.responses = [ExecutionPlaneUnavailableError() for _ in range(4)]
+        _FakeEPClient.responses = [ExecutionPlaneUnavailableError() for _ in range(5)]
+        loop = asyncio.get_running_loop()
+        elapsed_time = 0.0
 
-        with patch.object(asyncio, "sleep", new_callable=AsyncMock) as sleep:
+        async def advance_elapsed_time(delay: float) -> None:
+            nonlocal elapsed_time
+            elapsed_time += delay
+
+        with (
+            patch.object(loop, "time", lambda: elapsed_time),
+            patch.object(asyncio, "sleep", side_effect=advance_elapsed_time),
+        ):
             with pytest.raises(ApplicationError) as exc_info:
-                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
+                await activity_module.execute_bash_script_activity(
+                    {"code": ":", ENGINE_TIMEOUT_SECONDS_KEY: 10}, None, EXECUTION_ID, NODE_ID
+                )
 
         assert exc_info.value.type == "ExecutionPlaneUnavailable"
         assert exc_info.value.non_retryable is False
-        assert [call.args[0] for call in sleep.await_args_list] == [0.5, 1.0, 2.0]
-        assert len(_FakeEPClient.submissions) == 4
+        assert len(_FakeEPClient.submissions) == 5
         assert all(message == _FakeEPClient.submissions[0] for message in _FakeEPClient.submissions)
 
 
