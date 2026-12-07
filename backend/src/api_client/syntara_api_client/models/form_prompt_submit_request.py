@@ -18,7 +18,8 @@ class FormPromptSubmitRequest:
     """Request payload for submitting a response to a form prompt.
 
     Attributes:
-        response_data (FormPromptSubmitRequestResponseData): Submitted form field values, keyed by field name
+        response_data (FormPromptSubmitRequestResponseData): Submitted form field values, keyed by field name. The
+            serialized aggregate response must not exceed 1 MiB.
     """
 
     response_data: FormPromptSubmitRequestResponseData

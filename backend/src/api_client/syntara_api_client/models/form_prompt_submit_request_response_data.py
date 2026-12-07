@@ -11,7 +11,7 @@ T = TypeVar("T", bound="FormPromptSubmitRequestResponseData")
 
 @_attrs_define
 class FormPromptSubmitRequestResponseData:
-    """Submitted form field values, keyed by field name"""
+    """Submitted form field values, keyed by field name. The serialized aggregate response must not exceed 1 MiB."""
 
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
