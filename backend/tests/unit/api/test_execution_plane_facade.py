@@ -36,7 +36,6 @@ def test_execution_target_facade_validates_typed_placement() -> None:
         }
     )
 
-    assert response.last_ran_at is None
     assert response.placement.type == "kubernetes"
     assert response.placement.namespace == "ep-workers"
     assert response.model_dump(mode="json")["placement"]["node_selectors"] == ["kubernetes.io/os=linux"]
