@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -29,6 +29,9 @@ from syntara.workflows.executions_router import get_temporal_execution_service
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_version import WorkflowVersion
+
+if TYPE_CHECKING:
+    from syntara.execution_plane.registry.models import ExecutionPlanePlugin
 
 
 @pytest.fixture
@@ -578,3 +581,30 @@ async def test_completion_rejects_completed_result_that_violates_output_schema(c
     error = temporal.fail_async_activity.await_args.kwargs["error"]
     assert error.type == "ExecutionPlaneProtocolError"
     assert error.non_retryable is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "invalid_value",
+    [
+        "string-secret-value",
+        {"secret": "object-secret-value"},
+        ["array-secret-value"],
+    ],
+)
+async def test_completion_schema_validation_error_omits_payload_values(invalid_value: object) -> None:
+    plugin = cast("ExecutionPlanePlugin", SimpleNamespace(name="script-bash", manifest=_plugin_manifest()))
+    result = {"output": {"return_code": invalid_value, "stdout": "", "stderr": ""}}
+
+    with patch.object(command_completion, "logger") as logger:
+        error = await CompletionCommandHandler._output_validation_error(plugin, result)
+
+    assert error is not None
+    assert error.type == "ExecutionPlaneProtocolError"
+    assert error.non_retryable is True
+    assert "secret-value" not in error.message
+    assert "$.return_code" in error.message
+    assert "type" in error.message
+    logger.debug.assert_called_once()
+    logged_error = logger.debug.call_args.kwargs["validation_error"]
+    assert "secret-value" in str(logged_error)
