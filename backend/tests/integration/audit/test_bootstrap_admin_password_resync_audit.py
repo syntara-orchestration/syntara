@@ -21,6 +21,8 @@ from syntara.authz.seed import (
 from syntara.core.models.user import User
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from sqlmodel.ext.asyncio.session import AsyncSession
 
 pytestmark = pytest.mark.integration
@@ -30,9 +32,9 @@ _NEW_SECRET = "BootstrapNewSec1!"  # noqa: S105
 
 
 @pytest.fixture(autouse=True)
-def _register_password_reset_handler() -> None:
+def _register_password_reset_handler() -> Generator[None, None, None]:
     AuditEventDispatcher.register({PasswordResetEvent: PasswordResetHandler()})
-    yield  # type: ignore[misc]
+    yield
     AuditEventDispatcher._reset()
 
 
@@ -114,7 +116,9 @@ async def test_bootstrap_resync_password_hash_crud_carries_seed_actor(
         await _maybe_resync_bootstrap_admin_password_from_secret(test_db_session, admin)
         await test_db_session.commit()
 
-    assert verify_password(_NEW_SECRET, admin.password_hash)
+    stored_hash = admin.password_hash
+    assert stored_hash is not None
+    assert verify_password(_NEW_SECRET, stored_hash)
     payload = await _latest_password_hash_user_update(test_db_session, resource_id=str(admin.id))
     assert payload["actor_username"] == "bootstrap-seed"
     assert payload["actor_type"] == "user"

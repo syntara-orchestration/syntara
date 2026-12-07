@@ -9,6 +9,7 @@ assignments (which reference roles by name).
 import hashlib
 import hmac
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
 
 import structlog
@@ -22,6 +23,9 @@ from syntara.authz.models.project import Project
 from syntara.core.config.base import get_settings
 from syntara.core.models import User
 from syntara.core.models.group import Group, user_groups
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -389,7 +393,7 @@ async def _record_bootstrap_password_resync_security_effects(
         await session.flush()
         await store.increment_token_version(admin_user.id)
         try:
-            AuditEventDispatcher.dispatch(audit_event, session)
+            AuditEventDispatcher.dispatch(audit_event, cast("Session", session))
         except Exception:
             logger.exception(
                 "Audit dispatch failed for bootstrap admin password resync",
