@@ -1,4 +1,4 @@
-import { ActivityTypeEnum } from '@syntara/contracts'
+import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 
 import { test, expect, toAppUrl } from '../fixtures'
 import { clickAddConnectedStep } from '../helpers/add-connected-step'
@@ -11,14 +11,6 @@ import {
   getAuthToken,
   publishWorkflowViaApi,
 } from '../utils/api'
-
-type SavedWorkflow = {
-  version?: {
-    workflow_definition?: {
-      nodes?: Array<{ id?: string; type?: string; parameters?: Record<string, unknown> }>
-    }
-  }
-}
 
 test('designer selects a published child, maps its inputs, and saves the Sub-workflow step', async ({ app }) => {
   const childName = buildUniqueName('e2e-subworkflow-child')
@@ -33,7 +25,7 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
       triggers: [
         {
           id: 'child_subworkflow_trigger',
-          type: 'subworkflow_trigger',
+          type: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
           name: 'Child invocation',
           parameters: {
             input_schema: {
@@ -47,7 +39,7 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
       nodes: [
         {
           id: 'child_script',
-          type: 'script',
+          type: ActivityTypeEnum.SCRIPT,
           name: 'Echo input',
           parameters: { language: 'python', code: 'print("hello")' },
         },
@@ -60,11 +52,11 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
     const parent = await createWorkflowViaApi({
       app,
       name: parentName,
-      triggers: [{ id: 'parent_manual_trigger', type: 'manual_trigger', name: 'Start', parameters: {} }],
+      triggers: [{ id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} }],
       nodes: [
         {
           id: 'parent_script',
-          type: 'script',
+          type: ActivityTypeEnum.SCRIPT,
           name: 'Prepare data',
           parameters: { language: 'python', code: 'print("parent")' },
         },
@@ -91,11 +83,18 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
     if (!token) throw new Error('Could not obtain an auth token to verify the saved workflow')
     const response = await apiRequest(app, 'get', `/workflows/${parent.id}`, { token })
     expect(response.ok()).toBe(true)
-    const savedWorkflow = (await response.json()) as SavedWorkflow
-    const subWorkflowNode = savedWorkflow.version?.workflow_definition?.nodes?.find(
-      (node) => node.type === ActivityTypeEnum.SUB_WORKFLOW
-    )
 
+    const savedWorkflow: unknown = await response.json()
+    expect(savedWorkflow).toHaveProperty('version.workflow_definition.nodes')
+
+    const workflowData = savedWorkflow as {
+      version?: { workflow_definition?: { nodes?: Array<{ type?: string; parameters?: unknown }> } }
+    }
+    const nodes = workflowData.version?.workflow_definition?.nodes
+    expect(Array.isArray(nodes)).toBe(true)
+
+    const subWorkflowNode = nodes?.find((node) => node.type === ActivityTypeEnum.SUB_WORKFLOW)
+    expect(subWorkflowNode).toBeDefined()
     expect(subWorkflowNode?.parameters).toMatchObject({
       workflow_id: child.id,
       trigger_node_id: 'child_subworkflow_trigger',
@@ -117,7 +116,7 @@ test('input picker exposes declared nested outputs and inserts their expression 
     const childSteps = Array.from({ length: 64 }, (_, index) => ({
       id: `child_step_${index}`,
       name: `Child step ${index}`,
-      type: 'script',
+      type: ActivityTypeEnum.SCRIPT,
       parameters: { language: 'python', code: `print(${index})` },
     }))
     const child = await createWorkflowViaApi({
@@ -126,7 +125,7 @@ test('input picker exposes declared nested outputs and inserts their expression 
       triggers: [
         {
           id: 'child_subworkflow_trigger',
-          type: 'subworkflow_trigger',
+          type: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
           name: 'Child invocation',
           parameters: {
             input_schema: { type: 'object', properties: {} },
@@ -159,7 +158,7 @@ test('input picker exposes declared nested outputs and inserts their expression 
     const parent = await createWorkflowViaApi({
       app,
       name: parentName,
-      triggers: [{ id: 'parent_manual_trigger', type: 'manual_trigger', name: 'Start', parameters: {} }],
+      triggers: [{ id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} }],
       nodes: [
         {
           id: 'invoke_large_child',
