@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import httpx
@@ -12,9 +12,12 @@ from execution_plane_client.commands.control import Completion, CompletionStatus
 from execution_plane_client.protocol import MessageEnvelope
 from fastapi import FastAPI, Request, Response
 
+from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.authz.audit.authorization_denied import AuthorizationDeniedEvent
 from syntara.authz.exceptions import AuthorizationDeniedError, authorization_denied_handler
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import get_db
+from syntara.core.models.principal import PrincipalType
 from syntara.execution_plane import bridge
 from syntara.execution_plane.commands import completion as command_completion
 from syntara.execution_plane.commands.activity_resolution import CompletionResolution
@@ -212,16 +215,42 @@ async def test_completion_rejects_service_principal_without_callback_role(callba
     app, temporal, _, execution = callback
     authorize = AsyncMock()
     authorize.return_value.allowed = False
+    authorize.return_value.denied_by = "policy:execution-plane-callback"
     monkeypatch.setattr(bridge, "authorize", authorize)
+    logger = MagicMock()
+    monkeypatch.setattr(bridge, "logger", logger, raising=False)
+    message = _completion_for_execution(execution)
 
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
-        response = await client.post(
-            "/api/execution_plane/v1/commands", json=_completion_for_execution(execution).model_dump(mode="json")
-        )
+    with patch.object(AuditEventDispatcher, "dispatch") as dispatch:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+            response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
 
     assert response.status_code == 403
     authorize.assert_awaited_once()
     temporal.complete_async_activity.assert_not_awaited()
+    dispatch.assert_called_once()
+    event = dispatch.call_args.args[0]
+    assert isinstance(event, AuthorizationDeniedEvent)
+    assert event.user_id == bridge.service_principal_id(get_settings().ep_callback_service_cn)
+    assert event.username == get_settings().ep_callback_service_cn
+    assert event.resource_id == str(message.message_id)
+    assert event.resource_type == "execution-plane-callback"
+    assert event.resource_name == "work.execute.completed"
+    assert event.action == "complete"
+    assert event.denied_by == "policy:execution-plane-callback"
+    assert event.principal_type == PrincipalType.SERVICE
+    logger.warning.assert_called_once_with(
+        "Execution Plane callback denied",
+        user_id=bridge.service_principal_id(get_settings().ep_callback_service_cn),
+        username=get_settings().ep_callback_service_cn,
+        resource_id=str(message.message_id),
+        resource_type="execution-plane-callback",
+        resource_name="work.execute.completed",
+        action="complete",
+        command_type="work.execute.completed",
+        denied_by="policy:execution-plane-callback",
+        principal_type=PrincipalType.SERVICE,
+    )
 
 
 @pytest.mark.asyncio
