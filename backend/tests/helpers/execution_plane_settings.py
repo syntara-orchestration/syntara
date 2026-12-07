@@ -1,4 +1,4 @@
-"""Shared Execution Plane Settings patch for unit and integration tests."""
+"""Integration-only Execution Plane Settings patch."""
 
 from __future__ import annotations
 

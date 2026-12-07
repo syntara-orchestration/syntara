@@ -7,6 +7,7 @@ Tests the TemporalWorkerService class and global worker management functions.
 
 import asyncio
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -550,6 +551,19 @@ class TestTemporalWorkerServiceContextManager:
 
 class TestGlobalWorkerManagement:
     """Test global worker management functions."""
+
+    @pytest.fixture(autouse=True)
+    def valid_execution_plane_settings(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Provide the mandatory Execution Plane configuration for worker startup."""
+        from tests.fixtures.tls import generate_ca, generate_service_cert
+
+        ca_key, ca_cert = generate_ca(tmp_path)
+        cert_path, key_path = generate_service_cert(tmp_path, ca_key, ca_cert)
+        monkeypatch.setenv("APP_EP_API_URL", "https://execution-plane-api:8443")
+        monkeypatch.setenv("APP_S2S_TLS_ENABLED", "true")
+        monkeypatch.setenv("APP_S2S_TLS_CA_CERT_PATH", str(tmp_path / "ca.pem"))
+        monkeypatch.setenv("APP_S2S_TLS_CERT_PATH", str(cert_path))
+        monkeypatch.setenv("APP_S2S_TLS_KEY_PATH", str(key_path))
 
     @pytest.mark.asyncio
     async def test_start_worker_first_time(self) -> None:
