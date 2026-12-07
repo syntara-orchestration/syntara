@@ -173,8 +173,11 @@ async function openRetryPanel(app: Page): Promise<void> {
 }
 
 async function selectFailedStepInDetails(app: Page, stepName: string): Promise<void> {
-  await app.getByRole('tab', { name: 'Details' }).click()
-  await app.getByRole('row', { name: new RegExp(stepName) }).click()
+  await app.getByRole('navigation', { name: 'Run details views' }).getByRole('link', { name: 'Details' }).click()
+  await app
+    .getByRole('list', { name: 'Activity list' })
+    .getByRole('listitem', { name: new RegExp(stepName) })
+    .click()
 }
 
 async function clickCanvasStepHeading(
@@ -188,7 +191,7 @@ async function clickCanvasStepHeading(
   // Always fit: Playwright isVisible() is true for off-screen transformed nodes, so
   // skipping Fit view makes the later click hang.
   const expandedHeading = node.getByRole('heading', { name: heading, level: 2 })
-  const semanticZoomTile = app.locator('.react-flow').getByRole('button', { name: `${heading}, Script` })
+  const semanticZoomTile = app.locator('.react-flow').getByRole('button', { name: `${heading}, Python Script` })
   const step = expandedHeading.or(semanticZoomTile)
   await expect(node).toBeAttached({ timeout: 30_000 })
   await expect(async () => {
@@ -533,7 +536,9 @@ test.describe('Retry from failure — real backend', () => {
       await openRetryPanel(page)
 
       const panel = page.getByRole('complementary', { name: 'Retry run from failure review' })
-      await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+      await expect(
+        page.getByRole('navigation', { name: 'Run details views' }).getByRole('link', { name: 'Details' })
+      ).toHaveAttribute('aria-current', 'page')
       await expect(panel.getByRole('button', { name: 'Retry 2 steps' })).toBeVisible()
       // Warning is in Run details once the retry target mounts, not in the side panel.
       await expect(page.getByText('Input parameters', { exact: true })).toBeVisible()
