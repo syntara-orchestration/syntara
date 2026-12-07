@@ -30,21 +30,26 @@ export const BreakingChangeResultsSchema = z.object({
 export type BreakingChange = z.infer<typeof ChangeSchema>
 export type BreakingChangeResults = z.infer<typeof BreakingChangeResultsSchema>
 
-/** The override label name policed by the in-repo label guard workflow. */
-export const GUARDED_OVERRIDE_LABEL = 'breaking-change-approved'
+/**
+ * The privileged override label name from the breaking change policy
+ * (backend/docs/standards/openapi-spec-management.md). Authorization to
+ * apply it is enforced separately by the approval-label authorization
+ * workflow.
+ */
+export const POLICY_OVERRIDE_LABEL = 'breaking-change-approved'
 
 /**
  * Fails when the detection workflow reports an override label that differs
- * from the one the in-repo label guard polices. The guard removes any other
- * label, so a diverging gate would advertise an override path that can never
- * be sanctioned — fail loudly instead of rendering it.
+ * from the policy's privileged label name. Any other label cannot be
+ * sanctioned, so a diverging gate would advertise an override path that can
+ * never work — fail loudly instead of rendering it.
  */
-export function assertOverrideLabelMatchesGuard(results: BreakingChangeResults): void {
-  if (results.override_label !== GUARDED_OVERRIDE_LABEL) {
+export function assertOverrideLabelMatchesPolicy(results: BreakingChangeResults): void {
+  if (results.override_label !== POLICY_OVERRIDE_LABEL) {
     throw new Error(
       `Detection workflow reported override label "${results.override_label}", ` +
-        `but the label guard polices "${GUARDED_OVERRIDE_LABEL}". ` +
-        'Pin override-label in openapi-breaking-changes.yml so the gate and guard cannot diverge.'
+        `but the breaking change policy allows "${POLICY_OVERRIDE_LABEL}". ` +
+        'Pin override-label in openapi-breaking-changes.yml so the gate cannot diverge from the policy.'
     )
   }
 }

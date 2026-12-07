@@ -5,7 +5,7 @@ import { server } from '../../__tests__/setup.js'
 import {
   BreakingChangeResultsSchema,
   COMMENT_MARKER,
-  assertOverrideLabelMatchesGuard,
+  assertOverrideLabelMatchesPolicy,
   escapeMarkdown,
   postOrUpdateComment,
   renderBreakingChangesComment,
@@ -145,16 +145,16 @@ describe('renderBreakingChangesComment', () => {
   })
 })
 
-describe('assertOverrideLabelMatchesGuard', () => {
-  it('passes when the detection workflow reports the guarded label name', () => {
-    expect(() => assertOverrideLabelMatchesGuard(makeResults())).not.toThrow()
+describe('assertOverrideLabelMatchesPolicy', () => {
+  it('passes when the detection workflow reports the policy label name', () => {
+    expect(() => assertOverrideLabelMatchesPolicy(makeResults())).not.toThrow()
   })
 
   it('throws when the detection workflow reports a different override label', () => {
-    expect(() => assertOverrideLabelMatchesGuard(makeResults({ override_label: 'some-other-label' }))).toThrow(
+    expect(() => assertOverrideLabelMatchesPolicy(makeResults({ override_label: 'some-other-label' }))).toThrow(
       /some-other-label/
     )
-    expect(() => assertOverrideLabelMatchesGuard(makeResults({ override_label: 'some-other-label' }))).toThrow(
+    expect(() => assertOverrideLabelMatchesPolicy(makeResults({ override_label: 'some-other-label' }))).toThrow(
       /breaking-change-approved/
     )
   })
