@@ -7,6 +7,7 @@ Tests the TemporalWorkerService class and global worker management functions.
 
 import asyncio
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -25,6 +26,44 @@ from syntara.workflow_runtime.engines.temporal.services.temporal_worker import (
     start_worker,
     stop_worker,
 )
+
+
+@pytest.fixture(autouse=True)
+def mock_reconciliation_workers(monkeypatch: pytest.MonkeyPatch) -> tuple[MagicMock, MagicMock]:
+    """Isolate startup tests from real reconciliation workers."""
+    cluster_reconciler = MagicMock()
+    cluster_reconciler.stop = AsyncMock()
+    cancellation_reconciler = MagicMock()
+    cancellation_reconciler.stop = AsyncMock()
+    monkeypatch.setattr(
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker,
+        "get_cluster_reconciliation_worker",
+        lambda: cluster_reconciler,
+    )
+    monkeypatch.setattr(
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker,
+        "get_cancellation_reconciliation_worker",
+        lambda: cancellation_reconciler,
+    )
+    return cluster_reconciler, cancellation_reconciler
+
+
+@pytest.fixture(autouse=True)
+def _mock_worker_startup_io(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isolate startup tests from database-backed services."""
+    activity_sync_service = MagicMock()
+    activity_sync_service.reconcile_stale_executions = AsyncMock()
+    activity_sync_service.shutdown = AsyncMock()
+    monkeypatch.setattr(
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker,
+        "ActivitySyncService",
+        lambda *_args, **_kwargs: activity_sync_service,
+    )
+    monkeypatch.setattr(
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker,
+        "initialize_telemetry",
+        AsyncMock(),
+    )
 
 
 class TestTemporalWorkerServiceInit:
@@ -69,9 +108,9 @@ class TestTemporalWorkerServiceStart:
     """Test starting the Temporal worker service."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("ep_api_url", [None, "https://execution-plane:8443"])
-    async def test_start_success(self, ep_api_url: str | None) -> None:
+    async def test_start_success(self, mock_reconciliation_workers: tuple[MagicMock, MagicMock]) -> None:
         """Test successfully starting the worker service."""
+        mock_reconciler, mock_cancellation_reconciler = mock_reconciliation_workers
         service = TemporalWorkerService(
             temporal_address="test-address", namespace="test-namespace", task_queue="test-queue"
         )
@@ -79,10 +118,6 @@ class TestTemporalWorkerServiceStart:
         # Mock Temporal client and worker
         mock_client = MagicMock()
         mock_worker = MagicMock()
-        mock_reconciler = MagicMock()
-        mock_reconciler.stop = AsyncMock()
-        mock_cancellation_reconciler = MagicMock()
-        mock_cancellation_reconciler.stop = AsyncMock()
 
         # Create a simple coroutine for worker.run to avoid AsyncMock warnings
         async def mock_run() -> None:
@@ -108,18 +143,6 @@ class TestTemporalWorkerServiceStart:
             patch(
                 "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
             ),
-            patch(
-                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.get_settings",
-                return_value=MagicMock(ep_api_url=ep_api_url),
-            ),
-            patch(
-                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.get_cluster_reconciliation_worker",
-                return_value=mock_reconciler,
-            ) as get_reconciler,
-            patch(
-                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.get_cancellation_reconciliation_worker",
-                return_value=mock_cancellation_reconciler,
-            ) as get_cancellation_reconciler,
             patch("asyncio.create_task", side_effect=mock_create_task),
         ):
             await service.start()
@@ -133,24 +156,13 @@ class TestTemporalWorkerServiceStart:
             # Verify worker task was created
             assert create_task_called
 
-            if ep_api_url:
-                get_cancellation_reconciler.assert_called_once_with()
-                mock_cancellation_reconciler.start.assert_called_once_with()
-                get_reconciler.assert_called_once_with()
-                mock_reconciler.start.assert_called_once_with()
-            else:
-                get_cancellation_reconciler.assert_not_called()
-                get_reconciler.assert_not_called()
-                mock_reconciler.start.assert_not_called()
+            mock_cancellation_reconciler.start.assert_called_once_with()
+            mock_reconciler.start.assert_called_once_with()
 
             await service.stop()
 
-            if ep_api_url:
-                mock_cancellation_reconciler.stop.assert_awaited_once_with()
-                mock_reconciler.stop.assert_awaited_once_with()
-            else:
-                mock_cancellation_reconciler.stop.assert_not_awaited()
-                mock_reconciler.stop.assert_not_awaited()
+            mock_cancellation_reconciler.stop.assert_awaited_once_with()
+            mock_reconciler.stop.assert_awaited_once_with()
             assert service._cluster_reconciliation_worker is None
             assert service._cancellation_reconciliation_worker is None
 
@@ -539,6 +551,19 @@ class TestTemporalWorkerServiceContextManager:
 
 class TestGlobalWorkerManagement:
     """Test global worker management functions."""
+
+    @pytest.fixture(autouse=True)
+    def valid_execution_plane_settings(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Provide the mandatory Execution Plane configuration for worker startup."""
+        from tests.fixtures.tls import generate_ca, generate_service_cert
+
+        ca_key, ca_cert = generate_ca(tmp_path)
+        cert_path, key_path = generate_service_cert(tmp_path, ca_key, ca_cert)
+        monkeypatch.setenv("APP_EP_API_URL", "https://execution-plane-api:8443")
+        monkeypatch.setenv("APP_S2S_TLS_ENABLED", "true")
+        monkeypatch.setenv("APP_S2S_TLS_CA_CERT_PATH", str(tmp_path / "ca.pem"))
+        monkeypatch.setenv("APP_S2S_TLS_CERT_PATH", str(cert_path))
+        monkeypatch.setenv("APP_S2S_TLS_KEY_PATH", str(key_path))
 
     @pytest.mark.asyncio
     async def test_start_worker_first_time(self) -> None:

@@ -2,9 +2,8 @@
 
 import asyncio
 from collections.abc import Generator
-from enum import Enum
 from types import SimpleNamespace
-from typing import ClassVar, Self
+from typing import Any, ClassVar, Self, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid5
 
@@ -26,9 +25,9 @@ EXECUTION_TARGET_ID = UUID("00000000-0000-0000-0000-000000000030")
 
 
 class _FakeEPClient:
-    """Minimal async transport double for an already-completed work item."""
+    """Accept commands; any status lookup is a dispatch regression."""
 
-    responses: ClassVar[list[dict[str, object] | Exception]] = []
+    responses: ClassVar[list[TransportReceipt | Exception]] = []
     submissions: ClassVar[list[MessageEnvelope]] = []
 
     def __init__(self, *, timeout: float | None = None) -> None:
@@ -42,10 +41,11 @@ class _FakeEPClient:
 
     async def submit_command(self, message: MessageEnvelope) -> TransportReceipt:
         self.submissions.append(message)
-        if isinstance(self.responses[0], Exception):
-            error = self.responses.pop(0)
-            assert isinstance(error, Exception)
-            raise error
+        if self.responses:
+            response = self.responses.pop(0)
+            if isinstance(response, Exception):
+                raise response
+            return response
         return TransportReceipt(
             message_id=message.message_id,
             resource=ResourceReference(
@@ -54,10 +54,8 @@ class _FakeEPClient:
         )
 
     async def get_work_item(self, *, work_item_id: UUID) -> dict[str, object]:
-        assert work_item_id == WORK_ITEM_ID
-        response = self.responses.pop(0)
-        assert isinstance(response, dict)
-        return response
+        del work_item_id
+        raise AssertionError
 
 
 class _FakePluginSession:
@@ -126,6 +124,16 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
         yield activity_info
 
 
+class CompletionDeferred(BaseException):
+    """Mirror Temporal completion deferral without completing the activity."""
+
+
+@pytest.fixture(autouse=True)
+def mock_async_completion() -> Generator[MagicMock, None, None]:
+    with patch.object(activity, "raise_complete_async", side_effect=CompletionDeferred) as complete_async:
+        yield complete_async
+
+
 class TestScriptActivityValidation:
     """Reject invalid requests before making an HTTP call to EP."""
 
@@ -177,37 +185,67 @@ class TestScriptActivityValidation:
         assert "environment" in str(exc_info.value)
         assert _FakeEPClient.submissions == []
 
+    @pytest.mark.parametrize(
+        "invalid_value",
+        [
+            "string-secret-value",
+            {"secret": "object-secret-value"},
+            ["array-secret-value"],
+        ],
+    )
+    def test_registry_input_schema_error_omits_payload_values(self, invalid_value: object) -> None:
+        manifest = _plugin_manifest()
+        spec = cast("dict[str, Any]", manifest["spec"])
+        input_contract = cast("dict[str, Any]", spec["input"])
+        schema = cast("dict[str, Any]", input_contract["value"])
+        schema["properties"]["code"] = {"type": "integer"}
+
+        with patch.object(activity_module, "logger") as logger:
+            with pytest.raises(ApplicationError) as exc_info:
+                activity_module._validate_input_schema({"code": invalid_value}, schema)
+
+        assert exc_info.value.type == "ConfigError"
+        assert exc_info.value.non_retryable is True
+        assert "secret-value" not in exc_info.value.message
+        assert "$.code" in exc_info.value.message
+        assert "type" in exc_info.value.message
+        logger.debug.assert_called_once()
+        logged_error = logger.debug.call_args.kwargs["validation_error"]
+        assert "secret-value" in str(logged_error)
+
 
 class TestScriptActivityDispatch:
     """Exercise the service boundary and stable idempotency behavior."""
 
     @pytest.mark.asyncio
-    async def test_completed_response_returns_ep_result(self) -> None:
-        expected = {"output": {"return_code": 0, "stdout": "ok\n"}}
-        _FakeEPClient.responses = [
-            {"id": "00000000-0000-0000-0000-000000000002", "status": "completed", "result": expected}
-        ]
+    @pytest.mark.parametrize("activity_name", ["execute_bash_script_activity", "execute_python_script_activity"])
+    @pytest.mark.parametrize("duplicate", [False, True])
+    async def test_acceptance_waits_for_callback_without_reading_work(
+        self, activity_name: str, mock_async_completion: MagicMock, *, duplicate: bool
+    ) -> None:
+        if duplicate:
+            _FakeEPClient.responses = [ExecutionPlaneRejectedError("already exists", status_code=409)]
 
-        result = await activity_module.execute_bash_script_activity({"code": "echo ok"}, None, EXECUTION_ID, NODE_ID)
+        with pytest.raises(CompletionDeferred):
+            await getattr(activity_module, activity_name)({"code": "echo ok"}, None, EXECUTION_ID, NODE_ID)
 
-        assert result == expected
+        mock_async_completion.assert_called_once()
         assert len(_FakeEPClient.submissions) == 1
         assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
 
     @pytest.mark.asyncio
     async def test_engine_control_fields_are_used_but_not_validated_as_parameters(self) -> None:
-        _FakeEPClient.responses = [{"status": "completed", "result": {}}]
-
-        await activity_module.execute_bash_script_activity(
-            {
-                "code": "echo ok",
-                ENGINE_TIMEOUT_SECONDS_KEY: 17,
-                ENGINE_MAX_OUTPUT_BYTES_KEY: 2048,
-            },
-            None,
-            EXECUTION_ID,
-            NODE_ID,
-        )
+        with pytest.raises(CompletionDeferred):
+            await activity_module.execute_bash_script_activity(
+                {
+                    "code": "echo ok",
+                    ENGINE_TIMEOUT_SECONDS_KEY: 17,
+                    ENGINE_MAX_OUTPUT_BYTES_KEY: 2048,
+                },
+                None,
+                EXECUTION_ID,
+                NODE_ID,
+            )
 
         payload = _FakeEPClient.submissions[0].command.payload
         assert isinstance(payload, dict)
@@ -219,10 +257,10 @@ class TestScriptActivityDispatch:
     @pytest.mark.asyncio
     async def test_temporal_retry_reuses_work_item_id(self, mock_activity_context: MagicMock) -> None:
         """Task attempts share an identity without an AO row lookup."""
-        _FakeEPClient.responses = [{"status": "completed", "result": {}} for _ in range(2)]
         for attempt in (1, 2):
             mock_activity_context.return_value.attempt = attempt
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
+            with pytest.raises(CompletionDeferred):
+                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
 
         assert [UUID(str(message.command.payload["work_item_id"])) for message in _FakeEPClient.submissions] == [
             WORK_ITEM_ID,
@@ -235,20 +273,19 @@ class TestScriptActivityDispatch:
 
     async def test_execution_target_profile_uses_sdk_workload_contract(self) -> None:
         """Route selected targets while submitting the SDK container invocation."""
-        _FakeEPClient.responses = [{"id": str(WORK_ITEM_ID), "status": "completed", "result": {"output": {}}}]
-
-        await activity_module.execute_bash_script_activity(
-            {
-                "code": ":",
-                "execution_profile": {
-                    "type": "execution_target",
-                    "execution_target_id": str(EXECUTION_TARGET_ID),
+        with pytest.raises(CompletionDeferred):
+            await activity_module.execute_bash_script_activity(
+                {
+                    "code": ":",
+                    "execution_profile": {
+                        "type": "execution_target",
+                        "execution_target_id": str(EXECUTION_TARGET_ID),
+                    },
                 },
-            },
-            None,
-            EXECUTION_ID,
-            NODE_ID,
-        )
+                None,
+                EXECUTION_ID,
+                NODE_ID,
+            )
 
         assert len(_FakeEPClient.submissions) == 1
         command_payload = _FakeEPClient.submissions[0].command.payload
@@ -331,7 +368,6 @@ class TestScriptActivityDispatch:
     @pytest.mark.asyncio
     async def test_legacy_credential_is_resolved_from_registry(self) -> None:
         credential_ref = "00000000-0000-0000-0000-000000000040"
-        _FakeEPClient.responses = [{"id": str(WORK_ITEM_ID), "status": "completed", "result": {}}]
         with (
             patch.object(
                 activity_module,
@@ -351,9 +387,10 @@ class TestScriptActivityDispatch:
                 AsyncMock(return_value=("future.plugin.token",)),
             ),
         ):
-            await activity_module.execute_bash_script_activity(
-                {"code": ":", "credential_id": credential_ref}, None, EXECUTION_ID, NODE_ID
-            )
+            with pytest.raises(CompletionDeferred):
+                await activity_module.execute_bash_script_activity(
+                    {"code": ":", "credential_id": credential_ref}, None, EXECUTION_ID, NODE_ID
+                )
 
         invocation = _FakeEPClient.submissions[0].command.payload["invocation"]
         assert isinstance(invocation, dict)
@@ -366,55 +403,6 @@ class TestScriptActivityDispatch:
         ]
 
     @pytest.mark.asyncio
-    async def test_pending_response_is_accepted_for_async_completion(self) -> None:
-        _FakeEPClient.responses = [{"id": "00000000-0000-0000-0000-000000000002", "status": "pending", "result": None}]
-        with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity(
-                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
-            )
-        assert result == {}
-        complete_async.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_work_states_are_validated_by_the_sdk_enum(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """New SDK work states remain accepted without duplicating the enum in AO."""
-
-        class ExtendedWorkItemStatus(Enum):
-            QUEUED = "queued"
-
-        monkeypatch.setattr(activity_module, "WorkItemStatus", ExtendedWorkItemStatus)
-        _FakeEPClient.responses = [{"id": str(WORK_ITEM_ID), "status": "queued", "result": None}]
-        with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity(
-                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
-            )
-
-        assert result == {}
-        complete_async.assert_called_once()
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("status", ["pending", "claimed", "dispatched", "running", "reconciliation_required"])
-    @pytest.mark.parametrize("deletion_requested", [False, True])
-    async def test_control_request_waits_for_confirmed_completion(
-        self, status: str, *, deletion_requested: bool
-    ) -> None:
-        _FakeEPClient.responses = [
-            {
-                "id": "00000000-0000-0000-0000-000000000002",
-                "status": status,
-                "result": None,
-                "cancellation_requested": True,
-                "deletion_requested": deletion_requested,
-            }
-        ]
-        with patch.object(activity, "raise_complete_async") as complete_async:
-            result = await activity_module.execute_bash_script_activity(
-                {"code": "sleep 1"}, None, EXECUTION_ID, NODE_ID
-            )
-        assert result == {}
-        complete_async.assert_called_once()
-
-    @pytest.mark.asyncio
     async def test_rejected_request_is_non_retryable(self) -> None:
         _FakeEPClient.responses = [ExecutionPlaneRejectedError("request rejected")]
         with pytest.raises(ApplicationError) as exc_info:
@@ -424,24 +412,49 @@ class TestScriptActivityDispatch:
 
     @pytest.mark.asyncio
     async def test_service_unavailability_retries_same_work_item_id(self) -> None:
-        _FakeEPClient.responses = [
-            ExecutionPlaneUnavailableError(),
-            {"id": "00000000-0000-0000-0000-000000000002", "status": "completed", "result": {}},
-        ]
-        with patch.object(asyncio, "sleep", new_callable=AsyncMock):
-            await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
+        unavailable = ExecutionPlaneUnavailableError()
+        _FakeEPClient.responses = [unavailable]
+
+        with patch.object(asyncio, "sleep", new_callable=AsyncMock) as sleep:
+            with pytest.raises(CompletionDeferred):
+                await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
+
+        sleep.assert_awaited_once_with(activity_module.INITIAL_RETRY_DELAY_SECONDS)
         assert len(_FakeEPClient.submissions) == 2
         assert _FakeEPClient.submissions[1] == _FakeEPClient.submissions[0]
+
+    @pytest.mark.asyncio
+    async def test_service_unavailability_is_bounded(self) -> None:
+        _FakeEPClient.responses = [ExecutionPlaneUnavailableError() for _ in range(5)]
+        loop = asyncio.get_running_loop()
+        elapsed_time = 0.0
+
+        async def advance_elapsed_time(delay: float) -> None:
+            nonlocal elapsed_time
+            elapsed_time += delay
+
+        with (
+            patch.object(loop, "time", lambda: elapsed_time),
+            patch.object(asyncio, "sleep", side_effect=advance_elapsed_time),
+        ):
+            with pytest.raises(ApplicationError) as exc_info:
+                await activity_module.execute_bash_script_activity(
+                    {"code": ":", ENGINE_TIMEOUT_SECONDS_KEY: 10}, None, EXECUTION_ID, NODE_ID
+                )
+
+        assert exc_info.value.type == "ExecutionPlaneUnavailable"
+        assert exc_info.value.non_retryable is False
+        assert len(_FakeEPClient.submissions) == 5
+        assert all(message == _FakeEPClient.submissions[0] for message in _FakeEPClient.submissions)
 
 
 @pytest.mark.asyncio
 async def test_conflict_recovers_existing_work_instead_of_failing_activity():
     conflict = ExecutionPlaneRejectedError("already exists")
     conflict.status_code = 409
-    expected = {"output": {"stdout": "recovered"}}
-    _FakeEPClient.responses = [conflict, {"id": str(WORK_ITEM_ID), "status": "completed", "result": expected}]
-    result = await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
-    assert result == expected
+    _FakeEPClient.responses = [conflict]
+    with pytest.raises(CompletionDeferred):
+        await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
     assert len(_FakeEPClient.submissions) == 1
     assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
     assert _FakeEPClient.submissions[0].command.command_type == "work.execute"
