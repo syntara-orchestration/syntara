@@ -29,6 +29,7 @@ from syntara.execution_plane.commands.activity_resolution import (
 )
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError
+from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.workflow_core.models import ConditionNodeParameters
@@ -727,3 +728,38 @@ async def test_workload_credential_command_rejects_unresolvable_legacy_reference
         response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
 
     assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_loop_correlation_escapes_like_wildcards_in_node_ids() -> None:
+    """Underscores in node IDs must not act as SQL LIKE wildcards.
+
+    Node IDs allow ``_``; unescaped, a prefix lookup for ``deploy_a`` also
+    matches another node's ``deployXa#iter-N`` rows and can misdirect
+    completion or credential handling to the wrong node.
+    """
+    session = AsyncMock()
+    rows = MagicMock()
+    rows.all.return_value = []
+    session.exec.return_value = rows
+    execution_id = uuid4()
+    temporal_activity_id = "deploy_a_iter_1"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await correlate_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is None
+    statement = session.exec.await_args.args[0]
+    rendered = str(statement)
+    params = statement.compile(compile_kwargs={"literal_binds": False}).params
+    assert "ESCAPE" in rendered
+    assert "%" in rendered
+    # The underscore is escaped with the escape character and the unescaped
+    # prefix never appears; a bare "deploy_a#iter-" prefix would also match
+    # "deployXa#iter-N" rows.
+    assert "deploy/_a#iter-" in params.values()
+    assert "deploy_a#iter-" not in params.values()

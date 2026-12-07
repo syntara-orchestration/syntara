@@ -57,7 +57,14 @@ async def correlate_loop_activity(
         .where(
             col(ActivityExecution.execution_id) == execution_uuid,
             (col(ActivityExecution.activity_name) == base_activity_id)
-            | (col(ActivityExecution.activity_name).startswith(f"{base_activity_id}{COMPOSITE_ITER_SEP}")),
+            # autoescape: node IDs allow "_" (and "%"), which are SQL LIKE
+            # wildcards; unescaped, a lookup for "deploy_a" also matches
+            # another node's "deployXa#iter-N" rows.
+            | (
+                col(ActivityExecution.activity_name).startswith(
+                    f"{base_activity_id}{COMPOSITE_ITER_SEP}", autoescape=True
+                )
+            ),
         )
         .options(
             selectinload(ActivityExecution.execution).selectinload(Execution.workflow_version),  # type: ignore[arg-type]
