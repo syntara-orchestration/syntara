@@ -1,4 +1,11 @@
-"""Bound agent responses while they are streamed from the provider."""
+"""Estimate and bound agent response payload bytes during provider streaming.
+
+The estimator recursively counts common JSON-like values. For unsupported
+objects it uses ``str(value)`` as a best-effort estimate; a custom serializer
+may produce more bytes than that representation. Counts cover payload bytes,
+not Python object or container overhead, so this is not a total heap-memory
+limit.
+"""
 
 from collections.abc import Mapping
 
@@ -69,6 +76,12 @@ def _serialized_sequence_size(value: list[object] | tuple[object, ...], limit_by
 
 
 def _serialized_size_bytes(value: object, limit_bytes: int | None = None) -> int:
+    """Estimate payload bytes, using ``str`` for unsupported object types.
+
+    The fallback may undercount a custom serialized representation of an
+    object. Provider response fields are expected to use strings, bytes,
+    mappings, sequences, and scalar values, which are counted recursively.
+    """
     if value is None or isinstance(value, bool | int | float):
         return 0 if value is None else len(str(value))
     if isinstance(value, str):

@@ -88,6 +88,12 @@ class _TraceAccumulator:
 
     Coalesces consecutive LLM delta tokens into single reasoning blocks and
     captures tool call/result steps with timing and token metadata.
+
+    The trace buffers reasoning text separately from the agent's response
+    accumulator, so the same streamed text is retained and size-checked in both
+    places. The configured limit applies to each payload buffer independently;
+    it does not include Python object overhead or represent a total process
+    memory limit.
     """
 
     def __init__(self, max_response_bytes: int = DEFAULT_MAX_AGENT_RESPONSE_BYTES) -> None:
