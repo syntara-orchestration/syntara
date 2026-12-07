@@ -1,4 +1,4 @@
-import type { WorkflowAPI } from '@syntara/contracts'
+import { ActivityTypeEnum, type WorkflowAPI } from '@syntara/contracts'
 import { useCallback, useState } from 'react'
 
 import { workflowFetchClient } from '../../client'
@@ -45,7 +45,7 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
       : undefined
     const isAdvisorySubworkflowWarning =
       severity === 'warning' &&
-      activity?.type === 'sub_workflow' &&
+      activity?.type === ActivityTypeEnum.SUB_WORKFLOW &&
       (fieldPath === 'parameters.workflow_id' ||
         fieldPath?.startsWith('parameters.input_mapping.') ||
         fieldPath?.startsWith('outputs.'))

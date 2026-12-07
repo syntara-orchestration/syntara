@@ -296,7 +296,7 @@ export function BuilderContent(props: BuilderContentProps) {
         return
       }
       dispatch({ type: 'SET_VALIDATION_ERRORS', payload: errors })
-      useWorkflowStore.getState().setValidationErrorCount(errors.length)
+      useWorkflowStore.getState().setValidationErrorCount(countBlockingValidationErrors(errors))
     },
   })
 

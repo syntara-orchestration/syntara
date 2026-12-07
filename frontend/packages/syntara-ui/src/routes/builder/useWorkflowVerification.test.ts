@@ -1,3 +1,4 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
@@ -625,7 +626,9 @@ describe('useWorkflowVerification', () => {
           ...workflowState.currentWorkflow,
           workflow: {
             ...workflowState.currentWorkflow.workflow,
-            activities: [{ id: 'child-step', name: 'Invoke child', type: 'sub_workflow', parameters: {} }],
+            activities: [
+              { id: 'child-step', name: 'Invoke child', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} },
+            ],
           },
         },
       })
