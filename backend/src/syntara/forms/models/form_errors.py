@@ -19,6 +19,7 @@ class FormFieldError:
     - ``not_in_options`` - value is absent from a static option list
     - ``must_be_checked`` - a required checkbox was not ticked
     - ``unknown_field`` - submitted key is not defined in the form
+    - ``exceeds_payload_limit`` - the submitted response exceeds the maximum payload size
 
     Codes produced when creating form definition:
 
