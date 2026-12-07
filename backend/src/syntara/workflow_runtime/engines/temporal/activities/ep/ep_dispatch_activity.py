@@ -111,7 +111,14 @@ def _validate_input_schema(inputs: dict[str, Any], schema: dict[str, Any]) -> No
     try:
         Draft202012Validator(schema).validate(inputs)
     except JsonSchemaValidationError as error:
-        message = f"Script action input is invalid: {error.message}"
+        logger.debug(
+            "execution_plane.input_schema_validation_failed",
+            validation_error=error,
+        )
+        missing_fields = ""
+        if error.validator == "required" and isinstance(error.validator_value, list):
+            missing_fields = f", missing: {', '.join(str(field) for field in error.validator_value)}"
+        message = f"Script action input is invalid at {error.json_path} (validator: {error.validator}{missing_fields})"
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
 
