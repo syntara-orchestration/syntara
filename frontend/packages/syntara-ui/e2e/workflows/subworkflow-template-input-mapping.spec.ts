@@ -5,7 +5,7 @@
  * - Enter a parent node expression as a required child input.
  * - Save the Sub-workflow node and verify the expression persists.
  */
-import { ActivityTypeEnum } from '@syntara/contracts'
+import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 
 import { test, expect, toAppUrl } from '../fixtures'
 import { clickAddConnectedStep } from '../helpers/add-connected-step'
@@ -18,14 +18,6 @@ import {
   getAuthToken,
   publishWorkflowViaApi,
 } from '../utils/api'
-
-type SavedWorkflow = {
-  version?: {
-    workflow_definition?: {
-      nodes?: Array<{ id?: string; type?: string; parameters?: Record<string, unknown> }>
-    }
-  }
-}
 
 test('designer maps a child input to a parent expression and saves it', async ({ app }) => {
   const childName = buildUniqueName('e2e-subworkflow-expression-child')
@@ -41,7 +33,7 @@ test('designer maps a child input to a parent expression and saves it', async ({
       triggers: [
         {
           id: 'child_subworkflow_trigger',
-          type: 'subworkflow_trigger',
+          type: TriggerTypeEnum.SUBWORKFLOW_TRIGGER,
           name: 'Child invocation',
           parameters: {
             input_schema: {
@@ -55,7 +47,7 @@ test('designer maps a child input to a parent expression and saves it', async ({
       nodes: [
         {
           id: 'child_script',
-          type: 'script',
+          type: ActivityTypeEnum.SCRIPT,
           name: 'Use input',
           parameters: { language: 'python', code: 'print("child")' },
         },
@@ -68,11 +60,11 @@ test('designer maps a child input to a parent expression and saves it', async ({
     const parent = await createWorkflowViaApi({
       app,
       name: parentName,
-      triggers: [{ id: 'parent_manual_trigger', type: 'manual_trigger', name: 'Start', parameters: {} }],
+      triggers: [{ id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} }],
       nodes: [
         {
           id: 'parent_script',
-          type: 'script',
+          type: ActivityTypeEnum.SCRIPT,
           name: 'Prepare host',
           parameters: { language: 'python', code: 'print("parent-host.example")' },
         },
@@ -101,11 +93,18 @@ test('designer maps a child input to a parent expression and saves it', async ({
     if (!token) throw new Error('Could not obtain an auth token to verify the saved workflow')
     const response = await apiRequest(app, 'get', `/workflows/${parent.id}`, { token })
     expect(response.ok()).toBe(true)
-    const savedWorkflow = (await response.json()) as SavedWorkflow
-    const subWorkflowNode = savedWorkflow.version?.workflow_definition?.nodes?.find(
-      (node) => node.type === ActivityTypeEnum.SUB_WORKFLOW
-    )
 
+    const savedWorkflow: unknown = await response.json()
+    expect(savedWorkflow).toHaveProperty('version.workflow_definition.nodes')
+
+    const workflowData = savedWorkflow as {
+      version?: { workflow_definition?: { nodes?: Array<{ type?: string; parameters?: unknown }> } }
+    }
+    const nodes = workflowData.version?.workflow_definition?.nodes
+    expect(Array.isArray(nodes)).toBe(true)
+
+    const subWorkflowNode = nodes?.find((node) => node.type === ActivityTypeEnum.SUB_WORKFLOW)
+    expect(subWorkflowNode).toBeDefined()
     expect(subWorkflowNode?.parameters).toMatchObject({
       workflow_id: child.id,
       trigger_node_id: 'child_subworkflow_trigger',

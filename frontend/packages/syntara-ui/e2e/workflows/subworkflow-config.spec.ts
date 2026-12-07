@@ -60,9 +60,7 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
     const parent = await createWorkflowViaApi({
       app,
       name: parentName,
-      triggers: [
-        { id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} },
-      ],
+      triggers: [{ id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} }],
       nodes: [
         {
           id: 'parent_script',
@@ -163,9 +161,7 @@ test('input picker inserts nested declared output expressions without exposing i
     const parent = await createWorkflowViaApi({
       app,
       name: parentName,
-      triggers: [
-        { id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} },
-      ],
+      triggers: [{ id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} }],
       nodes: [
         {
           id: 'invoke_large_child',
@@ -277,9 +273,7 @@ test('shows an access warning and hides declared outputs when the child schema r
     const parent = await createWorkflowViaApi({
       app,
       name: parentName,
-      triggers: [
-        { id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} },
-      ],
+      triggers: [{ id: 'parent_manual_trigger', type: TriggerTypeEnum.MANUAL_TRIGGER, name: 'Start', parameters: {} }],
       nodes: [
         {
           id: 'invoke_protected_child',
