@@ -267,7 +267,18 @@ def _record_resolution(current: _Observation, *, inspection: bool) -> None:
     )
 
 
-def kafka_trigger_accepted(*, recovered: bool = False) -> None:
+def kafka_record_received(identity: DeliveryIdentity, received_at: datetime | None) -> None:
+    """Count fetched records before queuing; retries retain the same broker identity."""
+    if received_at is not None and kafka_perf_enabled():
+        _record(
+            MetricType.KAFKA_SUBSCRIBE_STATUS,
+            1,
+            {**_correlation(identity), "phase": "consumer_receipt", "metrics_received_at": received_at.isoformat()},
+            unit="count",
+        )
+
+
+def kafka_trigger_accepted(*, recovered: bool = False, temporal_run_id: str | None = None) -> None:
     """Observe confirmed Temporal acceptance before normal Execution persistence."""
     legacy = _legacy.get()
     if legacy is not None and not legacy.accepted and not recovered:
@@ -282,10 +293,18 @@ def kafka_trigger_accepted(*, recovered: bool = False) -> None:
         return
     if recovered:
         current.labels["delivery_kind"] = "redelivery"
+    if temporal_run_id is not None:
+        current.labels["temporal_run_id"] = temporal_run_id
     current.accepted = True
     current.outcome = "accepted"
     elapsed = (perf_counter() - current.started) * 1000
     labels = {**current.labels, "result": "success"}
+    _record(
+        MetricType.KAFKA_SUBSCRIBE_STATUS,
+        1,
+        {**labels, "phase": "temporal_acceptance", "outcome": "accepted"},
+        unit="count",
+    )
     for phase, boundary in (
         ("receipt_to_acceptance", current.received_at.timestamp() * 1000 if current.received_at is not None else None),
         ("record_to_acceptance", current.timestamp_ms),
