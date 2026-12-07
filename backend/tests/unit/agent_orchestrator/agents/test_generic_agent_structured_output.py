@@ -154,6 +154,7 @@ class TestGenericAgentStructuredOutputNoTools:
             usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
         )
         mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+        mock_llm.ainvoke = mock_llm.bind_tools.return_value.ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
@@ -188,6 +189,7 @@ class TestGenericAgentStructuredOutputNoTools:
             usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
         )
         mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+        mock_llm.ainvoke = mock_llm.bind_tools.return_value.ainvoke
 
         agent = GenericAgent(llm=mock_llm, available_tools=[])
 
