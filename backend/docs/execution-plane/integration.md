@@ -84,13 +84,17 @@ Temporal. The Job/Pod lifecycle is an implementation detail of this cold-start
 backend; a future worker manager can attach to an existing worker without
 changing WorkItem semantics.
 
-EP commits results to a durable outbox and delivers them to AO by authenticated
-callback. AO deduplicates callbacks in its inbox and bridges the result to the
-original Temporal activity. If a callback is missing, AO can reconcile a
-terminal EP result through the status API. An uncertain gRPC outcome becomes
-`reconciliation_required`: EP does not rerun that attempt, emits the state to
-AO, and AO fails the activity with `WorkloadOutcomeUnknownError` while
-preserving EP's WorkItem for operator investigation.
+EP commits results with durable completion-delivery state and delivers them to
+AO by authenticated callback. Its completion notifier retains each completion
+and retries delivery until AO returns the matching transport receipt; transport
+failures, invalid responses, and a missing endpoint configuration leave the
+completion pending for later delivery. AO deduplicates callbacks in its inbox
+and bridges the result to the original Temporal activity. The EP work-item read
+API is an inspection contract, not the production completion recovery path. An
+uncertain gRPC outcome becomes `reconciliation_required`: EP does not rerun
+that attempt, emits the state to AO through the same delivery loop, and AO
+fails the activity with `WorkloadOutcomeUnknownError` while preserving EP's
+WorkItem for operator investigation.
 
 AO cancellation is persisted and delivered to EP by stable request ID. EP
 forwards cooperative cancellation over gRPC and only reports confirmed
