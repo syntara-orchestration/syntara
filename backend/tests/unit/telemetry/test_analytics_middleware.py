@@ -157,6 +157,7 @@ class TestAPICallTelemetryHandlerPrivacy:
             "response_time_ms",
             "request_payload_size",
             "entitlement_id",
+            "cluster_id",
             "request_id",
         }
 

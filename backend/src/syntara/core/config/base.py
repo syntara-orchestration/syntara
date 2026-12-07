@@ -1438,6 +1438,17 @@ class TelemetrySettings(BaseSettings):
         exclude=True,
     )
 
+    cluster_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=255,
+        description=(
+            "Stable opaque identifier supplied by deployment configuration for this runtime cluster. "
+            "Set APP_CLUSTER_ID to a value shared by replicas in one cluster and distinct across clusters."
+        ),
+        exclude=True,
+    )
+
     collection_interval_seconds: int = Field(
         default=3600,
         description="Interval in seconds between periodic analytics collection cycles",
