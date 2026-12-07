@@ -19,6 +19,7 @@ from syntara.authz.seed import (
     _legacy_bootstrap_secret_fingerprint,
     _maybe_resync_bootstrap_admin_password_from_secret,
     _persist_bootstrap_secret_marker,
+    _read_admin_password_plain,
     _record_bootstrap_password_resync_security_effects,
 )
 from syntara.core.models import User
@@ -305,3 +306,25 @@ async def test_maybe_resync_upgrades_legacy_hmac_marker_to_argon2() -> None:
     upgraded = admin.preferences["bootstrap_admin_secret_fingerprint"]
     assert upgraded.startswith("$argon2")
     assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, upgraded)
+
+
+def test_read_admin_password_plain_rejects_symlink(tmp_path) -> None:
+    real_file = tmp_path / "admin-password"
+    real_file.write_text(_TEST_PASSWORD, encoding="utf-8")
+    symlink_path = tmp_path / "admin-password-link"
+    symlink_path.symlink_to(real_file)
+
+    mock_settings = MagicMock()
+    mock_settings.admin_password_path = str(symlink_path)
+    with patch("syntara.authz.seed.get_settings", return_value=mock_settings):
+        assert _read_admin_password_plain() is None
+
+
+def test_read_admin_password_plain_reads_regular_file(tmp_path) -> None:
+    password_file = tmp_path / "admin-password"
+    password_file.write_text(_TEST_PASSWORD, encoding="utf-8")
+
+    mock_settings = MagicMock()
+    mock_settings.admin_password_path = str(password_file)
+    with patch("syntara.authz.seed.get_settings", return_value=mock_settings):
+        assert _read_admin_password_plain() == _TEST_PASSWORD

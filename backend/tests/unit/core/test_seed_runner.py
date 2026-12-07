@@ -200,6 +200,19 @@ class TestSeedCliAuditRegistration:
         mock_validate_key.assert_called_once()
         mock_register.assert_called_once()
 
+    def test_list_seeders_skips_encryption_key_validation(self) -> None:
+        with (
+            patch("syntara.seed.__main__.start_audit_subsystems") as mock_start,
+            patch("syntara.core.config.base.validate_encryption_key_at_startup") as mock_validate_key,
+            patch("syntara.seed.__main__._print_registered_seeders") as mock_print,
+            patch("sys.argv", ["syntara.seed", "--list"]),
+        ):
+            main()
+
+        mock_print.assert_called_once()
+        mock_start.assert_not_called()
+        mock_validate_key.assert_not_called()
+
 
 class TestSeedCliLifecycleFailures:
     """Startup and shutdown failures are logged without replacing a seeding error."""
