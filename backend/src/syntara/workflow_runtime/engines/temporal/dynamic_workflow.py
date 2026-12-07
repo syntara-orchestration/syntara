@@ -2119,15 +2119,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if restored is not None:
             return self._process_supplied_result(node, restored)
 
-        # Refresh workflow_context.now and workflow_context.today so each node
-        # sees the current wall-clock time, not the execution start time.
-        # Uses workflow.now() which is Temporal-safe (deterministic on replay).
-        if self.resolver.has_namespace("workflow_context"):
-            wf_ctx = self.resolver.get_namespace("workflow_context")
-            if isinstance(wf_ctx, dict):
-                current_time = workflow.now()
-                wf_ctx["now"] = current_time.isoformat()
-                wf_ctx["today"] = current_time.strftime("%Y-%m-%d")
+        self._refresh_workflow_context_time()
 
         # Special handling for condition nodes (Tier 2)
         if retry_loop_inputs is not None:
@@ -2170,6 +2162,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         result = await self._dispatch_node(node, resolved_parameters, graph, timeout_seconds)
         return self._process_node_result(node, result)
+
+    def _refresh_workflow_context_time(self) -> None:
+        """Update the node's clock with Temporal's deterministic time."""
+        if self.resolver.has_namespace("workflow_context"):
+            context = self.resolver.get_namespace("workflow_context")
+            if isinstance(context, dict):
+                current_time = workflow.now()
+                context["now"] = current_time.isoformat()
+                context["today"] = current_time.strftime("%Y-%m-%d")
 
     def _resolve_node_parameters(self, node: ActivityNode) -> dict[str, Any]:
         """Resolve template expressions in a node's parameters.
@@ -2313,6 +2314,25 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         finally:
             self._scrub_activity_credentials(resolved_parameters)
 
+    def _resolve_kafka_publish_parameters(
+        self, node: ActivityNode, parameters: dict[str, Any] | None
+    ) -> tuple[dict[str, Any], KafkaPublishParameters]:
+        """Resolve message fields while enforcing the saved Kafka destination."""
+        saved = KafkaPublishParameters.model_validate(node.parameters)
+        if parameters is None:
+            parameters = self._resolve_node_parameters(node)
+            if self.retry_context:
+                self._apply_input_overrides(node, parameters)
+            self._record_input_history(node, parameters)
+        resolved = KafkaPublishParameters.model_validate(parameters)
+        if (
+            resolved.integration_id != saved.integration_id
+            or resolved.credential_id != saved.credential_id
+            or resolved.topic != saved.topic
+        ):
+            fail_publish("kafka_invalid_message")
+        return parameters, resolved
+
     async def _dispatch_kafka_publish(
         self, node: ActivityNode, parameters: dict[str, Any] | None, timeout_seconds: int
     ) -> dict[str, Any]:
@@ -2324,21 +2344,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         size_bucket = "unknown"
         sizes: dict[str, int] = {}
         try:
-            # Validate the stored literal references as well as resolved data.
-            # Runtime templating must never bypass destination restrictions.
-            saved_parameters = KafkaPublishParameters.model_validate(node.parameters)
-            if parameters is None:
-                parameters = self._resolve_node_parameters(node)
-                if self.retry_context:
-                    self._apply_input_overrides(node, parameters)
-                self._record_input_history(node, parameters)
-            resolved = KafkaPublishParameters.model_validate(parameters)
-            if (
-                resolved.integration_id != saved_parameters.integration_id
-                or resolved.credential_id != saved_parameters.credential_id
-                or resolved.topic != saved_parameters.topic
-            ):
-                fail_publish("kafka_invalid_message")
+            parameters, resolved = self._resolve_kafka_publish_parameters(node, parameters)
             cloudevents = (
                 {"id": str(workflow.uuid4()), "time": workflow.now().isoformat().replace("+00:00", "Z")}
                 if resolved.cloudevents_mode

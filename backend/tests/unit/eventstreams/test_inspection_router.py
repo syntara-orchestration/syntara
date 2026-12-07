@@ -126,5 +126,5 @@ def test_unsaved_rejects_invalid_or_selected_account_fields(
 @pytest.mark.parametrize("cert_authenticated", [False, True])
 def test_inspection_service_preserves_request_authentication_context(*, cert_authenticated: bool) -> None:
     request = Request({"type": "http", "state": {"is_cert_authenticated": cert_authenticated}})
-    instance = get_inspection_service(MagicMock(), MagicMock(), MagicMock(), request)
+    instance = get_inspection_service(request=request, db=MagicMock(), user=MagicMock(), evaluator=MagicMock())
     assert instance.workflows.is_cert_authenticated is cert_authenticated

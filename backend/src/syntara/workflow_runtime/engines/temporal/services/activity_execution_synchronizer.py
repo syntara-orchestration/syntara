@@ -4,19 +4,47 @@
 # its established helper seams while the transaction boundary lives here.
 # ruff: noqa: SLF001
 
-from typing import Any
-from uuid import UUID
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
 
 import structlog
 from sqlmodel import select
-from temporalio.client import WorkflowHandle
 
-from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflows.audit.kafka_publish import is_terminal_kafka_publish, stage_kafka_publish_outcome
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution
 from syntara.workflows.models.execution import Execution
 
+if TYPE_CHECKING:
+    from uuid import UUID
+
+    from sqlmodel.ext.asyncio.session import AsyncSession
+    from temporalio.client import WorkflowHandle
+
+    from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
+
 logger = structlog.stdlib.get_logger(__name__)
+
+
+def _stage_kafka_publish_outcomes(
+    session: AsyncSession,
+    execution: Execution,
+    updated_activities: list[tuple[ActivityExecution, dict[str, Any]]],
+    reused_activity_ids: set[UUID],
+) -> None:
+    for activity, old_values in updated_activities:
+        if (
+            is_terminal_kafka_publish(activity)
+            and old_values["status"] not in TERMINAL_ACTIVITY_STATUSES
+            and activity.id not in reused_activity_ids
+        ):
+            stage_kafka_publish_outcome(
+                session,
+                activity,
+                workflow_id=execution.workflow_id,
+                execution_principal_id=execution.created_by,
+                output=activity.output_data,
+            )
 
 
 class ActivityExecutionSynchronizer:
@@ -90,19 +118,7 @@ class ActivityExecutionSynchronizer:
                 execution = exec_result.one_or_none()
                 if execution:
                     execution.last_processed_event_id = metadata.last_processed_event_id
-                    for activity, old_values in updated_activities:
-                        if (
-                            is_terminal_kafka_publish(activity)
-                            and old_values["status"] not in TERMINAL_ACTIVITY_STATUSES
-                            and activity.id not in reused_activity_ids
-                        ):
-                            stage_kafka_publish_outcome(
-                                session,
-                                activity,
-                                workflow_id=execution.workflow_id,
-                                execution_principal_id=execution.created_by,
-                                output=activity.output_data,
-                            )
+                    _stage_kafka_publish_outcomes(session, execution, updated_activities, reused_activity_ids)
 
                 new_execution_status, approval_pending_changed = self.host._update_execution_flags(
                     execution, updated_activities, list(existing_activities.values())

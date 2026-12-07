@@ -8,7 +8,14 @@ import type * as ApprovalsAPI from '@syntara/contracts/src/approvals-api.js'
 import type * as ExecutionsAPI from '@syntara/contracts/src/executions-api.js'
 import type * as ToolManagerAPI from '@syntara/contracts/src/tool-manager.js'
 import type * as WorkflowAPI from '@syntara/contracts/src/workflow-api.js'
-import type { Approval, Execution, FilteringAPI, Tool, WorkflowWithVersion, WorkflowsResponse } from '@syntara/contracts'
+import type {
+  Approval,
+  Execution,
+  FilteringAPI,
+  Tool,
+  WorkflowWithVersion,
+  WorkflowsResponse,
+} from '@syntara/contracts'
 import {
   ExecutionStatusEnum,
   IntegrationStatusEnum,

@@ -46,7 +46,7 @@ export function KafkaPublishByteFields({
           name={`${name}.encoding`}
           label={isKey ? 'Message key encoding' : 'Encoding'}
           ariaLabel={`${label} encoding`}
-            labelHelp={isKey ? stepHelp.kafkaPublishKeyEncoding : undefined}
+          labelHelp={isKey ? stepHelp.kafkaPublishKeyEncoding : undefined}
           options={ENCODINGS}
           isDisabled={readOnly}
         />

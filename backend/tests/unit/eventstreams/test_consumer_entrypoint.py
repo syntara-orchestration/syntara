@@ -22,7 +22,7 @@ from syntara.eventstreams.consumer_service import EventWorkerManager
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
 from syntara.eventstreams.services.subscription_reader import EventSubscriptionReader
 from syntara.eventstreams.services.worker_resources import EventWorkerResources
-from syntara.workflows.workflow_engine.services import temporal_execution_service as temporal_module
+from syntara.workflow_runtime.engines.temporal.services import temporal_execution_service as temporal_module
 from tests.helpers.eventstream_runtime import IsolatedSubscriptionRunner
 from tests.helpers.eventstream_worker import IsolatedPlacementPool, IsolatedPlacementService
 from tests.unit.eventstreams import test_consumer_service as consumer_tests

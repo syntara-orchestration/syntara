@@ -408,8 +408,8 @@ class TestCrossProjectCredentialResolution:
         assert ACTIVITY_ID in result
 
     @pytest.mark.asyncio
-    @patch("syntara.workflows.workflow_engine.activities.credential_resolution_activity._session_factory")
-    @patch("syntara.workflows.workflow_engine.activities.credential_resolution_activity.create_secret_service")
+    @patch("syntara.workflow_runtime.engines.temporal.activities.credential_resolution_activity._session_factory")
+    @patch("syntara.workflow_runtime.engines.temporal.activities.credential_resolution_activity.create_secret_service")
     async def test_kafka_listener_resolves_only_the_step_credential(
         self,
         mock_create_ss: MagicMock,
@@ -419,7 +419,7 @@ class TestCrossProjectCredentialResolution:
         """Listener runtime passes the step credential through SecretService and keeps the password."""
         from syntara.credentials.models.credential import Credential
         from syntara.credentials.models.credential_type import CredentialType
-        from syntara.workflows.workflow_engine.activities.credential_resolution_activity import (
+        from syntara.workflow_runtime.engines.temporal.activities.credential_resolution_activity import (
             resolve_workflow_credentials,
         )
 

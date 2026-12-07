@@ -7,7 +7,7 @@ import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
-import { configuredKafkaGroup } from '../node-forms/kafkaPublishedGroups'
+import { configuredKafkaGroup } from '../step-forms/kafkaPublishedGroups'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
 import type { ConflictInfo } from '../VersionConflictDialog'
 

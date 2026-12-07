@@ -8,7 +8,11 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction, ValidationError } from '../builderReducer'
 import type { EdgeConnection } from '../types/edge'
-import { bindFilterValidationSources, extractValidationErrors, useWorkflowVerification } from '../useWorkflowVerification'
+import {
+  bindFilterValidationSources,
+  extractValidationErrors,
+  useWorkflowVerification,
+} from '../useWorkflowVerification'
 import { processExistingWorkflow } from '../utils/processExistingWorkflow'
 import { WORKFLOWS_LIST_PARAMS_FOR_DEFAULT_NAME } from '../utils/workflowListQuery'
 import { DEFAULT_WORKFLOW_NAME, getNextDefaultWorkflowName } from '../utils/workflowNaming'

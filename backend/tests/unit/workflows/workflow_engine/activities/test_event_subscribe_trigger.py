@@ -9,7 +9,10 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.workflow_core.models import ActivityName
 from syntara.workflow_runtime.engines.temporal.activities.event_subscribe_trigger import event_subscribe_trigger
-from syntara.workflow_runtime.engines.temporal.activities.registry import ACTIVITY_REGISTRY, BACKGROUND_ACTIVITY_REGISTRY
+from syntara.workflow_runtime.engines.temporal.activities.registry import (
+    ACTIVITY_REGISTRY,
+    BACKGROUND_ACTIVITY_REGISTRY,
+)
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_event_processor import (
     ActivitySyncEventProcessorMixin,
 )

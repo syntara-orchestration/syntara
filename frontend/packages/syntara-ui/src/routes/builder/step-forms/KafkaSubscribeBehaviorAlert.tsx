@@ -11,8 +11,8 @@ export function KafkaSubscribeBehaviorAlert() {
       <Content component={ContentVariants.p}>
         Consumer settings control initial reading positions and offset-gap recovery. Valid committed offsets, saved
         initialization boundaries, and saved recovery decisions take precedence over policy changes. Consumer groups
-        become fixed after the first successful publication. Auto-commit is off. Commit follows durable scheduling
-        or resolution, without waiting for workflow completion.
+        become fixed after the first successful publication. Auto-commit is off. Commit follows durable scheduling or
+        resolution, without waiting for workflow completion.
       </Content>
     </Alert>
   )

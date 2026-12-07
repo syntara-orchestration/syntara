@@ -30,7 +30,9 @@ from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_a
 from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_connection as preparation
 from syntara.workflow_runtime.engines.temporal.activities.event_subscribe_trigger import event_subscribe_trigger
 from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import check_publish_topic
-from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import fetch_workflow_runtime_settings
+from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
+    fetch_workflow_runtime_settings,
+)
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 from syntara.workflow_runtime.engines.temporal.services.kafka_publish_pool import (
