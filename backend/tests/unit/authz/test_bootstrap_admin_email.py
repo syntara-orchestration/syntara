@@ -14,7 +14,7 @@ from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_EMAIL,
     BOOTSTRAP_ADMIN_FIRST_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
-    _fingerprint_bootstrap_secret,
+    _bootstrap_secret_marker,
     _seed_assignments_and_admin,
     try_set_bootstrap_admin_email,
 )
@@ -187,9 +187,8 @@ async def test_seed_skips_password_resync_when_hash_verifies_secret() -> None:
         await _run_seed(session)
 
     assert admin.password_hash == stored_hash
-    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(
-        _BOOTSTRAP_TEST_PASSWORD
-    )
+    marker = admin.preferences["bootstrap_admin_secret_fingerprint"]
+    assert verify_password(_BOOTSTRAP_TEST_PASSWORD, marker)
 
 
 @pytest.mark.asyncio
@@ -206,7 +205,7 @@ async def test_seed_preserves_password_when_secret_unchanged_but_hash_differs() 
         is_builtin=True,
         password_hash=stored_hash,
         preferences={
-            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(_BOOTSTRAP_TEST_PASSWORD),
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(_BOOTSTRAP_TEST_PASSWORD),
         },
     )
     session = _mock_seed_session(admin=admin)
@@ -232,7 +231,7 @@ async def test_seed_resyncs_when_deployment_secret_fingerprint_changes() -> None
         is_builtin=True,
         password_hash=hash_password(old_secret),
         preferences={
-            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(old_secret),
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(old_secret),
         },
     )
     session = _mock_seed_session(admin=admin)
@@ -260,7 +259,7 @@ async def test_seed_resyncs_when_deployment_secret_fingerprint_changes() -> None
 
     assert admin.password_hash is not None
     assert verify_password(new_secret, admin.password_hash)
-    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(new_secret)
+    assert verify_password(new_secret, admin.preferences["bootstrap_admin_secret_fingerprint"])
     mock_store.revoke_all_for_user.assert_awaited_once_with(admin.id)
     mock_store.increment_token_version.assert_awaited_once_with(admin.id)
     mock_dispatch.assert_called_once()
@@ -279,7 +278,7 @@ async def test_seed_skips_security_effects_when_fingerprint_unchanged() -> None:
         is_builtin=True,
         password_hash=hash_password("OperatorChanged1!"),
         preferences={
-            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(_BOOTSTRAP_TEST_PASSWORD),
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(_BOOTSTRAP_TEST_PASSWORD),
         },
     )
     session = _mock_seed_session(admin=admin)

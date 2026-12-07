@@ -323,10 +323,9 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
     if secret_password is None:
         return
 
-    stored_fingerprint = _get_bootstrap_secret_fingerprint(admin_user)
-    current_fingerprint = _fingerprint_bootstrap_secret(secret_password)
+    stored_marker = _get_bootstrap_secret_fingerprint(admin_user)
 
-    if stored_fingerprint is None:
+    if stored_marker is None:
         if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
             _set_bootstrap_secret_fingerprint(admin_user, secret_password)
             return
@@ -338,16 +337,9 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
         )
         return
 
-    if stored_fingerprint == current_fingerprint:
-        return
-
-    # Encryption-key rotation changes the fingerprint without changing the mounted secret.
-    if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
-        _set_bootstrap_secret_fingerprint(admin_user, secret_password)
-        logger.info(
-            "Refreshed bootstrap admin secret fingerprint without password change",
-            user_id=str(admin_user.id),
-        )
+    if _bootstrap_secret_marker_matches(secret_password, stored_marker):
+        if not stored_marker.startswith("$argon2"):
+            _set_bootstrap_secret_fingerprint(admin_user, secret_password)
         return
 
     await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
@@ -401,12 +393,22 @@ async def _record_bootstrap_password_resync_security_effects(
             )
 
 
-def _fingerprint_bootstrap_secret(plain: str) -> str:
-    """Return a keyed fingerprint for bootstrap secret file contents.
+def _bootstrap_secret_marker(plain: str) -> str:
+    """Return an Argon2id marker of the mounted bootstrap secret file contents."""
+    from syntara.auth.passwords import hash_password  # noqa: PLC0415
 
-    The value is suitable for equality checks only; it is not a password hash and
-    is useless without the server ``APP_SECRET_ENCRYPTION_KEY``.
-    """
+    return hash_password(plain)
+
+
+def _bootstrap_secret_marker_matches(plain: str, stored: str) -> bool:
+    """Return whether *stored* matches the current mounted bootstrap secret."""
+    if stored.startswith("$argon2"):
+        return _bootstrap_admin_password_verifies(plain, stored)
+    return stored == _legacy_bootstrap_secret_fingerprint(plain)
+
+
+def _legacy_bootstrap_secret_fingerprint(plain: str) -> str:
+    """Keyed HMAC marker kept only for upgrades from earlier releases."""
     from syntara.core.config.base import get_encryption_key  # noqa: PLC0415
 
     key_material = get_encryption_key().get_secret_value().encode() + _BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE
@@ -423,7 +425,7 @@ def _set_bootstrap_secret_fingerprint(admin_user: User, secret_password: str) ->
     """Persist which deployment secret last aligned the bootstrap admin password."""
     admin_user.preferences = {
         **admin_user.preferences,
-        _BOOTSTRAP_SECRET_FINGERPRINT_PREF: _fingerprint_bootstrap_secret(secret_password),
+        _BOOTSTRAP_SECRET_FINGERPRINT_PREF: _bootstrap_secret_marker(secret_password),
     }
 
 
