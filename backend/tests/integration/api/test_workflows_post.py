@@ -7,9 +7,11 @@ Tests MUST FAIL before implementation (TDD approach).
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 import pytest
 
+from syntara.forms.exceptions import FORM_PROMPT_NO_RESOLVED_RESPONDERS_MESSAGE
 from tests.helpers.workflow import create_minimal_workflow_definition
 from tests.integration.helpers.error_data import assert_error_data
 
@@ -304,3 +306,87 @@ async def test_post_workflow_with_long_description(jwt_client: AsyncClient, test
         code="REQUEST_VALIDATION_ERROR",
         retryable=False,
     )
+
+
+def _form_prompt_definition_with_responders(responder_users: list[str]) -> dict[str, object]:
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
+        "nodes": [
+            {
+                "id": "form",
+                "name": "Form",
+                "type": "form_prompt",
+                "parameters": {
+                    "form_definition": {"fields": [{"type": "text", "value_name": "answer", "label": "Answer"}]},
+                    "responder_users": responder_users,
+                },
+            },
+            {"id": "done", "name": "Done", "type": "script", "parameters": {"language": "bash", "code": "echo"}},
+        ],
+        "edges": [
+            {"from": "trigger", "to": "form"},
+            {"from": "form", "to": "done", "from_port": "submitted"},
+        ],
+    }
+
+
+def _responder_findings(data: dict[str, object]) -> list[dict[str, object]]:
+    validation_result = data.get("validation_result")
+    assert isinstance(validation_result, dict)
+    findings = validation_result["findings"]
+    assert isinstance(findings, list)
+    return [f for f in findings if f["field_path"] == "parameters.responder_users"]
+
+
+@pytest.mark.asyncio
+async def test_post_workflow_no_existing_form_prompt_responders(jwt_client: AsyncClient, test_project_id: str) -> None:
+    """Saving a form prompt whose responders all don't exist succeeds but reports an error finding."""
+    missing = f"ghost-{uuid4().hex[:8]}"
+
+    response = await jwt_client.post(
+        "/api/v1/workflows",
+        json={
+            "name": f"form-responders-{uuid4().hex[:8]}",
+            "project_id": test_project_id,
+            "workflow_definition": _form_prompt_definition_with_responders([missing]),
+        },
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["has_validation_issues"] is True
+    findings = _responder_findings(data)
+    assert len(findings) == 1
+    assert findings[0]["severity"] == "error"
+    assert findings[0]["category"] == "invalid_reference"
+    assert findings[0]["node_id"] == "form"
+    assert findings[0]["message"] == FORM_PROMPT_NO_RESOLVED_RESPONDERS_MESSAGE
+    assert missing not in str(findings[0]["message"])
+
+
+@pytest.mark.asyncio
+async def test_patch_workflow_no_existing_form_prompt_responders(jwt_client: AsyncClient, test_project_id: str) -> None:
+    """Saving a new version whose form prompt responders all don't exist reports the same error finding."""
+    create = await jwt_client.post(
+        "/api/v1/workflows",
+        json={
+            "name": f"form-responders-{uuid4().hex[:8]}",
+            "project_id": test_project_id,
+            "workflow_definition": create_minimal_workflow_definition(
+                name="wf", description="", activity_id="task1", activity_type="script"
+            ),
+        },
+    )
+    assert create.status_code == 201
+    workflow_id = create.json()["id"]
+
+    response = await jwt_client.patch(
+        f"/api/v1/workflows/{workflow_id}",
+        json={"workflow_definition": _form_prompt_definition_with_responders([f"ghost-{uuid4().hex[:8]}"])},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["has_validation_issues"] is True
+    assert [f["severity"] for f in _responder_findings(data)] == ["error"]
