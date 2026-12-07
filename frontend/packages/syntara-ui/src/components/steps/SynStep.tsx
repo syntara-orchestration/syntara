@@ -141,7 +141,7 @@ function StepRunningLongWarning({ state, node }: Readonly<{ state: ExecutionStat
   )
 }
 
-// eslint-disable-next-line complexity
+// eslint-disable-next-line complexity, max-lines-per-function
 export function SynStep(props: {
   children: React.ReactNode
   nodeProps: NodeProps

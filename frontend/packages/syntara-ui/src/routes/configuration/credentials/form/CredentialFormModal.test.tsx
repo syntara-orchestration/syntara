@@ -12,7 +12,6 @@ import { useSelectableProjects } from '../../../access/useAllProjects'
 import type { Credential } from '../credentialConstants'
 
 import { CredentialFormModal } from './CredentialFormModal'
-import styles from './DynamicFieldRenderer.module.css'
 import {
   asCredentialMutationResult,
   type CredentialTypeFixture,
@@ -22,6 +21,7 @@ import {
   mockCredentialTypesQuery,
   mockCredentialTypesQueryLoading,
 } from './credentialFormTestMocks'
+import styles from './DynamicFieldRenderer.module.css'
 
 vi.mock('../../../../client', () => ({
   credentialsClient: {

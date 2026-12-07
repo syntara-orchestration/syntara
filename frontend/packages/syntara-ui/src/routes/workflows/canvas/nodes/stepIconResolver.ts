@@ -38,6 +38,22 @@ export function getTaskIconDescriptor(taskData: TaskActivity): IconDescriptor {
   return { icon: executorMeta?.icon, id: iconId }
 }
 
+function getTriggerIconDescriptor(triggerType: string | undefined): IconDescriptor {
+  if (triggerType === TriggerTypeEnum.SCHEDULED) {
+    return { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED }
+  }
+  if (triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER) {
+    return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
+  }
+  if (triggerType === TriggerTypeEnum.EDA_TRIGGER) {
+    return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
+  }
+  if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+    return { icon: stepMetadata.kafkaTrigger.icon, id: RegistryStepId.TRIGGER_KAFKA }
+  }
+  return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
+}
+
 export function getCanvasStepIconDescriptor(
   node: Pick<Node<NodeType['data']>, 'id' | 'type' | 'data'>,
   currentWorkflow?: { triggers?: Array<{ type?: string }> } | null
@@ -46,19 +62,7 @@ export function getCanvasStepIconDescriptor(
     const triggerIndex = parseTriggerIndex(node.id) ?? 0
     const triggerType =
       currentWorkflow?.triggers?.[triggerIndex]?.type ?? (node.data as { triggerType?: string }).triggerType
-    if (triggerType === TriggerTypeEnum.SCHEDULED) {
-      return { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED }
-    }
-    if (triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER) {
-      return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
-    }
-    if (triggerType === TriggerTypeEnum.EDA_TRIGGER) {
-      return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
-    }
-    if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
-      return { icon: stepMetadata.kafkaTrigger.icon, id: RegistryStepId.TRIGGER_KAFKA }
-    }
-    return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
+    return getTriggerIconDescriptor(triggerType)
   }
 
   if (node.type === 'condition') {

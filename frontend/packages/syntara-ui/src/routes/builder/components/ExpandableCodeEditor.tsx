@@ -6,7 +6,7 @@ import { useCallback, useId, useImperativeHandle, useState } from 'react'
 
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { useDropTarget } from '../../../hooks/useDropTarget'
-import { useMonacoBlur } from '../../../hooks/useMonacoBlur'
+import { type MonacoEditor, useMonacoBlur } from '../../../hooks/useMonacoBlur'
 import { useColorScheme } from '../../../providers/theme/useColorScheme'
 import { DROP_TARGET_OUTLINE } from '../panels/utils/dragTypes'
 
@@ -127,6 +127,15 @@ export function ExpandableCodeEditor({
   const monacoLanguage = languageMap[language]
   const { getValue, focus, handleEditorDidMount, setValue, editorRef } = useMonacoBlur(code, onBlur)
 
+  const handleInlineEditorDidMount = (editor: MonacoEditor) => {
+    handleEditorDidMount(editor)
+    describeEditorInput(editor.getDomNode()?.querySelector('[role="textbox"]') ?? null, inlineDescriptionId)
+  }
+
+  const handleExpandedEditorDidMount = (editor: MonacoEditor) => {
+    describeEditorInput(editor.getDomNode()?.querySelector('[role="textbox"]') ?? null, expandedDescriptionId)
+  }
+
   const handleDroppedText = useCallback(
     (text: string) => {
       if (onDropText) {
@@ -198,10 +207,7 @@ export function ExpandableCodeEditor({
             setValue(value)
             onCodeChange(value)
           }}
-          onEditorDidMount={(editor) => {
-            handleEditorDidMount(editor)
-            describeEditorInput(editor.getDomNode()?.querySelector('[role="textbox"]') ?? null, inlineDescriptionId)
-          }}
+          onEditorDidMount={handleInlineEditorDidMount}
           onKeyDown={stopKeyboardPropagation}
           language={monacoLanguage}
           height={height}
@@ -249,12 +255,7 @@ export function ExpandableCodeEditor({
                 setValue(value)
                 onCodeChange(value)
               }}
-              onEditorDidMount={(editor) => {
-                describeEditorInput(
-                  editor.getDomNode()?.querySelector('[role="textbox"]') ?? null,
-                  expandedDescriptionId
-                )
-              }}
+              onEditorDidMount={handleExpandedEditorDidMount}
               onKeyDown={stopKeyboardPropagation}
               language={monacoLanguage}
               height={modalHeight}

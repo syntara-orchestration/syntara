@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- detail page keeps its dialogs and tab wiring together */
 import { Badge, Button, DescriptionList, Stack, StackItem, Switch, Tab } from '@patternfly/react-core'
 import {
   RhUiCheckCircleIcon,
