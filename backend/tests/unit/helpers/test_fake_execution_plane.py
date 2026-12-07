@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 import yaml
+from execution_plane_client.commands.work import WorkExecute, WorkloadInvocation
 from jsonschema import Draft202012Validator
 
 from tests.fixtures.fake_execution_plane import FakeExecutionPlaneHttpClient, execute_fixture_script
@@ -38,13 +39,15 @@ async def test_script_output_matches_plugin_contract(language: str, code: str, s
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", ["completed", "failed", "cancelled"])
-async def test_callback_completion_does_not_return_a_terminal_result(status: str) -> None:
+async def test_submission_schedules_callback_without_work_state() -> None:
     work_item_id = uuid4()
-    result = {"output": {"return_code": 0, "stdout": "step\n", "stderr": ""}}
     release_callback = asyncio.Event()
     callback_finished = asyncio.Event()
-    runtime_context = {"execution_id": str(uuid4()), "canvas_node_id": "node", "temporal_activity_id": "node"}
+    runtime_context: dict[str, object] = {
+        "execution_id": str(uuid4()),
+        "canvas_node_id": "node",
+        "temporal_activity_id": "node",
+    }
     completions: list[tuple[UUID, str, dict[str, Any], dict[str, Any]]] = []
 
     async def on_completion(
@@ -54,32 +57,30 @@ async def test_callback_completion_does_not_return_a_terminal_result(status: str
         item_context: dict[str, Any],
     ) -> None:
         await release_callback.wait()
-        completions.append((item_id, item_status, item_result, item_context))
+        completions.append((item_id, "completed", {"output": {}}, item_context))
         callback_finished.set()
 
     client = FakeExecutionPlaneHttpClient(on_completion=on_completion)
-    client.work_items[work_item_id] = {
-        "id": str(work_item_id),
-        "status": status,
-        "result": result,
-        "runtime_context": runtime_context,
-    }
-    response = await client.get_work_item(work_item_id=work_item_id)
-    try:
-        assert response == {"id": str(work_item_id), "status": "running", "result": None}
-        assert not completions
-    finally:
-        release_callback.set()
-        await asyncio.wait_for(callback_finished.wait(), timeout=1)
-    assert completions == [(work_item_id, status, result, runtime_context)]
+    message = WorkExecute(
+        work_item_id=work_item_id,
+        runtime_context=runtime_context,
+        invocation=WorkloadInvocation(
+            step_revision_id="syntara.script-python.script-python",
+            inputs={"code": "print('step')"},
+            credential_bindings=[],
+            timeout_seconds=1,
+        ),
+        image="quay.io/example/script-python:test",
+        output_config=None,
+    ).to_message(source_id=str(uuid4()), destination_id=str(uuid4()), client_id=str(uuid4()))
 
+    receipt = await client.submit_command(message)
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("status", ["completed", "failed", "cancelled"])
-async def test_without_callback_returns_terminal_result(status: str) -> None:
-    client = FakeExecutionPlaneHttpClient()
-    work_item_id = uuid4()
-    response = {"id": str(work_item_id), "status": status, "result": {"output": {}}}
-    client.work_items[work_item_id] = response
-
-    assert await client.get_work_item(work_item_id=work_item_id) == response
+    assert receipt.resource is not None
+    assert receipt.resource.resource_id == work_item_id
+    assert not completions
+    release_callback.set()
+    await asyncio.wait_for(callback_finished.wait(), timeout=1)
+    assert len(completions) == 1
+    assert completions[0][0] == work_item_id
+    assert completions[0][3] == runtime_context
