@@ -438,7 +438,6 @@ class TestFormPromptOutputDefaults:
         assert output.response_data is None
         assert output.responded_by is None
         assert output.responded_at is None
-        assert output.prompt_id is None
 
     def test_populated(self) -> None:
         output = FormPromptOutput(
@@ -447,14 +446,12 @@ class TestFormPromptOutputDefaults:
             response_data={"field1": "value1"},
             responded_by="jsmith",
             responded_at="2026-09-14T10:00:00+00:00",
-            prompt_id="prompt-123",
         )
         assert output.status == ActivityTerminalStatus.COMPLETED
         assert output.outcome == "submitted"
         assert output.response_data == {"field1": "value1"}
         assert output.responded_by == "jsmith"
         assert output.responded_at == "2026-09-14T10:00:00+00:00"
-        assert output.prompt_id == "prompt-123"
 
     def test_dump_with_selective_mapping(self) -> None:
         output = FormPromptOutput(

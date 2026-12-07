@@ -27,7 +27,6 @@ class TestWorkflowApiClient:
             "response_data": {"email": "test@example.com", "name": "Test User"},
             "responded_by": "jsmith",
             "responded_at": "2026-09-21T10:00:00+00:00",
-            "prompt_id": str(uuid4()),
         }
 
         with patch("syntara.core.utils.http_retry_client.generate_activity_signal_url") as mock_generate_url:
@@ -73,7 +72,6 @@ class TestWorkflowApiClient:
             "response_data": {"field1": "value1"},
             "responded_by": "user",
             "responded_at": "2026-09-21T10:00:00+00:00",
-            "prompt_id": str(uuid4()),
         }
 
         with patch("syntara.core.utils.http_retry_client.generate_activity_signal_url") as mock_generate_url:
@@ -103,7 +101,6 @@ class TestWorkflowApiClient:
             "response_data": {},
             "responded_by": "user",
             "responded_at": "2026-09-21T10:00:00+00:00",
-            "prompt_id": str(uuid4()),
         }
 
         with patch("syntara.core.utils.http_retry_client.generate_activity_signal_url") as mock_generate_url:
@@ -143,7 +140,6 @@ class TestWorkflowApiClient:
             "response_data": {},
             "responded_by": "user",
             "responded_at": "2026-09-21T10:00:00+00:00",
-            "prompt_id": str(uuid4()),
         }
 
         with patch("syntara.core.utils.http_retry_client.generate_activity_signal_url") as mock_generate_url:
@@ -181,7 +177,6 @@ class TestWorkflowApiClient:
             "response_data": {},
             "responded_by": "user",
             "responded_at": "2026-09-21T10:00:00+00:00",
-            "prompt_id": str(uuid4()),
         }
 
         with (
@@ -221,7 +216,6 @@ class TestWorkflowApiClient:
             "response_data": {},
             "responded_by": "user",
             "responded_at": "2026-09-21T10:00:00+00:00",
-            "prompt_id": str(uuid4()),
         }
 
         with patch("syntara.core.utils.http_retry_client.generate_activity_signal_url") as mock_generate_url:
@@ -261,7 +255,6 @@ class TestWorkflowApiClient:
             "response_data": {},
             "responded_by": "user",
             "responded_at": "2026-09-21T10:00:00+00:00",
-            "prompt_id": str(uuid4()),
         }
 
         with patch("syntara.core.utils.http_retry_client.generate_activity_signal_url") as mock_generate_url:
