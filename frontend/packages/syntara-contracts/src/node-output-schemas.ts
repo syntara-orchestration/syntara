@@ -112,7 +112,6 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
     },
     { name: 'responded_at', type: 'string', description: 'When the response occurred (ISO 8601)' },
     { name: 'response_data', type: 'object', description: 'Submitted form field values' },
-    { name: 'prompt_id', type: 'string', description: 'ID of the form_prompts row' },
   ],
   internal_activity: [{ name: 'status', type: 'string', description: 'Operation result status' }],
   condition: [

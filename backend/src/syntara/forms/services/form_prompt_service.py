@@ -823,7 +823,6 @@ class FormPromptService(UserReferenceResolverMixin, BaseService):
                         "response_data": cleaned_data,
                         "responded_by": self.user.username,
                         "responded_at": responded_at.isoformat(),
-                        "prompt_id": str(prompt_id),
                     },
                     temporal_activity_id=prompt.temporal_activity_id,
                 )

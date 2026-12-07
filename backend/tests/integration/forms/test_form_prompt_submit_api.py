@@ -232,7 +232,7 @@ class TestFormPromptSubmitAPI:
         assert call["form_response"]["outcome"] == "submitted"
         assert call["form_response"]["response_data"] == submitted
         assert call["form_response"]["responded_by"] == test_user.username
-        assert call["form_response"]["prompt_id"] == str(prompt.id)
+        assert "prompt_id" not in call["form_response"]
         assert datetime.fromisoformat(call["form_response"]["responded_at"]) == datetime.fromisoformat(
             response.json()["responded_at"]
         )
