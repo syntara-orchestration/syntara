@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated
 
+import structlog
 from execution_plane_client.catalog import CommandCatalog
 from execution_plane_client.commands.results import TransportReceipt
 from execution_plane_client.errors import ProtocolConflict, UnsupportedCommand
@@ -17,7 +18,7 @@ from syntara.authz.engine import AuthzRequest, authorize
 from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import get_db
-from syntara.core.models.principal import service_principal_id
+from syntara.core.models.principal import PrincipalType, service_principal_id
 from syntara.core.syntara_router import SyntaraRouter
 from syntara.execution_plane.client import EP_AUDIENCE, EP_CLIENT_ID
 from syntara.execution_plane.commands.context import AOCommandContext
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
 router = SyntaraRouter(prefix="/api/execution_plane/v1", tags=["Execution Plane"])
 catalog = CommandCatalog()
 registry = build_ao_registry()
+logger = structlog.stdlib.get_logger(__name__)
 
 _COMMAND_ACTIONS = {
     "work.execute.completed": "complete",
@@ -82,6 +84,36 @@ async def _authorize_execution_plane_command(request: Request, session: AsyncSes
     )
     result = await authorize(session, get_authz_evaluator(request), authz_request)
     if not result.allowed:
+        from syntara.audit.dispatcher import AuditEventDispatcher  # noqa: PLC0415
+        from syntara.authz.audit.authorization_denied import AuthorizationDeniedEvent  # noqa: PLC0415
+
+        cert_cn = str(request.state.cert_cn)
+        principal_id = service_principal_id(cert_cn)
+        command_type = message.command.command_type
+        AuditEventDispatcher.dispatch(
+            AuthorizationDeniedEvent(
+                user_id=principal_id,
+                username=cert_cn,
+                resource_id=str(message.message_id),
+                resource_type="execution-plane-callback",
+                resource_name=command_type,
+                action=action,
+                denied_by=result.denied_by or None,
+                principal_type=PrincipalType.SERVICE,
+            )
+        )
+        logger.warning(
+            "Execution Plane callback denied",
+            user_id=principal_id,
+            username=cert_cn,
+            resource_id=str(message.message_id),
+            resource_type="execution-plane-callback",
+            resource_name=command_type,
+            action=action,
+            command_type=command_type,
+            denied_by=result.denied_by or None,
+            principal_type=PrincipalType.SERVICE,
+        )
         denial_message = "Execution Plane callback denied"
         raise AuthorizationDeniedError(denial_message)
 
