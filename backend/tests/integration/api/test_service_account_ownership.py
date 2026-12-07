@@ -8,6 +8,7 @@ from uuid import UUID
 import pytest
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
+from structlog.testing import capture_logs
 
 from syntara.authz.models import Project, Role, RoleAssignment
 from syntara.core.models import User
@@ -39,7 +40,7 @@ async def test_ownership_filters_and_immutable_project(admin_client: AsyncClient
     assert other.status_code == HTTPStatus.CREATED
     foreign = await admin_client.post(ACCOUNTS, json={"name": "other-bot", "project_id": other.json()["id"]})
     assert foreign.status_code == HTTPStatus.CREATED
-    query = {"workflow_project_id": test_project_id, "limit": "1", "include_total": "true", "sort": "name"}
+    query = {"available_for_project": test_project_id, "limit": "1", "include_total": "true", "sort": "name"}
     page = (await admin_client.get(ACCOUNTS, params=query)).json()
     assert page["total"] == 2
     assert page["resources"][0]["id"] == owned_id
@@ -71,7 +72,7 @@ async def test_project_admin_can_manage_owned_accounts_only(
     assert (await admin_client.post(ACCOUNTS, json={"name": "global"})).status_code == HTTPStatus.FORBIDDEN
     for hidden in (foreign, shared):
         assert (await admin_client.get(f"{ACCOUNTS}/{hidden}")).status_code == HTTPStatus.FORBIDDEN
-    visible = await admin_client.get(ACCOUNTS, params={"workflow_project_id": test_project_id})
+    visible = await admin_client.get(ACCOUNTS, params={"available_for_project": test_project_id})
     assert {item["id"] for item in visible.json()["resources"]} == {owned.json()["id"]}
     grant = await admin_client.post(GRANTS, json={"principal_id": owned.json()["id"], "role_name": "admin"})
     assert grant.status_code == HTTPStatus.FORBIDDEN
@@ -99,7 +100,7 @@ async def test_account_read_scope(
     test_db_session.add(RoleAssignment(principal_id=reader.id, role_name=role_name, project_id=scope))
     await test_db_session.commit()
     auth_as(reader)
-    page = await admin_client.get(ACCOUNTS, params={"workflow_project_id": test_project_id, "include_total": "true"})
+    page = await admin_client.get(ACCOUNTS, params={"available_for_project": test_project_id, "include_total": "true"})
     assert page.status_code == HTTPStatus.OK
     expected = {uid for uid, readable in ((owned, can_read_owned), (shared, can_read_global)) if readable}
     assert {item["id"] for item in page.json()["resources"]} == expected
@@ -211,7 +212,16 @@ async def test_downgrade_removes_global_accounts_and_preserves_project_accounts(
     assert issued.status_code == system_grant.status_code == project_grant.status_code == HTTPStatus.CREATED
 
     connection = await test_db_session.connection()
-    await connection.run_sync(migrate, migration.downgrade)
+    with capture_logs() as logs:
+        await connection.run_sync(migrate, migration.downgrade)
+    assert {
+        "event": "Removing global service accounts on downgrade",
+        "log_level": "info",
+        "revision": migration.revision,
+        "global_accounts": 1,
+        "credentials": 1,
+        "role_assignments": 2,
+    } in logs
 
     assert await test_db_session.get(ServiceAccount, UUID(global_id), populate_existing=True) is None
     assert (

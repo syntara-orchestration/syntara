@@ -73,7 +73,10 @@ describe('useAllServiceAccounts', () => {
 
     expect(accessFetchClient.GET).toHaveBeenCalledWith('/service_accounts', {
       params: {
-        query: expect.objectContaining({ sort: 'name', workflow_project_id: 'project-123' }) as Record<string, unknown>,
+        query: expect.objectContaining({ sort: 'name', available_for_project: 'project-123' }) as Record<
+          string,
+          unknown
+        >,
       },
     })
   })
@@ -92,7 +95,7 @@ describe('useAllServiceAccounts', () => {
       },
     })
     const call = JSON.stringify(vi.mocked(accessFetchClient.GET).mock.calls[0])
-    expect(call).not.toContain('workflow_project_id')
+    expect(call).not.toContain('available_for_project')
   })
 
   it('returns empty array initially while loading', () => {

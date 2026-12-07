@@ -5897,10 +5897,10 @@ export const handlers = [
     let results = mockServiceAccounts.filter((sa) => canAccessMockAccount(request, sa.project_id))
 
     const projectId = url.searchParams.get('project_id')
-    const workflowProjectId = url.searchParams.get('workflow_project_id')
+    const availableForProject = url.searchParams.get('available_for_project')
     if (projectId) results = results.filter((sa) => sa.project_id === projectId)
-    if (workflowProjectId)
-      results = results.filter((sa) => sa.project_id === null || sa.project_id === workflowProjectId)
+    if (availableForProject)
+      results = results.filter((sa) => sa.project_id === null || sa.project_id === availableForProject)
     if (url.searchParams.get('project_id[isnull]') === 'true') results = results.filter((sa) => sa.project_id === null)
 
     if (nameFilter) results = results.filter((sa) => sa.name.toLowerCase().includes(nameFilter))

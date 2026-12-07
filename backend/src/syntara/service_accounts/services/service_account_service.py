@@ -24,7 +24,7 @@ from syntara.service_accounts.exceptions import ServiceAccountNameConflictError,
 from syntara.service_accounts.models.service_account import (
     ServiceAccount,
     ServiceAccountStatus,
-    available_in_workflow_project,
+    available_for_project,
 )
 from syntara.service_accounts.models.service_account_credential import ServiceAccountCredential
 from syntara.service_accounts.schemas import ServiceAccountListResponse, ServiceAccountRead
@@ -33,16 +33,16 @@ from syntara.settings.cache.settings_cache import get_runtime_settings
 logger = structlog.stdlib.get_logger(__name__)
 
 
-def _filter_workflow_project(query: Any, field: Filter, _model: type[ServiceAccount]) -> Any:  # noqa: ANN401
+def _filter_available_for_project(query: Any, field: Filter, _model: type[ServiceAccount]) -> Any:  # noqa: ANN401
     if field.operator != FilterOperator.EQ:
-        msg = "workflow_project_id only supports equality"
+        msg = "available_for_project only supports equality"
         raise SafeValueError(msg)
     try:
         project_id = UUID(str(field.value))
     except ValueError as exc:
-        msg = "workflow_project_id must be a valid project UUID"
+        msg = "available_for_project must be a valid project UUID"
         raise SafeValueError(msg) from exc
-    return query.where(available_in_workflow_project(project_id))
+    return query.where(available_for_project(project_id))
 
 
 class ServiceAccountConvertMixin(ConvertResourceMixin):
@@ -175,7 +175,7 @@ class ServiceAccountService(UserReferenceResolverMixin, BaseService):
             query_params_items=query_params_items,
             include_total=include_total,
             allowed_projects=allowed_projects,
-            special_field_handlers={"workflow_project_id": _filter_workflow_project},
+            special_field_handlers={"available_for_project": _filter_available_for_project},
         )
         project_ids = {r.project_id for r in response.resources if r.project_id is not None}
         project_infos = await self._resolve_project_infos(project_ids)

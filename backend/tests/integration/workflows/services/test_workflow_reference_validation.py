@@ -11,7 +11,10 @@ from uuid import UUID, uuid4
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.authz.engine import clear_authz_cache
+from syntara.authz.evaluator import evaluate_policy_input
 from syntara.authz.exceptions import AuthorizationDeniedError
+from syntara.authz.models import Policy, Role, RoleAssignment
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
 from syntara.integrations.models.integration import (
@@ -565,20 +568,50 @@ class TestWebhookServiceAccountImportWarnings:
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(sa.id)]
 
     async def test_project_account_binding_requires_read_when_added(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
     ) -> None:
         account = await _create_service_account(test_db_session, test_user, test_project_id)
+        global_account = await _create_service_account(test_db_session, test_user, None)
         definition = _webhook_trigger_definition(service_account_ids=[str(account.id)])
+        global_definition = _webhook_trigger_definition(service_account_ids=[str(global_account.id)])
+        reader = MagicMock()
+        reader.evaluate.side_effect = evaluate_policy_input
+        test_db_session.add(
+            RoleAssignment(principal_id=test_user.id, role_name="project-auditor", project_id=test_project_id)
+        )
+        await test_db_session.flush()
         assert (
             await validate_workflow_references(
                 test_db_session, definition, test_project_id, user=test_user, evaluator=reader
             )
             == []
         )
-        reader.evaluate.return_value = {"allow": False, "deny": True}
-        from syntara.authz.engine import clear_authz_cache
+        with pytest.raises(AuthorizationDeniedError):
+            await validate_workflow_references(
+                test_db_session, global_definition, test_project_id, user=test_user, evaluator=reader
+            )
 
+        deny_policy = Policy(
+            name="deny-account-read",
+            statements=[{"effect": "deny", "actions": ["service_account:read"], "scope": "any"}],
+        )
+        deny_role = Role(name="account-read-denied", policy_names=[deny_policy.name])
+        test_db_session.add_all([deny_policy, deny_role])
+        await test_db_session.flush()
+        test_db_session.add_all(
+            [
+                RoleAssignment(principal_id=test_user.id, role_name="auditor"),
+                RoleAssignment(principal_id=test_user.id, role_name=deny_role.name, project_id=test_project_id),
+            ]
+        )
+        await test_db_session.flush()
         clear_authz_cache()
+        assert (
+            await validate_workflow_references(
+                test_db_session, global_definition, test_project_id, user=test_user, evaluator=reader
+            )
+            == []
+        )
         with pytest.raises(AuthorizationDeniedError):
             await validate_workflow_references(
                 test_db_session, definition, test_project_id, user=test_user, evaluator=reader
@@ -634,8 +667,6 @@ class TestWebhookServiceAccountImportWarnings:
             == []
         )
         reader.evaluate.return_value = {"allow": False, "deny": True}
-        from syntara.authz.engine import clear_authz_cache
-
         clear_authz_cache()
         with pytest.raises(AuthorizationDeniedError):
             await validate_workflow_references(

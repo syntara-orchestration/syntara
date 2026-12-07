@@ -77,8 +77,8 @@ class ServiceAccountRead(UserReferenceFieldsMixin, SQLModel):
 class ServiceAccountListParams(BaseListParams):
     """Query parameters for listing service accounts."""
 
-    workflow_project_id: UUID | None = Field(
-        default=None, description="Filter to global accounts or accounts owned by the workflow's project"
+    available_for_project: UUID | None = Field(
+        default=None, description="Return readable accounts owned by this project, plus readable global accounts"
     )
     status: ServiceAccountStatus | None = Field(default=None, description="Filter by status")
     name: str | None = Field(default=None, description="Filter by name")

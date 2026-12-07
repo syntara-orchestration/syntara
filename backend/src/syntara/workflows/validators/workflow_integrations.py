@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.authz.engine import AuthzRequest, authorize
 from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.exceptions import AuthorizationDeniedError
+from syntara.authz.models.project import Project
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
 from syntara.integrations.models.integration import (
@@ -19,9 +20,9 @@ from syntara.integrations.models.integration import (
     IntegrationType,
 )
 from syntara.integrations.models.llm_model import LLMModel
-from syntara.service_accounts.models.service_account import ServiceAccount, available_in_workflow_project
+from syntara.service_accounts.models.service_account import ServiceAccount, available_for_project
 from syntara.tool_manager.models.tool import Tool
-from syntara.workflow_core.models import NodeType
+from syntara.workflow_core.models import NodeType, iter_workflow_triggers
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 
 _AAP_NODE_TYPES: frozenset[str] = frozenset({NodeType.AAP_JOB_TEMPLATE, NodeType.AAP_WORKFLOW_JOB_TEMPLATE})
@@ -296,10 +297,7 @@ async def _clean_unavailable_tool_selections(
 
 def _trigger_account_bindings(definition: dict[str, Any]) -> set[tuple[str, str, UUID]]:
     bindings: set[tuple[str, str, UUID]] = set()
-    triggers = definition.get("triggers")
-    if not isinstance(triggers, list):
-        return bindings
-    for trigger in triggers:
+    for trigger in iter_workflow_triggers(definition):
         if trigger.get("type") in _WEBHOOK_STYLE_TRIGGER_TYPES:
             # Malformed shapes are reported as schema violations by the definition
             # validator; this pass must not turn them into a server error.
@@ -321,10 +319,12 @@ async def _eligible_new_accounts(
     if not account_ids:
         return set()
     accounts = await session.exec(
-        select(ServiceAccount).where(col(ServiceAccount.id).in_(account_ids), available_in_workflow_project(project_id))
+        select(ServiceAccount, Project.name)
+        .outerjoin(Project, col(Project.id) == col(ServiceAccount.project_id))
+        .where(col(ServiceAccount.id).in_(account_ids), available_for_project(project_id))
     )
     readable = set()
-    for account in accounts.all():
+    for account, project_name in accounts.all():
         # Newly binding a service account as a trigger caller grants its
         # credential holder invocation access, so every binding (project-owned
         # or global) requires service_account:read on the account.
@@ -342,6 +342,7 @@ async def _eligible_new_accounts(
                 action="read",
                 resource_id=str(account.id),
                 resource_labels=account.labels,
+                resource_project=project_name or "",
             ),
         )
         if decision.allowed:
@@ -354,7 +355,7 @@ def _sanitize_webhook_service_accounts(
 ) -> list[ValidationFinding]:
     """Remove unavailable bindings from an imported workflow and report the affected triggers."""
     findings: list[ValidationFinding] = []
-    for trigger in workflow_definition.get("triggers", []):
+    for trigger in iter_workflow_triggers(workflow_definition):
         if trigger.get("type") not in _WEBHOOK_STYLE_TRIGGER_TYPES:
             continue
         params = trigger.get("parameters")

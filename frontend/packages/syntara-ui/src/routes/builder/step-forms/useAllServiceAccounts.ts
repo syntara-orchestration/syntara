@@ -14,7 +14,7 @@ async function fetchAllServiceAccounts(projectId?: string | null): Promise<Servi
           sort: 'name',
           limit: MAX_PAGE_SIZE,
           cursor,
-          ...(projectId ? { workflow_project_id: projectId } : {}),
+          ...(projectId ? { available_for_project: projectId } : {}),
         },
       },
     })

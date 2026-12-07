@@ -12,6 +12,7 @@ grants because the previous schema requires every account to have an owner.
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+import structlog
 from alembic import op
 
 # revision identifiers, used by Alembic.
@@ -29,6 +30,28 @@ def upgrade() -> None:
 def downgrade() -> None:
     """Delete global accounts and restore mandatory ownership."""
     # CUSTOM: Remove account dependencies before restoring mandatory ownership.
+    if not op.get_context().as_sql:
+        connection = op.get_bind()
+        accounts = connection.scalar(sa.text("SELECT count(*) FROM service_accounts WHERE project_id IS NULL"))
+        credentials = connection.scalar(
+            sa.text(
+                "SELECT count(*) FROM service_account_credentials WHERE service_account_id IN "
+                "(SELECT id FROM service_accounts WHERE project_id IS NULL)"
+            )
+        )
+        grants = connection.scalar(
+            sa.text(
+                "SELECT count(*) FROM role_assignments WHERE principal_id IN "
+                "(SELECT id FROM service_accounts WHERE project_id IS NULL)"
+            )
+        )
+        structlog.stdlib.get_logger(__name__).info(
+            "Removing global service accounts on downgrade",
+            revision=revision,
+            global_accounts=accounts,
+            credentials=credentials,
+            role_assignments=grants,
+        )
     op.execute(
         sa.text(
             "DELETE FROM service_account_credentials WHERE service_account_id IN "

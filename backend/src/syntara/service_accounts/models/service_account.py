@@ -87,7 +87,7 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
                 *NamedResource.__filterable_fields__,
                 *UserOwnedResource.__filterable_fields__,
                 "status",
-                "workflow_project_id",
+                "available_for_project",
                 "project_id",
                 "last_authenticated_at",
             ]
@@ -117,6 +117,6 @@ class ServiceAccount(NamedResource, UserOwnedResource, table=True):
     ]
 
 
-def available_in_workflow_project(project_id: UUID | None) -> ColumnElement[bool]:
-    """Workflow triggers may reference global accounts or accounts owned by their project."""
+def available_for_project(project_id: UUID | None) -> ColumnElement[bool]:
+    """Match global accounts and accounts owned by the given project."""
     return or_(col(ServiceAccount.project_id).is_(None), col(ServiceAccount.project_id) == project_id)

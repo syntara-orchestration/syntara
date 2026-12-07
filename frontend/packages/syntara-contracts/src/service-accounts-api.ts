@@ -851,8 +851,8 @@ export interface operations {
         sort?: string | null
         /** @description Include total count in response (expensive) */
         include_total?: boolean
-        /** @description Filter to global accounts or accounts owned by the workflow's project */
-        workflow_project_id?: string | null
+        /** @description Return readable accounts owned by this project, plus readable global accounts */
+        available_for_project?: string | null
         /** @description Filter by status */
         status?: components['schemas']['ServiceAccountStatus'] | null
         /** @description Filter by name */
