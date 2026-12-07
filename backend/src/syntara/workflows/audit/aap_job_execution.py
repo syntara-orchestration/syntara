@@ -78,7 +78,11 @@ class AAPJobLaunchedEvent:
 
 @dataclass
 class AAPJobCompletedEvent:
-    """Domain event fired when an AAP job launched by a workflow completes successfully."""
+    """Record successful completion of an AAP job launched by a workflow.
+
+    The audit event omits artifacts because credential values can appear under
+    arbitrary keys or within strings. Artifacts remain available in workflow output.
+    """
 
     execution_id: UUID
     node_type: str
