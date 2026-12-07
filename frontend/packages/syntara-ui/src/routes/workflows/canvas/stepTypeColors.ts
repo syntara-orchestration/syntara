@@ -5,22 +5,30 @@ import { AAP_STEP_IDS, RegistryStepId } from '../../../constants/registryStepIds
 
 import { detectTaskExecutorType, DetectedExecutorType } from './nodes/common/detectTaskExecutorType'
 
+const pfNonstatus = (shade: string) => `var(--pf-t--global--color--nonstatus--${shade})`
+
+/**
+ * UX light-mode accents use darker non-status tokens for WCAG 3:1 on white canvas/step surfaces;
+ * dark mode keeps the prior pastel tokens via `light-dark()`.
+ */
+function stepTypeAccent(lightShade: string, darkShade: string): string {
+  return `light-dark(${pfNonstatus(lightShade)}, ${pfNonstatus(darkShade)})`
+}
+
 /**
  * PatternFly theme tokens for workflow step type indicators on the canvas (UX-aligned).
- * Used for the colored bar and icon on each step. Chosen to match UX spec:
- * Logic F89B78 → orange, Task agent 92C5F9 → blue, Action B6A6E9 → purple,
- * Approval 9AD8D8 → teal, AAP E0E0E0 → gray. Approved/Rejected use success/danger.
+ * Used for the colored bar and icon on each step.
  */
 export const STEP_TYPE_COLORS = {
-  trigger: 'var(--pf-t--global--color--nonstatus--gray--300)',
-  logic: 'var(--pf-t--global--color--nonstatus--orangered--200)',
-  approval: 'var(--pf-t--global--color--nonstatus--teal--100)',
-  actionScript: 'var(--pf-t--global--color--nonstatus--purple--200)',
-  actionHttpRequest: 'var(--pf-t--global--color--nonstatus--purple--200)',
-  actionAap: 'var(--pf-t--global--color--nonstatus--gray--100)',
-  actionAgentic: 'var(--pf-t--global--color--nonstatus--blue--200)',
-  actionDefault: 'var(--pf-t--global--color--nonstatus--purple--200)',
-  generic: 'var(--pf-t--global--color--nonstatus--gray--300)',
+  trigger: stepTypeAccent('gray--500', 'gray--300'),
+  logic: stepTypeAccent('orangered--400', 'orangered--200'),
+  approval: stepTypeAccent('teal--400', 'teal--100'),
+  actionScript: stepTypeAccent('purple--400', 'purple--200'),
+  actionHttpRequest: stepTypeAccent('purple--400', 'purple--200'),
+  actionAap: stepTypeAccent('gray--400', 'gray--100'),
+  actionAgentic: stepTypeAccent('blue--400', 'blue--200'),
+  actionDefault: stepTypeAccent('purple--400', 'purple--200'),
+  generic: stepTypeAccent('gray--500', 'gray--300'),
 } as const
 
 export type StepTypeColorKey = keyof typeof STEP_TYPE_COLORS
@@ -113,7 +121,6 @@ export function getAddStepPanelColor(registryStepId: string): string | undefined
   if (registryStepId === RegistryStepId.APPROVAL) return STEP_TYPE_COLORS.approval
   if (ADD_PANEL_ACTION_IDS.has(registryStepId)) return STEP_TYPE_COLORS.actionScript
   if (registryStepId === RegistryStepId.AGENT) return STEP_TYPE_COLORS.actionAgentic
-  // AAP category and all AAP subtypes use the same color
   if (AAP_STEP_IDS.has(registryStepId as (typeof RegistryStepId)[keyof typeof RegistryStepId])) {
     return STEP_TYPE_COLORS.actionAap
   }
