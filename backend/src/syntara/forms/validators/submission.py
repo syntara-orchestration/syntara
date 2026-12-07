@@ -136,7 +136,7 @@ def validate_submission_size(cleaned: dict[str, Any]) -> None:
                 FormFieldError(
                     field="response_data",
                     label="Response",
-                    code="too_large",
+                    code="exceeds_payload_limit",
                     message=str(exc),
                 )
             ]

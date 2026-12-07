@@ -144,7 +144,7 @@ class TestSubmissionSizeLimit:
 
         assert len(exc_info.value.errors) == 1
         error = exc_info.value.errors[0]
-        assert error.code == "too_large"
+        assert error.code == "exceeds_payload_limit"
         assert error.field == "response_data"
         assert error.label == "Response"
         assert error.message.startswith("Response exceeds maximum serialized size of")
