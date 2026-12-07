@@ -123,7 +123,7 @@ _BOOTSTRAP_TEST_ENCRYPTION_KEY = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbe
 
 @pytest.fixture(autouse=True)
 def _bootstrap_secret_fingerprint_encryption_key() -> Generator[None]:
-    """Bootstrap admin secret fingerprints require APP_SECRET_ENCRYPTION_KEY."""
+    """Legacy HMAC marker upgrades require APP_SECRET_ENCRYPTION_KEY in unit tests."""
     with patch(
         "syntara.core.config.base.get_encryption_key",
         return_value=SecretStr(_BOOTSTRAP_TEST_ENCRYPTION_KEY),

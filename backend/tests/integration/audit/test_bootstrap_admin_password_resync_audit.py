@@ -15,7 +15,7 @@ from syntara.auth.passwords import hash_password, verify_password
 from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_FIRST_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
-    _fingerprint_bootstrap_secret,
+    _bootstrap_secret_marker,
     _maybe_resync_bootstrap_admin_password_from_secret,
 )
 from syntara.core.models.user import User
@@ -105,7 +105,7 @@ async def test_bootstrap_resync_password_hash_crud_carries_seed_actor(
         is_builtin=True,
         password_hash=hash_password(_OLD_SECRET),
         preferences={
-            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(_OLD_SECRET),
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(_OLD_SECRET),
         },
     )
     test_db_session.add(admin)
@@ -138,7 +138,7 @@ async def test_bootstrap_resync_business_audit_rolls_back_with_transaction(
         is_builtin=True,
         password_hash=hash_password(_OLD_SECRET),
         preferences={
-            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(_OLD_SECRET),
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(_OLD_SECRET),
         },
     )
     test_db_session.add(admin)

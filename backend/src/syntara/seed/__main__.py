@@ -82,6 +82,9 @@ async def _main(args: argparse.Namespace) -> None:
     failed = False
     try:
         start_audit_subsystems()
+        from syntara.core.config.base import validate_encryption_key_at_startup  # noqa: PLC0415
+
+        validate_encryption_key_at_startup()
         from syntara.audit.registration import discover_and_register_all_handlers  # noqa: PLC0415
 
         discover_and_register_all_handlers()

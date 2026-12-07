@@ -214,13 +214,6 @@ The key rotation CLI re-encrypts all stored credentials from an old encryption k
 
 5. **Restart the API server.**
 
-After a successful rotation, the next seed run refreshes the bootstrap admin
-deployment-secret fingerprint when the stored Argon2 password hash still
-matches the mounted admin password file; it does not overwrite the password.
-If the mounted secret and stored hash differ (for example after a redeploy with
-a new K8s secret), seeding realigns the bootstrap admin hash from the file as
-documented in [authentication.md](authentication.md).
-
 ### CLI Options
 
 - `--dry-run` — verify decryption/re-encryption without writing to the database

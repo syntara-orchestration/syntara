@@ -187,6 +187,7 @@ class TestSeedCliAuditRegistration:
     async def test_main_registers_audit_handlers_after_startup(self) -> None:
         with (
             patch("syntara.seed.__main__.start_audit_subsystems") as mock_start,
+            patch("syntara.core.config.base.validate_encryption_key_at_startup") as mock_validate_key,
             patch(
                 "syntara.audit.registration.discover_and_register_all_handlers",
             ) as mock_register,
@@ -196,6 +197,7 @@ class TestSeedCliAuditRegistration:
             await _main(_build_parser().parse_args([]))
 
         mock_start.assert_called_once()
+        mock_validate_key.assert_called_once()
         mock_register.assert_called_once()
 
 

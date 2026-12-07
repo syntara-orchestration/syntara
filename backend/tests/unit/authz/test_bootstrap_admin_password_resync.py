@@ -14,7 +14,8 @@ from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_FIRST_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
     _bootstrap_admin_password_verifies,
-    _fingerprint_bootstrap_secret,
+    _bootstrap_secret_marker,
+    _legacy_bootstrap_secret_fingerprint,
     _maybe_resync_bootstrap_admin_password_from_secret,
     _record_bootstrap_password_resync_security_effects,
 )
@@ -93,20 +94,10 @@ async def test_record_bootstrap_password_resync_flush_runs_under_seed_actor() ->
     assert seen_actor.actor_username == "bootstrap-seed"
 
 
-def test_fingerprint_bootstrap_secret_is_keyed() -> None:
-    """Fingerprints must differ across encryption keys (not bare SHA-256 of the secret)."""
-    with patch(
-        "syntara.core.config.base.get_encryption_key",
-        return_value=SecretStr(_TEST_ENCRYPTION_KEY),
-    ):
-        first = _fingerprint_bootstrap_secret(_TEST_PASSWORD)
-    other_key = "feedbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
-    with patch(
-        "syntara.core.config.base.get_encryption_key",
-        return_value=SecretStr(other_key),
-    ):
-        second = _fingerprint_bootstrap_secret(_TEST_PASSWORD)
-    assert first != second
+def test_bootstrap_secret_marker_is_argon2_and_verifiable() -> None:
+    marker = _bootstrap_secret_marker(_TEST_PASSWORD)
+    assert marker.startswith("$argon2")
+    assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, marker)
 
 
 def test_bootstrap_admin_password_verifies_rejects_invalid_hash() -> None:
@@ -161,7 +152,7 @@ async def test_maybe_resync_skips_when_fingerprint_unchanged() -> None:
         is_builtin=True,
         password_hash="not-matching-hash",  # noqa: S106
         preferences={
-            "bootstrap_admin_secret_fingerprint": _fingerprint_bootstrap_secret(_TEST_PASSWORD),
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(_TEST_PASSWORD),
         },
     )
     session = AsyncMock()
@@ -180,17 +171,16 @@ async def test_maybe_resync_skips_when_fingerprint_unchanged() -> None:
 
 
 @pytest.mark.asyncio
-async def test_maybe_resync_refreshes_fingerprint_when_encryption_key_rotates() -> None:
-    """Fingerprint mismatch from key rotation must not rewrite a still-valid password."""
+async def test_maybe_resync_upgrades_legacy_hmac_marker_to_argon2() -> None:
+    """Legacy HMAC preferences markers are rewritten to Argon2 without resync."""
     from syntara.auth.passwords import hash_password
 
     stored_hash = hash_password(_TEST_PASSWORD)
-    rotated_key = "feedbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
     with patch(
         "syntara.core.config.base.get_encryption_key",
-        return_value=SecretStr(rotated_key),
+        return_value=SecretStr(_TEST_ENCRYPTION_KEY),
     ):
-        stale_fingerprint = _fingerprint_bootstrap_secret(_TEST_PASSWORD)
+        legacy_marker = _legacy_bootstrap_secret_fingerprint(_TEST_PASSWORD)
 
     admin = User(
         id=uuid4(),
@@ -200,7 +190,7 @@ async def test_maybe_resync_refreshes_fingerprint_when_encryption_key_rotates() 
         is_enabled=True,
         is_builtin=True,
         password_hash=stored_hash,
-        preferences={"bootstrap_admin_secret_fingerprint": stale_fingerprint},
+        preferences={"bootstrap_admin_secret_fingerprint": legacy_marker},
     )
     session = AsyncMock()
     mock_effects = AsyncMock()
@@ -215,4 +205,6 @@ async def test_maybe_resync_refreshes_fingerprint_when_encryption_key_rotates() 
 
     mock_effects.assert_not_awaited()
     assert admin.password_hash == stored_hash
-    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == _fingerprint_bootstrap_secret(_TEST_PASSWORD)
+    upgraded = admin.preferences["bootstrap_admin_secret_fingerprint"]
+    assert upgraded.startswith("$argon2")
+    assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, upgraded)
