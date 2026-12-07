@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import AnyUrl, HttpUrl, ValidationError
 
-from syntara.core.config.base import Settings
+from syntara.core.config.base import Settings, validate_execution_plane_settings
 from syntara.core.constants import RequestLimits
 
 if TYPE_CHECKING:
@@ -557,18 +557,44 @@ class TestTemporalSettings:
 class TestExecutionPlaneTransportSecurity:
     """Tests for the ep_api_url scheme and S2S TLS coupling."""
 
-    def test_unset_ep_url_with_tls_disabled_is_valid(self) -> None:
-        """No Execution Plane configured: the default state must stay valid."""
-        settings = Settings(_env_file=None)
-        assert settings.ep_api_url is None
-        assert settings.s2s_tls_enabled is False
+    def test_missing_ep_url_fails_at_startup(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An unset Execution Plane endpoint is a deployment configuration error."""
+        monkeypatch.delenv("APP_EP_API_URL", raising=False)
 
-    def test_https_ep_url_with_tls_enabled_requires_cert_paths(self) -> None:
+        settings = Settings(_env_file=None)
+
+        with pytest.raises(RuntimeError, match="APP_EP_API_URL"):
+            validate_execution_plane_settings(settings)
+
+    def test_unreachable_ep_url_does_not_block_settings_load(self, tmp_path: Path) -> None:
+        """Endpoint reachability is a runtime concern, not a startup condition."""
+        ca_path = tmp_path / "ca.pem"
+        cert_path = tmp_path / "backend.crt"
+        key_path = tmp_path / "backend.key"
+        for path in (ca_path, cert_path, key_path):
+            path.touch()
+
+        settings = Settings(
+            _env_file=None,
+            ep_api_url=AnyUrl("https://execution-plane-unreachable.test:8443"),
+            s2s_tls_enabled=True,
+            s2s_tls_ca_cert_path=str(ca_path),
+            s2s_tls_cert_path=str(cert_path),
+            s2s_tls_key_path=str(key_path),
+        )
+
+        validate_execution_plane_settings(settings)
+        assert str(settings.ep_api_url).startswith("https://execution-plane-unreachable.test")
+
+    def test_https_ep_url_with_tls_enabled_requires_cert_paths(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A configured EP URL forces the S2S TLS certificate validation at startup.
 
         The coupling makes the existing path validation fail on incomplete
         certificate configuration instead of deferring it to first use.
         """
+        monkeypatch.delenv("APP_S2S_TLS_CA_CERT_PATH", raising=False)
+        monkeypatch.delenv("APP_S2S_TLS_CERT_PATH", raising=False)
+        monkeypatch.delenv("APP_S2S_TLS_KEY_PATH", raising=False)
         with pytest.raises(ValidationError, match="s2s_tls_ca_cert_path"):
             Settings(_env_file=None, ep_api_url=AnyUrl("https://execution-plane:8443"), s2s_tls_enabled=True)
 
@@ -582,8 +608,10 @@ class TestExecutionPlaneTransportSecurity:
 
     def test_ep_url_with_tls_disabled_is_rejected(self) -> None:
         """An https URL without S2S TLS still sends the token over an unverified channel."""
-        with pytest.raises(ValidationError, match="ep_api_url is configured but S2S TLS is disabled"):
-            Settings(_env_file=None, ep_api_url=AnyUrl("https://execution-plane:8443"))
+        settings = Settings(_env_file=None, ep_api_url=AnyUrl("https://execution-plane:8443"), s2s_tls_enabled=False)
+
+        with pytest.raises(RuntimeError, match="ep_api_url is configured but S2S TLS is disabled"):
+            validate_execution_plane_settings(settings)
 
     def test_malformed_ep_url_is_rejected(self) -> None:
         """A non-URL value must fail at settings load, not at first request."""
@@ -603,7 +631,7 @@ class TestServiceIdentitySettings:
 
     def test_service_identity_raises_when_tls_disabled(self) -> None:
         """Test that service_identity raises RuntimeError when S2S TLS is disabled."""
-        settings = Settings(_env_file=None, s2s_tls_enabled=False)
+        settings = Settings.model_construct(ep_api_url=AnyUrl("https://execution-plane:8443"), s2s_tls_enabled=False)
         with pytest.raises(RuntimeError, match="service_identity requires S2S TLS"):
             _ = settings.service_identity
 

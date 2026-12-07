@@ -9,8 +9,12 @@ Runs a diff-based reconciliation cycle that:
    that landed during connect/list is not treated as an orphan).
 3. Creates missing schedules (from failed publishes) and deletes orphans
    (from unpublish/delete that couldn't reach Temporal).
+4. Moves an existing builtin schedule back to the background task queue
+   when its action targets another queue, keeping its state (for example
+   a pause).
 
-Steady-state cost: two reads (one Temporal, one DB), zero writes.
+Steady-state cost: two reads (one Temporal, one DB) plus one Temporal
+describe per existing builtin schedule, zero writes.
 """
 
 from __future__ import annotations
@@ -22,11 +26,12 @@ from typing import TYPE_CHECKING, Any
 import structlog
 from sqlalchemy import func, literal_column
 from sqlmodel import select
+from temporalio.client import ScheduleActionStartWorkflow
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker
     from sqlmodel.ext.asyncio.session import AsyncSession
-    from temporalio.client import Client
+    from temporalio.client import Client, ScheduleState
 
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import AsyncSessionLocal
@@ -46,22 +51,33 @@ logger = structlog.stdlib.get_logger(__name__)
 # and leaves the connect running for overlapping publish/delete waiters.
 _RECONCILE_TEMPORAL_TIMEOUT_SECONDS = 10.0
 
+# Row length once `Workflow.is_builtin` is included as a selected column.
+_ROW_LEN_WITH_IS_BUILTIN = 3
+
+# One expected schedule: (workflow_id, trigger_node_id, config, is_builtin).
+type ExpectedSchedule = tuple[str, str, dict[str, Any], bool]
+
 
 def _extract_expected_schedules(
-    rows: list[tuple[str, list[dict[str, Any]]]],
-) -> dict[str, tuple[str, str, dict[str, Any]]]:
+    rows: list[tuple[Any, ...]],
+) -> dict[str, ExpectedSchedule]:
     """Build a lookup of expected schedule IDs from trigger arrays.
 
     Args:
-        rows: List of (workflow_id_str, triggers_array) tuples.
+        rows: List of (workflow_id_str, triggers_array) or
+            (workflow_id_str, triggers_array, is_builtin) tuples. ``is_builtin``
+            defaults to False when not provided.
 
     Returns:
-        Dict mapping each schedule ID to (workflow_id, trigger_node_id, config).
+        Dict mapping each schedule ID to
+        (workflow_id, trigger_node_id, config, is_builtin).
 
     """
-    lookup: dict[str, tuple[str, str, dict[str, Any]]] = {}
+    lookup: dict[str, ExpectedSchedule] = {}
 
-    for workflow_id_str, triggers in rows:
+    for row in rows:
+        workflow_id_str, triggers = row[0], row[1]
+        is_builtin = row[2] if len(row) >= _ROW_LEN_WITH_IS_BUILTIN else False
         for trigger in triggers:
             if trigger.get("type") != NodeType.SCHEDULED_TRIGGER:
                 continue
@@ -69,19 +85,19 @@ def _extract_expected_schedules(
             if not node_id:
                 continue
             schedule_id = build_schedule_id(workflow_id_str, node_id)
-            lookup[schedule_id] = (workflow_id_str, node_id, trigger.get("parameters", {}))
+            lookup[schedule_id] = (workflow_id_str, node_id, trigger.get("parameters", {}), is_builtin)
 
     return lookup
 
 
 async def _load_expected_schedules(
     session_factory: async_sessionmaker[AsyncSession],
-) -> dict[str, tuple[str, str, dict[str, Any]]]:
+) -> dict[str, ExpectedSchedule]:
     """Load expected Temporal schedule IDs from currently published workflows."""
     triggers_col = WorkflowVersion.workflow_definition["triggers"]
     async with session_factory() as session:
         result = await session.exec(
-            select(Workflow.id, triggers_col)
+            select(Workflow.id, triggers_col, Workflow.is_builtin)
             .join(WorkflowVersion, WorkflowVersion.id == Workflow.published_version_id)  # type: ignore[arg-type]
             .where(
                 Workflow.published_version_id.is_not(None),  # type: ignore[union-attr]
@@ -91,7 +107,9 @@ async def _load_expected_schedules(
                 ),
             )
         )
-        rows = [(str(wf_id), triggers) for wf_id, triggers in result.all()]
+        rows = [
+            (str(row[0]), row[1], row[2] if len(row) >= _ROW_LEN_WITH_IS_BUILTIN else False) for row in result.all()
+        ]
     return _extract_expected_schedules(rows)
 
 
@@ -118,19 +136,80 @@ async def _fetch_actual_schedules() -> tuple[ScheduledTriggerService, Client, se
     return service, client, actual_ids
 
 
+async def _find_misrouted_builtin_schedules(
+    client: Client,
+    lookup: dict[str, ExpectedSchedule],
+    present_ids: set[str],
+) -> dict[str, ScheduleState] | None:
+    """Find existing builtin schedules whose action is not on the background queue.
+
+    A schedule listing does not include the task queue, so each existing
+    builtin schedule is described. A schedule that cannot be described is
+    left for a later cycle.
+
+    Returns:
+        The schedules to re-route, mapped to their current state so the
+        update can keep it, or None when Temporal timed out.
+
+    """
+    builtin_ids = sorted(sid for sid in present_ids if lookup[sid][3])
+    if not builtin_ids:
+        return {}
+
+    try:
+        async with asyncio.timeout(_RECONCILE_TEMPORAL_TIMEOUT_SECONDS):
+            descriptions = await asyncio.gather(
+                *(client.get_schedule_handle(sid).describe() for sid in builtin_ids),
+                return_exceptions=True,
+            )
+    except TimeoutError:
+        logger.warning("schedule_reconciliation_skipped", reason="Temporal describe timed out")
+        return None
+
+    background_queue = get_settings().background_task_queue
+    misrouted: dict[str, ScheduleState] = {}
+    for sid, description in zip(builtin_ids, descriptions, strict=True):
+        if isinstance(description, BaseException):
+            logger.warning("schedule_reconciliation_describe_failed", schedule_id=sid, exc_info=description)
+            continue
+        action = description.schedule.action
+        if isinstance(action, ScheduleActionStartWorkflow) and action.task_queue != background_queue:
+            misrouted[sid] = description.schedule.state
+    return misrouted
+
+
+async def _create_schedule(
+    service: ScheduledTriggerService,
+    entry: ExpectedSchedule,
+    state: ScheduleState | None = None,
+) -> str:
+    """Create or update a single schedule from a ``_load_expected_schedules`` lookup entry.
+
+    ``state`` is the current state of an existing schedule; it is kept when
+    the schedule is re-routed. A missing schedule has none.
+    """
+    workflow_id, trigger_node_id, config, is_builtin = entry
+    return await service.create_schedule(workflow_id, trigger_node_id, config, is_builtin=is_builtin, state=state)
+
+
 async def _apply_schedule_delta(
     service: ScheduledTriggerService,
     client: Client,
-    lookup: dict[str, tuple[str, str, dict[str, Any]]],
-    missing_list: list[str],
+    lookup: dict[str, ExpectedSchedule],
+    upsert_list: list[str],
     orphan_list: list[str],
+    kept_states: dict[str, ScheduleState],
 ) -> list[object] | None:
-    """Create missing schedules and delete orphans, or skip on timeout."""
+    """Create or update the given schedules and delete orphans, or skip on timeout.
+
+    ``kept_states`` holds the current state of each existing schedule in
+    ``upsert_list``, so that its update keeps that state.
+    """
     try:
         async with asyncio.timeout(_RECONCILE_TEMPORAL_TIMEOUT_SECONDS):
             return list(
                 await asyncio.gather(
-                    *(service.create_schedule(*lookup[sid]) for sid in missing_list),
+                    *(_create_schedule(service, lookup[sid], kept_states.get(sid)) for sid in upsert_list),
                     *(ScheduledTriggerService.delete_schedule(client, sid) for sid in orphan_list),
                     return_exceptions=True,
                 )
@@ -138,6 +217,13 @@ async def _apply_schedule_delta(
     except TimeoutError:
         logger.warning("schedule_reconciliation_skipped", reason="Temporal mutate timed out")
         return None
+
+
+def _log_failures(event: str, schedule_ids: list[str], results: list[object]) -> None:
+    """Log one warning per schedule whose create, re-route or delete raised."""
+    for sid, outcome in zip(schedule_ids, results, strict=True):
+        if isinstance(outcome, Exception):
+            logger.warning(event, schedule_id=sid, exc_info=outcome)
 
 
 async def reconcile_scheduled_triggers(
@@ -162,8 +248,11 @@ async def reconcile_scheduled_triggers(
     expected_ids = set(lookup)
     missing = expected_ids - actual_ids
     orphans = actual_ids - expected_ids
+    misrouted = await _find_misrouted_builtin_schedules(client, lookup, expected_ids & actual_ids)
+    if misrouted is None:
+        return
 
-    if not missing and not orphans:
+    if not missing and not orphans and not misrouted:
         logger.debug(
             "schedule_reconciliation_noop",
             expected=len(expected_ids),
@@ -173,29 +262,33 @@ async def reconcile_scheduled_triggers(
 
     missing_list = sorted(missing)
     orphan_list = sorted(orphans)
-    all_results = await _apply_schedule_delta(service, client, lookup, missing_list, orphan_list)
+    misrouted_list = sorted(misrouted)
+    upsert_list = missing_list + misrouted_list
+    all_results = await _apply_schedule_delta(service, client, lookup, upsert_list, orphan_list, misrouted)
     if all_results is None:
         return
     create_results = all_results[: len(missing_list)]
-    delete_results = all_results[len(missing_list) :]
+    reroute_results = all_results[len(missing_list) : len(upsert_list)]
+    delete_results = all_results[len(upsert_list) :]
 
     created = sum(1 for r in create_results if not isinstance(r, Exception))
-    for sid, outcome in zip(missing_list, create_results, strict=True):
-        if isinstance(outcome, Exception):
-            logger.warning("schedule_reconciliation_create_failed", schedule_id=sid, exc_info=outcome)
+    _log_failures("schedule_reconciliation_create_failed", missing_list, create_results)
+
+    rerouted = sum(1 for r in reroute_results if not isinstance(r, Exception))
+    _log_failures("schedule_reconciliation_reroute_failed", misrouted_list, reroute_results)
 
     deleted = sum(1 for r in delete_results if r is True)
-    for sid, outcome in zip(orphan_list, delete_results, strict=True):
-        if isinstance(outcome, Exception):
-            logger.warning("schedule_reconciliation_delete_failed", schedule_id=sid, exc_info=outcome)
+    _log_failures("schedule_reconciliation_delete_failed", orphan_list, delete_results)
 
     logger.info(
         "schedule_reconciliation_completed",
         expected=len(expected_ids),
         actual=len(actual_ids),
         created=created,
+        rerouted=rerouted,
         deleted=deleted,
         create_errors=len(missing_list) - created,
+        reroute_errors=len(misrouted_list) - rerouted,
         delete_errors=len(orphan_list) - deleted,
     )
 

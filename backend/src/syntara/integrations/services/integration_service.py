@@ -667,7 +667,7 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
         integration_id = integration.id
         integration_name = integration.name
         updated_fields = list(data.model_fields_set)
-        ep_fields = {"name", "configuration", "management_credential_id", "enabled", "scope", "labels"}
+        ep_fields = {"name", "configuration", "management_credential_id", "enabled", "labels"}
         sync_cluster = integration.integration_type == IntegrationType.OPENSHIFT and bool(
             data.model_fields_set & ep_fields
         )
