@@ -256,6 +256,66 @@ async def test_reconciliation_holds_row_lock_until_ep_delivery_finishes(
 
 
 @pytest.mark.asyncio
+async def test_scope_only_update_succeeds_while_ep_unavailable(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    http_bearer_token_credential_id: UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from syntara.execution_plane.client import ExecutionPlaneUnavailableError
+    from syntara.integrations.services import integration_service
+
+    submit = AsyncMock(side_effect=ExecutionPlaneUnavailableError)
+    monkeypatch.setattr(integration_service, "submit_integration_cluster", submit)
+    service = IntegrationService(test_db_session, test_user)
+    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+
+    updated = await service.update_integration(integration.id, IntegrationUpdate(scope=IntegrationScope.PROJECT))
+
+    assert updated.scope == IntegrationScope.PROJECT
+    submit.assert_not_awaited()
+    async with test_db_session_factory() as reader:
+        saved = await reader.get(Integration, integration.id)
+        assert saved is not None
+        assert saved.scope == IntegrationScope.PROJECT
+
+
+@pytest.mark.asyncio
+async def test_mixed_scope_update_rolls_back_when_ep_unavailable(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    http_bearer_token_credential_id: UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from syntara.execution_plane.client import ExecutionPlaneUnavailableError
+    from syntara.integrations.exceptions import IntegrationClusterSyncError
+    from syntara.integrations.services import integration_service
+
+    submit = AsyncMock(side_effect=ExecutionPlaneUnavailableError)
+    monkeypatch.setattr(integration_service, "submit_integration_cluster", submit)
+    service = IntegrationService(test_db_session, test_user)
+    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+
+    with pytest.raises(IntegrationClusterSyncError):
+        await service.update_integration(
+            integration.id, IntegrationUpdate(scope=IntegrationScope.PROJECT, enabled=False)
+        )
+
+    submit.assert_awaited_once()
+    async with test_db_session_factory() as reader:
+        saved = await reader.get(Integration, integration.id)
+        assert saved is not None
+        assert saved.scope == IntegrationScope.GLOBAL
+        assert saved.enabled
+
+
+@pytest.mark.asyncio
 async def test_rejected_scope_update_restores_project_assignments(
     test_db_session: AsyncSession,
     test_db_session_factory: async_sessionmaker[AsyncSession],
