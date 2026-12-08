@@ -2433,6 +2433,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return [self.execution_id, self.request_id, self._project_id, self._created_by_user_id]
         return None
 
+    def _executor_activity_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
+        """Return executor arguments using the name introduced by AAP dispatch."""
+        return self._executor_extra_args(node_type, node_id)
+
     async def _dispatch_node_to_executor(
         self,
         node: ActivityNode,
