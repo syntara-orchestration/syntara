@@ -20,7 +20,12 @@
 
 import { test, expect, toAppUrl } from '../fixtures'
 import { addManualTrigger, addScriptStep } from '../helpers/v2-steps'
-import { buildUniqueName, deleteWorkflow, selectProjectIfRequired } from '../helpers/workflows'
+import {
+  buildUniqueName,
+  deleteWorkflow,
+  layoutCanvas,
+  selectProjectIfRequired,
+} from '../helpers/workflows'
 import { ensureProject } from '../utils/api'
 
 test.describe('Manual Trigger', () => {
@@ -52,9 +57,6 @@ test.describe('Manual Trigger', () => {
       // Wait for builder to load
       await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
-      const layoutButton = app.getByRole('button', { name: 'Reset layout', exact: true })
-      await expect(layoutButton).toBeVisible({ timeout: 10_000 })
-
       const triggerNode = app
         .locator('[role="group"][aria-roledescription="node"]')
         .filter({ hasText: 'Start workflow' })
@@ -63,20 +65,19 @@ test.describe('Manual Trigger', () => {
       // Konflux does not set CI=true; use merge_group-style budgets (see test.setTimeout above).
       const loadRetryTimeoutMs = 90_000
 
-      // Reset layout positions nodes and paints edges; under MQ load one click is sometimes not enough.
+      // Reset layout + fit view; edges are SVG paths only (no aria-roledescription="edge" in React Flow).
       await expect(async () => {
-        await layoutButton.click()
-        await triggerNode.waitFor({ state: 'visible', timeout: 15_000 })
-        await expect(triggerNode).toBeVisible()
+        await layoutCanvas(app)
+        await expect(triggerNode).toBeVisible({ timeout: 15_000 })
         await expect(scriptNode).toBeVisible()
+
+        const edgePathCount = await app.locator('svg g.react-flow__edge path').count()
+        expect(edgePathCount).toBeGreaterThanOrEqual(1)
 
         const pathData = await app.evaluate(
           () => document.querySelector('svg g.react-flow__edge path')?.getAttribute('d') ?? null
         )
         expect(pathData).toMatch(/^M/)
-
-        const edgeCount = await app.locator('[role="group"][aria-roledescription="edge"]').count()
-        expect(edgeCount).toBeGreaterThanOrEqual(1)
       }).toPass({ timeout: loadRetryTimeoutMs, intervals: [500, 1_000, 2_000] })
 
       // Test the full end-to-end journey: now run the workflow from the canvas
