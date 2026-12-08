@@ -239,7 +239,7 @@ def test_tool_definitions_normalizes_supported_schemas() -> None:
     default_tool = _tool(handle="tool-3", name="default", args_schema=None)
 
     definitions, by_id, by_name = operations.AgentOperationCommandHandler._tool_definitions(
-        [_tool(handle=""), schema_tool, mapping_tool, default_tool]
+        [schema_tool, mapping_tool, default_tool]
     )
 
     assert [item["input_schema"] for item in definitions] == [
@@ -250,6 +250,11 @@ def test_tool_definitions_normalizes_supported_schemas() -> None:
     assert by_id == {"tool-1": schema_tool, "tool-2": mapping_tool, "tool-3": default_tool}
     assert by_name["lookup"] == "tool-1"
     schema_model.model_json_schema.assert_called_once_with()
+
+
+def test_tool_definitions_rejects_tool_without_handle() -> None:
+    with pytest.raises(CommandResourceStateError):
+        operations.AgentOperationCommandHandler._tool_definitions([_tool(handle="")])
 
 
 def test_tool_definitions_rejects_duplicate_tool_names() -> None:

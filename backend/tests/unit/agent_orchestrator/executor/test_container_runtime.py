@@ -274,6 +274,25 @@ async def test_submit_and_wait_times_out_and_cancels_work(monkeypatch: pytest.Mo
 
 
 @pytest.mark.asyncio
+async def test_submit_and_wait_uses_deadline_that_includes_agent_preparation(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context(timeout=5)
+    invocation = _invocation()
+    client = SimpleNamespace(submit_command=AsyncMock(), get_work_item=AsyncMock(), cancel_work_items=AsyncMock())
+    _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
+
+    with pytest.raises(ApplicationError) as error:
+        await runtime._submit_and_wait(
+            invocation,
+            ctx,
+            {},
+            deadline=asyncio.get_running_loop().time() - 1,
+        )
+
+    assert error.value.type == "AgentRuntimeTimeout"
+    client.submit_command.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_submit_and_wait_cancels_work_on_task_cancellation(monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _context()
     invocation = _invocation()
@@ -423,6 +442,15 @@ async def test_execute_container_agent_rejects_invalid_context_tools_and_result(
     monkeypatch.setattr(runtime, "_submit_and_wait", AsyncMock(return_value={"output": {"content": 123}}))
     monkeypatch.setattr(runtime, "get_metrics_recorder", MagicMock(return_value=SimpleNamespace(record=MagicMock())))
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+    with pytest.raises(ApplicationError) as error:
+        await handler(invocation, cast("OrchestrationService", orchestration), ctx, cast("Any", None), None)
+    assert error.value.type == "AgentRuntimeProtocolError"
+
+    monkeypatch.setattr(
+        runtime,
+        "_submit_and_wait",
+        AsyncMock(return_value={"output": {"content": "answer", "tools_used": [["not", "a", "name"]]}}),
+    )
     with pytest.raises(ApplicationError) as error:
         await handler(invocation, cast("OrchestrationService", orchestration), ctx, cast("Any", None), None)
     assert error.value.type == "AgentRuntimeProtocolError"

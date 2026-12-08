@@ -470,11 +470,13 @@ class InvocationExecutor:
             response_schema = opaque.get_data() if opaque else None
 
             timeout = ctx.timeout_seconds
-            if get_settings().agent_runtime_enabled and ctx.activity_id and execution_id:
-                from syntara.agent_orchestrator.executor.container_runtime import (  # noqa: PLC0415
-                    execute_container_agent,
-                )
+            from syntara.agent_orchestrator.executor.container_runtime import (  # noqa: PLC0415 -- avoid module cycle.
+                container_runtime_enabled,
+                execute_container_agent,
+            )
 
+            use_container_runtime = container_runtime_enabled(ctx)
+            if use_container_runtime:
                 execute_coro = execute_container_agent(
                     invocation,
                     orchestration_service,
@@ -492,7 +494,8 @@ class InvocationExecutor:
                     execution_id=execution_id,
                     response_schema=response_schema,
                 )
-            if timeout is not None:
+            # The container runtime owns the activity deadline and cancels EP work before raising its typed timeout.
+            if timeout is not None and not use_container_runtime:
                 result_dict = await asyncio.wait_for(execute_coro, timeout=timeout)
             else:
                 result_dict = await execute_coro

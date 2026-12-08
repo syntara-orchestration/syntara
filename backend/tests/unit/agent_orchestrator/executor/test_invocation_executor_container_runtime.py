@@ -27,6 +27,7 @@ async def test_execute_orchestration_uses_container_runtime_for_workflow_agent(
         execution_id=str(uuid4()),
         activity_id="agent-node",
         activity_name="Agent",
+        timeout_seconds=0,
         metadata=InvocationMetadata.model_validate({"response_schema": {"type": "object"}}),
     )
     result: dict[str, Any] = {"response_metadata": {"model": "test-model"}, "agent_trace": {"steps": []}}
@@ -35,6 +36,8 @@ async def test_execute_orchestration_uses_container_runtime_for_workflow_agent(
     monkeypatch.setattr(executor_module, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
     monkeypatch.setattr(executor_module, "get_metrics_recorder", MagicMock(return_value=object()))
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+    gate = MagicMock(return_value=True)
+    monkeypatch.setattr("syntara.agent_orchestrator.executor.container_runtime.container_runtime_enabled", gate)
     monkeypatch.setattr("syntara.agent_orchestrator.executor.container_runtime.execute_container_agent", runtime_call)
     executor = InvocationExecutor()
     monkeypatch.setattr(executor, "_update_invocation_status", AsyncMock(return_value=True))
@@ -47,6 +50,7 @@ async def test_execute_orchestration_uses_container_runtime_for_workflow_agent(
     )
 
     runtime_call.assert_awaited_once_with(invocation, orchestration, ctx, None, {"type": "object"})
+    gate.assert_called_once_with(ctx)
     orchestration.execute.assert_not_awaited()
 
 
@@ -61,6 +65,9 @@ async def test_execute_orchestration_keeps_non_workflow_invocations_in_process(
     monkeypatch.setattr(executor_module, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
     monkeypatch.setattr(executor_module, "get_metrics_recorder", MagicMock(return_value=object()))
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+    monkeypatch.setattr(
+        "syntara.agent_orchestrator.executor.container_runtime.container_runtime_enabled", lambda _ctx: False
+    )
     executor = InvocationExecutor()
     monkeypatch.setattr(executor, "_update_invocation_status", AsyncMock(return_value=True))
     monkeypatch.setattr(executor, "_complete_invocation_if_not_cancelled", AsyncMock(return_value=True))

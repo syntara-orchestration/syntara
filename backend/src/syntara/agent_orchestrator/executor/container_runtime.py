@@ -105,6 +105,8 @@ async def execute_container_agent(  # noqa: C901, PLR0912, PLR0915 -- preserves 
     execution_id = extract_execution_id(ctx)
     if execution_id is None or not ctx.activity_id:
         raise ApplicationError("AO Task Agent requires a workflow activity context", non_retryable=True)
+    timeout_seconds = max(1, int(ctx.timeout_seconds or 300))
+    runtime_deadline = asyncio.get_running_loop().time() + timeout_seconds
 
     initial_state = AgentStateFactory.create_initial_state(
         prompt=invocation.prompt,
@@ -171,12 +173,19 @@ async def execute_container_agent(  # noqa: C901, PLR0912, PLR0915 -- preserves 
         )
     )
     try:
-        result = await _submit_and_wait(invocation, ctx, inputs)
+        result = await _submit_and_wait(invocation, ctx, inputs, deadline=runtime_deadline)
         output = result.get("output")
         if not isinstance(output, dict) or not isinstance(output.get("content"), (str, dict)):
             message = "AO Task Agent returned an invalid result"
             raise ApplicationError(  # noqa: TRY301 -- invalid workload output is terminal and audited below.
                 message, type="AgentRuntimeProtocolError", non_retryable=True
+            )
+        tools_used = output.get("tools_used")
+        if isinstance(tools_used, list) and not all(isinstance(name, str) for name in tools_used):
+            raise ApplicationError(  # noqa: TRY301 -- invalid workload output is terminal and audited below.
+                "AO Task Agent returned invalid tool usage metadata",
+                type="AgentRuntimeProtocolError",
+                non_retryable=True,
             )
     except Exception as error:
         duration_ms = (asyncio.get_running_loop().time() - agent_started) * 1000
@@ -301,7 +310,7 @@ async def execute_container_agent(  # noqa: C901, PLR0912, PLR0915 -- preserves 
 
 
 async def _submit_and_wait(  # noqa: C901, PLR0912, PLR0915 -- keeps submit, recovery, polling, cancellation, and timeout handling together.
-    invocation: Invocation, ctx: InvocationContextData, inputs: dict[str, Any]
+    invocation: Invocation, ctx: InvocationContextData, inputs: dict[str, Any], *, deadline: float | None = None
 ) -> dict[str, Any]:
     """Submit one stable WorkExecute and poll its terminal outcome."""
     execution_id = extract_execution_id(ctx)
@@ -309,8 +318,17 @@ async def _submit_and_wait(  # noqa: C901, PLR0912, PLR0915 -- keeps submit, rec
         raise ApplicationError("AO Task Agent requires an activity identity", non_retryable=True)
     work_item_id = execution_plane_work_item_id(execution_id, ctx.activity_id)
     settings = get_settings()
-    timeout_seconds = max(1, int(ctx.timeout_seconds or 300))
-    deadline = asyncio.get_running_loop().time() + timeout_seconds
+    loop = asyncio.get_running_loop()
+    if deadline is None:
+        timeout_seconds = max(1, int(ctx.timeout_seconds or 300))
+        deadline = loop.time() + timeout_seconds
+    else:
+        remaining_seconds = deadline - loop.time()
+        if remaining_seconds <= 0:
+            raise ApplicationError(
+                "AO Task Agent exceeded the step timeout", type="AgentRuntimeTimeout", non_retryable=True
+            )
+        timeout_seconds = max(1, int(remaining_seconds))
 
     async with AsyncSessionLocal() as session:
         plugin = await get_execution_plane_plugin(session, _PLUGIN_NAME)

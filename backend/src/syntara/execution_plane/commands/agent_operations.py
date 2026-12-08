@@ -154,7 +154,7 @@ class AgentOperationCommandHandler:
             metadata = getattr(tool, "metadata", None) or {}
             tool_id = metadata.get("tool_id")
             if not isinstance(tool_id, str) or not tool_id:
-                continue
+                raise CommandResourceStateError
             if tool.name in handle_by_name:
                 raise CommandResourceStateError
             args_schema = getattr(tool, "args_schema", None)
