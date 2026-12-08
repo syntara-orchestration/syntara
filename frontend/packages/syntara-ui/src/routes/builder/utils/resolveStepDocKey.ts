@@ -20,6 +20,7 @@ const REGISTRY_SUBTYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [RegistryStepId.TRIGGER_WEBHOOK]: 'webhookTrigger',
   [RegistryStepId.TRIGGER_EDA]: 'eventDrivenAnsibleTrigger',
   [RegistryStepId.ACTION_API]: 'restApi',
+  [RegistryStepId.ACTION_KAFKA]: 'kafkaPublish',
   [RegistryStepId.AGENT]: 'taskAgent',
   [RegistryStepId.APPROVAL]: 'approval',
   [RegistryStepId.LOGIC_CONDITION]: 'conditional',
@@ -41,6 +42,7 @@ const TRIGGER_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
 
 const EXECUTOR_TYPE_DOC_KEYS: Readonly<Record<string, string>> = {
   [ExecutorTypeEnum.HTTP_REQUEST]: 'restApi',
+  [ExecutorTypeEnum.KAFKA_PUBLISH]: 'kafkaPublish',
   [ExecutorTypeEnum.AGENTIC]: 'taskAgent',
   [ExecutorTypeEnum.AAP_JOB_TEMPLATE]: 'launchAapJobTemplate',
   [ExecutorTypeEnum.AAP_WORKFLOW_JOB_TEMPLATE]: 'launchAapWorkflowTemplate',

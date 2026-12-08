@@ -7,9 +7,8 @@ import { docsConfig, docsUrls, type DocsConfig } from './loadDocsConfig'
 import type { DocKey, DocsUrlMap } from './types'
 
 /**
- * Pure resolver: community (or missing product base) → configured per-page path
- * or community homepage; extended with
- * productBaseUrl → base + path. Use this from hooks and tests.
+ * Use a configured HTTPS URL directly. Resolve relative paths against the
+ * product base in extended mode, or use the community documentation fallback.
  */
 export function resolveDocUrl(
   key: DocKey,
@@ -23,6 +22,9 @@ export function resolveDocUrl(
   const config = options.config ?? docsConfig
   const urls = options.urls ?? (docsUrls as DocsUrlMap)
 
+  const destination = urls[key]
+  if (destination?.startsWith('https://')) return destination
+
   if (isCommunityMode(options.mode) || !config.productBaseUrl) {
     const communityPath = config.communityPaths?.[key]
     return communityPath ? new URL(communityPath, config.communityBaseUrl).href : config.communityBaseUrl
@@ -30,7 +32,7 @@ export function resolveDocUrl(
 
   const resolvedBase = config.productBaseUrl.replace('{version}', options.version)
   const base = resolvedBase.endsWith('/') ? resolvedBase : `${resolvedBase}/`
-  const rawPath = (urls[key] ?? urls.home ?? '').replace(/^\/+/, '')
+  const rawPath = (destination ?? urls.home ?? '').replace(/^\/+/, '')
   return new URL(rawPath, base).href
 }
 

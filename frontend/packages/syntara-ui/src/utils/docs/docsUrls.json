@@ -22,7 +22,8 @@
   "addIdentityProvider": "__PLACEHOLDER__/add-identity-provider",
   "identityProviderMapping": "__PLACEHOLDER__/identity-provider-mapping",
 
-  "kafkaSubscribeTrigger": "frontend/kafka-subscribe-builder/",
+  "kafkaSubscribeTrigger": "https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/develop-add_a_kafka_subscribe_trigger",
+  "kafkaPublish": "https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/develop-add_a_kafka_publish_step_to_a_workflow",
   "manualTrigger": "__PLACEHOLDER__/manual-trigger",
   "scheduleTrigger": "__PLACEHOLDER__/schedule-trigger",
   "webhookTrigger": "__PLACEHOLDER__/webhook-trigger",

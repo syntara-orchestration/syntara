@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest'
 import baseDocsConfig from './docsConfig.json' with { type: 'json' }
 import baseDocsUrls from './docsUrls.json' with { type: 'json' }
 import { mergeDocsConfig, mergeDocsUrls, parseDocsConfigOverlay, parseDocsUrlsOverlay } from './loadDocsConfig'
+import { resolveDocUrl } from './useDocLink'
 
 describe('loadDocsConfig (no overlay)', () => {
   it('mergeDocsConfig without overlay omits productBaseUrl', () => {
     const config = mergeDocsConfig(baseDocsConfig, undefined)
     expect(config).toEqual({
       communityBaseUrl: baseDocsConfig.communityBaseUrl,
-      communityPaths: baseDocsConfig.communityPaths,
       version: baseDocsConfig.version,
     })
     expect(config.productBaseUrl).toBeUndefined()
@@ -92,5 +92,26 @@ describe('mergeDocsUrls', () => {
       home: 'base-home',
       workflows: '__PLACEHOLDER__/workflows',
     })
+  })
+})
+
+describe('Kafka documentation destinations', () => {
+  it.each([
+    ['kafkaSubscribeTrigger', 'develop-add_a_kafka_subscribe_trigger'],
+    ['kafkaPublish', 'develop-add_a_kafka_publish_step_to_a_workflow'],
+  ] as const)('uses the confirmed Red Hat URL for %s in both modes', (key, path) => {
+    const expectedUrl = `https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/${path}`
+
+    expect(resolveDocUrl(key, { mode: 'community', version: '2.5', config: baseDocsConfig, urls: baseDocsUrls })).toBe(
+      expectedUrl
+    )
+    expect(
+      resolveDocUrl(key, {
+        mode: 'extended',
+        version: '2.5',
+        config: { ...baseDocsConfig, productBaseUrl: 'https://example.invalid/docs/{version}/' },
+        urls: baseDocsUrls,
+      })
+    ).toBe(expectedUrl)
   })
 })
