@@ -106,7 +106,7 @@ class ActivitySyncEventProcessorMixin:
             "retry_count": http_attempt - 1,
             "_http_request_attempt": http_attempt,
             "iteration": iteration_number,
-            "_history_activity_id": attrs.activity_id if iteration_indices(attrs.activity_id) else None,
+            "_history_activity_id": logical_id if iteration_indices(logical_id) else None,
             "scheduled_at": ensure_timezone_aware(event.event_time),
             "configured_timeout_seconds": configured_timeout_seconds,
         }
