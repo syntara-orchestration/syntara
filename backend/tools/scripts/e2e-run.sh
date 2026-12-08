@@ -123,6 +123,31 @@ start_kind_log_collector() {
     echo "📋 Recording kind cluster pod logs to ${log_dir}/ ..."
 }
 
+ensure_kind_binaries() {
+    # The EP registration tool drives a local kind cluster and needs kind/kubectl
+    # on PATH. Fall back to the usual local spots (~/aap-dev/bin, or an aap-dev
+    # checkout next to this repository).
+    if command -v kind >/dev/null 2>&1 && command -v kubectl >/dev/null 2>&1; then
+        return 0
+    fi
+    local candidate
+    for candidate in "${HOME}/aap-dev/bin" "$(cd ../.. && pwd)/aap-dev/bin"; do
+        if [[ -x "${candidate}/kind" && -x "${candidate}/kubectl" ]]; then
+            export PATH="${candidate}:${PATH}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+kind_api_ip() {
+    # The kind control-plane InternalIP: it is on the API serving certificate,
+    # so it is the endpoint both the EP worker and AO can use.
+    ensure_kind_binaries || return 1
+    kubectl --context "kind-${EP_KIND_CLUSTER}" get nodes \
+        -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null
+}
+
 stop_kind_log_collector() {
     [[ -n "${KIND_LOG_COLLECTOR_PID:-}" ]] || return 0
     echo "📋 Capturing kind cluster state and events..."
@@ -172,13 +197,57 @@ echo "🚀 Starting database first..."
 ${COMPOSE_CMD} --profile telemetry-e2e up -d --force-recreate database \
     > /tmp/syntara-e2e-infra.log 2>&1
 
+if [[ "${E2E_EP}" == "1" ]]; then
+    # EP state must not survive between runs. Its clusters are derived from AO
+    # integrations now, so a row left by an older run (or by an older tool that
+    # registered the cluster directly in EP) shadows the current cluster: it
+    # never resolves its credential, stays degraded, and can hold the default
+    # routing slot. Start from an empty EP database instead.
+    echo "🗑️  Resetting the Execution Plane database..."
+    DATABASE_CONTAINER="$(podman ps --filter "label=com.docker.compose.service=database" \
+        --format '{{.Names}}' | head -1)"
+    EP_DB_RESET=0
+    for _attempt in $(seq 1 30); do
+        # postgres accepts connections a moment after the container starts, so
+        # retry instead of quietly leaving the previous run's rows in place.
+        if podman exec "${DATABASE_CONTAINER}" psql -U postgres -d postgres -q \
+            -c 'DROP DATABASE IF EXISTS execution_plane WITH (FORCE)' \
+            >> /tmp/syntara-e2e-infra.log 2>&1; then
+            EP_DB_RESET=1
+            break
+        fi
+        sleep 2
+    done
+    if [[ "${EP_DB_RESET}" != "1" ]]; then
+        echo "⚠️  Could not drop the execution_plane database; stale EP state may break placement" >&2
+    fi
+fi
+
 echo "🚀 Starting remaining services..."
-APP_SEGMENT_WRITE_KEY=test-e2e-write-key \
-APP_SEGMENT_ENDPOINT="http://mock-segment:9999" \
-APP_SEGMENT_MAX_RETRIES=2 \
-APP_SEGMENT_TIMEOUT=5 \
-APP_COLLECTION_INTERVAL_SECONDS=10 \
-APP_INTEGRATION_URL_ALLOWED_HOSTS='["mcp-server"]' \
+# AO validates an integration base_url against its SSRF allowlist, and the EP
+# resolves the cluster credential through AO only for AO's own integrations.
+# The kind API is a private IP on the podman network, so the address has to be
+# allowlisted — inside a JSON array, hence the quoting.
+INTEGRATION_ALLOWED_HOSTS='["mcp-server"]'
+if [[ "${E2E_EP}" == "1" ]]; then
+    KIND_API_IP="$(kind_api_ip || true)"
+    if [[ -n "${KIND_API_IP}" ]]; then
+        INTEGRATION_ALLOWED_HOSTS="[\"mcp-server\",\"${KIND_API_IP}\"]"
+    else
+        echo "⚠️  Could not read the kind API IP; AO will reject the cluster integration" \
+            "(no kind-${EP_KIND_CLUSTER} context?)" >&2
+    fi
+fi
+# Settings for the stack, exported instead of passed as a command prefix: a
+# comment line inside a `VAR=value \` prefix ends that command, so every
+# variable is silently dropped and the compose file's defaults take over.
+export APP_SEGMENT_WRITE_KEY=test-e2e-write-key
+export APP_SEGMENT_ENDPOINT="http://mock-segment:9999"
+export APP_SEGMENT_MAX_RETRIES=2
+export APP_SEGMENT_TIMEOUT=5
+export APP_COLLECTION_INTERVAL_SECONDS=10
+export APP_INTEGRATION_URL_ALLOWED_HOSTS="${INTEGRATION_ALLOWED_HOSTS}"
+
 # Bare up with profiles: every non-profiled service plus the active profiles
 # (mock-segment, mcp-server-scenarios, and the Execution Plane set in EP mode).
 # The UIs sit behind the "ui" profile so they stay down; no --force-recreate
@@ -245,22 +314,10 @@ echo "🔧 Setting admin password..."
 uv run python tools/set_admin_password.py < .secrets/admin-password
 
 if [[ "${E2E_EP}" == "1" ]]; then
-    # The EP registration tool drives a local kind cluster and needs kind/kubectl
-    # on PATH. Fall back to the usual local spots (~/aap-dev/bin, or an aap-dev
-    # checkout next to this repository).
-    if ! command -v kind >/dev/null 2>&1; then
-        _REPO_PARENT=$(cd ../.. && pwd)
-        for _candidate in "${HOME}/aap-dev/bin" "${_REPO_PARENT}/aap-dev/bin"; do
-            if [[ -x "${_candidate}/kind" ]]; then
-                export PATH="${_candidate}:${PATH}"
-                break
-            fi
-        done
-    fi
-    command -v kind >/dev/null 2>&1 || {
+    if ! ensure_kind_binaries; then
         echo "❌ 'kind' is required for the Execution Plane e2e mode (install it or add it to PATH)" >&2
         exit 1
-    }
+    fi
 
     echo "🛫 Bringing up the Execution Plane..."
     if ! podman image exists "${EP_IMAGE}"; then
