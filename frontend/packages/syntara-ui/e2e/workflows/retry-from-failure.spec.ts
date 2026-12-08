@@ -49,7 +49,9 @@ async function openExecutionDetail(app: Page, executionId: string): Promise<void
 
 /** Open the retry actions dropdown. */
 async function openRetryActionsMenu(app: Page): Promise<void> {
-  await app.getByRole('button', { name: 'Retry' }).click()
+  // Prefer the split-menu test id over getByRole('button', { name: 'Retry' }),
+  // which also matches the plain "Retry run" full-rerun button.
+  await app.getByTestId('retry-run-menu-toggle').click()
   // Execution permission checks resolve asynchronously; avoid clicking the
   // menu item while it is still aria-disabled during the check.
   await expect(app.getByTestId('retry-from-failure-button')).toBeEnabled()

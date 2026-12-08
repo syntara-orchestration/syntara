@@ -163,8 +163,17 @@ async function openExecutionDetail(app: Page, executionId: string): Promise<void
 }
 
 async function openRetryPanel(app: Page): Promise<void> {
-  const retryToggle = app.getByRole('button', { name: 'Retry' })
-  await expect(retryToggle).toBeVisible()
+  // Wait for the failed badge so the header has the terminal status that unlocks
+  // the split Retry menu (status + mode gate in ExecutionDetailHeaderToolbar).
+  await expect(app.getByTestId('execution-status-badge').getByText('Failed', { exact: true })).toBeVisible()
+  // Use the split-menu test id — getByRole('button', { name: 'Retry' }) also
+  // matches the plain "Retry run" button and opens the full-rerun dialog, so
+  // retry-from-failure-button never appears when the menu was not offered.
+  const retryToggle = app.getByTestId('retry-run-menu-toggle')
+  await expect(
+    retryToggle,
+    'Expected the Retry run split menu for a failed execution; a plain "Retry run" button means retry-from-failure was not offered'
+  ).toBeVisible()
   await retryToggle.click()
   const retryFromFailureButton = app.getByTestId('retry-from-failure-button')
   await expect(retryFromFailureButton).toBeEnabled()
