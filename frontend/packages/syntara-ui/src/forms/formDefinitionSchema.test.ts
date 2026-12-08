@@ -115,6 +115,40 @@ describe('formDefinitionSchema', () => {
     }
   })
 
+  it.each([FormFieldTypeEnum.DROPDOWN, FormFieldTypeEnum.MULTI_SELECT])(
+    'rejects duplicate static option values on each matching row for %s',
+    (type) => {
+      const result = safeParseFormDefinition({
+        fields: [
+          {
+            type,
+            value_name: 'choice',
+            label: 'Choice',
+            options: {
+              source: 'static',
+              values: [
+                { display_label: 'First', value: 'shared' },
+                { display_label: 'Second', value: 'shared' },
+                { display_label: 'Unique', value: 'unique' },
+              ],
+            },
+          },
+        ],
+      })
+
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        const duplicateErrors = result.errors.filter(
+          (error) => error.message === 'Duplicate option values are not allowed: shared'
+        )
+        expect(duplicateErrors.map((error) => error.field)).toEqual([
+          'fields[0].options.values.0.value',
+          'fields[0].options.values.1.value',
+        ])
+      }
+    }
+  )
+
   it('rejects dropdown default not in static options', () => {
     expect(() =>
       parseFormDefinition({

@@ -245,6 +245,21 @@ describe('SynFormFieldBuilder', () => {
     expect(screen.queryByRole('button', { name: 'Remove option 1' })).not.toBeInTheDocument()
   })
 
+  it('renders duplicate option value errors inline on the affected row', async () => {
+    const duplicateMessage = 'Duplicate option values are not allowed: beta'
+    renderBuilder(
+      <SynFormFieldBuilder
+        value={dropdownFieldDefinition()}
+        onChange={vi.fn()}
+        serverFieldErrors={[{ fieldIndex: 0, subPath: 'options.values.1.value', message: duplicateMessage }]}
+      />
+    )
+
+    const optionValueInputs = await screen.findAllByRole('textbox', { name: 'Option value' })
+    expect(optionValueInputs).toHaveLength(2)
+    expect(optionValueInputs[1]).toHaveAccessibleDescription(duplicateMessage)
+  })
+
   it('loads pasted JSON Schema into the builder', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()

@@ -43,7 +43,7 @@ def validate_form_definition(form: FormDefinition, form_id: str | None = None) -
                     field=field.value_name,
                     label=field.label,
                     code="invalid_default",
-                    message=f"Default value is not valid for a '{field.type}' field: {exc}",
+                    message=f"Initial answer is not valid for a '{field.type}' field: {exc}",
                 )
             )
 

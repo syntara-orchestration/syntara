@@ -227,6 +227,16 @@ class StaticOptions(BaseModel):
     source: Literal["static"]
     values: list[StaticOption] = Field(min_length=1, max_length=FieldLimits.FORM_OPTIONS_MAX_LENGTH)
 
+    @model_validator(mode="after")
+    def _unique_values(self) -> StaticOptions:
+        """Ensure each authored option value selects exactly one option."""
+        values = [option.value for option in self.values]
+        duplicates = {value for value in values if values.count(value) > 1}
+        if duplicates:
+            msg = f"Duplicate option values are not allowed: {', '.join(sorted(duplicates))}"
+            raise SafeValueError(msg)
+        return self
+
 
 class DynamicOptions(BaseModel):
     """Dynamic option list resolved from a non-empty array of upstream objects.
