@@ -13,6 +13,7 @@ import { test, expect, toAppUrl, type Page } from './fixtures'
 import {
   createExecutionTargetViaApi,
   deleteExecutionTargetViaApi,
+  getDefaultExecutionTargetViaApi,
   isExecutionPlaneListReachable,
 } from './helpers/execution-plane'
 import { openRowKebab } from './helpers/patternfly'
@@ -118,40 +119,31 @@ test.describe('Execution Plane — delete execution target', { tag: '@pr-check' 
   })
 
   test('shows cannot-delete modal when deleting the default target', async ({ app }) => {
-    const name = buildUniqueName('e2e-et-del-default')
-    const created = await createExecutionTargetViaApi(app, { name, isDefault: true })
-    const targetId = created.id
-    let replacementId: string | undefined
+    // Use the preconfigured default instead of promoting a test target. A newly
+    // promoted target would become the global default; deleting it during cleanup
+    // is rejected and would leave the rest of the live-backend suite routed to a
+    // test namespace with no dispatcher.
+    const defaultTarget = await getDefaultExecutionTargetViaApi(app)
+    test.skip(!defaultTarget, 'requires the environment to have a configured default execution target')
+    if (!defaultTarget) return
 
-    try {
-      await app.goto(toAppUrl(LIST_URL))
-      await expect(app.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
-      await filterTargetsByName(app, name)
+    await app.goto(toAppUrl(LIST_URL))
+    await expect(app.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
+    await filterTargetsByName(app, defaultTarget.name)
 
-      const row = app.getByRole('row', { name: new RegExp(name) })
-      await expect(row).toBeVisible({ timeout: 15_000 })
-      await expect(row.getByText('Default', { exact: true })).toBeVisible()
-      await openRowKebab(row, /Delete execution target/i)
-      await app.getByRole('menuitem', { name: /Delete execution target/i }).click()
+    const row = app.getByRole('row', { name: new RegExp(defaultTarget.name) })
+    await expect(row).toBeVisible({ timeout: 15_000 })
+    await expect(row.getByText('Default', { exact: true })).toBeVisible()
+    await openRowKebab(row, /Delete execution target/i)
+    await app.getByRole('menuitem', { name: /Delete execution target/i }).click()
 
-      const dialog = app.getByRole('dialog')
-      await expect(dialog.getByText('Cannot delete default execution target')).toBeVisible()
-      await expect(dialog.getByText(new RegExp(`before deleting ${name}`))).toBeVisible()
-      // Modal X also has accessible name "Close"; scope to the footer primary action.
-      await dialog.locator('footer').getByRole('button', { name: 'Close' }).click()
-      await expect(dialog).not.toBeVisible()
-      await expect(app.getByRole('row', { name: new RegExp(name) })).toBeVisible()
-    } finally {
-      // Promote another target so cleanup can delete the former default.
-      replacementId = (
-        await createExecutionTargetViaApi(app, {
-          name: buildUniqueName('e2e-et-del-default-other'),
-          isDefault: true,
-        })
-      ).id
-      await deleteExecutionTargetViaApi(app, targetId)
-      await deleteExecutionTargetViaApi(app, replacementId)
-    }
+    const dialog = app.getByRole('dialog')
+    await expect(dialog.getByText('Cannot delete default execution target')).toBeVisible()
+    await expect(dialog.getByText(new RegExp(`before deleting ${defaultTarget.name}`))).toBeVisible()
+    // Modal X also has accessible name "Close"; scope to the footer primary action.
+    await dialog.locator('footer').getByRole('button', { name: 'Close' }).click()
+    await expect(dialog).not.toBeVisible()
+    await expect(app.getByRole('row', { name: new RegExp(defaultTarget.name) })).toBeVisible()
   })
 
   test('shows conflict when deleting an in-use target', async ({ app }) => {
