@@ -282,6 +282,50 @@ describe('formDefinitionSchema', () => {
     expect(data.fields[0]?.default).toEqual({ date: '0001-06-15' })
   })
 
+  it('uses initial-answer wording for missing and uncollected date components', () => {
+    const missingComponents = safeParseFormDefinition({
+      fields: [
+        {
+          type: FormFieldTypeEnum.DATE,
+          value_name: 'appointment',
+          label: 'Appointment',
+          include_date: true,
+          include_time: true,
+          include_timezone: true,
+          default: { date: '2026-03-15' },
+        },
+      ],
+    })
+
+    expect(missingComponents.success).toBe(false)
+    if (!missingComponents.success) {
+      expect(missingComponents.errors.map((error) => error.message)).toEqual(
+        expect.arrayContaining(['Initial answer is missing time', 'Initial answer is missing timezone'])
+      )
+    }
+
+    const uncollectedComponent = safeParseFormDefinition({
+      fields: [
+        {
+          type: FormFieldTypeEnum.DATE,
+          value_name: 'appointment',
+          label: 'Appointment',
+          include_date: true,
+          include_time: false,
+          include_timezone: false,
+          default: { date: '2026-03-15', time: '14:30' },
+        },
+      ],
+    })
+
+    expect(uncollectedComponent.success).toBe(false)
+    if (!uncollectedComponent.success) {
+      expect(uncollectedComponent.errors.map((error) => error.message)).toContain(
+        'Initial answer supplies time, which this field does not collect'
+      )
+    }
+  })
+
   it('accepts RFC 3339 date include combinations and rejects unsupported ones', () => {
     const timeWithTimezone = safeParseFormDefinition({
       fields: [

@@ -5,6 +5,7 @@ import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import {
   coerceDateValueShape,
   DATE_COMPONENT_NAMES,
+  getInvalidDateComponents,
   includedDateComponents,
   type DateComponentName,
 } from '../../../forms/dateFieldUtils'
@@ -26,7 +27,7 @@ type FormFieldBuilderDateDefaultPickerProps = {
   labelHelp?: ReactElement
 }
 
-function getDefaultComponentsError(value: unknown, included: DateComponentName[]): string | undefined {
+function getDefaultComponentsError(value: unknown, included: DateComponentName[]): { message: string } | undefined {
   if (value == null) {
     return undefined
   }
@@ -36,16 +37,20 @@ function getDefaultComponentsError(value: unknown, included: DateComponentName[]
     return undefined
   }
 
-  const missing = included.filter((component) => defaultValue[component] == null)
+  const missing = included.filter((component) => defaultValue[component] == null || defaultValue[component] === '')
   const extra = DATE_COMPONENT_NAMES.filter(
-    (component) => !included.includes(component) && defaultValue[component] != null
+    (component) => !included.includes(component) && defaultValue[component] != null && defaultValue[component] !== ''
   )
   const messages = [
-    missing.length > 0 ? `Default is missing ${missing.join(', ')}` : undefined,
-    extra.length > 0 ? `Default supplies ${extra.join(', ')}, which this field does not collect` : undefined,
+    missing.length > 0 ? `Initial answer is missing ${missing.join(', ')}` : undefined,
+    extra.length > 0 ? `Initial answer supplies ${extra.join(', ')}, which this field does not collect` : undefined,
   ].filter((message): message is string => message !== undefined)
 
-  return messages.length > 0 ? messages.join('. ') : undefined
+  if (messages.length === 0) {
+    return undefined
+  }
+
+  return { message: messages.join('. ') }
 }
 
 export function FormFieldBuilderDateDefaultPicker({
@@ -72,6 +77,10 @@ export function FormFieldBuilderDateDefaultPicker({
         render={({ field: rhfField, fieldState }) => {
           const value = coerceDateValueShape(rhfField.value)
           const componentsError = getDefaultComponentsError(rhfField.value, included)
+          const errorMessage = componentsError?.message
+          const hasError = Boolean(fieldState.error ?? errorMessage)
+          const invalidComponents = getInvalidDateComponents(hasError, value, included)
+          const errorId = `${idPrefix}-default-error`
 
           return (
             <>
@@ -86,12 +95,14 @@ export function FormFieldBuilderDateDefaultPicker({
                 onBlur={rhfField.onBlur}
                 idPrefix={`${idPrefix}-default`}
                 isDisabled={isDisabled}
-                validated={fieldState.error || componentsError ? 'error' : 'default'}
+                validated={hasError ? 'error' : 'default'}
+                invalidComponents={invalidComponents}
+                describedBy={hasError ? errorId : undefined}
                 dateAriaLabel={FORM_FIELD_BUILDER_INITIAL_ANSWER_DATE_ARIA_LABEL}
                 timeAriaLabel="Initial answer time"
                 timezoneAriaLabel="Initial answer time zone"
               />
-              <FormFieldError message={componentsError} error={fieldState.error} />
+              <FormFieldError id={errorId} message={errorMessage} error={fieldState.error} />
             </>
           )
         }}
