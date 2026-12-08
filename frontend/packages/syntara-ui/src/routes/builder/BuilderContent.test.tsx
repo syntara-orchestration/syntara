@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { ReactFlowProvider } from '@xyflow/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
+import { axe } from 'vitest-axe'
 
 import { approvalsClient, executionsClient, workflowClient, workflowFetchClient } from '../../client'
 import * as useCursorPaginationModule from '../../hooks/useCursorPagination'
@@ -124,6 +125,16 @@ async function renderBuilder(props: BuilderContentProps) {
     expect(screen.getByPlaceholderText('Workflow name')).toBeInTheDocument()
   })
   return view
+}
+
+async function renderBuilderWithStoredFeatureFlag(storedValue: string | null, props: BuilderContentProps) {
+  if (storedValue === null) {
+    globalThis.localStorage.removeItem(workflowBuilderImprovementsFlagStorageKey)
+  } else {
+    globalThis.localStorage.setItem(workflowBuilderImprovementsFlagStorageKey, storedValue)
+  }
+
+  return renderBuilder(props)
 }
 
 async function clickKebabItem(name: RegExp | string) {
@@ -340,6 +351,48 @@ describe('BuilderContent', () => {
           extraParams: { workflow_id: 'workflow-1' },
         })
       )
+    })
+  })
+
+  describe('workflow builder QoL layout feature flag', () => {
+    it('does not render the floating toolbar when the flag is missing', async () => {
+      await renderBuilderWithStoredFeatureFlag(null, {
+        workflow: mockWorkflow,
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
+
+      expect(screen.queryByRole('toolbar', { name: 'Workflow builder' })).not.toBeInTheDocument()
+    })
+
+    it('does not render the floating toolbar when the flag has an invalid value', async () => {
+      await renderBuilderWithStoredFeatureFlag('yes', {
+        workflow: mockWorkflow,
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
+
+      expect(screen.queryByRole('toolbar', { name: 'Workflow builder' })).not.toBeInTheDocument()
+    })
+
+    it('renders the floating toolbar when the flag is enabled', async () => {
+      await renderBuilderWithStoredFeatureFlag('true', {
+        workflow: mockWorkflow,
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
+
+      expect(screen.getByRole('toolbar', { name: 'Workflow builder' })).toBeInTheDocument()
+    })
+
+    it('has no accessibility violations for the QoL composed layout', async () => {
+      const { container } = await renderBuilderWithStoredFeatureFlag('true', {
+        workflow: mockWorkflow,
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
+
+      expect(await axe(container)).toHaveNoViolations()
     })
   })
 
@@ -658,31 +711,24 @@ describe('BuilderContent', () => {
       expect(descriptionTextarea).toHaveValue('New Description')
     })
 
-    it('applies workflow details from header popover onApply callback', { timeout: 15_000 }, async () => {
+    it('applies workflow description from header description control', { timeout: 15_000 }, async () => {
       const user = userEvent.setup()
       await renderBuilder({ workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' })
       await waitFor(() => {
         expect(screen.getByPlaceholderText('Workflow name')).toHaveValue('Test Workflow')
       })
 
-      await user.click(screen.getByRole('button', { name: 'Edit workflow details' }))
-      await waitFor(() => {
-        expect(screen.getByLabelText('Description')).toBeInTheDocument()
-      })
+      await user.click(screen.getByRole('button', { name: 'View workflow description' }))
+      const popover = await screen.findByRole('dialog', { name: 'Workflow description' })
+      await user.click(within(popover).getByRole('button', { name: 'Edit description' }))
+      const descriptionField = within(popover).getByLabelText('Description')
+      await user.clear(descriptionField)
+      await user.type(descriptionField, 'Updated via description popover')
+      await user.click(within(popover).getByRole('button', { name: 'Apply' }))
 
-      await user.clear(screen.getByLabelText('Description'))
-      await user.type(screen.getByLabelText('Description'), 'Updated via edit details popover')
-      const popoverSurface = screen.getByRole('dialog')
-      const closeButtons = within(popoverSurface).getAllByRole('button', { name: 'Close' })
-      await user.click(closeButtons[closeButtons.length - 1])
-
+      await user.click(screen.getByRole('button', { name: 'View workflow description' }))
       await waitFor(() => {
-        expect(screen.queryByLabelText('Description')).not.toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('button', { name: 'Edit workflow details' }))
-      await waitFor(() => {
-        expect(screen.getByLabelText('Description')).toHaveValue('Updated via edit details popover')
+        expect(screen.getByText('Updated via description popover')).toBeInTheDocument()
       })
     })
 
