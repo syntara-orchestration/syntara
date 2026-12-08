@@ -3,7 +3,6 @@ import { RhUiAddIcon, RhUiCheckCircleIcon, RhUiEditIcon, RhUiTrashIcon } from '@
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { ThProps } from '@patternfly/react-table'
 import type { IntegrationsAPI } from '@syntara/contracts'
-import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
@@ -46,21 +45,25 @@ import { useIntegrationPermissions } from './useIntegrationPermissions'
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 type IntegrationRowActionsContext = {
-  onEdit: (item: IntegrationRead) => void
   validateDialog: { open: (item: IntegrationRead) => void }
   deleteDialog: { open: (item: IntegrationRead) => void }
   permissions: ReturnType<typeof useIntegrationPermissions>
 }
 
 function buildRowActions(integration: IntegrationRead, ctx: IntegrationRowActionsContext): KebabAction[] {
-  const { onEdit, validateDialog, deleteDialog, permissions } = ctx
+  const { validateDialog, deleteDialog, permissions } = ctx
+  const editPath =
+    integration.id != null
+      ? AppRoute.Configuration.Integrations.Edit.replace(':integrationId', integration.id)
+      : undefined
+
   return [
     {
       key: 'edit',
       title: <IconLabel icon={<RhUiEditIcon />}>Edit integration</IconLabel>,
-      isAriaDisabled: !permissions.canUpdate,
+      isAriaDisabled: !permissions.canUpdate || !editPath,
       tooltipProps: permissions.canUpdate ? undefined : { content: permissions.tooltips.update },
-      onClick: permissions.canUpdate ? () => onEdit(integration) : undefined,
+      href: permissions.canUpdate && editPath ? editPath : undefined,
     },
     {
       key: 'validate',
@@ -180,7 +183,6 @@ function IntegrationsTableContent({
 }
 
 export default function Integrations() {
-  const navigate = useNavigate()
   const docLink = useDocLink('integrations')
   const permissions = useIntegrationPermissions()
 
@@ -285,14 +287,6 @@ export default function Integrations() {
                   results={results}
                   getSortParams={getSortParams}
                   rowActions={{
-                    onEdit: (integration) => {
-                      if (!integration.id) return
-                      const editPath = AppRoute.Configuration.Integrations.Edit.replace(
-                        ':integrationId',
-                        integration.id
-                      )
-                      detachPromise(navigate({ to: editPath }))
-                    },
                     validateDialog,
                     deleteDialog,
                     permissions,

@@ -3,11 +3,15 @@ import type { MenuToggleElement, TooltipProps } from '@patternfly/react-core'
 import { RhUiEllipsisVerticalFillIcon } from '@patternfly/react-icons'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
+import { TanStackRouterButtonLink } from './SynLink'
+
 export type KebabAction = {
   /** Unique identifier for this action, used as the React `key`. */
   key: string
   /** Label content rendered inside the dropdown item. Omit for separators. */
   title?: React.ReactNode
+  /** In-app route for navigation actions (renders a router link when enabled). */
+  href?: string
   /** Callback fired when the item is clicked (ignored when `isAriaDisabled`). */
   onClick?: () => void
   /** Render a visual divider instead of a clickable item. */
@@ -117,6 +121,8 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }:
           if (action.isSeparator) {
             return <Divider key={action.key} />
           }
+          const useRouterLink = Boolean(action.href) && !action.isAriaDisabled && !action.isDisabled
+
           return (
             <DropdownItem
               key={action.key}
@@ -124,7 +130,13 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }:
               isDisabled={action.isDisabled}
               isAriaDisabled={action.isAriaDisabled}
               tooltipProps={action.tooltipProps}
-              onClick={() => handleItemClick(action)}
+              {...(useRouterLink
+                ? {
+                    component: TanStackRouterButtonLink,
+                    to: action.href,
+                    onClick: () => handleOpenChange(false),
+                  }
+                : { onClick: () => handleItemClick(action) })}
             >
               {action.title}
             </DropdownItem>

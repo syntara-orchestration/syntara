@@ -52,6 +52,40 @@ describe('SynKebabMenu', () => {
     expect(actions[0].onClick).toHaveBeenCalledOnce()
   })
 
+  it('renders href actions as router links when enabled', async () => {
+    const user = userEvent.setup()
+    const onClick = vi.fn()
+    const actions: KebabAction[] = [{ key: 'edit', title: 'Edit item', href: '/items/1/edit', onClick }]
+    render(<SynKebabMenu actions={actions} aria-label="Row actions" />)
+
+    await user.click(screen.getByRole('button', { name: 'Row actions' }))
+
+    const editItem = screen.getByRole('menuitem', { name: 'Edit item' })
+    expect(editItem).toHaveAttribute('href', '/items/1/edit')
+
+    await user.click(editItem)
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('does not render href actions as links when aria-disabled', async () => {
+    const user = userEvent.setup()
+    const actions: KebabAction[] = [
+      {
+        key: 'edit',
+        title: 'Edit item',
+        href: '/items/1/edit',
+        isAriaDisabled: true,
+        tooltipProps: { content: 'No permission' },
+      },
+    ]
+    render(<SynKebabMenu actions={actions} aria-label="Row actions" />)
+
+    await user.click(screen.getByRole('button', { name: 'Row actions' }))
+
+    const editItem = screen.getByRole('menuitem', { name: 'Edit item' })
+    expect(editItem).not.toHaveAttribute('href')
+  })
+
   it('does not call onClick and keeps menu open for aria-disabled items', async () => {
     const user = userEvent.setup()
     const onClick = vi.fn()

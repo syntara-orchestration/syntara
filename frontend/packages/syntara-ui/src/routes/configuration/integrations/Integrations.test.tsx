@@ -396,7 +396,7 @@ describe('Integrations Component', () => {
       expect(kebabButtons.length).toBe(3)
     })
 
-    it('navigates to edit page when Edit integration action is clicked', async () => {
+    it('renders Edit integration as a router link in the row kebab', async () => {
       const user = userEvent.setup()
       render(<Integrations />, { wrapper })
 
@@ -404,9 +404,8 @@ describe('Integrations Component', () => {
       await user.click(actionButtons[0])
 
       const editOption = await screen.findByRole('menuitem', { name: /edit integration/i })
-      await user.click(editOption)
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/configuration/integrations/1/edit' })
+      expect(editOption).toHaveAttribute('href', '/configuration/integrations/1/edit')
+      expect(routerTestState.navigate).not.toHaveBeenCalled()
     })
 
     it('opens validate dialog when validate action is clicked', async () => {
