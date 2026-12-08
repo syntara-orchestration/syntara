@@ -120,7 +120,7 @@ function ChildExecutionPermissionPreview({
 
   return (
     <StackItem>
-      <Alert variant="info" isInline title="You may not be able to run executions in this project">
+      <Alert variant="info" isInline title="You would not be able to execute this workflow">
         This advisory checks your execution permission for the selected child workflow's project. The user or service
         account that runs the parent workflow may have different permissions; configuration and saving remain available.
       </Alert>
