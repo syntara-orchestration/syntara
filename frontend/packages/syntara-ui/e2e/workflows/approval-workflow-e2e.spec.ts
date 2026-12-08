@@ -27,7 +27,8 @@ async function createPendingApproval(app: Page): Promise<{ workflowId: string; a
   const reachedApproval = await waitForExecutionPaused(app)
   expect(reachedApproval, 'Execution stayed Pending — Temporal worker may not be running').toBeTruthy()
 
-  await pollApprovalVisible(app, approvalName)
+  const executionId = app.url().match(/\/executions\/([^/?]+)/)?.[1]
+  await pollApprovalVisible(app, approvalName, executionId ? { executionId } : undefined)
 
   return { workflowId, approvalName }
 }

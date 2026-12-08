@@ -29,6 +29,8 @@ export function buildRegistryActionInitialData(
   parameters: Record<string, unknown>,
   taskData: TaskActivity
 ): Partial<RegistryActionFormData> {
+  const credFields = parameters as { credentialId?: string; credential_id?: string }
+
   return {
     name: taskData.name,
     executor: executor === ExecutorTypeEnum.SCRIPT ? ExecutorTypeEnum.SCRIPT : ExecutorTypeEnum.HTTP_REQUEST,
@@ -53,16 +55,50 @@ export function buildRegistryActionInitialData(
       }
       return typeof parameters.body === 'string' ? parameters.body : JSON.stringify(parameters.body, null, 2)
     })(),
-    credential_id: (parameters as { credential_id?: string }).credential_id ?? undefined,
+    credential_id: credFields.credentialId ?? credFields.credential_id ?? undefined,
     parameters:
       executor === ExecutorTypeEnum.SCRIPT && parameters.environment
         ? JSON.stringify(parameters.environment, null, 2)
         : undefined,
+    settings: taskData.settings,
   }
 }
 
+function buildHttpRequestParameters(
+  existingParameters: Record<string, unknown> | undefined,
+  data: RegistryActionFormData
+): Record<string, unknown> {
+  const parameters: Record<string, unknown> = existingParameters ? { ...existingParameters } : {}
+
+  parameters.method = data.method
+  parameters.url = data.url ?? ''
+
+  const apiHeaders = headersEntriesToRecord(data.headers)
+  if (apiHeaders) {
+    parameters.headers = apiHeaders
+  } else {
+    delete parameters.headers
+  }
+
+  if (data.body) {
+    parameters.body = parseHttpBodyField(data.body)
+  } else {
+    delete parameters.body
+  }
+
+  if (data.credential_id) {
+    parameters.credential_id = data.credential_id
+    delete parameters.credentialId
+  } else {
+    delete parameters.credential_id
+    delete parameters.credentialId
+  }
+
+  return parameters
+}
+
 export function buildRegistryActivityUpdate(taskData: TaskActivity, data: RegistryActionFormData): Activity {
-  const apiHeaders = data.executor === ExecutorTypeEnum.HTTP_REQUEST ? headersEntriesToRecord(data.headers) : undefined
+  const existingHttpConfig = taskData.type === ExecutorTypeEnum.HTTP_REQUEST ? taskData.parameters : undefined
 
   const scriptEnv = data.executor === ExecutorTypeEnum.SCRIPT ? parseJsonEnvironment(data.parameters) : undefined
 
@@ -70,6 +106,7 @@ export function buildRegistryActivityUpdate(taskData: TaskActivity, data: Regist
     ...taskData,
     name: data.name,
     type: data.executor === ExecutorTypeEnum.SCRIPT ? ExecutorTypeEnum.SCRIPT : ExecutorTypeEnum.HTTP_REQUEST,
+    settings: data.settings,
     parameters:
       data.executor === ExecutorTypeEnum.SCRIPT
         ? {
@@ -78,15 +115,7 @@ export function buildRegistryActivityUpdate(taskData: TaskActivity, data: Regist
             ...(data.credential_id && { credential_id: data.credential_id }),
             ...(scriptEnv && { environment: scriptEnv }),
           }
-        : {
-            method: data.method,
-            url: data.url ?? '',
-            ...(apiHeaders && { headers: apiHeaders }),
-            ...(data.body && {
-              body: parseHttpBodyField(data.body),
-            }),
-            ...(data.credential_id && { credential_id: data.credential_id }),
-          },
+        : buildHttpRequestParameters(existingHttpConfig, data),
   }
 }
 
