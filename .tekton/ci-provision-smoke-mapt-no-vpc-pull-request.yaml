@@ -1,0 +1,84 @@
+# Smoke run: mapt kind create WITHOUT --vpc-id (removes the only 0.4-only
+# variable still standing). Same mapt image as the 0.4 task, same args,
+# except that the secret's vpc-id is deliberately not passed.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  annotations:
+    build.appstudio.openshift.io/repo: '{{source_url}}?rev={{revision}}'
+    build.appstudio.redhat.com/commit_sha: '{{revision}}'
+    build.appstudio.redhat.com/pull_request_number: '{{pull_request_number}}'
+    build.appstudio.redhat.com/target_branch: '{{target_branch}}'
+    pipelinesascode.tekton.dev/cancel-in-progress: 'false'
+    pipelinesascode.tekton.dev/max-keep-runs: '10'
+    pipelinesascode.tekton.dev/on-cel-expression: event == "pull_request" && target_branch == "feat/ANSTRAT-1803" && ".tekton/ci-provision-smoke-mapt-no-vpc-pull-request.yaml".pathChanged()
+  labels:
+    appstudio.openshift.io/application: ansible-automation-orchestrator-devel
+    appstudio.openshift.io/component: ansible-automation-orchestrator-backend-devel
+    pipelines.appstudio.openshift.io/type: test
+  name: ci-provision-smoke-mapt-no-vpc-pull-request
+  namespace: nexus-tenant
+spec:
+  pipelineSpec:
+    description: 'Deprovision-only smoke: run mapt kind create without --vpc-id (BYO VPC disabled).'
+    tasks:
+    - name: provision-no-vpc
+      taskSpec:
+        volumes:
+        - name: aws-credentials
+          secret:
+            secretName: aws-mapt-credentials
+        - name: cluster-info
+          emptyDir: {}
+        steps:
+        - name: provisioner
+          image: quay.io/redhat-developer/mapt:v0.14.7@sha256:58fad86301d27ce6761463242c287d552a52ea178ae9a2c014056127b94161b5
+          env:
+          - name: PARAM_ID
+            value: $(context.pipelineRun.name)
+          - name: PARAM_COMPUTE_SIZES
+            value: m6a.4xlarge,m6i.4xlarge,m5a.4xlarge,m5.4xlarge
+          - name: PARAM_TAGS
+            value: managed_by=konflux
+          - name: PARAM_DEBUG
+            value: 'true'
+          - name: CLUSTER_INFO_PATH
+            value: /opt/cluster-info
+          volumeMounts:
+          - name: aws-credentials
+            mountPath: /opt/aws-credentials
+          - name: cluster-info
+            mountPath: /opt/cluster-info
+          script: "#!/usr/bin/env bash\nset -uo pipefail\n\necho \"== mapt provision WITHOUT --vpc-id (0.4-equivalent command, BYO VPC disabled) ==\"\nif [[ -f /opt/aws-credentials/vpc-id ]]; then\n  echo \"    secret has vpc-id=$(cat /opt/aws-credentials/vpc-id) \u2014 deliberately NOT passed to mapt\"\nfi\nexport AWS_ACCESS_KEY_ID=\"$(tr -d '\\n' < /opt/aws-credentials/access-key)\"\nexport AWS_SECRET_ACCESS_KEY=\"$(tr -d '\\n' < /opt/aws-credentials/secret-key)\"\nexport AWS_REGION=\"$(tr -d '\\n' < /opt/aws-credentials/region)\"\nexport AWS_DEFAULT_REGION=\"$AWS_REGION\"\nBUCKET=\"$(tr -d '\\n' < /opt/aws-credentials/bucket)\"\n\ncmd=(mapt aws kind create\n  --project-name \"kind-${PARAM_ID}\"\n  --backed-url \"s3://${BUCKET}/mapt/kind/${PARAM_ID}\"\n  --conn-details-output \"${CLUSTER_INFO_PATH}\")\ncmd+=(--compute-sizes \"${PARAM_COMPUTE_SIZES}\")\ncmd+=(--tags \"iac=mapt,k8s-type=kind,cluster-name=${PARAM_ID},${PARAM_TAGS}\")\nif [[ \"${PARAM_DEBUG}\" == \"true\" ]]; then set -xeuo\
+            \ pipefail; fi\necho \"running: ${cmd[*]}\"\n\"${cmd[@]}\"\necho \"== provision finished ==\"\nls -l \"${CLUSTER_INFO_PATH}\" || true\n"
+    finally:
+    - name: deprovision
+      params:
+      - name: secret-aws-credentials
+        value: aws-mapt-credentials
+      - name: id
+        value: $(context.pipelineRun.name)
+      - name: ownerName
+        value: $(context.pipelineRun.name)
+      - name: cluster-access-secret
+        value: kubeconfig-$(context.pipelineRun.name)
+      - name: oci-container
+        value: quay.io/aap-ci/pipeline-artifacts/syntara-orchestration/syntara:$(context.pipelineRun.name)-deprovision
+      - name: oci-credentials
+        value: quay-aap-ci-pipeline-artifacts-publisher
+      - name: debug
+        value: 'false'
+      taskRef:
+        resolver: git
+        params:
+        - name: url
+          value: https://github.com/konflux-ci/tekton-integration-catalog.git
+        - name: revision
+          value: c05ae2327e7b0d96b152912121911336612933be
+        - name: pathInRepo
+          value: tasks/mapt-oci/kind-aws-spot/deprovision/0.1/kind-aws-deprovision.yaml
+  taskRunTemplate:
+    serviceAccountName: konflux-integration-runner
+  timeouts:
+    pipeline: 40m
+    tasks: 30m
