@@ -19,4 +19,10 @@ describe('countPanelViewMatches', () => {
   it('counts input schema leaves like the input tree', () => {
     expect(countPanelViewMatches(data, 'completed', 'schema', 'input')).toBe(1)
   })
+
+  it('counts expandable input schema type badges like the input tree', () => {
+    const nested = { payload: { status: 'done' } }
+    expect(countPanelViewMatches(nested, '{}', 'schema', 'input')).toBeGreaterThan(0)
+    expect(countPanelViewMatches(nested, 'payload', 'schema', 'input')).toBeGreaterThan(0)
+  })
 })
