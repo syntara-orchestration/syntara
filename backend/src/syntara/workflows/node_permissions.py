@@ -12,10 +12,11 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.audit.utils import resolve_actor_type
 from syntara.authz.audit.authorization_denied import AuthorizationDeniedEvent
-from syntara.authz.engine import AuthzRequest, AuthzResult, authorize
+from syntara.authz.engine import AuthzRequest, AuthzResult, authorize_resolved
 from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.authz.models.project import Project
+from syntara.authz.resolver import resolve_effective_policies, resolve_user_groups
 from syntara.core.models import User
 from syntara.workflows.exceptions import NodeKindWriteDeniedError
 from syntara.workflows.models.node_permission import BlockedStepType
@@ -25,6 +26,9 @@ from syntara.workflows.node_kinds import (
     node_kind_display_label,
     step_types_in_definitions,
 )
+
+#: The action every step type is checked for, as a policy-resolution filter.
+NODE_ACTION_FILTER = f"{NODE_RESOURCE_TYPE}:{NODE_ACTION_WRITE}"
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -69,7 +73,12 @@ async def check_node_kind_write_permission(
     resource_id: str = "",
     resource_name: str = "",
 ) -> None:
-    """Check each distinct type before any write, including unchanged definitions."""
+    """Check each distinct type before any write, including unchanged definitions.
+
+    The author's effective policies and groups are resolved once, on the first
+    kind, and reused for every kind: only the policy evaluation differs per
+    kind, so a write costs one resolution however many step types it holds.
+    """
     kinds = step_types_in_definitions(list(definitions))
     project_name = await db.scalar(select(Project.name).where(Project.id == project_id)) if project_id else None
     if not project_name:
@@ -98,10 +107,16 @@ async def check_node_kind_write_permission(
         raise AuthorizationDeniedError(msg)
 
     denials: list[NodeKindDenial] = []
+    resolved: tuple[list[dict[str, Any]], list[dict[str, Any]]] | None = None
     for kind in kinds:
         try:
-            result = await authorize(
-                db,
+            if resolved is None:
+                resolved = (
+                    await resolve_effective_policies(db, user.id, action_filter=NODE_ACTION_FILTER),
+                    await resolve_user_groups(db, user.id),
+                )
+            effective, groups = resolved
+            result = await authorize_resolved(
                 evaluator,
                 AuthzRequest(
                     user_id=user.id,
@@ -113,6 +128,8 @@ async def check_node_kind_write_permission(
                     user_labels=user.labels,
                     user_metadata=user.authz_metadata,
                 ),
+                effective_policies=effective,
+                groups=groups,
             )
         except Exception as exc:
             logger.exception("Step-type authorization evaluation failed", kind=kind, operation=operation)
