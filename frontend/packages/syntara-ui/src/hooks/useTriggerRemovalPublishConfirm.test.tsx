@@ -35,6 +35,20 @@ describe('useTriggerRemovalPublishConfirm', () => {
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
+  it('cancelling the trigger-removal confirmation does not retry publishing', async () => {
+    const user = userEvent.setup()
+    const onRetry = vi.fn()
+    render(<Harness error={confirmationError} onRetry={onRetry} />)
+
+    await user.click(screen.getByRole('button', { name: 'guard' }))
+    expect(screen.getByRole('button', { name: 'Publish anyway' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onRetry).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Publish anyway' })).not.toBeInTheDocument()
+  })
+
   it('does not open the dialog or retry on a malformed confirmation (missing count)', async () => {
     const user = userEvent.setup()
     const onRetry = vi.fn()

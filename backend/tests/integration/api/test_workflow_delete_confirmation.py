@@ -2,7 +2,8 @@
 
 DELETE /workflows/{id} re-checks published references server-side: a referenced workflow
 returns 409 (confirmation required, exposing only the count -- never the parents' identities)
-unless ``confirm=true`` is passed, while an unreferenced workflow deletes as before.
+unless ``confirm=true`` is passed, while an unreferenced workflow deletes as before. The warning is
+intentionally count-only; authorized parent names and links remain in the separate Used-By view.
 """
 
 from __future__ import annotations
@@ -18,8 +19,12 @@ from syntara.workflows.models import Workflow, WorkflowVersion
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from httpx import AsyncClient
     from sqlmodel.ext.asyncio.session import AsyncSession
+
+    from syntara.core.models import User
 
 
 def _referencing_def(child_id: UUID) -> dict[str, Any]:
@@ -128,6 +133,55 @@ async def test_delete_referenced_requires_confirmation(
 
 
 @pytest.mark.asyncio
+async def test_delete_warning_counts_hidden_parent_without_disclosing_its_identity(
+    auth_client: AsyncClient,
+    auth_as: Callable[[User], None],
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: str,
+    user_factory: Callable[..., Awaitable[User]],
+) -> None:
+    """Count-only delete warnings include hidden parents but reveal no parent identifiers or names."""
+    from syntara.authz.models import RoleAssignment
+    from syntara.authz.models.project import Project
+
+    visible_project_id = UUID(test_project_id)
+    hidden_project = Project(name=f"hidden-{uuid4().hex[:8]}", created_by=test_user.id)
+    test_db_session.add(hidden_project)
+    await test_db_session.commit()
+    child = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=visible_project_id,
+        definition=_plain_def(),
+        name=f"child-{uuid4().hex[:8]}",
+    )
+    hidden_parent_name = f"hidden-parent-{uuid4().hex[:8]}"
+    hidden_parent = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=hidden_project.id,
+        definition=_referencing_def(child),
+        name=hidden_parent_name,
+    )
+    scoped = await user_factory(username=f"scoped-{uuid4().hex[:6]}", email=f"scoped-{uuid4().hex[:6]}@example.com")
+    test_db_session.add(
+        RoleAssignment(principal_id=scoped.id, project_id=visible_project_id, role_name="project-admin")
+    )
+    await test_db_session.commit()
+    auth_as(scoped)
+
+    response = await auth_client.delete(f"/api/v1/workflows/{child}")
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "WORKFLOW_REFERENCED_CONFIRMATION_REQUIRED"
+    assert body["referencing_count"] == 1
+    assert str(hidden_parent) not in response.text
+    assert hidden_parent_name not in response.text
+
+
+@pytest.mark.asyncio
 async def test_delete_unreferenced_needs_no_confirmation(
     auth_client: AsyncClient, test_db_session: AsyncSession, test_project_id, test_user
 ) -> None:
@@ -151,7 +205,7 @@ async def test_delete_unreferenced_needs_no_confirmation(
 async def test_delete_blocked_by_active_executions_is_generic_409(
     auth_client: AsyncClient, test_db_session: AsyncSession, test_project_id, test_user
 ) -> None:
-    """An active-executions 409 is a generic conflict with no referencing_count.
+    """Explicit dependency confirmation cannot bypass the existing active-execution block.
 
     The delete 409 is a single model (WorkflowReferencedConfirmationProblem) whose count is
     optional, so a generic conflict validates against it while simply omitting referencing_count.
@@ -163,6 +217,14 @@ async def test_delete_blocked_by_active_executions_is_generic_409(
         project_id=project_id,
         definition=_plain_def(),
         name=f"busy-{uuid4().hex[:8]}",
+    )
+    parent_name = f"parent-{uuid4().hex[:8]}"
+    await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=project_id,
+        definition=_referencing_def(wf),
+        name=parent_name,
     )
     workflow = await test_db_session.get(Workflow, wf)
     assert workflow is not None
@@ -178,9 +240,15 @@ async def test_delete_blocked_by_active_executions_is_generic_409(
     )
     await test_db_session.commit()
 
-    resp = await auth_client.delete(f"/api/v1/workflows/{wf}")
-    assert resp.status_code == 409
-    assert resp.headers["content-type"].startswith("application/problem+json")
-    body = resp.json()
-    assert body["code"] == "ACTIVE_EXECUTIONS_BLOCK_DELETION"
-    assert "referencing_count" not in body  # generic conflict: the optional count is omitted
+    for confirm in (False, True):
+        query = "?confirm=true" if confirm else ""
+        resp = await auth_client.delete(f"/api/v1/workflows/{wf}{query}")
+        assert resp.status_code == 409
+        assert resp.headers["content-type"].startswith("application/problem+json")
+        body = resp.json()
+        assert body["code"] == "ACTIVE_EXECUTIONS_BLOCK_DELETION"
+        assert "referencing_count" not in body  # generic conflict: the optional count is omitted
+        assert parent_name not in resp.text
+
+    test_db_session.expire_all()
+    assert await test_db_session.get(Workflow, wf) is not None
