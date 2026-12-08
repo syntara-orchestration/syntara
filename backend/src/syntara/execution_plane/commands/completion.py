@@ -129,6 +129,10 @@ class CompletionCommandHandler:
             )
             return True
         node_type = NodeType(resolution.node.type)
+        if node_type is NodeType.AGENTIC:
+            # InvocationExecutor persists the agent result before signaling its
+            # Temporal activity, so an EP completion must not race that finalization.
+            return True
         plugin = await get_execution_plane_plugin_by_node_type(context.session, node_type)
         if plugin is None:
             return False
@@ -149,33 +153,53 @@ class CompletionCommandHandler:
         ):
             return True
 
+        await self._deliver_generic_outcome(
+            plugin=plugin,
+            temporal_service=temporal_service,
+            temporal_workflow_id=temporal_workflow_id,
+            activity_id=temporal_activity_id,
+            status=status,
+            result=result,
+        )
+        return True
+
+    async def _deliver_generic_outcome(
+        self,
+        *,
+        plugin: ExecutionPlanePlugin,
+        temporal_service: "TemporalExecutionService",
+        temporal_workflow_id: str,
+        activity_id: str,
+        status: CompletionStatus,
+        result: dict[str, Any],
+    ) -> None:
+        """Deliver a non-AAP completion through the generic Temporal activity signaling."""
         output_validation_error = (
             await self._output_validation_error(plugin, result) if status is CompletionStatus.COMPLETED else None
         )
         if output_validation_error is not None:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
+                activity_id=activity_id,
                 error=output_validation_error,
             )
         elif status is CompletionStatus.COMPLETED:
             await temporal_service.complete_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
+                activity_id=activity_id,
                 result=result,
             )
         elif status is CompletionStatus.CANCELLED:
             await temporal_service.report_cancellation_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
+                activity_id=activity_id,
             )
         else:
             await temporal_service.fail_async_activity(
                 temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
+                activity_id=activity_id,
                 error=self._failure_error(status, result),
             )
-        return True
 
     async def _deliver_aap_completion(
         self,

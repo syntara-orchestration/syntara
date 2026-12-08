@@ -106,6 +106,39 @@ async def test_completion_command_returns_resource_state_detail(
     assert response.json() == {"detail": str(CommandResourceStateReason.COMMAND_INELIGIBLE)}
 
 
+@pytest.mark.asyncio
+async def test_agent_completion_is_left_for_invocation_executor_to_signal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    work_id = uuid4()
+    resolution = SimpleNamespace(
+        execution=SimpleNamespace(temporal_workflow_id="workflow-1"),
+        temporal_activity_id="activity-1",
+        node=SimpleNamespace(type=NodeType.AGENTIC.value),
+    )
+    handler = CompletionCommandHandler()
+    handler._resolution_strategy = SimpleNamespace(resolve=AsyncMock(return_value=resolution))
+    temporal_service = AsyncMock()
+    context = AOCommandContext(session=AsyncMock(), temporal_service=temporal_service)
+    monkeypatch.setattr(
+        command_completion,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace()),
+    )
+
+    delivered = await handler._complete_activity(
+        context=context,
+        work_id=work_id,
+        status=CompletionStatus.COMPLETED,
+        result={"output": {"content": "done"}},
+        runtime_context={"execution_id": str(uuid4())},
+    )
+
+    assert delivered
+    temporal_service.complete_async_activity.assert_not_awaited()
+    temporal_service.fail_async_activity.assert_not_awaited()
+
+
 def aap_completion(
     status: str = "completed",
     temporal_activity_id: str = "aap_node",

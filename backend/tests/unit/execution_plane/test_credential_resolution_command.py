@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
@@ -62,6 +62,35 @@ def credential_command(*, resource_id: UUID | None = None, credential_ref: UUID 
         destination_id="syntara-orchestration",
         client_id="syntara-orchestration",
     )
+
+
+@pytest.mark.asyncio
+async def test_agent_operation_uses_its_callback_permission(
+    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app, session = callback
+    message = cast(
+        "MessageEnvelope",
+        SimpleNamespace(command=SimpleNamespace(command_type="agent.operation"), message_id=uuid4()),
+    )
+    request = cast(
+        "Request",
+        SimpleNamespace(
+            app=app,
+            state=SimpleNamespace(cert_cn=get_settings().ep_callback_service_cn),
+        ),
+    )
+    authorize = AsyncMock()
+    authorize.return_value.allowed = True
+    monkeypatch.setattr(bridge, "authorize", authorize)
+
+    await bridge._authorize_execution_plane_command(request, session, message)
+
+    authorize_call = authorize.await_args
+    assert authorize_call is not None
+    authz_request = authorize_call.args[2]
+    assert authz_request.resource_type == "execution-plane-callback"
+    assert authz_request.action == "agent-operation"
 
 
 @pytest.fixture

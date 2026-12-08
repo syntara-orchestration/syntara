@@ -1778,6 +1778,23 @@ class WorkflowClientSettings(BaseSettings):
         ge=0,
     )
 
+    agent_runtime_enabled: bool = Field(
+        default=False,
+        description=(
+            "Run workflow-backed agent invocations in the Execution Plane ao-task-agent container. "
+            "Requires the ao-task-agent Action image and agent.operation callback command to be deployed."
+        ),
+    )
+
+    agent_runtime_image: str = Field(
+        default="quay.io/aap/ansible-automation-platform/ao-task-agent-rhel9:devel",
+        description=(
+            "Container image reference seeded for the AO Task Agent Action. Set a customer-controlled registry "
+            "reference pinned by sha256 digest before enabling the container backend."
+        ),
+        min_length=1,
+    )
+
     workflow_client_initial_backoff_seconds: float = Field(
         default=1.0,
         description="Initial delay before first retry in seconds",
@@ -1828,11 +1845,11 @@ class WorkflowClientSettings(BaseSettings):
 
     ep_callback_service_cn: str = Field(
         default="execution-plane-callback.ao.svc",
-        description="mTLS service identity permitted to deliver EP completion events.",
+        description="mTLS service identity permitted to deliver authenticated Execution Plane callback commands.",
     )
 
     @model_validator(mode="after")
-    def validate_backoff_relationship(self) -> "WorkflowClientSettings":
+    def validate_workflow_client_backoff_relationship(self) -> "WorkflowClientSettings":
         """Validate that max_backoff >= initial_backoff.
 
         This ensures exponential backoff works as intended. If max < initial,
@@ -1845,6 +1862,9 @@ class WorkflowClientSettings(BaseSettings):
                 f"must be >= workflow_client_initial_backoff_seconds ({self.workflow_client_initial_backoff_seconds})"
             )
             raise SafeValueError(msg)
+        if self.agent_runtime_enabled and not re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", self.agent_runtime_image):
+            message = "APP_AGENT_RUNTIME_IMAGE must use an immutable sha256 digest when AO Task Agent is enabled"
+            raise SafeValueError(message)
         return self
 
 

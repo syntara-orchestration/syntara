@@ -261,6 +261,8 @@ class TestScriptActivityDispatch:
             "step_revision_id": "syntara.script-bash.script-bash",
             "inputs": {"code": ":"},
             "credential_bindings": [],
+            "host_operations": [],
+            "resolved_execution": None,
             "timeout_seconds": 300,
         }
 

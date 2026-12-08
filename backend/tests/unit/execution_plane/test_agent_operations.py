@@ -1,0 +1,551 @@
+"""Unit coverage for AO-resolved model and MCP callbacks."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
+from unittest.mock import AsyncMock, MagicMock
+from uuid import UUID, uuid4
+
+import pytest
+from execution_plane_client.commands.agent import AgentOperation, AgentOperationCommandResult
+from execution_plane_client.errors import ProtocolConflict
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+
+from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
+from syntara.agent_orchestrator.models.context_data import InvocationContextData, InvocationMetadata
+from syntara.agent_orchestrator.models.invocation import InvocationStatus
+from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.execution_plane.commands import agent_operations as operations
+from syntara.execution_plane.commands.errors import CommandResourceNotFoundError, CommandResourceStateError
+from syntara.execution_plane.utils import execution_plane_work_item_id
+from syntara.workflow_core.models import NodeType
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from langchain_openai import ChatOpenAI
+
+    from syntara.agent_orchestrator.models.invocation import Invocation
+    from syntara.agent_orchestrator.services.orchestration_service import OrchestrationService
+
+
+def _context(*, response_schema: dict[str, Any] | None = None) -> InvocationContextData:
+    return InvocationContextData(
+        execution_id=str(uuid4()),
+        activity_id="agent-node",
+        activity_name="Agent",
+        metadata=InvocationMetadata.model_validate({"request_id": str(uuid4()), "response_schema": response_schema}),
+    )
+
+
+def _invocation(ctx: InvocationContextData | None = None, **overrides: object) -> Invocation:
+    return cast(
+        "Invocation",
+        SimpleNamespace(
+            id=uuid4(),
+            session_id="session-1",
+            prompt="Find the answer",
+            status=InvocationStatus.RUNNING,
+            context_data=(ctx or _context()).model_dump(mode="json"),
+            **overrides,
+        ),
+    )
+
+
+def _operation(
+    *,
+    work_item_id: UUID,
+    invocation_id: UUID,
+    attempt_id: str | None = None,
+    operation: str = "agent.model.turn",
+    payload: dict[str, object] | None = None,
+) -> AgentOperation:
+    return AgentOperation(
+        work_item_id=work_item_id,
+        agent_invocation_id=invocation_id,
+        attempt_id=attempt_id or f"{work_item_id}-1",
+        step_revision_id="sha256:revision-1",
+        operation=cast("Any", operation),
+        request_id="request-1",
+        payload=payload or {},
+    )
+
+
+def _tool(*, handle: str = "tool-1", name: str = "lookup", args_schema: object = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        metadata={"tool_id": handle} if handle else {},
+        name=name,
+        description=None,
+        args_schema=args_schema,
+    )
+
+
+@pytest.mark.asyncio
+async def test_handler_dispatches_authorized_operation(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
+    activity = SimpleNamespace(status="running", node_type=NodeType.AGENTIC)
+    session = SimpleNamespace(get=AsyncMock(side_effect=[invocation, activity]))
+    plugin = SimpleNamespace(node_type=NodeType.AGENTIC)
+    monkeypatch.setattr(operations, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
+    monkeypatch.setattr(operations, "get_execution_plane_plugin", AsyncMock(return_value=plugin))
+    monkeypatch.setattr(operations, "execution_plane_plugin_supports_revision", lambda *_: True)
+    resolve = AsyncMock(return_value={"content": "ok"})
+    handler = operations.AgentOperationCommandHandler()
+    monkeypatch.setattr(handler, "_resolve_operation", resolve)
+
+    result = await handler.handle(
+        cast("Any", None),
+        _operation(work_item_id=work_id, invocation_id=invocation.id),
+        cast("Any", SimpleNamespace(session=session)),
+    )
+
+    assert result.resource is not None
+    assert result.resource.resource_id == work_id
+    assert isinstance(result.result, AgentOperationCommandResult)
+    assert result.result.result == {"content": "ok"}
+    resolve.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("payload", "invocation", "activity", "enabled", "plugin", "revision_ok", "error"),
+    [
+        (object(), None, None, True, None, True, ProtocolConflict),
+        ("valid", None, None, True, None, True, CommandResourceNotFoundError),
+        ("valid", "running", "completed", True, None, True, CommandResourceStateError),
+        ("valid", "completed", "running", True, None, True, CommandResourceStateError),
+        ("valid", "running", "running", False, None, True, CommandResourceStateError),
+        ("valid", "running", "running", True, None, True, CommandResourceStateError),
+        ("valid", "running", "running", True, "agentic", False, CommandResourceStateError),
+    ],
+)
+async def test_handler_rejects_ineligible_requests(
+    monkeypatch: pytest.MonkeyPatch,
+    payload: object,
+    invocation: object,
+    activity: object,
+    enabled: object,
+    plugin: object,
+    revision_ok: object,
+    error: type[Exception],
+) -> None:
+    ctx = _context()
+    inv = _invocation(ctx) if invocation in {"running", "completed"} else invocation
+    if invocation == "completed" and inv != "completed":
+        cast("Any", inv).status = InvocationStatus.COMPLETED
+    act = (
+        SimpleNamespace(
+            status=activity,
+            node_type=NodeType.AGENTIC,
+        )
+        if activity
+        else None
+    )
+    if activity == "running" and plugin == "other-node":
+        cast("Any", act).node_type = NodeType.SCRIPT_PYTHON
+    work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
+    command: object = (
+        _operation(
+            work_item_id=work_id,
+            invocation_id=cast("Any", inv).id if inv is not None else uuid4(),
+        )
+        if payload == "valid"
+        else payload
+    )
+    session = SimpleNamespace(get=AsyncMock(side_effect=[inv, act]))
+    plugin_value = SimpleNamespace(node_type=NodeType.AGENTIC) if plugin == "agentic" else plugin
+    monkeypatch.setattr(operations, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=bool(enabled)))
+    monkeypatch.setattr(operations, "get_execution_plane_plugin", AsyncMock(return_value=plugin_value))
+    monkeypatch.setattr(operations, "execution_plane_plugin_supports_revision", lambda *_: bool(revision_ok))
+
+    with pytest.raises(error):
+        await operations.AgentOperationCommandHandler().handle(
+            cast("Any", None),
+            cast("Any", command),
+            cast("Any", SimpleNamespace(session=session)),
+        )
+
+
+def test_matches_active_invocation_checks_stable_work_identity() -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
+    handler = operations.AgentOperationCommandHandler()
+
+    assert handler._matches_active_invocation(_operation(work_item_id=work_id, invocation_id=invocation.id), invocation)
+    assert not handler._matches_active_invocation(
+        _operation(work_item_id=uuid4(), invocation_id=invocation.id), invocation
+    )
+    assert not handler._matches_active_invocation(
+        _operation(work_item_id=work_id, invocation_id=invocation.id),
+        cast("Invocation", SimpleNamespace(context_data={"metadata": "invalid"})),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["agent.model.turn", "agent.mcp.call"])
+async def test_resolve_operation_dispatches_and_closes_provider_client(
+    monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    handler = operations.AgentOperationCommandHandler()
+    ctx = _context()
+    invocation = _invocation(ctx)
+    orchestration = SimpleNamespace(llm=object(), _get_tools=AsyncMock(return_value=[_tool()]))
+    http_client = SimpleNamespace(aclose=AsyncMock())
+    executor = SimpleNamespace(_init_orchestration=AsyncMock(return_value=(orchestration, http_client)))
+    monkeypatch.setattr(operations, "InvocationExecutor", lambda: executor)
+    mock = AsyncMock(return_value={"content": "ok"})
+    method = "_model_turn" if operation == "agent.model.turn" else "_mcp_call"
+    monkeypatch.setattr(handler, method, mock)
+    payload = _operation(work_item_id=uuid4(), invocation_id=invocation.id, operation=operation)
+
+    result = await handler._resolve_operation(invocation, ctx, payload)
+
+    assert result == {"content": "ok"}
+    mock.assert_awaited_once()
+    http_client.aclose.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_resolve_operation_rejects_uninitialized_and_unknown_operation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handler = operations.AgentOperationCommandHandler()
+    ctx = _context()
+    invocation = _invocation(ctx)
+    executor = SimpleNamespace(_init_orchestration=AsyncMock(return_value=None))
+    monkeypatch.setattr(operations, "InvocationExecutor", lambda: executor)
+    with pytest.raises(CommandResourceStateError):
+        await handler._resolve_operation(invocation, ctx, _operation(work_item_id=uuid4(), invocation_id=invocation.id))
+
+    http_client = SimpleNamespace(aclose=AsyncMock())
+    orchestration = SimpleNamespace(_get_tools=AsyncMock(return_value=[]))
+    executor._init_orchestration.return_value = (orchestration, http_client)
+    payload_values = _operation(work_item_id=uuid4(), invocation_id=invocation.id).model_dump()
+    payload_values["operation"] = "other"
+    payload = AgentOperation.model_construct(**payload_values)
+    with pytest.raises(CommandResourceStateError):
+        await handler._resolve_operation(invocation, ctx, payload)
+    http_client.aclose.assert_awaited_once()
+
+
+def test_tool_definitions_normalizes_supported_schemas() -> None:
+    schema_model = SimpleNamespace(model_json_schema=MagicMock(return_value={"type": "string"}))
+    schema_tool = _tool(args_schema=schema_model)
+    mapping_tool = _tool(handle="tool-2", name="search", args_schema={"type": "array"})
+    default_tool = _tool(handle="tool-3", name="default", args_schema=None)
+
+    definitions, by_id, by_name = operations.AgentOperationCommandHandler._tool_definitions(
+        [schema_tool, mapping_tool, default_tool]
+    )
+
+    assert [item["input_schema"] for item in definitions] == [
+        {"type": "string"},
+        {"type": "array"},
+        {"type": "object", "properties": {}},
+    ]
+    assert by_id == {"tool-1": schema_tool, "tool-2": mapping_tool, "tool-3": default_tool}
+    assert by_name["lookup"] == "tool-1"
+    schema_model.model_json_schema.assert_called_once_with()
+
+
+def test_tool_definitions_rejects_tool_without_handle() -> None:
+    with pytest.raises(CommandResourceStateError):
+        operations.AgentOperationCommandHandler._tool_definitions([_tool(handle="")])
+
+
+def test_tool_definitions_rejects_duplicate_tool_names() -> None:
+    with pytest.raises(CommandResourceStateError):
+        operations.AgentOperationCommandHandler._tool_definitions([_tool(), _tool(handle="tool-2")])
+
+
+@pytest.mark.asyncio
+async def test_model_turn_returns_bound_tool_call_and_normalized_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    tool = _tool()
+    message = AIMessage(
+        content="Searching",
+        tool_calls=[{"name": "lookup", "args": {"term": "AO"}, "id": "call-1", "type": "tool_call"}],
+        response_metadata={"model_name": "configured-model"},
+    )
+    bound = SimpleNamespace(ainvoke=AsyncMock(return_value=message))
+    llm = MagicMock(model_name="configured-model", bind_tools=MagicMock(return_value=bound))
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(GenericAgent, "_build_token_usage_entry", MagicMock(return_value={"total_tokens": 9}))
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+
+    result = await operations.AgentOperationCommandHandler._model_turn(
+        cast("ChatOpenAI", llm),
+        [tool],
+        ctx,
+        invocation,
+        {"turn_index": 1, "messages": [{"role": "user", "content": "Find AO"}], "tools": [{"handle": "tool-1"}]},
+    )
+
+    assert result["content"] == "Searching"
+    assert result["tool_calls"] == [
+        {"tool_call_id": "call-1", "handle": "tool-1", "name": "lookup", "arguments": {"term": "AO"}}
+    ]
+    assert result["usage"] == {"total_tokens": 9}
+    bound.ainvoke.assert_awaited_once()
+    assert llm.bind_tools.call_args.args[0] == [tool]
+
+
+@pytest.mark.asyncio
+async def test_model_turn_without_selected_tools_does_not_bind_empty_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    llm = MagicMock(
+        model_name="configured-model",
+        bind_tools=MagicMock(),
+        ainvoke=AsyncMock(return_value=AIMessage(content="No tools are needed.")),
+    )
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+
+    result = await operations.AgentOperationCommandHandler._model_turn(
+        cast("ChatOpenAI", llm),
+        [_tool()],
+        ctx,
+        invocation,
+        {"turn_index": 1, "messages": [{"role": "user", "content": "Answer without tools"}], "tools": []},
+    )
+
+    assert result["content"] == "No tools are needed."
+    llm.ainvoke.assert_awaited_once()
+    llm.bind_tools.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_model_turn_bounds_text_returned_by_provider_callback(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    llm = MagicMock(ainvoke=AsyncMock(return_value=AIMessage(content="x" * (operations._MAX_CALLBACK_TEXT + 1))))
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+
+    result = await operations.AgentOperationCommandHandler._model_turn(
+        cast("ChatOpenAI", llm),
+        [],
+        ctx,
+        invocation,
+        {"turn_index": 1, "messages": [{"role": "user", "content": "Return a long answer"}]},
+    )
+
+    assert len(result["content"]) == operations._MAX_CALLBACK_TEXT
+    assert len(result["assistant_message"]["content"]) == operations._MAX_CALLBACK_TEXT
+
+
+@pytest.mark.asyncio
+async def test_model_turn_rejects_oversized_structured_callback_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
+    ctx = _context(response_schema=schema)
+    invocation = _invocation(ctx)
+    structured = SimpleNamespace(
+        ainvoke=AsyncMock(
+            return_value={"raw": AIMessage(content="{}"), "parsed": {"answer": "x" * operations._MAX_CALLBACK_TEXT}}
+        )
+    )
+    llm = MagicMock(with_structured_output=MagicMock(return_value=structured))
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+
+    with pytest.raises(CommandResourceStateError):
+        await operations.AgentOperationCommandHandler._model_turn(
+            cast("ChatOpenAI", llm),
+            [],
+            ctx,
+            invocation,
+            {"turn_index": 1, "mode": "structured_direct", "messages": [{"role": "user", "content": "answer"}]},
+        )
+
+
+@pytest.mark.asyncio
+async def test_model_turn_handles_structured_success_and_parse_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
+    ctx = _context(response_schema=schema)
+    invocation = _invocation(ctx)
+    raw = AIMessage(content='{"answer":"yes"}')
+    structured = SimpleNamespace(ainvoke=AsyncMock(return_value={"raw": raw, "parsed": {"answer": "yes"}}))
+    llm = MagicMock(model_name="test-model", with_structured_output=MagicMock(return_value=structured))
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+    payload = {"turn_index": 2, "mode": "structured_direct", "messages": [{"role": "user", "content": "answer"}]}
+
+    result = await operations.AgentOperationCommandHandler._model_turn(
+        cast("ChatOpenAI", llm), [], ctx, invocation, payload
+    )
+
+    assert result["parsed_output"] == {"answer": "yes"}
+    assert result["structured_output_metadata"] == {"fallback_strategy_used": "native"}
+    first_message = structured.ainvoke.call_args.args[0][0]
+    assert isinstance(first_message, SystemMessage)
+
+    async def fail_call(_metrics: object, _call: object, **_kwargs: object) -> object:
+        raise RuntimeError
+
+    monkeypatch.setattr(operations, "record_llm_call", fail_call)
+    result = await operations.AgentOperationCommandHandler._model_turn(
+        cast("ChatOpenAI", llm),
+        [],
+        ctx,
+        invocation,
+        {"turn_index": 3, "mode": "structured_extract", "messages": [{"role": "user", "content": "answer"}]},
+    )
+    assert result == {
+        "content": "",
+        "parsed_output": None,
+        "structured_output_metadata": {"fallback_strategy_used": "none"},
+        "usage": None,
+        "available_tools": 0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_model_turn_rejects_bad_payload_empty_answer_and_oversized_tool_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    handler = operations.AgentOperationCommandHandler()
+    for payload in (
+        {"turn_index": True, "messages": [{"role": "user"}]},
+        {"turn_index": 1, "mode": "invalid", "messages": [{"role": "user"}]},
+        {"turn_index": 1, "messages": []},
+        {"turn_index": 1, "messages": [{"role": "user"}], "tools": [None]},
+        {"turn_index": 1, "mode": "structured_direct", "messages": [{"role": "user"}]},
+    ):
+        with pytest.raises(CommandResourceStateError):
+            await handler._model_turn(cast("ChatOpenAI", MagicMock()), [], ctx, invocation, payload)
+
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+    llm = MagicMock(
+        model_name="test",
+        ainvoke=AsyncMock(return_value=AIMessage(content="  ")),
+        bind_tools=MagicMock(return_value=SimpleNamespace(ainvoke=AsyncMock(return_value=AIMessage(content="  ")))),
+    )
+    with pytest.raises(CommandResourceStateError):
+        await handler._model_turn(
+            cast("ChatOpenAI", llm), [], ctx, invocation, {"turn_index": 1, "messages": [{"role": "user"}]}
+        )
+
+    too_many = AIMessage(
+        content="",
+        tool_calls=[{"name": "lookup", "args": {}, "id": str(i), "type": "tool_call"} for i in range(17)],
+    )
+    llm.bind_tools.return_value.ainvoke.return_value = too_many
+    with pytest.raises(CommandResourceStateError):
+        await handler._model_turn(
+            cast("ChatOpenAI", llm),
+            [_tool()],
+            ctx,
+            invocation,
+            {"turn_index": 1, "messages": [{"role": "user"}], "tools": [{"handle": "tool-1"}]},
+        )
+
+
+def test_messages_converts_supported_roles_and_rejects_malformed_messages() -> None:
+    messages = operations.AgentOperationCommandHandler._messages(
+        [
+            {"role": "system", "content": {"task": "answer"}},
+            {"role": "user", "content": ["one", {"type": "text", "text": "two"}]},
+            {"role": "assistant", "content": "thinking", "tool_calls": []},
+            {"role": "tool", "content": "done", "tool_call_id": "call-1", "name": "lookup", "is_error": True},
+        ]
+    )
+    assert [type(item) for item in messages] == [SystemMessage, HumanMessage, AIMessage, ToolMessage]
+    assert messages[0].content == '{"task": "answer"}'
+    assert messages[-1].status == "error"
+
+    for invalid in (
+        ["not-a-message"],
+        [{"content": "no role"}],
+        [{"role": "user", "content": 1}],
+        [{"role": "other"}],
+        [{"role": "tool", "content": "x"}],
+    ):
+        with pytest.raises(CommandResourceStateError):
+            operations.AgentOperationCommandHandler._messages(cast("Any", invalid))
+
+
+@pytest.mark.asyncio
+async def test_mcp_call_runs_selected_tool_and_limits_result_text() -> None:
+    handler = operations.AgentOperationCommandHandler()
+    ctx = _context()
+    invocation = _invocation(ctx)
+    tool = _tool()
+    tool_node = SimpleNamespace(
+        ainvoke=AsyncMock(
+            return_value={
+                "messages": [ToolMessage(content="x" * 10_500, tool_call_id="call-1", name="lookup", status="error")]
+            }
+        )
+    )
+    orchestration = SimpleNamespace(_create_tool_node=MagicMock(return_value=tool_node))
+
+    result = await handler._mcp_call(
+        cast("OrchestrationService", orchestration),
+        [tool],
+        invocation,
+        ctx,
+        {"handle": "tool-1", "arguments": {"term": "AO"}, "tool_call_id": "call-1", "turn_index": 1},
+    )
+
+    assert len(result["content"]) == 10_000
+    assert result["is_error"] is True
+    orchestration._create_tool_node.assert_called_once_with(
+        [tool],
+        invocation.session_id,
+        invocation.id,
+        execution_id=UUID(ctx.execution_id or ""),
+        request_id=UUID(ctx.metadata.request_id if ctx.metadata else ""),
+        activity_id=ctx.activity_id,
+        activity_name=ctx.activity_name,
+    )
+
+
+@pytest.mark.asyncio
+async def test_mcp_call_validates_handles_and_tool_result() -> None:
+    handler = operations.AgentOperationCommandHandler()
+    ctx = _context()
+    invocation = _invocation(ctx)
+    orchestration = SimpleNamespace(
+        _create_tool_node=MagicMock(return_value=SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []})))
+    )
+    good = {"handle": "tool-1", "arguments": {}, "tool_call_id": "call-1", "turn_index": 1}
+    for invalid in (
+        {},
+        {**good, "turn_index": True},
+        {**good, "turn_index": 33},
+        {**good, "handle": "missing"},
+        {**good, "tool_call_id": ""},
+    ):
+        with pytest.raises(CommandResourceStateError):
+            await handler._mcp_call(cast("OrchestrationService", orchestration), [_tool()], invocation, ctx, invalid)
+    with pytest.raises(CommandResourceStateError):
+        await handler._mcp_call(cast("OrchestrationService", orchestration), [_tool()], invocation, ctx, good)
+
+
+async def _run_recorded_call(
+    _metrics: object,
+    call: Callable[[], Awaitable[object]],
+    **_kwargs: object,
+) -> object:
+    return await call()
