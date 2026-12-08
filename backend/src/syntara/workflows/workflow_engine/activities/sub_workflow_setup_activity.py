@@ -244,10 +244,11 @@ class SubWorkflowSetupActivity:
 
         """
         invocation_started_at = datetime.now(UTC)
-        if current_depth >= _MAX_SUB_WORKFLOW_DEPTH:
+        requested_depth = current_depth + 1
+        if requested_depth > _MAX_SUB_WORKFLOW_DEPTH:
             msg = (
-                f"Sub-workflow nesting depth {current_depth} exceeds maximum "
-                f"({_MAX_SUB_WORKFLOW_DEPTH}). This may indicate a cyclic invocation."
+                "Sub-workflow invocation would exceed the maximum nesting depth: "
+                f"requested depth {requested_depth}, maximum depth {_MAX_SUB_WORKFLOW_DEPTH}."
             )
             raise ApplicationError(msg, type="SubWorkflowDepthExceeded", non_retryable=True)
 
