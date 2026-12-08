@@ -150,6 +150,9 @@ class OpenShiftConfiguration(IntegrationSecurityMixin):
 
     integration_type: Literal["openshift"] = "openshift"
     base_url: str = Field(description="OpenShift Kubernetes API URL", json_schema_extra={"format": "uri"})
+    ca_certificate: str = Field(
+        description="PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.",
+    )
 
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")  # type: ignore[assignment]
 

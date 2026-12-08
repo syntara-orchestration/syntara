@@ -22,13 +22,14 @@ from syntara.integrations.services.integration_service import IntegrationService
 from tests.integration.helpers.credential import CredentialFactory
 
 
-def _openshift_create(credential_id: UUID | None = None) -> IntegrationCreate:
+def _openshift_create(credential_id: UUID | None, ca_certificate: str) -> IntegrationCreate:
     return IntegrationCreate(
         name="Test OpenShift",
         integration_type=IntegrationType.OPENSHIFT,
         configuration={
             "integration_type": "openshift",
             "base_url": "https://openshift.example.com:6443",
+            "ca_certificate": ca_certificate,
         },
         management_credential_id=credential_id,
     )
@@ -41,9 +42,10 @@ async def test_openshift_crud_and_project_assignments_submit_cluster_commands(
     credential_factory: CredentialFactory,
     http_bearer_token_credential_id: UUID,
     ep_cluster_commands: list[MessageEnvelope],
+    sample_ca_cert: str,
 ) -> None:
     service = IntegrationService(test_db_session, test_user)
-    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id, sample_ca_cert))
 
     updated = await service.update_integration(
         integration.id,
@@ -56,6 +58,7 @@ async def test_openshift_crud_and_project_assignments_submit_cluster_commands(
             configuration={
                 "integration_type": "openshift",
                 "base_url": "https://other.example.com:6443",
+                "ca_certificate": sample_ca_cert,
             },
         ),
     )
@@ -90,10 +93,11 @@ async def test_openshift_crud_and_project_assignments_submit_cluster_commands(
 async def test_openshift_create_still_requires_a_management_credential(
     test_db_session: AsyncSession,
     test_user: User,
+    sample_ca_cert: str,
 ) -> None:
     service = IntegrationService(test_db_session, test_user)
     with pytest.raises(IntegrationCredentialRequiredError):
-        await service.create_integration(_openshift_create())
+        await service.create_integration(_openshift_create(None, sample_ca_cert))
 
 
 @pytest.mark.asyncio
@@ -104,6 +108,7 @@ async def test_manual_reconciliation_recovers_missing_cluster_and_reuses_it(
     http_bearer_token_credential_id: UUID,
     ep_cluster_commands: list[MessageEnvelope],
     monkeypatch: pytest.MonkeyPatch,
+    sample_ca_cert: str,
 ) -> None:
     from syntara.execution_plane import cluster_sync_commands
     from syntara.execution_plane.client import ExecutionPlaneUnavailableError
@@ -114,7 +119,9 @@ async def test_manual_reconciliation_recovers_missing_cluster_and_reuses_it(
     service = IntegrationService(test_db_session, test_user)
     with monkeypatch.context() as outage:
         outage.setattr(cluster_sync_commands, "ExecutionPlaneHttpClient", unavailable)
-        integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+        integration = await service.create_integration(
+            _openshift_create(http_bearer_token_credential_id, sample_ca_cert)
+        )
     assert ep_cluster_commands == []
     async with test_db_session_factory() as reader:
         assert await reader.get(Integration, integration.id) is not None
@@ -138,6 +145,7 @@ async def test_commit_failure_reconciles_committed_configuration(
     http_bearer_token_credential_id: UUID,
     ep_cluster_commands: list[MessageEnvelope],
     monkeypatch: pytest.MonkeyPatch,
+    sample_ca_cert: str,
 ) -> None:
     from unittest.mock import AsyncMock, MagicMock
 
@@ -147,7 +155,7 @@ async def test_commit_failure_reconciles_committed_configuration(
     from syntara.integrations.audit import IntegrationUpdateEvent
 
     service = IntegrationService(test_db_session, test_user)
-    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id, sample_ca_cert))
     integration_id = integration.id
     audit = MagicMock()
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", audit)
@@ -178,6 +186,7 @@ async def test_reconciliation_waits_for_update_before_reading_desired_state(
     test_user: User,
     http_bearer_token_credential_id: UUID,
     ep_cluster_commands: list[MessageEnvelope],
+    sample_ca_cert: str,
 ) -> None:
     import asyncio
 
@@ -186,7 +195,7 @@ async def test_reconciliation_waits_for_update_before_reading_desired_state(
     from syntara.execution_plane.cluster_sync_commands import apply_integration_cluster
 
     service = IntegrationService(test_db_session, test_user)
-    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id, sample_ca_cert))
     integration_id = integration.id
     async with test_db_session_factory() as writer:
         saved = (await writer.exec(select(Integration).where(Integration.id == integration_id).with_for_update())).one()
@@ -211,6 +220,7 @@ async def test_reconciliation_holds_row_lock_until_ep_delivery_finishes(
     test_user: User,
     http_bearer_token_credential_id: UUID,
     monkeypatch: pytest.MonkeyPatch,
+    sample_ca_cert: str,
 ) -> None:
     import asyncio
 
@@ -220,7 +230,7 @@ async def test_reconciliation_holds_row_lock_until_ep_delivery_finishes(
     from syntara.execution_plane import cluster_sync_commands
 
     service = IntegrationService(test_db_session, test_user)
-    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id, sample_ca_cert))
     integration_id = integration.id
     # Release the service's response-read transaction before testing independent sessions.
     await test_db_session.rollback()
@@ -262,6 +272,7 @@ async def test_scope_only_update_succeeds_while_ep_unavailable(
     test_user: User,
     http_bearer_token_credential_id: UUID,
     monkeypatch: pytest.MonkeyPatch,
+    sample_ca_cert: str,
 ) -> None:
     from unittest.mock import AsyncMock
 
@@ -271,7 +282,7 @@ async def test_scope_only_update_succeeds_while_ep_unavailable(
     submit = AsyncMock(side_effect=ExecutionPlaneUnavailableError)
     monkeypatch.setattr(integration_service, "submit_integration_cluster", submit)
     service = IntegrationService(test_db_session, test_user)
-    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id, sample_ca_cert))
 
     updated = await service.update_integration(integration.id, IntegrationUpdate(scope=IntegrationScope.PROJECT))
 
@@ -290,6 +301,7 @@ async def test_mixed_scope_update_rolls_back_when_ep_unavailable(
     test_user: User,
     http_bearer_token_credential_id: UUID,
     monkeypatch: pytest.MonkeyPatch,
+    sample_ca_cert: str,
 ) -> None:
     from unittest.mock import AsyncMock
 
@@ -300,7 +312,7 @@ async def test_mixed_scope_update_rolls_back_when_ep_unavailable(
     submit = AsyncMock(side_effect=ExecutionPlaneUnavailableError)
     monkeypatch.setattr(integration_service, "submit_integration_cluster", submit)
     service = IntegrationService(test_db_session, test_user)
-    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id))
+    integration = await service.create_integration(_openshift_create(http_bearer_token_credential_id, sample_ca_cert))
 
     with pytest.raises(IntegrationClusterSyncError):
         await service.update_integration(
@@ -323,6 +335,7 @@ async def test_rejected_scope_update_restores_project_assignments(
     credential_factory: CredentialFactory,
     http_bearer_token_credential_id: UUID,
     monkeypatch: pytest.MonkeyPatch,
+    sample_ca_cert: str,
 ) -> None:
     from unittest.mock import AsyncMock
 
@@ -334,7 +347,7 @@ async def test_rejected_scope_update_restores_project_assignments(
     from syntara.integrations.services import integration_service
 
     service = IntegrationService(test_db_session, test_user)
-    data = _openshift_create(http_bearer_token_credential_id)
+    data = _openshift_create(http_bearer_token_credential_id, sample_ca_cert)
     data.scope = IntegrationScope.PROJECT
     integration = await service.create_integration(data)
     integration_id = integration.id
