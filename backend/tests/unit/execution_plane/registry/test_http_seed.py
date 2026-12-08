@@ -41,7 +41,7 @@ async def test_http_seeding_is_opt_in(monkeypatch: pytest.MonkeyPatch, http_imag
         monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", http_image)
     session = AsyncMock()
     await seeder.seed_execution_plane_plugins(session)
-    statement = session.exec.await_args_list[0].args[0].compile(dialect=postgresql.dialect())
+    statement = cast("Any", session.exec.await_args_list[0].args[0]).compile(dialect=postgresql.dialect())  # type: ignore[no-untyped-call]
     if http_image:
         assert http_image in statement.params.values()
     assert len(session.exec.await_args_list) == (3 if http_image else 1)
