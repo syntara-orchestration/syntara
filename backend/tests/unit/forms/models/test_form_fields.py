@@ -180,6 +180,7 @@ class TestOptions:
         )
 
         assert isinstance(form.fields[0], MultiSelectField)
+        assert isinstance(form.fields[0].options, StaticOptions)
         assert [option.value for option in form.fields[0].options.values] == ["first", "second"]
 
     def test_dynamic_options_require_label_and_value_keys(self) -> None:
