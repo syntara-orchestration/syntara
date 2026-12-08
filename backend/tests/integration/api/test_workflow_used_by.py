@@ -213,6 +213,54 @@ async def test_used_by_rbac_counts_all_but_lists_only_visible(
     assert str(hidden) not in ids
 
 
+@pytest.mark.asyncio
+async def test_used_by_rbac_keeps_total_when_no_parent_is_visible(
+    admin_client: AsyncClient,
+    auth_as: Callable[[User], None],
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: str,
+    user_factory: Callable[..., Awaitable[User]],
+) -> None:
+    """A caller who can read the child but no parent sees the total without parent details."""
+    from syntara.authz.models import RoleAssignment
+    from syntara.authz.models.project import Project
+
+    visible_project_id = UUID(test_project_id)
+    hidden_project = Project(name=f"hidden-{uuid4().hex[:8]}", created_by=test_user.id)
+    test_db_session.add(hidden_project)
+    await test_db_session.commit()
+
+    child = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=visible_project_id,
+        definition=_plain_def(),
+        name=f"child-{uuid4().hex[:8]}",
+    )
+    hidden_parent_name = f"hidden-parent-{uuid4().hex[:8]}"
+    hidden_parent = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=hidden_project.id,
+        definition=_referencing_def(child),
+        name=hidden_parent_name,
+    )
+    scoped = await user_factory(username=f"scoped-{uuid4().hex[:6]}", email=f"scoped-{uuid4().hex[:6]}@example.com")
+    test_db_session.add(RoleAssignment(principal_id=scoped.id, project_id=visible_project_id, role_name="project-user"))
+    await test_db_session.commit()
+    auth_as(scoped)
+
+    response = await admin_client.get(f"/api/v1/workflows/{child}/used_by")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["referencing_parent_count"] == 1
+    assert body["resources"] == []
+    assert str(hidden_parent) not in response.text
+    assert hidden_parent_name not in response.text
+
+
 def _referencing_def_trigger(child_id: UUID, trigger_node_id: str) -> dict[str, Any]:
     return {
         "schema_version": "2.0.0",
