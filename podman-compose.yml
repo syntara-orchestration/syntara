@@ -289,6 +289,10 @@ services:
       # runs here in the worker (LLM invoke, MCP connect, AAP resolve). Without the same
       # allowlist, a base_url the API accepted at write time is rejected at run time.
       - APP_INTEGRATION_URL_ALLOWED_HOSTS=${APP_INTEGRATION_URL_ALLOWED_HOSTS:-["mcp-server"]}
+      # The dev stack rebuilds the EP database on every e2e run, so AO re-projects
+      # its integrations into EP often: the 300s production default would leave the
+      # local cluster unregistered for the whole test run.
+      - APP_EP_CLUSTER_RECONCILIATION_INTERVAL_SECONDS=${APP_EP_CLUSTER_RECONCILIATION_INTERVAL_SECONDS:-15}
       - APP_AAP_VERIFY_SSL=${APP_AAP_VERIFY_SSL:-true}
       - APP_SEGMENT_WRITE_KEY=${APP_SEGMENT_WRITE_KEY}
       - APP_SEGMENT_ENDPOINT=${APP_SEGMENT_ENDPOINT:-http://mock-segment:9999}
@@ -362,6 +366,7 @@ services:
       # runs in the workers, so a base_url the API accepted at write time is not rejected
       # at run time.
       - APP_INTEGRATION_URL_ALLOWED_HOSTS=${APP_INTEGRATION_URL_ALLOWED_HOSTS:-["mcp-server"]}
+      - APP_EP_CLUSTER_RECONCILIATION_INTERVAL_SECONDS=${APP_EP_CLUSTER_RECONCILIATION_INTERVAL_SECONDS:-15}
       - APP_SEGMENT_WRITE_KEY=${APP_SEGMENT_WRITE_KEY}
       - APP_SEGMENT_ENDPOINT=${APP_SEGMENT_ENDPOINT:-http://mock-segment:9999}
       - APP_ENTITLEMENT_ID=${APP_ENTITLEMENT_ID}
@@ -409,7 +414,9 @@ services:
     profiles:
       - execution-plane
     build:
-      context: ../syntara-execution-plane
+      # Overridable for CI, where the Execution Plane checkout lives inside the
+      # workflow workspace instead of next to this repository.
+      context: ${EP_BUILD_CONTEXT:-../syntara-execution-plane}
       dockerfile: ./Containerfile
     image: ${EP_IMAGE:-localhost/execution-plane:latest}
     command: [alembic, -c, alembic.ini, upgrade, head]
@@ -426,7 +433,9 @@ services:
     profiles:
       - execution-plane
     build:
-      context: ../syntara-execution-plane
+      # Overridable for CI, where the Execution Plane checkout lives inside the
+      # workflow workspace instead of next to this repository.
+      context: ${EP_BUILD_CONTEXT:-../syntara-execution-plane}
       dockerfile: ./Containerfile
     image: ${EP_IMAGE:-localhost/execution-plane:latest}
     restart: unless-stopped
@@ -482,7 +491,9 @@ services:
     profiles:
       - execution-plane
     build:
-      context: ../syntara-execution-plane
+      # Overridable for CI, where the Execution Plane checkout lives inside the
+      # workflow workspace instead of next to this repository.
+      context: ${EP_BUILD_CONTEXT:-../syntara-execution-plane}
       dockerfile: ./Containerfile
     image: ${EP_IMAGE:-localhost/execution-plane:latest}
     restart: unless-stopped

@@ -51,6 +51,12 @@ mocks only EP HTTP responses. The live role-grant/revocation case is
 Against an existing deployment, set `APP_BASE_URL` and `EP_API_URL` and use
 `test-e2e` with the same target. The deployment must have an execution target.
 
+`test-e2e-ep` is about the *test run*, not the product: the operator always
+deploys the Execution Plane, but the EP-backed e2e tests skip unless `EP_API_URL`
+is set, and that target is what brings up a local EP (compose services plus a
+kind cluster registered as a dispatch target). It needs `kind` and the
+`syntara-execution-plane` checkout next to this repository.
+
 ### Target payloads
 
 `POST` and `PATCH` accept `name`, `placement`, `labels`, and `is_default`, mapped
