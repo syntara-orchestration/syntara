@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 from uuid import uuid4
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
@@ -854,6 +854,149 @@ class TestGenericAgentStructuredOutputWithTools:
         mock_extraction_llm.ainvoke.assert_not_called()
         # The tool-call message is preserved so the graph routes to the ToolNode.
         assert result_state["messages"][-1] is standard_message
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_extraction_retry_preserves_mid_loop_tool_history(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """A retry on a re-entered node replays the full tool-loop conversation.
+
+        The node-entry conversation of a graph re-entry carries the tool-call
+        history (AIMessage with tool_calls followed by its ToolMessage); the
+        restore must preserve it so the retry replays a request the provider
+        accepts, instead of the failed attempt's final answer message.
+        """
+        sample_state["response_schema"] = server_info_schema
+        tool_call_message = AIMessage(
+            content="",
+            tool_calls=[{"id": "call-0", "name": "test_tool", "args": {"query": "server-01"}}],
+        )
+        tool_result_message = ToolMessage(content="tool result", tool_call_id="call-0")
+        sample_state["messages"] = [
+            HumanMessage(content="Extract server information"),
+            tool_call_message,
+            tool_result_message,
+        ]
+
+        attempt_one_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        attempt_two_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 110, "output_tokens": 60, "total_tokens": 170},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(side_effect=[attempt_one_message, attempt_two_message])
+
+        valid_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        extraction_invalid_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        extraction_valid_raw = AIMessage(
+            content='{"hostname":"server-01"}',
+            usage_metadata={"input_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            side_effect=[
+                {"raw": extraction_invalid_raw, "parsed": {}, "parsing_error": None},
+                {"raw": extraction_valid_raw, "parsed": valid_output, "parsing_error": None},
+            ]
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == valid_output
+
+        # The retry's request replays the node-entry tool-loop conversation:
+        # system, human prompt, the tool call, and its result — without the
+        # failed attempt's final AIMessage.
+        second_call_messages = mock_llm.bind_tools.return_value.ainvoke.call_args_list[1].args[0]
+        assert len(second_call_messages) == 4
+        assert isinstance(second_call_messages[2], AIMessage)
+        assert second_call_messages[2] is tool_call_message
+        assert isinstance(second_call_messages[3], ToolMessage)
+        assert second_call_messages[3] is tool_result_message
+        assert attempt_one_message not in second_call_messages
+
+    @pytest.mark.asyncio
+    async def test_node_token_log_returns_delta_not_channel_value(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """The returned token log is a delta: the state graph merges it with operator.add.
+
+        Calling execute_as_node directly bypasses the graph's reducer, so token
+        tests cannot catch an append-versus-overwrite regression that would
+        double-count entries on tool-loop re-entries. The returned log must
+        contain only entries billed during this node execution; the channel
+        value from earlier executions is merged in by the reducer.
+        """
+        sample_state["response_schema"] = server_info_schema
+        # Channel value from a hypothetical earlier node execution.
+        incoming_entry = {
+            "input_tokens": 70,
+            "output_tokens": 10,
+            "usage_details": {"input_tokens": 70, "output_tokens": 10, "total_tokens": 80},
+        }
+        sample_state["llm_token_usage_log"] = [dict(incoming_entry)]
+
+        standard_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        valid_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        extraction_raw = AIMessage(
+            content='{"hostname":"server-01"}',
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            return_value={"raw": extraction_raw, "parsed": valid_output, "parsing_error": None}
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        # The node returns only its own delta — the incoming entry must not be
+        # repeated, or the operator.add merge would double-count it.
+        assert result_state["llm_token_usage_log"] == [
+            {
+                "input_tokens": 100,
+                "output_tokens": 50,
+                "usage_details": {"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+            },
+            {
+                "input_tokens": 40,
+                "output_tokens": 15,
+                "usage_details": {"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+            },
+        ]
+
+        # Simulate the state graph's operator.add merge: each billed call is
+        # counted exactly once across the whole invocation.
+        merged_log = [incoming_entry, *result_state["llm_token_usage_log"]]
+        assert len(merged_log) == 3
 
 
 class TestGenericAgentTokenTracking:
