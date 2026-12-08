@@ -2,8 +2,11 @@ import { ActivityTypeEnum, EdgeHandleEnum } from '@syntara/contracts'
 
 import type { EdgeConnection } from '../routes/builder/types/edge'
 import { isSwitchCasePort } from '../routes/builder/utils/switchCaseHelpers'
+import { truncateToMaxUtf16Length, truncateWithSuffix } from '../utils/truncateToMaxUtf16Length'
 
 import type { Activity } from './workflowStoreTypes'
+
+const DUPLICATE_ACTIVITY_NAME_MAX_LEN = 255
 
 /**
  * Collect all activity IDs from a flat list.
@@ -193,6 +196,22 @@ export function reorderActivities(activities: Activity[], edges: EdgeConnection[
   })
 
   return reorderedActivities
+}
+
+export function buildDuplicateActivityName(
+  originalName: string | undefined,
+  existingNames: ReadonlySet<string>
+): string {
+  const baseName = truncateToMaxUtf16Length(`Copy of ${originalName ?? 'Node'}`, DUPLICATE_ACTIVITY_NAME_MAX_LEN)
+  let uniqueName = baseName
+  if (existingNames.has(uniqueName)) {
+    let suffix = 2
+    while (existingNames.has(truncateWithSuffix(baseName, String(suffix), DUPLICATE_ACTIVITY_NAME_MAX_LEN))) {
+      suffix++
+    }
+    uniqueName = truncateWithSuffix(baseName, String(suffix), DUPLICATE_ACTIVITY_NAME_MAX_LEN)
+  }
+  return uniqueName
 }
 
 export function remapSwitchEdges(
