@@ -533,6 +533,81 @@ class TestAAPWorkflowDispatch:
         assert exc_info.value.non_retryable is True
         assert "workflow_job_status" in str(exc_info.value.message)
 
+    @pytest.mark.asyncio
+    async def test_terminal_work_item_failure_emits_audit_event(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A work item already failed at the dispatch read emits the AAP failure event.
+
+        The work never becomes asynchronous, so the callback path's AAP
+        failure handling cannot run; the dispatch path must emit it.
+        """
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [{"status": "failed", "result": {"error": "launch rejected"}}],
+        )
+        input_config = _valid_input_config()
+
+        with patch.object(aap_result_module, "emit_failed") as emit_failed:
+            with pytest.raises(ApplicationError) as exc_info:
+                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+
+        assert exc_info.value.type == "ExecutionPlaneWorkFailed"
+        assert exc_info.value.non_retryable is True
+        assert emit_failed.call_count == 1
+        assert emit_failed.call_args.args[0] == UUID(EXECUTION_ID)
+        assert emit_failed.call_args.args[1] == 7
+        assert emit_failed.call_args.kwargs["job_status"] == "failed"
+        assert emit_failed.call_args.kwargs["error_message"] == "launch rejected"
+        assert emit_failed.call_args.kwargs["job_id"] is None
+
+    @pytest.mark.asyncio
+    async def test_terminal_work_item_failure_uses_workload_metadata(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A terminal work item carrying job metadata attributes the audit event to it."""
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "failed",
+                    "result": {
+                        "output": {
+                            "status": "failed",
+                            "error": "child job failed",
+                            "workflow_job_id": 42,
+                            "workflow_job_status": "error",
+                            "workflow_job_url": "https://aap.example.com/jobs/42",
+                        }
+                    },
+                }
+            ],
+        )
+        input_config = _valid_input_config()
+
+        with patch.object(aap_result_module, "emit_failed") as emit_failed:
+            with pytest.raises(ApplicationError):
+                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+
+        assert emit_failed.call_count == 1
+        assert emit_failed.call_args.kwargs["job_id"] == 42
+        assert emit_failed.call_args.kwargs["job_status"] == "error"
+        assert emit_failed.call_args.kwargs["job_url"] == "https://aap.example.com/jobs/42"
+        assert emit_failed.call_args.kwargs["error_message"] == "child job failed"
+
+    @pytest.mark.asyncio
+    async def test_terminal_work_item_cancellation_emits_audit_event(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A work item cancelled before execution emits the AAP failure event."""
+        monkeypatch.setattr(_FakeEPClient, "responses", [{"status": "cancelled", "result": {}}])
+        input_config = _valid_input_config()
+
+        with patch.object(aap_result_module, "emit_failed") as emit_failed:
+            with pytest.raises(ApplicationError) as exc_info:
+                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+
+        assert exc_info.value.type == "ExecutionPlaneWorkCancelled"
+        assert emit_failed.call_count == 1
+        assert emit_failed.call_args.kwargs["job_status"] == "cancelled"
+        assert emit_failed.call_args.kwargs["error_message"] == "Execution Plane work was cancelled before execution"
+
 
 class TestAAPWorkflowAuditEvents:
     """Audit events are derived from the projected result."""

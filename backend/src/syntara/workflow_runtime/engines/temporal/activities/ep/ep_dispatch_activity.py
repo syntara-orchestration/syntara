@@ -60,6 +60,26 @@ _CREDENTIAL_BINDINGS_FIELD = "credential_bindings"
 _CREDENTIAL_ID_FIELD = "credential_id"
 
 
+class ExecutionPlaneWorkTerminalError(ApplicationError):
+    """A work item reached a terminal failed/cancelled state synchronously.
+
+    Raised by ``_result_for_work_state`` when the first work-item read (or a
+    read during submission retry) already reports a terminal state, so the
+    work never becomes asynchronous and no completion callback will arrive.
+    Carries the terminal state and the work-item result so callers that own
+    workload-specific audit handling (the AAP workflow dispatch activity)
+    can react before the error propagates. Temporal serializes it as a plain
+    ``ApplicationError`` — the type string and non-retryable flag are
+    unchanged for script activities and workflow error handling.
+    """
+
+    def __init__(self, state: str, result: dict[str, Any], message: str, error_type: str) -> None:
+        """Record the terminal state and the work-item result payload."""
+        super().__init__(message, result, type=error_type, non_retryable=True)
+        self.state = state
+        self.work_result = result
+
+
 def _workload_inputs(input_config: dict[str, Any]) -> dict[str, Any]:
     """Return only fields that belong to the plugin action contract."""
     return {
@@ -224,12 +244,13 @@ def _result_for_work_state(state: str, response: dict[str, Any]) -> dict[str, An
 
     if state in {"failed", "cancelled"}:
         result = response.get("result") or {}
+        result = result if isinstance(result, dict) else {}
         error_message = str(result.get("error", "Execution Plane work failed"))
         error_type = str(result.get("error_type", "ExecutionPlaneWorkFailed"))
         if state == "cancelled":
             error_message = "Execution Plane work was cancelled before execution"
             error_type = "ExecutionPlaneWorkCancelled"
-        raise ApplicationError(error_message, result, type=error_type, non_retryable=True)
+        raise ExecutionPlaneWorkTerminalError(state, result, error_message, error_type)
     return None
 
 

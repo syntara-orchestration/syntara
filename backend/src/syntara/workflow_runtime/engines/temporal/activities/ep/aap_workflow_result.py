@@ -17,6 +17,7 @@ from syntara.workflow_runtime.engines.temporal.activities.output_mapping import 
 from syntara.workflows.audit.aap_job_execution import emit_completed, emit_failed, emit_launched
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from uuid import UUID
 
 NODE_TYPE = "aap_workflow_job_template"
@@ -46,6 +47,43 @@ class AAPWorkflowProjection:
     output: AAPWorkflowJobTemplateOutput
     result_payload: dict[str, Any]
     error: ApplicationError | None
+
+
+def emit_aap_terminal_work_item_failure(
+    work_item_result: Mapping[str, Any] | None,
+    *,
+    execution_uuid: UUID | None,
+    template_id: int | None,
+    actor_id: UUID | None,
+    duration_ms: int,
+    cancelled: bool,
+    fallback_message: str,
+) -> None:
+    """Emit the AAP job-failed audit event for a terminal (non-completed) work item.
+
+    Covers the outcomes that never reach the result projection: an EP-level
+    ``failed``/``cancelled``/reconciliation-required completion on the callback
+    path, and a work item already terminal at the synchronous dispatch read.
+    Job metadata comes from the workload output when the Action produced one;
+    the emitters no-op without a known template id, matching name-based
+    dispatches.
+    """
+    result: Mapping[str, Any] = work_item_result or {}
+    workload = result.get("output")
+    workload = workload if isinstance(workload, dict) else {}
+    job_id = workload.get("workflow_job_id")
+    job_url = workload.get("workflow_job_url")
+    emit_failed(
+        execution_uuid,
+        template_id,
+        job_status=str(workload.get("workflow_job_status") or ("cancelled" if cancelled else "failed")),
+        duration_ms=duration_ms,
+        node_type=NODE_TYPE,
+        job_id=job_id if isinstance(job_id, int) else None,
+        job_url=job_url if isinstance(job_url, str) else None,
+        error_message=str(workload.get("error") or fallback_message),
+        actor_id=actor_id,
+    )
 
 
 def project_aap_workflow_result(

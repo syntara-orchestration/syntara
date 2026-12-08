@@ -32,10 +32,9 @@ from syntara.execution_plane.registry.repository import (
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import (
-    NODE_TYPE,
+    emit_aap_terminal_work_item_failure,
     project_aap_workflow_result,
 )
-from syntara.workflows.audit.aap_job_execution import emit_failed
 
 if TYPE_CHECKING:
     from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
@@ -279,28 +278,20 @@ class CompletionCommandHandler:
         dispatches.
         """
         echoed_context = runtime_context or {}
-        raw_output = result.get("output")
-        workload: dict[str, Any] = raw_output if isinstance(raw_output, dict) else {}
-        job_id = workload.get("workflow_job_id")
-        job_url = workload.get("workflow_job_url")
         started_at = await self._aap_activity_started_at(context, resolution)
         duration_ms = int((datetime.now(UTC) - started_at).total_seconds() * 1000) if started_at is not None else 0
         if status is CompletionStatus.CANCELLED:
-            fallback_status = "cancelled"
             fallback_message = "Execution Plane work was cancelled before execution"
         else:
-            fallback_status = "failed"
             fallback_message = str(result.get("error") or "Execution Plane work failed")
-        emit_failed(
-            resolution.execution.id,
-            cast("int | None", echoed_context.get("aapJobTemplateId")),
-            job_status=str(workload.get("workflow_job_status") or fallback_status),
-            duration_ms=duration_ms,
-            node_type=NODE_TYPE,
-            job_id=job_id if isinstance(job_id, int) else None,
-            job_url=job_url if isinstance(job_url, str) else None,
-            error_message=str(workload.get("error") or fallback_message),
+        emit_aap_terminal_work_item_failure(
+            result,
+            execution_uuid=resolution.execution.id,
+            template_id=cast("int | None", echoed_context.get("aapJobTemplateId")),
             actor_id=resolution.execution.created_by,
+            duration_ms=duration_ms,
+            cancelled=status is CompletionStatus.CANCELLED,
+            fallback_message=fallback_message,
         )
 
     async def _complete_aap_activity(

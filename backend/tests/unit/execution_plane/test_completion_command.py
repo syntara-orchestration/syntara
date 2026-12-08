@@ -790,7 +790,7 @@ async def test_aap_ep_failed_completion_emits_audit_event_and_fails_activity(aap
         }
     }
 
-    with patch.object(command_completion, "emit_failed") as emit_failed:
+    with patch.object(aap_result_module, "emit_failed") as emit_failed:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
             response = await client.post("/api/execution_plane/v1/commands", json=body)
 
@@ -823,7 +823,7 @@ async def test_aap_ep_cancelled_completion_emits_audit_event_and_cancels_activit
     # Cancellation before execution produces no workload output at all.
     body["command"]["payload"]["result"] = {"error": "cancelled"}
 
-    with patch.object(command_completion, "emit_failed") as emit_failed:
+    with patch.object(aap_result_module, "emit_failed") as emit_failed:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
             response = await client.post("/api/execution_plane/v1/commands", json=body)
 

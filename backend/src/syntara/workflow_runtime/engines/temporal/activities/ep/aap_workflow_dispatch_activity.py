@@ -21,8 +21,14 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.workflow_core.models import AAPWorkflowJobTemplateExecutorParameters
 from syntara.workflow_runtime.engines.temporal.activities.common import HEARTBEAT_STOP_MONITOR
-from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import project_aap_workflow_result
-from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import _dispatch_to_ep
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import (
+    emit_aap_terminal_work_item_failure,
+    project_aap_workflow_result,
+)
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
+    ExecutionPlaneWorkTerminalError,
+    _dispatch_to_ep,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -148,15 +154,30 @@ async def execute_aap_workflow_ep_activity(
         msg = "AAP workflow activity requires a canvas node ID"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
-    result = await _dispatch_to_ep(
-        dispatch_config,
-        output_config,
-        execution_uuid,
-        canvas_node_id,
-        None,
-        _PLUGIN_NAME,
-        runtime_context_additions=runtime_context,
-    )
+    try:
+        result = await _dispatch_to_ep(
+            dispatch_config,
+            output_config,
+            execution_uuid,
+            canvas_node_id,
+            None,
+            _PLUGIN_NAME,
+            runtime_context_additions=runtime_context,
+        )
+    except ExecutionPlaneWorkTerminalError as exc:
+        # A work item already terminal at the dispatch read never becomes
+        # asynchronous, so the callback path's AAP failure handling never
+        # runs. Emit the audit event here before propagating the outcome.
+        emit_aap_terminal_work_item_failure(
+            exc.work_result,
+            execution_uuid=execution_uuid,
+            template_id=template_id,
+            actor_id=actor_id,
+            duration_ms=int((time.time() - start_time) * 1000),
+            cancelled=exc.state == "cancelled",
+            fallback_message=str(exc.message),
+        )
+        raise
     if result is None:
         # The work item was accepted; completion arrives through the
         # AO-owned callback path.
