@@ -384,8 +384,8 @@ describe('BuilderContent - Delete Workflow', () => {
     const configuredScriptActivity = {
       id: 'script-1',
       name: 'Configured script',
-      type: ActivityTypeEnum.SCRIPT,
-      parameters: { language: 'python', code: 'print("keep this configuration")' },
+      type: ActivityTypeEnum.SCRIPT_PYTHON,
+      parameters: { code: 'print("keep this configuration")' },
     } satisfies Activity
 
     function workflowWithActivity(activity: Activity): WorkflowWithVersion {
