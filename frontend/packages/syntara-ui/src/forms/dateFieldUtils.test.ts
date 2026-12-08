@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  getInvalidDateComponents,
   isDateFieldDateAndTimezoneWithoutTime,
   isSoleIncludedDateComponent,
   isSupportedRfc3339DateFieldCombination,
@@ -27,6 +28,55 @@ describe('dateFieldUtils', () => {
         include_timezone: false,
       })
     ).toBe(true)
+  })
+
+  it('marks only missing included components when a date field is incomplete', () => {
+    expect(getInvalidDateComponents(true, { time: '14:30' }, ['date', 'time', 'timezone'])).toEqual([
+      'date',
+      'timezone',
+    ])
+  })
+
+  it('marks a missing time without marking the completed timezone', () => {
+    expect(getInvalidDateComponents(true, { timezone: 'America/New_York' }, ['time', 'timezone'])).toEqual(['time'])
+  })
+
+  it('marks a missing timezone without marking the completed time', () => {
+    expect(getInvalidDateComponents(true, { time: '14:30' }, ['time', 'timezone'])).toEqual(['timezone'])
+  })
+
+  it('marks a missing date component', () => {
+    expect(getInvalidDateComponents(true, {}, ['date'])).toEqual(['date'])
+  })
+
+  it('marks only malformed included components', () => {
+    expect(
+      getInvalidDateComponents(true, { date: 'not-a-date', time: '14:30', timezone: 'Mars/Olympus' }, [
+        'date',
+        'time',
+        'timezone',
+      ])
+    ).toEqual(['date', 'timezone'])
+  })
+
+  it('marks a malformed component and blank included components together', () => {
+    expect(
+      getInvalidDateComponents(true, { date: '2026-02-31', time: '', timezone: null }, ['date', 'time', 'timezone'])
+    ).toEqual(['date', 'time', 'timezone'])
+  })
+
+  it('marks all included components when an error has no invalid component value', () => {
+    expect(
+      getInvalidDateComponents(true, { date: '2026-02-28', time: '14:30', timezone: 'America/New_York' }, [
+        'date',
+        'time',
+        'timezone',
+      ])
+    ).toEqual(['date', 'time', 'timezone'])
+  })
+
+  it('does not mark date components when the field has no error', () => {
+    expect(getInvalidDateComponents(false, {}, ['date', 'time', 'timezone'])).toEqual([])
   })
 
   it('detects date and timezone without time', () => {

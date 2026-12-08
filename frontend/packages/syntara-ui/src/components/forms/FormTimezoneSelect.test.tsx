@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { FormFieldError } from '../FormFieldError'
+
 import { FormTimezoneSelect } from './FormTimezoneSelect'
 
 describe('FormTimezoneSelect', () => {
@@ -31,6 +33,27 @@ describe('FormTimezoneSelect', () => {
 
     await user.click(input)
     expect(input).toHaveValue('')
+  })
+
+  it('exposes the invalid state and associated helper text', async () => {
+    const { container } = render(
+      <div>
+        <FormTimezoneSelect
+          id="tz-select"
+          value=""
+          onChange={vi.fn()}
+          ariaLabel="Time zone"
+          validated="error"
+          describedBy="timezone-error"
+        />
+        <FormFieldError id="timezone-error" message="Select a time zone." />
+      </div>
+    )
+
+    const input = screen.getByRole('textbox', { name: 'Time zone' })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAttribute('aria-describedby', 'timezone-error')
+    expect(await axe(container)).toHaveNoViolations()
   })
 
   it('has no accessibility violations', async () => {

@@ -16,6 +16,8 @@ type FormDateValueInputsProps = Readonly<{
   idPrefix: string
   isDisabled?: boolean
   validated?: 'error' | 'default'
+  invalidComponents?: readonly DateComponentName[]
+  describedBy?: string
   dateAriaLabel?: string
   timeAriaLabel?: string
   timezoneAriaLabel?: string
@@ -62,6 +64,8 @@ export function FormDateValueInputs({
   idPrefix,
   isDisabled,
   validated = 'default',
+  invalidComponents,
+  describedBy,
   dateAriaLabel = 'Date',
   timeAriaLabel = 'Time',
   timezoneAriaLabel = 'Time zone',
@@ -72,6 +76,9 @@ export function FormDateValueInputs({
   const isoDate = readComponent(value, 'date')
   const timeValue = readComponent(value, 'time')
   const timezoneValue = readComponent(value, 'timezone')
+  const invalidComponentSet = new Set(invalidComponents ?? (validated === 'error' ? included : []))
+  const componentValidated = (name: DateComponentName): 'error' | 'default' =>
+    invalidComponentSet.has(name) ? 'error' : 'default'
 
   const handleTimeChange = useCallback<NonNullable<TimePickerProps['onChange']>>(
     (...args) => {
@@ -116,7 +123,9 @@ export function FormDateValueInputs({
                   aria-label={dateAriaLabel}
                   inputProps={{
                     id: `${idPrefix}-date`,
-                    validated,
+                    validated: componentValidated('date'),
+                    'aria-invalid': invalidComponentSet.has('date') || undefined,
+                    'aria-describedby': describedBy,
                     onBlur,
                   }}
                   appendTo={() => document.body}
@@ -131,6 +140,12 @@ export function FormDateValueInputs({
                   time={to12HourTimeString(timeValue)}
                   onChange={handleTimeChange}
                   isDisabled={isDisabled}
+                  inputProps={{
+                    validated: componentValidated('time'),
+                    'aria-invalid': invalidComponentSet.has('time') || undefined,
+                    'aria-describedby': describedBy,
+                    onBlur,
+                  }}
                   menuAppendTo="parent"
                   width="100%"
                 />
@@ -146,6 +161,8 @@ export function FormDateValueInputs({
             value={timezoneValue}
             onChange={(tz) => onChange(mergeComponent(value, 'timezone', tz, included))}
             isDisabled={isDisabled}
+            validated={componentValidated('timezone')}
+            describedBy={describedBy}
             ariaLabel={timezoneAriaLabel}
           />
         </StackItem>

@@ -2,7 +2,7 @@ import { Checkbox } from '@patternfly/react-core'
 import type { FormField } from '@syntara/contracts'
 import { useController } from 'react-hook-form'
 
-import { includedDateComponents, type DateValueShape } from '../../../forms/dateFieldUtils'
+import { getInvalidDateComponents, includedDateComponents, type DateValueShape } from '../../../forms/dateFieldUtils'
 import type { DateSubmissionValue, FormSubmissionInput } from '../../../forms/formTypes'
 import { FormFieldError } from '../../FormFieldError'
 import { FormDateValueInputs } from '../FormDateValueInputs'
@@ -125,20 +125,26 @@ export function SynDynamicFormDateField({
       isRequired={isRequired}
       hint={hint}
     >
-      {({ field: rhfField, fieldState }) => (
-        <FormDateValueInputs
-          included={included}
-          value={rhfField.value && typeof rhfField.value === 'object' ? rhfField.value : null}
-          onChange={(next) => rhfField.onChange(toSubmissionDateValue(next))}
-          onBlur={rhfField.onBlur}
-          idPrefix={fieldId}
-          isDisabled={isDisabled}
-          validated={fieldState.error ? 'error' : 'default'}
-          dateAriaLabel={`${field.label} date`}
-          timeAriaLabel={`${field.label} time`}
-          timezoneAriaLabel={`${field.label} time zone`}
-        />
-      )}
+      {({ field: rhfField, fieldState, describedBy }) => {
+        const value = rhfField.value && typeof rhfField.value === 'object' ? rhfField.value : null
+        const invalidComponents = getInvalidDateComponents(Boolean(fieldState.error), value, included)
+
+        return (
+          <FormDateValueInputs
+            included={included}
+            value={value}
+            onChange={(next) => rhfField.onChange(toSubmissionDateValue(next))}
+            onBlur={rhfField.onBlur}
+            idPrefix={fieldId}
+            isDisabled={isDisabled}
+            invalidComponents={invalidComponents}
+            describedBy={describedBy}
+            dateAriaLabel={`${field.label} date`}
+            timeAriaLabel={`${field.label} time`}
+            timezoneAriaLabel={`${field.label} time zone`}
+          />
+        )
+      }}
     </SynFormField>
   )
 }
