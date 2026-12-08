@@ -1,0 +1,9 @@
+---
+title: Validate the shared changelog fragment workflow pin
+type:
+  - changed
+breaking: false
+summary: >-
+  Temporary fragment in a throwaway PR to exercise the changelog fragment
+  enforcement workflow against the newly pinned ansible/actions reusable
+  workflow. This PR is closed once the validation run completes.
