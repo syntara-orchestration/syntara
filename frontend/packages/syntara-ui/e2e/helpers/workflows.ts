@@ -57,6 +57,15 @@ export async function triggerLayout(page: Page) {
 
 export { clickNode, clickStep, layoutCanvas } from './canvas-interaction'
 
+/** Confirms the builder canvas "Delete step?" dialog after choosing Delete from a step kebab menu. */
+export async function confirmWorkflowStepDeleteDialog(page: Page) {
+  const deleteDialog = page.getByRole('dialog')
+  await expect(deleteDialog).toBeVisible()
+  await expect(deleteDialog.getByRole('heading', { name: /Delete step\?/ })).toBeVisible()
+  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(deleteDialog).not.toBeVisible()
+}
+
 export async function closeStepEditorPanel(page: Page) {
   // The step editor cancel button has different aria-labels depending on mode:
   //   edit mode  → "Cancel without saving"
@@ -519,7 +528,7 @@ export async function createBasicWorkflow(page: Page, workflowName: string, acti
   await ensureProject(page)
 
   await page.goto(toAppUrl('/workflow-builder/new'))
-  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   // Add manual trigger
   await page.getByRole('button', { name: 'Manual trigger' }).click()
@@ -552,7 +561,7 @@ export async function createBasicWorkflow(page: Page, workflowName: string, acti
 export async function startWorkflowWithTrigger(page: Page) {
   await ensureProject(page)
   await page.goto(toAppUrl('/workflow-builder/new'))
-  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   await selectProjectIfRequired(page)
 
@@ -588,7 +597,7 @@ export async function createWorkflowWithTrigger(page: Page, workflowName: string
   await ensureProject(page)
 
   await page.goto(toAppUrl('/workflow-builder/new'))
-  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Manual trigger' }).click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Manual trigger')
@@ -735,7 +744,7 @@ export async function verifyStepVisible(page: Page, stepName: string) {
 export async function navigateToApiActionForm(page: Page) {
   await ensureProject(page)
   await page.goto(toAppUrl('/workflow-builder/new'))
-  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   await selectProjectIfRequired(page)
 

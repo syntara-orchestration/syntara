@@ -78,7 +78,7 @@ async function createPendingApproval(
   // Wait for the approval record to be queryable in the listing API before returning.
   // There is a brief async gap between the execution reaching "paused" and the approval
   // appearing in the approvals index — polling here prevents the race in the test setup.
-  await pollApprovalVisible(app, approvalName, { timeout: 45_000 })
+  await pollApprovalVisible(app, approvalName, { executionId, timeout: 45_000 })
 
   return { workflowId, approvalName }
 }
@@ -126,7 +126,7 @@ async function createPendingApprovalLight(
 
   if (hasTemporal) {
     await pollExecutionStatus(app, executionId, ['paused'])
-    await pollApprovalVisible(app, approvalName, { timeout: 45_000 })
+    await pollApprovalVisible(app, approvalName, { executionId, timeout: 45_000 })
   }
 
   return { workflowId, approvalName }
@@ -328,8 +328,6 @@ test.describe('Approval Workflow Operations', () => {
     const approval = await createPendingApproval(app)
 
     try {
-      await pollApprovalVisible(app, approval.approvalName)
-
       // Navigate to approvals page
       await app.goto(toAppUrl('/approvals'))
       await expect(app.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
@@ -451,22 +449,25 @@ test.describe('Approval Workflow Operations', () => {
       // Under merge_group / cluster load the checkbox click can fail to register; retry the whole sequence.
       const selectAllCheckbox = table.getByRole('checkbox', { name: /select all/i })
       await expect(selectAllCheckbox).toBeEnabled()
+      await expect(row1.getByRole('checkbox')).toBeEnabled({ timeout: 30_000 })
+      await expect(row2.getByRole('checkbox')).toBeEnabled({ timeout: 30_000 })
+
       const pageHeader = app.getByTestId('page-header')
-      const selectedText = pageHeader.getByText('2 selected')
+      const selectionToolbar = pageHeader.getByRole('toolbar', { name: '2 selected' })
 
       await expect(async () => {
         await selectAllCheckbox.check()
         await expect(selectAllCheckbox).toBeChecked()
         await expect(row1.getByRole('checkbox')).toBeChecked()
         await expect(row2.getByRole('checkbox')).toBeChecked()
-        await expect(selectedText).toBeVisible()
+        await expect(selectionToolbar).toBeVisible()
       }).toPass({ timeout: 45_000, intervals: [500, 1_000, 2_000] })
 
       // Uncheck header checkbox to deselect all
       await selectAllCheckbox.uncheck()
 
       // Verify selection cleared
-      await expect(selectedText).not.toBeVisible()
+      await expect(selectionToolbar).not.toBeVisible()
 
       // Verify all checkboxes are unchecked
       await expect(rows.filter({ hasText: approval1.approvalName }).getByRole('checkbox')).not.toBeChecked()
