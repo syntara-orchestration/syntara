@@ -21,6 +21,7 @@ async def test_http_placement_controls_activity_identity_and_cancellation_tracki
 ) -> None:
     wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
     wf.execution_id = str(uuid4())
+    wf._runtime_settings = {}
     wf._active_ep_nodes = set()
     node = cast("Any", SimpleNamespace(id="http", type=NodeType.HTTP_REQUEST, outputs=None))
     parameters: dict[str, Any] = {"method": "GET", "url": "https://example.com"}

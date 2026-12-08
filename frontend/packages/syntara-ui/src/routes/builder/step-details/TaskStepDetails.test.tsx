@@ -601,7 +601,7 @@ describe('TaskStepDetails Component', () => {
     expect(screen.getByTestId('action-step-form')).toBeInTheDocument()
   })
 
-  it('stores credential_id in snake_case in workflow config (AAP-73929)', async () => {
+  it('stores a generic credential binding in workflow config', async () => {
     const user = userEvent.setup()
     const taskData = {
       type: 'http_request' as const,
@@ -617,10 +617,17 @@ describe('TaskStepDetails Component', () => {
 
     await user.click(screen.getByTestId('submit-api-credential-button'))
 
-    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
-    expect(lastActivityUpdate().parameters).toMatchObject({ credential_id: 'cred-123' })
-    // Must NOT use camelCase — backend looks for credential_id
-    expect(lastActivityUpdate().parameters).not.toHaveProperty('credentialId')
+    expect(mockUpdateActivity).toHaveBeenCalledWith(
+      'task-api-cred',
+      expect.objectContaining({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        parameters: expect.objectContaining({
+          credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'cred-123' }],
+        }),
+      })
+    )
+    const callArgs = mockUpdateActivity.mock.calls[0] as [string, { parameters: Record<string, unknown> }]
+    expect(callArgs[1].parameters).not.toHaveProperty('credential_id')
   })
 
   it('preserves query_params when updating http_request step details', async () => {
@@ -644,7 +651,7 @@ describe('TaskStepDetails Component', () => {
     expect(lastActivityUpdateId()).toBe('task-api-query')
     expect(lastActivityUpdate().parameters).toMatchObject({
       query_params: { page: '1', limit: '10' },
-      credential_id: 'cred-123',
+      credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'cred-123' }],
     })
   })
 

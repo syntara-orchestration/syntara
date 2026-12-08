@@ -387,7 +387,7 @@ describe('ActionStepForm', () => {
       updated_at: '2026-01-01T00:00:00Z',
     }
     const mockSecretUrlCredential = {
-      id: 'cred-webhook',
+      id: '00000000-0000-4000-8000-000000000123',
       name: 'Webhook Endpoint — Prod',
       description: 'Production webhook URL',
       credential_type_id: 'type-secret-url',
@@ -538,7 +538,7 @@ describe('ActionStepForm', () => {
       renderWithHeader(
         <ActionStepForm
           onSubmit={mockOnSubmit}
-          initialData={{ executor: 'http_request', credential_id: 'cred-webhook' }}
+          initialData={{ executor: 'http_request', credential_id: '00000000-0000-4000-8000-000000000123' }}
         />
       )
 
@@ -560,7 +560,12 @@ describe('ActionStepForm', () => {
         expect(mockOnSubmit).toHaveBeenCalledWith(
           expect.objectContaining({
             executor: 'http_request',
-            credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'cred-webhook' }],
+            credential_bindings: [
+              {
+                credential_recipe_id: 'syntara.http.credential',
+                credential_ref: '00000000-0000-4000-8000-000000000123',
+              },
+            ],
           })
         )
       })
@@ -639,7 +644,7 @@ describe('ActionStepForm', () => {
       renderWithHeader(
         <ActionStepForm
           onSubmit={mockOnSubmit}
-          initialData={{ executor: 'http_request', credential_id: 'cred-webhook' }}
+          initialData={{ executor: 'http_request', credential_id: '00000000-0000-4000-8000-000000000123' }}
         />
       )
       expect(screen.getByRole('textbox', { name: 'URL' })).toBeDisabled()

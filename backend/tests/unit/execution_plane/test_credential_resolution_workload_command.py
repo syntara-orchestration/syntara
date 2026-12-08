@@ -763,6 +763,8 @@ async def test_loop_correlation_escapes_like_wildcards_in_node_ids() -> None:
     # "deployXa#iter-N" rows.
     assert "deploy/_a#iter-" in params.values()
     assert "deploy_a#iter-" not in params.values()
+
+
 @pytest.mark.asyncio
 async def test_http_callback_resolves_a_bound_bearer_recipe(
     callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch

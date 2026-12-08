@@ -38,7 +38,7 @@ def test_existing_http_has_no_execution_profile() -> None:
     [
         {"headers": {"Authorization": "secret"}},
         {"url": "https://user:password@example.com"},
-        {"query_params": {"count": 3}},
+        {"query_params": {"count": []}},
     ],
 )
 async def test_unsupported_inputs_fail_before_dispatch(fields: dict[str, Any]) -> None:
