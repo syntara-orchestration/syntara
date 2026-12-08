@@ -49,6 +49,14 @@ def test_resolved_execution_manifest_is_optional_and_identity_checked(monkeypatc
     binding = seeder._load_resolved_execution("ao-task-agent-resolved-execution.json", expected)
     assert binding is not None
     assert binding["bindings"][0]["step_identity"] == expected
+    action = seeder._load_manifest("ao-task-agent.yaml", "ao-task-agent")
+    resolved = binding["bindings"][0]
+    assert resolved["entry_point"] == action["spec"]["runtime"]["entryPoint"]
+    assert resolved["schema_digests"] == {
+        "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
+        "input": "sha256:bfc227c023a89f75341772d20db825f667933551ae561348c2214c8e211ff10c",
+        "output": "sha256:fed2ace7f9e7f76894bfa70fd845ae8e19917aaf89f7232084b614fd935e67ff",
+    }
     with pytest.raises(ValueError, match="wrong Action identity"):
         seeder._load_resolved_execution("ao-task-agent-resolved-execution.json", "other.action")
 
