@@ -116,7 +116,7 @@ class TestCheckBreakingChanges:
                 }
             ],
             "nodes": [],
-            "edges": [{"from": "parent_start", "to": "invoke_child"}],
+            "edges": [],
         }
 
         # Check breaking changes
