@@ -42,7 +42,7 @@ from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUS
 
 logger = structlog.stdlib.get_logger(__name__)
 _MAX_AGENT_TURNS = 32
-_MAX_TOOL_TEXT = 10_000
+_MAX_CALLBACK_TEXT = 10_000
 _MAX_AGENT_PAYLOAD_ITEMS = 256
 _MAX_TOOL_CALLS_PER_TURN = 16
 _MAX_TOOL_ARGUMENT_BYTES = 8_192
@@ -232,9 +232,10 @@ class AgentOperationCommandHandler:
         parsed_output: Any | None = None
         try:
             if mode == "standard":
+                model = llm.bind_tools(selected_tools) if selected_tools else llm
                 raw_result = await record_llm_call(
                     get_metrics_recorder(),
-                    lambda: llm.bind_tools(selected_tools).ainvoke(messages),
+                    lambda: model.ainvoke(messages),
                     model=getattr(llm, "model_name", None),
                 )
                 if len(getattr(raw_result, "tool_calls", []) or []) > _MAX_TOOL_CALLS_PER_TURN:
@@ -335,7 +336,13 @@ class AgentOperationCommandHandler:
                 raise CommandResourceStateError
             wire_tool_calls.append({"tool_call_id": call_id, "handle": handle, "name": name, "arguments": arguments})
             tool_calls.append({"id": call_id, "name": name, "args": arguments, "type": "tool_call"})
-        content = str(getattr(raw_result, "text", "") or "")
+        content = str(getattr(raw_result, "text", "") or "")[:_MAX_CALLBACK_TEXT]
+        if (
+            parsed_output is not None
+            and len(json.dumps(parsed_output, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            > _MAX_CALLBACK_TEXT
+        ):
+            raise CommandResourceStateError
         assistant_message = {"role": "assistant", "content": content, "tool_calls": tool_calls}
         token_entry = (
             GenericAgent._build_token_usage_entry(raw_result)  # noqa: SLF001 -- reuse AO's token usage normalization.
@@ -454,4 +461,4 @@ class AgentOperationCommandHandler:
             if isinstance(tool_message.content, str)
             else json.dumps(tool_message.content, ensure_ascii=False, default=str)
         )
-        return {"content": content[:_MAX_TOOL_TEXT], "is_error": tool_message.status == "error"}
+        return {"content": content[:_MAX_CALLBACK_TEXT], "is_error": tool_message.status == "error"}

@@ -293,6 +293,81 @@ async def test_model_turn_returns_bound_tool_call_and_normalized_usage(monkeypat
 
 
 @pytest.mark.asyncio
+async def test_model_turn_without_selected_tools_does_not_bind_empty_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    llm = MagicMock(
+        model_name="configured-model",
+        bind_tools=MagicMock(),
+        ainvoke=AsyncMock(return_value=AIMessage(content="No tools are needed.")),
+    )
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+
+    result = await operations.AgentOperationCommandHandler._model_turn(
+        cast("ChatOpenAI", llm),
+        [_tool()],
+        ctx,
+        invocation,
+        {"turn_index": 1, "messages": [{"role": "user", "content": "Answer without tools"}], "tools": []},
+    )
+
+    assert result["content"] == "No tools are needed."
+    llm.ainvoke.assert_awaited_once()
+    llm.bind_tools.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_model_turn_bounds_text_returned_by_provider_callback(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _context()
+    invocation = _invocation(ctx)
+    llm = MagicMock(ainvoke=AsyncMock(return_value=AIMessage(content="x" * (operations._MAX_CALLBACK_TEXT + 1))))
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+
+    result = await operations.AgentOperationCommandHandler._model_turn(
+        cast("ChatOpenAI", llm),
+        [],
+        ctx,
+        invocation,
+        {"turn_index": 1, "messages": [{"role": "user", "content": "Return a long answer"}]},
+    )
+
+    assert len(result["content"]) == operations._MAX_CALLBACK_TEXT
+    assert len(result["assistant_message"]["content"]) == operations._MAX_CALLBACK_TEXT
+
+
+@pytest.mark.asyncio
+async def test_model_turn_rejects_oversized_structured_callback_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
+    ctx = _context(response_schema=schema)
+    invocation = _invocation(ctx)
+    structured = SimpleNamespace(
+        ainvoke=AsyncMock(
+            return_value={"raw": AIMessage(content="{}"), "parsed": {"answer": "x" * operations._MAX_CALLBACK_TEXT}}
+        )
+    )
+    llm = MagicMock(with_structured_output=MagicMock(return_value=structured))
+    monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
+    monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
+    monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
+
+    with pytest.raises(CommandResourceStateError):
+        await operations.AgentOperationCommandHandler._model_turn(
+            cast("ChatOpenAI", llm),
+            [],
+            ctx,
+            invocation,
+            {"turn_index": 1, "mode": "structured_direct", "messages": [{"role": "user", "content": "answer"}]},
+        )
+
+
+@pytest.mark.asyncio
 async def test_model_turn_handles_structured_success_and_parse_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
     ctx = _context(response_schema=schema)
@@ -358,6 +433,7 @@ async def test_model_turn_rejects_bad_payload_empty_answer_and_oversized_tool_ca
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
     llm = MagicMock(
         model_name="test",
+        ainvoke=AsyncMock(return_value=AIMessage(content="  ")),
         bind_tools=MagicMock(return_value=SimpleNamespace(ainvoke=AsyncMock(return_value=AIMessage(content="  ")))),
     )
     with pytest.raises(CommandResourceStateError):
@@ -376,7 +452,7 @@ async def test_model_turn_rejects_bad_payload_empty_answer_and_oversized_tool_ca
             [_tool()],
             ctx,
             invocation,
-            {"turn_index": 1, "messages": [{"role": "user"}]},
+            {"turn_index": 1, "messages": [{"role": "user"}], "tools": [{"handle": "tool-1"}]},
         )
 
 
