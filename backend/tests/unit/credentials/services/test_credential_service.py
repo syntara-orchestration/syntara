@@ -1409,6 +1409,21 @@ class TestValidateSSHPrivateKey:
         )
 
 
+class TestValidateCredentialHost:
+    """Tests for credential host URL scheme policy."""
+
+    def test_loopback_http_rejected_when_global_http_disabled(self) -> None:
+        settings = type("S", (), {"credential_allow_http_host": False})()
+        with patch("syntara.credentials.services.credential_service.get_settings", return_value=settings):
+            with pytest.raises(CredentialValidationError, match="scheme must be https"):
+                _validate_field_value("host", "http://localhost", {"type": "string"})
+
+    def test_loopback_http_accepted_when_global_http_enabled(self) -> None:
+        settings = type("S", (), {"credential_allow_http_host": True})()
+        with patch("syntara.credentials.services.credential_service.get_settings", return_value=settings):
+            _validate_field_value("host", "http://localhost", {"type": "string"})
+
+
 class TestAuditEventDispatch:
     """Tests that CredentialService dispatches audit events correctly."""
 

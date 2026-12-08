@@ -22,7 +22,7 @@ function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]'
 }
 
-function isAllowedScheme(url: string, allowHttp: boolean, allowLoopbackHttp = true): boolean {
+function isAllowedScheme(url: string, allowHttp: boolean, allowLoopbackHttp = false): boolean {
   if (allowHttp) return url.startsWith('http://') || url.startsWith('https://')
   try {
     const parsed = new URL(url)
@@ -43,7 +43,7 @@ const mcpServerSchema = z.object({
       ...securityFields,
     })
     .superRefine((data, ctx) => {
-      if (!isAllowedScheme(data.base_url, data.allow_http)) {
+      if (!isAllowedScheme(data.base_url, data.allow_http, true)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: data.allow_http ? 'Must be an HTTP or HTTPS URL' : 'Must be an HTTPS URL',

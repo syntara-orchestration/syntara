@@ -88,10 +88,19 @@ class MCPServerConfigurationInput(IntegrationSecurityMixin):
 
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")  # type: ignore[assignment]
 
+    @property
+    def allow_loopback_http(self) -> bool:
+        """Local MCP servers are the supported loopback HTTP exception."""
+        return True
+
     @model_validator(mode="after")
     def validate_base_url_scheme(self) -> Self:
         """Validate MCP endpoint URL (paths allowed, e.g. /mcp)."""
-        self.base_url = validate_endpoint_url(self.base_url, allow_http=self.allow_http)
+        self.base_url = validate_endpoint_url(
+            self.base_url,
+            allow_http=self.allow_http,
+            allow_loopback_http=self.allow_loopback_http,
+        )
         return self
 
 

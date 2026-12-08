@@ -29,7 +29,7 @@ def _make_config(
     base_url: str | None = "https://api.openai.com",
 ) -> LLMProviderConfiguration:
     """Create a test LLMProviderConfiguration with sensible defaults."""
-    return LLMProviderConfiguration(provider_hint=provider_hint, base_url=base_url)
+    return LLMProviderConfiguration(provider_hint=provider_hint, base_url=base_url, allow_http=True)
 
 
 def _openai_cred(key: str = "sk-test") -> dict[str, Any]:

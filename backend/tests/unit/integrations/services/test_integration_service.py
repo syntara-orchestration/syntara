@@ -91,6 +91,7 @@ class TestCreateIntegration:
                 "integration_type": "llm_provider",
                 "base_url": "http://localhost:11434",
                 "provider_hint": "custom",
+                "allow_http": True,
             },
         )
         result = await integration_service.create_integration(data)
@@ -281,6 +282,7 @@ class TestListIntegrations:
                     "integration_type": "llm_provider",
                     "base_url": "http://localhost:11434",
                     "provider_hint": "custom",
+                    "allow_http": True,
                 },
             )
         )

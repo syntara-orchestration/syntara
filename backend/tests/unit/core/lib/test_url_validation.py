@@ -123,16 +123,17 @@ class TestValidateHostUrl:
         assert validate_host_url("https://[2001:db8::1]:8443") == "https://[2001:db8::1]:8443"
 
     @pytest.mark.parametrize(
-        ("url", "expected"),
+        "url",
         [
-            ("http://localhost:6443", "http://localhost:6443"),
-            ("http://127.0.0.1:6443", "http://127.0.0.1:6443"),
-            ("http://[::1]:6443", "http://[::1]:6443"),
+            "http://localhost:6443",
+            "http://127.0.0.1:6443",
+            "http://[::1]:6443",
         ],
     )
-    def test_http_loopback_allowed_with_default_allow_loopback_http(self, url: str, expected: str) -> None:
-        """Default allow_loopback_http=True keeps host URLs (e.g. AAP) accepting loopback HTTP."""
-        assert validate_host_url(url) == expected
+    def test_http_loopback_rejected_by_default(self, url: str) -> None:
+        """Loopback HTTP requires an explicit caller opt-in."""
+        with pytest.raises(ValueError, match="scheme must be https"):
+            validate_host_url(url)
 
     @pytest.mark.parametrize(
         "url",
@@ -141,6 +142,18 @@ class TestValidateHostUrl:
     def test_http_loopback_rejected_when_loopback_exemption_disabled(self, url: str) -> None:
         with pytest.raises(ValueError, match="scheme must be https"):
             validate_host_url(url, allow_loopback_http=False)
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("http://localhost:6443", "http://localhost:6443"),
+            ("http://127.0.0.1:6443", "http://127.0.0.1:6443"),
+            ("http://[::1]:6443", "http://[::1]:6443"),
+        ],
+    )
+    def test_http_loopback_allowed_with_explicit_opt_in(self, url: str, expected: str) -> None:
+        """Callers supporting local HTTP can explicitly enable the exemption."""
+        assert validate_host_url(url, allow_loopback_http=True) == expected
 
 
 class TestValidateEndpointUrl:
@@ -186,18 +199,14 @@ class TestValidateEndpointUrl:
         with pytest.raises(ValueError, match="scheme must be"):
             validate_endpoint_url("http://remote.example.com:8080")
 
-    def test_http_loopback_exemption_localhost(self) -> None:
-        """HTTP allowed for localhost even when allow_http=False."""
-        assert validate_endpoint_url("http://localhost:8080") == "http://localhost:8080"
+    def test_http_loopback_rejected_by_default(self) -> None:
+        """Endpoint loopback HTTP requires an explicit caller opt-in."""
+        with pytest.raises(ValueError, match="scheme must be https"):
+            validate_endpoint_url("http://localhost:8080")
 
-    def test_http_loopback_exemption_127_range(self) -> None:
-        """HTTP allowed for 127.x.x.x range even when allow_http=False."""
-        assert validate_endpoint_url("http://127.0.0.1:8080") == "http://127.0.0.1:8080"
-        assert validate_endpoint_url("http://127.0.0.2:9090") == "http://127.0.0.2:9090"
-
-    def test_http_loopback_exemption_ipv6(self) -> None:
-        """HTTP allowed for ::1 even when allow_http=False."""
-        assert validate_endpoint_url("http://[::1]:8080") == "http://[::1]:8080"
+    def test_http_loopback_allowed_with_explicit_opt_in(self) -> None:
+        """Endpoint callers supporting local HTTP can explicitly enable the exemption."""
+        assert validate_endpoint_url("http://localhost:8080", allow_loopback_http=True) == "http://localhost:8080"
 
     def test_empty_url_rejected(self) -> None:
         """Empty URL is rejected."""

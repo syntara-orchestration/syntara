@@ -73,7 +73,7 @@ def _is_loopback(hostname: str) -> bool:
     return addr == _LOOPBACK_V6
 
 
-def _parse_and_validate(url: str, *, label: str, allow_http: bool, allow_loopback_http: bool = True) -> ParseResult:
+def _parse_and_validate(url: str, *, label: str, allow_http: bool, allow_loopback_http: bool = False) -> ParseResult:
     """Parse a URL and validate scheme and hostname."""
     url = url.strip() if url else ""
     if not url:
@@ -103,7 +103,7 @@ def _parse_and_validate(url: str, *, label: str, allow_http: bool, allow_loopbac
     return parsed
 
 
-def validate_host_url(url: str, *, allow_http: bool = False, allow_loopback_http: bool = True) -> str:
+def validate_host_url(url: str, *, allow_http: bool = False, allow_loopback_http: bool = False) -> str:
     """Validate and normalize a host URL to scheme://hostname[:port].
 
     Rejects URLs containing paths, query strings, or fragments to prevent
@@ -112,9 +112,8 @@ def validate_host_url(url: str, *, allow_http: bool = False, allow_loopback_http
     Args:
         url: The URL to validate.
         allow_http: If True, allow http:// scheme. Default requires https://.
-        allow_loopback_http: If False, loopback hosts must use https even when
-            ``allow_http`` is False. Integration types that always require TLS
-            (e.g. OpenShift) pass False here.
+        allow_loopback_http: If True, permit loopback hosts to use http:// even
+            when ``allow_http`` is False. Callers must opt in explicitly.
 
     Returns:
         Normalized URL as ``scheme://hostname[:port]`` (port omitted if default).
@@ -133,7 +132,7 @@ def validate_host_url(url: str, *, allow_http: bool = False, allow_loopback_http
     return _normalize_host(parsed)
 
 
-def validate_endpoint_url(url: str, *, allow_http: bool = False) -> str:
+def validate_endpoint_url(url: str, *, allow_http: bool = False, allow_loopback_http: bool = False) -> str:
     """Validate an endpoint URL that may include a path.
 
     Like :func:`validate_host_url` but permits a URL path component, which
@@ -145,7 +144,12 @@ def validate_endpoint_url(url: str, *, allow_http: bool = False) -> str:
         The URL unchanged (not normalized to host-only).
 
     """
-    parsed = _parse_and_validate(url, label="Endpoint URL", allow_http=allow_http)
+    parsed = _parse_and_validate(
+        url,
+        label="Endpoint URL",
+        allow_http=allow_http,
+        allow_loopback_http=allow_loopback_http,
+    )
     _check_disallowed_components(parsed, label="Endpoint URL", allow_path=True)
     return url
 
@@ -155,6 +159,7 @@ def validate_url_no_ssrf(
     *,
     allowed_hosts: Iterable[str] | None = None,
     allow_http: bool = True,
+    allow_loopback_http: bool = False,
 ) -> None:
     """Validate a URL to mitigate SSRF attacks.
 
@@ -180,6 +185,8 @@ def validate_url_no_ssrf(
             pass their own allowlist explicitly via a domain-specific wrapper such as
             ``validate_integration_url_no_ssrf``.
         allow_http: If True, allow the http scheme in addition to https.
+        allow_loopback_http: If True, allow http:// for loopback hosts even when
+            ``allow_http`` is False. Callers must opt in explicitly.
 
     Raises:
         ValueError: If the URL fails validation.
@@ -191,12 +198,7 @@ def validate_url_no_ssrf(
     parsed = urlparse(url)
     hostname = (parsed.hostname or "").lower()
 
-    # Mirror the scheme-layer loopback exception (see _parse_and_validate): loopback hosts
-    # are always permitted over HTTP. Without this, the scheme layer accepts
-    # http://localhost while this SSRF gate rejects it as "scheme 'http' not allowed",
-    # so an allowlisted loopback host with allow_http=False would fail here. Reachability
-    # is still gated by allow_private below, which requires the host to be allowlisted.
-    effective_allow_http = allow_http or _is_loopback(hostname)
+    effective_allow_http = allow_http or (allow_loopback_http and _is_loopback(hostname))
 
     if hostname in allowed:
         validate_safe_url(url, allow_private=True, allow_http=effective_allow_http)
