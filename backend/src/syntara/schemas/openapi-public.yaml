@@ -14,7 +14,7 @@
 openapi: 3.1.0
 info:
   title: Syntara API
-  version: 1.5.0
+  version: 1.6.0
   description: A distributed multi-agent workflow orchestration system
 servers:
   - url: /api/v1
@@ -30710,11 +30710,6 @@ components:
           title: Label
           minLength: 1
           maxLength: 200
-        placeholder:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: Placeholder
         help_text:
           anyOf:
             - type: string
@@ -30753,11 +30748,6 @@ components:
           title: Label
           minLength: 1
           maxLength: 200
-        placeholder:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: Placeholder
         help_text:
           anyOf:
             - type: string

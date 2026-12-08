@@ -26,9 +26,12 @@ const fieldLabelSchema = z.string().min(1).max(FORM_FIELD_LABEL_MAX_LENGTH)
 const formFieldBaseSchema = z.object({
   value_name: fieldValueNameSchema,
   label: fieldLabelSchema,
-  placeholder: z.string().nullable().optional(),
   help_text: z.string().nullable().optional(),
   required: z.boolean().optional(),
+})
+
+const formFieldWithPlaceholderSchema = formFieldBaseSchema.extend({
+  placeholder: z.string().nullable().optional(),
 })
 
 const staticOptionSchema = z.object({
@@ -64,18 +67,18 @@ const optionsSourceSchema = z.discriminatedUnion('source', [
   resolvedOptionsSchema,
 ])
 
-const textFieldSchema = formFieldBaseSchema.extend({
+const textFieldSchema = formFieldWithPlaceholderSchema.extend({
   type: z.literal(FormFieldTypeEnum.TEXT),
   display: z.enum(FormFieldDisplayEnum).default(FormFieldDisplayEnum.SINGLE_LINE),
   default: z.string().nullable().optional(),
 })
 
-const emailFieldSchema = formFieldBaseSchema.extend({
+const emailFieldSchema = formFieldWithPlaceholderSchema.extend({
   type: z.literal(FormFieldTypeEnum.EMAIL),
   default: z.string().nullable().optional(),
 })
 
-const numberFieldSchema = formFieldBaseSchema.extend({
+const numberFieldSchema = formFieldWithPlaceholderSchema.extend({
   type: z.literal(FormFieldTypeEnum.NUMBER),
   default: z.union([z.number(), z.null()]).optional(),
 })
@@ -159,13 +162,13 @@ const dateFieldSchema = formFieldBaseSchema
     }
   })
 
-const dropdownFieldSchema = formFieldBaseSchema.extend({
+const dropdownFieldSchema = formFieldWithPlaceholderSchema.extend({
   type: z.literal(FormFieldTypeEnum.DROPDOWN),
   options: optionsSourceSchema,
   default: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
 })
 
-const multiSelectFieldSchema = formFieldBaseSchema.extend({
+const multiSelectFieldSchema = formFieldWithPlaceholderSchema.extend({
   type: z.literal(FormFieldTypeEnum.MULTI_SELECT),
   options: optionsSourceSchema,
   default: z

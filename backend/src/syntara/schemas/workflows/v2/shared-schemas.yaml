@@ -3019,11 +3019,6 @@ components:
           title: Label
           minLength: 1
           maxLength: 200
-        placeholder:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: Placeholder
         help_text:
           anyOf:
             - type: string
@@ -3063,11 +3058,6 @@ components:
           title: Label
           minLength: 1
           maxLength: 200
-        placeholder:
-          anyOf:
-            - type: string
-            - type: 'null'
-          title: Placeholder
         help_text:
           anyOf:
             - type: string

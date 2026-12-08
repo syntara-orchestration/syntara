@@ -21,7 +21,6 @@ class FormFieldBase(BaseModel):
 
     value_name: str = Field(pattern=FIELD_NAME_PATTERN, max_length=64)
     label: str = Field(min_length=1, max_length=200)
-    placeholder: str | None = None
     help_text: str | None = None
     required: bool = False
 
@@ -30,6 +29,7 @@ class TextField(FormFieldBase):
     """Text field. The backend preserves `display` but does not interpret it."""
 
     type: Literal["text"]
+    placeholder: str | None = None
     display: Literal["single_line", "multi_line", "masked"] = "single_line"
     default: str | None = None
 
@@ -38,6 +38,7 @@ class EmailField(FormFieldBase):
     """Email field."""
 
     type: Literal["email"]
+    placeholder: str | None = None
     default: str | None = None
 
 
@@ -45,6 +46,7 @@ class NumberField(FormFieldBase):
     """Numeric field supporting int or float."""
 
     type: Literal["number"]
+    placeholder: str | None = None
     default: float | int | None = None
 
 
@@ -299,6 +301,7 @@ class DropdownField(FormFieldBase):
     """Dropdown field."""
 
     type: Literal["dropdown"]
+    placeholder: str | None = None
     options: OptionsSource
     default: str | int | float | bool | None = None
 
@@ -326,6 +329,7 @@ class MultiSelectField(FormFieldBase):
     """Multi-select field."""
 
     type: Literal["multi_select"]
+    placeholder: str | None = None
     options: OptionsSource
     default: list[str | int | float | bool] | None = None
 
