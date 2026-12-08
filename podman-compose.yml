@@ -414,7 +414,9 @@ services:
     profiles:
       - execution-plane
     build:
-      context: ../syntara-execution-plane
+      # Overridable for CI, where the Execution Plane checkout lives inside the
+      # workflow workspace instead of next to this repository.
+      context: ${EP_BUILD_CONTEXT:-../syntara-execution-plane}
       dockerfile: ./Containerfile
     image: ${EP_IMAGE:-localhost/execution-plane:latest}
     command: [alembic, -c, alembic.ini, upgrade, head]
@@ -431,7 +433,9 @@ services:
     profiles:
       - execution-plane
     build:
-      context: ../syntara-execution-plane
+      # Overridable for CI, where the Execution Plane checkout lives inside the
+      # workflow workspace instead of next to this repository.
+      context: ${EP_BUILD_CONTEXT:-../syntara-execution-plane}
       dockerfile: ./Containerfile
     image: ${EP_IMAGE:-localhost/execution-plane:latest}
     restart: unless-stopped
@@ -487,7 +491,9 @@ services:
     profiles:
       - execution-plane
     build:
-      context: ../syntara-execution-plane
+      # Overridable for CI, where the Execution Plane checkout lives inside the
+      # workflow workspace instead of next to this repository.
+      context: ${EP_BUILD_CONTEXT:-../syntara-execution-plane}
       dockerfile: ./Containerfile
     image: ${EP_IMAGE:-localhost/execution-plane:latest}
     restart: unless-stopped
