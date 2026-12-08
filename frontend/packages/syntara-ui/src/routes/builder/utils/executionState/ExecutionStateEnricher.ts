@@ -349,9 +349,8 @@ export class ExecutionStateEnricher {
   /**
    * Determine execution status for an edge.
    *
-   * Form prompt branch edges require a terminal source and use the output outcome or explicit
-   * failure routing settings to distinguish between submitted and fallback ports. Other branch
-   * edges retain target-started semantics because their source can remain active while a path runs.
+   * For branching edges (conditional, approval, loop), the edge is "passed" if the target
+   * has started, indicating this branch was actually taken during execution.
    *
    * For converge node outgoing edges, the edge is "passed" if the target has started,
    * showing that execution has moved past the converge point.
@@ -363,6 +362,9 @@ export class ExecutionStateEnricher {
    * This determines visual styling:
    * - Passed edges: Solid line (execution traversed this path)
    * - Pending edges: Dashed line (execution hasn't reached this yet)
+   *
+   * Form prompt branch edges require the prompt to have finished (completed, failed, or cancelled).
+   * When output or failure routing identifies a port, only its matching edge is passed.
    *
    * @param edge - The edge to determine status for
    * @param activityStates - Map of activity states from execution store
