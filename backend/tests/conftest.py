@@ -22,6 +22,7 @@ pytest_plugins = [
     "tests.fixtures.users",
     "tests.fixtures.tools",
     "tests.fixtures.mocks",
+    "tests.fixtures.certificates",
     "tests.fixtures.factories",
     # Cross-layer fixtures: used by shared factories (tests.fixtures.factories)
     # which are consumed by both unit and integration tests.

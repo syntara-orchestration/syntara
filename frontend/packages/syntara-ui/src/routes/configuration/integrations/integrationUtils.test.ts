@@ -13,6 +13,8 @@ import {
 
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
+const OPENSHIFT_CA_CERTIFICATE = '-----BEGIN CERTIFICATE-----\n...'
+
 const integrationDefaults: IntegrationRead = {
   id: 'int-1',
   name: 'Test',
@@ -66,7 +68,11 @@ describe('integrationUtils', () => {
         isExecutionPlaneInfrastructure(
           buildIntegration({
             integration_type: 'openshift',
-            configuration: { integration_type: 'openshift', base_url: 'https://api.openshift.example.com' },
+            configuration: {
+              integration_type: 'openshift',
+              base_url: 'https://api.openshift.example.com',
+              ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+            },
           })
         )
       ).toBe(true)

@@ -767,9 +767,9 @@ export interface components {
       insecure_skip_tls_verify?: boolean
       /**
        * Ca Certificate
-       * @description PEM-encoded CA certificate to trust for this integration's TLS connections.
+       * @description PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.
        */
-      ca_certificate?: string | null
+      ca_certificate: string
     }
     /**
      * DiscoveredLLMModel

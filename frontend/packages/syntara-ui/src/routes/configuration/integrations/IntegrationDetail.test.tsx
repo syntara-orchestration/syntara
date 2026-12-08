@@ -39,6 +39,8 @@ vi.mock('./useItemSelection', () => ({
 
 const mockUseIntegrationModelsState = vi.fn()
 
+const OPENSHIFT_CA_CERTIFICATE = '-----BEGIN CERTIFICATE-----\n...'
+
 vi.mock('./useIntegrationModelsState', () => ({
   useIntegrationModelsState: (...args: unknown[]) =>
     mockUseIntegrationModelsState(...args) as ReturnType<
@@ -512,6 +514,7 @@ describe('IntegrationDetail', () => {
           configuration: {
             integration_type: 'openshift',
             base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
           },
         },
       })
@@ -531,6 +534,7 @@ describe('IntegrationDetail', () => {
           configuration: {
             integration_type: 'openshift',
             base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
           },
         },
       })
@@ -557,6 +561,7 @@ describe('IntegrationDetail', () => {
           configuration: {
             integration_type: 'openshift',
             base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
           },
         },
       })
@@ -600,6 +605,7 @@ describe('IntegrationDetail', () => {
           configuration: {
             integration_type: 'openshift',
             base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
           },
         },
       })

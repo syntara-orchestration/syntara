@@ -19,6 +19,8 @@ vi.mock('../../../client', () => ({
 
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
+const OPENSHIFT_CA_CERTIFICATE = '-----BEGIN CERTIFICATE-----\n...'
+
 type MockMutationCallbacks = {
   onSuccess?: (...args: unknown[]) => void
   onError?: (error: unknown) => void
@@ -184,6 +186,7 @@ describe('useIntegrationActions', () => {
         configuration: {
           integration_type: 'openshift',
           base_url: 'https://api.openshift.example.com',
+          ca_certificate: OPENSHIFT_CA_CERTIFICATE,
         },
       }
       const { result } = renderHook(() => useIntegrationActions(mockRefetch), { wrapper })

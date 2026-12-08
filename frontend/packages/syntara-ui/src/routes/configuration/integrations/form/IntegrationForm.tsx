@@ -206,11 +206,15 @@ function useDiscoverConnection(getValues: () => IntegrationFormData) {
     resetTestState()
 
     const isLLMType = values.integration_type === IntegrationTypeEnum.LLM_PROVIDER
+    const configuration =
+      values.integration_type === IntegrationTypeEnum.OPENSHIFT
+        ? { ...values.configuration, ca_certificate: values.configuration.ca_certificate ?? '' }
+        : values.configuration
     testConnection(
       {
         body: {
           integration_type: values.integration_type,
-          configuration: values.configuration,
+          configuration,
           credential_id: credId ?? undefined,
         },
       },
