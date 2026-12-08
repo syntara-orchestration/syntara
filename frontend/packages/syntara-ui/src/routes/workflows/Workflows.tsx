@@ -236,6 +236,11 @@ export default function Workflows() {
     onSuccess: () => detachPromise(workflowsQuery.refetch()),
   })
 
+  const canManageWorkflows = permissions.canCreate && !selectedProject?.is_builtin
+  const createActionTooltip = selectedProject?.is_builtin
+    ? builtinProjectTooltip('create a workflow')
+    : permissions.tooltips.create
+
   const { headerProjectActions, showWorkflowActions, showImportWorkflow, showToolbar } = useWorkflowsPageToolbar({
     isAllProjects,
     selectedProjectId,
@@ -261,10 +266,8 @@ export default function Workflows() {
             !hasQueryError && showToolbar ? (
               <WorkflowsPageToolbar
                 headerProjectActions={headerProjectActions}
-                canCreate={permissions.canCreate && !selectedProject?.is_builtin}
-                createTooltip={
-                  selectedProject?.is_builtin ? builtinProjectTooltip('create a workflow') : permissions.tooltips.create
-                }
+                canCreate={canManageWorkflows}
+                createTooltip={createActionTooltip}
                 showWorkflowActions={showWorkflowActions}
                 showImportWorkflow={showImportWorkflow}
                 onImportClick={() => setImportDialogOpen(true)}
@@ -285,9 +288,10 @@ export default function Workflows() {
               filterFieldDefinitions={workflowFilterDefinitions}
               onFilterChange={handleFilterChange}
               onClearAllFilters={handleClearAllFilters}
-              createWorkflowTo={
-                permissions.canCreate && !selectedProject?.is_builtin ? AppRoute.WorkflowBuilder.New : undefined
-              }
+              createWorkflowTo={canManageWorkflows ? AppRoute.WorkflowBuilder.New : undefined}
+              onImportWorkflow={() => setImportDialogOpen(true)}
+              importWorkflowDisabled={!canManageWorkflows}
+              importWorkflowTooltip={createActionTooltip}
               footer={getFooterProps(workflowsQuery.data)}
               getSortParams={getSortParams}
               isAllProjects={isAllProjects}
