@@ -14,6 +14,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 
 if TYPE_CHECKING:
@@ -26,6 +27,7 @@ if not os.environ.get("APP_BASE_URL"):
 
 from orchestrator_test_sdk.e2e import unique_name
 from orchestrator_test_sdk.e2e.fixtures import MCP_PROVIDER_URL
+from orchestrator_test_sdk.e2e.tls import e2e_ssl_context
 from syntara_api_client.models.aap_configuration import AAPConfiguration
 from syntara_api_client.models.credential_create import CredentialCreate
 from syntara_api_client.models.credential_create_inputs import CredentialCreateInputs
@@ -154,11 +156,18 @@ def _aap_create(name: str | None = None, management_credential_id: UUID | None =
     )
 
 
-def _openshift_create(name: str | None = None, management_credential_id: UUID | None = None) -> IntegrationCreate:
+def _openshift_create(
+    ca_certificate: str,
+    name: str | None = None,
+    management_credential_id: UUID | None = None,
+) -> IntegrationCreate:
     return IntegrationCreate(
         name=name or unique_name("e2e-openshift"),
         integration_type=IntegrationType.OPENSHIFT,
-        configuration=OpenShiftConfiguration(base_url="https://93.184.216.34:6443"),
+        configuration=OpenShiftConfiguration(
+            base_url="https://93.184.216.34:6443",
+            ca_certificate=ca_certificate,
+        ),
         management_credential_id=management_credential_id,
     )
 
@@ -191,13 +200,22 @@ class TestCreateIntegration:
         syntara_api: SyntaraApiRegistry,
         integration_factory: Callable[..., dict[str, Any]],
         e2e_openshift_credential_id: UUID,
+        sample_ca_cert: str,
     ) -> None:
         # Check if previous E2E tests created an OpenShift integration
         existing = syntara_api.integrations.list(integration_type=IntegrationType.OPENSHIFT).assert_and_get().resources
         if not existing:
-            integration_factory(_openshift_create(management_credential_id=e2e_openshift_credential_id))
+            integration_factory(
+                _openshift_create(
+                    management_credential_id=e2e_openshift_credential_id,
+                    ca_certificate=sample_ca_cert,
+                )
+            )
         resp = syntara_api.integrations.create(
-            body=_openshift_create(management_credential_id=e2e_openshift_credential_id)
+            body=_openshift_create(
+                management_credential_id=e2e_openshift_credential_id,
+                ca_certificate=sample_ca_cert,
+            )
         )
         assert resp.status_code == HTTPStatus.CONFLICT
         assert resp.parsed is not None
@@ -211,6 +229,25 @@ class TestCreateIntegration:
         resp = syntara_api.integrations.create(body=_aap_create())
         assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
+    def test_create_openshift_without_ca_certificate_returns_422(
+        self, syntara_base_url: str, auth_headers: dict[str, str]
+    ) -> None:
+        resp = httpx.post(
+            f"{syntara_base_url}/api/v1/integrations",
+            headers=auth_headers,
+            json={
+                "name": unique_name("e2e-openshift-missing-ca"),
+                "integration_type": IntegrationType.OPENSHIFT.value,
+                "configuration": {
+                    "integration_type": "openshift",
+                    "base_url": "https://93.184.216.34:6443",
+                },
+            },
+            verify=e2e_ssl_context(),
+        )
+        assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        assert "ca_certificate" in resp.text
+
     def test_create_duplicate_name_returns_409(
         self, syntara_api: SyntaraApiRegistry, integration_factory: Callable[..., dict[str, Any]]
     ) -> None:
@@ -218,6 +255,28 @@ class TestCreateIntegration:
         integration_factory(_mcp_create(name=name))
         resp = syntara_api.integrations.create(body=_mcp_create(name=name))
         assert resp.status_code == HTTPStatus.CONFLICT
+
+
+class TestDiscoverIntegration:
+    """POST /api/v1/integrations/discover."""
+
+    def test_discover_openshift_without_ca_certificate_returns_422(
+        self, syntara_base_url: str, auth_headers: dict[str, str]
+    ) -> None:
+        resp = httpx.post(
+            f"{syntara_base_url}/api/v1/integrations/discover",
+            headers=auth_headers,
+            json={
+                "integration_type": IntegrationType.OPENSHIFT.value,
+                "configuration": {
+                    "integration_type": "openshift",
+                    "base_url": "https://93.184.216.34:6443",
+                },
+            },
+            verify=e2e_ssl_context(),
+        )
+        assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        assert "ca_certificate" in resp.text
 
 
 class TestGetIntegration:
