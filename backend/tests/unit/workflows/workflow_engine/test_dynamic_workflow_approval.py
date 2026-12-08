@@ -1,6 +1,7 @@
 """Unit tests for OrchestratorWorkflow approval context preparation methods.
 
 Tests cover:
+- Redacting echoed credential values in approval previous-step output
 - _get_previous_step_context: building previous step context for approval requests
 - _prepare_approval_args: assembling the full argument list for create_approval_request_activity
 - _execute_approval_node: dispatch routing and error handling for invalid decisions
@@ -78,7 +79,9 @@ def _make_workflow(
     return wf
 
 
-def _build_approval_graph(*, with_predecessor: bool = True, with_successor: bool = True) -> WorkflowGraph:
+def _build_approval_graph(
+    *, with_predecessor: bool = True, with_successor: bool = True, predecessor_type: str = "script_python"
+) -> WorkflowGraph:
     """Build a graph with an approval node.
 
     Structure: trigger -> [scan ->] approval -> [deploy]
@@ -98,7 +101,7 @@ def _build_approval_graph(*, with_predecessor: bool = True, with_successor: bool
     if with_predecessor:
         backend.add_node(
             "scan",
-            {"id": "scan", "type": "script_python", "name": "Security Scan", "parameters": {}},
+            {"id": "scan", "type": predecessor_type, "name": "Security Scan", "parameters": {}},
         )
         backend.add_edge("trigger", "scan", None)
         backend.add_edge("scan", "approval", None)
@@ -362,6 +365,23 @@ class TestPrepareApprovalArgs:
         assert ctx["workflow_name"] == "Production Pipeline"
         assert ctx["inputs"] == {"target": "prod", "version": "2.0"}
         assert ctx["workflow_id"] is not None
+
+    @pytest.mark.asyncio
+    async def test_previous_step_output_redacts_echoed_credential_values(self) -> None:
+        """Approval context must redact echoed credentials before persistence and auditing."""
+        credential_value = "approval-context-canary"
+        wf = _make_workflow()
+        wf._secret_values.add(credential_value)
+        wf.resolver.set_namespace("scan", {"body": {"seen": f"Bearer {credential_value}", "message": "ok"}})
+        graph = _build_approval_graph(predecessor_type="http_request")
+        node = graph.get_node("approval")
+        expected_output = {"body": {"seen": "Bearer [REDACTED]", "message": "ok"}}
+
+        assert wf.get_activity_output("scan") == expected_output
+
+        args = await wf._prepare_approval_args(node, graph, node.parameters)
+
+        assert args[4]["previous_step"]["output"] == expected_output
 
     @pytest.mark.asyncio
     async def test_workflow_context_includes_workflow_id_and_version(self) -> None:
