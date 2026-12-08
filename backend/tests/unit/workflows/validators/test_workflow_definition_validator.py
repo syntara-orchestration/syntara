@@ -60,6 +60,7 @@ class TestValidWorkflowDefinition:
     def test_v2_0_script_nodes_fail(self, validator: WorkflowValidator, node_type: str) -> None:
         with pytest.raises(SafeValueError, match=r"schema_version|schema validation failed"):
             validator.validate_workflow_definition(_definition("2.0.0", node_type))
+
     @pytest.mark.parametrize("with_integration", [False, True])
     def test_http_execution_target_passes_save_validation(
         self, validator: WorkflowValidator, *, with_integration: bool

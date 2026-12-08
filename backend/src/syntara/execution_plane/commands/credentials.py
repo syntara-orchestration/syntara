@@ -37,9 +37,9 @@ from syntara.execution_plane.registry.repository import (
 )
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.integrations.lib.credential_resolver import fetch_credential_with_type
+from syntara.integrations.lib.infrastructure_credentials import is_infrastructure_credential
 from syntara.integrations.models.integration import Integration, IntegrationType
 from syntara.workflow_core.models import APIExecutorParameters, NodeType
-from syntara.integrations.lib.infrastructure_credentials import is_infrastructure_credential
 from syntara.workflows.models.workflow_definition import WorkflowNode
 
 if TYPE_CHECKING:

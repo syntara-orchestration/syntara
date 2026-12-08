@@ -34,7 +34,6 @@ from syntara.workflows.models.activity_execution import ActivityExecution, Activ
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from tests.fixtures.execution_plane import SCRIPT_BASH_TEST_IMAGE_REFERENCE
-from tests.fixtures.execution_plane import SCRIPT_BASH_TEST_IMAGE_REFERENCE
 
 if TYPE_CHECKING:
     from temporalio.client import Client

@@ -1232,12 +1232,12 @@ async def test_http_completion_uses_packaged_contract_and_temporal_identity(
         assert lookup.await_args.args[1] is NodeType.HTTP_REQUEST
         temporal.complete_async_activity.assert_awaited_once_with(
             temporal_workflow_id="workflow-id",
-            activity_id="activity-id",
+            activity_id="script",
             result=result if expected is None else {"output": expected},
         )
     elif outcome is CompletionStatus.CANCELLED:
         temporal.report_cancellation_async_activity.assert_awaited_once_with(
-            temporal_workflow_id="workflow-id", activity_id="activity-id"
+            temporal_workflow_id="workflow-id", activity_id="script"
         )
     else:
         temporal.fail_async_activity.assert_awaited_once()
