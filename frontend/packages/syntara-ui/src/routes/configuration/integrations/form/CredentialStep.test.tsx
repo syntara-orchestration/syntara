@@ -61,7 +61,7 @@ describe('CredentialStep', () => {
       />
     )
 
-    expect(screen.getByText('Connection credential')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Connection credential' })).toBeInTheDocument()
     expect(screen.getByText(/credential is used to discover/i)).toBeInTheDocument()
   })
 

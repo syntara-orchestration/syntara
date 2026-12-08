@@ -70,12 +70,14 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
     fieldId,
     onChange,
     compatibleTypeNames,
+    hint,
     errorMessage,
   }: {
     label?: string
     fieldId?: string
     onChange?: (id: string | undefined) => void
     compatibleTypeNames?: string[]
+    hint?: string
     errorMessage?: string
   }) => (
     <div data-testid="credential-selector" aria-label={label}>
@@ -91,7 +93,7 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
           Select client identity
         </button>
       )}
-      <FormFieldError message={errorMessage} />
+      {errorMessage ? <FormFieldError message={errorMessage} /> : hint}
     </div>
   ),
 }))
@@ -580,9 +582,11 @@ describe('IntegrationForm', () => {
       await user.click(screen.getByRole('option', { name: 'SSL — TLS with optional client identity' }))
       await user.click(screen.getByRole('button', { name: 'Next' }))
 
-      expect(screen.getByText('Server-only TLS')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Health check credential' })).toBeVisible()
+      const credential = within(screen.getByTestId('credential-selector'))
+      expect(credential.getByText('TLS mode: Server-only TLS')).toBeVisible()
       await user.click(screen.getByRole('button', { name: 'Select client identity' }))
-      expect(screen.getByText('Mutual TLS')).toBeInTheDocument()
+      expect(credential.getByText('TLS mode: Mutual TLS')).toBeVisible()
       await user.click(screen.getByRole('button', { name: 'Save integration' }))
 
       await waitFor(() => expect(createAsyncMutate).toHaveBeenCalledOnce())
@@ -622,7 +626,7 @@ describe('IntegrationForm', () => {
       await user.click(screen.getByTestId('select-credential'))
       await user.click(screen.getByRole('button', { name: 'Back' }))
       await user.clear(screen.getByRole('textbox', { name: 'Bootstrap servers' }))
-      await user.click(screen.getByRole('button', { name: /Connection credential/i }))
+      await user.click(screen.getByRole('button', { name: 'Health check credential' }))
       await user.click(screen.getByRole('button', { name: 'Save integration' }))
 
       await waitFor(() => {

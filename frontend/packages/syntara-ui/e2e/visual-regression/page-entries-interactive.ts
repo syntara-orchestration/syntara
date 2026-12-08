@@ -837,7 +837,7 @@ export const integrationWizardPages: PageEntry[] = [
       await page.getByRole('button', { name: 'Next' }).click()
       await expect(page.getByRole('heading', { name: 'Connection credential' })).toBeVisible()
       // Wait for credentials to load, then select one to enable step 3
-      const credentialToggle = page.getByRole('button', { name: 'Health check credential', exact: true })
+      const credentialToggle = page.getByRole('button', { name: 'Connection credential', exact: true, expanded: false })
       await expect(credentialToggle).toBeEnabled({ timeout: 10_000 })
       await credentialToggle.click()
       await page.getByRole('option', { name: 'MCP Integration Token' }).click()

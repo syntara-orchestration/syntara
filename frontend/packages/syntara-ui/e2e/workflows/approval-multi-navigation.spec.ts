@@ -8,6 +8,7 @@ import {
   deleteWorkflowViaApi,
   getAuthToken,
   pollExecutionStatus,
+  pollPendingApprovalId,
   publishWorkflowViaApi,
 } from '../utils/api'
 
@@ -56,13 +57,12 @@ test('multi-approval navigation: Previous/Next buttons and deep-link counter', a
     const probeResp = await apiRequest(app, 'get', `/approvals?execution_id=${executionId}&status=pending`, { token })
     test.skip(!probeResp.ok(), `Approvals API returned ${probeResp.status()} — service may be unavailable`)
 
-    let approvalIds: string[] = []
-    await expect(async () => {
-      const r = await apiRequest(app, 'get', `/approvals?execution_id=${executionId}&status=pending`, { token })
-      const body = (await r.json()) as { resources?: Array<{ id: string }> }
-      approvalIds = (body.resources ?? []).map((a) => a.id)
-      expect(approvalIds).toHaveLength(2)
-    }).toPass({ timeout: 60_000, intervals: [2_000] })
+    const approvalIds = await Promise.all(
+      approvalNames.map((approvalName) =>
+        pollPendingApprovalId(app, { approvalName, executionId }, { token, timeout: 60_000 })
+      )
+    )
+    expect(approvalIds).toHaveLength(2)
 
     // --- Part 1: Deep-link to first approval, verify counter and navigation ---
     // The component fetches pending approvals once on load. If it only gets 1 back
