@@ -46,6 +46,7 @@ with workflow.unsafe.imports_passed_through():
         is_converge_timeout_reason,
     )
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
+        aap_workflow_ep_dispatch_enabled,
         resolve_continue_on_failure,
         resolve_max_iterations,
         resolve_max_output_bytes,
@@ -113,22 +114,27 @@ _SCRIPT_NODE_TYPES = frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH})
 _FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH = "full-workflow-definition-validation"
 
 
-def _use_aap_workflow_ep_dispatch() -> bool:
-    """Return True for new executions and False during pre-patch replay.
+def _use_aap_workflow_ep_dispatch(runtime_settings: dict[str, Any]) -> bool:
+    """Return whether this execution may dispatch AAP workflow nodes to the Execution Plane.
 
-    Outside a Temporal workflow (unit tests) this returns True so helpers
-    exercise the Execution Plane path by default.
+    Combines the replay patch marker with the operator opt-in setting:
+    pre-patch histories keep the legacy in-process activity regardless of
+    the setting (replay determinism), and new histories dispatch to the
+    Execution Plane only when the catalog flag is enabled — the change is
+    inert until an operator opts in. The setting comes from the
+    runtime-settings activity, whose result is recorded in history, so a
+    mid-execution flip cannot change an in-flight execution's dispatch.
     """
     if not workflow.in_workflow():
-        return True
-    return workflow.patched(AAP_WORKFLOW_EP_DISPATCH_PATCH)
+        return aap_workflow_ep_dispatch_enabled(runtime_settings)
+    return workflow.patched(AAP_WORKFLOW_EP_DISPATCH_PATCH) and aap_workflow_ep_dispatch_enabled(runtime_settings)
 
 
-def _ep_supported_node_type(node_type: str) -> bool:
+def _ep_supported_node_type(node_type: str, runtime_settings: dict[str, Any]) -> bool:
     """Return whether a node type is dispatched to the Execution Plane now."""
     if node_type in _EP_ALWAYS_SUPPORTED_NODE_TYPES:
         return True
-    return node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch()
+    return node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch(runtime_settings)
 
 
 def _use_full_workflow_definition_validation() -> bool:
@@ -1008,10 +1014,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """Return whether this node is dispatched to the Execution Plane.
 
         AAP workflow nodes dispatch to the Execution Plane only on the
-        post-patch path; pre-patch replays keep the in-process executor and
-        its cancellation semantics.
+        post-patch path with the catalog flag enabled; pre-patch replays
+        and opted-out executions keep the in-process executor and its
+        cancellation semantics.
         """
-        return _ep_supported_node_type(node.type)
+        return _ep_supported_node_type(node.type, self._runtime_settings)
 
     async def _schedule_successors(
         self,
@@ -2410,13 +2417,13 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         Pre-patch replays keep the map's legacy in-process activity so the
         scheduled Activity type matches the existing history.
         """
-        if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch():
+        if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch(self._runtime_settings):
             return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
         return None
 
     def _executor_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
         """Return the trailing positional arguments for a node's activity."""
-        if _ep_supported_node_type(node_type):
+        if _ep_supported_node_type(node_type, self._runtime_settings):
             extra_args: list[Any] = [self.execution_id, node_id]
             if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
                 # The AAP workflow activity also attributes audit events
@@ -2445,7 +2452,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
-            if _ep_supported_node_type(node_type):
+            if _ep_supported_node_type(node_type, self._runtime_settings):
                 parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
                     node, self._runtime_settings
                 )
