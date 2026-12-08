@@ -22,6 +22,7 @@ import { detachPromise } from '../../../utils/detachPromise'
 import type { Credential, CredentialType } from '../../configuration/credentials/credentialConstants'
 import { CredentialFormModal } from '../../configuration/credentials/form/CredentialFormModal'
 
+import styles from './CredentialSelector.module.css'
 import { resolveFormGroupLabelHelp } from './resolveFormGroupLabelHelp'
 import { TypeaheadMenuToggle } from './TypeaheadMenuToggle'
 import { useAllCredentials } from './useAllCredentials'
@@ -269,12 +270,7 @@ function CredentialMessages({
   return (
     <>
       <FormFieldError id={errorId} message={errorMessage} />
-      <FormHelperText
-        role="status"
-        aria-live="polite"
-        aria-atomic
-        style={visibleHint ? undefined : { marginBlockStart: 0 }}
-      >
+      <FormHelperText role="status" aria-live="polite" aria-atomic className={styles.hintRegion}>
         {visibleHint && (
           <HelperText>
             <HelperTextItem id={hintId}>{visibleHint}</HelperTextItem>
