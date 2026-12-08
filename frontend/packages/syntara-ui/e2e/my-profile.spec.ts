@@ -14,6 +14,7 @@
  */
 
 import { type Page, test, expect, toAppUrl } from './fixtures'
+import { clickOpensNewTab } from './helpers/modified-click-new-tab'
 
 const MY_PROFILE_URL = '/my-profile'
 
@@ -110,9 +111,7 @@ test.describe('My Profile — user menu navigation', () => {
     const profileLink = app.getByRole('menuitem', { name: 'My Profile', exact: true })
     await expect(profileLink).toHaveAttribute('href', MY_PROFILE_URL)
 
-    const profilePagePromise = app.context().waitForEvent('page')
-    await profileLink.click({ modifiers: ['ControlOrMeta'] })
-    const profilePage = await profilePagePromise
+    const profilePage = await clickOpensNewTab(app, profileLink)
 
     try {
       await expect(profilePage).toHaveURL(toAppUrl(MY_PROFILE_URL))

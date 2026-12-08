@@ -5,6 +5,7 @@ import {
   mainNavigation,
   navigateViaConfigurationMenu,
 } from './helpers/docked-nav'
+import { clickOpensNewTab } from './helpers/modified-click-new-tab'
 
 test.describe('Configuration Navigation & Tabs', () => {
   test('displays all Configuration sub-navigation tabs', async ({ app }) => {
@@ -33,9 +34,7 @@ test.describe('Configuration Navigation & Tabs', () => {
     const integrationsLink = mainNavigation(app).getByRole('link', { name: 'Integrations', exact: true })
     await expect(integrationsLink).toHaveAttribute('href', '/configuration/integrations')
 
-    const integrationsPagePromise = app.context().waitForEvent('page')
-    await integrationsLink.click({ modifiers: ['ControlOrMeta'] })
-    const integrationsPage = await integrationsPagePromise
+    const integrationsPage = await clickOpensNewTab(app, integrationsLink)
 
     try {
       await expect(integrationsPage).toHaveURL(toAppUrl('/configuration/integrations'))
