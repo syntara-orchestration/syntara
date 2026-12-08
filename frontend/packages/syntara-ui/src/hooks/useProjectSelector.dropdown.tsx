@@ -246,7 +246,10 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
             <MenuToggle
               ref={toggleRef}
               variant="typeahead"
-              onClick={() => setIsOpen(!isOpen)}
+              onClick={() => {
+                if (isDisabled) return
+                setIsOpen(!isOpen)
+              }}
               isExpanded={isOpen}
               isDisabled={isDisabled}
               status={menuToggleStatus}
@@ -267,6 +270,7 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
                   value={isOpen ? filterValue : toggleLabel}
                   aria-label="Project"
                   aria-invalid={menuToggleStatus === 'danger'}
+                  readOnly={isDisabled || undefined}
                   onChange={(_e, val) =>
                     handleTypeaheadChange({
                       val,
@@ -277,7 +281,14 @@ export function ProjectSelectorDropdown(props: Readonly<ProjectSelectorDropdownP
                     })
                   }
                   onClick={() => {
-                    if (!isOpen) {
+                    if (isDisabled || isOpen) return
+                    suppressFilterUpdateOnCloseRef.current = false
+                    setIsOpen(true)
+                  }}
+                  onKeyDown={(event) => {
+                    if (isOpen || isDisabled) return
+                    if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
+                      event.preventDefault()
                       suppressFilterUpdateOnCloseRef.current = false
                       setIsOpen(true)
                     }

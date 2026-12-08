@@ -1,4 +1,4 @@
-import { Button, Icon, Timestamp, Tooltip } from '@patternfly/react-core'
+import { Button, Icon, Timestamp, Tooltip, type ButtonProps } from '@patternfly/react-core'
 import { RhUiSaveFillIcon } from '@patternfly/react-icons'
 import type { ReactNode } from 'react'
 
@@ -15,6 +15,7 @@ type SaveWorkflowButtonProps = Readonly<{
   canEdit: boolean
   editTooltip: string
   isStepEditorOpen?: boolean
+  controlSize?: ButtonProps['size']
 }>
 
 export function SaveWorkflowButton({
@@ -26,6 +27,7 @@ export function SaveWorkflowButton({
   canEdit,
   editTooltip,
   isStepEditorOpen,
+  controlSize,
 }: SaveWorkflowButtonProps) {
   const isDisabled = !canEdit || isPending || (!isDirty && !isNew) || !!isStepEditorOpen
   const lastSavedDate = toDisplayDate(lastSavedAt)
@@ -59,6 +61,7 @@ export function SaveWorkflowButton({
 
   const button = (
     <Button
+      size={controlSize}
       variant="plain"
       onClick={!isDisabled ? onSave : undefined}
       isLoading={isPending}

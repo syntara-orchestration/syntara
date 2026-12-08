@@ -1,4 +1,4 @@
-import { Button, Icon } from '@patternfly/react-core'
+import { Button, Icon, type ButtonProps } from '@patternfly/react-core'
 import { RhUiPublishIcon } from '@patternfly/react-icons'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
@@ -13,6 +13,7 @@ type PublishWorkflowButtonProps = Readonly<{
   handleVerify: (onValid?: () => void) => void
   onPublishClick: () => void
   isStepEditorOpen?: boolean
+  controlSize?: ButtonProps['size']
 }>
 
 export function PublishWorkflowButton({
@@ -25,6 +26,7 @@ export function PublishWorkflowButton({
   handleVerify,
   onPublishClick,
   isStepEditorOpen,
+  controlSize,
 }: PublishWorkflowButtonProps) {
   const hasErrors = validationErrorCount > 0
   const canPublish = canEdit && !hasNoSteps && !hasErrors && !isVerifying && !hasNoChanges && !isStepEditorOpen
@@ -46,6 +48,7 @@ export function PublishWorkflowButton({
   return (
     <DisabledWithTooltip isDisabled={!canPublish} content={tooltipContent} position="bottom">
       <Button
+        size={controlSize}
         variant="primary"
         isLoading={isVerifying}
         isAriaDisabled={!canPublish}

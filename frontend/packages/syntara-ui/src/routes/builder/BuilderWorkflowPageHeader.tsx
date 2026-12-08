@@ -1,4 +1,4 @@
-import { Button, Flex, FlexItem, Icon, TextInput, TitleSizes, Tooltip } from '@patternfly/react-core'
+import { Button, Icon, TitleSizes } from '@patternfly/react-core'
 import { RhUiClockIcon, RhUiUndoIcon } from '@patternfly/react-icons'
 import type { ExecutionStatus } from '@syntara/contracts'
 import { type Dispatch, type ReactNode } from 'react'
@@ -6,21 +6,20 @@ import { type Dispatch, type ReactNode } from 'react'
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynPageTitle } from '../../components/SynPageTitle'
-import { WorkflowPublishStatusBadge } from '../../components/WorkflowPublishStatusBadge'
-import { useDialogState } from '../../hooks/useDialogState'
 import { useDocLink } from '../../utils/docs/useDocLink'
 import { CancelExecutionButton } from '../executions/CancelExecutionButton'
 import { isExecutionCancellable } from '../executions/executionCancellable'
 
+import { BuilderEditorTitleSlot } from './BuilderEditorTitleSlot'
 import { BuilderEditorToolbar } from './BuilderEditorToolbar'
 import type { BuilderAction } from './builderReducer'
-import styles from './BuilderWorkflowPageHeader.module.css'
 import { BuilderVersionViewTitleRowAddons } from './BuilderWorkflowPageHeaderParts'
 import { builderVersionViewHasTitleRowExtras } from './builderWorkflowPageHeaderTitle'
-import { EditWorkflowDetailsPopover } from './EditWorkflowDetailsPopover'
-import { PublishWorkflowDialog } from './PublishWorkflowDialog'
 import type { BuilderPermissions } from './useBuilderPermissions'
+import type { BuilderPublishDialogControls } from './useBuilderPublishWorkflowDialog'
 import type { PendingImportData } from './useWorkflowImportExport'
+
+export type BuilderToolbarControlSize = 'sm'
 
 type BuilderToolbarContentProps = Readonly<{
   isLiveRunActive?: boolean
@@ -63,6 +62,7 @@ type BuilderToolbarContentProps = Readonly<{
   onRestoreVersion?: () => void
   onToggleVersionHistory?: () => void
   isStepEditorOpen?: boolean
+  toolbarControlSize?: BuilderToolbarControlSize
 }>
 
 /**
@@ -71,7 +71,7 @@ type BuilderToolbarContentProps = Readonly<{
  * - Live run active: optional approval review + back button
  * - Default: full editor toolbar
  */
-function BuilderToolbarContent({
+export function BuilderToolbarContent({
   isBuiltin,
   isLiveRunActive,
   executionId,
@@ -112,13 +112,17 @@ function BuilderToolbarContent({
   onRestoreVersion,
   onToggleVersionHistory,
   isStepEditorOpen,
+  toolbarControlSize,
 }: BuilderToolbarContentProps) {
+  const controlSize = toolbarControlSize ?? undefined
+
   if (isViewingVersion && onExitVersionView) {
     return (
       <>
         {onRestoreVersion && (
           <DisabledWithTooltip isDisabled={!builderPermissions.canEdit} content={builderPermissions.tooltips.edit}>
             <Button
+              size={controlSize}
               variant="secondary"
               onClick={onRestoreVersion}
               isAriaDisabled={!builderPermissions.canEdit}
@@ -132,11 +136,12 @@ function BuilderToolbarContent({
             </Button>
           </DisabledWithTooltip>
         )}
-        <Button variant="primary" onClick={onExitVersionView}>
+        <Button size={controlSize} variant="primary" onClick={onExitVersionView}>
           Back to editor
         </Button>
         {onToggleVersionHistory && (
           <Button
+            size={controlSize}
             variant="plain"
             onClick={onToggleVersionHistory}
             isClicked={versionHistoryOpen}
@@ -158,6 +163,7 @@ function BuilderToolbarContent({
       <>
         {hasApprovalPending && onReviewApproval && (
           <Button
+            size={controlSize}
             variant="primary"
             isLoading={isApprovalLoading}
             isAriaDisabled={isApprovalPanelOpen}
@@ -169,7 +175,7 @@ function BuilderToolbarContent({
         {isCancellable && executionId && projectId && (
           <CancelExecutionButton executionId={executionId} projectId={projectId} />
         )}
-        <Button variant="primary" onClick={onBackToEditor}>
+        <Button size={controlSize} variant="primary" onClick={onBackToEditor}>
           Back to editor
         </Button>
       </>
@@ -178,6 +184,7 @@ function BuilderToolbarContent({
 
   return (
     <BuilderEditorToolbar
+      toolbarControlSize={toolbarControlSize}
       isBuiltin={isBuiltin}
       isNew={isNew}
       workflow={workflow}
@@ -208,88 +215,7 @@ function BuilderToolbarContent({
   )
 }
 
-function BuilderEditorTitleSlot({
-  workflowName,
-  workflowDescription,
-  isNew,
-  publishedVersionId,
-  currentVersionId,
-  isBuiltin,
-  builderPermissions,
-  ProjectSelector,
-  dispatch,
-  markDirty,
-}: Readonly<{
-  workflowName: string
-  workflowDescription: string
-  isNew: boolean
-  publishedVersionId: string | null
-  currentVersionId?: string | null
-  isBuiltin: boolean
-  builderPermissions: BuilderPermissions
-  ProjectSelector: ReactNode
-  dispatch: Dispatch<BuilderAction>
-  markDirty: () => void
-}>) {
-  return (
-    <Flex
-      className={styles.titleSlot}
-      data-testid="builder-title-slot"
-      gap={{ default: 'gapMd' }}
-      alignItems={{ default: 'alignItemsCenter' }}
-      flexWrap={{ default: 'wrap' }}
-    >
-      <FlexItem className={styles.workflowName} data-testid="builder-workflow-name">
-        <Tooltip
-          content={builderPermissions.tooltips.edit}
-          trigger={builderPermissions.canEdit ? 'manual' : 'mouseenter focus'}
-        >
-          <TextInput
-            id="workflow-name-input"
-            type="text"
-            aria-label="Workflow name"
-            value={workflowName}
-            isDisabled={!builderPermissions.canEdit}
-            onChange={(_event, value) => {
-              dispatch({ type: 'SET_WORKFLOW_NAME', payload: value })
-              markDirty()
-            }}
-            placeholder="Workflow name"
-          />
-        </Tooltip>
-      </FlexItem>
-      {builderPermissions.canEdit && (
-        <FlexItem flex={{ default: 'flexNone' }}>
-          <EditWorkflowDetailsPopover
-            name={workflowName}
-            description={workflowDescription}
-            onApply={(name, description) => {
-              const nameChanged = name !== workflowName
-              const descriptionChanged = description !== workflowDescription
-              if (nameChanged) dispatch({ type: 'SET_WORKFLOW_NAME', payload: name })
-              if (descriptionChanged) dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: description })
-              if (nameChanged || descriptionChanged) markDirty()
-            }}
-          />
-        </FlexItem>
-      )}
-      {!isNew && (
-        <FlexItem flex={{ default: 'flexNone' }}>
-          <WorkflowPublishStatusBadge publishedVersionId={publishedVersionId} currentVersionId={currentVersionId} />
-        </FlexItem>
-      )}
-      {(builderPermissions.canEdit || isBuiltin) && (
-        <FlexItem flex={{ default: 'flexNone' }}>{ProjectSelector}</FlexItem>
-      )}
-    </Flex>
-  )
-}
-
-/**
- * Header props are intentionally flat for this extraction; many fields mirror `BuilderContent` state.
- * Follow-up: consider grouping (e.g. `toolbarHandlers`) or builder-scoped context to trim prop drilling
- * without re-inflating `BuilderContent` cognitive complexity — see PR review discussion.
- */
+/** Header props mirror `BuilderContent` state; grouping may move to builder context later. */
 export type BuilderWorkflowPageHeaderProps = Readonly<{
   workflowName: string
   workflowDescription: string
@@ -317,6 +243,7 @@ export type BuilderWorkflowPageHeaderProps = Readonly<{
   isBuiltin: boolean
   builderPermissions: BuilderPermissions
   ProjectSelector: ReactNode
+  projectDisplayName?: string | null
   dispatch: Dispatch<BuilderAction>
   markDirty: () => void
   handleToggleHistory: () => void
@@ -334,6 +261,10 @@ export type BuilderWorkflowPageHeaderProps = Readonly<{
   onRestoreVersion?: () => void
   onPendingImport: (data: PendingImportData) => void
   isStepEditorOpen?: boolean
+  /** When false, only document title metadata is rendered (QoL full-height canvas layout). */
+  showCompassPageHeader?: boolean
+  /** Shared publish dialog state (QoL floating toolbar + document title chrome). */
+  publishDialogControls: BuilderPublishDialogControls
 }>
 
 /**
@@ -350,7 +281,6 @@ export function BuilderWorkflowPageHeader({
   isKebabOpen,
   publishedVersionId,
   currentVersionId,
-  isPublishing,
   isLiveRunActive,
   executionId,
   executionStatus,
@@ -372,7 +302,6 @@ export function BuilderWorkflowPageHeader({
   handleToggleVersionHistory,
   handleToggleDetails,
   handleSaveWorkflow,
-  onPublish,
   onUnpublish,
   onDuplicate,
   isViewingVersion,
@@ -383,9 +312,11 @@ export function BuilderWorkflowPageHeader({
   onRestoreVersion,
   onPendingImport,
   isStepEditorOpen,
+  showCompassPageHeader = true,
+  publishDialogControls,
 }: BuilderWorkflowPageHeaderProps) {
   const builderDocLink = useDocLink('builder')
-  const publishDialog = useDialogState<true>()
+  const { openPublishDialog, publishWorkflowDialog } = publishDialogControls
 
   const toolbar = (
     <BuilderToolbarContent
@@ -413,7 +344,7 @@ export function BuilderWorkflowPageHeader({
       currentVersionId={currentVersionId}
       handleToggleDetails={handleToggleDetails}
       handleSaveWorkflow={handleSaveWorkflow}
-      onPublishClick={() => publishDialog.open(true)}
+      onPublishClick={openPublishDialog}
       onUnpublish={onUnpublish}
       onDuplicate={onDuplicate}
       onPendingImport={onPendingImport}
@@ -435,54 +366,54 @@ export function BuilderWorkflowPageHeader({
   const titleSegment = isNew ? 'New Workflow' : workflowName
   const dirtyTitle = isDirty ? `● ${titleSegment}` : titleSegment
 
+  let compassPageHeader = null
+  if (showCompassPageHeader && isViewingVersion) {
+    compassPageHeader = (
+      <SynPageHeader
+        title={workflowName}
+        docLink={builderDocLink}
+        titleProps={{ size: TitleSizes['2xl'] }}
+        titleAddons={
+          builderVersionViewHasTitleRowExtras(viewedVersionDate, viewedVersionStatus) ? (
+            <BuilderVersionViewTitleRowAddons
+              viewedVersionDate={viewedVersionDate}
+              viewedVersionStatus={viewedVersionStatus}
+            />
+          ) : undefined
+        }
+        toolbar={toolbar}
+      />
+    )
+  } else if (showCompassPageHeader) {
+    compassPageHeader = (
+      <SynPageHeader
+        title={workflowName}
+        docLink={builderDocLink}
+        titleSlot={
+          <BuilderEditorTitleSlot
+            workflowName={workflowName}
+            workflowDescription={workflowDescription}
+            isNew={isNew}
+            publishedVersionId={publishedVersionId}
+            currentVersionId={currentVersionId}
+            isBuiltin={isBuiltin}
+            builderPermissions={builderPermissions}
+            ProjectSelector={ProjectSelector}
+            dispatch={dispatch}
+            markDirty={markDirty}
+            builderDocLink={builderDocLink}
+          />
+        }
+        toolbar={toolbar}
+      />
+    )
+  }
+
   return (
     <>
       <SynPageTitle segments={[dirtyTitle, 'Workflows']} />
-      {isViewingVersion ? (
-        <SynPageHeader
-          title={workflowName}
-          docLink={builderDocLink}
-          titleProps={{ size: TitleSizes['2xl'] }}
-          titleAddons={
-            builderVersionViewHasTitleRowExtras(viewedVersionDate, viewedVersionStatus) ? (
-              <BuilderVersionViewTitleRowAddons
-                viewedVersionDate={viewedVersionDate}
-                viewedVersionStatus={viewedVersionStatus}
-              />
-            ) : undefined
-          }
-          toolbar={toolbar}
-        />
-      ) : (
-        <SynPageHeader
-          title={workflowName}
-          docLink={builderDocLink}
-          titleSlot={
-            <BuilderEditorTitleSlot
-              workflowName={workflowName}
-              workflowDescription={workflowDescription}
-              isNew={isNew}
-              publishedVersionId={publishedVersionId}
-              currentVersionId={currentVersionId}
-              isBuiltin={isBuiltin}
-              builderPermissions={builderPermissions}
-              ProjectSelector={ProjectSelector}
-              dispatch={dispatch}
-              markDirty={markDirty}
-            />
-          }
-          toolbar={toolbar}
-        />
-      )}
-
-      <PublishWorkflowDialog
-        isOpen={publishDialog.isOpen}
-        isPublishing={isPublishing}
-        onClose={publishDialog.close}
-        onPublish={(publishName, description) => {
-          onPublish(publishName, description, publishDialog.close)
-        }}
-      />
+      {compassPageHeader}
+      {publishWorkflowDialog}
     </>
   )
 }
