@@ -310,22 +310,24 @@ function FormPromptFormFields({
         </Title>
       </StackItem>
       <StackItem>
-        <SynFormFieldBuilder
-          designOnly
-          draftMode
-          serverFieldErrors={serverFieldErrors}
-          value={resolvedDefinition}
-          onChange={(definition) =>
-            setValue('form_definition', definition, {
-              shouldDirty: true,
-              shouldValidate: false,
-            })
-          }
-          registerCommit={registerBuilderCommit}
-          isDisabled={isVersionView}
-          previewSubmitLabel={submitLabel}
-          previewDescription={message}
-        />
+        <section data-testid="form-prompt-field-builder" aria-labelledby="form-prompt-form-fields">
+          <SynFormFieldBuilder
+            designOnly
+            draftMode
+            serverFieldErrors={serverFieldErrors}
+            value={resolvedDefinition}
+            onChange={(definition) =>
+              setValue('form_definition', definition, {
+                shouldDirty: true,
+                shouldValidate: false,
+              })
+            }
+            registerCommit={registerBuilderCommit}
+            isDisabled={isVersionView}
+            previewSubmitLabel={submitLabel}
+            previewDescription={message}
+          />
+        </section>
       </StackItem>
       <StackItem>
         <FormPromptFormOptionsSection />

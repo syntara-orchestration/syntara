@@ -19,7 +19,7 @@ export function StepFormTabsLayout({ parametersContent, settingsContent, hideSet
   const tabBarAction = useStepFormTabBar()
 
   return (
-    <Stack hasGutter className={stepFormStyles.nodeFormTabsLayout} style={{ height: '100%', minHeight: 0, flex: 1 }}>
+    <Stack hasGutter className={stepFormStyles.nodeFormTabsLayout}>
       <StackItem>
         <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }} alignItems={{ default: 'alignItemsCenter' }}>
           <FlexItem>

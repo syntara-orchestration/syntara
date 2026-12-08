@@ -13,11 +13,13 @@ export function ExpandableListTableColGroup({
   dataColumnCount,
 }: Readonly<ExpandableListTableColGroupProps>) {
   return (
-    <colgroup>
-      {withSelect ? <col className={tableLayoutStyles.controlCol} /> : null}
-      <col className={tableLayoutStyles.controlCol} />
+    <colgroup data-testid="expandable-list-table-colgroup">
+      {withSelect ? (
+        <col className={tableLayoutStyles.controlCol} data-testid="expandable-list-table-select-col" />
+      ) : null}
+      <col className={tableLayoutStyles.controlCol} data-testid="expandable-list-table-expand-col" />
       {Array.from({ length: dataColumnCount }, (_, index) => (
-        <col key={`data-col-${index}`} />
+        <col key={`data-col-${index}`} data-testid="expandable-list-table-data-col" />
       ))}
     </colgroup>
   )

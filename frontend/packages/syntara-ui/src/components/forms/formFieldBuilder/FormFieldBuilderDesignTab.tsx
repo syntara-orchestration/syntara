@@ -119,7 +119,7 @@ export function FormFieldBuilderDesignTab({
           </SortableContext>
           <DragOverlay>
             {activeField && (
-              <div className={styles.dragOverlay}>
+              <div className={styles.dragOverlay} data-testid="form-field-builder-drag-overlay">
                 <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }}>
                   <FlexItem>
                     <RhUiGripVerticalFillIcon />
