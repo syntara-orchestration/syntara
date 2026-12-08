@@ -50,19 +50,22 @@ to this workflow node, that the credential belongs to the execution project,
 and that it remains enabled. It decrypts the credential only after those
 checks and returns the token document expected by the HTTP Action. The HTTP
 credential is not pinned to a URL origin, so a bound bearer token can be sent
-to any destination configured by that workflow node. Native HTTP remains the
-default and retains its existing bearer, basic-auth, API-key and Secret URL
-credential behavior. The EP Action currently supports the bearer recipe.
+to any destination configured by that workflow node. Use HTTPS whenever a
+request sends a bearer credential; HTTP sends the token without transport
+encryption. Native HTTP remains the default and retains its existing bearer,
+basic-auth, API-key and Secret URL credential behavior. The EP Action currently
+supports the bearer recipe.
 
 The EP dispatch copies only declared HTTP Action inputs. Header-based
 authentication and credentials embedded in the URL are rejected; use a stored
-credential binding instead. Header and query parameter values must be strings.
-AO validates the full Action result before applying the workflow output
-mapping. An empty `outputs: {}` suppresses executor fields; expressions use the
-same `result` namespace as native HTTP. The container applies public-destination
-validation, including redirect checks, and response limits. Missing Action
-seeds and failed submissions produce errors rather than falling back to native
-HTTP.
+credential binding instead. Header values must be strings. Query parameter
+values can be strings, numbers, booleans or null, matching native HTTP
+coercion. AO validates the full Action result before applying the workflow
+output mapping. An empty `outputs: {}` suppresses executor fields; expressions
+use the same `result` namespace as native HTTP. The container applies
+public-destination validation, including redirect checks, and response limits.
+Missing Action seeds and failed submissions produce errors rather than falling
+back to native HTTP.
 
 ## Live acceptance suite
 

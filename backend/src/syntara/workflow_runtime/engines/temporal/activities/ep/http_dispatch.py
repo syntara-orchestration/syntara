@@ -14,6 +14,40 @@ from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activit
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
 
 
+def _http_input_mapping(values: object, field: str) -> dict[str, object]:
+    if not isinstance(values, dict) or any(not isinstance(name, str) for name in values):
+        message = f"HTTP {field} must be an object with string keys for EP"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    return values
+
+
+def _http_headers(values: object) -> dict[str, str]:
+    headers = _http_input_mapping(values, "headers")
+    if any(not isinstance(value, str) for value in headers.values()):
+        message = "HTTP header values must be strings for EP"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    if any(name.lower() in {"authorization", "proxy-authorization", "cookie", "x-api-key"} for name in headers):
+        message = "HTTP EP authentication must use a stored credential binding"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    return headers
+
+
+def _http_query_params(values: object) -> dict[str, str]:
+    raw_params = _http_input_mapping(values, "query_params")
+    query_params: dict[str, str] = {}
+    for name, value in raw_params.items():
+        if value is None:
+            query_params[name] = ""
+        elif isinstance(value, bool):
+            query_params[name] = str(value).lower()
+        elif isinstance(value, (str, int, float)):
+            query_params[name] = str(value)
+        else:
+            message = "HTTP query parameter values must be strings, numbers, booleans, or null for EP"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    return query_params
+
+
 def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     """Copy only fields declared by the HTTP Action's public input schema."""
     try:
@@ -25,17 +59,8 @@ def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
     result = {key: inputs[key] for key in ("url", "method", "body", "follow_redirects") if key in inputs}
-    for field in ("headers", "query_params"):
-        values = inputs.get(field) or {}
-        if not isinstance(values, dict) or any(not isinstance(value, str) for value in values.values()):
-            message = f"HTTP {field} values must be strings for EP"
-            raise ApplicationError(message, type="ConfigError", non_retryable=True)
-        if field == "headers" and any(
-            str(name).lower() in {"authorization", "proxy-authorization", "cookie", "x-api-key"} for name in values
-        ):
-            message = "HTTP EP authentication must use a stored credential binding"
-            raise ApplicationError(message, type="ConfigError", non_retryable=True)
-        result[field] = values
+    result["headers"] = _http_headers(inputs.get("headers") or {})
+    result["query_params"] = _http_query_params(inputs.get("query_params") or {})
     timeout = inputs.get(ENGINE_TIMEOUT_SECONDS_KEY, 30)
     result["timeout_seconds"] = timeout
     result[ENGINE_TIMEOUT_SECONDS_KEY] = timeout

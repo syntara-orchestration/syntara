@@ -204,7 +204,15 @@ async def seed_execution_plane_plugins(session: AsyncSession) -> None:
             "updated_at": now,
             "labels": {},
         }
-        for name, node_type, step_identity, filename, image_env_var, image_reference, resolved_filename in _configured_seeds()
+        for (
+            name,
+            node_type,
+            step_identity,
+            filename,
+            image_env_var,
+            image_reference,
+            resolved_filename,
+        ) in _configured_seeds()
     ]
     statement = insert(ExecutionPlanePlugin).values(rows)
     statement = statement.on_conflict_do_update(

@@ -36,6 +36,8 @@ def project_http_error(error: ApplicationError, outputs: dict[str, str] | None) 
     result = error.details[0]
     if not isinstance(result, dict) or not isinstance(result.get("output"), dict):
         return error
-    return ApplicationError(
-        error.message, project_http_result(result, outputs), type=error.type, non_retryable=error.non_retryable
-    )
+    try:
+        projected_result = project_http_result(result, outputs)
+    except ApplicationError:
+        return error
+    return ApplicationError(error.message, projected_result, type=error.type, non_retryable=error.non_retryable)

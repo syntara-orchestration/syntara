@@ -150,6 +150,20 @@ class CompletionCommandHandler:
             )
         return self._failure_error(status, result)
 
+    @staticmethod
+    async def _complete_terminal_resolution(
+        context: AOCommandContext, resolution: TerminalCompletionResolution
+    ) -> bool:
+        temporal_service = context.temporal_service
+        if temporal_service is None:
+            raise CommandDependencyUnavailableError
+        await temporal_service.fail_async_activity(
+            temporal_workflow_id=resolution.execution.temporal_workflow_id,
+            activity_id=resolution.temporal_activity_id,
+            error=ApplicationError(resolution.error, type="ConfigError", non_retryable=True),
+        )
+        return True
+
     async def _complete_activity(
         self,
         *,
@@ -166,19 +180,7 @@ class CompletionCommandHandler:
         temporal_workflow_id = resolution.execution.temporal_workflow_id
         temporal_activity_id = resolution.temporal_activity_id
         if isinstance(resolution, TerminalCompletionResolution):
-            temporal_service = context.temporal_service
-            if temporal_service is None:
-                raise CommandDependencyUnavailableError
-            await temporal_service.fail_async_activity(
-                temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
-                error=ApplicationError(
-                    resolution.error,
-                    type="ConfigError",
-                    non_retryable=True,
-                ),
-            )
-            return True
+            return await self._complete_terminal_resolution(context, resolution)
         node_type = NodeType(resolution.node.type)
         if node_type is NodeType.AGENTIC:
             # InvocationExecutor persists the agent result before signaling its
