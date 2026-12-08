@@ -1,4 +1,4 @@
-import { RhUiCalendarIcon, RhUiLanguageIcon, RhUiPlayIcon, RhUiPlugFillIcon } from '@patternfly/react-icons'
+import { RhUiCalendarIcon, RhUiDataSourceIcon, RhUiLanguageIcon, RhUiPlayIcon } from '@patternfly/react-icons'
 import { type ScheduleType, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@syntara/contracts'
 
 import EdaIcon from '../../../../assets/eda.svg?react'
@@ -50,7 +50,7 @@ export default function registerTriggerStep() {
           {
             id: RegistryStepId.TRIGGER_KAFKA,
             label: 'Kafka Subscribe trigger',
-            icon: RhUiPlugFillIcon,
+            icon: RhUiDataSourceIcon,
             description: 'Start a workflow when a Kafka message arrives.',
             formTitle: 'Configure Kafka Subscribe',
             initialData: { triggerType: TriggerTypeEnum.EVENT_SUBSCRIBE },

@@ -1,6 +1,6 @@
+import { RhUiDataSinkIcon } from '@patternfly/react-icons'
 import { ActivityTypeEnum } from '@syntara/contracts'
 
-import KafkaIcon from '../../../../assets/kafka.svg?react'
 import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import { buildKafkaPublishDraft, type KafkaPublishFormData } from '../../step-forms/kafkaPublishFormSchema'
@@ -12,7 +12,7 @@ export default function registerKafkaPublishStep() {
   StepRegistry.register<KafkaPublishFormData>({
     id: ActivityTypeEnum.KAFKA_PUBLISH,
     label: 'Kafka Publish',
-    icon: KafkaIcon,
+    icon: RhUiDataSinkIcon,
     category: 'action',
     parentId: RegistryStepId.ACTION,
     description: 'Publish a structured message to a Kafka topic.',

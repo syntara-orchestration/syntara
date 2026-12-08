@@ -4,6 +4,8 @@ import {
   RhUiMergeNodesIcon,
   RhUiCodeIcon,
   RhUiCalendarIcon,
+  RhUiDataSinkIcon,
+  RhUiDataSourceIcon,
   RhUiPlayIcon,
   RhUiPlugFillIcon,
   RhUiConditionNodeIcon,
@@ -17,7 +19,6 @@ import type { ComponentType } from 'react'
 
 import AnsibleIcon from '../../../../assets/ansible-automation-platform.svg?react'
 import EdaIcon from '../../../../assets/eda.svg?react'
-import KafkaIcon from '../../../../assets/kafka.svg?react'
 
 export type StepMetadata = {
   icon?: ComponentType<{ className?: string }>
@@ -49,7 +50,7 @@ export const stepMetadata: Record<string, StepMetadata> = {
     expandable: false,
   },
   kafkaTrigger: {
-    icon: RhUiPlugFillIcon,
+    icon: RhUiDataSourceIcon,
     label: 'Kafka Subscribe trigger',
     disableTarget: true,
     expandable: false,
@@ -111,7 +112,7 @@ export const executorMetadata: Record<string, ExecutorDisplayMetadata> = {
   script: { icon: RhUiCodeIcon, label: 'Script' },
   agentic: { icon: RhUiRobotIcon, label: 'Task Agent' },
   http_request: { icon: RhUiPlugFillIcon, label: 'REST API' },
-  kafka_publish: { icon: KafkaIcon, label: 'Kafka Publish' },
+  kafka_publish: { icon: RhUiDataSinkIcon, label: 'Kafka Publish' },
   aap_job_template: aapJobExecutorDisplay,
   aap_workflow_job_template: aapWorkflowExecutorDisplay,
   /** Internal key from detectTaskExecutorType (agentic + ansible connector prompt), not an API executor string */

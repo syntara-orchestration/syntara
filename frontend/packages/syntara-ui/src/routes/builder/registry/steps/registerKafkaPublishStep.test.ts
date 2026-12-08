@@ -1,7 +1,7 @@
+import { RhUiDataSinkIcon } from '@patternfly/react-icons'
 import { ActivityTypeEnum } from '@syntara/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import KafkaIcon from '../../../../assets/kafka.svg?react'
 import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { StepRegistry } from '../StepRegistry'
 
@@ -18,12 +18,12 @@ describe('Kafka Publish registration', () => {
     StepRegistry.unregister(ActivityTypeEnum.KAFKA_PUBLISH)
   })
 
-  it('places Kafka Publish under Action with its own logo and description', () => {
+  it('places Kafka Publish under Action with the data sink icon and description', () => {
     registerKafkaPublishStep()
 
     expect(StepRegistry.get(ActivityTypeEnum.KAFKA_PUBLISH)).toMatchObject({
       parentId: RegistryStepId.ACTION,
-      icon: KafkaIcon,
+      icon: RhUiDataSinkIcon,
       description: 'Publish a structured message to a Kafka topic.',
       order: 0,
     })

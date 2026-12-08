@@ -1,3 +1,4 @@
+import { RhUiDataSinkIcon, RhUiDataSourceIcon } from '@patternfly/react-icons'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../../assets/eda.svg?react', () => ({
@@ -20,6 +21,10 @@ describe('stepMetadata', () => {
       expect(stepMetadata.scheduledTrigger.label).toBe('Trigger')
       expect(stepMetadata.scheduledTrigger.disableTarget).toBe(true)
       expect(stepMetadata.scheduledTrigger.expandable).toBe(false)
+    })
+
+    it('uses the data source icon for Kafka Subscribe', () => {
+      expect(stepMetadata.kafkaTrigger.icon).toBe(RhUiDataSourceIcon)
     })
 
     it('has metadata for task step', () => {
@@ -133,6 +138,10 @@ describe('executorMetadata', () => {
       expect(executorMetadata.http_request).toBeDefined()
       expect(executorMetadata.http_request.label).toBe('REST API')
       expect(executorMetadata.http_request.icon).toBeDefined()
+    })
+
+    it('uses the data sink icon for Kafka Publish', () => {
+      expect(executorMetadata.kafka_publish.icon).toBe(RhUiDataSinkIcon)
     })
 
     it('has metadata for aap_job_template executor', () => {

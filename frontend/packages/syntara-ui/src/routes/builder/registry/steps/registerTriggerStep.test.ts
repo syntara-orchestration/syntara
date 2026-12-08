@@ -1,3 +1,4 @@
+import { RhUiDataSourceIcon } from '@patternfly/react-icons'
 import { TriggerTypeEnum } from '@syntara/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -84,6 +85,7 @@ describe('registerTriggerStep', () => {
 
     const kafka = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_KAFKA)
     expect(kafka?.label).toBe('Kafka Subscribe trigger')
+    expect(kafka?.icon).toBe(RhUiDataSourceIcon)
     expect(kafka?.initialData).toEqual({ triggerType: TriggerTypeEnum.EVENT_SUBSCRIBE })
 
     const manual = registration?.subtypes?.find((s) => s.id === RegistryStepId.TRIGGER_MANUAL)
