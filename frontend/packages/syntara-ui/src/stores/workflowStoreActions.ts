@@ -11,7 +11,6 @@ export function resetAll() {
     projectId: null,
     edges: [],
     nodePositions: {},
-    _positionsUserModified: false,
     isDirty: false,
     _undoBaselineMatchesSave: true,
     _nonTemporalDirty: false,

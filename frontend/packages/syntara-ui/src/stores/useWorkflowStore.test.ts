@@ -1293,65 +1293,11 @@ describe('useWorkflowStore', () => {
     })
   })
 
-  describe('_positionsUserModified flag', () => {
+  describe('node position history', () => {
     beforeEach(() => {
-      useWorkflowStore.setState({ _temporalBatchPending: false, _positionsUserModified: false })
+      useWorkflowStore.setState({ _temporalBatchPending: false })
       useWorkflowStore.temporal.getState().resume()
       useWorkflowStore.temporal.getState().clear()
-    })
-
-    it('is false after setWorkflow', () => {
-      useWorkflowStore.getState().setWorkflow(makeWorkflow('Test'))
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(false)
-    })
-
-    it('is false after loadWorkflowWithEdges with no positions', () => {
-      useWorkflowStore.getState().loadWorkflowWithEdges(makeWorkflow('Test'), [])
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(false)
-    })
-
-    it('is true after loadWorkflowWithEdges with positions', () => {
-      useWorkflowStore.getState().loadWorkflowWithEdges(makeWorkflow('Test'), [], { node1: { x: 1, y: 2 } })
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(true)
-    })
-
-    it('is false after loadWorkflowWithEdges with empty positions', () => {
-      useWorkflowStore.getState().loadWorkflowWithEdges(makeWorkflow('Test'), [], {})
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(false)
-    })
-
-    it('becomes true after updateNodePositions with markDirty:true (user drag)', () => {
-      useWorkflowStore.getState().loadWorkflowWithEdges(makeWorkflow('Test'), [])
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(false)
-
-      useWorkflowStore.getState().updateNodePositions({ n: { x: 1, y: 2 } })
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(true)
-    })
-
-    it('stays false after updateNodePositions with markDirty:false (auto-layout)', () => {
-      useWorkflowStore.getState().loadWorkflowWithEdges(makeWorkflow('Test'), [])
-      useWorkflowStore.getState().updateNodePositions({ n: { x: 1, y: 2 } }, { markDirty: false })
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(false)
-    })
-
-    it('becomes false after clearNodePositions', () => {
-      useWorkflowStore.getState().loadWorkflowWithEdges(makeWorkflow('Test'), [], { n: { x: 1, y: 2 } })
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(true)
-
-      useWorkflowStore.getState().clearNodePositions()
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(false)
-    })
-
-    it('is true after replaceWorkflowContent with positions', () => {
-      useWorkflowStore.getState().loadWorkflowWithEdges(makeWorkflow('Test'), [])
-      useWorkflowStore.getState().replaceWorkflowContent(makeWorkflow('New'), [], { n: { x: 1, y: 2 } })
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(true)
-    })
-
-    it('is false after replaceWorkflowContent without positions', () => {
-      useWorkflowStore.getState().loadWorkflowWithEdges(makeWorkflow('Test'), [])
-      useWorkflowStore.getState().replaceWorkflowContent(makeWorkflow('New'), [])
-      expect(useWorkflowStore.getState()._positionsUserModified).toBe(false)
     })
 
     it('nodePositions are restored by undo', () => {
@@ -1416,7 +1362,6 @@ describe('resetAll (workflowStoreActions)', () => {
       workflowVersion: 0,
       edges: [],
       nodePositions: {},
-      _positionsUserModified: false,
       isDirty: false,
       validationErrorCount: 0,
     })
@@ -1444,7 +1389,6 @@ describe('resetAll (workflowStoreActions)', () => {
     expect(state.projectId).toBeNull()
     expect(state.edges).toEqual([])
     expect(state.nodePositions).toEqual({})
-    expect(state._positionsUserModified).toBe(false)
     expect(state.isDirty).toBe(false)
     expect(state.validationErrorCount).toBe(0)
   })
