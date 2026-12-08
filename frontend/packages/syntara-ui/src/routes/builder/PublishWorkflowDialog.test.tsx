@@ -152,6 +152,43 @@ describe('PublishWorkflowDialog', () => {
     expect(defaultProps.onPublish).not.toHaveBeenCalled()
   })
 
+  it('cancelling a breaking-output confirmation leaves publishing untouched', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    const onPublish = vi.fn()
+    const onConfirmContractChanges = vi.fn()
+    renderWithClient(
+      <PublishWorkflowDialog
+        {...defaultProps}
+        onClose={onClose}
+        onPublish={onPublish}
+        breakingChanges={[
+          {
+            trigger_id: 'child-trigger',
+            trigger_name: 'Child trigger',
+            changes: [
+              {
+                change_type: 'removed_output',
+                field_path: 'release_tag',
+                old_type: 'string',
+                new_type: null,
+                description: 'Removed output: release_tag',
+              },
+            ],
+          },
+        ]}
+        onConfirmContractChanges={onConfirmContractChanges}
+      />
+    )
+
+    expect(screen.getByText('Breaking output contract changes')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onPublish).not.toHaveBeenCalled()
+    expect(onConfirmContractChanges).not.toHaveBeenCalled()
+  })
+
   it('carries trigger-removal confirmation through the output-contract confirmation flow', async () => {
     const user = userEvent.setup()
     const onConfirmContractChanges = vi.fn()
@@ -236,6 +273,7 @@ describe('PublishWorkflowDialog', () => {
       )
     ).toBeInTheDocument()
     expect(screen.getByText('Used by 1 visible published workflow')).toBeInTheDocument()
+    expect(screen.queryByText('Deploy parent')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /view visible parent workflows/i })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Publish with changes' }))
     expect(onConfirmContractChanges).toHaveBeenCalledWith(expect.stringMatching(/\w+ \d+, \d{4}/), undefined)

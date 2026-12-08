@@ -66,7 +66,7 @@ describe('WorkflowDeleteDialog', () => {
   it('shows the affected count when the workflow is used as a sub-workflow', () => {
     vi.mocked(useWorkflowUsedBy).mockReturnValue({
       totalCount: 2,
-      referencingParents: [],
+      referencingParents: [{ id: 'hidden-parent', name: 'Hidden parent name' }] as never,
       next: null,
       prev: null,
       isLoading: false,
@@ -79,6 +79,7 @@ describe('WorkflowDeleteDialog', () => {
 
     expect(screen.getByText(/used as a sub-workflow by/)).toBeInTheDocument()
     expect(screen.getByText('2')).toBeInTheDocument()
+    expect(screen.queryByText('Hidden parent name')).not.toBeInTheDocument()
   })
 
   it('disables delete while dependency information is still loading', () => {
