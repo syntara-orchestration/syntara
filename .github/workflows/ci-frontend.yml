@@ -647,7 +647,9 @@ jobs:
           ulimit -n 65535
           export PODMAN_BUILD_ARGS="--ulimit nofile=65535:65535"
 
-          COMPOSE="uvx podman-compose -p syntara-ci --profile telemetry-e2e"
+          # --profile ui: syntara-ui and temporal-ui are profile-gated so a
+          # plain `up` does not start them; this job builds and runs the UI.
+          COMPOSE="uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile ui"
 
           # --no-deps: bypass podman-compose depends_on/service_healthy resolution.
           # GH Actions runner image 20260810+ ships a podman version where both
@@ -774,13 +776,13 @@ jobs:
       - name: Show service logs on failure
         if: failure()
         run: |
-          uvx podman-compose -p syntara-ci --profile telemetry-e2e logs \
+          uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile ui logs \
             database temporal syntara temporal-worker temporal-background-worker mcp-server mock-segment syntara-ui
 
       - name: Cleanup
         if: always()
         run: |
-          uvx podman-compose -p syntara-ci --profile telemetry-e2e down -v || true
+          uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile ui down -v || true
 
   konflux-frontend-gate:
     name: (Frontend) Konflux Gate
