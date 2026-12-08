@@ -34,6 +34,21 @@ function isConvergeSource(edge: { source: string }, activities?: Activity[]): bo
   return edge.source.startsWith('converge-')
 }
 
+function getFormPromptTakenPort(activity: Activity, activityState: ActivityState): string | undefined {
+  const outcome = activityState.outputData?.outcome
+  if (outcome === EdgeHandleEnum.SUBMITTED || outcome === EdgeHandleEnum.FALLBACK) {
+    return outcome
+  }
+
+  // A timed-out prompt has no outcome in outputData. When continue-on-failure is
+  // explicitly enabled, the configured fallback decision identifies its route.
+  if (activityState.status !== ACTIVITY_STATUS.FAILED || activity.settings?.continue_on_failure !== true) {
+    return undefined
+  }
+
+  return activity.parameters.fallback_decision === 'submit' ? EdgeHandleEnum.SUBMITTED : EdgeHandleEnum.FALLBACK
+}
+
 /**
  * Activity with execution metadata attached.
  */
@@ -334,8 +349,9 @@ export class ExecutionStateEnricher {
   /**
    * Determine execution status for an edge.
    *
-   * For branching edges (conditional, approval, loop), the edge is "passed" if the target
-   * has started, indicating this branch was actually taken during execution.
+   * For branching edges, the source must have reached a terminal state before the target
+   * can mark the edge as passed. Form prompt edges also use their output outcome or explicit
+   * failure routing settings to distinguish between submitted and fallback ports.
    *
    * For converge node outgoing edges, the edge is "passed" if the target has started,
    * showing that execution has moved past the converge point.
@@ -371,6 +387,35 @@ export class ExecutionStateEnricher {
     return !!state && TERMINAL_ACTIVITY_STATUSES.includes(state.status)
   }
 
+  private determineBranchEdgeStatus(params: {
+    edge: { source: string; target: string; sourceHandle?: string | null }
+    activityStates: Map<string, ActivityState>
+    activities: Activity[] | undefined
+    edges: EdgeConnection[]
+  }): 'passed' | 'pending' {
+    const { edge, activityStates, activities, edges } = params
+    if (!this.sourceIsTerminal(edge.source, activityStates, edges)) {
+      return 'pending'
+    }
+
+    const formPromptActivity = activities?.find(
+      (activity) => activity.id === edge.source && activity.type === ActivityTypeEnum.FORM_PROMPT
+    )
+    const isFormPromptPort =
+      edge.sourceHandle === EdgeHandleEnum.SUBMITTED || edge.sourceHandle === EdgeHandleEnum.FALLBACK
+    if (formPromptActivity && isFormPromptPort) {
+      const formPromptState = this.resolveActivityState(edge.source, activityStates, edges)
+      const takenPort = formPromptState ? getFormPromptTakenPort(formPromptActivity, formPromptState) : undefined
+      if (takenPort) {
+        return takenPort === edge.sourceHandle && this.targetHasStarted(edge.target, activityStates, edges)
+          ? 'passed'
+          : 'pending'
+      }
+    }
+
+    return this.targetHasStarted(edge.target, activityStates, edges) ? 'passed' : 'pending'
+  }
+
   determineEdgeStatus(params: {
     edge: { source: string; target: string; sourceHandle?: string | null }
     activityStates: Map<string, ActivityState>
@@ -379,15 +424,20 @@ export class ExecutionStateEnricher {
     edges: EdgeConnection[]
   }): 'passed' | 'pending' {
     const { edge, activityStates, activities, triggerDisplayToRealId, edges } = params
-    const targetStarted = this.targetHasStarted(edge.target, activityStates, edges)
 
     if (edge.source.startsWith('trigger-')) {
       const triggerRealId = triggerDisplayToRealId?.get(edge.source)
       const sourceCompleted = triggerRealId ? this.sourceIsTerminal(triggerRealId, activityStates, edges) : false
+      const targetStarted = this.targetHasStarted(edge.target, activityStates, edges)
       return sourceCompleted && targetStarted ? 'passed' : 'pending'
     }
 
-    if (isBranchHandle(edge.sourceHandle) || isConvergeSource(edge, activities)) {
+    if (isBranchHandle(edge.sourceHandle)) {
+      return this.determineBranchEdgeStatus(params)
+    }
+
+    const targetStarted = this.targetHasStarted(edge.target, activityStates, edges)
+    if (isConvergeSource(edge, activities)) {
       return targetStarted ? 'passed' : 'pending'
     }
 
