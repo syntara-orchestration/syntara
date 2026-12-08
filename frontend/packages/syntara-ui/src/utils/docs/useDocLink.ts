@@ -16,11 +16,11 @@ export function resolveDocUrl(
     mode: AppMode
     version: string
     config?: DocsConfig
-    urls?: DocsUrlMap
+    urls?: Partial<DocsUrlMap>
   }
 ): string {
   const config = options.config ?? docsConfig
-  const urls = options.urls ?? (docsUrls as DocsUrlMap)
+  const urls = options.urls ?? docsUrls
 
   const destination = urls[key]
   if (destination?.startsWith('https://')) return destination
