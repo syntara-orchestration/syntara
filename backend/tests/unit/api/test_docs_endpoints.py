@@ -430,19 +430,35 @@ class TestProductionAppWiring:
         for route in matching:
             assert route.include_in_schema is False, f"{path} must have include_in_schema=False"
 
-    def test_version_omits_docs_links_when_disabled(self) -> None:
-        from syntara.api.main import app as real_app
+    def test_version_omits_docs_links_when_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The version endpoint omits doc links when docs are disabled.
+
+        Arranges its own app state: the module-level settings snapshot is
+        read at import time, so the app must be reloaded with docs disabled
+        regardless of sibling tests' reload side effects or a local .env
+        enabling docs.
+        """
+        import importlib
+
+        import syntara.api.main as main_module
         from syntara.auth.dependencies import get_current_user
         from syntara.core.models.user import User
+
+        monkeypatch.setenv("APP_ENABLE_API_DOCS", "false")
+        get_settings.cache_clear()
+        importlib.reload(main_module)
 
         async def mock_user() -> User:
             return User(username="testuser", email="test@test.com", first_name="Test")
 
-        real_app.dependency_overrides[get_current_user] = mock_user
+        main_module.app.dependency_overrides[get_current_user] = mock_user
         try:
-            client = TestClient(real_app, raise_server_exceptions=False)
+            client = TestClient(main_module.app, raise_server_exceptions=False)
             response = client.get(f"{API_V1_PATH_PREFIX}/version")
             assert response.status_code == 200
             assert response.json()["links"] is None
         finally:
-            real_app.dependency_overrides.pop(get_current_user, None)
+            main_module.app.dependency_overrides.pop(get_current_user, None)
+            monkeypatch.setenv("APP_ENABLE_API_DOCS", "false")
+            get_settings.cache_clear()
+            importlib.reload(main_module)
