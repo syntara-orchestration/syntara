@@ -484,7 +484,7 @@ describe('SubWorkflowNodeForm', () => {
       onSubmit,
     })
 
-    expect(await screen.findByText('You may not be able to run executions in this project')).toBeInTheDocument()
+    expect(await screen.findByText('You would not be able to execute this workflow')).toBeInTheDocument()
     expect(mocks.useCanI).toHaveBeenCalledWith('run', 'execution', {
       resourceProject: 'project-1',
       enabled: true,
@@ -503,7 +503,7 @@ describe('SubWorkflowNodeForm', () => {
 
     await screen.findByRole('textbox', { name: 'host' })
 
-    expect(screen.queryByText('You may not be able to run executions in this project')).not.toBeInTheDocument()
+    expect(screen.queryByText('You would not be able to execute this workflow')).not.toBeInTheDocument()
     expect(screen.queryByText('Unable to verify execution permission')).not.toBeInTheDocument()
   })
 
@@ -511,7 +511,7 @@ describe('SubWorkflowNodeForm', () => {
     mocks.useCanI.mockReturnValue({ allowed: false, isChecking: true, isError: false })
     renderForm({ initialData: { workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' } })
 
-    expect(screen.queryByText('You may not be able to run executions in this project')).not.toBeInTheDocument()
+    expect(screen.queryByText('You would not be able to execute this workflow')).not.toBeInTheDocument()
   })
 
   it('does not treat a failed permission check as a denial and allows retrying', async () => {
@@ -521,7 +521,7 @@ describe('SubWorkflowNodeForm', () => {
     renderForm({ initialData: { workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' } })
 
     expect(screen.getByText('Unable to verify execution permission')).toBeInTheDocument()
-    expect(screen.queryByText('You may not be able to run executions in this project')).not.toBeInTheDocument()
+    expect(screen.queryByText('You would not be able to execute this workflow')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(refetch).toHaveBeenCalledOnce()
   })
