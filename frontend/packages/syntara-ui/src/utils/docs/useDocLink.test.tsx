@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { DocLinkProvider } from './DocLinkProvider'
 import docsUrls from './docsUrls.json' with { type: 'json' }
-import type { DocKey } from './types'
 import { resolveDocUrl, useDocLink } from './useDocLink'
 
 vi.mock('./loadDocsConfig', async (importOriginal) => {
@@ -75,7 +74,7 @@ describe('resolveDocUrl', () => {
         urls: {
           home: '__PLACEHOLDER__/',
           workflows: '__PLACEHOLDER__/workflows',
-        } as Record<DocKey, string>,
+        },
       })
     ).toBe('https://example.invalid/docs/2.5/__PLACEHOLDER__/workflows')
   })
@@ -90,7 +89,7 @@ describe('resolveDocUrl', () => {
           productBaseUrl: 'https://example.invalid/docs/{version}',
           version: '2.5',
         },
-        urls: { home: '', workflows: 'workflows' } as Record<DocKey, string>,
+        urls: { home: '', workflows: 'workflows' },
       })
     ).toBe('https://example.invalid/docs/2.5/workflows')
   })
@@ -105,9 +104,23 @@ describe('resolveDocUrl', () => {
           productBaseUrl: PRODUCT_BASE,
           version: '2.5',
         },
-        urls: { home: '', workflows: '/workflows' } as Record<DocKey, string>,
+        urls: { home: '', workflows: '/workflows' },
       })
     ).toBe('https://example.invalid/docs/2.5/workflows')
+  })
+
+  it.each([
+    { label: 'configured product home', urls: { home: 'getting-started' }, expectedPath: 'getting-started' },
+    { label: 'product documentation base', urls: {}, expectedPath: '' },
+  ])('falls back to the $label when the requested page has no path', ({ urls, expectedPath }) => {
+    expect(
+      resolveDocUrl('workflows', {
+        mode: 'extended',
+        version: '2.5',
+        config: { communityBaseUrl: COMMUNITY_README, productBaseUrl: PRODUCT_BASE, version: '2.5' },
+        urls,
+      })
+    ).toBe(`https://example.invalid/docs/2.5/${expectedPath}`)
   })
 })
 
