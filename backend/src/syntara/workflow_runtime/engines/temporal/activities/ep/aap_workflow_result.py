@@ -33,6 +33,11 @@ _TERMINAL_STATUSES = frozenset({"completed", "failed"})
 # which reaches the projector without that validation.
 _COMPLETED_REQUIRED_FIELDS = ("workflow_job_id", "created", "started", "finished")
 
+# Required fields of the failed-result variant in the same union. A failed
+# payload missing them must not be projected: it would emit incomplete audit
+# and error details instead of surfacing the contract violation.
+_FAILED_REQUIRED_FIELDS = ("error", "workflow_job_id", "workflow_job_status")
+
 
 @dataclass(frozen=True)
 class AAPWorkflowProjection:
@@ -98,8 +103,7 @@ def project_aap_workflow_result(
     if status == "completed":
         # A completed result missing the union's required fields must not be
         # returned as a successful node result: reject it as a protocol
-        # violation before any audit event is emitted. The failed variant
-        # only requires the status discriminator.
+        # violation before any audit event is emitted.
         missing = [field for field in _COMPLETED_REQUIRED_FIELDS if workload_result.get(field) is None]
         if missing:
             msg = f"AAP workflow workload result is missing required completed fields: {', '.join(missing)}"
@@ -107,6 +111,11 @@ def project_aap_workflow_result(
             return AAPWorkflowProjection(output=output, result_payload={}, error=error)
 
     if status == "failed":
+        missing = [field for field in _FAILED_REQUIRED_FIELDS if workload_result.get(field) is None]
+        if missing:
+            msg = f"AAP workflow workload result is missing required failed fields: {', '.join(missing)}"
+            error = ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True)
+            return AAPWorkflowProjection(output=output, result_payload={}, error=error)
         _emit_launched()
         emit_failed(
             execution_uuid,

@@ -480,6 +480,59 @@ class TestAAPWorkflowDispatch:
         assert exc_info.value.non_retryable is True
         assert "finished" in str(exc_info.value.message)
 
+    @pytest.mark.asyncio
+    async def test_incomplete_failed_result_is_rejected_as_protocol_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A failed result missing the union's required fields must not be projected."""
+        monkeypatch.setattr(
+            _FakeEPClient, "responses", [{"status": "completed", "result": {"output": {"status": "failed"}}}]
+        )
+        input_config = _valid_input_config()
+
+        with (
+            patch.object(aap_result_module, "emit_launched") as emit_launched,
+            patch.object(aap_result_module, "emit_failed") as emit_failed,
+        ):
+            with pytest.raises(ApplicationError) as exc_info:
+                await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+
+        assert exc_info.value.type == "ExecutionPlaneProtocolError"
+        assert exc_info.value.non_retryable is True
+        assert "error" in str(exc_info.value.message)
+        # No audit events for an incomplete result: no failure event with
+        # missing job metadata.
+        assert emit_launched.call_count == 0
+        assert emit_failed.call_count == 0
+
+    @pytest.mark.asyncio
+    async def test_failed_result_missing_one_required_field_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A single missing required field rejects the failed result."""
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "failed",
+                            "error": "workflow job failed",
+                            "workflow_job_id": 42,
+                        }
+                    },
+                }
+            ],
+        )
+        input_config = _valid_input_config()
+
+        with pytest.raises(ApplicationError) as exc_info:
+            await execute_aap_workflow_ep_activity(input_config, None, EXECUTION_ID, "aap_node")
+
+        assert exc_info.value.type == "ExecutionPlaneProtocolError"
+        assert exc_info.value.non_retryable is True
+        assert "workflow_job_status" in str(exc_info.value.message)
+
 
 class TestAAPWorkflowAuditEvents:
     """Audit events are derived from the projected result."""
