@@ -44,8 +44,8 @@ function getDefaultComponentsError(
     (component) => !included.includes(component) && defaultValue[component] != null
   )
   const messages = [
-    missing.length > 0 ? `Default is missing ${missing.join(', ')}` : undefined,
-    extra.length > 0 ? `Default supplies ${extra.join(', ')}, which this field does not collect` : undefined,
+    missing.length > 0 ? `Initial answer is missing ${missing.join(', ')}` : undefined,
+    extra.length > 0 ? `Initial answer supplies ${extra.join(', ')}, which this field does not collect` : undefined,
   ].filter((message): message is string => message !== undefined)
 
   if (messages.length === 0) {

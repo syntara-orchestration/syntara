@@ -1,5 +1,5 @@
 import type { FormDefinition } from '@syntara/contracts'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FormProvider, useForm } from 'react-hook-form'
 import { describe, expect, it, vi } from 'vitest'
@@ -18,47 +18,34 @@ import { useApplyServerFormFieldErrors } from './useApplyServerFormFieldErrors'
 
 type RenderSectionOptions = Readonly<{
   draftMode?: boolean
+  isDisabled?: boolean
   serverFieldErrors?: ReadonlyArray<FormDefinitionFieldServerError>
 }>
 
-function expectAccessibleCombinationError(invalidCheckbox: 'Date' | 'Time' | 'Timezone' = 'Time') {
-  const showInFormGroup = screen.getByRole('group', { name: 'Show in form' })
-  expect(showInFormGroup).toHaveAttribute('aria-labelledby', 'field-0-show-in-form-label')
-  expect(showInFormGroup).toHaveAttribute('aria-describedby', 'field-0-show-in-form-error')
-  expect(screen.getByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).toBeVisible()
-  expect(within(showInFormGroup).getByRole('checkbox', { name: invalidCheckbox })).toHaveAttribute(
-    'aria-invalid',
-    'true'
-  )
-}
-
 function renderSection(definition: FormDefinition, options: RenderSectionOptions = {}, onCommit = vi.fn()) {
   const serverFieldErrors = options.serverFieldErrors
+  let getCurrentValues: () => FormDefinition = () => definition
 
   function Wrapper() {
     const methods = useForm<FormDefinition>({ defaultValues: definition })
     useApplyServerFormFieldErrors(methods, serverFieldErrors)
+    getCurrentValues = () => methods.getValues()
 
     return (
       <FormFieldBuilderDraftModeContext.Provider value={options.draftMode ?? false}>
         <FormFieldBuilderCommitContext.Provider value={onCommit}>
           <FormProvider {...methods}>
-            <FormFieldBuilderDateShowInFormSection index={0} idPrefix="field-0" />
+            <FormFieldBuilderDateShowInFormSection index={0} idPrefix="field-0" isDisabled={options.isDisabled} />
           </FormProvider>
         </FormFieldBuilderCommitContext.Provider>
       </FormFieldBuilderDraftModeContext.Provider>
     )
   }
-  return render(<Wrapper />)
+
+  const view = render(<Wrapper />)
+  return { ...view, getValues: () => getCurrentValues() }
 }
 
-const INCLUDE_DATE_SERVER_ERROR: FormDefinitionFieldServerError = {
-  fieldIndex: 0,
-  subPath: 'include_date',
-  message: DATE_FIELD_RFC3339_COMBINATION_MESSAGE,
-}
-
-/** Invalid date show-in-form combo (zod rejects this); used to assert server errors apply in draft. */
 function dateFieldWithDateAndTimezoneNoTime(): FormDefinition {
   const field = createDefaultField(FormFieldTypeEnum.DATE)
   if (field.type !== FormFieldTypeEnum.DATE) {
@@ -67,8 +54,138 @@ function dateFieldWithDateAndTimezoneNoTime(): FormDefinition {
   return { fields: [{ ...field, include_timezone: true }] }
 }
 
+const MODE_CASES = [
+  {
+    label: 'Date',
+    includes: { include_date: true, include_time: false, include_timezone: false },
+  },
+  {
+    label: 'Time and timezone',
+    includes: { include_date: false, include_time: true, include_timezone: true },
+  },
+  {
+    label: 'Date, time, and timezone',
+    includes: { include_date: true, include_time: true, include_timezone: true },
+  },
+] as const
+
+function expectAccessibleCombinationError() {
+  const toggle = screen.getByRole('button', { name: 'Show in form Select date components' })
+  expect(toggle).toHaveAttribute('aria-describedby', 'field-0-show-in-form-error')
+  expect(toggle).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).toBeVisible()
+}
+
 describe('FormFieldBuilderDateShowInFormSection', () => {
-  it('has no accessibility violations', async () => {
+  it('renders the three supported show-in-form choices in a dropdown', async () => {
+    const user = userEvent.setup()
+    const definition = parseFormDefinition({
+      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
+    })
+    renderSection(definition)
+
+    expect(screen.getByRole('button', { name: 'Show in form Date' })).toBeVisible()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show in form Date' }))
+
+    expect(screen.getByRole('option', { name: 'Date' })).toBeVisible()
+    expect(screen.getByRole('option', { name: 'Time and timezone' })).toBeVisible()
+    expect(screen.getByRole('option', { name: 'Date, time, and timezone' })).toBeVisible()
+  })
+
+  it.each(MODE_CASES)('stores the $label option in the existing include flags', async ({ label, includes }) => {
+    const user = userEvent.setup()
+    const definition = parseFormDefinition({
+      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
+    })
+    const onCommit = vi.fn()
+    const { getValues } = renderSection(definition, {}, onCommit)
+
+    await user.click(screen.getByRole('button', { name: 'Show in form Date' }))
+    await user.click(screen.getByRole('option', { name: label }))
+
+    expect(screen.getByRole('button', { name: 'Show in form ' + label })).toBeVisible()
+    expect(getValues().fields[0]).toMatchObject(includes)
+    expect(onCommit).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps only the selected components in the initial answer', async () => {
+    const user = userEvent.setup()
+    const definition: FormDefinition = {
+      fields: [
+        {
+          type: FormFieldTypeEnum.DATE,
+          value_name: 'appointment',
+          label: 'Appointment',
+          include_date: true,
+          include_time: true,
+          include_timezone: true,
+          default: {
+            date: '2026-03-15',
+            time: '14:30',
+            timezone: 'America/New_York',
+          },
+        },
+      ],
+    }
+    const { getValues } = renderSection(definition)
+
+    await user.click(screen.getByRole('button', { name: 'Show in form Date, time, and timezone' }))
+    await user.click(screen.getByRole('option', { name: 'Time and timezone' }))
+
+    expect(getValues().fields[0]).toMatchObject({
+      include_date: false,
+      include_time: true,
+      include_timezone: true,
+      default: { time: '14:30', timezone: 'America/New_York' },
+    })
+  })
+
+  it('disables the dropdown when the field is disabled', () => {
+    const definition = parseFormDefinition({
+      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
+    })
+    renderSection(definition, { isDisabled: true })
+
+    expect(screen.getByRole('button', { name: 'Show in form Date' })).toBeDisabled()
+  })
+
+  it('shows an accessible combination error for unsupported settings in strict mode', () => {
+    renderSection(dateFieldWithDateAndTimezoneNoTime(), { draftMode: false })
+
+    expectAccessibleCombinationError()
+  })
+
+  it('does not show inline validation for unsupported settings in draft mode', () => {
+    renderSection(dateFieldWithDateAndTimezoneNoTime(), { draftMode: true })
+
+    expect(screen.queryByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show in form Select date components' })).not.toHaveAttribute(
+      'aria-invalid',
+      'true'
+    )
+  })
+
+  it('shows a normalized server combination error in draft mode', async () => {
+    renderSection(dateFieldWithDateAndTimezoneNoTime(), {
+      draftMode: true,
+      serverFieldErrors: [
+        {
+          fieldIndex: 0,
+          subPath: 'include_date',
+          message: 'Form "Survey": Due — ' + DATE_FIELD_RFC3339_COMBINATION_MESSAGE,
+        },
+      ],
+    })
+
+    await waitFor(() => {
+      expectAccessibleCombinationError()
+      expect(screen.queryByText(/Form "Survey"/)).not.toBeInTheDocument()
+    })
+  })
+
+  it('has no accessibility violations in the default state', async () => {
     const definition = parseFormDefinition({
       fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
     })
@@ -77,211 +194,22 @@ describe('FormFieldBuilderDateShowInFormSection', () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
-  it('renders show-in-form checkboxes for date fields', () => {
-    const definition = parseFormDefinition({
-      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
-    })
-    renderSection(definition)
-
-    expect(screen.getByRole('checkbox', { name: 'Date' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Time' })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Timezone' })).not.toBeChecked()
-  })
-
-  it('does not show inline validation in draft mode when date and timezone are on without time', async () => {
+  it('has no accessibility violations when the dropdown is open', async () => {
     const user = userEvent.setup()
     const definition = parseFormDefinition({
       fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
     })
-    renderSection(definition, { draftMode: true })
+    const { container } = renderSection(definition)
 
-    await user.click(screen.getByRole('checkbox', { name: 'Timezone' }))
+    await user.click(screen.getByRole('button', { name: 'Show in form Date' }))
 
-    expect(screen.queryByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).not.toBeInTheDocument()
-  })
-
-  it('marks timezone invalid for timezone-only combination in strict mode', () => {
-    const definition: FormDefinition = {
-      fields: [
-        {
-          type: FormFieldTypeEnum.DATE,
-          value_name: 'due',
-          label: 'Due',
-          include_date: false,
-          include_time: false,
-          include_timezone: true,
-        },
-      ],
-    }
-    renderSection(definition, { draftMode: false })
-
-    expect(screen.getByRole('checkbox', { name: 'Timezone' })).toHaveAttribute('aria-invalid', 'true')
-  })
-
-  it('marks time invalid for time-only combination in strict mode', () => {
-    const definition: FormDefinition = {
-      fields: [
-        {
-          type: FormFieldTypeEnum.DATE,
-          value_name: 'due',
-          label: 'Due',
-          include_date: false,
-          include_time: true,
-          include_timezone: false,
-        },
-      ],
-    }
-    renderSection(definition, { draftMode: false })
-
-    expect(screen.getByRole('checkbox', { name: 'Time' })).toHaveAttribute('aria-invalid', 'true')
-  })
-
-  it('shows an RFC 3339 combination error in strict mode for time without timezone', async () => {
-    const user = userEvent.setup()
-    const definition = parseFormDefinition({
-      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
-    })
-    renderSection(definition, { draftMode: false })
-
-    await user.click(screen.getByRole('checkbox', { name: 'Time' }))
-
-    expect(screen.getByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).toBeVisible()
-  })
-
-  it('shows an accessible checkbox-group error in strict mode when date and timezone are on without time', async () => {
-    const user = userEvent.setup()
-    const definition = parseFormDefinition({
-      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
-    })
-    renderSection(definition, { draftMode: false })
-
-    await user.click(screen.getByRole('checkbox', { name: 'Timezone' }))
-
-    expectAccessibleCombinationError()
-  })
-
-  it('shows only the standard RFC message when server copy includes canvas banner prefixes', async () => {
-    renderSection(dateFieldWithDateAndTimezoneNoTime(), {
-      draftMode: true,
-      serverFieldErrors: [
-        {
-          fieldIndex: 0,
-          subPath: 'include_date',
-          message: `Form "Survey": Due — ${DATE_FIELD_RFC3339_COMBINATION_MESSAGE}`,
-        },
-      ],
-    })
-
-    await waitFor(() => {
-      expect(screen.getByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).toBeVisible()
-      expect(screen.queryByText(/Form "Survey"/)).not.toBeInTheDocument()
-    })
-  })
-
-  it('highlights the same checkboxes for server combo errors as in strict mode', async () => {
-    renderSection(dateFieldWithDateAndTimezoneNoTime(), {
-      draftMode: true,
-      serverFieldErrors: [INCLUDE_DATE_SERVER_ERROR],
-    })
-
-    await waitFor(() => {
-      expectAccessibleCombinationError('Time')
-    })
-  })
-
-  it('marks time invalid when verify reports include_date for time-only combo', async () => {
-    const definition: FormDefinition = {
-      fields: [
-        {
-          type: FormFieldTypeEnum.DATE,
-          value_name: 'due',
-          label: 'Due',
-          include_date: false,
-          include_time: true,
-          include_timezone: false,
-        },
-      ],
-    }
-    renderSection(definition, {
-      draftMode: true,
-      serverFieldErrors: [INCLUDE_DATE_SERVER_ERROR],
-    })
-
-    await waitFor(() => {
-      expect(screen.getByRole('checkbox', { name: 'Time' })).toHaveAttribute('aria-invalid', 'true')
-      expect(screen.getByRole('checkbox', { name: 'Date' })).not.toHaveAttribute('aria-invalid', 'true')
-    })
-  })
-
-  it('has no accessibility violations when the combination error is shown', async () => {
-    const { container } = renderSection(dateFieldWithDateAndTimezoneNoTime(), {
-      serverFieldErrors: [INCLUDE_DATE_SERVER_ERROR],
-    })
-
-    await waitFor(() => {
-      expect(screen.getByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).toBeVisible()
-    })
     expect(await axe(container)).toHaveNoViolations()
   })
 
-  it('allows time with timezone after date is unchecked', async () => {
-    const user = userEvent.setup()
-    const definition = parseFormDefinition({
-      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
-    })
-    renderSection(definition)
+  it('has no accessibility violations when the combination error is shown', async () => {
+    const { container } = renderSection(dateFieldWithDateAndTimezoneNoTime(), { draftMode: false })
 
-    await user.click(screen.getByRole('checkbox', { name: 'Time' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Timezone' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Date' }))
-
-    expect(screen.getByRole('checkbox', { name: 'Date' })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Time' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Timezone' })).toBeChecked()
-  })
-
-  it('disables the only selected show-in-form checkbox', () => {
-    const definition = parseFormDefinition({
-      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
-    })
-    renderSection(definition)
-
-    expect(screen.getByRole('checkbox', { name: 'Date' })).toBeDisabled()
-    expect(screen.getByRole('checkbox', { name: 'Time' })).toBeEnabled()
-    expect(screen.getByRole('checkbox', { name: 'Timezone' })).toBeEnabled()
-  })
-
-  it('unchecks timezone without unchecking time', async () => {
-    const user = userEvent.setup()
-    const definition = parseFormDefinition({
-      fields: [
-        {
-          type: FormFieldTypeEnum.DATE,
-          value_name: 'due',
-          label: 'Due',
-          include_date: true,
-          include_time: true,
-          include_timezone: true,
-        },
-      ],
-    })
-    renderSection(definition)
-
-    await user.click(screen.getByRole('checkbox', { name: 'Timezone' }))
-
-    expect(screen.getByRole('checkbox', { name: 'Time' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Timezone' })).not.toBeChecked()
-  })
-
-  it('does not show inline validation in draft mode for unsupported RFC 3339 combinations', async () => {
-    const user = userEvent.setup()
-    const definition = parseFormDefinition({
-      fields: [{ type: FormFieldTypeEnum.DATE, value_name: 'due', label: 'Due' }],
-    })
-    renderSection(definition, { draftMode: true })
-
-    await user.click(screen.getByRole('checkbox', { name: 'Time' }))
-
-    expect(screen.queryByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).not.toBeInTheDocument()
+    expect(screen.getByText(DATE_FIELD_RFC3339_COMBINATION_MESSAGE)).toBeVisible()
+    expect(await axe(container)).toHaveNoViolations()
   })
 })

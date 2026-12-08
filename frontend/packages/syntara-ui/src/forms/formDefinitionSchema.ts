@@ -155,13 +155,13 @@ const dateFieldSchema = formFieldBaseSchema
       if (included[component] && !supplied) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `Default is missing ${component}`,
+          message: `Initial answer is missing ${component}`,
           path: ['default', component],
         })
       } else if (!included[component] && supplied) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `Default supplies ${component}, which this field does not collect`,
+          message: `Initial answer supplies ${component}, which this field does not collect`,
           path: ['default', component],
         })
       }

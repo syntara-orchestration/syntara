@@ -44,6 +44,6 @@ describe('FormFieldBuilderDateDefaultPicker', () => {
     expect(screen.getByRole('textbox', { name: 'Initial answer date' })).not.toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('textbox', { name: 'Initial answer time' })).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('textbox', { name: 'Initial answer time zone' })).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText('Default is missing time, timezone')).toBeVisible()
+    expect(screen.getByText('Initial answer is missing time, timezone')).toBeVisible()
   })
 })
