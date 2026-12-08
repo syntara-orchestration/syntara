@@ -1,7 +1,7 @@
-"""Support the opt-in Playwright test in kafka-publish-live.spec.ts.
+"""Provide real broker operations for the opt-in Kafka Playwright tests.
 
 The frontend E2E test invokes this helper to create and delete its disposable
-Kafka test topic and read back the record published by the workflow for verification.
+Kafka test topic, inspect consumer assignments, and send or read a record.
 """
 
 import asyncio
@@ -12,16 +12,39 @@ import ssl
 import sys
 from pathlib import Path
 
-from aiokafka import AIOKafkaConsumer
+from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.admin import AIOKafkaAdminClient, NewTopic
+from aiokafka.errors import GroupIdNotFound, for_code
+from aiokafka.protocol.group import MemberAssignment
+
+
+async def has_consumer(admin: AIOKafkaAdminClient, topic: str, group_id: str) -> bool:
+    """Check whether the expected group owns a partition of the fixture topic."""
+    for response in await admin.describe_consumer_groups([group_id]):
+        for error, described_group, _, protocol_type, _, members, *_ in response.groups:
+            if described_group != group_id or error == GroupIdNotFound.errno:
+                continue
+            if error:
+                msg = f"Could not describe consumer group {group_id}"
+                raise for_code(error)(msg)
+            return protocol_type == "consumer" and any(
+                assigned_topic == topic and partitions
+                for member in members
+                if member[-1]
+                for assigned_topic, partitions in MemberAssignment.decode(
+                    member[-1]
+                ).assignment
+            )
+    return False
 
 
 async def main() -> None:
-    action, topic = sys.argv[1:]
+    action, topic, *arguments = sys.argv[1:]
     root = Path(__file__).resolve().parents[5]
     options = {
         "bootstrap_servers": os.getenv(
-            "SYNTARA_E2E_KAFKA_BOOTSTRAP", "host.containers.internal:9093"
+            "SYNTARA_E2E_KAFKA_CLIENT_BOOTSTRAP",
+            os.getenv("SYNTARA_E2E_KAFKA_BOOTSTRAP", "localhost:9093"),
         ),
         "security_protocol": "SASL_SSL",
         "sasl_mechanism": "PLAIN",
@@ -63,6 +86,15 @@ async def main() -> None:
         finally:
             await consumer.stop()
         return
+    if action == "send":
+        producer = AIOKafkaProducer(**options)
+        await producer.start()
+        try:
+            record = await producer.send_and_wait(topic, b'{"source":"subscribe-ui"}')
+            print(json.dumps({"partition": record.partition, "offset": record.offset}))
+        finally:
+            await producer.stop()
+        return
     admin = AIOKafkaAdminClient(**options)
     await admin.start()
     try:
@@ -72,8 +104,11 @@ async def main() -> None:
             )
         elif action == "delete":
             await admin.delete_topics([topic])
+        elif action == "has-consumer":
+            (group_id,) = arguments
+            print(json.dumps(await has_consumer(admin, topic, group_id)))
         else:
-            raise ValueError("Expected create, consume, or delete")
+            raise ValueError(f"Unknown fixture action: {action}")
     finally:
         await admin.close()
 
