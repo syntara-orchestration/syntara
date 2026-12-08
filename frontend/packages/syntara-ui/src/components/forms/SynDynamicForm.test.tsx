@@ -150,6 +150,44 @@ describe('SynDynamicForm', () => {
     }
   })
 
+  it('marks a malformed date as well as blank time and timezone inputs invalid', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    const onValidationError = vi.fn()
+    const definition = parseFormDefinition({
+      fields: [
+        {
+          type: FormFieldTypeEnum.DATE,
+          value_name: 'appointment',
+          label: 'Appointment',
+          include_date: true,
+          include_time: true,
+          include_timezone: true,
+        },
+      ],
+    })
+
+    renderWithQueryClient(
+      <SynDynamicForm
+        definition={definition}
+        initialValues={{ appointment: { date: '2026-02-31', time: '', timezone: '' } }}
+        onSubmit={onSubmit}
+        onValidationError={onValidationError}
+        submitLabel="Send"
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    await waitFor(() => {
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(onValidationError).toHaveBeenCalled()
+      expect(screen.getByRole('textbox', { name: 'Appointment date' })).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByRole('textbox', { name: 'Appointment time' })).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByRole('textbox', { name: 'Appointment time zone' })).toHaveAttribute('aria-invalid', 'true')
+    })
+  })
+
   it('rejects whitespace-only required text fields', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn()

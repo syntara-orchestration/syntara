@@ -1,9 +1,7 @@
 import { FormFieldDisplayEnum, type FormDefinition } from '@syntara/contracts'
 import { z } from 'zod'
 
-import { isValidIsoCalendarDate } from '../utils/isoCalendarDate'
-
-import { isSupportedRfc3339DateFieldCombination } from './dateFieldUtils'
+import { isSupportedRfc3339DateFieldCombination, isValidDateComponentValue } from './dateFieldUtils'
 import { DATE_FIELD_RFC3339_COMBINATION_MESSAGE } from './dateFieldValidationMessages'
 import {
   FORM_DEFINITION_MAX_FIELDS,
@@ -90,26 +88,19 @@ const checkboxFieldSchema = formFieldBaseSchema.extend({
 const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be an ISO 8601 date in YYYY-MM-DD format')
-  .refine((value) => isValidIsoCalendarDate(value), 'Date must be a valid ISO 8601 calendar date')
+  .refine((value) => isValidDateComponentValue('date', value), 'Date must be a valid ISO 8601 calendar date')
 
 const dateValueSchema = z.object({
   date: isoDateSchema.nullable().optional(),
   time: z
     .string()
-    .regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/, 'Time must use 24-hour HH:MM format')
+    .refine((value) => isValidDateComponentValue('time', value), 'Time must use 24-hour HH:MM format')
     .nullable()
     .optional(),
   timezone: z
     .string()
     .max(64)
-    .refine((value) => {
-      try {
-        new Intl.DateTimeFormat('en-US', { timeZone: value })
-        return true
-      } catch {
-        return false
-      }
-    }, 'Timezone must be a valid IANA timezone name')
+    .refine((value) => isValidDateComponentValue('timezone', value), 'Timezone must be a valid IANA timezone name')
     .nullable()
     .optional(),
 })

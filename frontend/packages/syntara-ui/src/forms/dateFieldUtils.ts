@@ -1,5 +1,7 @@
 import type { FormDefinition, FormField } from '@syntara/contracts'
 
+import { isValidIsoCalendarDate } from '../utils/isoCalendarDate'
+
 import type { FormDefinitionSchemaInput } from './formDefinitionSchema'
 import { FormFieldTypeEnum } from './formFieldTypeEnum'
 
@@ -13,6 +15,29 @@ export type DateValueShape = {
   date?: string | null
   time?: string | null
   timezone?: string | null
+}
+
+const TIME_24_HOUR_PATTERN = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/
+
+/** Check a date component with the same rules used to validate form submissions. */
+export function isValidDateComponentValue(component: DateComponentName, value: unknown): boolean {
+  if (typeof value !== 'string') {
+    return false
+  }
+
+  switch (component) {
+    case 'date':
+      return isValidIsoCalendarDate(value)
+    case 'time':
+      return TIME_24_HOUR_PATTERN.test(value)
+    case 'timezone':
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: value })
+        return true
+      } catch {
+        return false
+      }
+  }
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -56,11 +81,11 @@ export function getInvalidDateComponents(
     return []
   }
 
-  const missing = included.filter((name) => {
+  const invalid = included.filter((name) => {
     const componentValue = value?.[name]
-    return componentValue == null || componentValue === ''
+    return componentValue == null || componentValue === '' || !isValidDateComponentValue(name, componentValue)
   })
-  return missing.length > 0 ? missing : [...included]
+  return invalid.length > 0 ? invalid : [...included]
 }
 
 /** Drop default parts that are no longer collected. Returns null when nothing remains. */

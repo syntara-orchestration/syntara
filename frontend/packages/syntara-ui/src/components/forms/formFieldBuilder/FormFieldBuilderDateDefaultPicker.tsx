@@ -5,6 +5,7 @@ import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import {
   coerceDateValueShape,
   DATE_COMPONENT_NAMES,
+  getInvalidDateComponents,
   includedDateComponents,
   type DateComponentName,
 } from '../../../forms/dateFieldUtils'
@@ -26,10 +27,7 @@ type FormFieldBuilderDateDefaultPickerProps = {
   labelHelp?: ReactElement
 }
 
-function getDefaultComponentsError(
-  value: unknown,
-  included: DateComponentName[]
-): { message: string; invalidComponents: DateComponentName[] } | undefined {
+function getDefaultComponentsError(value: unknown, included: DateComponentName[]): { message: string } | undefined {
   if (value == null) {
     return undefined
   }
@@ -39,9 +37,9 @@ function getDefaultComponentsError(
     return undefined
   }
 
-  const missing = included.filter((component) => defaultValue[component] == null)
+  const missing = included.filter((component) => defaultValue[component] == null || defaultValue[component] === '')
   const extra = DATE_COMPONENT_NAMES.filter(
-    (component) => !included.includes(component) && defaultValue[component] != null
+    (component) => !included.includes(component) && defaultValue[component] != null && defaultValue[component] !== ''
   )
   const messages = [
     missing.length > 0 ? `Initial answer is missing ${missing.join(', ')}` : undefined,
@@ -52,10 +50,7 @@ function getDefaultComponentsError(
     return undefined
   }
 
-  const invalidComponents = DATE_COMPONENT_NAMES.filter(
-    (component) => missing.includes(component) || extra.includes(component)
-  )
-  return { message: messages.join('. '), invalidComponents }
+  return { message: messages.join('. ') }
 }
 
 export function FormFieldBuilderDateDefaultPicker({
@@ -84,7 +79,7 @@ export function FormFieldBuilderDateDefaultPicker({
           const componentsError = getDefaultComponentsError(rhfField.value, included)
           const errorMessage = componentsError?.message
           const hasError = Boolean(fieldState.error ?? errorMessage)
-          const invalidComponents = componentsError?.invalidComponents ?? (fieldState.error ? included : [])
+          const invalidComponents = getInvalidDateComponents(hasError, value, included)
           const errorId = `${idPrefix}-default-error`
 
           return (

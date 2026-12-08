@@ -49,9 +49,25 @@ describe('dateFieldUtils', () => {
     expect(getInvalidDateComponents(true, {}, ['date'])).toEqual(['date'])
   })
 
-  it('marks every included component for a non-empty value error', () => {
+  it('marks only malformed included components', () => {
     expect(
       getInvalidDateComponents(true, { date: 'not-a-date', time: '14:30', timezone: 'Mars/Olympus' }, [
+        'date',
+        'time',
+        'timezone',
+      ])
+    ).toEqual(['date', 'timezone'])
+  })
+
+  it('marks a malformed component and blank included components together', () => {
+    expect(
+      getInvalidDateComponents(true, { date: '2026-02-31', time: '', timezone: null }, ['date', 'time', 'timezone'])
+    ).toEqual(['date', 'time', 'timezone'])
+  })
+
+  it('marks all included components when an error has no invalid component value', () => {
+    expect(
+      getInvalidDateComponents(true, { date: '2026-02-28', time: '14:30', timezone: 'America/New_York' }, [
         'date',
         'time',
         'timezone',
