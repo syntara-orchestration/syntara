@@ -2498,7 +2498,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         return None
 
     def _executor_extra_args(
-        self, node_type: str, node_id: str, resolved_parameters: dict[str, Any]
+        self, node_type: str, node_id: str, resolved_parameters: dict[str, Any] | None = None
     ) -> list[Any] | None:
         """Build activity arguments that depend on the executor node type."""
         if node_type == NodeType.AAP_JOB_TEMPLATE:
@@ -2513,7 +2513,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return extra_args
         if node_type == NodeType.HTTP_REQUEST and (
             workflow.patched("http-ep-dispatch-v2")
-            or (resolved_parameters.get("execution_profile") is not None and workflow.patched("http-ep-dispatch-v1"))
+            or (
+                (resolved_parameters or {}).get("execution_profile") is not None
+                and workflow.patched("http-ep-dispatch-v1")
+            )
         ):
             extra_args = [self.execution_id]
             if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-runtime-context-v1"):
