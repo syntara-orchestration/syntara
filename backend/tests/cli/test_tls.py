@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
+from click import unstyle
 from cryptography import x509
 from orchestrator_cli import app
 from orchestrator_cli.commands import _create_client
@@ -216,12 +217,13 @@ def test_trusted_ca_wrong_hostname_rejects_request(
 def test_root_help_documents_tls_options() -> None:
     """TLS controls and their environment variables are discoverable in root help."""
     result = CliRunner().invoke(app, ["--help"])
+    help_text = unstyle(result.stdout)
 
     assert result.exit_code == 0
-    assert "--ca-bundle" in result.stdout
-    assert "APP_CLI_CA_BUNDLE" in result.stdout
-    assert "--insecure-skip-tls-verify" in result.stdout
-    assert "APP_CLI_INSECURE_SKIP_TLS_VERIFY" in result.stdout
+    assert "--ca-bundle" in help_text
+    assert "APP_CLI_CA_BUNDLE" in help_text
+    assert "--insecure-skip-tls-verify" in help_text
+    assert "APP_CLI_INSECURE_SKIP_TLS_VERIFY" in help_text
 
 
 def test_ca_bundle_and_insecure_option_are_mutually_exclusive(tmp_path: Path) -> None:
