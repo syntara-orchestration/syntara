@@ -7,13 +7,14 @@ import { credentialsClient } from '../../../client'
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { CredentialSelector } from '../components/CredentialSelector'
 import { DroppableField } from '../panels/fields/DroppableField'
-import { ScriptAffinityEnum } from '../utils/scriptExecutionProfile'
 
 import type { ActionFormValues } from './actionFormSchema'
 import { credentialHelpText } from './credentialSelectorHelpText'
 import { stepHelp } from './shared/stepFieldHelp'
 
 const CREDENTIAL_TYPE_URL = 'Secret URL'
+const HTTP_CREDENTIAL_RECIPE = 'syntara.http.credential'
+const HTTP_BEARER_RECIPE = 'syntara.http.bearer'
 
 // Matches CredentialSelector's query key structure for TanStack Query cache reuse
 type CredentialQueryParams = CredentialsAPI.operations['list_credentials']['parameters']['query'] & {
@@ -85,7 +86,12 @@ type HttpCredentialSectionProps = Readonly<{
 export function HttpCredentialSection({ isVersionView, projectId }: HttpCredentialSectionProps) {
   const { control, setValue } = useFormContext<ActionFormValues>()
   const credentialId = useWatch({ control, name: 'credential_id' })
-  const affinity = useWatch({ control, name: 'affinity' })
+  const bindings = useWatch({ control, name: 'credential_bindings' })
+  const selectedBinding = bindings?.find(
+    (binding) =>
+      binding.credential_recipe_id === HTTP_CREDENTIAL_RECIPE || binding.credential_recipe_id === HTTP_BEARER_RECIPE
+  )
+  const selectedCredentialId = selectedBinding?.credential_ref ?? credentialId
   const credentialQueryParams = useMemo<CredentialQueryParams>(
     () => (projectId ? { project_id: projectId } : {}),
     [projectId]
@@ -97,34 +103,35 @@ export function HttpCredentialSection({ isVersionView, projectId }: HttpCredenti
   const isUrlManagedByCredential = useMemo(() => {
     // Default to locked while loading to prevent a flash of an unlocked field
     // when the form opens with a pre-existing Secret URL credential_id.
-    if (credentialId && (isCredsPending || isTypesPending)) return true
-    const cred = credsData?.resources?.find((c) => c.id === credentialId)
+    if (selectedCredentialId && (isCredsPending || isTypesPending)) return true
+    const cred = credsData?.resources?.find((c) => c.id === selectedCredentialId)
     return typesData?.resources?.find((t) => t.id === cred?.credential_type_id)?.name === CREDENTIAL_TYPE_URL
-  }, [credentialId, credsData, typesData, isCredsPending, isTypesPending])
+  }, [selectedCredentialId, credsData, typesData, isCredsPending, isTypesPending])
 
-  if (affinity === ScriptAffinityEnum.REQUIRED_TARGET) {
-    return (
-      <StackItem>
-        <HttpUrlField isUrlManagedByCredential={false} isDisabled={isVersionView} />
-      </StackItem>
-    )
-  }
   return (
     <>
       <StackItem>
-        <SynFormField name="credential_id" label="Authentication credential" fieldId="action-credential" hideFooter>
+        <SynFormField
+          name="credential_bindings"
+          label="Authentication credential"
+          fieldId="action-credential"
+          hideFooter
+        >
           {({ field }) => (
             <CredentialSelector
-              value={typeof field.value === 'string' ? field.value : undefined}
+              value={selectedCredentialId}
               onChange={(newId) => {
-                field.onChange(newId)
+                setValue('credential_id', undefined, { shouldDirty: true, shouldValidate: true })
+                field.onChange(
+                  newId ? [{ credential_recipe_id: HTTP_CREDENTIAL_RECIPE, credential_ref: newId }] : undefined
+                )
                 // Clear URL when switching to a Secret URL credential so the locked
                 // placeholder shows correctly instead of any previously typed value.
                 const cred = credsData?.resources?.find((c) => c.id === newId)
                 const typeName = typesData?.resources?.find((t) => t.id === cred?.credential_type_id)?.name
                 if (typeName === CREDENTIAL_TYPE_URL) setValue('url', '')
               }}
-              compatibleTypeNames={['HTTP Bearer Token', 'HTTP Basic Auth', CREDENTIAL_TYPE_URL]}
+              compatibleTypeNames={['HTTP Bearer Token', 'HTTP Basic Auth', 'LLM Provider', CREDENTIAL_TYPE_URL]}
               label="Authentication credential"
               fieldId="action-credential"
               placeholder="Select credential"
@@ -132,7 +139,7 @@ export function HttpCredentialSection({ isVersionView, projectId }: HttpCredenti
               isDisabled={isVersionView}
               projectId={projectId}
               helpText={credentialHelpText(
-                'Select a stored credential to authenticate this request. Credentials securely store sensitive information like API tokens and passwords.'
+                'Select a stored credential for bearer, basic, API key, or Secret URL authentication. The credential is resolved securely when the HTTP request runs.'
               )}
             />
           )}

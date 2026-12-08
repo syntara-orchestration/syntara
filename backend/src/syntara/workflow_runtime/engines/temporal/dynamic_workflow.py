@@ -1596,6 +1596,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             args.extend(extra_args)
 
         retry_policy = resolve_retry_policy(node, self._runtime_settings)
+        if node_type == NodeType.HTTP_REQUEST and (
+            workflow.patched("http-ep-dispatch-v2")
+            or (
+                resolved_parameters.get("execution_profile") is not None
+                and workflow.patched("http-ep-request-retries-v1")
+            )
+        ):
+            args[0] = {**resolved_parameters, "_http_request_retries_v1": True}
+            return await self._execute_http_ep_attempts(node, activity_name, args, timeout_seconds, retry_policy)
         # Temporal delivers cancellation to an activity only through its heartbeats,
         # and only when the schedule carries a heartbeat_timeout -- otherwise the
         # beats are dropped and cancelling the workflow leaves a long-running
@@ -2301,6 +2310,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         If the node's parameters has a credential_id, calls the credential resolution
         activity to decrypt and inject resolved credentials into the parameters.
         """
+        if node.type == NodeType.HTTP_REQUEST and (
+            workflow.patched("http-ep-dispatch-v2")
+            or (
+                resolved_parameters.get("execution_profile") is not None
+                and workflow.patched("http-ep-bearer-credentials-v1")
+            )
+        ):
+            return
+
         credential_id = resolved_parameters.get("credential_id")
         if not credential_id:
             return
@@ -2443,14 +2461,19 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return extra_args
         if (
             node_type == NodeType.HTTP_REQUEST
-            and resolved_parameters.get("execution_profile") is not None
-            and workflow.patched("http-ep-dispatch-v1")
+            and (
+                workflow.patched("http-ep-dispatch-v2")
+                or (
+                    resolved_parameters.get("execution_profile") is not None
+                    and workflow.patched("http-ep-dispatch-v1")
+                )
+            )
         ):
             extra_args = [self.execution_id]
-            if workflow.patched("http-ep-runtime-context-v1"):
+            if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-runtime-context-v1"):
                 extra_args.append(node_id)
             self._active_ep_nodes.add(node_id)
-            if workflow.patched("http-ep-cancellation-identity-v1"):
+            if workflow.patched("http-ep-dispatch-v2") or workflow.patched("http-ep-cancellation-identity-v1"):
                 activity_ids = getattr(self, "_active_ep_activity_ids", {})
                 self._active_ep_activity_ids = activity_ids
                 activity_ids.setdefault(node_id, set()).add(
@@ -2486,6 +2509,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
             if _ep_supported_node_type(node_type, self._runtime_settings):
+                parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
+                    node, self._runtime_settings
+                )
+            elif node_type == NodeType.HTTP_REQUEST and extra_args is not None:
                 parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
                     node, self._runtime_settings
                 )

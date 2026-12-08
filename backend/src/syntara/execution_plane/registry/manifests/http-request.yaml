@@ -14,16 +14,21 @@ spec:
     kind: inline
     value:
       type: object
-      required:
-        - url
+      anyOf:
+        - required: [url]
+          properties:
+            url:
+              type: string
+              minLength: 1
+        - required: [credential_name]
       additionalProperties: false
       properties:
         url:
-          type: string
+          type: [string, 'null']
           description: Target URL (http:// or https:// only; SSRF protection blocks private/loopback/reserved IPs and validates redirect destinations).
         credential_name:
           type: string
-          description: Declared logical bearer credential name to read through the SDK.
+          description: Declared logical HTTP credential name to read through the SDK. A Secret URL credential can supply the URL.
         method:
           type: string
           enum: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]

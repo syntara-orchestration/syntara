@@ -30,7 +30,6 @@ import { useIsVersionView } from '../VersionViewContext'
 
 import { actionFormSchema, type ActionFormData, type ActionFormValues } from './actionFormSchema'
 import { HttpCredentialSection, HttpUrlField } from './httpCredentialSection'
-import { HttpExecutionCredential } from './HttpExecutionCredential'
 import { KeyValueFields } from './KeyValueFields'
 import { ScriptExecutionTab } from './ScriptExecutionTab'
 import { ActivityNameField } from './shared/ActivityNameField'
@@ -334,14 +333,7 @@ function ActionFormFields({
   )
 
   const isHttpRequest = executor === ExecutorTypeEnum.HTTP_REQUEST
-  const executionContent = isScriptExecutor ? (
-    <ScriptExecutionTab />
-  ) : (
-    <Stack hasGutter>
-      <ScriptExecutionTab isHttp />
-      <HttpExecutionCredential projectId={projectId} />
-    </Stack>
-  )
+  const executionContent = isScriptExecutor ? <ScriptExecutionTab /> : <ScriptExecutionTab isHttp />
   // Script timeout defaults are shared by both runtime images in the settings API.
   const timeoutStepType = isHttpRequest ? ExecutorTypeEnum.HTTP_REQUEST : 'script'
   const settingsContent = <StepSettingsForm timeoutStepType={timeoutStepType} supportsRetryPolicy={isHttpRequest} />
@@ -373,6 +365,13 @@ export function ActionStepForm(props: Readonly<ActionStepFormProps>) {
     if (data.executor !== ExecutorTypeEnum.HTTP_REQUEST) {
       delete settings.retry_policy
     }
+    let credentialBindings: RegistryActionFormData['credential_bindings']
+    if (data.executor === ExecutorTypeEnum.HTTP_REQUEST) {
+      credentialBindings = data.credential_bindings
+      if (!credentialBindings && data.credential_id) {
+        credentialBindings = [{ credential_recipe_id: 'syntara.http.credential', credential_ref: data.credential_id }]
+      }
+    }
 
     const cleanedData: RegistryActionFormData = {
       name: data.name,
@@ -387,12 +386,9 @@ export function ActionStepForm(props: Readonly<ActionStepFormProps>) {
       body: data.executor === ExecutorTypeEnum.HTTP_REQUEST ? data.body : undefined,
       parameters: data.parameters ?? undefined,
       requiresApproval: props.initialData?.requiresApproval,
-      credential_id: data.executor === ExecutorTypeEnum.HTTP_REQUEST ? data.credential_id : undefined,
+      credential_id: undefined,
       affinity: data.affinity,
-      credential_bindings:
-        data.executor === ExecutorTypeEnum.HTTP_REQUEST && data.affinity === ScriptAffinityEnum.REQUIRED_TARGET
-          ? data.credential_bindings
-          : undefined,
+      credential_bindings: credentialBindings,
       execution_target_id: data.affinity === ScriptAffinityEnum.REQUIRED_TARGET ? data.execution_target_id : undefined,
       settings: Object.keys(settings).length > 0 ? settings : undefined,
     }

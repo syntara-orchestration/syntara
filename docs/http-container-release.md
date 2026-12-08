@@ -5,7 +5,7 @@ Set it to the workload image reference supplied by the operator. Without this
 input, the HTTP Action is not registered. Python and Bash keep their existing
 image override and fallback behavior.
 
-The packaged Action, bearer CredentialRecipe and its Execution Plane registry
+The packaged Action, HTTP CredentialRecipes and its Execution Plane registry
 IntegrationType must match the HTTP step container. That registry
 IntegrationType groups credential recipes for an Action; it does not create a
 Syntara integration instance. Registry records are seeded together. Reseeding
@@ -18,15 +18,17 @@ this change does not supply a placeholder digest or mutable tag.
 
 ## Dispatch and credentials
 
-An HTTP node with an `execution_profile` selecting an `execution_target` runs
-through the registered HTTP Action. Nodes without a profile keep the native
-HTTP executor, even when the Action is installed. The workflow records a
-Temporal patch before adding the execution ID to the HTTP activity, and tracks
-only opted-in HTTP activities for EP cancellation.
+All new HTTP executions run through the registered HTTP Action. An explicit
+`execution_profile` selects its target; without one, EP uses its configured
+default target. The workflow records a Temporal patch before adding the
+execution ID to the HTTP activity, and tracks EP HTTP activities for
+cancellation. Earlier workflow histories retain their recorded native or
+explicit-target route during replay.
 
-The EP Action accepts public HTTP requests and the registered
-`syntara.http.bearer` credential recipe. A workflow node can bind a project
-credential directly:
+The EP Action accepts public HTTP requests and the generic
+`syntara.http.credential` recipe. It supports the existing HTTP Bearer Token,
+HTTP Basic Auth, LLM Provider API key, and Secret URL credential types. A
+workflow node can bind a project credential directly:
 
 ```json
 {
@@ -34,27 +36,23 @@ credential directly:
   "url": "https://api.example.com/status",
   "credential_bindings": [
     {
-      "credential_recipe_id": "syntara.http.bearer",
+      "credential_recipe_id": "syntara.http.credential",
       "credential_ref": "<project credential UUID>"
     }
-  ],
-  "execution_profile": {
-    "type": "execution_target",
-    "execution_target_id": "<target UUID>"
-  }
+  ]
 }
 ```
+
+Omit `execution_profile` to use EP's default target, or set it to select a
+specific target.
 
 The shared credential callback checks that the recipe and credential are bound
 to this workflow node, that the credential belongs to the execution project,
 and that it remains enabled. It decrypts the credential only after those
-checks and returns the token document expected by the HTTP Action. The HTTP
-credential is not pinned to a URL origin, so a bound bearer token can be sent
-to any destination configured by that workflow node. Use HTTPS whenever a
-request sends a bearer credential; HTTP sends the token without transport
-encryption. Native HTTP remains the default and retains its existing bearer,
-basic-auth, API-key and Secret URL credential behavior. The EP Action currently
-supports the bearer recipe.
+checks. Existing `syntara.http.bearer` bindings are converted to the generic
+recipe when dispatched. HTTP credentials are not pinned to a URL origin,
+matching native HTTP behavior; the configured destination still passes through
+the Action's SSRF protections. Use HTTPS whenever a request sends credentials.
 
 The EP dispatch copies only declared HTTP Action inputs. Header-based
 authentication and credentials embedded in the URL are rejected; use a stored
@@ -143,14 +141,13 @@ running the local EP stack.
 
 ### Workflow designer configuration
 
-The HTTP step's Execution tab reuses the execution-target selector. Native HTTP
-keeps execution in the orchestrator worker. Required target selects EP
-placement. For EP bearer authentication, select an existing project-scoped
-HTTP Bearer Token credential; the designer stores it as a
-`syntara.http.bearer` binding. No separate HTTP integration is required. The
-bound token is available to the selected HTTP Action for the configured
-destination. Switching execution mode clears the authentication selection so
-the native and EP credential forms remain distinct.
+The HTTP step's Execution tab uses the execution-target selector. Leave target
+affinity unset to use EP's default target, or select a target explicitly. The
+Parameters tab's credential selector accepts existing project-scoped HTTP
+Bearer Token, HTTP Basic Auth, LLM Provider, and Secret URL credentials. It
+stores the reference as a `syntara.http.credential` binding. No per-URL HTTP
+integration is required. A Secret URL credential supplies the URL, which is
+not stored in the workflow definition.
 
-Target and bearer binding survive save and reopen. Unedited HTTP query
+Target and credential binding survive save and reopen. Unedited HTTP query
 parameters are retained when editing the step.

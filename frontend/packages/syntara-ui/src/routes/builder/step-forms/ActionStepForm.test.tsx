@@ -547,7 +547,7 @@ describe('ActionStepForm', () => {
       expect(urlInput).toHaveAttribute('placeholder', 'URL managed by credential')
     })
 
-    it('submits credential_id in the form payload when Secret URL credential is selected', async () => {
+    it('submits a generic credential binding when Secret URL credential is selected', async () => {
       const user = userEvent.setup()
       setupSecretUrlMocks()
       renderWithHeader(<ActionStepForm onSubmit={mockOnSubmit} initialData={{ executor: 'http_request' }} />)
@@ -560,7 +560,7 @@ describe('ActionStepForm', () => {
         expect(mockOnSubmit).toHaveBeenCalledWith(
           expect.objectContaining({
             executor: 'http_request',
-            credential_id: 'cred-webhook',
+            credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'cred-webhook' }],
           })
         )
       })
@@ -786,14 +786,14 @@ describe('ActionStepForm', () => {
         }}
       />
     )
-    await user.click(screen.getByRole('tab', { name: 'Execution' }))
-    await user.click(screen.getByRole('button', { name: 'HTTP credential' }))
+    await user.click(screen.getByRole('tab', { name: 'Parameters' }))
+    await user.click(screen.getByRole('button', { name: 'Authentication credential' }))
     await user.click(screen.getByRole('option', { name: 'Bearer Token' }))
     await user.click(screen.getByRole('button', { name: 'Submit' }))
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
-          credential_bindings: [{ credential_recipe_id: 'syntara.http.bearer', credential_ref: credentialId }],
+          credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: credentialId }],
           execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
         })
       )

@@ -24,10 +24,12 @@ async def test_http_dependency_assets_are_seeded_in_order_without_committing() -
         cast("Any", call.args[0]).compile(dialect=postgresql.dialect())  # type: ignore[no-untyped-call]
         for call in session.exec.await_args_list
     ]
-    assert len(statements) == 2
+    assert len(statements) == 3
     assert statements[0].params["integration_type_id"] == "syntara.http"
     assert statements[1].params["credential_recipe_id"] == "syntara.http.bearer"
     assert statements[1].params["integration_type_id"] == "syntara.http"
+    assert statements[2].params["credential_recipe_id"] == "syntara.http.credential"
+    assert statements[2].params["integration_type_id"] == "syntara.http"
     assert all("ON CONFLICT" in str(statement) for statement in statements)
     session.commit.assert_not_awaited()
 
@@ -44,5 +46,5 @@ async def test_http_seeding_is_opt_in(monkeypatch: pytest.MonkeyPatch, http_imag
     statement = cast("Any", session.exec.await_args_list[0].args[0]).compile(dialect=postgresql.dialect())  # type: ignore[no-untyped-call]
     if http_image:
         assert http_image in statement.params.values()
-    assert len(session.exec.await_args_list) == (3 if http_image else 1)
+    assert len(session.exec.await_args_list) == (4 if http_image else 1)
     session.commit.assert_awaited_once()

@@ -238,6 +238,7 @@ async def _seed_http_credentials(session: AsyncSession) -> None:
     for model, filename, identity_field in (
         (ExecutionPlaneIntegrationType, "http-credential-type.yaml", "integration_type_id"),
         (ExecutionPlaneCredentialRecipe, "http-bearer.yaml", "credential_recipe_id"),
+        (ExecutionPlaneCredentialRecipe, "http-credential.yaml", "credential_recipe_id"),
     ):
         manifest = yaml.safe_load(files("syntara.execution_plane.registry.manifests").joinpath(filename).read_text())
         values = {"id": uuid4(), identity_field: manifest["spec"]["id"], "manifest": manifest, "labels": {}}

@@ -38,7 +38,16 @@ export function buildRegistryActionInitialData(
   }
   const isScript = executor === ExecutorTypeEnum.SCRIPT_PYTHON || executor === ExecutorTypeEnum.SCRIPT_BASH
   const executionFields = parseScriptExecutionFormFields(parameters)
+  const existingCredentialBindings = Array.isArray(parameters.credential_bindings)
+    ? parameters.credential_bindings
+    : undefined
+  const legacyCredentialId = (parameters as { credential_id?: string }).credential_id
   const credFields = parameters as { credentialId?: string; credential_id?: string }
+  const credentialBindings =
+    existingCredentialBindings ??
+    (legacyCredentialId
+      ? [{ credential_recipe_id: 'syntara.http.credential', credential_ref: legacyCredentialId }]
+      : undefined)
 
   return {
     name: taskData.name,
@@ -67,8 +76,7 @@ export function buildRegistryActionInitialData(
       return typeof parameters.body === 'string' ? parameters.body : JSON.stringify(parameters.body, null, 2)
     })(),
     credential_id: credFields.credentialId ?? credFields.credential_id ?? undefined,
-    integration_id: typeof parameters.integration_id === 'string' ? parameters.integration_id : undefined,
-    credential_bindings: Array.isArray(parameters.credential_bindings) ? parameters.credential_bindings : undefined,
+    credential_bindings: credentialBindings,
     parameters: isScript && parameters.environment ? JSON.stringify(parameters.environment, null, 2) : undefined,
     ...executionFields,
     settings: taskData.settings,
@@ -115,6 +123,10 @@ export function buildRegistryActivityUpdate(taskData: TaskActivity, data: Regist
   const isBashScript = data.executor === ExecutorTypeEnum.SCRIPT_BASH
   const isScript = isPythonScript || isBashScript
   const scriptEnv = isScript ? parseJsonEnvironment(data.parameters) : undefined
+  let credentialBindings = data.credential_bindings
+  if (!credentialBindings && data.credential_id) {
+    credentialBindings = [{ credential_recipe_id: 'syntara.http.credential', credential_ref: data.credential_id }]
+  }
   const existingScriptConfig =
     taskData.type === ExecutorTypeEnum.SCRIPT_PYTHON || taskData.type === ExecutorTypeEnum.SCRIPT_BASH
       ? taskData.parameters
@@ -133,18 +145,15 @@ export function buildRegistryActivityUpdate(taskData: TaskActivity, data: Regist
   }
 
   const httpParameters = buildHttpRequestParameters(existingHttpConfig, data)
+  delete httpParameters.credential_id
+  delete httpParameters.credentialId
   if (executionProfile) {
     httpParameters.execution_profile = executionProfile
   } else {
     delete httpParameters.execution_profile
   }
-  if (data.integration_id) {
-    httpParameters.integration_id = data.integration_id
-  } else {
-    delete httpParameters.integration_id
-  }
-  if (data.credential_bindings?.length) {
-    httpParameters.credential_bindings = data.credential_bindings
+  if (credentialBindings?.length) {
+    httpParameters.credential_bindings = credentialBindings
   } else {
     delete httpParameters.credential_bindings
   }

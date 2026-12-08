@@ -137,7 +137,7 @@ async def execute_http_request_activity(
     Output mapping is applied internally before returning to avoid storing suppressed fields in Temporal.
 
     Args:
-        execution_id: Workflow execution identity for explicitly selected EP placement.
+        execution_id: Workflow execution identity when the workflow routes this request through EP.
         canvas_node_id: Persisted node identity for credential callback authorization.
         input_config: Resolved node configuration (templates already resolved)
         output_config: Output mapping configuration (field_name -> template expression)
@@ -166,10 +166,7 @@ async def execute_http_request_activity(
         msg = f"Invalid configuration: {exc.error_count()} error(s) in fields {fields}"
         raise ApplicationError(msg, type="ValidationError", non_retryable=True) from None
 
-    if config.execution_profile is not None:
-        if execution_id is None:
-            message = "HTTP EP requires an execution ID"
-            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    if execution_id is not None:
         return await dispatch_http_to_ep(input_config, output_config, execution_id, config, canvas_node_id)
 
     headers = dict(config.headers)

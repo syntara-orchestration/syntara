@@ -128,7 +128,7 @@ async def test_output_selection_is_applied_after_shared_dispatch(
 
 
 @pytest.mark.asyncio
-async def test_bearer_dispatch_uses_the_shared_credential_binding() -> None:
+async def test_bearer_dispatch_uses_the_generic_credential_binding() -> None:
     inputs = _inputs() | {
         "credential_bindings": [{"credential_recipe_id": "syntara.http.bearer", "credential_ref": str(uuid4())}],
     }
@@ -139,8 +139,13 @@ async def test_bearer_dispatch_uses_the_shared_credential_binding() -> None:
         await http_dispatch.dispatch_http_to_ep(inputs, None, str(uuid4()), config)
     assert dispatch.await_args is not None
     invocation = dispatch.await_args.args[0]
-    assert invocation["credential_bindings"] == inputs["credential_bindings"]
-    assert invocation["credential_name"] == "syntara.http.bearer"
+    assert invocation["credential_bindings"] == [
+        {
+            "credential_recipe_id": "syntara.http.credential",
+            "credential_ref": inputs["credential_bindings"][0]["credential_ref"],
+        }
+    ]
+    assert invocation["credential_name"] == "syntara.http.credential"
     assert dispatch.await_args.kwargs == {"runtime_context_additions": None}
 
 

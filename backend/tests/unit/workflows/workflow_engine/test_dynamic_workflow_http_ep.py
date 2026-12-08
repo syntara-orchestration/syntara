@@ -30,7 +30,13 @@ async def test_http_placement_controls_activity_identity_and_cancellation_tracki
         patch.object(wf, "_execute_executor_node", AsyncMock(return_value={"output": {}})) as execute,
         patch(
             "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.patched",
-            side_effect=lambda marker: runtime_context if marker == "http-ep-runtime-context-v1" else patched,
+            side_effect=lambda marker: (
+                False
+                if marker == "http-ep-dispatch-v2"
+                else runtime_context
+                if marker == "http-ep-runtime-context-v1"
+                else patched
+            ),
         ),
     ):
         await wf._dispatch_node_to_executor(node, parameters, cast("Any", None), 30)

@@ -12,7 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.utils import execution_plane_supported_node_types, execution_plane_work_item_id
-from syntara.workflow_core.models import ActivityName, APIExecutorParameters, ExecutionTargetProfile, NodeType
+from syntara.workflow_core.models import ActivityName, NodeType
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
 )
@@ -289,11 +289,7 @@ async def _temporal_activity_is_terminal(
     if temporal_service is None:
         return None
     node_type = NodeType(node.type)
-    is_ep_http = (
-        node_type == NodeType.HTTP_REQUEST
-        and isinstance(node.parameters, APIExecutorParameters)
-        and isinstance(node.parameters.execution_profile, ExecutionTargetProfile)
-    )
+    is_ep_http = node_type == NodeType.HTTP_REQUEST
     if node_type not in execution_plane_supported_node_types() and not is_ep_http:
         return None
     # AAP workflow nodes dispatch to the Execution Plane under their own

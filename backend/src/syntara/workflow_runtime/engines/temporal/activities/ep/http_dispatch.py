@@ -8,7 +8,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from syntara.execution_plane.http_results import project_http_error, project_http_result
-from syntara.execution_plane.registry.constants import HTTP_BEARER_RECIPE
+from syntara.execution_plane.registry.constants import HTTP_BEARER_RECIPE, HTTP_CREDENTIAL_RECIPE
 from syntara.workflow_core.models import APIExecutorParameters, ExecutionTargetProfile
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import _dispatch_to_ep
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
@@ -58,7 +58,11 @@ def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
         message = "HTTP EP request URL is invalid"
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
-    result = {key: inputs[key] for key in ("url", "method", "body", "follow_redirects") if key in inputs}
+    result = {
+        key: inputs[key]
+        for key in ("url", "method", "body", "follow_redirects")
+        if key in inputs and inputs[key] is not None
+    }
     result["headers"] = _http_headers(inputs.get("headers") or {})
     result["query_params"] = _http_query_params(inputs.get("query_params") or {})
     timeout = inputs.get(ENGINE_TIMEOUT_SECONDS_KEY, 30)
@@ -67,31 +71,48 @@ def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _http_target_id(config: APIExecutorParameters) -> UUID:
-    """Validate the selected HTTP execution target."""
-    if not isinstance(config.execution_profile, ExecutionTargetProfile):
-        message = "HTTP EP requires an execution target"
+def _http_target_id(config: APIExecutorParameters) -> UUID | None:
+    """Return an explicitly selected target, or None to use EP default routing."""
+    if not config.url and not (config.credential_bindings or config.credential_id):
+        message = "HTTP EP requires a URL or a Secret URL credential"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
-    if not config.url:
-        message = "HTTP EP requires a public URL"
-        raise ApplicationError(message, type="ConfigError", non_retryable=True)
-    return config.execution_profile.execution_target_id
+    if isinstance(config.execution_profile, ExecutionTargetProfile):
+        return config.execution_profile.execution_target_id
+    return None
 
 
 def _bound_http_inputs(inputs: dict[str, Any], config: APIExecutorParameters) -> dict[str, Any]:
     """Add HTTP executor values and standard credential bindings to Action inputs."""
     workload_inputs = http_workload_inputs(inputs)
-    workload_inputs.update(url=config.url, method=config.method.value, body=config.body)
-    if config.credential_bindings or config.credential_id:
-        workload_inputs["credential_name"] = HTTP_BEARER_RECIPE
+    if config.url:
+        workload_inputs["url"] = config.url
+    else:
+        workload_inputs.pop("url", None)
+    workload_inputs.update(method=config.method.value, body=config.body)
     if config.credential_bindings:
-        workload_inputs["credential_bindings"] = [
-            binding.model_dump(mode="json") for binding in config.credential_bindings
+        if len(config.credential_bindings) != 1:
+            message = "HTTP requests support one credential binding"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+        bindings = [
+            {
+                **binding.model_dump(mode="json"),
+                "credential_recipe_id": (
+                    HTTP_CREDENTIAL_RECIPE
+                    if binding.credential_recipe_id == HTTP_BEARER_RECIPE
+                    else binding.credential_recipe_id
+                ),
+            }
+            for binding in config.credential_bindings
         ]
-    if config.credential_id:
-        # Keep compatibility with existing HTTP workflow definitions. The shared
-        # dispatcher converts this legacy single credential into the Action's recipe binding.
-        workload_inputs["credential_id"] = config.credential_id
+        workload_inputs["credential_bindings"] = bindings
+        workload_inputs["credential_name"] = bindings[0]["credential_recipe_id"]
+    elif config.credential_id:
+        # Existing HTTP nodes store a legacy credential_id. Bind it explicitly to
+        # the generic recipe so EP does not have to guess between reachable recipes.
+        workload_inputs["credential_name"] = HTTP_CREDENTIAL_RECIPE
+        workload_inputs["credential_bindings"] = [
+            {"credential_recipe_id": HTTP_CREDENTIAL_RECIPE, "credential_ref": config.credential_id}
+        ]
     return workload_inputs
 
 
@@ -102,7 +123,7 @@ async def dispatch_http_to_ep(
     config: APIExecutorParameters,
     canvas_node_id: str | None = None,
 ) -> dict[str, Any]:
-    """Execute an explicitly selected HTTP Action with ordinary credential bindings."""
+    """Execute the registered HTTP Action through EP using selected or default routing."""
     target_id = _http_target_id(config)
     try:
         execution_uuid = UUID(execution_id)
