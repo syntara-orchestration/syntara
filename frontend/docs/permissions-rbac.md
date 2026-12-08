@@ -197,6 +197,12 @@ When `canEdit` is false, the builder:
 
 This is the correct pattern for editor-style pages where many controls are affected by a single permission. Use inline `DisabledWithTooltip` for pages with a small number of independent actions.
 
+### Service accounts in Webhook and EDA triggers
+
+With a workflow project selected, the picker lists readable accounts owned by that project and readable global accounts. **Create new service account** requires `service_account:create` for the selected project and creates an account owned by that project.
+
+With no project selected, **Create new service account** requires system-scoped `service_account:create` and creates a global account. Access Management also supports global creation.
+
 ## Cache Behavior
 
 - `staleTime: Infinity` on all `useCanI` queries — permissions are fetched once per session.
@@ -285,5 +291,3 @@ Settings gating is functionally complete. Minor gap: no loading spinner during i
 ### Transfer Identity wizard
 
 No `routePermission` on route. When gated, add `routePermission` with `user_identity:attach`.
-
-The webhook and EDA selectors list readable global accounts and accounts owned by the workflow’s project. Inline creation checks that project’s create permission and requires a project. Global creation is available from Access Management.
