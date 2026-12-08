@@ -18,3 +18,176 @@
   min-width: 0;
   max-width: 100%;
 }
+
+.titleSlotSingleRow {
+  flex-wrap: nowrap;
+}
+
+.titleSlotSingleRow .workflowName {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  max-width: min(24ch, 40vw);
+}
+
+.titleSlotQolToolbar {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.titleSlotQolToolbar .workflowName {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: min(24ch, 50%);
+}
+
+.titleSlotQolToolbar .workflowNameInsetInput {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.titleSlotQolToolbar .workflowNameInsetInput > :global(input) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.titleSlotProjectItem {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Do not cap below the typeahead; shrink via min-width:0 + menu-toggle override instead. */
+  max-width: 100%;
+}
+
+.titleSlotInsetDivider {
+  display: flex;
+  align-self: center;
+  align-items: center;
+}
+
+.titleSlotInsetDivider :global(.pf-v6-c-divider.pf-m-vertical) {
+  height: var(--pf-t--global--spacer--lg);
+}
+
+.titleSlotQolToolbar .titleSlotInsetDivider {
+  /* Tighten around the | so gapSm + xs matches the prototype more closely than gapMd + sm. */
+  padding-inline: var(--pf-t--global--spacer--xs);
+}
+
+.titleSlotSingleRow :global(.pf-v6-c-label) {
+  margin-block: 0;
+  font-size: var(--pf-t--global--font--size--body--sm);
+  line-height: var(--pf-t--global--font--line-height--body);
+}
+
+.workflowNameInsetInput {
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--floating--default);
+  --pf-v6-c-form-control--FontSize: var(--pf-t--global--font--size--heading--h4);
+  --pf-v6-c-form-control--LineHeight: 1;
+  --pf-v6-c-form-control--PaddingBlockStart--base: var(--pf-t--global--spacer--control--vertical--compact);
+  --pf-v6-c-form-control--PaddingBlockEnd--base: var(--pf-t--global--spacer--control--vertical--compact);
+  --pf-v6-c-form-control__input--PaddingBlockStart: var(--pf-t--global--spacer--control--vertical--compact);
+  --pf-v6-c-form-control__input--PaddingBlockEnd: var(--pf-t--global--spacer--control--vertical--compact);
+  --pf-v6-c-form-control--PaddingInlineStart--base: var(--pf-t--global--spacer--xs);
+  --pf-v6-c-form-control--PaddingInlineEnd--base: var(--pf-t--global--spacer--xs);
+  --pf-v6-c-form-control__input--PaddingInlineStart: var(--pf-t--global--spacer--xs);
+  --pf-v6-c-form-control__input--PaddingInlineEnd: var(--pf-t--global--spacer--xs);
+  min-block-size: calc(var(--pf-t--global--spacer--control--vertical--compact) * 2 + 1lh);
+  --pf-v6-c-form-control--BorderWidth: 0;
+  --pf-v6-c-form-control--BorderColor: transparent;
+  --pf-v6-c-form-control--before--BorderWidth: 0;
+  --pf-v6-c-form-control--before--BorderStyle: none;
+  --pf-v6-c-form-control--after--BorderWidth: 0;
+  --pf-v6-c-form-control--after--BorderStyle: none;
+  --pf-v6-c-form-control--OutlineOffset: 0;
+  align-items: center;
+  box-shadow: none;
+  border-radius: var(--pf-t--global--border--radius--small);
+  transition: background-color var(--pf-t--global--motion--duration--fade--short)
+    var(--pf-t--global--motion--timing-function--default);
+}
+
+.workflowNameInsetInput:hover:not(:disabled) {
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+}
+
+.workflowNameInsetInput:focus,
+.workflowNameInsetInput:focus-within,
+.workflowNameInsetInput:focus-visible {
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+  outline: var(--pf-t--global--border--width--box--clicked) solid var(--pf-t--global--border--color--clicked);
+  outline-offset: var(--pf-t--global--spacer--xs);
+}
+
+.workflowNameInsetInput > :global(input) {
+  font-size: inherit;
+  font-weight: var(--pf-t--global--font--weight--heading--default);
+  line-height: inherit;
+  min-block-size: 0;
+  padding-inline-start: var(--pf-t--global--spacer--xs);
+  padding-inline-end: var(--pf-t--global--spacer--xs);
+}
+
+.projectExternalLabel {
+  white-space: nowrap;
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: var(--pf-t--global--font--size--body--default);
+  line-height: var(--pf-t--global--font--line-height--body);
+  font-weight: var(--pf-t--global--font--weight--body--default);
+}
+
+.projectSelectorWithExternalLabel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Match devel: when the typeahead is disabled (saved workflow), mute the external label too. */
+.projectSelectorWithExternalLabel:has(:global(.pf-v6-c-menu-toggle:disabled)) .projectExternalLabel,
+.projectSelectorWithExternalLabel:has(:global(.pf-v6-c-menu-toggle.pf-m-disabled)) .projectExternalLabel {
+  color: var(--pf-t--global--text--color--disabled);
+}
+
+.projectSelectorHideInternalPrefix {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* QoL renders "Project:" outside the typeahead; hide the in-toggle prefix row. */
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-input-group__item:has(.pf-v6-c-input-group__text)) {
+  display: none;
+}
+
+/*
+ * Masthead selector sets an inline minWidth sized for the in-toggle "Project:" prefix.
+ * With the prefix external, drop that floor so the toggle can shrink inside the pill.
+ */
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-menu-toggle) {
+  min-width: 0 !important;
+  width: 100%;
+  max-width: 100%;
+}
+
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-text-input-group),
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-text-input-group__main),
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-text-input-group__text-input) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.projectSelectorHideInternalPrefix :global(.pf-v6-c-text-input-group__text-input) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workflowNameInsetInput:focus,
+.workflowNameInsetInput:focus-visible {
+  --pf-v6-c-form-control--before--BorderWidth: 0;
+  --pf-v6-c-form-control--after--BorderWidth: 0;
+  --pf-v6-c-form-control--before--BorderStyle: none;
+  --pf-v6-c-form-control--after--BorderStyle: none;
+  box-shadow: none;
+}
+
+/* Keep PF focus chrome off; outline comes from .workflowNameInsetInput:focus-within above. */

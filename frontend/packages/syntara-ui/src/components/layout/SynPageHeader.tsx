@@ -7,6 +7,7 @@ import {
   StackItem,
   Title,
   Tooltip,
+  type ButtonProps,
   type TitleProps,
 } from '@patternfly/react-core'
 import { RhUiInformationIcon } from '@patternfly/react-icons'
@@ -57,11 +58,12 @@ export type SynPageHeaderProps = Readonly<{
   titleProps?: Readonly<Pick<TitleProps, 'size' | 'className'>>
 }>
 
-export function DocLinkButton({ href }: Readonly<{ href: string }>) {
+export function DocLinkButton({ href, size }: Readonly<{ href: string; size?: ButtonProps['size'] }>) {
   return (
     <Tooltip content="View documentation">
       <Button
         variant="plain"
+        size={size}
         component="a"
         href={href}
         target="_blank"

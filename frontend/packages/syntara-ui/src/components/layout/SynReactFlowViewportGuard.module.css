@@ -13,12 +13,15 @@
 
 @media (max-width: 1023px) {
   .content {
-    display: none;
+    /* contentClassName must not override hide (QoL builder sets display:flex on this slot). */
+    display: none !important;
   }
 
   .emptyState {
     display: flex;
+    flex: 1 1 auto;
     align-items: center;
     justify-content: center;
+    min-height: 100%;
   }
 }

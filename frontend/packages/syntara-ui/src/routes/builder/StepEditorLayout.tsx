@@ -1,8 +1,8 @@
 import { Alert, Button, Flex, FlexItem, Stack, StackItem, Title } from '@patternfly/react-core'
-import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import type { Node } from '@xyflow/react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
+import { DocumentationLinkButton } from '../../components/DocumentationLinkButton'
 import { SynPanel } from '../../components/layout/SynPanel'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
@@ -10,23 +10,6 @@ import { useStepExecutionData } from './panels/hooks/useStepExecutionData'
 import { StepEditorPanelBody } from './panels/StepEditorPanelBody'
 import { StepFormTabBarProvider } from './step-forms/shared/StepFormTabBarContext'
 import type { WorkflowMetadata } from './types/workflowMetadata'
-
-function DocumentationButton({ href }: Readonly<{ href: string }>) {
-  return (
-    <Button
-      variant="link"
-      icon={<RhUiExternalLinkIcon />}
-      iconPosition="end"
-      component="a"
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="Documentation (opens in a new tab)"
-    >
-      Documentation
-    </Button>
-  )
-}
 
 function resolveCloseAriaLabel(mode: 'add' | 'edit', readOnly: boolean | undefined): string {
   if (readOnly) {
@@ -85,7 +68,7 @@ function StepEditorToolbar({
     >
       {docLink ? (
         <FlexItem>
-          <DocumentationButton href={docLink} />
+          <DocumentationLinkButton href={docLink} />
         </FlexItem>
       ) : null}
       {headerActions && !readOnly && <FlexItem>{headerActions}</FlexItem>}
