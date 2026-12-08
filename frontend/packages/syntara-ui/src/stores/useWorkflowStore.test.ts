@@ -2,6 +2,7 @@ import { ActivityTypeEnum } from '@syntara/contracts'
 import { describe, expect, it, beforeEach } from 'vitest'
 
 import type { EdgeConnection } from '../routes/builder/types/edge'
+import { isWellFormedUtf16String } from '../utils/truncateToMaxUtf16Length'
 
 import {
   useWorkflowStore,
@@ -601,6 +602,61 @@ describe('useWorkflowStore', () => {
       const activities = useWorkflowStore.getState().currentWorkflow?.workflow.activities ?? []
       const clone = activities.find((a) => a.id === newId)
       expect(clone).not.toBe(original)
+    })
+
+    it('keeps duplicated step names within 255 characters after repeated duplication', () => {
+      // Simulates the reported bug: repeatedly duplicating a step prepends "Copy of "
+      // each time, causing unbounded name growth that eventually exceeds 255 characters
+      // and silently breaks save/run.
+      const original = createScriptActivity({
+        id: 'act-1',
+        name: 'My Automation Step',
+        language: 'python',
+        code: 'print(1)',
+      })
+      useWorkflowStore.getState().addActivity(original)
+
+      // Duplicate the latest clone 35 times — enough for "Copy of " (8 chars) × 35 = 280
+      // extra characters, which would push any name well past 255.
+      let lastId = 'act-1'
+      for (let i = 0; i < 35; i++) {
+        const newId = useWorkflowStore.getState().duplicateActivity(lastId)
+        expect(newId).not.toBeNull()
+        if (newId === null) return
+        lastId = newId
+      }
+
+      const activities = useWorkflowStore.getState().currentWorkflow?.workflow.activities ?? []
+      const lastClone = activities.find((a) => a.id === lastId)
+
+      // The name must not exceed 255 characters — this is the limit enforced by
+      // validateNameLength in buildWorkflowDefinition and by the backend
+      // ActivityExecution.activity_name column (max_length=255).
+      expect(lastClone?.name).toBeDefined()
+      expect(lastClone?.name?.length).toBeLessThanOrEqual(255)
+    })
+
+    it('truncates duplicate names without splitting astral characters', () => {
+      const longName = '😀'.repeat(124)
+      const original = createScriptActivity({
+        id: 'act-1',
+        name: longName,
+        language: 'python',
+        code: 'print(1)',
+      })
+      useWorkflowStore.getState().addActivity(original)
+
+      const newId = useWorkflowStore.getState().duplicateActivity('act-1')
+      expect(newId).not.toBeNull()
+
+      const activities = useWorkflowStore.getState().currentWorkflow?.workflow.activities ?? []
+      const clone = activities.find((a) => a.id === newId)
+
+      expect(clone?.name).toBeDefined()
+      expect(clone?.name?.length).toBeLessThanOrEqual(255)
+      if (clone?.name) {
+        expect(isWellFormedUtf16String(clone.name)).toBe(true)
+      }
     })
   })
 
