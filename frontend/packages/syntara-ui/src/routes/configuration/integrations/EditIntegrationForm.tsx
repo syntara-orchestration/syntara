@@ -45,6 +45,7 @@ import { EditSecurityFields } from './EditSecurityFields'
 import { ScopeFields } from './form/ScopeFields'
 import { integrationHelp } from './integrationFieldHelp'
 import {
+  getIntegrationCredentialLabel,
   getKafkaCredentialCompatibilityError,
   getKafkaCredentialTypes,
   getKafkaTlsMode,
@@ -108,10 +109,7 @@ function useEditConnectionCredential(
   const credentialType = useKafkaCredentialType(isKafka ? credentialId : undefined)
   const credentialError = getKafkaCredentialCompatibilityError(credentialType, protocol, skipTlsVerification)
   const isCredentialRequired = isIntegrationCredentialRequired(integrationType ?? '', protocol)
-  const tlsMode =
-    isKafka && !credentialError && (!credentialId || credentialType)
-      ? getKafkaTlsMode(protocol, credentialType)
-      : undefined
+  const tlsMode = isKafka && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
 
   return {
     isKafka,
@@ -152,6 +150,7 @@ function EditIntegrationFormFields({
   const isLLM = isLLMProvider(integration)
   const hideBaseUrl = shouldHideBaseUrl(integration)
   const nameUsesServiceLabel = usesServiceName(isLLM, integration.integration_type)
+  const credentialLabel = getIntegrationCredentialLabel(integration.integration_type)
 
   const credentialDescription =
     CREDENTIAL_DESCRIPTION[integration.integration_type ?? ''] ?? CREDENTIAL_DESCRIPTION[IntegrationTypeEnum.MCP_SERVER]
@@ -216,7 +215,7 @@ function EditIntegrationFormFields({
 
       <div>
         <Title headingLevel="h2" size="lg" className={styles.credentialHeading}>
-          Connection credential
+          {credentialLabel}
         </Title>
         <Content component={ContentVariants.p} className={styles.credentialDescription}>
           {credentialDescription}
@@ -225,7 +224,7 @@ function EditIntegrationFormFields({
 
       <SynFormField<EditIntegrationFormValues, 'management_credential_id'>
         name="management_credential_id"
-        label="Health check credential"
+        label={credentialLabel}
         fieldId="edit-credential-select"
         isRequired={isCredentialRequired}
         labelHelp={integrationHelp.healthCheckCredential}
@@ -237,17 +236,17 @@ function EditIntegrationFormFields({
             value={field.value ?? undefined}
             onChange={(id) => setValue('management_credential_id', id ?? null)}
             compatibleTypeNames={compatibleTypeNames}
-            label="Health check credential"
+            label={credentialLabel}
             fieldId="edit-credential-select"
             isRequired={isCredentialRequired}
             allowCreate
             placeholder="Select a credential"
             labelHelp={integrationHelp.healthCheckCredential}
+            hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
             errorMessage={credentialError}
           />
         )}
       </SynFormField>
-      {tlsMode && <Content component={ContentVariants.small}>{tlsMode}</Content>}
 
       <FormGroup fieldId="test-connection">
         <Button
