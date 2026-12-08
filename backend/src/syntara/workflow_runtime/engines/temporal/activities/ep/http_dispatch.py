@@ -92,7 +92,7 @@ async def dispatch_http_to_ep(
     try:
         result = await _dispatch_to_ep(
             workload_inputs,
-            output_config,
+            None,
             execution_uuid,
             canvas_node_id or activity.info().activity_id,
             target_id,
