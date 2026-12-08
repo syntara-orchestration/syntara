@@ -31,6 +31,10 @@ const reactVersion = require('react/package.json').version
 const importXResolver = importPlugin.createNodeResolver({
   extensions: ['.mjs', '.cjs', '.js', '.jsx', '.ts', '.tsx', '.json', '.node'],
 })
+const typeAwareRuleIds = Object.entries(tseslint.plugin.rules)
+  .filter(([, rule]) => rule.meta?.docs?.requiresTypeChecking)
+  .map(([ruleName]) => `@typescript-eslint/${ruleName}`)
+const typeAwareRuleOverrides = Object.fromEntries(typeAwareRuleIds.map((ruleId) => [ruleId, 'off']))
 
 /** Glob patterns for unit and integration test files. */
 const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}']
@@ -84,7 +88,6 @@ export default tseslint.config(
       'test-results/**',
       'playwright-report/**',
       'scripts/**',
-      'eslint-plugin-syntara/**',
     ],
   },
   {
@@ -746,6 +749,27 @@ export default tseslint.config(
       // Playwright worker-scoped fixtures require destructured first arg even when no deps are needed
       'no-empty-pattern': 'off',
       '@typescript-eslint/no-non-null-assertion': 'off',
+    },
+  },
+  {
+    files: ['eslint-plugin-syntara/**/*.js'],
+    languageOptions: {
+      globals: globals.node,
+    },
+    rules: typeAwareRuleOverrides,
+  },
+  {
+    files: ['eslint-plugin-syntara/**/*.test.js'],
+    plugins: { 'no-only-tests': noOnlyTests, vitest },
+    rules: {
+      'no-only-tests/no-only-tests': 'error',
+      'vitest/expect-expect': [
+        'error',
+        {
+          assertFunctionNames: ['expect', 'expect*'],
+        },
+      ],
+      'vitest/no-identical-title': 'error',
     },
   },
   {
