@@ -214,9 +214,13 @@ def integration_error_handler(request: Request, exc: "IntegrationError") -> JSON
 
 def integration_cluster_sync_handler(request: Request, exc: "IntegrationClusterSyncError") -> JSONResponse:
     """Report rejection or unavailability without exposing upstream internals."""
-    problem_key = "resource_conflict" if exc.status_code == status.HTTP_409_CONFLICT else "service_unavailable"
-    if exc.status_code == status.HTTP_502_BAD_GATEWAY:
-        problem_key = "provider_error"
+    problem_key = {
+        status.HTTP_404_NOT_FOUND: "resource_not_found",
+        status.HTTP_409_CONFLICT: "resource_conflict",
+        status.HTTP_422_UNPROCESSABLE_ENTITY: "validation_error",
+        status.HTTP_502_BAD_GATEWAY: "provider_error",
+        status.HTTP_503_SERVICE_UNAVAILABLE: "service_unavailable",
+    }.get(exc.status_code, "service_unavailable")
     return create_problem_details_response(
         status_code=exc.status_code,
         problem_type=PROBLEM_TYPES[problem_key],

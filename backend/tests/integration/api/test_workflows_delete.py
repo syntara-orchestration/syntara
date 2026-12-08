@@ -247,7 +247,7 @@ async def test_delete_owner_returns_503_and_retains_rows_when_ep_is_unavailable(
     auth_client, test_db_session, test_execution, ep_deletion_acknowledged, scope
 ):
     from syntara.authz.models.project import Project
-    from syntara.execution_plane.client import ExecutionPlaneUnavailableError
+    from syntara.execution_plane.exceptions import ExecutionPlaneUnavailableError
     from syntara.workflows.models.execution import ExecutionStatus
 
     test_execution.status = ExecutionStatus.CANCELLED

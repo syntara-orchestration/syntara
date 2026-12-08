@@ -13,9 +13,14 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.models import User
 from syntara.execution_plane import cluster_sync_commands
-from syntara.execution_plane.client import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneError,
+    ExecutionPlaneInvalidResponseError,
+    ExecutionPlaneRejectedError,
+    ExecutionPlaneUnavailableError,
+)
 from syntara.execution_plane.integration_sync import reconcile_integration_clusters
-from syntara.integrations.audit import IntegrationUpdateEvent
+from syntara.integrations.audit import IntegrationDeleteEvent, IntegrationUpdateEvent
 
 BASE_URL = "/api/v1/integrations"
 
@@ -141,3 +146,107 @@ async def test_ep_failure_rolls_back_entire_update_and_audits_failure(
     assert result == {"synced": 1, "failed": 0, "skipped": 0}
     assert ep_cluster_commands[-1].command.command_type == "cluster.register"
     assert ep_cluster_commands[-1].command.payload["enabled"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure",
+    ["unavailable", "not_found", "conflict", "unprocessable", "invalid", "unauthorized", "unknown"],
+)
+async def test_ep_failure_rolls_back_integration_delete_and_uses_problem_details(
+    auth_client: AsyncClient,
+    test_user: User,
+    test_db_session: AsyncSession,
+    http_bearer_token_credential_id: UUID,
+    monkeypatch: pytest.MonkeyPatch,
+    sample_ca_cert: str,
+    *,
+    failure: str,
+) -> None:
+    created = await auth_client.post(
+        BASE_URL,
+        json={
+            "name": "cluster-before-delete-failure",
+            "integration_type": "openshift",
+            "configuration": {
+                "integration_type": "openshift",
+                "base_url": "https://api.example.com:6443",
+                "ca_certificate": sample_ca_cert,
+            },
+            "management_credential_id": str(http_bearer_token_credential_id),
+        },
+    )
+    assert created.status_code == 201, created.text
+    integration_id = created.json()["id"]
+
+    class UnknownExecutionPlaneError(ExecutionPlaneError):
+        """Represent a future transport failure classification."""
+
+    def fail_client() -> Never:
+        if failure == "unavailable":
+            raise ExecutionPlaneUnavailableError
+        if failure == "invalid":
+            raise ExecutionPlaneInvalidResponseError
+        if failure == "unknown":
+            raise UnknownExecutionPlaneError
+        raise ExecutionPlaneRejectedError(
+            status_code={
+                "not_found": 404,
+                "conflict": 409,
+                "unprocessable": 422,
+                "unauthorized": 403,
+            }[failure],
+            detail={"not_found": "cluster not found", "conflict": "cluster conflict"}.get(failure),
+        )
+
+    audit = MagicMock()
+    monkeypatch.setattr(AuditEventDispatcher, "dispatch", audit)
+    with monkeypatch.context() as unavailable:
+        unavailable.setattr(cluster_sync_commands, "ExecutionPlaneHttpClient", fail_client)
+        response = await auth_client.delete(f"{BASE_URL}/{integration_id}")
+
+    expected_status = {
+        "unavailable": 503,
+        "not_found": 404,
+        "conflict": 409,
+        "unprocessable": 422,
+        "invalid": 502,
+        "unauthorized": 502,
+        "unknown": 503,
+    }[failure]
+    expected_code = {
+        "unavailable": "INTEGRATION_EP_UNAVAILABLE",
+        "not_found": "INTEGRATION_EP_CLUSTER_NOT_FOUND",
+        "conflict": "INTEGRATION_EP_CONFLICT",
+        "unprocessable": "INTEGRATION_EP_INVALID_REQUEST",
+        "invalid": "INTEGRATION_EP_INVALID_RESPONSE",
+        "unauthorized": "INTEGRATION_EP_INVALID_RESPONSE",
+        "unknown": "INTEGRATION_EP_UNAVAILABLE",
+    }[failure]
+    expected_detail = {
+        "unavailable": "Execution Plane is unavailable. The integration deletion was not saved.",
+        "not_found": "Execution Plane could not find the cluster. The integration deletion was not saved.",
+        "conflict": "Execution Plane rejected the deletion because it conflicts with the cluster state.",
+        "unprocessable": "Execution Plane rejected the deletion request. The integration deletion was not saved.",
+        "invalid": "Execution Plane could not accept the integration deletion.",
+        "unauthorized": "Execution Plane could not accept the integration deletion.",
+        "unknown": "Execution Plane did not acknowledge the integration deletion. The integration was not saved.",
+    }[failure]
+    response_body = response.json()
+    assert response.status_code == expected_status, response.text
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response_body["code"] == expected_code
+    assert response_body["detail"] == expected_detail
+    assert response_body["retryable"] is (failure in {"unavailable", "unknown"})
+    events = [call.args[0] for call in audit.call_args_list if isinstance(call.args[0], IntegrationDeleteEvent)]
+    assert len(events) == 1
+    assert events[0].tools_deleted == 0
+    assert events[0].error_type == {
+        "unavailable": "ExecutionPlaneUnavailableError",
+        "invalid": "ExecutionPlaneInvalidResponseError",
+        "unknown": "UnknownExecutionPlaneError",
+    }.get(failure, "ExecutionPlaneRejectedError")
+    await test_db_session.refresh(test_user)
+    current = await auth_client.get(f"{BASE_URL}/{integration_id}")
+    assert current.status_code == 200
+    assert current.json()["name"] == "cluster-before-delete-failure"

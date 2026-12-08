@@ -313,6 +313,10 @@ paths:
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
         "429":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+        "502":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadGatewayError"
+        "503":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ServiceUnavailableError"
 
       security:
         - bearerAuth: []

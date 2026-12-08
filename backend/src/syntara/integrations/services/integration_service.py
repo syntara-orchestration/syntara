@@ -25,8 +25,13 @@ from syntara.core.services.secret_service import SecretService
 from syntara.core.services.user_reference_resolution import UserReferenceResolverMixin
 from syntara.credentials.exceptions import CredentialDisabledError
 from syntara.credentials.lib.injector_resolver import InjectorResolver
-from syntara.execution_plane.client import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
 from syntara.execution_plane.cluster_sync_commands import delete_integration_cluster, submit_integration_cluster
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneError,
+    ExecutionPlaneInvalidResponseError,
+    ExecutionPlaneRejectedError,
+    ExecutionPlaneUnavailableError,
+)
 from syntara.execution_plane.integration_sync import reconcile_integration_clusters, reconcile_saved_integration
 from syntara.integrations.adapters.factory import create_health_check_adapter
 from syntara.integrations.adapters.protocol import (
@@ -714,6 +719,16 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
                 raise IntegrationClusterSyncError(
                     502, "INTEGRATION_EP_INVALID_RESPONSE", "Execution Plane could not accept the integration update."
                 ) from exc
+            if isinstance(exc, ExecutionPlaneInvalidResponseError):
+                raise IntegrationClusterSyncError(
+                    502, "INTEGRATION_EP_INVALID_RESPONSE", "Execution Plane could not accept the integration update."
+                ) from exc
+            if isinstance(exc, ExecutionPlaneError):
+                raise IntegrationClusterSyncError(
+                    503,
+                    "INTEGRATION_EP_UNAVAILABLE",
+                    "Execution Plane is unavailable. The integration update was not saved.",
+                ) from exc
             raise
 
     async def update_integration(self, integration_id: UUID, data: IntegrationUpdate) -> IntegrationRead:
@@ -1310,7 +1325,19 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
         integration_name = integration.name
         tools_count = await self._count_linked_tools(integration_id)
 
-        await delete_integration_cluster(integration)
+        try:
+            await delete_integration_cluster(integration)
+        except ExecutionPlaneError as exc:
+            await self.session.rollback()
+            AuditEventDispatcher.dispatch(
+                IntegrationDeleteEvent(
+                    integration_id=integration_id,
+                    integration_name=integration_name,
+                    tools_deleted=0,
+                    error_type=type(exc).__name__,
+                )
+            )
+            raise self._integration_delete_cluster_error(exc) from exc
 
         await self._hard_delete_linked_tool_params(integration_id)
         await self._hard_delete_linked_tools(integration_id)
@@ -1332,6 +1359,53 @@ class IntegrationService(UserReferenceResolverMixin, BaseService):
                 integration_name=integration_name,
                 tools_deleted=tools_count,
             )
+        )
+
+    @staticmethod
+    def _integration_delete_cluster_error(exc: ExecutionPlaneError) -> IntegrationClusterSyncError:
+        """Translate a transport failure into the integration deletion contract."""
+        if isinstance(exc, ExecutionPlaneUnavailableError):
+            return IntegrationClusterSyncError(
+                503,
+                "INTEGRATION_EP_UNAVAILABLE",
+                "Execution Plane is unavailable. The integration deletion was not saved.",
+            )
+        if isinstance(exc, ExecutionPlaneInvalidResponseError):
+            return IntegrationClusterSyncError(
+                502,
+                "INTEGRATION_EP_INVALID_RESPONSE",
+                "Execution Plane could not accept the integration deletion.",
+            )
+        if isinstance(exc, ExecutionPlaneRejectedError):
+            rejected_errors = {
+                status.HTTP_404_NOT_FOUND: IntegrationClusterSyncError(
+                    404,
+                    "INTEGRATION_EP_CLUSTER_NOT_FOUND",
+                    "Execution Plane could not find the cluster. The integration deletion was not saved.",
+                ),
+                status.HTTP_409_CONFLICT: IntegrationClusterSyncError(
+                    409,
+                    "INTEGRATION_EP_CONFLICT",
+                    "Execution Plane rejected the deletion because it conflicts with the cluster state.",
+                ),
+                status.HTTP_422_UNPROCESSABLE_ENTITY: IntegrationClusterSyncError(
+                    422,
+                    "INTEGRATION_EP_INVALID_REQUEST",
+                    "Execution Plane rejected the deletion request. The integration deletion was not saved.",
+                ),
+            }
+            exposed_status = exc.exposed_status_code
+            if exposed_status is None:
+                return IntegrationClusterSyncError(
+                    502,
+                    "INTEGRATION_EP_INVALID_RESPONSE",
+                    "Execution Plane could not accept the integration deletion.",
+                )
+            return rejected_errors[exposed_status]
+        return IntegrationClusterSyncError(
+            503,
+            "INTEGRATION_EP_UNAVAILABLE",
+            "Execution Plane did not acknowledge the integration deletion. The integration was not saved.",
         )
 
     async def _count_linked_tools(self, integration_id: UUID) -> int:
