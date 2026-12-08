@@ -349,9 +349,9 @@ export class ExecutionStateEnricher {
   /**
    * Determine execution status for an edge.
    *
-   * For branching edges, the source must have reached a terminal state before the target
-   * can mark the edge as passed. Form prompt edges also use their output outcome or explicit
-   * failure routing settings to distinguish between submitted and fallback ports.
+   * Form prompt branch edges require a terminal source and use the output outcome or explicit
+   * failure routing settings to distinguish between submitted and fallback ports. Other branch
+   * edges retain target-started semantics because their source can remain active while a path runs.
    *
    * For converge node outgoing edges, the edge is "passed" if the target has started,
    * showing that execution has moved past the converge point.
@@ -394,23 +394,25 @@ export class ExecutionStateEnricher {
     edges: EdgeConnection[]
   }): 'passed' | 'pending' {
     const { edge, activityStates, activities, edges } = params
-    if (!this.sourceIsTerminal(edge.source, activityStates, edges)) {
-      return 'pending'
-    }
-
     const formPromptActivity = activities?.find(
       (activity) => activity.id === edge.source && activity.type === ActivityTypeEnum.FORM_PROMPT
     )
     const isFormPromptPort =
       edge.sourceHandle === EdgeHandleEnum.SUBMITTED || edge.sourceHandle === EdgeHandleEnum.FALLBACK
-    if (formPromptActivity && isFormPromptPort) {
-      const formPromptState = this.resolveActivityState(edge.source, activityStates, edges)
-      const takenPort = formPromptState ? getFormPromptTakenPort(formPromptActivity, formPromptState) : undefined
-      if (takenPort) {
-        return takenPort === edge.sourceHandle && this.targetHasStarted(edge.target, activityStates, edges)
-          ? 'passed'
-          : 'pending'
-      }
+    if (!formPromptActivity || !isFormPromptPort) {
+      return this.targetHasStarted(edge.target, activityStates, edges) ? 'passed' : 'pending'
+    }
+
+    if (!this.sourceIsTerminal(edge.source, activityStates, edges)) {
+      return 'pending'
+    }
+
+    const formPromptState = this.resolveActivityState(edge.source, activityStates, edges)
+    const takenPort = formPromptState ? getFormPromptTakenPort(formPromptActivity, formPromptState) : undefined
+    if (takenPort) {
+      return takenPort === edge.sourceHandle && this.targetHasStarted(edge.target, activityStates, edges)
+        ? 'passed'
+        : 'pending'
     }
 
     return this.targetHasStarted(edge.target, activityStates, edges) ? 'passed' : 'pending'
