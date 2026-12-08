@@ -129,18 +129,8 @@ make test-e2e-http-required
 
 This command fails on missing AO authentication, EP configuration or fixture
 inputs rather than reporting optional infrastructure skips as acceptance. It
-needs an existing seeded deployment and does not provision one. Configure a
-successful run as a required deployment check before promoting the draft.
-
-`.github/workflows/http-ep-acceptance.yml` can be called by the deployment
-pipeline or dispatched against an existing test deployment. It accepts AO/EP
-URLs, the fixture URL, target UUID and credential UUID, and requires
-`HTTP_EP_ADMIN_PASSWORD`, `HTTP_EP_SERVICE_TOKEN` and `HTTP_EP_CA_PEM` secrets.
-Missing inputs fail before pytest's API-readiness fixtures run. The caller must
-deploy the matching runtime and approved HTTP image first. Repository
-deployment secrets and required-check configuration must be supplied by the
-environment owner; defining this workflow alone does not make live acceptance
-a required pull-request gate.
+needs an existing seeded deployment and does not provision one. Run it manually
+or from the deployment pipeline that provisions the test environment.
 
 The local EP E2E runner imports `RELATED_IMAGE_HTTP_REQUEST` into kind using
 its exact digest. Configure the same image reference in the AO deployment
