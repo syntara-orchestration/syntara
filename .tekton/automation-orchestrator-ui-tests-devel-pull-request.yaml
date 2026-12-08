@@ -41,11 +41,11 @@ spec:
     - name: ep-git-url
       value: https://github.com/syntara-orchestration/syntara-execution-plane.git
     - name: ep-revision
-      value: v0.1.32
+      value: 270b32f78bb7ae89cc7bba1ada68c12b31d1f12f
     - name: ao-operator-git-url
       value: https://github.com/automation-nexus/automation-orchestrator-operator.git
     - name: ao-operator-revision
-      value: feature/execution-plane
+      value: 01f09a119b5415f91ef18d980104f2662297eb0e
     - name: aap-dev-revision
       value: feature/execution-plane
     - name: step-types-git-url

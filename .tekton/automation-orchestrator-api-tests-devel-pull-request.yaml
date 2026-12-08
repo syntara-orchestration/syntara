@@ -4,10 +4,10 @@
 # The Execution Plane integration dispatches every script-node activity to the standalone
 # Execution Plane, so the e2e environment must deploy one: ep-revision pins
 # the EP source for deploy-ao (aap-konflux-pipelines#4719), and
-# ao-operator-revision pins the operator branch that honors
-# ENABLE_EXECUTION_PLANE in {cr-name}-admin-settings (the prebuilt operator
-# bundle ignores it — automation-orchestrator-operator#1573). When both land
-# on their mainlines, these pins drop and the stub converges to devel's.
+# ao-operator-revision pins the operator source used with the aap-dev
+# feature/execution-plane branch. Use operator PR #1833's head: it contains the
+# latest 2523 sync, EP routing, and AO Task Agent image propagation. When these
+# changes land on their mainlines, the source pins can be removed.
 #
 # step-types-revision makes deploy-ao clone syntara-step-types and build the
 # ao-python-rhel9 / ao-bash-rhel9 workload images from that source
@@ -61,11 +61,11 @@ spec:
     - name: ep-git-url
       value: https://github.com/syntara-orchestration/syntara-execution-plane.git
     - name: ep-revision
-      value: v0.1.32
+      value: 270b32f78bb7ae89cc7bba1ada68c12b31d1f12f
     - name: ao-operator-git-url
       value: https://github.com/automation-nexus/automation-orchestrator-operator.git
     - name: ao-operator-revision
-      value: feature/execution-plane
+      value: 01f09a119b5415f91ef18d980104f2662297eb0e
     - name: aap-dev-revision
       value: feature/execution-plane
     - name: step-types-git-url
