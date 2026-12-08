@@ -1,7 +1,28 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { renderHook, act } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
+import { FlowNodeType } from '../../../constants/nodeTypes'
+import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
+import type { TaskNode } from '../../workflows/canvas/nodes/TaskNode'
+
 import { useWorkflowInitialization } from './useWorkflowInitialization'
+
+function measuredTaskNode(id: string, measured: { width: number; height: number }): NodeType {
+  const node = {
+    id,
+    type: FlowNodeType.TASK,
+    position: { x: 0, y: 0 },
+    data: {
+      id,
+      name: id,
+      type: ActivityTypeEnum.SCRIPT_PYTHON,
+      parameters: { code: 'print("test")' },
+    },
+    measured,
+  } satisfies TaskNode
+  return node
+}
 
 let workflowStoreState: Record<string, unknown> = { nodePositions: {} }
 
@@ -51,9 +72,9 @@ describe('useWorkflowInitialization', () => {
 
   it('initializes when all nodes are measured', async () => {
     const measuredNodes = [
-      { id: 'node-1', measured: { width: 100, height: 50 } },
-      { id: 'node-2', measured: { width: 100, height: 50 } },
-    ] as never[]
+      measuredTaskNode('node-1', { width: 100, height: 50 }),
+      measuredTaskNode('node-2', { width: 100, height: 50 }),
+    ]
 
     const { result } = renderHook(() =>
       useWorkflowInitialization({
@@ -72,7 +93,7 @@ describe('useWorkflowInitialization', () => {
   })
 
   it('calls onLayout after initialization', async () => {
-    const measuredNodes = [{ id: 'node-1', measured: { width: 100, height: 50 } }] as never[]
+    const measuredNodes = [measuredTaskNode('node-1', { width: 100, height: 50 })]
 
     renderHook(() =>
       useWorkflowInitialization({
@@ -96,7 +117,7 @@ describe('useWorkflowInitialization', () => {
   })
 
   it('resets initialization on version change', async () => {
-    const measuredNodes = [{ id: 'node-1', measured: { width: 100, height: 50 } }] as never[]
+    const measuredNodes = [measuredTaskNode('node-1', { width: 100, height: 50 })]
 
     const { rerender } = renderHook(
       ({ workflowVersion }) =>
@@ -129,7 +150,7 @@ describe('useWorkflowInitialization', () => {
 
   it('skips layout when stored node positions exist', async () => {
     workflowStoreState.nodePositions = { 'node-1': { x: 10, y: 20 } }
-    const measuredNodes = [{ id: 'node-1', measured: { width: 100, height: 50 } }] as never[]
+    const measuredNodes = [measuredTaskNode('node-1', { width: 100, height: 50 })]
 
     renderHook(() =>
       useWorkflowInitialization({
@@ -148,5 +169,36 @@ describe('useWorkflowInitialization', () => {
     })
 
     expect(mockOnLayout).not.toHaveBeenCalled()
+  })
+
+  // Imported workflows where some nodes (e.g. AAP execution nodes
+  // lacking an assigned integration) have no stored position must still trigger
+  // auto-layout, otherwise those nodes default to {x:0,y:0} and overlap every
+  // other node on the canvas. Checking only "are any positions stored at all"
+  // incorrectly skips layout even though coverage is partial.
+  it('runs layout when stored positions do not cover every node', async () => {
+    workflowStoreState.nodePositions = { 'node-1': { x: 10, y: 20 } }
+    const measuredNodes = [
+      measuredTaskNode('node-1', { width: 100, height: 50 }),
+      measuredTaskNode('node-2-aap-execution', { width: 100, height: 50 }),
+    ]
+
+    renderHook(() =>
+      useWorkflowInitialization({
+        nodes: measuredNodes,
+        workflowVersion: 1,
+        onLayout: mockOnLayout,
+      })
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+
+    expect(mockOnLayout).toHaveBeenCalled()
   })
 })
