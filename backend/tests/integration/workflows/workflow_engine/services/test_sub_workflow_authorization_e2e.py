@@ -76,12 +76,12 @@ class _StubEvaluator:
         return {"allow": False, "deny": True, "denied_by": "test-deny", "denial_reason": "policy_deny"}
 
 
-def _child_def() -> dict[str, Any]:
+def _child_def(trigger_id: str = "child_trigger") -> dict[str, Any]:
     return {
         "schema_version": "2.0.0",
-        "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
+        "triggers": [{"id": trigger_id, "type": "subworkflow_trigger", "parameters": {}}],
         "nodes": [{"id": "child_script", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}}],
-        "edges": [{"from": "child_trigger", "to": "child_script"}],
+        "edges": [{"from": trigger_id, "to": "child_script"}],
     }
 
 
@@ -244,6 +244,91 @@ async def test_authorized_invocation_creates_and_links_child_e2e(
     assert metadata["parent_execution_id"] == parent_exec
     assert metadata["parent_node_id"] == _NODE_ID
     assert str(child.created_by) == str(test_user.id)
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_deleted_child_reference_fails_parent_without_creating_child_execution_e2e(
+    temporal_env: WorkflowEnvironment,
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """A parent left pointing at a deleted child fails before a child execution is created."""
+    child_wf_id = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
+    parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
+
+    child = await test_db_session.get(Workflow, child_wf_id)
+    assert child is not None
+    await test_db_session.delete(child)
+    await test_db_session.commit()
+
+    result = await _run_parent(
+        temporal_env,
+        session_factory=test_db_session_factory,
+        evaluator=_StubEvaluator(allow=True),
+        child_wf_id=child_wf_id,
+        parent_exec=parent_exec,
+        user_id=str(test_user.id),
+        project_id=test_project_id,
+        workflow_name="sub-wf-deleted-child-e2e",
+    )
+
+    assert result["status"] == "failed"
+    assert _NODE_ID in result["failed_activities"]
+    assert "has no published version" in result["failed_activities"][_NODE_ID]
+    assert _NODE_ID not in result["completed_nodes"]
+    async with test_db_session_factory() as session:
+        assert await session.get(Execution, _child_execution_id(parent_exec)) is None
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_parent_reference_to_removed_trigger_fails_without_child_execution_e2e(
+    temporal_env: WorkflowEnvironment,
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """After trigger removal is published, an unchanged parent fails before child creation."""
+    child_wf_id = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
+    child = await test_db_session.get(Workflow, child_wf_id)
+    assert child is not None
+    new_version_id = uuid4()
+    test_db_session.add(
+        WorkflowVersion(
+            id=new_version_id,
+            workflow_id=child_wf_id,
+            version=2,
+            schema_version="2.0.0",
+            workflow_definition=_child_def("retained_trigger"),
+            created_by=test_user.id,
+        )
+    )
+    await test_db_session.flush()
+    child.published_version_id = new_version_id
+    await test_db_session.commit()
+
+    parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
+    result = await _run_parent(
+        temporal_env,
+        session_factory=test_db_session_factory,
+        evaluator=_StubEvaluator(allow=True),
+        child_wf_id=child_wf_id,
+        parent_exec=parent_exec,
+        user_id=str(test_user.id),
+        project_id=test_project_id,
+        workflow_name="sub-wf-removed-trigger-e2e",
+    )
+
+    assert result["status"] == "failed"
+    assert _NODE_ID in result["failed_activities"]
+    assert "Trigger node 'child_trigger' not found" in result["failed_activities"][_NODE_ID]
+    assert _NODE_ID not in result["completed_nodes"]
+    async with test_db_session_factory() as session:
+        assert await session.get(Execution, _child_execution_id(parent_exec)) is None
 
 
 @pytest.mark.integration

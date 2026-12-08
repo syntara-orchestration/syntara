@@ -343,6 +343,50 @@ def _child_workflow_def_with_declared_outputs() -> dict[str, Any]:
     }
 
 
+def _child_workflow_def_after_removing_release_url() -> dict[str, Any]:
+    """A compatible child implementation change that no longer declares ``release.url``."""
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [
+            {
+                "id": "child_trigger",
+                "type": "subworkflow_trigger",
+                "parameters": {
+                    "output_schema": {
+                        "type": "object",
+                        "properties": {
+                            "release": {
+                                "type": "object",
+                                "properties": {"labels": {"type": "array", "items": {"type": "string"}}},
+                                "required": ["labels"],
+                                "additionalProperties": False,
+                            }
+                        },
+                        "required": ["release"],
+                        "additionalProperties": False,
+                    },
+                    "output_mapping": {"release.labels": "${child_script.stdout_json.labels}"},
+                },
+            }
+        ],
+        "nodes": [
+            {
+                "id": "child_script",
+                "type": "script",
+                "parameters": {
+                    "language": "python",
+                    "code": (
+                        "import json\n"
+                        "print(json.dumps({'url': 'https://example.test/release', "
+                        "'labels': ['stable', 'linux']}))"
+                    ),
+                },
+            },
+        ],
+        "edges": [{"from": "child_trigger", "to": "child_script"}],
+    }
+
+
 def _parent_workflow_def_with_downstream(downstream_code: str | None = None) -> dict[str, Any]:
     """Parent workflow with a downstream script that consumes sub-workflow output."""
     if downstream_code is None:
@@ -597,6 +641,28 @@ class TestSubWorkflowDownstreamOutputConsumption:
         assert "${sub_wf_node.outputs.release.url}" not in downstream_input
         assert release_url in downstream_input
         assert result["activity_outputs"]["downstream_script"]["stdout_json"]["release_url"] == release_url
+
+    async def test_parent_fails_actionably_when_published_child_removes_consumed_output(
+        self, temporal_env: object
+    ) -> None:
+        """A stale parent expression fails when the new child contract no longer declares its field."""
+        downstream_code = (
+            'import json, sys\nsys.stdout.write(json.dumps({"release_url": "${sub_wf_node.outputs.release.url}"}))'
+        )
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_def=_parent_workflow_def_with_downstream(downstream_code),
+            workflow_name="sub-wf-output-contract-removed-field",
+            child_workflow_def=_child_workflow_def_after_removing_release_url(),
+        )
+
+        assert result["status"] == "failed"
+        assert "sub_wf_node" in result["completed_activities"]
+        assert result["activity_outputs"]["sub_wf_node"]["outputs"] == {
+            "release": {"labels": ["stable", "linux"]},
+        }
+        assert "downstream_script" in result["failed_activities"]
+        assert "url" in result["failed_activities"]["downstream_script"]
 
     async def test_downstream_node_receives_resolved_child_execution_id(self, temporal_env: object) -> None:
         """The downstream script's parameters contain the actual UUID, not the raw template."""
