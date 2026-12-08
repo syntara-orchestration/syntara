@@ -608,10 +608,9 @@ describe('useWorkflowStore', () => {
       // Simulates the reported bug: repeatedly duplicating a step prepends "Copy of "
       // each time, causing unbounded name growth that eventually exceeds 255 characters
       // and silently breaks save/run.
-      const original = createScriptActivity({
+      const original = createPythonScriptActivity({
         id: 'act-1',
         name: 'My Automation Step',
-        language: 'python',
         code: 'print(1)',
       })
       useWorkflowStore.getState().addActivity(original)
@@ -638,10 +637,9 @@ describe('useWorkflowStore', () => {
 
     it('truncates duplicate names without splitting astral characters', () => {
       const longName = '😀'.repeat(124)
-      const original = createScriptActivity({
+      const original = createPythonScriptActivity({
         id: 'act-1',
         name: longName,
-        language: 'python',
         code: 'print(1)',
       })
       useWorkflowStore.getState().addActivity(original)
