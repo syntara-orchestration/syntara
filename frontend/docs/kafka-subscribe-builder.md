@@ -16,13 +16,6 @@ are `integration_id`, `credential_id`, and `topic`. Optional fields include
 `input_schema`, `filter`, `start`, and `group_id`. Clearing the payload schema
 removes `input_schema`.
 
-## Step documentation links
-
-The Kafka Subscribe trigger and Kafka Publish step show the standard **Documentation**
-link in the corner of their parameter panels, both when adding and editing a step.
-Both links open their respective Red Hat Automation Orchestrator procedures
-in community and extended builds.
-
 ## Optional CEL filter
 
 Use **Filter expression (CEL)** to author one complete boolean CEL expression. The editor
