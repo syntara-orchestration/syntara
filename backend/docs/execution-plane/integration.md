@@ -102,12 +102,17 @@ snapshots as Temporal heartbeat details; the activity sync probe writes each
 new sequence to `ActivityExecution.output_data` and publishes the update through
 the existing live-status path. Duplicate, out-of-order, superseded-attempt,
 and post-completion snapshots are acknowledged without changing the output.
-`is_last: true` persists the final partial snapshot and stops that probe; it
-does not complete the Temporal activity. The normal completion callback still
-sets the terminal result. For script activities, the existing initial
-`STOP_MONITOR` heartbeat is not treated as the final partial-result marker.
-A probe without any Temporal heartbeat for ten
-minutes expires, and each new heartbeat resets that idle window.
+`is_last: true` persists the final partial snapshot and removes that activity
+from the shared probe's monitoring set; it does not complete the Temporal
+activity. The normal completion callback still sets the terminal result. For
+script activities, the existing initial `STOP_MONITOR` heartbeat is not
+treated as the final partial-result marker. The shared coordinator continues
+to monitor other activities and waits for new activity requests when its set
+is empty. It also removes an activity when it disappears from Temporal's
+pending activities. There is no idle-heartbeat expiry: an activity that stays
+pending without a heartbeat remains tracked. A changed heartbeat resets the
+coordinator's polling backoff, which otherwise grows to a maximum 30-second
+interval.
 
 AO cancellation is persisted and delivered to EP by stable request ID. EP
 forwards cooperative cancellation over gRPC and only reports confirmed

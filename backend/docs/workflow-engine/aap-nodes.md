@@ -57,7 +57,7 @@ The `activity_sync_service`'s **describe probe** detects this heartbeat and writ
 1. **Phase 1**: Detect activity STARTED state → update DB status to RUNNING
 2. **Phase 2**: Detect `HEARTBEAT_STOP_MONITOR` flag → extract `partial_output` and persist to DB as `SyntheticPartialOutput`
 
-Once the probe sees `stop_monitor: true`, it exits — the activity continues sending heartbeats to Temporal during polling (to extend the activity timeout), but the sync service no longer needs to probe. Callback-driven activities can send multiple partial snapshots; their probe persists each new sequence and exits when the callback sets `stop_monitor: true`. For either path, a probe with no heartbeat for ten minutes expires as a safety limit. Each fresh heartbeat restarts that idle window.
+The describe probe is a shared coordinator that tracks multiple pending activities. When it sees `stop_monitor: true`, it persists the partial output and removes this activity from its monitoring set; it does not stop the coordinator. Callback-driven activities can send multiple partial snapshots, which the coordinator persists as they arrive, then removes that activity's state after its final snapshot. The coordinator also removes an activity when it disappears from Temporal's pending activities. If no activities remain tracked, it waits for new scheduled-activity requests. There is no ten-minute idle-heartbeat expiry, so an activity that remains pending without a heartbeat stays tracked. A changed heartbeat resets the coordinator's polling backoff.
 
 **Why this matters**: Users can click through to the AAP job output page to monitor progress while the node is still running. Without early output, they'd have to wait for the entire job to complete before seeing the job URL.
 
