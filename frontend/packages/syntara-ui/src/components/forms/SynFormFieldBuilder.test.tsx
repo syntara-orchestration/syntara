@@ -352,11 +352,12 @@ describe('SynFormFieldBuilder', () => {
       renderBuilder(<SynFormFieldBuilder value={definition} onChange={vi.fn()} />)
 
       expect(screen.queryByLabelText('Initial answer time')).not.toBeInTheDocument()
-      await user.click(screen.getByRole('checkbox', { name: 'Time' }))
+      await user.click(screen.getByRole('button', { name: 'Show in form Date' }))
+      await user.click(screen.getByRole('option', { name: 'Date, time, and timezone' }))
       expect(screen.getByLabelText('Initial answer time')).toBeInTheDocument()
     })
 
-    it('allows unchecking timezone while date and time stay selected', async () => {
+    it('selects time and timezone without date', async () => {
       const user = userEvent.setup()
       const definition = parseFormDefinition({
         fields: [
@@ -373,13 +374,12 @@ describe('SynFormFieldBuilder', () => {
       })
       renderBuilder(<SynFormFieldBuilder value={definition} onChange={vi.fn()} />)
 
-      const timezoneCheckbox = screen.getByRole('checkbox', { name: 'Timezone' })
-      expect(timezoneCheckbox).toBeChecked()
-      await user.click(timezoneCheckbox)
+      await user.click(screen.getByRole('button', { name: 'Show in form Date, time, and timezone' }))
+      await user.click(screen.getByRole('option', { name: 'Time and timezone' }))
 
-      expect(screen.getByRole('checkbox', { name: 'Timezone' })).not.toBeChecked()
-      expect(screen.getByRole('checkbox', { name: 'Time' })).toBeChecked()
-      expect(screen.getByRole('checkbox', { name: 'Date' })).toBeChecked()
+      expect(screen.queryByLabelText('Initial answer date')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Initial answer time')).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Initial answer time zone' })).toBeInTheDocument()
     })
 
     it('renders checkbox default toggle', async () => {

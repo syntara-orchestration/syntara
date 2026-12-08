@@ -1,7 +1,6 @@
 import type { FormDefinition, FormField } from '@syntara/contracts'
 
-import { isValidIsoCalendarDate } from '../utils/isoCalendarDate'
-
+import { isValidDateComponentValue } from './dateFieldUtils'
 import { FormFieldTypeEnum } from './formFieldTypeEnum'
 import type { DateSubmissionValue, FormSubmissionData, FormSubmissionInput } from './formTypes'
 import {
@@ -168,7 +167,7 @@ function includedDateComponents(field: DateFormField): Array<DateComponentName> 
 }
 
 function assertIsoDate(raw: string): void {
-  if (!isValidIsoCalendarDate(raw)) {
+  if (!isValidDateComponentValue('date', raw)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
       throw new Error('date must be a date in YYYY-MM-DD format')
     }
@@ -177,15 +176,13 @@ function assertIsoDate(raw: string): void {
 }
 
 function assertTime(raw: string): void {
-  if (!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(raw)) {
+  if (!isValidDateComponentValue('time', raw)) {
     throw new Error('time must be a 24-hour time in HH:MM format')
   }
 }
 
 function assertTimezone(raw: string): void {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: raw })
-  } catch {
+  if (!isValidDateComponentValue('timezone', raw)) {
     throw new Error(`Invalid timezone: '${raw}'. Use a valid IANA timezone name, such as 'America/New_York'.`)
   }
 }
