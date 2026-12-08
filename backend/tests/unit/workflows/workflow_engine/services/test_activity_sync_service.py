@@ -5988,10 +5988,23 @@ class TestReconcileStaleExecutions:
 
     @pytest.mark.asyncio
     async def test_terminal_execution_with_running_subworkflow_row_is_repaired(self) -> None:
-        """Recovery repairs old terminal execution rows without re-emitting events."""
+        """Recovery repairs old terminal execution rows without duplicating invocation events."""
         service, mock_session, mock_client = self._make_service()
         execution = self._make_stale_execution()
         execution.status = ExecutionStatus.COMPLETED
+        parent_execution_id = uuid4()
+        parent_workflow_id = uuid4()
+        execution.workflow_id = uuid4()
+        execution.execution_metadata = {
+            "parent_execution_id": str(parent_execution_id),
+            "parent_node_id": "invoke_release",
+            "workflow_name": "Child workflow",
+        }
+        parent_execution = Mock(spec=Execution)
+        parent_execution.workflow_id = parent_workflow_id
+        parent_workflow = Mock(spec=Workflow)
+        parent_workflow.name = "Parent workflow"
+        mock_session.get = AsyncMock(side_effect=[parent_execution, parent_workflow])
         subworkflow_activity = Mock(spec=ActivityExecution)
         subworkflow_activity.activity_name = "invoke_release"
         subworkflow_activity.node_type = NodeType.SUB_WORKFLOW
@@ -6020,8 +6033,15 @@ class TestReconcileStaleExecutions:
         mock_client.get_workflow_handle = Mock(
             return_value=self._make_temporal_handle("COMPLETED", events=[mock_event]),
         )
+        telemetry_registry = Mock()
+        telemetry_registry.is_initialized.return_value = True
 
         with (
+            patch(
+                "syntara.workflows.workflow_engine.services.activity_execution_state.get_telemetry_registry",
+                return_value=telemetry_registry,
+            ),
+            patch.object(service, "_dispatch_audit_event") as dispatch_event,
             patch.object(service, "_child_completion_times", new_callable=AsyncMock, return_value={}),
             patch.object(service, "_publish_snapshot", new_callable=AsyncMock) as mock_snapshot,
         ):
@@ -6032,6 +6052,7 @@ class TestReconcileStaleExecutions:
         assert downstream_activity.status == ActivityStatus.COMPLETED
         mock_session.commit.assert_awaited()
         mock_snapshot.assert_awaited_once()
+        dispatch_event.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_completed_at_before_created_at_is_adjusted(self) -> None:

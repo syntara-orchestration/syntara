@@ -43,12 +43,13 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
     const activity = nodeId
       ? useWorkflowStore.getState().currentWorkflow?.workflow?.activities?.find((item) => item.id === nodeId)
       : undefined
+    // Match the backend publish gate: only current Sub-workflow warnings at workflow_id
+    // and outputs.* are advisory. Keep this allowlist aligned with _has_blocking_publish_findings;
+    // required-input findings are errors and block.
     const isAdvisorySubworkflowWarning =
       severity === 'warning' &&
       activity?.type === ActivityTypeEnum.SUB_WORKFLOW &&
-      (fieldPath === 'parameters.workflow_id' ||
-        fieldPath?.startsWith('parameters.input_mapping.') ||
-        fieldPath?.startsWith('outputs.'))
+      (fieldPath === 'parameters.workflow_id' || fieldPath?.startsWith('outputs.'))
     return {
       message: formatValidationFindingMessage(f.message, nodeId, nodeName),
       nodeId,

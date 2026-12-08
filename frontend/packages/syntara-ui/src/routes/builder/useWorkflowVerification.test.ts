@@ -619,7 +619,74 @@ describe('useWorkflowVerification', () => {
       })
     })
 
-    it('keeps warnings visible but allows publish validation to continue', async () => {
+    it.each([
+      {
+        message: 'The selected child workflow has no published version',
+        fieldPath: 'parameters.workflow_id',
+      },
+      {
+        message:
+          "Parent references child output 'release.tag' which is not declared by the selected Subworkflow Trigger",
+        fieldPath: 'outputs.release.tag',
+      },
+    ])(
+      'keeps advisory Sub-workflow warning at $fieldPath visible but allows publish validation to continue',
+      async ({ message, fieldPath }) => {
+        mockGetState.mockReturnValue({
+          ...workflowState,
+          currentWorkflow: {
+            ...workflowState.currentWorkflow,
+            workflow: {
+              ...workflowState.currentWorkflow.workflow,
+              activities: [
+                { id: 'child-step', name: 'Invoke child', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} },
+              ],
+            },
+          },
+        })
+        mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+        mockPost.mockResolvedValue({
+          data: {
+            is_valid: false,
+            findings: [
+              {
+                message,
+                node_id: 'child-step',
+                severity: 'warning',
+                field_path: fieldPath,
+              },
+            ],
+          },
+          error: undefined,
+          response: { ok: true },
+        })
+
+        const onValid = vi.fn()
+        const { result } = renderVerificationHook()
+
+        act(() => result.current.handleVerify(onValid))
+
+        await waitFor(() => {
+          expect(mockDispatch).toHaveBeenCalledWith({
+            type: 'SET_VALIDATION_ERRORS',
+            payload: [
+              {
+                message,
+                nodeId: 'child-step',
+                nodeName: 'Invoke child',
+                severity: 'warning',
+                fieldPath,
+                blocksPublish: false,
+              },
+            ],
+          })
+          expect(mockSetValidationErrorCount).toHaveBeenCalledWith(0)
+          expect(onValid).toHaveBeenCalledOnce()
+        })
+      }
+    )
+
+    it('blocks publish validation when a required Sub-workflow input is known to be missing', async () => {
       mockGetState.mockReturnValue({
         ...workflowState,
         currentWorkflow: {
@@ -640,7 +707,7 @@ describe('useWorkflowVerification', () => {
             {
               message: "The selected child workflow requires input 'release_tag', not provided in input_mapping",
               node_id: 'child-step',
-              severity: 'warning',
+              severity: 'error',
               field_path: 'parameters.input_mapping.release_tag',
             },
           ],
@@ -662,14 +729,13 @@ describe('useWorkflowVerification', () => {
               message: "The selected child workflow requires input 'release_tag', not provided in input_mapping",
               nodeId: 'child-step',
               nodeName: 'Invoke child',
-              severity: 'warning',
+              severity: 'error',
               fieldPath: 'parameters.input_mapping.release_tag',
-              blocksPublish: false,
             },
           ],
         })
-        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(0)
-        expect(onValid).toHaveBeenCalledOnce()
+        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+        expect(onValid).not.toHaveBeenCalled()
       })
     })
 

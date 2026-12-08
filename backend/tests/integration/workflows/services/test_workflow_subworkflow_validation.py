@@ -1106,7 +1106,7 @@ async def test_array_child_output_paths_follow_item_schema(
 
 
 @pytest.mark.asyncio
-async def test_missing_required_child_inputs_warn_on_save_and_allow_publish(
+async def test_missing_required_child_inputs_are_errors_on_save_and_block_publish(
     test_db_session: AsyncSession,
     test_user: User,
     test_project_id: UUID,
@@ -1145,8 +1145,8 @@ async def test_missing_required_child_inputs_warn_on_save_and_allow_publish(
         )
 
         assert parent.has_validation_issues is True
-        assert validation_result.error_count == 0
-        assert validation_result.warning_count == 2
+        assert validation_result.error_count == 2
+        assert validation_result.warning_count == 0
         assert [finding.field_path for finding in validation_result.findings] == [
             "parameters.input_mapping.target_host",
             "parameters.input_mapping.region",
@@ -1156,14 +1156,15 @@ async def test_missing_required_child_inputs_warn_on_save_and_allow_publish(
             "The selected child workflow requires input 'region', not provided in input_mapping",
         ]
 
-        published_workflow, published_version, warning = await service.publish_workflow_version(
-            workflow_id=parent.id,
-            version=version.version,
-        )
+        with pytest.raises(WorkflowPublishValidationError) as exc_info:
+            await service.publish_workflow_version(workflow_id=parent.id, version=version.version)
 
-    assert published_workflow.published_version_id == published_version.id
-    assert "requires input 'target_host'" in warning
-    assert "requires input 'region'" in warning
+    assert exc_info.value.validation_result.error_count == 2
+    assert [finding.field_path for finding in exc_info.value.validation_result.findings] == [
+        "parameters.input_mapping.target_host",
+        "parameters.input_mapping.region",
+    ]
+    assert parent.published_version_id is None
 
 
 @pytest.mark.asyncio

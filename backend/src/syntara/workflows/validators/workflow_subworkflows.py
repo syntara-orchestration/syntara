@@ -390,7 +390,7 @@ def _validate_target_workflow(
 
     findings = [
         ValidationFinding(
-            severity=ValidationSeverity.warning,
+            severity=ValidationSeverity.error,
             category=ValidationCategory.missing_field,
             message=f"The selected child workflow requires input '{input_name}', not provided in input_mapping",
             node_id=node_id,
@@ -462,8 +462,9 @@ async def validate_subworkflow_project_references(
 ) -> list[ValidationFinding]:
     """Validate child targets, declared outputs, required inputs, and compatible input mappings.
 
-    Findings for missing required inputs, unpublished children, and undeclared outputs are
-    warnings. Invalid child references and incompatible mapped types are errors.
+    Missing required inputs, invalid child references, and incompatible mapped types are
+    errors. Unpublished children and undeclared outputs are warnings because their impact can
+    depend on later publication or runtime contract changes.
     """
     nodes = workflow_definition.get("nodes", [])
     if not isinstance(nodes, list):

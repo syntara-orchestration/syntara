@@ -203,7 +203,13 @@ def _has_blocking_publish_findings(
     definition_findings: list[ValidationFinding],
     subworkflow_findings: list[ValidationFinding],
 ) -> bool:
-    """Sub-workflow warnings are advisory; all other findings and sub-workflow errors block publish."""
+    """Allow only advisory Sub-workflow warnings to pass the publish gate.
+
+    Definition findings of any severity and Sub-workflow errors block. The Sub-workflow
+    validator currently emits advisory warnings for ``parameters.workflow_id`` and
+    ``outputs.*``. Keep that set aligned with the Builder's ``mapFindings`` allowlist;
+    required-input findings are errors and block publish.
+    """
     return bool(definition_findings) or any(
         finding.severity == ValidationSeverity.error for finding in subworkflow_findings
     )
