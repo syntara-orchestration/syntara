@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 import pytest
 from temporalio import activity
 from temporalio.api.enums.v1 import EventType
-from temporalio.client import WorkflowFailureError
+from temporalio.client import WorkflowExecutionDescription, WorkflowFailureError
 from temporalio.exceptions import ApplicationError
 from temporalio.exceptions import CancelledError as TemporalCancelledError
 from temporalio.worker import Worker
@@ -1390,14 +1390,15 @@ class TestSubWorkflowSiblingInvocations:
                 beta_handle = child_handles[child_beta_id]
 
                 await alpha_handle.cancel()
-                for _ in range(100):
-                    alpha_description = await alpha_handle.describe()
-                    if alpha_description.status is not None and alpha_description.status.name in {
-                        "CANCELED",
-                        "CANCELLED",
-                    }:
-                        break
-                    await asyncio.sleep(0.05)
+
+                async def wait_for_alpha_cancellation() -> WorkflowExecutionDescription:
+                    while True:
+                        description = await alpha_handle.describe()
+                        if description.status is not None and description.status.name in {"CANCELED", "CANCELLED"}:
+                            return description
+                        await asyncio.sleep(0.05)
+
+                alpha_description = await asyncio.wait_for(wait_for_alpha_cancellation(), timeout=10)
                 assert alpha_description.status is not None
                 assert alpha_description.status.name in {"CANCELED", "CANCELLED"}
                 beta_description = await beta_handle.describe()
@@ -1519,6 +1520,7 @@ class TestNestedSubWorkflowComposition:
         )
 
         assert result["status"] == expected_status
+        # The cancelled grandchild fails B's invocation; A observes B's failed execution.
         assert result["activity_outputs"]["call_a"]["child_status"] == "failed"
         assert "call_a" in result["failed_activities"]
         assert ("consume_nested" in result["completed_activities"]) is (failure_policy == "continue")
