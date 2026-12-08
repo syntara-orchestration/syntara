@@ -31,7 +31,11 @@ from syntara.execution_plane.registry.repository import (
 )
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
-from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import project_aap_workflow_result
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import (
+    NODE_TYPE,
+    project_aap_workflow_result,
+)
+from syntara.workflows.audit.aap_job_execution import emit_failed
 
 if TYPE_CHECKING:
     from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
@@ -133,21 +137,17 @@ class CompletionCommandHandler:
         if temporal_service is None:
             raise CommandDependencyUnavailableError
 
-        if status is CompletionStatus.COMPLETED and node_type is NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
-            # AAP workflow nodes translate the workload's status union and
-            # emit their audit events on both the synchronous and callback
-            # paths; route the result through the same projection the
-            # dispatch activity uses.
-            await self._deliver_aap_completion(
-                context=context,
-                resolution=resolution,
-                plugin=plugin,
-                temporal_service=temporal_service,
-                temporal_workflow_id=temporal_workflow_id,
-                activity_id=temporal_activity_id,
-                result=result,
-                runtime_context=runtime_context,
-            )
+        if node_type is NodeType.AAP_WORKFLOW_JOB_TEMPLATE and await self._deliver_aap_outcome(
+            context=context,
+            resolution=resolution,
+            plugin=plugin,
+            temporal_service=temporal_service,
+            temporal_workflow_id=temporal_workflow_id,
+            activity_id=temporal_activity_id,
+            status=status,
+            result=result,
+            runtime_context=runtime_context,
+        ):
             return True
 
         output_validation_error = (
@@ -214,6 +214,93 @@ class CompletionCommandHandler:
             execution_id=resolution.execution.id,
             created_by=resolution.execution.created_by,
             runtime_context=runtime_context,
+        )
+
+    async def _deliver_aap_outcome(
+        self,
+        *,
+        context: AOCommandContext,
+        resolution: CompletionResolution,
+        plugin: ExecutionPlanePlugin,
+        temporal_service: "TemporalExecutionService",
+        temporal_workflow_id: str,
+        activity_id: str,
+        status: CompletionStatus,
+        result: dict[str, Any],
+        runtime_context: Mapping[str, object] | None,
+    ) -> bool:
+        """Handle one AAP workflow completion; return True when fully delivered.
+
+        AAP workflow nodes translate the workload's status union and emit
+        their audit events on both the synchronous and callback paths, so a
+        completed work item is routed through the same projection the
+        dispatch activity uses. EP terminal failures and cancellations emit
+        the AAP job-failed audit event the in-process executor produced and
+        return False so the caller's generic delivery fails or cancels the
+        Temporal activity.
+        """
+        if status is not CompletionStatus.COMPLETED:
+            await self._emit_aap_terminal_failure(
+                context=context,
+                resolution=resolution,
+                status=status,
+                result=result,
+                runtime_context=runtime_context,
+            )
+            return False
+        await self._deliver_aap_completion(
+            context=context,
+            resolution=resolution,
+            plugin=plugin,
+            temporal_service=temporal_service,
+            temporal_workflow_id=temporal_workflow_id,
+            activity_id=activity_id,
+            result=result,
+            runtime_context=runtime_context,
+        )
+        return True
+
+    async def _emit_aap_terminal_failure(
+        self,
+        *,
+        context: AOCommandContext,
+        resolution: CompletionResolution,
+        status: CompletionStatus,
+        result: dict[str, Any],
+        runtime_context: Mapping[str, object] | None,
+    ) -> None:
+        """Emit the AAP job-failed audit event for a non-completed EP terminal status.
+
+        The AAP Action reports pre-launch errors as FAILED work items and
+        cancellation as CANCELLED; without this path they would reach only
+        the generic delivery, with no AAP audit event. Job metadata comes
+        from the workload output when the Action produced one, and the
+        emitters no-op without a known template id, matching name-based
+        dispatches.
+        """
+        echoed_context = runtime_context or {}
+        raw_output = result.get("output")
+        workload: dict[str, Any] = raw_output if isinstance(raw_output, dict) else {}
+        job_id = workload.get("workflow_job_id")
+        job_url = workload.get("workflow_job_url")
+        started_at = await self._aap_activity_started_at(context, resolution)
+        duration_ms = int((datetime.now(UTC) - started_at).total_seconds() * 1000) if started_at is not None else 0
+        if status is CompletionStatus.CANCELLED:
+            fallback_status = "cancelled"
+            fallback_message = "Execution Plane work was cancelled before execution"
+        else:
+            fallback_status = "failed"
+            fallback_message = str(result.get("error") or "Execution Plane work failed")
+        emit_failed(
+            resolution.execution.id,
+            cast("int | None", echoed_context.get("aapJobTemplateId")),
+            job_status=str(workload.get("workflow_job_status") or fallback_status),
+            duration_ms=duration_ms,
+            node_type=NODE_TYPE,
+            job_id=job_id if isinstance(job_id, int) else None,
+            job_url=job_url if isinstance(job_url, str) else None,
+            error_message=str(workload.get("error") or fallback_message),
+            actor_id=resolution.execution.created_by,
         )
 
     async def _complete_aap_activity(

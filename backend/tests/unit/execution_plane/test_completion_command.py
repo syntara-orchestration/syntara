@@ -768,6 +768,77 @@ async def test_aap_failed_completion_fails_activity_with_translated_error(aap_ca
 
 
 @pytest.mark.asyncio
+async def test_aap_ep_failed_completion_emits_audit_event_and_fails_activity(aap_callback, monkeypatch):
+    """An EP-level FAILED work item still emits the AAP job-failed audit event."""
+    app, temporal, _execution = aap_callback
+    monkeypatch.setattr(
+        command_completion,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow", manifest=_aap_plugin_manifest())),
+    )
+    message = aap_completion()
+    body = message.model_dump(mode="json")
+    body["command"]["payload"]["status"] = CompletionStatus.FAILED
+    # A work item that failed after launching carries the job metadata in its
+    # output; a pre-launch failure carries only the error text.
+    body["command"]["payload"]["result"] = {
+        "output": {
+            "status": "failed",
+            "error": "workflow job failed",
+            "workflow_job_id": 42,
+            "workflow_job_status": "failed",
+        }
+    }
+
+    with patch.object(command_completion, "emit_failed") as emit_failed:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+            response = await client.post("/api/execution_plane/v1/commands", json=body)
+
+    assert response.status_code == 200, response.text
+    temporal.complete_async_activity.assert_not_awaited()
+    temporal.fail_async_activity.assert_awaited_once()
+    error = temporal.fail_async_activity.await_args.kwargs["error"]
+    assert error.non_retryable is True
+    assert emit_failed.call_count == 1
+    assert emit_failed.call_args.args[0] == EXECUTION_UUID
+    assert emit_failed.call_args.args[1] == 7
+    assert emit_failed.call_args.kwargs["job_id"] == 42
+    assert emit_failed.call_args.kwargs["job_status"] == "failed"
+    assert emit_failed.call_args.kwargs["error_message"] == "workflow job failed"
+    assert emit_failed.call_args.kwargs["actor_id"] == ACTOR_UUID
+
+
+@pytest.mark.asyncio
+async def test_aap_ep_cancelled_completion_emits_audit_event_and_cancels_activity(aap_callback, monkeypatch):
+    """An EP-level CANCELLED work item still emits the AAP job-failed audit event."""
+    app, temporal, _execution = aap_callback
+    monkeypatch.setattr(
+        command_completion,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow", manifest=_aap_plugin_manifest())),
+    )
+    message = aap_completion()
+    body = message.model_dump(mode="json")
+    body["command"]["payload"]["status"] = CompletionStatus.CANCELLED
+    # Cancellation before execution produces no workload output at all.
+    body["command"]["payload"]["result"] = {"error": "cancelled"}
+
+    with patch.object(command_completion, "emit_failed") as emit_failed:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+            response = await client.post("/api/execution_plane/v1/commands", json=body)
+
+    assert response.status_code == 200, response.text
+    temporal.complete_async_activity.assert_not_awaited()
+    temporal.fail_async_activity.assert_not_awaited()
+    temporal.report_cancellation_async_activity.assert_awaited_once()
+    assert emit_failed.call_count == 1
+    assert emit_failed.call_args.args[1] == 7
+    assert emit_failed.call_args.kwargs["job_status"] == "cancelled"
+    assert emit_failed.call_args.kwargs["job_id"] is None
+    assert emit_failed.call_args.kwargs["error_message"] == "Execution Plane work was cancelled before execution"
+
+
+@pytest.mark.asyncio
 async def test_aap_completion_without_echoed_context_skips_audit_events(aap_callback, monkeypatch):
     """A Completion that lost the echoed context degrades to unmapped output."""
     app, temporal, _execution = aap_callback
