@@ -45,7 +45,7 @@ spec:
     - name: ao-operator-git-url
       value: https://github.com/automation-nexus/automation-orchestrator-operator.git
     - name: ao-operator-revision
-      value: dbac61579b2abd5218b09c1749920d95d476a8fd
+      value: 01f09a119b5415f91ef18d980104f2662297eb0e
     - name: aap-dev-revision
       value: feature/execution-plane
     - name: step-types-git-url
