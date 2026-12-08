@@ -123,7 +123,7 @@ class CredentialResolveWorkloadCommandHandler:
             for binding in bindings
         ):
             return True
-        if node.type != NodeType.HTTP_REQUEST or payload.credential_recipe_id != HTTP_CREDENTIAL_RECIPE:
+        if node.type != "http_request" or payload.credential_recipe_id != HTTP_CREDENTIAL_RECIPE:
             return False
         # HTTP dispatch upgrades saved bearer bindings and legacy credential_id
         # values to the generic recipe without changing the stored workflow node.

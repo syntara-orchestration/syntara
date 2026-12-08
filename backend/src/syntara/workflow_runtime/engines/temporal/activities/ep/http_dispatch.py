@@ -29,7 +29,7 @@ def _http_headers(values: object) -> dict[str, str]:
     if any(name.lower() in {"authorization", "proxy-authorization", "cookie", "x-api-key"} for name in headers):
         message = "HTTP EP authentication must use a stored credential binding"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
-    return headers
+    return {name: value for name, value in headers.items() if isinstance(value, str)}
 
 
 def _http_query_params(values: object) -> dict[str, str]:
