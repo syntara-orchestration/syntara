@@ -83,7 +83,7 @@
       },
       "execution_profile": {
         "type": ["object", "null"],
-        "description": "Execution Plane placement. Omit it to use native HTTP.",
+        "description": "Execution Plane placement. Omit it to use the configured default execution target.",
         "required": ["type", "execution_target_id"],
         "properties": {
           "type": { "const": "execution_target" },

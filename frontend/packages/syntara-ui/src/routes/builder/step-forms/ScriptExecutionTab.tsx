@@ -54,7 +54,11 @@ const AFFINITY_OPTIONS: Array<{ value: ScriptAffinity; label: string; descriptio
 
 const HTTP_AFFINITY_OPTIONS = AFFINITY_OPTIONS.map((option) =>
   option.value === ScriptAffinityEnum.NONE
-    ? { ...option, label: 'Native HTTP', description: 'Run in the orchestrator worker.' }
+    ? {
+        ...option,
+        label: 'Default target',
+        description: 'Let the Execution Plane route the request to its configured default target.',
+      }
     : option
 )
 
@@ -330,11 +334,7 @@ function UnavailableTargetWarning({ isDisabled, onClear }: Readonly<{ isDisabled
  * Mounted only when Affinity is Required target and the user can read targets,
  * so the list query does not run on the default None path or without permission.
  */
-function RequiredTargetFields({
-  isDisabled,
-  canConfigure,
-  isHttp = false,
-}: Readonly<{ isDisabled: boolean; canConfigure: boolean; isHttp?: boolean }>) {
+function RequiredTargetFields({ isDisabled, canConfigure }: Readonly<{ isDisabled: boolean; canConfigure: boolean }>) {
   const { targets, isLoading, isError, error, refetch } = useAllEnabledExecutionTargets()
   const { getValues, setValue } = useFormContext<ActionFormValues>()
   const watchedTargetId = useWatch<ActionFormValues, 'execution_target_id'>({ name: 'execution_target_id' })
@@ -349,13 +349,9 @@ function RequiredTargetFields({
   // leaves REQUIRED_TARGET with a missing/errored field, and Save/Update then fails silently
   // when the Execution tab (the only place that shows the message) is not visible.
   const handleClearUnavailableTarget = useCallback(() => {
-    if (isHttp) {
-      setValue('credential_id', undefined, { shouldDirty: true, shouldValidate: true })
-      setValue('credential_bindings', undefined, { shouldDirty: true, shouldValidate: true })
-    }
     setValue('execution_target_id', undefined, { shouldDirty: true, shouldValidate: true })
     setValue('affinity', ScriptAffinityEnum.NONE, { shouldDirty: true, shouldValidate: true })
-  }, [setValue, isHttp])
+  }, [setValue])
 
   if (isError) {
     return (
@@ -428,9 +424,7 @@ export function ScriptExecutionTab({ isHttp = false }: Readonly<{ isHttp?: boole
     if (permissions.isLoading) {
       requiredTargetContent = <Spinner size="md" aria-label="Checking execution target permissions" />
     } else if (permissions.canRead) {
-      requiredTargetContent = (
-        <RequiredTargetFields isDisabled={isVersionView} canConfigure={permissions.canCreate} isHttp={isHttp} />
-      )
+      requiredTargetContent = <RequiredTargetFields isDisabled={isVersionView} canConfigure={permissions.canCreate} />
     } else {
       requiredTargetContent = <RequiredTargetAccessDenied message={requiredTargetAccessMessage} />
     }
@@ -441,7 +435,7 @@ export function ScriptExecutionTab({ isHttp = false }: Readonly<{ isHttp?: boole
       <StackItem>
         <Content component="p">
           {isHttp
-            ? 'Choose native HTTP or an execution target.'
+            ? 'Choose the default execution target or pin a specific target.'
             : 'Choose where this step runs on the execution plane.'}
         </Content>
       </StackItem>
@@ -460,10 +454,6 @@ export function ScriptExecutionTab({ isHttp = false }: Readonly<{ isHttp?: boole
               value={toScriptAffinity(field.value)}
               onChange={(nextAffinity) => {
                 field.onChange(nextAffinity)
-                if (isHttp && nextAffinity !== affinity) {
-                  setValue('credential_id', undefined)
-                  setValue('credential_bindings', undefined)
-                }
                 if (nextAffinity !== ScriptAffinityEnum.REQUIRED_TARGET) {
                   setValue('execution_target_id', undefined)
                 }

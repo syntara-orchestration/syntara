@@ -51,28 +51,30 @@ to this workflow node, that the credential belongs to the execution project,
 and that it remains enabled. It decrypts the credential only after those
 checks. Existing `syntara.http.bearer` bindings are converted to the generic
 recipe when dispatched. HTTP credentials are not pinned to a URL origin,
-matching native HTTP behavior; the configured destination still passes through
-the Action's SSRF protections. Use HTTPS whenever a request sends credentials.
+matching the existing HTTP step's credential behavior; the configured
+destination still passes through the Action's SSRF protections. Use HTTPS
+whenever a request sends credentials.
 
 The EP dispatch copies only declared HTTP Action inputs. Header-based
 authentication and credentials embedded in the URL are rejected; use a stored
 credential binding instead. Header values must be strings. Query parameter
-values can be strings, numbers, booleans or null, matching native HTTP
-coercion. AO validates the full Action result before applying the workflow
-output mapping. An empty `outputs: {}` suppresses executor fields; expressions
-use the same `result` namespace as native HTTP. The container applies
-public-destination validation, including redirect checks, and response limits.
+values can be strings, numbers, booleans or null, matching the existing HTTP
+step's coercion. AO validates the full Action result before applying the
+workflow output mapping. An empty `outputs: {}` suppresses executor fields;
+expressions use the same `result` namespace as the existing HTTP step. The
+container applies public-destination validation, including redirect checks, and
+response limits.
 Missing Action seeds and failed submissions produce errors rather than falling
-back to native HTTP.
+back to AO's HTTP handler.
 
 ## Live acceptance suite
 
 The suite is `backend/tests/e2e/execution_plane/test_http_workflow.py`. It
 creates temporary workflows and deletes them after each test, cancelling any
-unfinished executions first. Successful EP requests need a claimed and
-completed work item on the selected target; native requests must not create EP
-work. Other cases cover upstream errors, request timeouts, cancellation, output
-mapping, retries and loop correlation.
+unfinished executions first. Successful requests need a claimed and completed
+EP work item. The acceptance suite checks both the configured default target
+and an explicitly pinned target. Other cases cover upstream errors, request
+timeouts, cancellation, output mapping, retries and loop correlation.
 
 Before running, deploy the HTTP runtime branch and approved seeded image into a
 test AO/EP installation. Provide `APP_BASE_URL`, `APP_ADMIN_PASSWORD_PATH` (or
@@ -82,7 +84,9 @@ Do not print credentials into logs or put them in workflow parameters.
 
 HTTP-specific inputs:
 
-- `E2E_HTTP_TARGET_ID`: UUID of a ready EP target in the test deployment.
+- `E2E_HTTP_TARGET_ID`: UUID of a ready EP target in the test deployment. It
+  must be the configured default target for the default-placement case; the
+  explicit-placement case also pins this target directly.
 - `E2E_HTTP_BASE_URL`: operator-owned public HTTPS httpbin-compatible fixture
   supporting `/get`, `/status/503`, `/delay/10` and `/delay/30`. The fixture
   must echo the `marker` query parameter on `/get` and honor the full delays.

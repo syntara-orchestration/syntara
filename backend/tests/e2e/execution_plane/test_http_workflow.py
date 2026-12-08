@@ -1,6 +1,6 @@
 """Live HTTP acceptance against a configured public httpbin-compatible fixture.
 
-Require both AO and EP evidence; never count a native request as an EP success.
+Require both AO and EP evidence; cover default-target and explicitly pinned EP placement.
 The fixture endpoint must be owned by the test operator and allow delayed requests.
 """
 
@@ -61,7 +61,7 @@ def _start(
     fixture: tuple[str, str],
     path: str,
     *,
-    use_ep: bool = True,
+    pin_target: bool = False,
     timeout: int = 60,
     outputs: dict[str, str] | None = None,
     method: str = "GET",
@@ -72,7 +72,7 @@ def _start(
     base, target = fixture
     marker = uuid4().hex
     parameters: dict[str, Any] = {"method": method, "url": base + path, "query_params": {"marker": marker}}
-    if use_ep:
+    if pin_target:
         parameters["execution_profile"] = {"type": "execution_target", "execution_target_id": target}
     if binding is not None:
         parameters["credential_bindings"] = [{"credential_recipe_id": "syntara.http.bearer", "credential_ref": binding}]
@@ -137,9 +137,9 @@ def _wait_work(ep: EpClient, execution_id: str, statuses: set[str]) -> dict[str,
     pytest.fail(f"HTTP work for {execution_id} did not reach {sorted(statuses)}")
 
 
-@pytest.mark.parametrize("use_ep", [False, True], ids=["native-default", "explicit-ep"])
-def test_http_success_proves_selected_executor(ao_client, ep_client, http_fixture, http_workflows, *, use_ep: bool):
-    execution_id, marker = _start(ao_client, http_workflows, http_fixture, "/get", use_ep=use_ep)
+@pytest.mark.parametrize("pin_target", [False, True], ids=["default-target", "explicit-target"])
+def test_http_success_proves_selected_executor(ao_client, ep_client, http_fixture, http_workflows, *, pin_target: bool):
+    execution_id, marker = _start(ao_client, http_workflows, http_fixture, "/get", pin_target=pin_target)
     execution = _wait_terminal(ao_client, execution_id)
     assert execution["status"] == "completed", execution.get("error_details")
     activities = ao_client.list_activities(execution_id)
@@ -148,16 +148,14 @@ def test_http_success_proves_selected_executor(ao_client, ep_client, http_fixtur
     output = output.get("output", output)
     assert output["status_code"] == 200
     assert output["body"]["args"]["marker"] == marker
-    if use_ep:
-        item = _wait_work(ep_client, execution_id, {"completed"})
-        assert item["claimed_at"]
-        assert item["completed_at"]
-        assert item["runtime_context"]["execution_id"] == execution_id
-        placed = ep_client.list_work_items(work_item_id=str(item["id"]), execution_target_id=http_fixture[1])
-        assert [str(row["id"]) for row in placed] == [str(item["id"])], "HTTP ran on an unexpected execution target"
-        assert item["result"]["output"]["body"]["args"]["marker"] == marker
-    else:
-        assert _work(ep_client, execution_id) is None, "Native HTTP unexpectedly created EP work"
+    item = _wait_work(ep_client, execution_id, {"completed"})
+    assert item["claimed_at"]
+    assert item["completed_at"]
+    assert item["runtime_context"]["execution_id"] == execution_id
+    placed = ep_client.list_work_items(work_item_id=str(item["id"]), execution_target_id=http_fixture[1])
+    expected_placement = "explicit target" if pin_target else "configured default target"
+    assert [str(row["id"]) for row in placed] == [str(item["id"])], f"HTTP did not run on the {expected_placement}"
+    assert item["result"]["output"]["body"]["args"]["marker"] == marker
 
 
 @pytest.mark.parametrize(
