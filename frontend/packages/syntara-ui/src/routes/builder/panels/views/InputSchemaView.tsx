@@ -30,7 +30,7 @@ function buildTreeData(
         id: toTreeItemId([nodeId, ...currentPath]),
         name: (
           <Label isCompact color="grey">
-            {typeLabel} {searchTerm ? highlightText(key, searchTerm) : key}
+            {searchTerm ? highlightText(`${typeLabel} ${key}`, searchTerm) : `${typeLabel} ${key}`}
           </Label>
         ),
         defaultExpanded: true,

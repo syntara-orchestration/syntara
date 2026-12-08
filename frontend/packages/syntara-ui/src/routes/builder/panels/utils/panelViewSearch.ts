@@ -27,7 +27,7 @@ function walkInputSchema(data: Record<string, unknown>, searchTerm: string): num
   for (const [key, value] of Object.entries(data)) {
     const typeLabel = getTypeLabelFromValue(value)
     if (isExpandable(value)) {
-      total += countTextMatches(key, searchTerm)
+      total += countTextMatches(`${typeLabel} ${key}`, searchTerm)
       total += walkInputSchema(value, searchTerm)
     } else {
       const secondary = formatLeafValue(value)
