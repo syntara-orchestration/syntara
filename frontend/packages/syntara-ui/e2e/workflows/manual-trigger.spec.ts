@@ -20,12 +20,7 @@
 
 import { test, expect, toAppUrl } from '../fixtures'
 import { addManualTrigger, addScriptStep } from '../helpers/v2-steps'
-import {
-  buildUniqueName,
-  deleteWorkflow,
-  layoutCanvas,
-  selectProjectIfRequired,
-} from '../helpers/workflows'
+import { buildUniqueName, deleteWorkflow, layoutCanvas, selectProjectIfRequired } from '../helpers/workflows'
 import { ensureProject } from '../utils/api'
 
 test.describe('Manual Trigger', () => {
