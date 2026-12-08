@@ -1,5 +1,5 @@
-// Flat path map + community homepage. Optional *.overlay.json may add productBaseUrl
-// and/or path overrides (merged over the base map).
+// Documentation URLs and paths plus the community homepage. Optional *.overlay.json files
+// may set the product base URL or override individual destinations.
 
 import { z } from 'zod'
 

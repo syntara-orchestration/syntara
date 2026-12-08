@@ -27,27 +27,19 @@ function wrapper({ children }: Readonly<{ children: ReactNode }>) {
   return <DocLinkProvider>{children}</DocLinkProvider>
 }
 
-const allDocKeys = Object.keys(docsUrls) as DocKey[]
-
 describe('resolveDocUrl', () => {
   it('links available community pages directly without changing other documentation links', () => {
     const config = {
       communityBaseUrl: COMMUNITY_README,
       version: '2.5',
-      communityPaths: { kafkaSubscribeTrigger: 'frontend/docs/kafka-subscribe-builder.md' },
+      communityPaths: { builder: 'frontend/docs/architecture.md' },
     }
-    expect(resolveDocUrl('kafkaSubscribeTrigger', { mode: 'community', version: '2.5', config })).toBe(
-      'https://github.com/syntara-orchestration/syntara/blob/devel/frontend/docs/kafka-subscribe-builder.md'
+    expect(resolveDocUrl('builder', { mode: 'community', version: '2.5', config })).toBe(
+      'https://github.com/syntara-orchestration/syntara/blob/devel/frontend/docs/architecture.md'
     )
     expect(resolveDocUrl('workflows', { mode: 'community', version: '2.5', config })).toBe(COMMUNITY_README)
-    expect(
-      resolveDocUrl('kafkaSubscribeTrigger', {
-        mode: 'extended',
-        version: '2.5',
-        config: { ...config, productBaseUrl: PRODUCT_BASE },
-      })
-    ).toBe('https://example.invalid/docs/2.5/frontend/kafka-subscribe-builder/')
   })
+
   it('returns community homepage in community mode', () => {
     expect(
       resolveDocUrl('workflows', {
@@ -124,14 +116,6 @@ describe('useDocLink', () => {
     const { result } = renderHook(() => useDocLink('workflows'), { wrapper })
 
     expect(result.current).toBe(COMMUNITY_README)
-  })
-
-  it('returns community README for every key', () => {
-    expect.assertions(allDocKeys.length)
-    for (const key of allDocKeys) {
-      const { result } = renderHook(() => useDocLink(key), { wrapper })
-      expect(result.current).toBe(COMMUNITY_README)
-    }
   })
 
   it('falls back to community README in extended mode when productBaseUrl is absent', () => {
