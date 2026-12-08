@@ -16,15 +16,22 @@ import asyncio
 import contextlib
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
-from uuid import uuid4, uuid5
+from uuid import UUID, uuid4, uuid5
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Sequence
 
+    from syntara.authz.evaluator import AuthzEvaluator
+
 import pytest
+from temporalio import activity
 from temporalio.api.enums.v1 import EventType
+from temporalio.client import WorkflowExecutionDescription, WorkflowFailureError
+from temporalio.exceptions import ApplicationError
+from temporalio.exceptions import CancelledError as TemporalCancelledError
 from temporalio.worker import Worker
 
+from syntara.workflows.workflow_engine.activities.converge import converge
 from syntara.workflows.workflow_engine.activities.loop import loop
 from syntara.workflows.workflow_engine.activities.manual_trigger import manual_trigger
 from syntara.workflows.workflow_engine.activities.runtime_settings_activity import (
@@ -34,6 +41,7 @@ from syntara.workflows.workflow_engine.activities.script_activity import (
     execute_script_activity,
 )
 from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+    _MAX_SUB_WORKFLOW_DEPTH,
     _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
 )
@@ -41,7 +49,7 @@ from syntara.workflows.workflow_engine.activities.subworkflow_trigger import (
     subworkflow_trigger,
 )
 from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.models.workflow_definition import SubWorkflowOutput
+from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName, SubWorkflowOutput
 from syntara.workflows.workflow_engine.services.temporal_execution_service import (
     TemporalExecutionService,
 )
@@ -56,6 +64,116 @@ _PARENT_USER_ID = str(uuid4())
 
 _TASK_QUEUE = "sub-wf-integration"
 _WORKFLOW_RESULT_TIMEOUT = 30
+_HOLD_CHILD_SCRIPT = "hold-for-nested-cancellation-test"
+
+
+class _ControlledScriptGate:
+    """Gate used to hold a nested leaf workflow until a cancellation is issued."""
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+
+class _ParallelScriptGate:
+    """Independent gates for two concurrent child executions."""
+
+    alpha_started = asyncio.Event()
+    beta_started = asyncio.Event()
+    alpha_release = asyncio.Event()
+    beta_release = asyncio.Event()
+
+
+def _reset_parallel_script_gates() -> None:
+    _ParallelScriptGate.alpha_started = asyncio.Event()
+    _ParallelScriptGate.beta_started = asyncio.Event()
+    _ParallelScriptGate.alpha_release = asyncio.Event()
+    _ParallelScriptGate.beta_release = asyncio.Event()
+
+
+class _DenyThirdInvocationEvaluator:
+    """Allow the first two levels, then deny the grandchild invocation."""
+
+    def __init__(self) -> None:
+        self.invocation_count = 0
+
+    def start(self) -> None:
+        return None
+
+    async def stop(self) -> None:
+        return None
+
+    async def health(self) -> bool:
+        return True
+
+    def evaluate(self, _authz_input: dict[str, Any]) -> dict[str, Any]:
+        self.invocation_count += 1
+        if self.invocation_count == 3:
+            return {"allow": False, "deny": True, "denied_by": "grandchild-deny", "denial_reason": "policy_deny"}
+        return {"allow": True, "deny": False, "matched_policy": "nested-test-allow"}
+
+
+def _reset_controlled_script_gate() -> tuple[asyncio.Event, asyncio.Event]:
+    """Reset the leaf-script gate for one cancellation test."""
+    _ControlledScriptGate.started = asyncio.Event()
+    _ControlledScriptGate.release = asyncio.Event()
+    return _ControlledScriptGate.started, _ControlledScriptGate.release
+
+
+@activity.defn(name=ActivityName.SCRIPT)
+async def _controlled_script_activity(
+    input_config: dict[str, Any],
+    _output_config: dict[str, str] | None,
+) -> dict[str, Any]:
+    """Hold the nested leaf open until its test cancels an ancestor workflow."""
+    code = input_config.get("code")
+    if code == _HOLD_CHILD_SCRIPT:
+        _ControlledScriptGate.started.set()
+        while not _ControlledScriptGate.release.is_set():
+            activity.heartbeat()
+            try:
+                await asyncio.wait_for(_ControlledScriptGate.release.wait(), timeout=0.05)
+            except TimeoutError:
+                continue
+    return {"output": {"return_code": 0, "stdout": str(code or ""), "stderr": ""}}
+
+
+@activity.defn(name=ActivityName.SCRIPT)
+async def _parallel_controlled_script_activity(
+    input_config: dict[str, Any],
+    _output_config: dict[str, str] | None,
+) -> dict[str, Any]:
+    """Hold either parallel child independently until its test releases it."""
+    code = input_config.get("code")
+    gate_by_code = {
+        "hold-alpha": (_ParallelScriptGate.alpha_started, _ParallelScriptGate.alpha_release),
+        "hold-beta": (_ParallelScriptGate.beta_started, _ParallelScriptGate.beta_release),
+    }
+    gate = gate_by_code.get(code) if isinstance(code, str) else None
+    if gate is not None:
+        started, release = gate
+        started.set()
+        while not release.is_set():
+            activity.heartbeat()
+            try:
+                await asyncio.wait_for(release.wait(), timeout=0.05)
+            except TimeoutError:
+                continue
+    return {"output": {"return_code": 0, "stdout": str(code or ""), "stderr": ""}}
+
+
+@activity.defn(name=ActivityName.CANCEL_APPROVAL)
+async def _noop_cancel_approval_activity(_execution_id: str) -> dict[str, Any]:
+    return {}
+
+
+@activity.defn(name=ActivityName.CANCEL_AGENTIC)
+async def _noop_cancel_agentic_activity(
+    _execution_id: str,
+    _node_id: str | None = None,
+    _reason: str = "Workflow cancelled",
+) -> dict[str, Any]:
+    return {}
+
 
 _CHILD_WORKFLOW_DEF: dict[str, Any] = {
     "schema_version": "2.0.0",
@@ -116,6 +234,125 @@ def _parent_workflow_def() -> dict[str, Any]:
     }
 
 
+def _recursive_child_workflow_def() -> dict[str, Any]:
+    """Build a child definition that recursively invokes its own published entry point."""
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
+        "nodes": [
+            {
+                "id": "nested_sub_wf_node",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": str(_CHILD_WF_ID),
+                    "trigger_node_id": "child_trigger",
+                    "input_mapping": {},
+                },
+            },
+        ],
+        "edges": [{"from": "child_trigger", "to": "nested_sub_wf_node"}],
+    }
+
+
+def _composed_child_workflow_def(
+    next_child_id: str | None,
+    *,
+    fail_leaf: bool = False,
+    leaf_script_code: str | None = None,
+) -> dict[str, Any]:
+    """Build one workflow in a nested chain, returning a marker from its child."""
+    schema = {
+        "type": "object",
+        "properties": {"marker": {"type": "string"}},
+        "required": ["marker"],
+    }
+    trigger_parameters = {
+        "input_schema": schema,
+        "output_schema": schema,
+        "output_mapping": {},
+    }
+    if next_child_id is None:
+        if fail_leaf:
+            trigger_parameters["output_mapping"] = {"marker": "${child_script.stdout_json.marker}"}
+            script_parameters = {"language": "bash", "code": "exit 1"}
+        elif leaf_script_code is not None:
+            trigger_parameters["output_mapping"] = {"marker": "${child_script.stdout_json.marker}"}
+            script_parameters = {"language": "bash", "code": leaf_script_code}
+        else:
+            trigger_parameters["output_mapping"] = {"marker": "${child_script.stdout_json.marker}"}
+            script_parameters = {
+                "language": "python",
+                "code": 'import json\nprint(json.dumps({"marker": "${child_trigger.marker}"}))',
+            }
+        nodes = [{"id": "child_script", "type": "script", "parameters": script_parameters}]
+        edges = [{"from": "child_trigger", "to": "child_script"}]
+    else:
+        trigger_parameters["output_mapping"] = {"marker": "${call_child.outputs.marker}"}
+        nodes = [
+            {
+                "id": "call_child",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": next_child_id,
+                    "trigger_node_id": "child_trigger",
+                    "input_mapping": {"marker": "${child_trigger.marker}"},
+                },
+            },
+        ]
+        edges = [{"from": "child_trigger", "to": "call_child"}]
+
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": trigger_parameters}],
+        "nodes": nodes,
+        "edges": edges,
+    }
+
+
+def _nested_parent_workflow_def(
+    child_workflow_id: str,
+    *,
+    continue_on_failure: bool = False,
+    consume_output: bool = True,
+) -> dict[str, Any]:
+    """Build a parent that consumes the output returned through a three-level child chain."""
+    call_a: dict[str, Any] = {
+        "id": "call_a",
+        "type": "sub_workflow",
+        "parameters": {
+            "workflow_id": child_workflow_id,
+            "trigger_node_id": "child_trigger",
+            "input_mapping": {"marker": "from-parent"},
+        },
+    }
+    if continue_on_failure:
+        call_a["settings"] = {"continue_on_failure": True}
+    downstream_code = (
+        'import json\nprint(json.dumps({"marker": "${call_a.outputs.marker}"}))'
+        if consume_output
+        else "print('downstream-ran')"
+    )
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
+        "nodes": [
+            call_a,
+            {
+                "id": "consume_nested",
+                "type": "script",
+                "parameters": {
+                    "language": "python",
+                    "code": downstream_code,
+                },
+            },
+        ],
+        "edges": [
+            {"from": "trigger", "to": "call_a"},
+            {"from": "call_a", "to": "consume_nested"},
+        ],
+    }
+
+
 class _MockExecResult:
     """Mock for SQLModel exec() return value."""
 
@@ -125,6 +362,14 @@ class _MockExecResult:
     def first(self) -> object:
         """Return the stored value."""
         return self._value
+
+    def all(self) -> list[object]:
+        """Return list-shaped results for the authorization resolver test fake."""
+        if self._value is None:
+            return []
+        if isinstance(self._value, list):
+            return self._value
+        return [self._value]
 
 
 # AAP-95035: records every object the setup activity would persist, so a test
@@ -145,6 +390,7 @@ class _MockSession:
         self._exec_idx = 0
         self._child_workflow = child_workflow
         self._child_version = child_version
+        self._workflow_resolution_started = False
 
     async def exec(self, _query: object) -> _MockExecResult:
         """Return next pre-configured result."""
@@ -163,10 +409,11 @@ class _MockSession:
         """
         model_name = model.__name__
         if model_name == "Workflow" and str(_id) == str(_CHILD_WF_ID):
+            self._workflow_resolution_started = True
             return self._child_workflow
         if model_name == "WorkflowVersion" and str(_id) == str(_CHILD_VERSION_ID):
             return self._child_version
-        if model_name == "Execution" and str(_id) == _PARENT_EXECUTION_ID:
+        if model_name == "Execution" and (str(_id) == _PARENT_EXECUTION_ID or self._workflow_resolution_started):
             return SimpleNamespace(project_id=_CHILD_PROJECT_ID, workflow_id=_PARENT_WORKFLOW_ID)
         return None
 
@@ -178,7 +425,7 @@ class _MockSession:
         """No-op."""
 
 
-def _parent_workflow_metadata() -> dict[str, Any]:
+def _parent_workflow_metadata(execution_id: str = _PARENT_EXECUTION_ID) -> dict[str, Any]:
     """Build workflow_metadata so the parent populates _created_by_user_id."""
     return {
         "workflow_context": {
@@ -191,7 +438,7 @@ def _parent_workflow_metadata() -> dict[str, Any]:
                 "project_id": str(_CHILD_PROJECT_ID),
             },
             "execution": {
-                "id": _PARENT_EXECUTION_ID,
+                "id": execution_id,
                 "mode": "manual",
                 "created_by": _PARENT_USER_ID,
                 "created_by_user_id": _PARENT_USER_ID,
@@ -290,9 +537,137 @@ def _build_activities(child_def: dict[str, Any] | None = None) -> Sequence[Calla
         manual_trigger,
         subworkflow_trigger,
         execute_script_activity,
+        converge,
         fetch_workflow_runtime_settings,
         setup.run,
     ]
+
+
+class _ChildMapSession(_MockSession):
+    """Resolve any of several child workflows in a single parent execution test."""
+
+    def __init__(self, workflows: dict[str, object], versions: dict[str, object]) -> None:
+        super().__init__()
+        self._workflows = workflows
+        self._versions = versions
+
+    async def get(self, model: type, _id: object) -> object | None:
+        model_name = model.__name__
+        record_id = str(_id)
+        if model_name == "Workflow":
+            self._workflow_resolution_started = True
+            return self._workflows.get(record_id)
+        if model_name == "WorkflowVersion":
+            return self._versions.get(record_id)
+        if model_name == "Execution":
+            if self._workflow_resolution_started:
+                return SimpleNamespace(project_id=_CHILD_PROJECT_ID, workflow_id=_PARENT_WORKFLOW_ID)
+            return None
+        if model_name == "User":
+            return SimpleNamespace(id=UUID(_PARENT_USER_ID), is_enabled=True, labels=[], authz_metadata={})
+        return None
+
+
+def _child_workflow_record(
+    workflow_id: str,
+    name: str,
+    workflow_def: dict[str, Any],
+    *,
+    project_id: UUID = _CHILD_PROJECT_ID,
+) -> tuple[Any, Any]:
+    workflow_uuid = UUID(workflow_id)
+    version_id = uuid4()
+    workflow = SimpleNamespace(
+        id=workflow_uuid,
+        name=name,
+        project_id=project_id,
+        created_by=_CHILD_CREATED_BY,
+        published_version_id=version_id,
+        is_enabled=True,
+    )
+    version = SimpleNamespace(
+        id=version_id,
+        workflow_id=workflow_uuid,
+        version=1,
+        workflow_definition=workflow_def,
+    )
+    return workflow, version
+
+
+def _build_activities_for_children(
+    child_records: dict[str, tuple[Any, Any]],
+    *,
+    script_activity: Callable[..., Any] = execute_script_activity,
+    evaluator: AuthzEvaluator | None = None,
+) -> Sequence[Callable[..., Any]]:
+    workflows = {workflow_id: records[0] for workflow_id, records in child_records.items()}
+    versions = {str(records[1].id): records[1] for records in child_records.values()}
+
+    @contextlib.asynccontextmanager
+    async def factory() -> AsyncIterator[_MockSession]:
+        yield _ChildMapSession(workflows, versions)
+
+    setup = SubWorkflowSetupActivity(
+        session_factory=factory,  # type: ignore[arg-type]
+        task_queue=_TASK_QUEUE,
+        evaluator=evaluator,
+    )
+    return [
+        manual_trigger,
+        subworkflow_trigger,
+        script_activity,
+        converge,
+        fetch_workflow_runtime_settings,
+        setup.run,
+    ]
+
+
+def _parent_workflow_def_with_sibling_children(
+    child_ids: dict[str, str],
+    *,
+    sequential: bool,
+) -> dict[str, Any]:
+    """Build two sibling Sub-workflow calls with distinct inputs and configurable order."""
+    node_ids = ["call_alpha", "call_beta"]
+    nodes = [
+        {
+            "id": node_id,
+            "type": "sub_workflow",
+            "parameters": {
+                "workflow_id": child_ids[node_id],
+                "trigger_node_id": "child_trigger",
+                "input_mapping": {"marker": node_id.removeprefix("call_")},
+            },
+        }
+        for node_id in node_ids
+    ]
+    edges = (
+        [{"from": "trigger", "to": node_ids[0]}, {"from": node_ids[0], "to": node_ids[1]}]
+        if sequential
+        else [
+            *[{"from": "trigger", "to": node_id} for node_id in node_ids],
+            {"from": node_ids[0], "to": "join_children"},
+            {"from": node_ids[1], "to": "join_children"},
+            {"from": "join_children", "to": "after_children"},
+        ]
+    )
+    if not sequential:
+        nodes.extend(
+            [
+                {"id": "join_children", "type": "converge", "parameters": {}},
+                {
+                    "id": "after_children",
+                    "type": "script",
+                    "parameters": {"language": "bash", "code": "echo fanout joined"},
+                },
+            ]
+        )
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
+        "nodes": nodes,
+        "edges": edges,
+    }
 
 
 def _child_workflow_def_with_declared_outputs() -> dict[str, Any]:
@@ -434,12 +809,18 @@ async def _run_parent_workflow(
     workflow_name: str = "sub-wf-integration",
     child_workflow_def: dict[str, Any] | None = None,
     workflow_metadata: dict[str, Any] | None = None,
+    child_records: dict[str, tuple[Any, Any]] | None = None,
+    evaluator: AuthzEvaluator | None = None,
 ) -> dict[str, Any]:
     """Start a parent workflow and return its raw result."""
     from temporalio.testing import WorkflowEnvironment
 
     assert isinstance(temporal_env, WorkflowEnvironment)
-    activities = _build_activities(child_def=child_workflow_def)
+    activities = (
+        _build_activities_for_children(child_records, evaluator=evaluator)
+        if child_records is not None
+        else _build_activities(child_def=child_workflow_def)
+    )
     async with Worker(
         temporal_env.client,
         task_queue=_TASK_QUEUE,
@@ -818,12 +1199,31 @@ def _parent_workflow_def_child_failure_cof() -> dict[str, Any]:
 @pytest.mark.integration
 @pytest.mark.asyncio
 class TestSubWorkflowDepthGuard:
-    """Keep the runtime nesting-depth check active as a publication-time fallback."""
+    """Enforce the configured runtime nesting boundary without creating overflow children."""
 
-    async def test_depth_ten_fails_before_a_child_execution_is_started(self, temporal_env: object) -> None:
+    async def test_maximum_supported_depth_starts_the_last_allowed_child(self, temporal_env: object) -> None:
         _CAPTURED_ADDS.clear()
         metadata = _parent_workflow_metadata()
-        metadata["sub_workflow_depth"] = 10
+        metadata["sub_workflow_depth"] = _MAX_SUB_WORKFLOW_DEPTH - 1
+
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_name="sub-wf-depth-last-allowed",
+            workflow_metadata=metadata,
+        )
+
+        assert result["status"] == "completed"
+        children = [entry for entry in _CAPTURED_ADDS if getattr(entry, "workflow_id", None) == _CHILD_WF_ID]
+        assert len(children) == 1
+        assert children[0].execution_metadata["sub_workflow_depth"] == _MAX_SUB_WORKFLOW_DEPTH
+
+    async def test_invocation_beyond_maximum_fails_before_a_child_execution_is_started(
+        self,
+        temporal_env: object,
+    ) -> None:
+        _CAPTURED_ADDS.clear()
+        metadata = _parent_workflow_metadata()
+        metadata["sub_workflow_depth"] = _MAX_SUB_WORKFLOW_DEPTH
 
         result = await _run_parent_workflow(
             temporal_env,
@@ -833,8 +1233,687 @@ class TestSubWorkflowDepthGuard:
 
         assert result["status"] == "failed"
         assert "sub_wf_node" in result["failed_activities"]
-        assert "nesting depth 10 exceeds maximum (10)" in result["failed_activities"]["sub_wf_node"]
+        assert (
+            f"requested depth {_MAX_SUB_WORKFLOW_DEPTH + 1}, maximum depth {_MAX_SUB_WORKFLOW_DEPTH}"
+            in result["failed_activities"]["sub_wf_node"]
+        )
         assert _CAPTURED_ADDS == []
+
+    async def test_recursive_reference_stops_at_the_limit_without_an_overflow_child(
+        self,
+        temporal_env: object,
+    ) -> None:
+        _CAPTURED_ADDS.clear()
+
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_name="sub-wf-recursive-depth-guard",
+            child_workflow_def=_recursive_child_workflow_def(),
+        )
+
+        assert result["status"] == "failed"
+        children = [entry for entry in _CAPTURED_ADDS if getattr(entry, "workflow_id", None) == _CHILD_WF_ID]
+        assert len(children) == _MAX_SUB_WORKFLOW_DEPTH
+        children_by_depth = {entry.execution_metadata["sub_workflow_depth"]: entry for entry in children}
+        assert set(children_by_depth) == set(range(1, _MAX_SUB_WORKFLOW_DEPTH + 1))
+        for depth, child in children_by_depth.items():
+            expected_parent_id = _PARENT_EXECUTION_ID if depth == 1 else children_by_depth[depth - 1].id
+            assert child.execution_metadata["parent_execution_id"] == str(expected_parent_id)
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+class TestSubWorkflowSiblingInvocations:
+    """Prove siblings are independent calls and do not consume one another's depth budget."""
+
+    @pytest.mark.parametrize(
+        ("invocation_pattern", "child_pattern"),
+        [("parallel", "different"), ("parallel", "same"), ("sequential", "same")],
+        ids=["parallel-different-children", "parallel-same-child", "sequential-same-child"],
+    )
+    async def test_sibling_calls_keep_independent_identity_input_and_depth(
+        self,
+        temporal_env: object,
+        invocation_pattern: str,
+        child_pattern: str,
+    ) -> None:
+        _CAPTURED_ADDS.clear()
+        sequential = invocation_pattern == "sequential"
+        same_child = child_pattern == "same"
+        first_child_id = str(_CHILD_WF_ID)
+        second_child_id = first_child_id if same_child else str(uuid4())
+        child_ids = {"call_alpha": first_child_id, "call_beta": second_child_id}
+        child_records = {
+            first_child_id: _child_workflow_record(first_child_id, "child-alpha", _CHILD_WORKFLOW_DEF),
+        }
+        if not same_child:
+            child_records[second_child_id] = _child_workflow_record(
+                second_child_id,
+                "child-beta",
+                _CHILD_WORKFLOW_DEF,
+            )
+        metadata = _parent_workflow_metadata()
+        metadata["sub_workflow_depth"] = _MAX_SUB_WORKFLOW_DEPTH - 1
+
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_def=_parent_workflow_def_with_sibling_children(child_ids, sequential=sequential),
+            workflow_name="sub-wf-sibling-boundary",
+            workflow_metadata=metadata,
+            child_records=child_records,
+        )
+
+        assert result["status"] == "completed", result["failed_activities"]
+        assert {"call_alpha", "call_beta"}.issubset(result["completed_activities"])
+        outputs = {node_id: result["activity_outputs"][node_id] for node_id in child_ids}
+        assert outputs["call_alpha"]["child_workflow_id"] == first_child_id
+        assert outputs["call_beta"]["child_workflow_id"] == second_child_id
+        child_execution_ids = {output["child_execution_id"] for output in outputs.values()}
+        assert len(child_execution_ids) == 2
+        assert all(output["child_status"] == "completed" for output in outputs.values())
+        if not sequential:
+            assert {"join_children", "after_children"}.issubset(result["completed_activities"])
+
+        children = [
+            entry for entry in _CAPTURED_ADDS if str(getattr(entry, "workflow_id", "")) in set(child_ids.values())
+        ]
+        assert len(children) == 2
+        children_by_node = {entry.execution_metadata["parent_node_id"]: entry for entry in children}
+        assert set(children_by_node) == {"call_alpha", "call_beta"}
+        assert children_by_node["call_alpha"].input_data == {"marker": "alpha"}
+        assert children_by_node["call_beta"].input_data == {"marker": "beta"}
+        assert all(
+            entry.execution_metadata["sub_workflow_depth"] == _MAX_SUB_WORKFLOW_DEPTH
+            for entry in children_by_node.values()
+        )
+
+    async def test_parallel_child_failure_does_not_cancel_its_sibling(self, temporal_env: object) -> None:
+        _CAPTURED_ADDS.clear()
+        failed_child_id, successful_child_id = str(uuid4()), str(uuid4())
+        child_ids = {"call_alpha": failed_child_id, "call_beta": successful_child_id}
+        workflow_definition = _parent_workflow_def_with_sibling_children(child_ids, sequential=False)
+        workflow_definition["nodes"][0]["settings"] = {"continue_on_failure": True}
+        child_records = {
+            failed_child_id: _child_workflow_record(failed_child_id, "failing-child", _FAILING_CHILD_WORKFLOW_DEF),
+            successful_child_id: _child_workflow_record(
+                successful_child_id,
+                "successful-child",
+                _CHILD_WORKFLOW_DEF,
+            ),
+        }
+
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_def=workflow_definition,
+            workflow_name="sub-wf-parallel-child-failure-isolation",
+            child_records=child_records,
+        )
+
+        assert result["status"] == "completed_with_errors"
+        assert "call_alpha" in result["failed_activities"]
+        assert "call_beta" in result["completed_activities"]
+        assert result["activity_outputs"]["call_alpha"]["child_status"] == "failed"
+        assert result["activity_outputs"]["call_beta"]["child_status"] == "completed"
+        assert {"join_children", "after_children"}.issubset(result["completed_activities"])
+        child_executions = [
+            entry
+            for entry in _CAPTURED_ADDS
+            if str(getattr(entry, "workflow_id", "")) in {failed_child_id, successful_child_id}
+        ]
+        assert len(child_executions) == 2
+
+    async def test_cancelling_one_parallel_child_leaves_its_running_sibling_intact(
+        self,
+        temporal_env: object,
+    ) -> None:
+        from temporalio.testing import WorkflowEnvironment
+
+        assert isinstance(temporal_env, WorkflowEnvironment)
+        _CAPTURED_ADDS.clear()
+        _reset_parallel_script_gates()
+        parent_execution_id = str(uuid4())
+        child_alpha_id, child_beta_id = str(uuid4()), str(uuid4())
+        child_ids = {"call_alpha": child_alpha_id, "call_beta": child_beta_id}
+        parent_definition = _parent_workflow_def_with_sibling_children(child_ids, sequential=False)
+        parent_definition["nodes"][0]["settings"] = {"continue_on_failure": True}
+        child_records = {
+            child_alpha_id: _child_workflow_record(
+                child_alpha_id,
+                "parallel-alpha",
+                {
+                    "schema_version": "2.0.0",
+                    "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
+                    "nodes": [
+                        {
+                            "id": "hold_alpha",
+                            "type": "script",
+                            "parameters": {"language": "bash", "code": "hold-alpha"},
+                        },
+                    ],
+                    "edges": [{"from": "child_trigger", "to": "hold_alpha"}],
+                },
+            ),
+            child_beta_id: _child_workflow_record(
+                child_beta_id,
+                "parallel-beta",
+                {
+                    "schema_version": "2.0.0",
+                    "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
+                    "nodes": [
+                        {
+                            "id": "hold_beta",
+                            "type": "script",
+                            "parameters": {"language": "bash", "code": "hold-beta"},
+                        },
+                    ],
+                    "edges": [{"from": "child_trigger", "to": "hold_beta"}],
+                },
+            ),
+        }
+
+        async with Worker(
+            temporal_env.client,
+            task_queue=_TASK_QUEUE,
+            workflows=[OrchestratorWorkflow],
+            activities=[
+                *_build_activities_for_children(
+                    child_records,
+                    script_activity=_parallel_controlled_script_activity,
+                ),
+                _noop_cancel_approval_activity,
+                _noop_cancel_agentic_activity,
+            ],
+        ):
+            service = TemporalExecutionService(temporal_client=temporal_env.client, task_queue=_TASK_QUEUE)
+            start = await service.start_workflow(
+                workflow_def=parent_definition,
+                workflow_name="sub-wf-parallel-child-cancellation-isolation",
+                trigger_node_id="trigger",
+                include_node_results=True,
+                execution_id=parent_execution_id,
+                workflow_metadata=_parent_workflow_metadata(parent_execution_id),
+            )
+            parent_handle = temporal_env.client.get_workflow_handle(start.temporal_workflow_id)
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(
+                        _ParallelScriptGate.alpha_started.wait(),
+                        _ParallelScriptGate.beta_started.wait(),
+                    ),
+                    timeout=10,
+                )
+                child_executions = [
+                    entry
+                    for entry in _CAPTURED_ADDS
+                    if str(getattr(entry, "workflow_id", "")) in {child_alpha_id, child_beta_id}
+                ]
+                assert len(child_executions) == 2
+                child_handles = {
+                    str(entry.workflow_id): temporal_env.client.get_workflow_handle(entry.temporal_workflow_id)
+                    for entry in child_executions
+                }
+                alpha_handle = child_handles[child_alpha_id]
+                beta_handle = child_handles[child_beta_id]
+
+                await alpha_handle.cancel()
+
+                async def wait_for_alpha_cancellation() -> WorkflowExecutionDescription:
+                    while True:
+                        description = await alpha_handle.describe()
+                        if description.status is not None and description.status.name in {"CANCELED", "CANCELLED"}:
+                            return description
+                        await asyncio.sleep(0.05)
+
+                alpha_description = await asyncio.wait_for(wait_for_alpha_cancellation(), timeout=10)
+                assert alpha_description.status is not None
+                assert alpha_description.status.name in {"CANCELED", "CANCELLED"}
+                beta_description = await beta_handle.describe()
+                assert beta_description.status is not None
+                assert beta_description.status.name == "RUNNING"
+
+                _ParallelScriptGate.beta_release.set()
+                result: dict[str, Any] = await asyncio.wait_for(
+                    parent_handle.result(),
+                    timeout=_WORKFLOW_RESULT_TIMEOUT,
+                )
+            finally:
+                _ParallelScriptGate.alpha_release.set()
+                _ParallelScriptGate.beta_release.set()
+
+        assert result["status"] == "completed_with_errors"
+        assert result["activity_outputs"]["call_alpha"]["child_status"] == "cancelled"
+        assert result["activity_outputs"]["call_beta"]["child_status"] == "completed"
+        assert "call_beta" in result["completed_activities"]
+        assert "call_alpha" in result["cancelled_activities"]
+        assert {"join_children", "after_children"}.issubset(result["completed_activities"])
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+class TestNestedSubWorkflowComposition:
+    """Exercise a valid multi-level chain through Temporal, including returned output propagation."""
+
+    async def test_three_level_chain_preserves_lineage_inputs_and_outputs(self, temporal_env: object) -> None:
+        _CAPTURED_ADDS.clear()
+        workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
+        child_records = {
+            workflow_a_id: _child_workflow_record(
+                workflow_a_id,
+                "nested-child-a",
+                _composed_child_workflow_def(workflow_b_id),
+            ),
+            workflow_b_id: _child_workflow_record(
+                workflow_b_id,
+                "nested-child-b",
+                _composed_child_workflow_def(workflow_c_id),
+            ),
+            workflow_c_id: _child_workflow_record(
+                workflow_c_id,
+                "nested-child-c",
+                _composed_child_workflow_def(None),
+            ),
+        }
+
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_def=_nested_parent_workflow_def(workflow_a_id),
+            workflow_name="sub-wf-three-level-chain",
+            child_records=child_records,
+        )
+
+        assert result["status"] == "completed", result["failed_activities"]
+        assert result["activity_outputs"]["call_a"]["child_status"] == "completed"
+        assert result["activity_outputs"]["call_a"]["outputs"] == {"marker": "from-parent"}
+        assert result["activity_outputs"]["consume_nested"]["stdout_json"] == {"marker": "from-parent"}
+
+        child_executions = [
+            entry
+            for entry in _CAPTURED_ADDS
+            if str(getattr(entry, "workflow_id", "")) in {workflow_a_id, workflow_b_id, workflow_c_id}
+        ]
+        assert len(child_executions) == 3
+        children_by_workflow = {str(entry.workflow_id): entry for entry in child_executions}
+        assert set(children_by_workflow) == {workflow_a_id, workflow_b_id, workflow_c_id}
+        assert children_by_workflow[workflow_a_id].execution_metadata["parent_execution_id"] == _PARENT_EXECUTION_ID
+        assert children_by_workflow[workflow_b_id].execution_metadata["parent_execution_id"] == str(
+            children_by_workflow[workflow_a_id].id
+        )
+        assert children_by_workflow[workflow_c_id].execution_metadata["parent_execution_id"] == str(
+            children_by_workflow[workflow_b_id].id
+        )
+        assert {entry.execution_metadata["sub_workflow_depth"] for entry in child_executions} == {1, 2, 3}
+        assert all(entry.input_data == {"marker": "from-parent"} for entry in child_executions)
+
+    @pytest.mark.parametrize(
+        ("failure_policy", "expected_status"),
+        [("stop", "failed"), ("continue", "completed_with_errors")],
+    )
+    async def test_deep_child_failure_obeys_parent_continue_on_failure(
+        self,
+        temporal_env: object,
+        failure_policy: str,
+        expected_status: str,
+    ) -> None:
+        _CAPTURED_ADDS.clear()
+        workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
+        child_records = {
+            workflow_a_id: _child_workflow_record(
+                workflow_a_id,
+                "nested-failure-child-a",
+                _composed_child_workflow_def(workflow_b_id),
+            ),
+            workflow_b_id: _child_workflow_record(
+                workflow_b_id,
+                "nested-failure-child-b",
+                _composed_child_workflow_def(workflow_c_id),
+            ),
+            workflow_c_id: _child_workflow_record(
+                workflow_c_id,
+                "nested-failure-child-c",
+                _composed_child_workflow_def(None, fail_leaf=True),
+            ),
+        }
+
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_def=_nested_parent_workflow_def(
+                workflow_a_id,
+                continue_on_failure=failure_policy == "continue",
+                consume_output=False,
+            ),
+            workflow_name=f"sub-wf-three-level-failure-{failure_policy}",
+            child_records=child_records,
+        )
+
+        assert result["status"] == expected_status
+        # The cancelled grandchild fails B's invocation; A observes B's failed execution.
+        assert result["activity_outputs"]["call_a"]["child_status"] == "failed"
+        assert "call_a" in result["failed_activities"]
+        assert ("consume_nested" in result["completed_activities"]) is (failure_policy == "continue")
+        assert (
+            len(
+                [
+                    entry
+                    for entry in _CAPTURED_ADDS
+                    if str(getattr(entry, "workflow_id", "")) in {workflow_a_id, workflow_b_id, workflow_c_id}
+                ]
+            )
+            == 3
+        )
+
+    async def test_parent_cancellation_reaches_an_in_flight_grandchild(self, temporal_env: object) -> None:
+        from temporalio.testing import WorkflowEnvironment
+
+        assert isinstance(temporal_env, WorkflowEnvironment)
+        _CAPTURED_ADDS.clear()
+        script_started, release_script = _reset_controlled_script_gate()
+        parent_execution_id = str(uuid4())
+        workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
+        child_records = {
+            workflow_a_id: _child_workflow_record(
+                workflow_a_id,
+                "nested-cancel-child-a",
+                _composed_child_workflow_def(workflow_b_id),
+            ),
+            workflow_b_id: _child_workflow_record(
+                workflow_b_id,
+                "nested-cancel-child-b",
+                _composed_child_workflow_def(workflow_c_id),
+            ),
+            workflow_c_id: _child_workflow_record(
+                workflow_c_id,
+                "nested-cancel-child-c",
+                _composed_child_workflow_def(None, leaf_script_code=_HOLD_CHILD_SCRIPT),
+            ),
+        }
+
+        async with Worker(
+            temporal_env.client,
+            task_queue=_TASK_QUEUE,
+            workflows=[OrchestratorWorkflow],
+            activities=[
+                *_build_activities_for_children(
+                    child_records,
+                    script_activity=_controlled_script_activity,
+                ),
+                _noop_cancel_approval_activity,
+                _noop_cancel_agentic_activity,
+            ],
+        ):
+            service = TemporalExecutionService(temporal_client=temporal_env.client, task_queue=_TASK_QUEUE)
+            start = await service.start_workflow(
+                workflow_def=_nested_parent_workflow_def(workflow_a_id),
+                workflow_name="sub-wf-nested-parent-cancellation",
+                trigger_node_id="trigger",
+                include_node_results=True,
+                execution_id=parent_execution_id,
+                workflow_metadata=_parent_workflow_metadata(parent_execution_id),
+            )
+            parent_handle = temporal_env.client.get_workflow_handle(start.temporal_workflow_id)
+            try:
+                await asyncio.wait_for(script_started.wait(), timeout=10)
+                child_executions = [
+                    entry
+                    for entry in _CAPTURED_ADDS
+                    if str(getattr(entry, "workflow_id", "")) in {workflow_a_id, workflow_b_id, workflow_c_id}
+                ]
+                assert len(child_executions) == 3
+                child_handles = [
+                    temporal_env.client.get_workflow_handle(entry.temporal_workflow_id) for entry in child_executions
+                ]
+
+                await parent_handle.cancel()
+                with pytest.raises(WorkflowFailureError) as parent_failure:
+                    await asyncio.wait_for(parent_handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
+                assert isinstance(parent_failure.value.cause, TemporalCancelledError)
+
+                async def child_statuses() -> list[str]:
+                    statuses: list[str] = []
+                    for child_handle in child_handles:
+                        description = await child_handle.describe()
+                        statuses.append(description.status.name if description.status is not None else "UNKNOWN")
+                    return statuses
+
+                async def wait_for_all_children_to_cancel() -> list[str]:
+                    while True:
+                        statuses = await child_statuses()
+                        if all(status in {"CANCELED", "CANCELLED"} for status in statuses):
+                            return statuses
+                        await asyncio.sleep(0.05)
+
+                statuses = await asyncio.wait_for(wait_for_all_children_to_cancel(), timeout=10)
+                assert all(status in {"CANCELED", "CANCELLED"} for status in statuses)
+            finally:
+                release_script.set()
+
+    @pytest.mark.parametrize(
+        ("failure_policy", "expected_status"),
+        [("stop", "failed"), ("continue", "completed_with_errors")],
+    )
+    async def test_grandchild_cancellation_preserves_nested_step_and_parent_continuation_semantics(
+        self,
+        temporal_env: object,
+        failure_policy: str,
+        expected_status: str,
+    ) -> None:
+        from temporalio.testing import WorkflowEnvironment
+
+        assert isinstance(temporal_env, WorkflowEnvironment)
+        _CAPTURED_ADDS.clear()
+        script_started, release_script = _reset_controlled_script_gate()
+        parent_execution_id = str(uuid4())
+        workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
+        child_records = {
+            workflow_a_id: _child_workflow_record(
+                workflow_a_id,
+                "nested-child-cancel-a",
+                _composed_child_workflow_def(workflow_b_id),
+            ),
+            workflow_b_id: _child_workflow_record(
+                workflow_b_id,
+                "nested-child-cancel-b",
+                _composed_child_workflow_def(workflow_c_id),
+            ),
+            workflow_c_id: _child_workflow_record(
+                workflow_c_id,
+                "nested-child-cancel-c",
+                _composed_child_workflow_def(None, leaf_script_code=_HOLD_CHILD_SCRIPT),
+            ),
+        }
+
+        async with Worker(
+            temporal_env.client,
+            task_queue=_TASK_QUEUE,
+            workflows=[OrchestratorWorkflow],
+            activities=[
+                *_build_activities_for_children(
+                    child_records,
+                    script_activity=_controlled_script_activity,
+                ),
+                _noop_cancel_approval_activity,
+                _noop_cancel_agentic_activity,
+            ],
+        ):
+            service = TemporalExecutionService(temporal_client=temporal_env.client, task_queue=_TASK_QUEUE)
+            start = await service.start_workflow(
+                workflow_def=_nested_parent_workflow_def(
+                    workflow_a_id,
+                    continue_on_failure=failure_policy == "continue",
+                    consume_output=False,
+                ),
+                workflow_name=f"sub-wf-grandchild-cancelled-{failure_policy}",
+                trigger_node_id="trigger",
+                include_node_results=True,
+                execution_id=parent_execution_id,
+                workflow_metadata=_parent_workflow_metadata(parent_execution_id),
+            )
+            parent_handle = temporal_env.client.get_workflow_handle(start.temporal_workflow_id)
+            try:
+                await asyncio.wait_for(script_started.wait(), timeout=10)
+                child_executions = [
+                    entry
+                    for entry in _CAPTURED_ADDS
+                    if str(getattr(entry, "workflow_id", "")) in {workflow_a_id, workflow_b_id, workflow_c_id}
+                ]
+                assert len(child_executions) == 3
+                children_by_workflow = {str(entry.workflow_id): entry for entry in child_executions}
+                grandchild = children_by_workflow[workflow_c_id]
+                grandchild_handle = temporal_env.client.get_workflow_handle(grandchild.temporal_workflow_id)
+                await grandchild_handle.cancel()
+                result: dict[str, Any] = await asyncio.wait_for(
+                    parent_handle.result(),
+                    timeout=_WORKFLOW_RESULT_TIMEOUT,
+                )
+                middle_handle = temporal_env.client.get_workflow_handle(
+                    children_by_workflow[workflow_b_id].temporal_workflow_id
+                )
+                middle_result: dict[str, Any] = await asyncio.wait_for(
+                    middle_handle.result(),
+                    timeout=_WORKFLOW_RESULT_TIMEOUT,
+                )
+                grandchild_description = await grandchild_handle.describe()
+            finally:
+                release_script.set()
+
+        assert result["status"] == expected_status
+        assert result["activity_outputs"]["call_a"]["child_status"] == "failed"
+        assert "call_a" in result["failed_activities"]
+        assert ("consume_nested" in result["completed_activities"]) is (failure_policy == "continue")
+        assert middle_result["status"] == "failed"
+        assert grandchild_description.status is not None
+        assert grandchild_description.status.name in {"CANCELED", "CANCELLED"}
+
+    async def test_grandchild_authorization_is_checked_before_its_execution_is_created(
+        self,
+    ) -> None:
+        from syntara.authz.engine import clear_authz_cache
+
+        _CAPTURED_ADDS.clear()
+        workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
+        child_records = {
+            workflow_a_id: _child_workflow_record(
+                workflow_a_id,
+                "nested-auth-child-a",
+                _composed_child_workflow_def(workflow_b_id),
+            ),
+            workflow_b_id: _child_workflow_record(
+                workflow_b_id,
+                "nested-auth-child-b",
+                _composed_child_workflow_def(workflow_c_id),
+            ),
+            workflow_c_id: _child_workflow_record(
+                workflow_c_id,
+                "nested-auth-child-c",
+                _composed_child_workflow_def(None),
+            ),
+        }
+        evaluator = _DenyThirdInvocationEvaluator()
+        workflows = {workflow_id: records[0] for workflow_id, records in child_records.items()}
+        versions = {str(records[1].id): records[1] for records in child_records.values()}
+
+        @contextlib.asynccontextmanager
+        async def factory() -> AsyncIterator[_MockSession]:
+            yield _ChildMapSession(workflows, versions)
+
+        setup = SubWorkflowSetupActivity(
+            session_factory=factory,  # type: ignore[arg-type]
+            task_queue=_TASK_QUEUE,
+            evaluator=evaluator,
+        )
+        # The production authorization request is project-scoped and can be
+        # cached across siblings. Clear between setup calls so this test proves
+        # each nested boundary invokes the authorization path itself.
+        clear_authz_cache()
+        first = await setup.run(
+            parameters={
+                "workflow_id": workflow_a_id,
+                "trigger_node_id": "child_trigger",
+                "input_mapping": {"marker": "from-parent"},
+            },
+            parent_execution_id=_PARENT_EXECUTION_ID,
+            parent_node_id="call_a",
+            created_by_user_id=_PARENT_USER_ID,
+            current_depth=0,
+        )
+        assert evaluator.invocation_count == 1
+        clear_authz_cache()
+        second = await setup.run(
+            parameters={
+                "workflow_id": workflow_b_id,
+                "trigger_node_id": "child_trigger",
+                "input_mapping": {"marker": "from-parent"},
+            },
+            parent_execution_id=first["execution_id"],
+            parent_node_id="call_child",
+            created_by_user_id=_PARENT_USER_ID,
+            current_depth=1,
+        )
+        assert evaluator.invocation_count == 2
+        clear_authz_cache()
+        with pytest.raises(ApplicationError, match="Not authorized to run child workflow") as exc_info:
+            await setup.run(
+                parameters={
+                    "workflow_id": workflow_c_id,
+                    "trigger_node_id": "child_trigger",
+                    "input_mapping": {"marker": "from-parent"},
+                },
+                parent_execution_id=second["execution_id"],
+                parent_node_id="call_child",
+                created_by_user_id=_PARENT_USER_ID,
+                current_depth=2,
+            )
+
+        assert exc_info.value.type == "SubWorkflowAuthorizationError"
+        assert evaluator.invocation_count == 3
+        child_executions = [
+            entry
+            for entry in _CAPTURED_ADDS
+            if str(getattr(entry, "workflow_id", "")) in {workflow_a_id, workflow_b_id, workflow_c_id}
+        ]
+        assert len(child_executions) == 2
+        assert {str(entry.workflow_id) for entry in child_executions} == {workflow_a_id, workflow_b_id}
+
+    async def test_grandchild_project_boundary_is_checked_before_its_execution_is_created(
+        self,
+        temporal_env: object,
+    ) -> None:
+        _CAPTURED_ADDS.clear()
+        workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
+        child_records = {
+            workflow_a_id: _child_workflow_record(
+                workflow_a_id,
+                "nested-project-child-a",
+                _composed_child_workflow_def(workflow_b_id),
+            ),
+            workflow_b_id: _child_workflow_record(
+                workflow_b_id,
+                "nested-project-child-b",
+                _composed_child_workflow_def(workflow_c_id),
+            ),
+            workflow_c_id: _child_workflow_record(
+                workflow_c_id,
+                "nested-project-child-c",
+                _composed_child_workflow_def(None),
+                project_id=uuid4(),
+            ),
+        }
+
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_def=_nested_parent_workflow_def(workflow_a_id),
+            workflow_name="sub-wf-grandchild-project-denied",
+            child_records=child_records,
+        )
+
+        assert result["status"] == "failed"
+        assert "call_a" in result["failed_activities"]
+        child_executions = [
+            entry
+            for entry in _CAPTURED_ADDS
+            if str(getattr(entry, "workflow_id", "")) in {workflow_a_id, workflow_b_id, workflow_c_id}
+        ]
+        assert len(child_executions) == 2
+        assert {str(entry.workflow_id) for entry in child_executions} == {workflow_a_id, workflow_b_id}
 
 
 @pytest.mark.integration
@@ -945,6 +2024,34 @@ def _foreach_parent_def() -> dict[str, Any]:
     }
 
 
+def _nested_foreach_parent_def() -> dict[str, Any]:
+    """Build a parent with a Sub-workflow step inside nested for_each loops."""
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
+        "nodes": [
+            {"id": "outer_loop", "type": "loop", "parameters": {"type": "for_each", "items": ["outer-a", "outer-b"]}},
+            {"id": "inner_loop", "type": "loop", "parameters": {"type": "for_each", "items": ["inner-x", "inner-y"]}},
+            {
+                "id": "sub_wf_node",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": str(_CHILD_WF_ID),
+                    "trigger_node_id": "child_trigger",
+                    "input_mapping": {"marker": "${loop.item}"},
+                },
+            },
+            {"id": "after_nested_loops", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+        ],
+        "edges": [
+            {"from": "trigger", "to": "outer_loop"},
+            {"from": "outer_loop", "to": "inner_loop", "from_port": "iterate"},
+            {"from": "inner_loop", "to": "sub_wf_node", "from_port": "iterate"},
+            {"from": "outer_loop", "to": "after_nested_loops", "from_port": "complete"},
+        ],
+    }
+
+
 def _recording_session_factory(
     created: list[Any],
 ) -> Callable[..., contextlib.AbstractAsyncContextManager[_MockSession]]:
@@ -998,6 +2105,8 @@ class TestSubWorkflowForEachLifecycle:
         assert isinstance(temporal_env, WorkflowEnvironment)
 
         created: list[Any] = []
+        metadata = _parent_workflow_metadata()
+        metadata["sub_workflow_depth"] = _MAX_SUB_WORKFLOW_DEPTH - 1
         setup = SubWorkflowSetupActivity(
             session_factory=_recording_session_factory(created),  # type: ignore[arg-type]
             task_queue=_TASK_QUEUE,
@@ -1024,7 +2133,7 @@ class TestSubWorkflowForEachLifecycle:
                 trigger_node_id="trigger",
                 include_node_results=True,
                 execution_id=_PARENT_EXECUTION_ID,
-                workflow_metadata=_parent_workflow_metadata(),
+                workflow_metadata=metadata,
             )
             handle = temporal_env.client.get_workflow_handle(start.temporal_workflow_id)
             result: dict[str, Any] = await asyncio.wait_for(handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
@@ -1048,6 +2157,7 @@ class TestSubWorkflowForEachLifecycle:
         # Each iteration created a distinct child execution (no collision).
         assert len(child_execs) == 2
         assert len(child_ids) == 2
+        assert all(e.execution_metadata["sub_workflow_depth"] == _MAX_SUB_WORKFLOW_DEPTH for e in child_execs)
 
         # The child ids are iteration-aware, not the single non-loop derivation.
         non_loop_id = uuid5(_SUB_WORKFLOW_NAMESPACE, f"{_PARENT_EXECUTION_ID}:sub_wf_node")
@@ -1056,3 +2166,68 @@ class TestSubWorkflowForEachLifecycle:
         # Lineage metadata keeps the canvas node id, not the iteration-aware identity.
         for execution in child_execs:
             assert execution.execution_metadata["parent_node_id"] == "sub_wf_node"
+
+    async def test_nested_for_each_subworkflow_calls_keep_full_iteration_identity_and_inputs(
+        self,
+        temporal_env: object,
+    ) -> None:
+        from temporalio.testing import WorkflowEnvironment
+
+        assert isinstance(temporal_env, WorkflowEnvironment)
+        created: list[Any] = []
+        setup = SubWorkflowSetupActivity(
+            session_factory=_recording_session_factory(created),  # type: ignore[arg-type]
+            task_queue=_TASK_QUEUE,
+        )
+        activities: list[Callable[..., Any]] = [
+            manual_trigger,
+            subworkflow_trigger,
+            execute_script_activity,
+            fetch_workflow_runtime_settings,
+            loop,
+            setup.run,
+        ]
+
+        async with Worker(
+            temporal_env.client,
+            task_queue=_TASK_QUEUE,
+            workflows=[OrchestratorWorkflow],
+            activities=activities,
+        ):
+            svc = TemporalExecutionService(temporal_client=temporal_env.client, task_queue=_TASK_QUEUE)
+            start = await svc.start_workflow(
+                workflow_def=_nested_foreach_parent_def(),
+                workflow_name="sub-wf-nested-foreach",
+                trigger_node_id="trigger",
+                include_node_results=True,
+                execution_id=_PARENT_EXECUTION_ID,
+                workflow_metadata=_parent_workflow_metadata(),
+            )
+            handle = temporal_env.client.get_workflow_handle(start.temporal_workflow_id)
+            result: dict[str, Any] = await asyncio.wait_for(handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
+            setup_activity_ids: set[str] = set()
+            async for event in handle.fetch_history_events():
+                if event.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED:
+                    scheduled_id = event.activity_task_scheduled_event_attributes.activity_id
+                    if scheduled_id.startswith("__internal__setup_sub_workflow_"):
+                        setup_activity_ids.add(scheduled_id)
+
+        assert result["status"] == "completed", result["failed_activities"]
+        assert "after_nested_loops" in result["completed_activities"]
+        assert len(setup_activity_ids) == 4
+        child_execs = [entry for entry in created if getattr(entry, "execution_metadata", None) is not None]
+        assert len(child_execs) == 4
+
+        expected_inputs_by_execution_id = {
+            str(
+                uuid5(
+                    _SUB_WORKFLOW_NAMESPACE,
+                    f"{_PARENT_EXECUTION_ID}:sub_wf_node_iter_{outer_index}_iter_{inner_index}",
+                )
+            ): item
+            for outer_index in range(2)
+            for inner_index, item in enumerate(("inner-x", "inner-y"))
+        }
+        actual_inputs_by_execution_id = {str(entry.id): entry.input_data["marker"] for entry in child_execs}
+        assert actual_inputs_by_execution_id == expected_inputs_by_execution_id
+        assert all(entry.execution_metadata["parent_node_id"] == "sub_wf_node" for entry in child_execs)

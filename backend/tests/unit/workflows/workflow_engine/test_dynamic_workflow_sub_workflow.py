@@ -9,6 +9,7 @@ Covers:
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from typing import TYPE_CHECKING, Any
 
@@ -136,12 +137,54 @@ def _mock_session_factory(*sessions: AsyncMock) -> MagicMock:
 # ---------------------------------------------------------------------------
 
 
+class TestPendingNodeCancellationPatch:
+    """Preserve old histories while cancelling pending graph tasks in new histories."""
+
+    async def test_unpatched_history_keeps_the_legacy_cancellation_path(self) -> None:
+        workflow = _make_workflow_with_depth()
+
+        async def pending_child_node() -> None:
+            await asyncio.Future()
+
+        task = asyncio.create_task(pending_child_node())
+        await asyncio.sleep(0)
+
+        await workflow._cancel_pending_nodes_on_workflow_cancellation({"child": task}, patch_enabled=False)
+
+        assert not task.cancelled()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    async def test_patched_history_cancels_and_joins_pending_nodes(self) -> None:
+        workflow = _make_workflow_with_depth()
+        cancellation_seen = asyncio.Event()
+
+        async def pending_child_node() -> None:
+            try:
+                await asyncio.Future()
+            except asyncio.CancelledError:
+                cancellation_seen.set()
+                raise
+
+        task = asyncio.create_task(pending_child_node())
+        await asyncio.sleep(0)
+
+        await workflow._cancel_pending_nodes_on_workflow_cancellation({"child": task}, patch_enabled=True)
+
+        assert task.cancelled()
+        assert cancellation_seen.is_set()
+
+
 class TestSetupActivityDepthLimit:
     """Depth-check guardrail in setup activity."""
 
     async def test_depth_at_max_raises_non_retryable(self) -> None:
         activity = _make_setup_activity()
-        with pytest.raises(ApplicationError, match="nesting depth") as exc_info:
+        with pytest.raises(
+            ApplicationError,
+            match=rf"requested depth {_MAX_SUB_WORKFLOW_DEPTH + 1}, maximum depth {_MAX_SUB_WORKFLOW_DEPTH}",
+        ) as exc_info:
             await activity.run(
                 parameters={"workflow_id": str(uuid4()), "trigger_node_id": "t1"},
                 parent_execution_id="parent-001",
@@ -150,6 +193,7 @@ class TestSetupActivityDepthLimit:
                 current_depth=_MAX_SUB_WORKFLOW_DEPTH,
             )
         assert exc_info.value.non_retryable
+        assert exc_info.value.type == "SubWorkflowDepthExceeded"
 
     async def test_depth_below_max_does_not_raise_depth_error(self) -> None:
         """Depth below max should pass the depth check (fails later on DB lookup)."""

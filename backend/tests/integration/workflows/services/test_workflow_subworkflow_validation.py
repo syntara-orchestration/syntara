@@ -407,6 +407,42 @@ async def test_shared_child_workflow_does_not_create_a_cycle(
 
 
 @pytest.mark.asyncio
+async def test_diamond_dependency_graph_is_not_misclassified_as_a_cycle(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Two independent branches may converge on one published child workflow."""
+    workflow_a = await _create_child_workflow(test_db_session, test_user, test_project_id, trigger_node_id="entry_a")
+    workflow_b = await _create_child_workflow(test_db_session, test_user, test_project_id, trigger_node_id="entry_b")
+    workflow_c = await _create_child_workflow(test_db_session, test_user, test_project_id, trigger_node_id="entry_c")
+    workflow_d = await _create_child_workflow(test_db_session, test_user, test_project_id, trigger_node_id="entry_d")
+    await _replace_published_definition(
+        test_db_session,
+        workflow_b,
+        _definition_with_dependencies("entry_b", [("call_d_from_b", workflow_d.id, "entry_d")]),
+    )
+    await _replace_published_definition(
+        test_db_session,
+        workflow_c,
+        _definition_with_dependencies("entry_c", [("call_d_from_c", workflow_d.id, "entry_d")]),
+    )
+    definition_a = _definition_with_dependencies(
+        "entry_a",
+        [("call_b", workflow_b.id, "entry_b"), ("call_c", workflow_c.id, "entry_c")],
+    )
+
+    findings = await validate_subworkflow_project_references(
+        test_db_session,
+        definition_a,
+        test_project_id,
+        workflow_id=workflow_a.id,
+    )
+
+    assert not [finding for finding in findings if "dependency cycle" in finding.message.lower()]
+
+
+@pytest.mark.asyncio
 async def test_cycle_check_ignores_an_unreachable_child_trigger_branch(
     test_db_session: AsyncSession,
     test_user: User,
