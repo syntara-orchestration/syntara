@@ -248,7 +248,7 @@ class TestLinearExecution:
         pending: dict[str, asyncio.Task[Any]] = {}
 
         with patch(
-            "syntara.workflow_runtime.engines.temporal.dynamic_workflow._EXECUTION_PLANE_SUPPORTED_NODE_TYPES",
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow._EP_ALWAYS_SUPPORTED_NODE_TYPES",
             frozenset({NodeType.HTTP_REQUEST}),
         ):
             _run_schedule_successors(wf, "trigger", graph, pending)
