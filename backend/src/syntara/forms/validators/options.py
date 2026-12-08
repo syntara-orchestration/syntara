@@ -151,7 +151,7 @@ def _validation_summary(error: ValidationError, form_definition: dict[str, Any])
     message = str(detail.get("msg", "Resolved form definition is invalid"))
     if message.startswith("Value error, "):
         message = message.removeprefix("Value error, ")
-    if message.startswith(("Field '", "Duplicate field names")):
+    if message.startswith(("Field '", "Duplicate field names", "Duplicate option values")):
         return message
 
     location = detail.get("loc", ())

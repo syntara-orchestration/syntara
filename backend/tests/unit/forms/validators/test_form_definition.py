@@ -82,6 +82,7 @@ class TestInvalidDefaults:
         errors = _errors(_form(_field("email", "contact", default="not-an-email")))
 
         assert [(e.field, e.code) for e in errors] == [("contact", "invalid_default")]
+        assert errors[0].message.startswith("Initial answer is not valid for a 'email' field:")
         assert "@-sign" in errors[0].message
 
     @pytest.mark.parametrize("default", ["tomorrow", "01/05/2026", "2026-13-01"])

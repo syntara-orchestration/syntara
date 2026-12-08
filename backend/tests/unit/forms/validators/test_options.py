@@ -339,6 +339,29 @@ class TestResolveDynamicOptions:
         assert "region" in str(exc_info.value)
         assert "hunter2" not in str(exc_info.value)
 
+    def test_duplicate_static_values_return_the_bare_validation_message(self) -> None:
+        definition = {
+            "fields": [
+                {
+                    "type": "dropdown",
+                    "value_name": "region",
+                    "label": "Region",
+                    "options": {
+                        "source": "static",
+                        "values": [
+                            {"display_label": "First", "value": "shared"},
+                            {"display_label": "Second", "value": "shared"},
+                        ],
+                    },
+                }
+            ]
+        }
+
+        with pytest.raises(SafeValueError) as exc_info:
+            resolve_dynamic_options(definition)
+
+        assert str(exc_info.value) == "Duplicate option values are not allowed: shared"
+
     @pytest.mark.parametrize("bad", ["not-a-list", [], [1, 2], [{"display_label": "US", "value": {"secret": "x"}}]])
     def test_raises_safe_value_error(self, bad: Any) -> None:  # noqa: ANN401
         with pytest.raises(SafeValueError):
