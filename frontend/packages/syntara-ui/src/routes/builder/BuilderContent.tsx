@@ -587,6 +587,7 @@ function BuilderContentBody(props: BuilderContentProps) {
     sourceHandle,
     targetHandle,
     onRunStep: handleRunStep,
+    isVersionView: versionPanel.isViewingVersion,
   })
   const handleNavigateToStep = useStepPanelNavigation(reactFlowInstance, dispatch)
   const handleAddStepFromPanel = useMemo(() => createAddStepHandler(dispatch), [dispatch])

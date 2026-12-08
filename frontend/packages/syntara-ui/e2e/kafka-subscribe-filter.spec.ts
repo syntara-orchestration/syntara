@@ -29,7 +29,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
     await app.getByRole('button', { name: 'Kafka Subscribe trigger', exact: true }).click()
     await app.getByRole('button', { name: 'Test filter expression', exact: true }).click()
     const hint = /The sample is bound directly as input, without a wrapper or Kafka decoding/
-    const sample = app.getByRole('textbox', { name: /^Sample JSON/ })
+    const sample = app.getByRole('textbox', { name: 'Sample JSON', exact: true })
     await expect(sample).toHaveAccessibleDescription(hint)
     await sample.focus()
     await expect(sample).toBeFocused()

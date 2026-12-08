@@ -18,6 +18,8 @@ export type UseBuilderFlowInteractionHandlersOptions = {
   sourceHandle: string | null | undefined
   targetHandle: string | null | undefined
   onRunStep: (nodeId: string) => void
+  /** Version view opens step details read-only on node click; the editable canvas only opens generic placeholders. */
+  isVersionView?: boolean
 }
 
 /**
@@ -32,16 +34,17 @@ export function useBuilderFlowInteractionHandlers({
   sourceHandle,
   targetHandle,
   onRunStep,
+  isVersionView = false,
 }: UseBuilderFlowInteractionHandlersOptions) {
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, node: Node<NodeType['data']>) => {
       const isGeneric = getActivityMetadata(node.data)?.__isGeneric === true
-      if (!isGeneric) {
+      if (!isGeneric && !isVersionView) {
         return
       }
-      dispatch({ type: 'NODE_CLICK', payload: { node, isGeneric: true } })
+      dispatch({ type: 'NODE_CLICK', payload: { node, isGeneric } })
     },
-    [dispatch]
+    [dispatch, isVersionView]
   )
 
   const handleClearDesiredPosition = useCallback(
