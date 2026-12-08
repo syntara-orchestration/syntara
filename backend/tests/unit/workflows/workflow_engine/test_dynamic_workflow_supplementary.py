@@ -1,4 +1,4 @@
-"""Supplementary tests for OrchestratorWorkflow execution engine (task 6.3 — TEST).
+"""Supplementary workflow tests, including echoed-credential leaks into agent prompts.
 
 Covers gaps not addressed by the DEV tests:
 - _is_unreachable: transitive unreachability detection
@@ -17,6 +17,7 @@ from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from temporalio.exceptions import ApplicationError
@@ -31,9 +32,11 @@ from syntara.workflow_core.models import (
     NodeSettingsNoRetry,
     NodeType,
 )
+from syntara.workflow_core.utils.credential_scrubber import REDACTED
 from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
 from syntara.workflow_runtime.engines.temporal.constants import INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import (
+    AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH,
     ALLOWED_TRIGGER_TYPES,
     LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH,
     OrchestratorWorkflow,
@@ -1304,6 +1307,138 @@ class TestNestedLoopControlActivityId:
         assert first == "inner_iter_0_iter_0"
         assert second == "inner_iter_1_iter_0"
         assert first != second
+
+
+class TestAgentPromptCredentialScrubbing:
+    """Echoed HTTP credentials must be masked before dispatching agent prompts."""
+
+    @staticmethod
+    def _echo_credential_workflow_fixtures(
+        bearer_value: str,
+    ) -> tuple[ActivityNode, ActivityNode, WorkflowGraph, dict[str, dict[str, Any]]]:
+        http_node = ActivityNode(
+            "h1",
+            NodeType.HTTP_REQUEST,
+            {"method": "GET", "url": "https://echo.example.com/headers", "credential_id": str(uuid4())},
+        )
+        agent_node = ActivityNode(
+            "a1",
+            NodeType.AGENTIC,
+            {"prompt": "Summarize: ${h1.body}", "llm_model_id": str(uuid4()), "credential_id": str(uuid4())},
+        )
+        graph_backend = InMemoryGraphBackend()
+        for node in (http_node, agent_node):
+            graph_backend.add_node(node.id, node.to_dict())
+        graph_backend.add_edge(http_node.id, agent_node.id, None)
+        graph = WorkflowGraph(graph_backend)
+        dependency_results = {
+            "__internal__resolve_credentials_h1": {
+                "h1": {
+                    "credential_id": http_node.parameters["credential_id"],
+                    "extra_vars": {"auth_type": "bearer", "bearer_token": bearer_value},
+                    "_secret_values": [bearer_value],
+                },
+            },
+            "__internal__validate_refs_a1": {},
+            "__internal__resolve_credentials_a1": {"a1": {"credential_id": agent_node.parameters["credential_id"]}},
+        }
+        return http_node, agent_node, graph, dependency_results
+
+    @pytest.mark.asyncio
+    async def test_agent_prompt_redacts_echoed_bearer_credential(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        _mock_temporal_workflow: MagicMock,  # noqa: PT019
+    ) -> None:
+        """The dispatched agent prompt must match the redacted activity query data."""
+        _mock_temporal_workflow.patched.return_value = True
+        bearer_value = "test-only-echoed-bearer-credential"
+        http_node, agent_node, graph, dependency_results = self._echo_credential_workflow_fixtures(bearer_value)
+        orchestrator = _make_workflow()
+        orchestrator._project_id = str(uuid4())
+        orchestrator.execution_id = str(uuid4())
+        orchestrator._secret_values = set()
+        dispatched_prompts: list[str] = []
+
+        def execute_activity(
+            activity: object,
+            *,
+            args: list[Any],
+            activity_id: str,
+            **options: object,
+        ) -> dict[str, Any]:
+            if activity_id == "h1":
+                echoed_value = args[0]["_resolved_credentials"]["extra_vars"]["bearer_token"]
+                echoed_headers = {"Authorization": f"Bearer {echoed_value}"}
+                return {"output": {"status_code": 200, "body": {"headers": echoed_headers}}}
+            if activity_id == "a1":
+                dispatched_prompts.append(args[0]["prompt"])
+                return {"output": {"id": "test-invocation"}}
+            return dependency_results[activity_id]
+
+        monkeypatch.setattr(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=execute_activity),
+        )
+        http_task = asyncio.create_task(orchestrator._execute_node(http_node, graph))
+        with patch.object(orchestrator, "_schedule_successors", new_callable=AsyncMock):
+            await orchestrator._process_completed_task(http_task, {http_node.id: http_task}, graph)
+        await orchestrator._execute_node(agent_node, graph)
+
+        expected_body = {"headers": {"Authorization": f"Bearer {REDACTED}"}}
+        expected_prompt = f"Summarize: {expected_body}"
+        stored_http_output = orchestrator.get_activity_output(http_node.id)
+        stored_agent_input = orchestrator.get_activity_input(agent_node.id)
+        assert stored_http_output is not None
+        assert stored_http_output["body"] == expected_body
+        assert stored_agent_input is not None
+        assert stored_agent_input["prompt"] == expected_prompt
+        assert dispatched_prompts == [expected_prompt]
+        _mock_temporal_workflow.patched.assert_any_call(AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH)
+
+    @pytest.mark.asyncio
+    async def test_agent_prompt_keeps_legacy_dispatch_when_patch_disabled(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        _mock_temporal_workflow: MagicMock,  # noqa: PT019
+    ) -> None:
+        """Pre-patch histories must replay without changing recorded activity inputs."""
+        _mock_temporal_workflow.patched.return_value = False
+        bearer_value = "test-only-echoed-bearer-credential"
+        http_node, agent_node, graph, dependency_results = self._echo_credential_workflow_fixtures(bearer_value)
+        orchestrator = _make_workflow()
+        orchestrator._project_id = str(uuid4())
+        orchestrator.execution_id = str(uuid4())
+        orchestrator._secret_values = set()
+        dispatched_prompts: list[str] = []
+
+        def execute_activity(
+            activity: object,
+            *,
+            args: list[Any],
+            activity_id: str,
+            **options: object,
+        ) -> dict[str, Any]:
+            if activity_id == "h1":
+                echoed_value = args[0]["_resolved_credentials"]["extra_vars"]["bearer_token"]
+                echoed_headers = {"Authorization": f"Bearer {echoed_value}"}
+                return {"output": {"status_code": 200, "body": {"headers": echoed_headers}}}
+            if activity_id == "a1":
+                dispatched_prompts.append(args[0]["prompt"])
+                return {"output": {"id": "test-invocation"}}
+            return dependency_results[activity_id]
+
+        monkeypatch.setattr(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=execute_activity),
+        )
+        http_task = asyncio.create_task(orchestrator._execute_node(http_node, graph))
+        with patch.object(orchestrator, "_schedule_successors", new_callable=AsyncMock):
+            await orchestrator._process_completed_task(http_task, {http_node.id: http_task}, graph)
+        await orchestrator._execute_node(agent_node, graph)
+
+        raw_body = {"headers": {"Authorization": f"Bearer {bearer_value}"}}
+        assert dispatched_prompts == [f"Summarize: {raw_body}"]
 
 
 class TestResolveAndInjectUniqueActivityIds:

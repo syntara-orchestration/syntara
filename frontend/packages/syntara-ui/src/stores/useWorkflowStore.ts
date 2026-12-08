@@ -9,6 +9,7 @@ import { buildTriggerIndexRemappping, remapTriggerIdsInEdges } from '../routes/b
 import { generateActivityId } from '../utils/generateUUID'
 
 import {
+  buildDuplicateActivityName,
   findActivityById,
   getValidSourceHandles,
   remapSwitchEdges,
@@ -237,13 +238,7 @@ export const useWorkflowStore: UseWorkflowStoreBound = create<WorkflowStore>()(
               .filter((name): name is string => Boolean(name?.trim()))
           )
 
-          const baseName = `Copy of ${original.name ?? 'Node'}`
-          let uniqueName = baseName
-          if (existingNames.has(uniqueName)) {
-            let suffix = 2
-            while (existingNames.has(`${baseName}${suffix}`)) suffix++
-            uniqueName = `${baseName}${suffix}`
-          }
+          const uniqueName = buildDuplicateActivityName(original.name, existingNames)
 
           // JSON round-trip for a safe deep-clone of plain data objects
           const clone = { ...(JSON.parse(JSON.stringify(original)) as Activity), id: generatedId, name: uniqueName }
