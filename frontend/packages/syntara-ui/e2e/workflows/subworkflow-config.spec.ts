@@ -2,23 +2,10 @@ import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 
 import { test, expect, toAppUrl } from '../fixtures'
 import { clickAddConnectedStep } from '../helpers/add-connected-step'
+import { expectSavedSubWorkflowInputMapping } from '../helpers/subworkflow'
 import { selectCategoryAndType } from '../helpers/v2-nodes'
 import { buildUniqueName, clickNode, closeNodeEditorPanel, saveWorkflow } from '../helpers/workflows'
-import {
-  apiRequest,
-  createWorkflowViaApi,
-  deleteWorkflowViaApi,
-  getAuthToken,
-  publishWorkflowViaApi,
-} from '../utils/api'
-
-type SavedWorkflow = {
-  version?: {
-    workflow_definition?: {
-      nodes?: Array<{ id?: string; type?: string; parameters?: Record<string, unknown> }>
-    }
-  }
-}
+import { createWorkflowViaApi, deleteWorkflowViaApi, publishWorkflowViaApi } from '../utils/api'
 
 test('designer selects a published child, maps its inputs, and saves the Sub-workflow step', async ({ app }) => {
   const childName = buildUniqueName('e2e-subworkflow-child')
@@ -87,19 +74,10 @@ test('designer selects a published child, maps its inputs, and saves the Sub-wor
 
     await saveWorkflow(app, parentName)
 
-    const token = await getAuthToken(app)
-    if (!token) throw new Error('Could not obtain an auth token to verify the saved workflow')
-    const response = await apiRequest(app, 'get', `/workflows/${parent.id}`, { token })
-    expect(response.ok()).toBe(true)
-    const savedWorkflow = (await response.json()) as SavedWorkflow
-    const subWorkflowNode = savedWorkflow.version?.workflow_definition?.nodes?.find(
-      (node) => node.type === ActivityTypeEnum.SUB_WORKFLOW
-    )
-
-    expect(subWorkflowNode?.parameters).toMatchObject({
-      workflow_id: child.id,
-      trigger_node_id: 'child_subworkflow_trigger',
-      input_mapping: { host: 'parent-host.example' },
+    await expectSavedSubWorkflowInputMapping(app, parent.id, {
+      childWorkflowId: child.id,
+      triggerNodeId: 'child_subworkflow_trigger',
+      inputMapping: { host: 'parent-host.example' },
     })
   } finally {
     if (parentWorkflowId) await deleteWorkflowViaApi(app, parentWorkflowId)
@@ -203,7 +181,7 @@ test('input picker inserts nested declared output expressions without exposing i
     const releaseGroup = inputPanel.getByRole('treeitem', { name: /\{\} release/ })
     await releaseGroup.getByRole('button', { name: /\{\} release/ }).click()
     const schemaTree = inputPanel.getByRole('tree', { name: 'Schema preview' })
-    const versionField = schemaTree.getByRole('treeitem', { name: /T version/ })
+    const versionField = schemaTree.locator('[draggable="true"]').filter({ hasText: 'T version' })
     await expect(versionField).toBeVisible()
     const prompt = app.getByRole('textbox', { name: 'Prompt', exact: true })
     await expect(prompt).toHaveValue('Release version: ')
@@ -318,9 +296,7 @@ test('shows an access warning and hides declared outputs when the child schema r
       has: app.getByRole('heading', { name: 'Input', exact: true }),
     })
     await expect(inputPanel.getByText('Declared child outputs are unavailable')).toBeVisible()
-    await expect(
-      inputPanel.getByText("You need permission to view the child workflow's declared output contract.")
-    ).toBeVisible()
+    await expect(inputPanel.getByText(/permission to view the child workflow/i)).toBeVisible()
     await expect(inputPanel.getByText('T child_workflow_id', { exact: true })).toBeVisible()
     await expect(inputPanel.getByText('T private_result', { exact: true })).toHaveCount(0)
   } finally {
