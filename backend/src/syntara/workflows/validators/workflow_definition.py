@@ -24,7 +24,9 @@ from syntara.eventstreams.adapters.subscribe_parameters import (
 )
 from syntara.filtering.exceptions import FilterValidationCode, FilterValidationError
 from syntara.schemas import SCHEMA_DIR
-from syntara.workflows.json_schema_validation import validate_json_schema_definition
+from syntara.workflow_core.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.models import NodeType, ScheduledTriggerConfig
+from syntara.workflow_core.validation import validate_json_schema_definition
 from syntara.workflows.models.validation_finding import (
     ValidationCategory,
     ValidationFinding,
@@ -33,8 +35,6 @@ from syntara.workflows.models.validation_finding import (
 )
 from syntara.workflows.validators.kafka_publish import collect_kafka_publish_findings
 from syntara.workflows.validators.template_expressions import check_template_expressions
-from syntara.workflows.workflow_engine.graph_backend import InMemoryGraphBackend
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType, ScheduledTriggerConfig
 
 _SCHEMA_DIR = SCHEMA_DIR / "workflows" / "v2"
 _BASE_URI = "https://automation.example.com/schemas/workflows/v2/"

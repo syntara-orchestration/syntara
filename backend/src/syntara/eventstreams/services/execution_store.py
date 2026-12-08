@@ -21,8 +21,8 @@ from syntara.eventstreams.core.scheduling_metadata import (
     SCHEDULING_STATE_KEY,
 )
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.execution import Execution
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 
 class EventExecutionStore:

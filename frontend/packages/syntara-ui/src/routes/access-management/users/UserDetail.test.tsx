@@ -1,17 +1,26 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createContext, use } from 'react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { routerTestState } from '../../../test/setup'
 import { accessClient, accessFetchClient } from '../../access/accessClient'
 import { AUTH_TYPE_FEDERATED } from '../adminConstants'
 import { useUserPermissions } from '../useUserPermissions'
 
-import { UserDetail } from './UserDetail'
+import { UserDetail, UserDetailTabRoute } from './UserDetail'
 import { computeRoleAssignmentCount } from './userDetailUtils'
 
 // ---------------------------------------------------------------------------
@@ -163,9 +172,49 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 })
 
+const userDetailTestPageContext = createContext<ReactNode>(null)
+
+function UserDetailTestPage() {
+  return use(userDetailTestPageContext)
+}
+
+function createUserDetailTestRouter() {
+  const rootRoute = createRootRoute({ component: Outlet })
+  const userDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/system-administration/access-management/users/$userId',
+    component: UserDetailTestPage,
+  })
+  const tabPaths = ['/', 'details', 'groups', 'identities', 'roles', 'permissions', 'check-access'] as const
+  const tabRoutes = tabPaths.map((path) =>
+    createRoute({
+      getParentRoute: () => userDetailRoute,
+      path,
+      component: UserDetailTabRoute,
+    })
+  )
+
+  return createRouter({
+    routeTree: rootRoute.addChildren([userDetailRoute.addChildren(tabRoutes)]),
+    history: createMemoryHistory({ initialEntries: [routerTestState.pathname] }),
+  })
+}
+
+let userDetailTestRouter: ReturnType<typeof createUserDetailTestRouter>
+
+async function loadUserDetailTestRouter(path = routerTestState.pathname) {
+  routerTestState.pathname = path
+  userDetailTestRouter = createUserDetailTestRouter()
+  await userDetailTestRouter.load()
+}
+
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={queryClient}>
-    <AlertProvider>{children}</AlertProvider>
+    <AlertProvider>
+      <userDetailTestPageContext.Provider value={children}>
+        <RouterProvider router={userDetailTestRouter} />
+      </userDetailTestPageContext.Provider>
+    </AlertProvider>
   </QueryClientProvider>
 )
 
@@ -267,7 +316,7 @@ describe('computeRoleAssignmentCount', () => {
 })
 
 describe('UserDetail', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     mockAuthQuery.mockReturnValue({ data: { id: 'me-id' }, isPending: false, isError: false, error: null })
     vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
     vi.mocked(useUserPermissions).mockReturnValue({
@@ -286,6 +335,7 @@ describe('UserDetail', () => {
     revokeDialogMock.open.mockClear()
     revokeDialogMock.close.mockClear()
     mockSuccessQueries()
+    await loadUserDetailTestRouter()
   })
 
   // ---- Rendering ----------------------------------------------------------
@@ -501,8 +551,7 @@ describe('UserDetail', () => {
       expect(screen.getByText('Azure AD')).toBeInTheDocument()
     })
 
-    it('clicking an identity provider label navigates to the identity provider detail', async () => {
-      const user = userEvent.setup()
+    it('links an identity provider label to its detail page', () => {
       vi.mocked(accessClient.useQuery).mockImplementation((_method, path) => {
         if (path === '/users/{user_id}') {
           return {
@@ -527,10 +576,9 @@ describe('UserDetail', () => {
 
       render(<UserDetail />, { wrapper })
 
-      await user.click(screen.getByText('Okta'))
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith(
-        expect.objectContaining({ to: expect.stringContaining('idp-1') as string })
+      expect(screen.getByRole('link', { name: 'Okta' })).toHaveAttribute(
+        'href',
+        '/system-administration/authentication/identity-providers/idp-1'
       )
     })
 
@@ -742,7 +790,7 @@ describe('UserDetail', () => {
       ).toBeInTheDocument()
     })
 
-    it('renders Back to users button in error state', () => {
+    it('renders a Back to users link in error state', () => {
       vi.mocked(accessClient.useQuery).mockImplementation((_method, path) => {
         if (path === '/users/{user_id}') {
           return {
@@ -765,7 +813,10 @@ describe('UserDetail', () => {
 
       render(<UserDetail />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Back to users' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Back to users' })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/users'
+      )
     })
 
     it('renders Retry button in error state', () => {
@@ -863,18 +914,16 @@ describe('UserDetail', () => {
   // ---- Navigation ---------------------------------------------------------
 
   describe('Navigation', () => {
-    it('navigates to edit page when Edit user button is clicked', async () => {
-      const user = userEvent.setup()
+    it('renders Edit user as a link to the edit route', () => {
       render(<UserDetail />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Edit user' }))
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({
-        to: `/system-administration/access-management/users/${VALID_USER_ID}/edit`,
-      })
+      expect(screen.getByRole('link', { name: 'Edit user' })).toHaveAttribute(
+        'href',
+        `/system-administration/access-management/users/${VALID_USER_ID}/edit`
+      )
     })
 
-    it('disables Edit user button when canUpdate is false', () => {
+    it('disables Edit user link when canUpdate is false', () => {
       vi.mocked(useUserPermissions).mockReturnValue({
         canCreate: true,
         canUpdate: false,
@@ -886,7 +935,7 @@ describe('UserDetail', () => {
 
       render(<UserDetail />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Edit user' })).toHaveAttribute('aria-disabled', 'true')
+      expect(screen.getByRole('link', { name: 'Edit user' })).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('renders kebab menu with delete action for non-built-in users', async () => {
@@ -934,7 +983,7 @@ describe('UserDetail', () => {
 
       render(<UserDetail />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Edit user' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Edit user' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'User actions' })).not.toBeInTheDocument()
     })
 
@@ -1000,9 +1049,7 @@ describe('UserDetail', () => {
       expect(screen.getByRole('menuitem', { name: /revoke tokens/i })).toHaveAttribute('aria-disabled', 'true')
     })
 
-    it('navigates back to users list when Back to users button in error state is clicked', async () => {
-      const user = userEvent.setup()
-
+    it('links back to users list from the error state', () => {
       vi.mocked(accessClient.useQuery).mockImplementation((_method, path) => {
         if (path === '/users/{user_id}') {
           return {
@@ -1025,11 +1072,10 @@ describe('UserDetail', () => {
 
       render(<UserDetail />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Back to users' }))
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({
-        to: '/system-administration/access-management/users',
-      })
+      expect(screen.getByRole('link', { name: 'Back to users' })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/users'
+      )
     })
   })
 
@@ -1079,8 +1125,8 @@ describe('UserDetail', () => {
       )
     })
 
-    it('renders Groups tab content when URL is /groups', () => {
-      routerTestState.pathname = `/system-administration/access-management/users/${VALID_USER_ID}/groups`
+    it('renders Groups tab content when URL is /groups', async () => {
+      await loadUserDetailTestRouter(`/system-administration/access-management/users/${VALID_USER_ID}/groups`)
       render(<UserDetail />, { wrapper })
 
       expect(screen.queryByText('Username')).not.toBeInTheDocument()
@@ -1277,8 +1323,7 @@ describe('UserDetail', () => {
       expect(screen.getByText('Azure AD')).toBeInTheDocument()
     })
 
-    it('navigates to IdP detail when clicking provider label', async () => {
-      const user = userEvent.setup()
+    it('links provider label to IdP detail', () => {
       mockQueryByPath({
         '/users/{user_id}': mockFederatedUser,
         '/users/{user_id}/groups': mockGroupsData,
@@ -1289,12 +1334,9 @@ describe('UserDetail', () => {
       })
       render(<UserDetail />, { wrapper })
 
-      await user.click(screen.getByText('Okta'))
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          to: expect.stringContaining('/system-administration/authentication/identity-providers/idp-1') as string,
-        })
+      expect(screen.getByRole('link', { name: 'Okta' })).toHaveAttribute(
+        'href',
+        '/system-administration/authentication/identity-providers/idp-1'
       )
     })
 
@@ -1379,24 +1421,24 @@ describe('UserDetail', () => {
   // ---- Additional tab rendering -------------------------------------------
 
   describe('Identities and Roles tabs', () => {
-    it('renders Identities tab panel when URL includes /identities', () => {
-      routerTestState.pathname = `/system-administration/access-management/users/${VALID_USER_ID}/identities`
+    it('renders Identities tab panel when URL includes /identities', async () => {
+      await loadUserDetailTestRouter(`/system-administration/access-management/users/${VALID_USER_ID}/identities`)
       render(<UserDetail />, { wrapper })
 
       expect(screen.queryByText('Username')).not.toBeInTheDocument()
       expect(screen.getByTestId('identities-panel')).toBeInTheDocument()
     })
 
-    it('renders Role Assignments tab panel when URL includes /roles', () => {
-      routerTestState.pathname = `/system-administration/access-management/users/${VALID_USER_ID}/roles`
+    it('renders Role Assignments tab panel when URL includes /roles', async () => {
+      await loadUserDetailTestRouter(`/system-administration/access-management/users/${VALID_USER_ID}/roles`)
       render(<UserDetail />, { wrapper })
 
       expect(screen.queryByText('Username')).not.toBeInTheDocument()
       expect(screen.getByTestId('role-assignments-panel')).toBeInTheDocument()
     })
 
-    it('passes isBuiltinUser=true when user is builtin', () => {
-      routerTestState.pathname = `/system-administration/access-management/users/${VALID_USER_ID}/identities`
+    it('passes isBuiltinUser=true when user is builtin', async () => {
+      await loadUserDetailTestRouter(`/system-administration/access-management/users/${VALID_USER_ID}/identities`)
 
       vi.mocked(accessClient.useQuery).mockImplementation((_method, path) => {
         if (path === '/users/{user_id}') {
@@ -1417,8 +1459,8 @@ describe('UserDetail', () => {
       expect(screen.getByTestId('identities-panel')).toHaveAttribute('data-is-builtin', 'true')
     })
 
-    it('passes isLocalUser=false and hasPassword=false for federated user on identities tab', () => {
-      routerTestState.pathname = `/system-administration/access-management/users/${VALID_USER_ID}/identities`
+    it('passes isLocalUser=false and hasPassword=false for federated user on identities tab', async () => {
+      await loadUserDetailTestRouter(`/system-administration/access-management/users/${VALID_USER_ID}/identities`)
 
       vi.mocked(accessClient.useQuery).mockImplementation((_method, path) => {
         if (path === '/users/{user_id}') {
@@ -1441,7 +1483,7 @@ describe('UserDetail', () => {
   })
 
   describe('currentUserId from meQuery', () => {
-    it('passes currentUserId to identities panel when authClient returns the current user', () => {
+    it('passes currentUserId to identities panel when authClient returns the current user', async () => {
       mockAuthQuery.mockReturnValue({
         data: { id: 'me-user-id' },
         isPending: false,
@@ -1449,7 +1491,7 @@ describe('UserDetail', () => {
         error: null,
       })
 
-      routerTestState.pathname = `/system-administration/access-management/users/${VALID_USER_ID}/identities`
+      await loadUserDetailTestRouter(`/system-administration/access-management/users/${VALID_USER_ID}/identities`)
       render(<UserDetail />, { wrapper })
 
       expect(screen.getByTestId('identities-panel')).toHaveAttribute('data-current-user', 'me-user-id')
@@ -1506,8 +1548,7 @@ describe('UserDetail', () => {
       expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument()
     })
 
-    it('navigates to workflows when Back button is clicked in error state', async () => {
-      const user = userEvent.setup()
+    it('links to workflows from the My Profile error state', () => {
       mockAuthQuery.mockReturnValue({
         data: { id: VALID_USER_ID },
         isPending: false,
@@ -1531,9 +1572,7 @@ describe('UserDetail', () => {
 
       render(<UserDetail isMyProfile />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Back to workflows' }))
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/workflows' })
+      expect(screen.getByRole('link', { name: 'Back to workflows' })).toHaveAttribute('href', '/workflows')
     })
 
     it('renders tab content correctly', () => {

@@ -47,6 +47,7 @@ from syntara.integrations.models.integration_configuration import KafkaConfigura
 from syntara.integrations.services.integration_service import IntegrationService
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -89,7 +90,6 @@ from syntara.workflows.validators import (
 )
 from syntara.workflows.validators.kafka_publish import publish_bindings
 from syntara.workflows.validators.workflow_definition import collect_event_subscribe_config_findings
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 if TYPE_CHECKING:
     from syntara.workflows.models import WorkflowVersionListResponse, WorkflowVersionRead

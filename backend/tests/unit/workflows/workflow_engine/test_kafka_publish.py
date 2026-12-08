@@ -11,16 +11,16 @@ from temporalio.api.common.v1 import Payloads
 from temporalio.converter import DataConverter
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflows.workflow_engine.activities.kafka_publish_errors import classify_publish_error
-from syntara.workflows.workflow_engine.codecs.credential_codec import CredentialPayloadCodec
-from syntara.workflows.workflow_engine.models.kafka_publish import KafkaPublishParameters, encode_publish_message
-from syntara.workflows.workflow_engine.services.kafka_publish_message import compile_publish_message
-from syntara.workflows.workflow_engine.services.kafka_publish_pool import (
+from syntara.workflow_runtime.engines.models.kafka_publish import KafkaPublishParameters, encode_publish_message
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import classify_publish_error
+from syntara.workflow_runtime.engines.temporal.codecs.credential_codec import CredentialPayloadCodec
+from syntara.workflow_runtime.engines.temporal.services.kafka_publish_message import compile_publish_message
+from syntara.workflow_runtime.engines.temporal.services.kafka_publish_pool import (
     KafkaPublishPool,
     initialize_kafka_publish_pool,
     set_kafka_publish_pool,
 )
-from syntara.workflows.workflow_engine.utils.temporal_argument_size import temporal_argument_size
+from syntara.workflow_runtime.engines.temporal.utils.temporal_argument_size import temporal_argument_size
 
 if TYPE_CHECKING:
     from aiokafka import AIOKafkaProducer

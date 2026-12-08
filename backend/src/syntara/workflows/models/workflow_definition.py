@@ -10,8 +10,7 @@ from pydantic import Discriminator, Field, field_validator
 from sqlmodel import SQLModel
 
 from syntara.core.constants import JsonbLimits
-from syntara.workflows.workflow_engine.models.kafka_publish import KafkaPublishParameters
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.models import (
     AAPJobTemplateExecutorParameters,
     AAPWorkflowJobTemplateExecutorParameters,
     AgenticExecutorParameters,
@@ -30,6 +29,7 @@ from syntara.workflows.workflow_engine.models.workflow_definition import (
     SwitchNodeParameters,
     WaitNodeParameters,
 )
+from syntara.workflow_runtime.engines.models.kafka_publish import KafkaPublishParameters
 
 
 class NodePosition(SQLModel):

@@ -12,6 +12,7 @@ import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationStatusEnum, IntegrationTypeEnum } from '@syntara/contracts'
 import React, { type ReactElement, useCallback, useMemo, useState } from 'react'
 
+import { FormFieldError } from '../../../components/FormFieldError'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynSelect } from '../../../components/SynSelect'
 import { detachPromise } from '../../../utils/detachPromise'
@@ -64,6 +65,7 @@ export type IntegrationSelectorProps = {
   isRequired?: boolean
   placeholder?: string
   helpText?: React.ReactNode
+  errorMessage?: string
   /** When provided, filters integrations to those that are global or assigned to this project. */
   projectId?: string
   labelHelp?: ReactElement
@@ -78,10 +80,11 @@ function IntegrationMenuToggle(
     isDisabled: boolean
     isPending: boolean
     isError: boolean
+    errorId?: string
     onClick: () => void
   }>
 ) {
-  const { toggleRef, ariaLabel, displayText, isOpen, isDisabled, isPending, isError, onClick } = props
+  const { toggleRef, ariaLabel, displayText, isOpen, isDisabled, isPending, isError, errorId, onClick } = props
   return (
     <MenuToggle
       ref={toggleRef}
@@ -89,9 +92,11 @@ function IntegrationMenuToggle(
       isExpanded={isOpen}
       isDisabled={isDisabled || isPending}
       isFullWidth
-      status={isError ? 'danger' : undefined}
+      status={isError || errorId ? 'danger' : undefined}
       aria-label={ariaLabel}
       aria-busy={isPending || undefined}
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={errorId}
     >
       {displayText}
       {isPending && (
@@ -117,11 +122,13 @@ export function IntegrationSelector({
   isRequired = false,
   placeholder = 'Select an MCP server integration...',
   helpText,
+  errorMessage,
   projectId,
   labelHelp,
   integrationType = IntegrationTypeEnum.MCP_SERVER,
 }: Readonly<IntegrationSelectorProps>) {
   const [isOpen, setIsOpen] = useState(false)
+  const errorId = errorMessage ? `${fieldId}-error` : undefined
 
   const isKafka = integrationType === IntegrationTypeEnum.KAFKA
   const emptyLabel = isKafka ? 'No Kafka integrations available' : 'No MCP server integrations available'
@@ -159,10 +166,11 @@ export function IntegrationSelector({
         isDisabled={isDisabled}
         isPending={isInitialPending}
         isError={isError}
+        errorId={errorId}
         onClick={() => setIsOpen((prev) => !prev)}
       />
     ),
-    [label, toggleLabel, isOpen, isDisabled, isInitialPending, isError]
+    [label, toggleLabel, isOpen, isDisabled, isInitialPending, isError, errorId]
   )
 
   const resolvedLabelHelp = resolveFormGroupLabelHelp(label, labelHelp, helpText)
@@ -203,6 +211,7 @@ export function IntegrationSelector({
         </SelectList>
       </SynSelect>
 
+      <FormFieldError id={errorId} message={errorMessage} />
       {isError && (
         <Button variant="link" size="sm" onClick={() => detachPromise(refetch())}>
           Retry loading integrations

@@ -26,7 +26,7 @@
     "syntara/files/validators.py": "Imported via package (from syntara.files import validators) in file_manager.py",
     "syntara/audit/models/audit_event_record.py": "Postgres audit event DB model — orphaned by AAP-78344 (export module removed); will be deleted with audit DB retirement in sibling tasks",
     "syntara/workflows/workflow_engine/activities/*_activity.py": "Temporal activities — discovered and registered at runtime by Temporal worker, not via direct imports",
-    "syntara/workflows/workflow_engine/activities/execution_tracker.py": "Stub implementation awaiting Phase 3 database integration — not yet wired into the workflow engine",
+    "syntara/workflow_runtime/engines/temporal/activities/execution_tracker.py": "Stub implementation awaiting Phase 3 database integration — not yet wired into the workflow engine",
     "syntara/eventstreams/core/serialization.py": "Shared JSON decoder contract; consumer and execution-preparation wiring is deferred to downstream stories",
     "syntara/eventstreams/adapters/kafka_consumer.py": "Injectable Kafka partition transport and metadata observer, exercised by isolated transport/protocol tests; production construction and injection belong to downstream initialization (#969/#931) and worker process composition (#988)",
     "syntara/eventstreams/adapters/kafka_initial_position_service.py": "Injectable Kafka initialization and administrative gap-recovery provider, constructed by test_kafka_initial_positions.py and test_initial_positions.py; production construction/injection and caller status wiring belong to downstream partition-runner (#972), worker process composition (#988), and recovery/control (#990/#996) stories",

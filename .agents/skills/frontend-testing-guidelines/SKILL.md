@@ -16,6 +16,12 @@ Write tests that verify **what** your code does, not **how** it does it. Tests s
 
 ---
 
+## Test Integrity: No Tautological Tests
+
+Tests must exercise production behavior and compare results with independent expected values, such as literals, fixtures, or requirements. Do not derive expectations from the code under test, copy its logic, or use runtime tests to validate types. Remove tests that could pass when the behavior regresses.
+
+---
+
 ## Coverage Requirements
 
 **CI (blocks merge):** merged Vitest coverage must meet **85% statements**. That is
@@ -176,101 +182,9 @@ Does the component use browser-specific APIs?
 
 **Default to happy-dom** unless you specifically need browser APIs — it's much faster.
 
-### Shift-Left E2E Testing (Test Tagging for PR Checks)
+### E2E Test Tags (`@pr-check`, `@local-only`)
 
-Use Playwright's `@pr-check` tag to mark critical E2E tests that should run on every PR, while the full suite runs on devel and in downstream pipelines.
-
-**Tag syntax:**
-
-```typescript
-// Single test tagging
-test('user can log in @pr-check', async ({ page }) => {
-  await page.goto('/login')
-  await page.fill('[name="username"]', 'admin')
-  await page.fill('[name="password"]', 'password')
-  await page.click('button[type="submit"]')
-  await expect(page).toHaveURL('/dashboard')
-})
-
-// Describe block tagging (all tests inherit the tag)
-test.describe('Workflow CRUD @pr-check', () => {
-  test('create minimal workflow', async ({ page }) => {
-    await page.goto('/workflows/new')
-    await page.fill('[name="name"]', 'Test Workflow')
-    await page.click('button[type="submit"]')
-    await expect(page.locator('.success-message')).toBeVisible()
-  })
-})
-
-// No tag - runs in full suite only
-test('complex workflow validation', async ({ page }) => {
-  // Runs in full suite, not in PR checks
-})
-```
-
-**Running tagged tests:**
-
-```bash
-cd packages/syntara-ui
-
-# Run only PR check tests (critical subset)
-npm run e2e:pr-check
-
-# Run tests excluding PR checks (for validation)
-npm run e2e:exclude-pr-check
-
-# Direct Playwright commands
-npx playwright test --grep @pr-check          # Filter by tag
-npx playwright test --grep-invert @pr-check   # Exclude tag
-npx playwright test --grep @pr-check --list   # List tagged tests
-```
-
-**Selection guidelines** — mark tests with `@pr-check` if they:
-
-✅ **Execute meaningful code paths that serve as "canary" tests**
-
-- Detect early when something is broken (deployment config, API changes, routing)
-- Cover core user journeys end-to-end
-- Validate critical infrastructure (auth, API connectivity, error handling)
-
-✅ **Critical user workflows**
-
-- Login/logout
-- Core CRUD operations (workflows, credentials, executions)
-- Main navigation paths
-
-✅ **Security-critical paths**
-
-- Authentication flows
-- Authorization checks
-- Session management
-- Token revocation
-
-❌ **Exclude from PR checks:**
-
-- Variations of the same test
-- Edge case scenarios
-- Tests requiring extensive setup
-- Slow or flaky tests
-
-**Note on execution time:** While faster tests are preferred for better CI feedback, the primary criterion is coverage of critical paths that catch deployment issues early. Choose tests based on what they validate, not solely on speed.
-
-**Troubleshooting:**
-
-```bash
-# List what tests would run
-npx playwright test --grep @pr-check --list
-
-# Search for tagged tests
-grep -r "@pr-check" packages/syntara-ui/e2e/
-
-# Verify npm scripts
-cat packages/syntara-ui/package.json | grep e2e:pr-check
-```
-
-**References:**
-
-- [Playwright Documentation - Tags](https://playwright.dev/docs/test-annotations#tag-tests)
+Tagging rules for Playwright tests live in `.agents/skills/frontend-playwright-e2e/SKILL.md` → "Test Suite Tags". `@pr-check` marks a fast critical-path subset for quick local runs (`npm run e2e:pr-check` in `packages/syntara-ui`); no workflow in this repo filters on it yet.
 
 ---
 
@@ -637,14 +551,14 @@ Example: a test spies on `document.querySelector` to check a dialog opens. A ref
 
 ## Browser Tab Title Tests
 
-Use `expectPageTitle` from `src/test/pageTitle.ts` — takes the same segments array as `toPageTitle`:
+Use `expectPageTitle` from `src/test/pageTitle.ts` with the complete expected title:
 
 ```typescript
 import { expectPageTitle } from '../../test/pageTitle'
 
 it('sets the browser tab title', () => {
   render(<Workflows />, { wrapper })
-  expectPageTitle(['Workflows'])
+  expectPageTitle('Workflows | Syntara')
 })
 ```
 
@@ -653,9 +567,11 @@ At least one unit test per page component should call `expectPageTitle`. For pag
 ```typescript
 it('shows a fallback title while loading', () => {
   render(<BuilderEdit />) // isLoading = true in mock
-  expectPageTitle(['Loading workflow', 'Workflows'])
+  expectPageTitle('Loading workflow | Workflows | Syntara')
 })
 ```
+
+Use the full expected title; do not call the production `toPageTitle` helper to build it.
 
 **E2E:** Existing feature specs assert page titles when they navigate to a page. Add `expect(app).toHaveTitle(...)` to the relevant feature spec when adding a page or route.
 

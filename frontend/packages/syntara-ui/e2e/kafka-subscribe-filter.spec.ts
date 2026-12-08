@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 
 import { test, expect, toAppUrl } from './fixtures'
-import { buildUniqueName, clickSaveAndWait, fillCodeEditor, openNodeForEditing } from './helpers/workflows'
+import { buildUniqueName, clickSaveAndWait, fillCodeEditor, openStepForEditing } from './helpers/workflows'
 import { createWorkflowViaApi, deleteWorkflowViaApi } from './utils/api'
 
 const EXPRESSION = 'Filter expression (CEL)'
@@ -29,7 +29,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
     await app.getByRole('button', { name: 'Kafka Subscribe trigger', exact: true }).click()
     await app.getByRole('button', { name: 'Test filter expression', exact: true }).click()
     const hint = /The sample is bound directly as input, without a wrapper or Kafka decoding/
-    const sample = app.getByRole('textbox', { name: /^Sample JSON/ })
+    const sample = app.getByRole('textbox', { name: 'Sample JSON', exact: true })
     await expect(sample).toHaveAccessibleDescription(hint)
     await sample.focus()
     await expect(sample).toBeFocused()
@@ -120,10 +120,10 @@ test.describe('Kafka Subscribe CEL filter', () => {
       await editor.scrollIntoViewIfNeeded()
       await app.screenshot({ path: testInfo.outputPath('kafka-cel-filter-configuration-error.png'), fullPage: true })
       await editor.fill('true')
-      await fillCodeEditor(app, { label: SAMPLE, value: '{' })
+      await fillCodeEditor(app, { label: SAMPLE, value: '{', inputMethod: 'insertText' })
       await app.getByRole('button', { name: TEST_FILTER, exact: true }).click()
       await expect(app.getByText('Enter valid JSON before testing the filter')).toBeVisible()
-      await fillCodeEditor(app, { label: SAMPLE, value: 'null' })
+      await fillCodeEditor(app, { label: SAMPLE, value: 'null', inputMethod: 'insertText' })
       await app.getByRole('button', { name: TEST_FILTER, exact: true }).click()
       await expect(app.getByRole('heading', { name: 'Success alert: Match', exact: true })).toBeVisible()
       await app.getByRole('heading', { name: 'Success alert: Match', exact: true }).scrollIntoViewIfNeeded()
@@ -153,7 +153,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
     })
     try {
       await app.goto(toAppUrl(`/workflow-builder/${id}`))
-      await openNodeForEditing(app, 'Kafka orders')
+      await openStepForEditing(app, 'Kafka orders')
       await app.getByRole('textbox', { name: EXPRESSION }).fill('input.')
       await app.getByRole('button', { name: 'Update', exact: true }).click()
       await app.route(`**/api/v1/workflows/${id}`, async (route) => {
@@ -187,7 +187,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       })
       await app.getByRole('button', { name: 'Danger alert details', exact: true }).click()
       await expect(app.getByText('CEL filter: Syntax error at line 1, column 7.', { exact: true })).toBeVisible()
-      await openNodeForEditing(app, 'Kafka orders')
+      await openStepForEditing(app, 'Kafka orders')
       await expect(app.getByRole('textbox', { name: EXPRESSION })).toHaveValue('input.')
       await expect(app.getByRole('textbox', { name: EXPRESSION })).toHaveAccessibleDescription(
         /Syntax error at line 1, column 7/
@@ -197,13 +197,13 @@ test.describe('Kafka Subscribe CEL filter', () => {
       await app.unroute(`**/api/v1/workflows/${id}`)
       await clickSaveAndWait(app)
       await app.reload()
-      await openNodeForEditing(app, 'Kafka orders')
+      await openStepForEditing(app, 'Kafka orders')
       await expect(app.getByRole('textbox', { name: EXPRESSION })).toHaveValue(EXACT_SOURCE)
       await app.getByRole('textbox', { name: 'Topic', exact: true }).fill('orders.qa')
       await app.getByRole('button', { name: 'Update', exact: true }).click()
       await clickSaveAndWait(app)
       await app.reload()
-      await openNodeForEditing(app, 'Kafka orders')
+      await openStepForEditing(app, 'Kafka orders')
       await expect(app.getByRole('textbox', { name: 'Topic', exact: true })).toHaveValue('orders.qa')
       await expect(app.getByRole('textbox', { name: EXPRESSION })).toHaveValue(EXACT_SOURCE)
       await app.getByRole('textbox', { name: EXPRESSION }).clear()
@@ -215,7 +215,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       const body: unknown = (await saved).request().postDataJSON()
       expect(body).toMatchObject({ workflow_definition: { triggers: [{ parameters: { filter: null } }] } })
       await app.reload()
-      await openNodeForEditing(app, 'Kafka orders')
+      await openStepForEditing(app, 'Kafka orders')
       await expect(app.getByRole('textbox', { name: EXPRESSION })).toHaveValue('')
     } finally {
       await deleteWorkflowViaApi(app, id)
@@ -239,7 +239,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       await app.getByRole('button', { name: TEST_FILTER, exact: true }).click()
       await expect(app.getByText('Testing filter…')).toBeVisible()
       await app.getByRole('textbox', { name: EXPRESSION }).fill('false')
-      await fillCodeEditor(app, { label: SAMPLE, value: 'null' })
+      await fillCodeEditor(app, { label: SAMPLE, value: 'null', inputMethod: 'insertText' })
       const response = app.waitForResponse('**/api/v1/filtering/test')
       release?.()
       await response
@@ -285,7 +285,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       await dialog.getByRole('radio', { name: /Import into current workflow/ }).click()
       await dialog.getByRole('button', { name: 'Import workflow', exact: true }).click()
       await expect(dialog).toBeHidden()
-      await openNodeForEditing(app, 'Kafka orders')
+      await openStepForEditing(app, 'Kafka orders')
       await expect(app.getByRole('textbox', { name: EXPRESSION })).toHaveValue(EXACT_SOURCE)
     } finally {
       await deleteWorkflowViaApi(app, id)
@@ -325,14 +325,14 @@ test.describe('Kafka Subscribe CEL filter', () => {
     )
     try {
       await app.goto(toAppUrl(`/workflow-builder/${id}`))
-      await openNodeForEditing(app, 'Kafka validation')
+      await openStepForEditing(app, 'Kafka validation')
       await app.getByRole('textbox', { name: EXPRESSION }).fill('input.')
       await app.getByRole('button', { name: 'Update', exact: true }).click()
       await app.getByRole('button', { name: 'Workflow actions' }).click()
       await app.getByRole('menuitem', { name: 'Verify workflow' }).click()
       await app.getByRole('button', { name: 'Danger alert details', exact: true }).click()
       await expect(app.getByText('CEL filter: Syntax error at line 1, column 7.', { exact: true })).toBeVisible()
-      await openNodeForEditing(app, 'Kafka validation')
+      await openStepForEditing(app, 'Kafka validation')
       const editor = app.getByRole('textbox', { name: EXPRESSION })
       await expect(editor).toHaveValue('input.')
       await expect(editor).toHaveAccessibleDescription(/Syntax error at line 1, column 7/)
@@ -362,7 +362,7 @@ test.describe('Kafka Subscribe CEL filter', () => {
       await app.getByRole('button', { name: 'More info for Test filter', exact: true }).click()
       await expect(app.getByText(/Sample testing does not consume Kafka messages/)).toBeVisible()
       await app.keyboard.press('Escape')
-      await fillCodeEditor(app, { label: SAMPLE, value: '{"key":{"text":"order-42"}}' })
+      await fillCodeEditor(app, { label: SAMPLE, value: '{"key":{"text":"order-42"}}', inputMethod: 'insertText' })
       await app.getByRole('button', { name: TEST_FILTER, exact: true }).click()
       await expect(
         app.getByRole('heading', { name: 'Danger alert: Filter test request failed', exact: true })

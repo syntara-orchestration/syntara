@@ -122,7 +122,7 @@ class KafkaAdapter:
         """Validate credentials and build shared management/runtime options.
 
         Raises KafkaAuthenticationConfigurationError before constructing TLS or
-        network resources when SASL is required and either normalized credential is empty.
+        network resources when SASL is required and either credential field is empty.
         Password whitespace remains part of the stored credential.
         """
         uses_mtls = not MTLS_IDENTITY_VARS.isdisjoint(resolved_credential)

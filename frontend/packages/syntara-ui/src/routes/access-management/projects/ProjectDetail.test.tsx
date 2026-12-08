@@ -5,12 +5,17 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { AlertProvider } from '../../../providers/alerts'
-import { routerTestState } from '../../../test/setup'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { accessClient, accessFetchClient } from '../../access/accessClient'
 import { useProjectPermissions } from '../useProjectPermissions'
 
-import { ProjectDetail } from './ProjectDetail'
+import {
+  ProjectDetail,
+  ProjectDetailAssignmentsTabRoute,
+  ProjectDetailDetailsTabRoute,
+  ProjectDetailUnknownTabRoute,
+  ProjectDetailWorkflowsTabRoute,
+} from './ProjectDetail'
 
 vi.mock('../../access/accessClient', () => ({
   accessClient: {
@@ -37,8 +42,10 @@ vi.mock('@tanstack/react-router', async () => {
   return {
     ...actual,
     Link: MockLink,
+    Outlet: ProjectDetailTestOutlet,
     useParams: () => mockUseParams(),
     useNavigate: () => routerTestState.navigate,
+    useRouterState: () => mockPathname,
   }
 })
 
@@ -47,7 +54,22 @@ vi.mock('../../../hooks/routing/useLocation', () => ({
 }))
 
 const mockGoToTab = vi.fn()
-const mockDetailTab = vi.fn(() => ['details', mockGoToTab])
+let mockActiveTab = 'details'
+let mockPathname = '/system-administration/access-management/projects/proj-1/details'
+const mockDetailTab = vi.fn(() => [mockActiveTab, mockGoToTab] as const)
+
+function setMockActiveTab(tab: string) {
+  mockActiveTab = tab
+  mockPathname = `/system-administration/access-management/projects/proj-1/${tab}`
+}
+
+function ProjectDetailTestOutlet() {
+  if (mockActiveTab === 'workflows') return <ProjectDetailWorkflowsTabRoute />
+  if (mockActiveTab === 'role-assignments') return <ProjectDetailAssignmentsTabRoute />
+  if (mockActiveTab === 'unknown') return <ProjectDetailUnknownTabRoute />
+  return <ProjectDetailDetailsTabRoute />
+}
+
 vi.mock('../../../hooks/useUrlTab', () => ({
   useUrlTab: () => mockDetailTab(),
 }))
@@ -61,12 +83,10 @@ vi.mock('./ProjectWorkflowsTab', () => ({
 }))
 
 vi.mock('./ProjectNotFoundState', () => ({
-  ProjectNotFoundState: ({ onBack, onRetry }: { onBack: () => void; onRetry: () => void }) => (
+  ProjectNotFoundState: ({ backTo, onRetry }: { backTo: string; onRetry: () => void }) => (
     <div>
       <span>Project not found</span>
-      <button type="button" onClick={onBack}>
-        Back to projects
-      </button>
+      <a href={backTo}>Back to projects</a>
       <button type="button" onClick={onRetry}>
         Retry
       </button>
@@ -124,7 +144,7 @@ describe('ProjectDetail', () => {
     vi.clearAllMocks()
     queryClient.clear()
     mockRefetch.mockResolvedValue({})
-    mockDetailTab.mockReturnValue(['details', mockGoToTab])
+    setMockActiveTab('details')
     mockUseParams.mockReturnValue({ projectId: 'proj-1' })
     vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
     vi.mocked(useProjectPermissions).mockReturnValue({
@@ -260,7 +280,10 @@ describe('ProjectDetail', () => {
     render(<ProjectDetail />, { wrapper })
 
     expect(screen.getByText('Project not found')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Back to projects' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to projects' })).toHaveAttribute(
+      'href',
+      '/system-administration/access-management/projects'
+    )
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
@@ -327,8 +350,7 @@ describe('ProjectDetail', () => {
     expect(mockRefetch).toHaveBeenCalled()
   })
 
-  it('calls navigate when back button is clicked in not-found state', async () => {
-    const user = userEvent.setup()
+  it('links back to the projects list from the not-found state', () => {
     vi.mocked(accessClient.useQuery).mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -339,9 +361,10 @@ describe('ProjectDetail', () => {
 
     render(<ProjectDetail />, { wrapper })
 
-    await user.click(screen.getByRole('button', { name: 'Back to projects' }))
-
-    expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/system-administration/access-management/projects' })
+    expect(screen.getByRole('link', { name: 'Back to projects' })).toHaveAttribute(
+      'href',
+      '/system-administration/access-management/projects'
+    )
   })
 
   it('renders "-" for description when project has no description', () => {
@@ -363,14 +386,14 @@ describe('ProjectDetail', () => {
   })
 
   it('renders the Role Assignments tab content', async () => {
-    mockDetailTab.mockReturnValue(['role-assignments', mockGoToTab])
+    setMockActiveTab('role-assignments')
     render(<ProjectDetail />, { wrapper })
 
     expect(await screen.findByText('Mock Role Assignments Tab')).toBeInTheDocument()
   })
 
   it('renders the Workflows tab content', async () => {
-    mockDetailTab.mockReturnValue(['workflows', mockGoToTab])
+    setMockActiveTab('workflows')
     render(<ProjectDetail />, { wrapper })
 
     expect(await screen.findByText('Mock Workflows Tab')).toBeInTheDocument()
@@ -378,7 +401,7 @@ describe('ProjectDetail', () => {
 
   it('renders the Workflows tab content while permissions are still loading', async () => {
     vi.mocked(accessFetchClient.POST).mockImplementation(() => new Promise(() => {}))
-    mockDetailTab.mockReturnValue(['workflows', mockGoToTab])
+    setMockActiveTab('workflows')
     render(<ProjectDetail />, { wrapper })
 
     expect(await screen.findByText('Mock Workflows Tab')).toBeInTheDocument()

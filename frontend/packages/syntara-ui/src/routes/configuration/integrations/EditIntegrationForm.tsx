@@ -19,6 +19,7 @@ import { breadcrumbsIntegrationEdit } from '../../../app/breadcrumbBuilders'
 import { integrationsClient } from '../../../client'
 import { SynDetail } from '../../../components/details/SynDetail'
 import { SynForm } from '../../../components/forms/SynForm'
+import { SynFormCancelButton } from '../../../components/forms/SynFormCancelButton'
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { SynTextAreaField } from '../../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../../components/forms/SynTextField'
@@ -30,7 +31,7 @@ import { useQueryState } from '../../../components/states/useQueryState'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../../hooks/useDirtyFormGuard'
 import { useSynForm } from '../../../hooks/useSynForm'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 import { CredentialSelector } from '../../builder/components/CredentialSelector'
@@ -265,8 +266,8 @@ function EditIntegrationFormFields({
 function EditFormFooter({
   isSaving,
   hasCredentialError,
-  onCancel,
-}: Readonly<{ isSaving: boolean; hasCredentialError: boolean; onCancel: () => void }>) {
+  cancelTo,
+}: Readonly<{ isSaving: boolean; hasCredentialError: boolean; cancelTo: string }>) {
   return (
     <ActionGroup>
       <Button
@@ -278,9 +279,7 @@ function EditFormFooter({
       >
         Save integration
       </Button>
-      <Button variant="link" onClick={isSaving ? undefined : onCancel} isAriaDisabled={isSaving}>
-        Cancel
-      </Button>
+      <SynFormCancelButton to={cancelTo} isDisabled={isSaving} />
     </ActionGroup>
   )
 }
@@ -486,7 +485,7 @@ export function EditIntegrationForm() {
           isFullHeight
           isScrollable
           panelMainBodyProps={{ className: styles.panelBody }}
-          footer={<EditFormFooter isSaving={isSaving} hasCredentialError={connection.hasError} onCancel={goToDetail} />}
+          footer={<EditFormFooter isSaving={isSaving} hasCredentialError={connection.hasError} cancelTo={detailPath} />}
         >
           <Form
             id="edit-integration-form"

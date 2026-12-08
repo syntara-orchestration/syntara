@@ -12,7 +12,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
-from syntara.workflows.workflow_engine.activities import kafka_publish_connection as module
+from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_connection as module
 
 
 @pytest.mark.parametrize("partition_error", [0, errors.LeaderNotAvailableError.errno])

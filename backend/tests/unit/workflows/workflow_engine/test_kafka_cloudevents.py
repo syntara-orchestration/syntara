@@ -6,8 +6,8 @@ import pytest
 from pydantic import ValidationError
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflows.workflow_engine.models.kafka_publish import KafkaPublishParameters, encode_publish_message
-from syntara.workflows.workflow_engine.services.kafka_publish_message import compile_publish_message
+from syntara.workflow_runtime.engines.models.kafka_publish import KafkaPublishParameters, encode_publish_message
+from syntara.workflow_runtime.engines.temporal.services.kafka_publish_message import compile_publish_message
 
 PARAMETERS: dict[str, Any] = {
     "integration_id": "11111111-1111-4111-8111-111111111111",

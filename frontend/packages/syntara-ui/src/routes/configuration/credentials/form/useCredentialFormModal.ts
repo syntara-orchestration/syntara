@@ -4,7 +4,7 @@ import { useWatch } from 'react-hook-form'
 
 import { credentialsClient } from '../../../../client'
 import { useSynForm } from '../../../../hooks/useSynForm'
-import { useAlerts } from '../../../../providers/alerts'
+import { useAlerts } from '../../../../providers/alerts/AlertContext'
 import { useSelectableProjects } from '../../../access/useAllProjects'
 import { MTLS_CLIENT_IDENTITY_TYPE_NAME, type Credential } from '../credentialConstants'
 

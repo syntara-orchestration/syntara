@@ -40,7 +40,7 @@ describe('useBuilderFlowInteractionHandlers', () => {
     calculateEdgeConnection.mockReturnValue({ activityReorderTarget: null })
   })
 
-  function renderWith(dispatch = vi.fn()) {
+  function renderWith(dispatch = vi.fn(), { versionView = false }: { versionView?: boolean } = {}) {
     const duplicateActivity = vi.fn()
     const reactFlowInstance = rf({
       getEdge: vi.fn((): Edge | undefined => ({
@@ -62,6 +62,7 @@ describe('useBuilderFlowInteractionHandlers', () => {
         sourceHandle: null,
         targetHandle: 'th',
         onRunStep: vi.fn(),
+        isVersionView: versionView,
       })
     )
     return { ...view, dispatch, duplicateActivity, reactFlowInstance }
@@ -80,6 +81,35 @@ describe('useBuilderFlowInteractionHandlers', () => {
     expect(dispatch).toHaveBeenCalledWith({
       type: 'NODE_CLICK',
       payload: { node, isGeneric: true },
+    })
+  })
+
+  it('handleNodeClick does not dispatch NODE_CLICK for non-generic nodes', () => {
+    const { result, dispatch } = renderWith()
+    const node = {
+      id: 'n1',
+      position: { x: 0, y: 0 },
+      data: { __isGeneric: false },
+    } as unknown as Node
+    act(() => {
+      result.current.handleNodeClick({} as React.MouseEvent, node)
+    })
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('handleNodeClick opens details for non-generic nodes in version view', () => {
+    const { result, dispatch } = renderWith(vi.fn(), { versionView: true })
+    const node = {
+      id: 'n1',
+      position: { x: 0, y: 0 },
+      data: { __isGeneric: false },
+    } as unknown as Node
+    act(() => {
+      result.current.handleNodeClick({} as React.MouseEvent, node)
+    })
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'NODE_CLICK',
+      payload: { node, isGeneric: false },
     })
   })
 
@@ -179,21 +209,21 @@ describe('useBuilderFlowInteractionHandlers', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'CLEAR_SELECTED_IF_DELETED', payload: ['a', 'b'] })
   })
 
-  it('handleViewNodeDetails does nothing when node is missing', () => {
+  it('handleViewStepDetails does nothing when node is missing', () => {
     const { result, dispatch, reactFlowInstance } = renderWith()
     vi.mocked(reactFlowInstance.getNode).mockReturnValue(undefined)
     act(() => {
-      result.current.nodeActionsValue.onViewDetails('missing')
+      result.current.stepActionsValue.onViewDetails('missing')
     })
     expect(dispatch).not.toHaveBeenCalled()
   })
 
-  it('handleViewNodeDetails dispatches when node exists', () => {
+  it('handleViewStepDetails dispatches when node exists', () => {
     const { result, dispatch, reactFlowInstance } = renderWith()
     const node = { id: 'n1', position: { x: 0, y: 0 }, data: {} } as unknown as Node
     vi.mocked(reactFlowInstance.getNode).mockReturnValue(node)
     act(() => {
-      result.current.nodeActionsValue.onViewDetails('n1')
+      result.current.stepActionsValue.onViewDetails('n1')
     })
     expect(dispatch).toHaveBeenCalledWith({
       type: 'NODE_CLICK',
@@ -201,10 +231,10 @@ describe('useBuilderFlowInteractionHandlers', () => {
     })
   })
 
-  it('handleReplaceNode opens add panel with replacement id', () => {
+  it('handleReplaceStep opens add panel with replacement id', () => {
     const { result, dispatch } = renderWith()
     act(() => {
-      result.current.nodeActionsValue.onReplace('rep-1')
+      result.current.stepActionsValue.onReplace('rep-1')
     })
     expect(dispatch).toHaveBeenCalledWith({
       type: 'OPEN_ADD_NODE_PANEL',
@@ -212,7 +242,7 @@ describe('useBuilderFlowInteractionHandlers', () => {
     })
   })
 
-  it('handleDuplicateNode closes editor, sets desired position when node exists, and duplicates', () => {
+  it('handleDuplicateStep closes editor, sets desired position when node exists, and duplicates', () => {
     const { result, dispatch, duplicateActivity, reactFlowInstance } = renderWith()
     const dupNode = {
       id: 'dup',
@@ -223,7 +253,7 @@ describe('useBuilderFlowInteractionHandlers', () => {
     vi.mocked(reactFlowInstance.getNode).mockReturnValue(dupNode)
     vi.mocked(reactFlowInstance.getNodes).mockReturnValue([dupNode])
     act(() => {
-      result.current.nodeActionsValue.onDuplicate('dup')
+      result.current.stepActionsValue.onDuplicate('dup')
     })
     expect(dispatch).toHaveBeenCalledWith({ type: 'CLOSE_NODE_EDITOR' })
     // y: vertical center of the duplicated node — node.position.y (0) + measured.height (40) / 2 = 20 (matches findDuplicatePosition centering)
@@ -234,11 +264,11 @@ describe('useBuilderFlowInteractionHandlers', () => {
     expect(duplicateActivity).toHaveBeenCalledWith('dup')
   })
 
-  it('handleDuplicateNode still calls duplicateActivity when getNode returns undefined', () => {
+  it('handleDuplicateStep still calls duplicateActivity when getNode returns undefined', () => {
     const { result, duplicateActivity, reactFlowInstance } = renderWith()
     vi.mocked(reactFlowInstance.getNode).mockReturnValue(undefined)
     act(() => {
-      result.current.nodeActionsValue.onDuplicate('id-only')
+      result.current.stepActionsValue.onDuplicate('id-only')
     })
     expect(duplicateActivity).toHaveBeenCalledWith('id-only')
   })

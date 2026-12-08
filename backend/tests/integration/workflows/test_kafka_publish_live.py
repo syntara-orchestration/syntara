@@ -22,10 +22,13 @@ from temporalio.testing import ActivityEnvironment
 from syntara.core.config.base import get_settings
 from syntara.integrations.adapters.kafka import KafkaAdapter
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
-from syntara.workflows.workflow_engine.activities import kafka_publish_activity as module
-from syntara.workflows.workflow_engine.activities.kafka_publish_connection import check_publish_topic
-from syntara.workflows.workflow_engine.constants import ENGINE_TIMEOUT_SECONDS_KEY
-from syntara.workflows.workflow_engine.services.kafka_publish_pool import KafkaPublishPool, set_kafka_publish_pool
+from syntara.workflow_runtime.engines.temporal.activities import kafka_publish_activity as module
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import check_publish_topic
+from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
+from syntara.workflow_runtime.engines.temporal.services.kafka_publish_pool import (
+    KafkaPublishPool,
+    set_kafka_publish_pool,
+)
 
 
 @pytest.mark.asyncio

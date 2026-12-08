@@ -11,6 +11,7 @@ class MetricsCategoryType(str, Enum):
     EXECUTION_SERVICE = "execution_service"
     KAFKA = "kafka"
     LLM = "llm"
+    RETRY = "retry"
     SYSTEM_OVERHEAD = "system_overhead"
     SYSTEM_WIDE = "system_wide"
     TEMPORAL_WORKER = "temporal_worker"

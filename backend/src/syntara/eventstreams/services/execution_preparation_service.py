@@ -26,11 +26,11 @@ from syntara.eventstreams.services.connection_provider import EventConnectionPro
 from syntara.eventstreams.services.subscription_service import lock_source_lifecycle
 from syntara.eventstreams.services.worker_resources import EventWorkerResources
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
+from syntara.workflow_core.models import NodeType, resolve_trigger_node
+from syntara.workflow_runtime.utils.workflow_metadata import build_workflow_metadata, resolve_user_display_name
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.execution_service import count_active_executions
-from syntara.workflows.utils.workflow_metadata import build_workflow_metadata, resolve_user_display_name
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType, resolve_trigger_node
 
 type PreparationResult = (
     PreparedExecution | RevisionChanged | ExecutionCapacityUnavailable | PreparationBlocked | EventDecodeFailure

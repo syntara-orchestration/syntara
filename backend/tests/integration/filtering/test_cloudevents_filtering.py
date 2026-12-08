@@ -14,7 +14,7 @@ from syntara.eventstreams.core.results import EventDecodeFailure
 from syntara.eventstreams.core.serialization import EventDecodeSuccess, JsonEventDecoder, encode_envelope
 from syntara.eventstreams.models.filter_configuration import FilterConfiguration
 from syntara.filtering.models.result import FilterOutcome
-from syntara.workflows.workflow_engine.activities.event_subscribe_trigger import event_subscribe_trigger
+from syntara.workflow_runtime.engines.temporal.activities.event_subscribe_trigger import event_subscribe_trigger
 
 pytestmark = pytest.mark.integration
 

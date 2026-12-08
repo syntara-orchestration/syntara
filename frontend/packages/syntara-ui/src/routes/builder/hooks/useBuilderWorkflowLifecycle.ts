@@ -1,6 +1,6 @@
 import type { WorkflowAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, type Dispatch } from 'react'
+import { useEffect, useRef, useState, type Dispatch } from 'react'
 
 import { workflowClient } from '../../../client'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
@@ -8,7 +8,11 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction, ValidationError } from '../builderReducer'
 import type { EdgeConnection } from '../types/edge'
-import { extractValidationErrors, useWorkflowVerification } from '../useWorkflowVerification'
+import {
+  bindFilterValidationSources,
+  extractValidationErrors,
+  useWorkflowVerification,
+} from '../useWorkflowVerification'
 import { processExistingWorkflow } from '../utils/processExistingWorkflow'
 import { WORKFLOWS_LIST_PARAMS_FOR_DEFAULT_NAME } from '../utils/workflowListQuery'
 import { DEFAULT_WORKFLOW_NAME, getNextDefaultWorkflowName } from '../utils/workflowNaming'
@@ -34,7 +38,9 @@ export function useBuilderWorkflowLifecycle(options: {
     nodePositions?: Record<string, { x: number; y: number }>,
     projectId?: string | null
   ) => void
-}): void {
+  /** Copy-to-editor navigation: avoid INIT clearing a run panel that was just pinned. */
+  pendingExecutionCopy?: boolean
+}): { isWorkflowInitialized: boolean } {
   const {
     workflowId,
     isNew,
@@ -49,16 +55,19 @@ export function useBuilderWorkflowLifecycle(options: {
     setWorkflow,
     setStoredEdges,
     loadWorkflowWithEdges,
+    pendingExecutionCopy = false,
   } = options
 
   const queryClient = useQueryClient()
   const { handleVerifySilent } = useWorkflowVerification({ dispatch })
 
   const hasLoadedRef = useRef(false)
+  const loadGenerationRef = useRef(0)
   const prevWorkflowIdRef = useRef(workflowId)
   const hasInitedNewWorkflowRef = useRef(false)
   const hasAppliedDefaultNameRef = useRef(false)
   const hasRefetchedWorkflowsOnceRef = useRef(false)
+  const [isWorkflowInitialized, setIsWorkflowInitialized] = useState(false)
 
   useEffect(() => {
     if (prevWorkflowIdRef.current !== workflowId) {
@@ -68,6 +77,7 @@ export function useBuilderWorkflowLifecycle(options: {
       hasInitedNewWorkflowRef.current = false
       hasAppliedDefaultNameRef.current = false
       hasRefetchedWorkflowsOnceRef.current = false
+      setIsWorkflowInitialized(false)
       prevWorkflowIdRef.current = workflowId
     }
   }, [workflowId, setWorkflow, setStoredEdges])
@@ -92,20 +102,35 @@ export function useBuilderWorkflowLifecycle(options: {
           type: 'INIT_WORKFLOW',
           payload: { name: defaultName, description: 'New workflow' },
         })
+        setIsWorkflowInitialized(true)
       })
     } else if (workflow?.version?.workflow_definition && !hasLoadedRef.current && workflow.id === workflowId) {
       const { flattenedWorkflow, generatedEdges, nodePositions, initPayload } = processExistingWorkflow(workflow)
+      const generation = ++loadGenerationRef.current
+      const copyPending = pendingExecutionCopy
 
       queueMicrotask(() => {
+        // A newer workflow snapshot superseded this load. Drop the stale task so it cannot
+        // INIT_WORKFLOW after copy navigation and clear the run panel.
+        if (generation !== loadGenerationRef.current || hasLoadedRef.current) return
         loadWorkflowWithEdges(flattenedWorkflow, generatedEdges, nodePositions, workflow.project_id ?? null)
-        dispatch({ type: 'INIT_WORKFLOW', payload: { ...initPayload, initialViewVersion } })
+        if (copyPending) {
+          // Fresh reducer on copy navigation — metadata only; INIT_WORKFLOW clears pinned run state.
+          dispatch({ type: 'SET_WORKFLOW_NAME', payload: initPayload.name })
+          dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: initPayload.description })
+        } else {
+          dispatch({
+            type: 'INIT_WORKFLOW',
+            payload: { ...initPayload, initialViewVersion },
+          })
+        }
         hasLoadedRef.current = true
         if (workflow.has_validation_issues) {
           // GET retains the issue flag but omits findings. Keep actions gated
           // while restoring the details from the loaded definition.
           const findings = extractValidationErrors(workflow)
           const errors: ValidationError[] = findings?.length
-            ? findings
+            ? bindFilterValidationSources(findings, flattenedWorkflow.triggers)
             : [
                 {
                   message: 'This saved workflow has validation issues. Verify the workflow to view details.',
@@ -117,6 +142,7 @@ export function useBuilderWorkflowLifecycle(options: {
           useWorkflowStore.getState().setValidationErrorCount(errors.length)
           if (!findings?.length) handleVerifySilent(undefined, errors)
         }
+        setIsWorkflowInitialized(true)
       })
     }
   }, [
@@ -127,6 +153,7 @@ export function useBuilderWorkflowLifecycle(options: {
     workflowsListResources,
     dispatch,
     initialViewVersion,
+    pendingExecutionCopy,
     handleVerifySilent,
   ])
 
@@ -134,17 +161,15 @@ export function useBuilderWorkflowLifecycle(options: {
     if (!workflow || isNew || hasLoadedRef.current || workflow.id !== workflowId) {
       return
     }
+    const name = workflow.name
+    const description = workflow.description ?? workflow.name ?? DEFAULT_WORKFLOW_NAME
     queueMicrotask(() => {
       if (hasLoadedRef.current) {
         return
       }
-      dispatch({
-        type: 'INIT_WORKFLOW',
-        payload: {
-          name: workflow.name,
-          description: workflow.description ?? workflow.name ?? DEFAULT_WORKFLOW_NAME,
-        },
-      })
+      // Metadata only — do not INIT_WORKFLOW here; it clears pinned run panel during copy-to-editor.
+      dispatch({ type: 'SET_WORKFLOW_NAME', payload: name })
+      dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: description })
     })
   }, [workflow, workflowId, isNew, dispatch])
 
@@ -172,4 +197,6 @@ export function useBuilderWorkflowLifecycle(options: {
       })
     )
   }, [isNew, queryClient, workflowsListDataUndefined, workflowsListIsPending, workflowsListError])
+
+  return { isWorkflowInitialized }
 }

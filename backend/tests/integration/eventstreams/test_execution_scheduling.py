@@ -569,7 +569,7 @@ async def test_local_validation_releases_only_its_own_handoff(
 
     from syntara.eventstreams.handlers.workflow_launcher import TemporalWorkflowLauncher
     from syntara.eventstreams.models.handoff import EventSourceHandoff
-    from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
+    from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
 
     context = scheduling_context
     previous = await context.admission._reserve(context.prepared) if older_uncertain_attempt else None

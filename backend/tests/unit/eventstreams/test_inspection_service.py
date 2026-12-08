@@ -10,6 +10,7 @@ import pytest
 
 from syntara.authz.exceptions import AuthorizationDeniedError
 from syntara.core.exceptions import SafeValueError
+from syntara.credentials.lib.kafka_connection import KafkaSecurityProtocol
 from syntara.eventstreams.adapters.kafka_parameters import KafkaSubscribeParameters
 from syntara.eventstreams.services.inspection_service import EventSubscriptionInspectionService
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
@@ -82,3 +83,32 @@ async def test_rebound_broker_never_decrypts_or_connects(service: EventSubscript
         await service.test_unsaved(uuid4(), params)
     resolve.assert_not_called()
     probe.assert_not_called()
+
+
+@pytest.mark.parametrize("protocol", list(KafkaSecurityProtocol))
+async def test_preflight_uses_the_integration_transport(
+    service: EventSubscriptionInspectionService, protocol: KafkaSecurityProtocol
+) -> None:
+    params = KafkaSubscribeParameters(topic="alerts", integration_id=uuid4(), credential_id=uuid4())
+    config = KafkaConfiguration(
+        bootstrap_servers=["broker.example.com:9093"],
+        security_protocol=protocol,
+        allow_plaintext=protocol == KafkaSecurityProtocol.PLAINTEXT,
+    )
+    cast("AsyncMock", service.session).get.return_value = SimpleNamespace(configuration=config)
+    login = {"kafka_username": "runtime", "kafka_password": "test-password"}
+    with (
+        patch(f"{MODULE}.validate_integration_configuration_no_ssrf"),
+        patch(f"{MODULE}.resolve_listener_kafka_login", return_value=login) as resolve,
+        patch(f"{MODULE}.test_kafka_connection") as probe,
+    ):
+        await service.test_unsaved(uuid4(), params)
+
+    resolve.assert_awaited_once_with(
+        service.session,
+        service.secret_service,
+        runtime_credential_id=params.credential_id,
+        security_protocol=protocol,
+        insecure_skip_tls_verify=config.insecure_skip_tls_verify,
+    )
+    probe.assert_awaited_once_with(config, login, params.topic)
