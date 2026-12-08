@@ -284,7 +284,7 @@ class TestScriptActivityDispatch:
         schema_without_limit = {"properties": {"workflow_job_template_id": {"type": "integer"}}}
 
         injection = activity_module._build_invocation(
-            {"code": ":", activity_module.ENGINE_MAX_OUTPUT_BYTES_KEY: 2048},
+            {"code": ":", ENGINE_MAX_OUTPUT_BYTES_KEY: 2048},
             "future-step.v1",
             (),
             schema_with_limit,
@@ -294,7 +294,7 @@ class TestScriptActivityDispatch:
         # Actions with additionalProperties: false input contracts (for example
         # aap-wf) must not receive the engine-injected output limit.
         skipped = activity_module._build_invocation(
-            {"workflow_job_template_id": 21, activity_module.ENGINE_MAX_OUTPUT_BYTES_KEY: 2048},
+            {"workflow_job_template_id": 21, ENGINE_MAX_OUTPUT_BYTES_KEY: 2048},
             "future-step.v1",
             (),
             schema_without_limit,
