@@ -120,7 +120,6 @@ Shared infrastructure every node type gets for free, no per-node opt-in required
 
 ## Related Documentation
 
-- [Sub-workflow Composition Hardening](subworkflow-composition-hardening.md) — depth, cycle, nested, parallel, iterative, and lineage test evidence for AAP-91289
 - [Trigger System Overview](triggers/overview.md) — trigger nodes dispatch through this same graph; see there for trigger-specific detail
 - [Agentic Node](agentic-node.md)
 - [Switch Node](switch-node.md)
