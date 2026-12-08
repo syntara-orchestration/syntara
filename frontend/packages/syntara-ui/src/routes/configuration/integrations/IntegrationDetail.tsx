@@ -327,6 +327,14 @@ function hasResourcesTab(integration: IntegrationRead): boolean {
 
 type IntegrationDetailTab = 'details' | 'resources' | 'edit'
 
+function renderResourcesFooter(
+  activeTab: IntegrationDetailTab,
+  showResourcesFooter: boolean,
+  footerState: ReturnType<typeof getFooterState>
+) {
+  return activeTab === 'resources' && showResourcesFooter ? <ResourcesFooter {...footerState} /> : undefined
+}
+
 export function IntegrationDetail() {
   const { integrationId }: { integrationId: string } = useParams({ strict: false })
   const isKafkaRoute = useRouterState({
@@ -430,7 +438,7 @@ export function IntegrationDetail() {
 
   const integrationCrumbs = breadcrumbsIntegrationDetail(integration.name)
   const showResourcesFooter = shouldShowResourcesFooter(isLLM, tools, modelsState)
-  const footer = activeTab === 'resources' && showResourcesFooter ? <ResourcesFooter {...footerState} /> : undefined
+  const footer = renderResourcesFooter(activeTab, showResourcesFooter, footerState)
 
   return (
     <SynPage>
