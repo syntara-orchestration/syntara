@@ -1,5 +1,5 @@
 import { TriggerTypeEnum } from '@syntara/contracts'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -36,9 +36,10 @@ vi.mock('../../../utils/backendUrl', () => ({
   backendOrigin: 'https://example.com',
 }))
 
-// Mock ServiceAccountSelect to avoid async state updates from useQuery/useCanI
+// Mock ServiceAccountSelect to avoid async state updates from useQuery/useCanI.
+// Render a static control so FormGroup label `for` / `fieldId` association is wired in tests.
 vi.mock('./ServiceAccountSelect', () => ({
-  ServiceAccountSelect: () => null,
+  ServiceAccountSelect: ({ id }: { id: string }) => <input type="text" id={id} readOnly value="" />,
 }))
 
 // Mock ScheduleBuilderFields
@@ -68,6 +69,19 @@ vi.mock('../../../components/forms/ScheduleBuilderFields', () => ({
 
 async function submitTriggerForm() {
   await submitForm()
+}
+
+function expectAuthorizedServiceAccountsOptionalForDraft() {
+  expect(screen.getByLabelText(/^Authorized service accounts/i)).toBeInTheDocument()
+  expect(
+    screen.queryByText((_content, element) => {
+      if (element?.tagName !== 'LABEL') {
+        return false
+      }
+      const text = element.textContent ?? ''
+      return text.includes('Authorized service accounts') && text.includes('*')
+    })
+  ).not.toBeInTheDocument()
 }
 
 describe('TriggerStepForm Component', () => {
@@ -434,6 +448,35 @@ describe('TriggerStepForm Component', () => {
       expect(screen.queryByTestId('schedule-builder-fields')).not.toBeInTheDocument()
     })
 
+    it('does not mark authorized service accounts as required for draft saves', () => {
+      renderWithHeader(
+        <TriggerStepForm onSubmit={mockOnSubmit} initialData={{ triggerType: TriggerTypeEnum.WEBHOOK_TRIGGER }} />
+      )
+
+      expectAuthorizedServiceAccountsOptionalForDraft()
+    })
+
+    it('allows saving a draft trigger with no authorized service accounts selected', async () => {
+      renderWithHeader(
+        <TriggerStepForm
+          onSubmit={mockOnSubmit}
+          initialData={{ triggerType: TriggerTypeEnum.WEBHOOK_TRIGGER, authorizedServiceAccountIds: [] }}
+        />
+      )
+
+      await submitTriggerForm()
+
+      await waitFor(() => {
+        expect(mockOnSubmit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            triggerType: TriggerTypeEnum.WEBHOOK_TRIGGER,
+            authorizedServiceAccountIds: [],
+          })
+        )
+      })
+      expect(screen.queryByText('At least one authorized service account is required')).not.toBeInTheDocument()
+    })
+
     it('renders with initial webhook trigger data', async () => {
       const user = userEvent.setup()
       renderWithHeader(
@@ -473,12 +516,14 @@ describe('TriggerStepForm Component', () => {
       expect(screen.queryByLabelText('Schedule expression')).not.toBeInTheDocument()
     })
 
-    it('shows EDA webhook activation alert', () => {
+    it('shows EDA activation alert with rulebook and job template guidance', () => {
       renderWithHeader(
         <TriggerStepForm onSubmit={mockOnSubmit} initialData={{ triggerType: TriggerTypeEnum.EDA_TRIGGER }} />
       )
 
       expect(screen.getByText('EDA activation')).toBeInTheDocument()
+      expect(screen.getByText(/configure a rulebook activation to run a job template/i)).toBeInTheDocument()
+      expect(screen.getByText(/playbook sends the event payload to this endpoint/i)).toBeInTheDocument()
     })
 
     it('auto-generates a valid webhook path for new EDA triggers', () => {
@@ -537,6 +582,35 @@ describe('TriggerStepForm Component', () => {
       })
     })
 
+    it('does not mark authorized service accounts as required for draft saves', () => {
+      renderWithHeader(
+        <TriggerStepForm onSubmit={mockOnSubmit} initialData={{ triggerType: TriggerTypeEnum.EDA_TRIGGER }} />
+      )
+
+      expectAuthorizedServiceAccountsOptionalForDraft()
+    })
+
+    it('allows saving a draft trigger with no authorized service accounts selected', async () => {
+      renderWithHeader(
+        <TriggerStepForm
+          onSubmit={mockOnSubmit}
+          initialData={{ triggerType: TriggerTypeEnum.EDA_TRIGGER, authorizedServiceAccountIds: [] }}
+        />
+      )
+
+      await submitTriggerForm()
+
+      await waitFor(() => {
+        expect(mockOnSubmit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            triggerType: TriggerTypeEnum.EDA_TRIGGER,
+            authorizedServiceAccountIds: [],
+          })
+        )
+      })
+      expect(screen.queryByText('At least one authorized service account is required')).not.toBeInTheDocument()
+    })
+
     it('renders with initial EDA trigger data', async () => {
       const user = userEvent.setup()
       renderWithHeader(
@@ -563,6 +637,20 @@ describe('TriggerStepForm Component', () => {
       // a panel ID that may not exist in the DOM when only the active tab is rendered
       const results = await axe(container, { rules: { 'aria-valid-attr-value': { enabled: false } } })
       expect(results).toHaveNoViolations()
+    })
+
+    it('describes the EDA integration flow in the endpoint URL help', async () => {
+      const user = userEvent.setup()
+      renderWithHeader(
+        <TriggerStepForm onSubmit={mockOnSubmit} initialData={{ triggerType: TriggerTypeEnum.EDA_TRIGGER }} />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Endpoint URL help' }))
+
+      const helpDialog = screen.getByRole('dialog', { name: 'Endpoint URL help' })
+      expect(within(helpDialog).getByText(/rulebook activation runs a job template/i)).toBeInTheDocument()
+      expect(within(helpDialog).getByText(/playbook sends a POST request with the event payload/i)).toBeInTheDocument()
+      expect(within(helpDialog).queryByText(/rulebook to send a POST/i)).not.toBeInTheDocument()
     })
   })
 })
