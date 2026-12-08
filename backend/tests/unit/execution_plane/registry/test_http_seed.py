@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from syntara.execution_plane.registry import seeder
+from syntara.execution_plane.registry.models import ExecutionPlanePlugin
 
 
 def test_http_action_matches_container_identity(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -46,7 +47,7 @@ async def test_http_seeding_is_opt_in(monkeypatch: pytest.MonkeyPatch, http_imag
     calls = session.exec.await_args_list
     assert len(calls) == (6 if http_image else 3)
     plugin_statement = cast("Any", calls[2].args[0])
-    assert plugin_statement.table.name == seeder.ExecutionPlanePlugin.__tablename__
+    assert plugin_statement.table.name == ExecutionPlanePlugin.__tablename__
     statement = plugin_statement.compile(dialect=postgresql.dialect())  # type: ignore[no-untyped-call]
     if http_image:
         assert http_image in statement.params.values()
