@@ -16,8 +16,12 @@ MAKE="${MAKE:-make}"
 PYTEST_ARGS=("$@")
 
 # Execution Plane mode (make test-e2e-ep, or E2E_EP=1): start the EP services
-# from this compose, register a local kind cluster as their dispatch target,
-# and activate the EP-backed e2e tests (EP_API_URL et al.).
+# from this compose, register a local kind cluster as their dispatch target, and
+# activate the EP-backed e2e tests (EP_API_URL et al.).
+#
+# This is not an "is the EP deployed" switch — the operator always deploys it.
+# It is "there is a live EP this suite can dispatch to", which needs an EP image
+# and a kind cluster. Without it, the EP-backed tests in tests/e2e skip.
 E2E_EP="${E2E_EP:-0}"
 EP_IMAGE="${EP_IMAGE:-localhost/execution-plane:latest}"
 EP_REPOSITORY="${EP_REPOSITORY:-../../syntara-execution-plane}"

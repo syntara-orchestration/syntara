@@ -229,12 +229,15 @@ endef
 # Default to empty so it runs all tests if not provided
 E2E_TARGET ?=
 E2E_ARGS :=
-# Set to 1 to run the e2e suite with the Execution Plane up (see test-e2e-ep)
+# Set to 1 to run the e2e suite against a live Execution Plane (see test-e2e-ep).
+# The operator always deploys the EP, so this does not turn anything on in the
+# product: it brings up the EP compose services and a kind dispatch target, which
+# is what the EP-backed e2e tests need in order to run instead of skip.
 E2E_EP ?=
 export E2E_EP
 
 .PHONY: test-e2e-ep
-test-e2e-ep: ## Run E2E tests with the Execution Plane up (local kind cluster dispatch)
+test-e2e-ep: ## Run E2E tests against a live Execution Plane (needs kind + the syntara-execution-plane checkout)
 	@E2E_EP=1 $(MAKE) test-e2e
 
 .PHONY: test-e2e
