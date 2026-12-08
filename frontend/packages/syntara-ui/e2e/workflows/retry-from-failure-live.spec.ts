@@ -164,8 +164,17 @@ async function openExecutionDetail(app: Page, executionId: string): Promise<void
 }
 
 async function openRetryPanel(app: Page): Promise<void> {
-  const retryToggle = app.getByRole('button', { name: 'Retry' })
-  await expect(retryToggle).toBeVisible()
+  // Wait for the failed badge so the header has the terminal status that unlocks
+  // the split Retry menu (status + mode gate in ExecutionDetailHeaderToolbar).
+  await expect(app.getByTestId('execution-status-badge').getByText('Failed', { exact: true })).toBeVisible()
+  // Use the split-menu test id — getByRole('button', { name: 'Retry' }) also
+  // matches the plain "Retry run" button and opens the full-rerun dialog, so
+  // retry-from-failure-button never appears when the menu was not offered.
+  const retryToggle = app.getByTestId('retry-run-menu-toggle')
+  await expect(
+    retryToggle,
+    'Expected the Retry run split menu for a failed execution; a plain "Retry run" button means retry-from-failure was not offered'
+  ).toBeVisible()
   await retryToggle.click()
   const retryFromFailureButton = app.getByTestId('retry-from-failure-button')
   await expect(retryFromFailureButton).toBeEnabled()
@@ -174,8 +183,11 @@ async function openRetryPanel(app: Page): Promise<void> {
 }
 
 async function selectFailedStepInDetails(app: Page, stepName: string): Promise<void> {
-  await app.getByRole('tab', { name: 'Details' }).click()
-  await app.getByRole('row', { name: new RegExp(stepName) }).click()
+  await app.getByRole('navigation', { name: 'Run details views' }).getByRole('link', { name: 'Details' }).click()
+  await app
+    .getByRole('list', { name: 'Activity list' })
+    .getByRole('listitem', { name: new RegExp(stepName) })
+    .click()
 }
 
 async function clickCanvasStepHeading(
@@ -534,7 +546,9 @@ test.describe('Retry from failure — real backend', () => {
       await openRetryPanel(page)
 
       const panel = page.getByRole('complementary', { name: 'Retry run from failure review' })
-      await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+      await expect(
+        page.getByRole('navigation', { name: 'Run details views' }).getByRole('link', { name: 'Details' })
+      ).toHaveAttribute('aria-current', 'page')
       await expect(panel.getByRole('button', { name: 'Retry 2 steps' })).toBeVisible()
       // Warning is in Run details once the retry target mounts, not in the side panel.
       await expect(page.getByText('Input parameters', { exact: true })).toBeVisible()

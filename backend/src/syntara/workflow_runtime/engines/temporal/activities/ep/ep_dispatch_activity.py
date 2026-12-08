@@ -60,6 +60,26 @@ _CREDENTIAL_BINDINGS_FIELD = "credential_bindings"
 _CREDENTIAL_ID_FIELD = "credential_id"
 
 
+class ExecutionPlaneWorkTerminalError(ApplicationError):
+    """A work item reached a terminal failed/cancelled state synchronously.
+
+    Raised by ``_result_for_work_state`` when the first work-item read (or a
+    read during submission retry) already reports a terminal state, so the
+    work never becomes asynchronous and no completion callback will arrive.
+    Carries the terminal state and the work-item result so callers that own
+    workload-specific audit handling (the AAP workflow dispatch activity)
+    can react before the error propagates. Temporal serializes it as a plain
+    ``ApplicationError`` — the type string and non-retryable flag are
+    unchanged for script activities and workflow error handling.
+    """
+
+    def __init__(self, state: str, result: dict[str, Any], message: str, error_type: str) -> None:
+        """Record the terminal state and the work-item result payload."""
+        super().__init__(message, result, type=error_type, non_retryable=True)
+        self.state = state
+        self.work_result = result
+
+
 def _workload_inputs(input_config: dict[str, Any]) -> dict[str, Any]:
     """Return only fields that belong to the plugin action contract."""
     return {
@@ -71,7 +91,10 @@ def _workload_inputs(input_config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _build_invocation(
-    input_config: dict[str, Any], step_identity: str, credential_recipe_ids: tuple[str, ...]
+    input_config: dict[str, Any],
+    step_identity: str,
+    credential_recipe_ids: tuple[str, ...],
+    input_schema: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the versioned SDK request before AO freezes it for activity retries."""
     explicit_bindings = input_config.get(_CREDENTIAL_BINDINGS_FIELD)
@@ -94,7 +117,12 @@ def _build_invocation(
 
     inputs = _workload_inputs(input_config)
     max_output_bytes = input_config.get(ENGINE_MAX_OUTPUT_BYTES_KEY)
-    if max_output_bytes is not None:
+    # Only Actions whose input contract declares ``max_output_bytes`` (the
+    # script plugins) receive it: other plugins freeze their inputs with
+    # ``additionalProperties: false`` and reject engine-injected keys.
+    if max_output_bytes is not None and (
+        input_schema is None or "max_output_bytes" in (input_schema.get("properties") or {})
+    ):
         inputs["max_output_bytes"] = max_output_bytes
     return {
         "step_revision_id": step_identity,
@@ -182,16 +210,103 @@ def _execution_target_id(execution_profile: ExecutionPlaneExecutionProfile | Non
     return None
 
 
-async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and Temporal retry policy
+async def _delay_after_unavailable(
+    deadline: float,
+    work_item_id: uuid.UUID,
+    retry_delay: float,
+    cause: ExecutionPlaneUnavailableError,
+) -> float:
+    """Sleep before a retry, or fail once the script deadline has passed."""
+    remaining = deadline - asyncio.get_running_loop().time()
+    if remaining <= 0:
+        msg = f"Execution Plane remained unavailable until the script deadline (work_item_id={work_item_id})"
+        raise ApplicationError(msg, type="ExecutionPlaneUnavailable") from cause
+    delay = min(retry_delay, remaining)
+    activity.logger.warning(
+        "Execution Plane unavailable; retrying with the same work_item_id in %.1fs",
+        delay,
+    )
+    await asyncio.sleep(delay)
+    return min(retry_delay * 2, MAX_RETRY_DELAY_SECONDS)
+
+
+def _result_for_work_state(state: str, response: dict[str, Any]) -> dict[str, Any] | None:
+    """Return a completed result, raise on terminal failure, or None while work is still open."""
+    try:
+        WorkItemStatus(state)
+    except ValueError:
+        msg = f"Execution Plane returned unsupported work state '{state}'"
+        raise ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True) from None
+
+    if state == "completed":
+        result = response.get("result")
+        return result if isinstance(result, dict) else {}
+
+    if state in {"failed", "cancelled"}:
+        result = response.get("result") or {}
+        result = result if isinstance(result, dict) else {}
+        error_message = str(result.get("error", "Execution Plane work failed"))
+        error_type = str(result.get("error_type", "ExecutionPlaneWorkFailed"))
+        if state == "cancelled":
+            error_message = "Execution Plane work was cancelled before execution"
+            error_type = "ExecutionPlaneWorkCancelled"
+        raise ExecutionPlaneWorkTerminalError(state, result, error_message, error_type)
+    return None
+
+
+async def _submit_until_accepted(
+    message: MessageEnvelope,
+    work_item_id: uuid.UUID,
+    timeout_seconds: float,
+) -> dict[str, Any] | None:
+    """Retry one identical submission until EP accepts it or reports a terminal state.
+
+    A returned dict is the completed result. None means the work was accepted
+    and completion arrives through the callback path.
+    """
+    settings = get_settings()
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout_seconds
+    retry_delay = INITIAL_RETRY_DELAY_SECONDS
+
+    while True:
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            msg = f"Execution Plane did not accept the script before its deadline (work_item_id={work_item_id})"
+            raise ApplicationError(msg, type="ExecutionPlaneUnavailable")
+
+        try:
+            async with ExecutionPlaneHttpClient(timeout=min(settings.ep_request_timeout_seconds, remaining)) as client:
+                response = await _submit_and_read_work(client, message, work_item_id)
+        except ExecutionPlaneRejectedError as exc:
+            raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
+        except ExecutionPlaneUnavailableError as exc:
+            retry_delay = await _delay_after_unavailable(deadline, work_item_id, retry_delay, exc)
+            continue
+
+        finished = _result_for_work_state(str(response["status"]), response)
+        if finished is not None:
+            return finished
+        activity.logger.info("Script accepted by Execution Plane work_item_id=%s", work_item_id)
+        return None
+
+
+async def _dispatch_to_ep(
     input_config: dict[str, Any],
     output_config: dict[str, str] | None,
     execution_id: uuid.UUID,
     canvas_node_id: str,
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
+    runtime_context_additions: dict[str, object] | None = None,
 ) -> dict[str, Any] | None:
-    """Submit a stable work command and recover existing work after an ambiguous retry."""
-    settings = get_settings()
+    """Submit a stable work command and recover existing work after an ambiguous retry.
+
+    ``runtime_context_additions`` carries plugin-visible context beyond the
+    execution correlation keys (for example, an Action's resolved integration
+    endpoint). Keys must not collide with the correlation keys built by
+    ``_work_runtime_context``.
+    """
     info = activity.info()
     work_item_id = execution_plane_work_item_id(execution_id, info.activity_id)
     selectors = _build_work_execute_selectors(execution_target_id)
@@ -215,11 +330,14 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
         msg = f"No Execution Plane image is configured for Action '{plugin_name}'"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True)
     try:
+        runtime_context = await _work_runtime_context(execution_id, canvas_node_id, info.activity_id)
+        if runtime_context_additions:
+            runtime_context.update(runtime_context_additions)
         message = WorkExecute(
             work_item_id=work_item_id,
-            runtime_context=await _work_runtime_context(execution_id, canvas_node_id, info.activity_id),
+            runtime_context=runtime_context,
             invocation=WorkloadInvocation.model_validate(
-                _build_invocation(input_config, step_identity, credential_recipe_ids)
+                _build_invocation(input_config, step_identity, credential_recipe_ids, input_schema)
             ),
             image=image,
             selectors=selectors,
@@ -234,55 +352,7 @@ async def _dispatch_to_ep(  # noqa: C901, PLR0912, PLR0915 - service handoff and
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
     timeout_seconds = float(input_config.get(ENGINE_TIMEOUT_SECONDS_KEY, 300))
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout_seconds
-    retry_delay = INITIAL_RETRY_DELAY_SECONDS
-
-    while True:
-        remaining = deadline - loop.time()
-        if remaining <= 0:
-            msg = f"Execution Plane did not accept the script before its deadline (work_item_id={work_item_id})"
-            raise ApplicationError(msg, type="ExecutionPlaneUnavailable")
-
-        try:
-            async with ExecutionPlaneHttpClient(timeout=min(settings.ep_request_timeout_seconds, remaining)) as client:
-                response = await _submit_and_read_work(client, message, work_item_id)
-        except ExecutionPlaneRejectedError as exc:
-            raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
-        except ExecutionPlaneUnavailableError as exc:
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                msg = f"Execution Plane remained unavailable until the script deadline (work_item_id={work_item_id})"
-                raise ApplicationError(msg, type="ExecutionPlaneUnavailable") from exc
-            delay = min(retry_delay, remaining)
-            activity.logger.warning(
-                "Execution Plane unavailable; retrying with the same work_item_id in %.1fs",
-                delay,
-            )
-            await asyncio.sleep(delay)
-            retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY_SECONDS)
-            continue
-
-        state = str(response["status"])
-        try:
-            WorkItemStatus(state)
-        except ValueError:
-            msg = f"Execution Plane returned unsupported work state '{state}'"
-            raise ApplicationError(msg, type="ExecutionPlaneProtocolError", non_retryable=True) from None
-
-        if state == "completed":
-            result = response.get("result")
-            return result if isinstance(result, dict) else {}
-        if state in {"failed", "cancelled"}:
-            result = response.get("result") or {}
-            error_message = str(result.get("error", "Execution Plane work failed"))
-            error_type = str(result.get("error_type", "ExecutionPlaneWorkFailed"))
-            if state == "cancelled":
-                error_message = "Execution Plane work was cancelled before execution"
-                error_type = "ExecutionPlaneWorkCancelled"
-            raise ApplicationError(error_message, result, type=error_type, non_retryable=True)
-        activity.logger.info("Script accepted by Execution Plane work_item_id=%s", work_item_id)
-        return None
+    return await _submit_until_accepted(message, work_item_id, timeout_seconds)
 
 
 async def _execute_script_activity(

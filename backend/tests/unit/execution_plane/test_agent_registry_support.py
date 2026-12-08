@@ -96,6 +96,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
                 manifest="excluded-manifest",
                 resolved_execution="excluded-resolved-execution",
                 image_reference="excluded-image-reference",
+                integration_type_id="excluded-integration-type-id",
                 updated_at="excluded-updated-at",
             )
             self.rows: list[dict[str, Any]] = []
@@ -109,8 +110,14 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
             self.upsert = {"index_elements": index_elements, "set_": set_}
             return self
 
-    statement = Statement()
-    monkeypatch.setattr(seeder, "insert", lambda _model: statement)
+    statements: list[Statement] = []
+
+    def fake_insert(_model: object) -> Statement:
+        statement = Statement()
+        statements.append(statement)
+        return statement
+
+    monkeypatch.setattr(seeder, "insert", fake_insert)
     monkeypatch.setattr(
         seeder,
         "get_settings",
@@ -121,7 +128,13 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
 
     await seeder.seed_execution_plane_plugins(cast("AsyncSession", session))
 
-    assert {row["name"] for row in statement.rows} == {"script-python", "script-bash", "ao-task-agent"}
+    # The seeder upserts integration types, credential recipes, then plugin Actions.
+    assert len(statements) == 3
+    integration_statement, recipe_statement, statement = statements
+    assert [row["integration_type_id"] for row in integration_statement.rows] == ["syntara.aap"]
+    assert [row["credential_recipe_id"] for row in recipe_statement.rows] == ["syntara.aap.credential"]
+
+    assert {row["name"] for row in statement.rows} == {"script-python", "script-bash", "ao-task-agent", "aap-wf"}
     by_name = {row["name"]: row for row in statement.rows}
     assert by_name["script-python"]["image_reference"] == "registry.example/python@sha256:" + "b" * 64
     assert by_name["script-bash"]["resolved_execution"] is None
@@ -129,8 +142,11 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     assert by_name["ao-task-agent"]["resolved_execution"]["bindings"][0]["step_identity"] == (
         "syntara.ao-task-agent.ao-task-agent"
     )
+    assert by_name["aap-wf"]["resolved_execution"] is None
     assert statement.upsert["set_"]["resolved_execution"] == "excluded-resolved-execution"
-    session.exec.assert_awaited_once_with(statement)
+    for seeded_statement in statements:
+        session.exec.assert_any_await(seeded_statement)
+    assert session.exec.await_count == 3
     session.commit.assert_awaited_once()
 
 
