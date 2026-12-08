@@ -169,7 +169,6 @@ git diff "$BASE" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
 | **New API endpoints have mock handlers**        | `frontend/packages/syntara-mock-api/src/handlers.ts`; note an exception if the backend has not merged yet               |
 | **New resources have role-aware `can_i` mocks** | Responses for all 4 roles (admin, viewer, auditor, user); `useCanI` mocks include `isError: false`                      |
 | **New shared components have stories**          | `Syn*` components in `frontend/packages/syntara-ui/src/components/` have Storybook stories                              |
-| **UI PRs include screenshots**                  | Screenshots or recordings of the key states are in the PR description                                                   |
 | **Unrelated snapshot changes explained**        | Visual-regression changes for unrelated pages need an explanation                                                       |
 | **Visual regression uses stable data**          | Baselines use deterministic mock data — no timestamps, random IDs, or flaky API state                                   |
 | **No new lint warnings**                        | `npm run check` may pass while printing warnings; run `npm run lint` and flag any new warnings on changed lines       |
