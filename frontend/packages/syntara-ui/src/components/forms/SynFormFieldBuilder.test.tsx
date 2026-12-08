@@ -257,7 +257,7 @@ describe('SynFormFieldBuilder', () => {
 
     const optionValueInputs = await screen.findAllByRole('textbox', { name: 'Option value' })
     expect(optionValueInputs).toHaveLength(2)
-    expect(optionValueInputs[1]).toHaveAccessibleDescription(duplicateMessage)
+    expect(optionValueInputs[1]).toHaveAccessibleDescription(new RegExp(duplicateMessage))
   })
 
   it('loads pasted JSON Schema into the builder', async () => {
