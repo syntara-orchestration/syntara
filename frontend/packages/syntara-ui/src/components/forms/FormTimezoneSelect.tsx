@@ -24,6 +24,10 @@ type FormTimezoneSelectProps = Readonly<{
   onChange: (timezone: string) => void
   /** Disables the selector and its clear action. */
   isDisabled?: boolean
+  /** Validation state for the timezone input. */
+  validated?: 'error' | 'default'
+  /** ID of the helper text describing a validation error. */
+  describedBy?: string
   /** Accessible name for the timezone input and select. */
   ariaLabel?: string
 }>
@@ -33,6 +37,8 @@ export function FormTimezoneSelect({
   value,
   onChange,
   isDisabled,
+  validated = 'default',
+  describedBy,
   ariaLabel = 'Time zone',
 }: FormTimezoneSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
@@ -70,6 +76,7 @@ export function FormTimezoneSelect({
         isExpanded={isOpen}
         isFullWidth
         isDisabled={isDisabled}
+        status={validated === 'error' ? 'danger' : undefined}
         aria-label={ariaLabel}
       >
         <TextInputGroup isPlain isDisabled={isDisabled}>
@@ -90,6 +97,10 @@ export function FormTimezoneSelect({
             }}
             placeholder="Select time zone"
             aria-label={ariaLabel}
+            inputProps={{
+              'aria-invalid': validated === 'error' || undefined,
+              'aria-describedby': describedBy,
+            }}
             autoComplete="off"
             innerRef={inputRef}
           />
@@ -112,7 +123,7 @@ export function FormTimezoneSelect({
         </TextInputGroup>
       </MenuToggle>
     ),
-    [ariaLabel, filter, id, isDisabled, isOpen, onChange, value]
+    [ariaLabel, describedBy, filter, id, isDisabled, isOpen, onChange, validated, value]
   )
 
   return (

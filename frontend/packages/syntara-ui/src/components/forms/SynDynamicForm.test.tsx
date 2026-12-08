@@ -119,6 +119,37 @@ describe('SynDynamicForm', () => {
     })
   })
 
+  it('exposes date field errors on each included component and links the helper text', async () => {
+    const user = userEvent.setup()
+    const definition = parseFormDefinition({
+      fields: [
+        {
+          type: FormFieldTypeEnum.DATE,
+          value_name: 'appointment',
+          label: 'Appointment',
+          required: true,
+          include_date: true,
+          include_time: true,
+          include_timezone: true,
+        },
+      ],
+    })
+
+    renderWithQueryClient(<SynDynamicForm definition={definition} onSubmit={vi.fn()} submitLabel="Send" />)
+
+    await user.click(screen.getByRole('button', { name: 'Send' }))
+
+    const inputs = [
+      screen.getByRole('textbox', { name: 'Appointment date' }),
+      screen.getByRole('textbox', { name: 'Appointment time' }),
+      screen.getByRole('textbox', { name: 'Appointment time zone' }),
+    ]
+    for (const input of inputs) {
+      await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'))
+      expect(input).toHaveAccessibleDescription(/required/i)
+    }
+  })
+
   it('rejects whitespace-only required text fields', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn()

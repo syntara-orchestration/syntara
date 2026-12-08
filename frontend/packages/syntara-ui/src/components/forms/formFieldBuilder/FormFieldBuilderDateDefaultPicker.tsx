@@ -26,7 +26,10 @@ type FormFieldBuilderDateDefaultPickerProps = {
   labelHelp?: ReactElement
 }
 
-function getDefaultComponentsError(value: unknown, included: DateComponentName[]): string | undefined {
+function getDefaultComponentsError(
+  value: unknown,
+  included: DateComponentName[]
+): { message: string; invalidComponents: DateComponentName[] } | undefined {
   if (value == null) {
     return undefined
   }
@@ -45,7 +48,14 @@ function getDefaultComponentsError(value: unknown, included: DateComponentName[]
     extra.length > 0 ? `Default supplies ${extra.join(', ')}, which this field does not collect` : undefined,
   ].filter((message): message is string => message !== undefined)
 
-  return messages.length > 0 ? messages.join('. ') : undefined
+  if (messages.length === 0) {
+    return undefined
+  }
+
+  const invalidComponents = DATE_COMPONENT_NAMES.filter(
+    (component) => missing.includes(component) || extra.includes(component)
+  )
+  return { message: messages.join('. '), invalidComponents }
 }
 
 export function FormFieldBuilderDateDefaultPicker({
@@ -72,6 +82,10 @@ export function FormFieldBuilderDateDefaultPicker({
         render={({ field: rhfField, fieldState }) => {
           const value = coerceDateValueShape(rhfField.value)
           const componentsError = getDefaultComponentsError(rhfField.value, included)
+          const errorMessage = componentsError?.message
+          const hasError = Boolean(fieldState.error ?? errorMessage)
+          const invalidComponents = componentsError?.invalidComponents ?? (fieldState.error ? included : [])
+          const errorId = `${idPrefix}-default-error`
 
           return (
             <>
@@ -86,12 +100,14 @@ export function FormFieldBuilderDateDefaultPicker({
                 onBlur={rhfField.onBlur}
                 idPrefix={`${idPrefix}-default`}
                 isDisabled={isDisabled}
-                validated={fieldState.error || componentsError ? 'error' : 'default'}
+                validated={hasError ? 'error' : 'default'}
+                invalidComponents={invalidComponents}
+                describedBy={hasError ? errorId : undefined}
                 dateAriaLabel={FORM_FIELD_BUILDER_INITIAL_ANSWER_DATE_ARIA_LABEL}
                 timeAriaLabel="Initial answer time"
                 timezoneAriaLabel="Initial answer time zone"
               />
-              <FormFieldError message={componentsError} error={fieldState.error} />
+              <FormFieldError id={errorId} message={errorMessage} error={fieldState.error} />
             </>
           )
         }}

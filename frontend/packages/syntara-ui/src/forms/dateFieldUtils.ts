@@ -46,6 +46,23 @@ export function includedDateComponents(field: DateFormField): DateComponentName[
   return DATE_COMPONENT_NAMES.filter((name) => included[name])
 }
 
+/** Return the date sub-components that should show an error for a field error. */
+export function getInvalidDateComponents(
+  hasError: boolean,
+  value: DateValueShape | null | undefined,
+  included: readonly DateComponentName[]
+): DateComponentName[] {
+  if (!hasError) {
+    return []
+  }
+
+  const missing = included.filter((name) => {
+    const componentValue = value?.[name]
+    return componentValue == null || componentValue === ''
+  })
+  return missing.length > 0 ? missing : [...included]
+}
+
 /** Drop default parts that are no longer collected. Returns null when nothing remains. */
 function pruneDateValueForIncludes(
   value: DateValueShape | null | undefined,
