@@ -25,6 +25,7 @@ async def test_create_update_delete_and_recreate_submit_ep_commands(
     auth_client: AsyncClient,
     http_bearer_token_credential_id: UUID,
     ep_cluster_commands: list[MessageEnvelope],
+    sample_ca_cert: str,
 ) -> None:
     payload = {
         "name": "test-cluster",
@@ -32,6 +33,7 @@ async def test_create_update_delete_and_recreate_submit_ep_commands(
         "configuration": {
             "integration_type": "openshift",
             "base_url": "https://api.example.com:6443",
+            "ca_certificate": sample_ca_cert,
         },
         "management_credential_id": str(http_bearer_token_credential_id),
         "scope": "global",
@@ -79,6 +81,7 @@ async def test_ep_failure_rolls_back_entire_update_and_audits_failure(
     monkeypatch: pytest.MonkeyPatch,
     test_db_session_factory: async_sessionmaker[AsyncSession],
     ep_cluster_commands: list[MessageEnvelope],
+    sample_ca_cert: str,
     *,
     failure: str,
 ) -> None:
@@ -90,6 +93,7 @@ async def test_ep_failure_rolls_back_entire_update_and_audits_failure(
             "configuration": {
                 "integration_type": "openshift",
                 "base_url": "https://api.example.com:6443",
+                "ca_certificate": sample_ca_cert,
             },
             "management_credential_id": str(http_bearer_token_credential_id),
         },

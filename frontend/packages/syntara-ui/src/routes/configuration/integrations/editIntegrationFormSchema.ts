@@ -151,7 +151,7 @@ export function buildConfiguration(integrationType: string, values: EditIntegrat
       base_url: values.base_url ?? '',
       allow_http: false,
       insecure_skip_tls_verify: false,
-      ca_certificate: values.ca_certificate,
+      ca_certificate: values.ca_certificate ?? '',
     }
   }
   return { integration_type: 'mcp_server' as const, base_url: values.base_url ?? '', ...securityFields(values) }

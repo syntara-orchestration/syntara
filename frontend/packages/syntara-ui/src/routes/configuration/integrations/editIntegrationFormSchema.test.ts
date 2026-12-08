@@ -447,7 +447,9 @@ describe('buildConfiguration', () => {
       expect(config).toEqual({
         integration_type: 'openshift',
         base_url: '',
-        ...expectedSecurityDefaults,
+        allow_http: false,
+        insecure_skip_tls_verify: false,
+        ca_certificate: '',
       })
     })
   })

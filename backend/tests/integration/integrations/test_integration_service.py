@@ -133,6 +133,7 @@ class TestCreateIntegration:
         test_db_session: AsyncSession,
         integration_service: IntegrationService,
         credential_factory,
+        sample_ca_cert: str,
     ) -> None:
         ct = await credential_factory.create_type("HTTP Bearer Token")
         project = await credential_factory.create_project()
@@ -145,6 +146,7 @@ class TestCreateIntegration:
                 configuration={
                     "integration_type": "openshift",
                     "base_url": "https://api.example.com:6443",
+                    "ca_certificate": sample_ca_cert,
                 },
                 management_credential_id=credential.id,
             )
@@ -162,6 +164,7 @@ class TestCreateIntegration:
         test_db_session: AsyncSession,
         integration_service: IntegrationService,
         credential_factory,
+        sample_ca_cert: str,
     ) -> None:
         credential_type = await credential_factory.create_type("HTTP Bearer Token")
         project = await credential_factory.create_project()
@@ -172,6 +175,7 @@ class TestCreateIntegration:
             configuration={
                 "integration_type": "openshift",
                 "base_url": "https://api.example.com:6443",
+                "ca_certificate": sample_ca_cert,
             },
             management_credential_id=credential.id,
         )
@@ -758,6 +762,7 @@ class TestCredentialTypeValidation:
         test_db_session: AsyncSession,
         integration_service: IntegrationService,
         credential_factory,
+        sample_ca_cert: str,
         integration_type: IntegrationType,
         credential_type_name: str,
         configuration: dict[str, object],
@@ -765,6 +770,8 @@ class TestCredentialTypeValidation:
         ct = await credential_factory.create_type(credential_type_name)
         project = await credential_factory.create_project()
         cred = await credential_factory.create(ct, project)
+        if integration_type == IntegrationType.OPENSHIFT:
+            configuration["ca_certificate"] = sample_ca_cert
 
         created = await integration_service.create_integration(
             IntegrationCreate(

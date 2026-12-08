@@ -1629,12 +1629,11 @@ components:
           description: Disable TLS certificate verification for connections to this integration.
           default: false
         ca_certificate:
-          anyOf:
-            - type: string
-            - type: 'null'
+          type: string
           title: Ca Certificate
-          description: PEM-encoded CA certificate to trust for this integration's TLS connections.
+          description: PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.
       required:
+        - ca_certificate
         - base_url
       title: OpenShiftConfiguration
       type: object
