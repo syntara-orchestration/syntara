@@ -226,9 +226,9 @@ async def seed_execution_plane_plugins(session: AsyncSession) -> None:
 
 
 async def _seed_http_credentials(session: AsyncSession) -> None:
-    """Install the HTTP integration and recipe in the Action seed transaction."""
+    """Install the HTTP credential type and recipe in the Action seed transaction."""
     for model, filename, identity_field in (
-        (ExecutionPlaneIntegrationType, "http-integration.yaml", "integration_type_id"),
+        (ExecutionPlaneIntegrationType, "http-credential-type.yaml", "integration_type_id"),
         (ExecutionPlaneCredentialRecipe, "http-bearer.yaml", "credential_recipe_id"),
     ):
         manifest = yaml.safe_load(files("syntara.execution_plane.registry.manifests").joinpath(filename).read_text())

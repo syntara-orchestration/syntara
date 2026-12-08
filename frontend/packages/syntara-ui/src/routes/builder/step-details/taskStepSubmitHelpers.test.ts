@@ -439,7 +439,6 @@ it('preserves EP HTTP configuration and unedited query parameters through save a
       type: 'execution_target' as const,
       execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
     },
-    integration_id: '550e8400-e29b-41d4-a716-446655440001',
     credential_bindings: [
       { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
     ],
@@ -461,7 +460,6 @@ it('preserves EP HTTP configuration and unedited query parameters through save a
       type: 'execution_target' as const,
       execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
     },
-    integration_id: '550e8400-e29b-41d4-a716-446655440001',
     credential_bindings: [
       { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
     ],
@@ -471,6 +469,5 @@ it('preserves EP HTTP configuration and unedited query parameters through save a
   expect(updated.parameters).not.toHaveProperty('body')
   const reopened = buildRegistryActionInitialData(ExecutorTypeEnum.HTTP_REQUEST, updated.parameters, task)
   expect(reopened.execution_target_id).toBe('550e8400-e29b-41d4-a716-446655440000')
-  expect(reopened.integration_id).toBe('550e8400-e29b-41d4-a716-446655440001')
   expect(reopened.credential_bindings).toEqual(parameters.credential_bindings)
 })

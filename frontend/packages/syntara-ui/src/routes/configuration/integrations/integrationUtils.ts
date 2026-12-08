@@ -2,7 +2,7 @@ import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationTypeEnum, LLMProviderHintEnum } from '@syntara/contracts'
 import { z } from 'zod'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
+type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 const integrationTypeSchema = z.discriminatedUnion('integration_type', [
   z.object({ integration_type: z.literal(IntegrationTypeEnum.MCP_SERVER) }),

@@ -33,7 +33,6 @@ type InitialModelSelection = IntegrationsAPI.components['schemas']['InitialModel
 
 export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreateIntegrationOptions) {
   const { mutateAsync: createIntegration } = integrationsClient.useMutation('post', '/integrations')
-  const { mutateAsync: createHttpIntegration } = integrationsClient.useMutation('post', '/http_integrations')
   const { syncAssignments } = useProjectAssignmentSync()
   const queryClient = useQueryClient()
   const { showAlert } = useAlerts()
@@ -93,7 +92,7 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
                 formData.integration_type === IntegrationTypeEnum.MCP_SERVER ? (discoveredTools ?? null) : null,
               discovered_models: discoveredModels ?? null,
             }
-            const { integration_type, configuration } = formData
+            const { integration_type } = formData
             const created =
               integration_type === IntegrationTypeEnum.HTTP
                 ? await createHttpIntegration({ body: { ...fields, integration_type, configuration } })
@@ -103,7 +102,7 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
 
             if (formData.scope === 'project' && formData.project_ids.length > 0 && created.id) {
               const result = await syncAssignments(created.id, [], formData.project_ids)
-              await queryClient.invalidateQueries({ queryKey: ['get', '/integration_catalog/{integration_id}'] })
+              await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}'] })
               await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}/projects'] })
               if (result.errors.length > 0) {
                 showAlert({
@@ -132,6 +131,6 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
         })()
       )
     },
-    [createIntegration, createHttpIntegration, syncAssignments, queryClient, handleError, showAlert, onBeforeNavigate]
+    [createIntegration, syncAssignments, queryClient, handleError, showAlert, onBeforeNavigate]
   )
 }

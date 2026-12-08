@@ -4,14 +4,6 @@ import * as T from './integrationFieldHelpText'
 
 /** Pre-built labelHelp elements for integration forms. */
 export const integrationHelp = {
-  httpOrigin: createFieldHelp(
-    'HTTPS origin',
-    'The trusted HTTPS scheme, host and optional port. Do not include a path, query, fragment or URL credentials.'
-  ),
-  httpBearerCredential: createFieldHelp(
-    'Bearer credential',
-    'Used for connection checks and HTTP steps targeting this trusted HTTPS origin.'
-  ),
   integrationType: createFieldHelp('Integration type', T.INTEGRATION_TYPE_HELP),
   name: createFieldHelp('Name', T.NAME_HELP),
   /** MCP / non-LLM create+edit use this visible label; body matches Name help. */

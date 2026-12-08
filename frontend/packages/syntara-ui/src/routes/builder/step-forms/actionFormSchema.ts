@@ -58,7 +58,6 @@ const apiActionSchema = z.object({
   body: z.string().optional(),
   parameters: z.string().optional(),
   credential_id: z.string().optional(),
-  integration_id: z.uuid().optional(),
   credential_bindings: z.array(z.object({ credential_recipe_id: z.string(), credential_ref: z.uuid() })).optional(),
   affinity: z.enum([ScriptAffinityEnum.NONE, ScriptAffinityEnum.REQUIRED_TARGET]).default(ScriptAffinityEnum.NONE),
   execution_target_id: z.uuid('Select a valid execution target').optional(),
@@ -68,20 +67,6 @@ const apiActionSchema = z.object({
 export const actionFormSchema = z
   .discriminatedUnion('executor', [pythonScriptActionSchema, bashScriptActionSchema, apiActionSchema])
   .superRefine((data, context) => {
-    if (data.executor === ExecutorTypeEnum.HTTP_REQUEST && data.affinity === ScriptAffinityEnum.REQUIRED_TARGET) {
-      if (data.credential_id)
-        context.addIssue({
-          code: 'custom',
-          path: ['credential_id'],
-          message: 'Use an HTTP integration for execution plane authentication',
-        })
-      if (data.integration_id && data.credential_bindings?.length !== 1)
-        context.addIssue({
-          code: 'custom',
-          path: ['integration_id'],
-          message: 'Select an integration with a bearer credential',
-        })
-    }
     if (data.affinity === ScriptAffinityEnum.REQUIRED_TARGET && !data.execution_target_id?.trim()) {
       context.addIssue({
         code: 'custom',

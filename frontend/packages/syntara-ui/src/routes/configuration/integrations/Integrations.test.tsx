@@ -980,7 +980,7 @@ describe('Integrations Component', () => {
 
       expect(integrationsClient.useQuery).toHaveBeenCalledWith(
         'get',
-        '/integration_catalog',
+        '/integrations',
         expect.objectContaining({
           params: expect.objectContaining({
             query: expect.objectContaining({

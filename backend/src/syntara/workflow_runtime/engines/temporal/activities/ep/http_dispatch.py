@@ -1,4 +1,4 @@
-"""Opt-in HTTP dispatch through the installed Execution Plane Action."""
+"""Submit an explicitly selected HTTP request to its registered Action."""
 
 from typing import Any
 from urllib.parse import urlsplit
@@ -7,47 +7,33 @@ from uuid import UUID
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from syntara.core.database.session import AsyncSessionLocal
-from syntara.execution_plane.commands.errors import CommandResourceStateError
-from syntara.execution_plane.http_credentials import HTTP_BEARER_RECIPE, authorize_http_binding
 from syntara.execution_plane.http_results import project_http_error, project_http_result
-from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
+from syntara.execution_plane.registry.constants import HTTP_BEARER_RECIPE
 from syntara.workflow_core.models import APIExecutorParameters, ExecutionTargetProfile
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import _dispatch_to_ep
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
-from syntara.workflows.models.execution import Execution
-
-
-def is_uncredentialed_http(inputs: dict[str, Any]) -> bool:
-    """Identify credential forms unsupported by the HTTP EP contract."""
-    if any(
-        inputs.get(key) for key in ("credential_id", "credential_bindings", "credential_name", "_resolved_credentials")
-    ):
-        return False
-    if isinstance(inputs.get("url"), str):
-        try:
-            if urlsplit(inputs["url"]).username is not None:
-                return False
-        except ValueError:
-            return False
-    headers = inputs.get("headers") or {}
-    return not any(
-        str(name).lower() in {"authorization", "proxy-authorization", "cookie", "x-api-key"} for name in headers
-    )
 
 
 def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
-    """Convert only the public HTTP contract, never resolved credential payloads."""
-    if not is_uncredentialed_http(inputs):
-        message = (
-            "HTTP EP requires an authorized integration bearer binding; inline and legacy credentials are unsupported"
-        )
-        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    """Copy only fields declared by the HTTP Action's public input schema."""
+    try:
+        if urlsplit(str(inputs.get("url", ""))).username is not None:
+            message = "HTTP EP does not accept credentials embedded in the request URL"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    except ValueError:
+        message = "HTTP EP request URL is invalid"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
+
     result = {key: inputs[key] for key in ("url", "method", "body", "follow_redirects") if key in inputs}
     for field in ("headers", "query_params"):
         values = inputs.get(field) or {}
         if not isinstance(values, dict) or any(not isinstance(value, str) for value in values.values()):
             message = f"HTTP {field} values must be strings for EP"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+        if field == "headers" and any(
+            str(name).lower() in {"authorization", "proxy-authorization", "cookie", "x-api-key"} for name in values
+        ):
+            message = "HTTP EP authentication must use a stored credential binding"
             raise ApplicationError(message, type="ConfigError", non_retryable=True)
         result[field] = values
     timeout = inputs.get(ENGINE_TIMEOUT_SECONDS_KEY, 30)
@@ -56,23 +42,32 @@ def http_workload_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-async def _http_endpoint(config: APIExecutorParameters, execution_id: UUID) -> str | None:
-    """Resolve an authorized integration using the persisted execution project."""
-    if config.integration_id is None and not config.credential_bindings:
-        return None
-    if config.integration_id is None:
-        message = "Credentialed HTTP requires an integration"
+def _http_target_id(config: APIExecutorParameters) -> UUID:
+    """Validate the selected HTTP execution target."""
+    if not isinstance(config.execution_profile, ExecutionTargetProfile):
+        message = "HTTP EP requires an execution target"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
-    async with AsyncSessionLocal() as session:
-        execution = await session.get(Execution, execution_id)
-        if execution is None:
-            message = "Execution does not exist"
-            raise ApplicationError(message, type="ConfigError", non_retryable=True)
-        try:
-            return await authorize_http_binding(session, config, execution.project_id)
-        except (CommandResourceStateError, IntegrationCredentialNotFoundError) as error:
-            message = "HTTP integration or credential binding is not authorized"
-            raise ApplicationError(message, type="ConfigError", non_retryable=True) from error
+    if not config.url:
+        message = "HTTP EP requires a public URL"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    return config.execution_profile.execution_target_id
+
+
+def _bound_http_inputs(inputs: dict[str, Any], config: APIExecutorParameters) -> dict[str, Any]:
+    """Add HTTP executor values and standard credential bindings to Action inputs."""
+    workload_inputs = http_workload_inputs(inputs)
+    workload_inputs.update(url=config.url, method=config.method.value, body=config.body)
+    if config.credential_bindings or config.credential_id:
+        workload_inputs["credential_name"] = HTTP_BEARER_RECIPE
+    if config.credential_bindings:
+        workload_inputs["credential_bindings"] = [
+            binding.model_dump(mode="json") for binding in config.credential_bindings
+        ]
+    if config.credential_id:
+        # Keep compatibility with existing HTTP workflow definitions. The shared
+        # dispatcher converts this legacy single credential into the Action's recipe binding.
+        workload_inputs["credential_id"] = config.credential_id
+    return workload_inputs
 
 
 async def dispatch_http_to_ep(
@@ -82,42 +77,27 @@ async def dispatch_http_to_ep(
     config: APIExecutorParameters,
     canvas_node_id: str | None = None,
 ) -> dict[str, Any]:
-    """Execute an explicitly selected HTTP target without a native fallback."""
-    if not isinstance(config.execution_profile, ExecutionTargetProfile):
-        message = "HTTP EP requires an execution target"
-        raise ApplicationError(message, type="ConfigError", non_retryable=True)
-    if not config.url:
-        message = "HTTP EP requires a public URL"
-        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+    """Execute an explicitly selected HTTP Action with ordinary credential bindings."""
+    target_id = _http_target_id(config)
     try:
         execution_uuid = UUID(execution_id)
     except ValueError:
         message = "Invalid execution ID"
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
-    endpoint = await _http_endpoint(config, execution_uuid)
-    public_inputs = dict(inputs)
-    if endpoint is not None:
-        public_inputs.pop("credential_bindings", None)
-    workload_inputs = http_workload_inputs(public_inputs)
-    if endpoint is not None:
-        workload_inputs["credential_name"] = HTTP_BEARER_RECIPE
-        workload_inputs["credential_bindings"] = [
-            binding.model_dump(mode="json") for binding in config.credential_bindings
-        ]
-    # Use validated model defaults and enum values, not the unvalidated activity payload.
-    workload_inputs.update(url=config.url, method=config.method.value, body=config.body)
-    http_context: dict[str, object] = {"httpEndpoint": endpoint} if endpoint is not None else {}
+
+    workload_inputs = _bound_http_inputs(inputs, config)
+    runtime_context: dict[str, object] = {}
     if inputs.get("_http_request_retries_v1") is True:
-        http_context["httpRequestRetries"] = True
+        runtime_context["httpRequestRetries"] = True
     try:
         result = await _dispatch_to_ep(
             workload_inputs,
-            None,
+            output_config,
             execution_uuid,
             canvas_node_id or activity.info().activity_id,
-            config.execution_profile.execution_target_id,
+            target_id,
             "http-request",
-            runtime_context_additions=http_context or None,
+            runtime_context_additions=runtime_context or None,
         )
     except ApplicationError as error:
         mapped_error = project_http_error(error, output_config)

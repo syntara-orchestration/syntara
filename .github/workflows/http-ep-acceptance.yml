@@ -15,7 +15,7 @@ on:
       execution_target_id:
         type: string
         required: true
-      integration_id:
+      credential_id:
         type: string
         required: true
     secrets:
@@ -43,8 +43,8 @@ on:
         description: Ready HTTP execution target UUID
         type: string
         required: true
-      integration_id:
-        description: HTTP integration UUID with the fixture bearer credential
+      credential_id:
+        description: Project credential UUID containing the fixture bearer token
         type: string
         required: true
 permissions:
@@ -63,7 +63,7 @@ jobs:
       EP_API_URL: ${{ inputs.ep_url }}
       E2E_HTTP_BASE_URL: ${{ inputs.fixture_url }}
       E2E_HTTP_TARGET_ID: ${{ inputs.execution_target_id }}
-      E2E_HTTP_INTEGRATION_ID: ${{ inputs.integration_id }}
+      E2E_HTTP_CREDENTIAL_ID: ${{ inputs.credential_id }}
       ADMIN_PASSWORD: ${{ secrets.HTTP_EP_ADMIN_PASSWORD }}
       EP_SERVICE_TOKEN: ${{ secrets.HTTP_EP_SERVICE_TOKEN }}
       EP_CA_PEM: ${{ secrets.HTTP_EP_CA_PEM }}

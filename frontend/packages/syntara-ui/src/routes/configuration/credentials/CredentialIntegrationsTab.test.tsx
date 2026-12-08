@@ -214,7 +214,7 @@ describe('CredentialIntegrationsTab', () => {
 
     render(<CredentialIntegrationsTab credentialId="test-credential-123" />, { wrapper })
 
-    expect(integrationsClient.useQuery).toHaveBeenCalledWith('get', '/integration_catalog', {
+    expect(integrationsClient.useQuery).toHaveBeenCalledWith('get', '/integrations', {
       params: { query: { management_credential_id: 'test-credential-123' } },
     })
   })

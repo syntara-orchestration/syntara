@@ -67,7 +67,7 @@ def _start(
     method: str = "GET",
     max_retries: int = 0,
     loop: bool = False,
-    binding: tuple[str, str] | None = None,
+    binding: str | None = None,
 ) -> tuple[str, str]:
     base, target = fixture
     marker = uuid4().hex
@@ -75,10 +75,7 @@ def _start(
     if use_ep:
         parameters["execution_profile"] = {"type": "execution_target", "execution_target_id": target}
     if binding is not None:
-        parameters["integration_id"] = binding[0]
-        parameters["credential_bindings"] = [
-            {"credential_recipe_id": "syntara.http.bearer", "credential_ref": binding[1]}
-        ]
+        parameters["credential_bindings"] = [{"credential_recipe_id": "syntara.http.bearer", "credential_ref": binding}]
     name = f"http-acceptance-{marker[:8]}"
     definition: dict[str, Any] = {
         "name": name,
@@ -248,12 +245,12 @@ def test_http_ep_loop_correlates_each_occurrence(ao_client, ep_client, http_fixt
 def test_http_ep_bearer_callback_reaches_authorized_fixture(
     ao_client, ep_client, http_fixture, http_workflows, *, loop
 ):
-    integration_id = os.environ.get("E2E_HTTP_INTEGRATION_ID")
-    if not integration_id:
+    credential_id = os.environ.get("E2E_HTTP_CREDENTIAL_ID")
+    if not credential_id:
         if os.environ.get("E2E_HTTP_REQUIRED") == "1":
-            pytest.fail("Set E2E_HTTP_INTEGRATION_ID for required bearer acceptance")
-        pytest.skip("Set E2E_HTTP_INTEGRATION_ID for live bearer acceptance")
-    binding = ao_client.get_http_integration_binding(str(UUID(integration_id)))
+            pytest.fail("Set E2E_HTTP_CREDENTIAL_ID for required bearer acceptance")
+        pytest.skip("Set E2E_HTTP_CREDENTIAL_ID for live bearer acceptance")
+    binding = str(UUID(credential_id))
     execution_id, marker = _start(ao_client, http_workflows, http_fixture, "/bearer-check", loop=loop, binding=binding)
     execution = _wait_terminal(ao_client, execution_id)
     assert execution["status"] == "completed", "Credentialed HTTP execution did not complete"

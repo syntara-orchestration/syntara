@@ -248,19 +248,6 @@ function getTypeConfig(
   const isAAP = integrationType === IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM
   const isOpenShift = integrationType === IntegrationTypeEnum.OPENSHIFT
 
-  if (integrationType === IntegrationTypeEnum.HTTP) {
-    return {
-      nameLabel: 'Name',
-      namePlaceholder: 'Public API',
-      nameLabelHelp: integrationHelp.name,
-      showProviderHint: false,
-      hideBaseUrl: false,
-      requireBaseUrl: true,
-      baseUrlLabel: 'HTTPS origin',
-      baseUrlPlaceholder: 'https://api.example.com',
-      baseUrlLabelHelp: integrationHelp.httpOrigin,
-    }
-  }
   if (isLLM) {
     return {
       nameLabel: 'Name',
@@ -437,14 +424,15 @@ export function IntegrationDetailsStep({
           />
         )}
 
-        {isOpenShift && (
+        {isOpenShift ? (
           <CaCertificateField<IntegrationFormData, 'configuration.ca_certificate'>
             name="configuration.ca_certificate"
             fieldId="ca-certificate"
             isRequired
           />
+        ) : (
+          <SecurityFields />
         )}
-        {!isOpenShift && integrationType !== IntegrationTypeEnum.HTTP && <SecurityFields />}
 
         {isOpenShift ? (
           <ExecutionPlaneScopeField fieldId="integration-scope" />

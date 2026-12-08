@@ -29,7 +29,7 @@ import { detachPromise } from '../../../utils/detachPromise'
 
 import styles from './IntegrationDetail.module.css'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
+type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 type IntegrationResourcesTabProps = Readonly<{
   integrationId: string

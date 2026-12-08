@@ -30,7 +30,7 @@ import { useIsVersionView } from '../VersionViewContext'
 
 import { actionFormSchema, type ActionFormData, type ActionFormValues } from './actionFormSchema'
 import { HttpCredentialSection, HttpUrlField } from './httpCredentialSection'
-import { HttpExecutionIntegration } from './HttpExecutionIntegration'
+import { HttpExecutionCredential } from './HttpExecutionCredential'
 import { KeyValueFields } from './KeyValueFields'
 import { ScriptExecutionTab } from './ScriptExecutionTab'
 import { ActivityNameField } from './shared/ActivityNameField'
@@ -339,7 +339,7 @@ function ActionFormFields({
   ) : (
     <Stack hasGutter>
       <ScriptExecutionTab isHttp />
-      <HttpExecutionIntegration projectId={projectId} />
+      <HttpExecutionCredential projectId={projectId} />
     </Stack>
   )
   // Script timeout defaults are shared by both runtime images in the settings API.
@@ -389,10 +389,6 @@ export function ActionStepForm(props: Readonly<ActionStepFormProps>) {
       requiresApproval: props.initialData?.requiresApproval,
       credential_id: data.executor === ExecutorTypeEnum.HTTP_REQUEST ? data.credential_id : undefined,
       affinity: data.affinity,
-      integration_id:
-        data.executor === ExecutorTypeEnum.HTTP_REQUEST && data.affinity === ScriptAffinityEnum.REQUIRED_TARGET
-          ? data.integration_id
-          : undefined,
       credential_bindings:
         data.executor === ExecutorTypeEnum.HTTP_REQUEST && data.affinity === ScriptAffinityEnum.REQUIRED_TARGET
           ? data.credential_bindings

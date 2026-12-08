@@ -351,7 +351,6 @@ function RequiredTargetFields({
   const handleClearUnavailableTarget = useCallback(() => {
     if (isHttp) {
       setValue('credential_id', undefined, { shouldDirty: true, shouldValidate: true })
-      setValue('integration_id', undefined, { shouldDirty: true, shouldValidate: true })
       setValue('credential_bindings', undefined, { shouldDirty: true, shouldValidate: true })
     }
     setValue('execution_target_id', undefined, { shouldDirty: true, shouldValidate: true })
@@ -463,7 +462,6 @@ export function ScriptExecutionTab({ isHttp = false }: Readonly<{ isHttp?: boole
                 field.onChange(nextAffinity)
                 if (isHttp && nextAffinity !== affinity) {
                   setValue('credential_id', undefined)
-                  setValue('integration_id', undefined)
                   setValue('credential_bindings', undefined)
                 }
                 if (nextAffinity !== ScriptAffinityEnum.REQUIRED_TARGET) {

@@ -9,6 +9,7 @@ import {
   FormGroup,
   Title,
 } from '@patternfly/react-core'
+import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
@@ -76,14 +77,6 @@ type CredentialSectionCopy = {
 }
 
 function getCredentialSectionCopy(integrationType: string): CredentialSectionCopy {
-  if (integrationType === IntegrationTypeEnum.HTTP) {
-    return {
-      title: 'Bearer authentication',
-      description: 'Used for connection checks and HTTP steps targeting this trusted HTTPS origin.',
-      fieldLabel: 'Bearer credential',
-      labelHelp: integrationHelp.httpBearerCredential,
-    }
-  }
   if (integrationType === IntegrationTypeEnum.OPENSHIFT) {
     return {
       title: 'Authentication',
@@ -108,14 +101,6 @@ type EditDetailsFieldCopy = {
 }
 
 function getEditDetailsFieldCopy(integrationType: string, isLLM: boolean): EditDetailsFieldCopy {
-  if (integrationType === IntegrationTypeEnum.HTTP) {
-    return {
-      nameLabel: 'Name',
-      nameLabelHelp: integrationHelp.name,
-      baseUrlLabel: 'HTTPS origin',
-      baseUrlLabelHelp: integrationHelp.httpOrigin,
-    }
-  }
   if (integrationType === IntegrationTypeEnum.OPENSHIFT) {
     return {
       nameLabel: 'Connection name',
@@ -217,14 +202,15 @@ function EditIntegrationFormFields({
         />
       )}
 
-      {isOpenShift && (
+      {isOpenShift ? (
         <CaCertificateField<EditIntegrationFormValues, 'ca_certificate'>
           name="ca_certificate"
           fieldId="edit-ca-certificate"
           isRequired
         />
+      ) : (
+        <EditSecurityFields />
       )}
-      {!isOpenShift && integrationType !== IntegrationTypeEnum.HTTP && <EditSecurityFields />}
 
       {isOpenShift ? (
         <ExecutionPlaneScopeField fieldId="edit-integration-scope" />
@@ -306,36 +292,6 @@ function EditFormFooter({ isSaving, cancelTo }: Readonly<{ isSaving: boolean; ca
   )
 }
 
-function useSaveIntegration() {
-  const standard = integrationsClient.useMutation('patch', '/integrations/{integration_id}')
-  const http = integrationsClient.useMutation('patch', '/http_integrations/{integration_id}')
-
-  async function save(integrationId: string, integration: IntegrationRead, values: EditIntegrationFormValues) {
-    const integrationType = integration.integration_type ?? IntegrationTypeEnum.MCP_SERVER
-
-    const body = {
-      name: values.name,
-      description: values.description || null,
-      scope: values.scope,
-      configuration: buildConfiguration(
-        integrationType,
-        values,
-        isLLMProvider(integration) ? getProviderHint(integration) : undefined
-      ),
-      management_credential_id: values.management_credential_id,
-    }
-
-    const params = { path: { integration_id: integrationId } }
-    const { configuration, ...fields } = body
-    if (configuration.integration_type === IntegrationTypeEnum.HTTP) {
-      return http.mutateAsync({ params, body: { ...fields, configuration } })
-    }
-    return standard.mutateAsync({ params, body: { ...fields, configuration } })
-  }
-
-  return { save, isSaving: standard.isPending || http.isPending }
-}
-
 export function EditIntegrationForm() {
   const { integrationId }: { integrationId: string } = useParams({ strict: false })
   const navigate = useNavigate()
@@ -343,7 +299,7 @@ export function EditIntegrationForm() {
   const { showAlert } = useAlerts()
   const docLink = useDocLink('integrations')
 
-  const query = integrationsClient.useQuery('get', '/integration_catalog/{integration_id}', {
+  const query = integrationsClient.useQuery('get', '/integrations/{integration_id}', {
     params: { path: { integration_id: integrationId ?? '' } },
   })
   const integration = query.data
@@ -440,17 +396,35 @@ export function EditIntegrationForm() {
     body: 'You have unsaved changes to this integration. Your changes will be lost if you leave.',
   })
 
-  const { save, isSaving } = useSaveIntegration()
+  const { mutateAsync: patchIntegration, isPending: isSaving } = integrationsClient.useMutation(
+    'patch',
+    '/integrations/{integration_id}'
+  )
+
   const { handleTestConnection, isTesting } = useEditTestConnection(integration, getValues)
 
   function onSubmit(values: EditIntegrationFormValues) {
     if (!integrationId || !integration) return
 
+    const integrationType = integration.integration_type ?? IntegrationTypeEnum.MCP_SERVER
+
+    const body: IntegrationsAPI.components['schemas']['IntegrationUpdate'] = {
+      name: values.name,
+      description: values.description || null,
+      scope: values.scope,
+      configuration: buildConfiguration(
+        integrationType,
+        values,
+        isLLMProvider(integration) ? getProviderHint(integration) : undefined
+      ),
+      management_credential_id: values.management_credential_id,
+    }
+
     detachPromise(
       (async () => {
         try {
-          await save(integrationId, integration, values)
-          await queryClient.invalidateQueries({ queryKey: ['get', '/integration_catalog/{integration_id}'] })
+          await patchIntegration({ params: { path: { integration_id: integrationId } }, body })
+          await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}'] })
           await queryClient.invalidateQueries({ queryKey: ['get', '/integrations/{integration_id}/projects'] })
 
           let variant: 'success' | 'warning' = 'success'

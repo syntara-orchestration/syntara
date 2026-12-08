@@ -29,7 +29,7 @@ class IntegrationCreate:
 
     Attributes:
         name (str): Human-readable name for the integration
-        integration_type (IntegrationType):
+        integration_type (IntegrationType): Type of external integration.
         configuration (AAPConfiguration | LLMProviderConfiguration | MCPServerConfigurationInput |
             OpenShiftConfiguration): Integration-specific configuration
         description (None | str | Unset): Detailed description of the integration

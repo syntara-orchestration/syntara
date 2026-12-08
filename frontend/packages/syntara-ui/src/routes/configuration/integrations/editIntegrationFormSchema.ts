@@ -3,7 +3,6 @@ import { IntegrationTypeEnum } from '@syntara/contracts'
 import { z } from 'zod'
 
 import { addRequiredCaCertificateIssue } from './caCertificate'
-import { httpIntegrationOriginError } from './httpIntegrationOrigin'
 
 function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]'
@@ -63,23 +62,6 @@ function refineOpenShiftFields(data: EditSchemaData, ctx: z.RefinementCtx) {
   addRequiredCaCertificateIssue(data.ca_certificate, ctx)
 }
 
-function refineHttpFields(data: EditSchemaData & { management_credential_id: string | null }, ctx: z.RefinementCtx) {
-  const error = httpIntegrationOriginError(data.base_url)
-  if (error) ctx.addIssue({ code: 'custom', path: ['base_url'], message: error })
-  if (!data.management_credential_id)
-    ctx.addIssue({
-      code: 'custom',
-      path: ['management_credential_id'],
-      message: 'Select an HTTP bearer credential',
-    })
-  if (data.allow_http || data.insecure_skip_tls_verify || data.ca_certificate)
-    ctx.addIssue({
-      code: 'custom',
-      path: ['base_url'],
-      message: 'HTTP integrations require HTTPS with system certificate verification',
-    })
-}
-
 export function buildEditSchema(requiresBaseUrl: boolean) {
   return z
     .object({
@@ -101,9 +83,6 @@ export function buildEditSchema(requiresBaseUrl: boolean) {
           message: 'At least one project must be selected',
           path: ['project_ids'],
         })
-      }
-      if (data.integration_type === IntegrationTypeEnum.HTTP) {
-        refineHttpFields(data, ctx)
       }
       if (data.integration_type === IntegrationTypeEnum.MCP_SERVER) {
         const err = validateUrl(data.base_url, {
@@ -140,7 +119,7 @@ export const editIntegrationSchema = buildEditSchema(true)
 export type EditIntegrationFormValues = z.infer<typeof editIntegrationSchema>
 
 export type DiscoverResult = IntegrationsAPI.components['schemas']['DiscoverResult']
-export type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
+export type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 function securityFields(values: EditIntegrationFormValues) {
   return {
@@ -151,15 +130,6 @@ function securityFields(values: EditIntegrationFormValues) {
 }
 
 export function buildConfiguration(integrationType: string, values: EditIntegrationFormValues, providerHint?: string) {
-  if (integrationType === IntegrationTypeEnum.HTTP) {
-    return {
-      integration_type: IntegrationTypeEnum.HTTP,
-      base_url: values.base_url ?? '',
-      allow_http: false,
-      insecure_skip_tls_verify: false,
-      ca_certificate: null,
-    }
-  }
   if (integrationType === IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM) {
     return {
       integration_type: IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM,

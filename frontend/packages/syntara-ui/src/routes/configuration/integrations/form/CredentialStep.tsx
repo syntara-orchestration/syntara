@@ -20,15 +20,6 @@ type CredentialStepCopy = {
 }
 
 function getCredentialStepCopy(integrationTypeValue: string): CredentialStepCopy {
-  if (integrationTypeValue === IntegrationTypeEnum.HTTP) {
-    return {
-      title: 'Bearer authentication',
-      description: 'Select the bearer credential used by HTTP steps targeting this trusted HTTPS origin.',
-      fieldLabel: 'Bearer credential',
-      placeholder: 'Select a bearer credential',
-      labelHelp: integrationHelp.httpBearerCredential,
-    }
-  }
   if (integrationTypeValue === IntegrationTypeEnum.LLM_PROVIDER) {
     return {
       title: 'Connection credential',

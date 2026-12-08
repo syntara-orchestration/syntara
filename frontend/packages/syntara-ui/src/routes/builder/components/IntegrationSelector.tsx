@@ -12,14 +12,15 @@ import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationStatusEnum, IntegrationTypeEnum } from '@syntara/contracts'
 import React, { type ReactElement, useCallback, useMemo, useState } from 'react'
 
+import { integrationsClient } from '../../../client'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynSelect } from '../../../components/SynSelect'
 import { detachPromise } from '../../../utils/detachPromise'
+import { projectIdParam } from '../../../utils/queryParams'
 
 import { resolveFormGroupLabelHelp } from './resolveFormGroupLabelHelp'
-import { useIntegrationOptions } from './useIntegrationOptions'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
+type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 type IntegrationStatus = (typeof IntegrationStatusEnum)[keyof typeof IntegrationStatusEnum]
 
 const STATUS_CONFIG: Record<
@@ -53,8 +54,6 @@ function getIntegrationBaseUrl(integration: IntegrationRead): string {
 
 export type IntegrationSelectorProps = {
   value?: string
-  integrationType?: IntegrationRead['integration_type']
-  onIntegrationChange?: (integration: IntegrationRead | undefined) => void
   onChange: (integrationId: string | undefined) => void
   label?: string
   fieldId?: string
@@ -108,8 +107,6 @@ function IntegrationMenuToggle(
 export function IntegrationSelector({
   value,
   onChange,
-  integrationType = IntegrationTypeEnum.MCP_SERVER,
-  onIntegrationChange,
   label = 'MCP server integration',
   fieldId = 'integration-selector',
   isDisabled = false,
@@ -120,7 +117,15 @@ export function IntegrationSelector({
 }: Readonly<IntegrationSelectorProps>) {
   const [isOpen, setIsOpen] = useState(false)
 
-  const { data, isPending, isError, refetch } = useIntegrationOptions(integrationType, projectId)
+  const { data, isPending, isError, refetch } = integrationsClient.useQuery('get', '/integrations', {
+    params: {
+      query: {
+        integration_type: IntegrationTypeEnum.MCP_SERVER,
+        enabled: true,
+        ...projectIdParam(projectId),
+      },
+    },
+  })
 
   const integrations: IntegrationRead[] = useMemo(() => data?.resources ?? [], [data?.resources])
 
@@ -129,17 +134,15 @@ export function IntegrationSelector({
   const toggleLabel = useMemo(() => {
     if (isPending) return 'Loading integrations...'
     if (isError) return 'Error loading integrations'
-    return selectedIntegration?.name ?? (value ? `Unavailable integration (${value})` : placeholder)
-  }, [isPending, isError, selectedIntegration?.name, placeholder, value])
+    return selectedIntegration?.name ?? placeholder
+  }, [isPending, isError, selectedIntegration?.name, placeholder])
 
   const handleSelect = useCallback(
     (_event: React.MouseEvent | undefined, selectedValue: string | number | undefined) => {
       setIsOpen(false)
-      const id = selectedValue === NO_INTEGRATION_VALUE ? undefined : String(selectedValue)
-      onChange(id)
-      onIntegrationChange?.(integrations.find((integration) => integration.id === id))
+      onChange(selectedValue === NO_INTEGRATION_VALUE ? undefined : String(selectedValue))
     },
-    [onChange, onIntegrationChange, integrations]
+    [onChange]
   )
 
   const renderToggle = useCallback(
@@ -158,10 +161,6 @@ export function IntegrationSelector({
     [label, toggleLabel, isOpen, isDisabled, isPending, isError]
   )
 
-  const emptyLabel =
-    integrationType === IntegrationTypeEnum.MCP_SERVER
-      ? 'No MCP server integrations available'
-      : 'No HTTP integrations available'
   const resolvedLabelHelp = resolveFormGroupLabelHelp(label, labelHelp, helpText)
 
   return (
@@ -175,7 +174,7 @@ export function IntegrationSelector({
         toggle={renderToggle}
         shouldFocusToggleOnSelect
       >
-        <SelectList aria-label={`${label} options`}>
+        <SelectList aria-label="MCP server integration options">
           <SelectOption value={NO_INTEGRATION_VALUE} isSelected={!value}>
             No integration (use direct connection)
           </SelectOption>
@@ -192,7 +191,7 @@ export function IntegrationSelector({
           ))}
           {integrations.length === 0 && !isPending && (
             <SelectOption isDisabled value="__empty__">
-              {isError ? 'Failed to load integrations' : emptyLabel}
+              {isError ? 'Failed to load integrations' : 'No MCP server integrations available'}
             </SelectOption>
           )}
         </SelectList>

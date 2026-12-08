@@ -105,16 +105,6 @@ class AoClient:
             pytest.fail(f"failed to create workflow: {created!r}")
         return created
 
-    def get_http_integration_binding(self, integration_id: str) -> tuple[str, str]:
-        body = self._json(self._client.get(f"{self.api}/integrations/{integration_id}", headers=self._headers()))
-        if (
-            not isinstance(body, dict)
-            or body.get("integration_type") != "http"
-            or not body.get("management_credential_id")
-        ):
-            pytest.fail("HTTP acceptance requires a stored HTTP integration with an enabled bearer credential")
-        return integration_id, str(body["management_credential_id"])
-
     def create_execution(self, workflow_id: str, trigger_node_id: str = "trigger") -> dict[str, Any]:
         created = self._json(
             self._client.post(

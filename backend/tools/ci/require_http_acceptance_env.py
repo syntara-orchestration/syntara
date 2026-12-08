@@ -30,7 +30,7 @@ def configuration_errors() -> list[str]:
                 errors.append(names[0] + " must be an HTTPS URL without credentials, query or fragment")
         except ValueError:
             errors.append(names[0] + " must be a valid HTTPS URL")
-    for name in ("E2E_HTTP_TARGET_ID", "E2E_HTTP_INTEGRATION_ID"):
+    for name in ("E2E_HTTP_TARGET_ID", "E2E_HTTP_CREDENTIAL_ID"):
         try:
             UUID(os.environ.get(name, ""))
         except ValueError:

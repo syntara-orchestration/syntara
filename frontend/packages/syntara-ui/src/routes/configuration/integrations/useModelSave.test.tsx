@@ -362,7 +362,7 @@ describe('useModelSave', () => {
       queryKey: ['all-integration-models', 'int-1'],
     })
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ['get', '/integration_catalog/{integration_id}'],
+      queryKey: ['get', '/integrations/{integration_id}'],
     })
 
     invalidateSpy.mockRestore()
@@ -389,7 +389,7 @@ describe('useModelSave', () => {
       queryKey: ['all-integration-models', 'int-1'],
     })
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ['get', '/integration_catalog/{integration_id}'],
+      queryKey: ['get', '/integrations/{integration_id}'],
     })
 
     invalidateSpy.mockRestore()

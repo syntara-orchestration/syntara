@@ -10,17 +10,12 @@ import { useSynForm } from '../../../hooks/useSynForm'
 import { useAllProjects, useSelectableProjects } from '../../access/useAllProjects'
 import { useExecutionTargetPermissions } from '../../execution-plane/useExecutionTargetPermissions'
 import { useAllCredentials } from '../components/useAllCredentials'
-import { useIntegrationOptions } from '../components/useIntegrationOptions'
 import { ScriptAffinityEnum } from '../utils/scriptExecutionProfile'
 
 import { actionFormSchema } from './actionFormSchema'
 import { ActionStepForm, HttpUrlField } from './ActionStepForm'
 import { renderWithHeader } from './test-utils/renderWithHeader'
 import { useAllEnabledExecutionTargets } from './useAllEnabledExecutionTargets'
-
-// Mock credentialsClient used by CredentialSelector (now only for /credential_types
-// and the single-credential read-only lookup — the credentials list comes from useAllCredentials)
-vi.mock('../components/useIntegrationOptions', () => ({ useIntegrationOptions: vi.fn() }))
 
 vi.mock('../../../client', () => ({
   integrationsClient: { useQuery: vi.fn() },
@@ -89,20 +84,6 @@ describe('ActionStepForm', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useIntegrationOptions).mockReturnValue({
-      data: {
-        resources: [
-          {
-            id: '550e8400-e29b-41d4-a716-446655440001',
-            name: 'Trusted API',
-            management_credential_id: '550e8400-e29b-41d4-a716-446655440002',
-          },
-        ],
-      },
-      isPending: false,
-      isError: false,
-      refetch: vi.fn(),
-    } as unknown as ReturnType<typeof useIntegrationOptions>)
     vi.mocked(credentialsClient.useQuery).mockReturnValue({
       data: { resources: [] },
       isPending: false,
@@ -743,9 +724,55 @@ describe('ActionStepForm', () => {
     })
   })
 
-  it('configures HTTP EP authentication with the existing integration selector', async () => {
+  it('configures HTTP EP authentication with a bound bearer credential', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn()
+    const credentialId = '550e8400-e29b-41d4-a716-446655440002'
+    vi.mocked(useAllCredentials).mockReturnValue({
+      credentials: [
+        {
+          id: credentialId,
+          name: 'Bearer Token',
+          description: null,
+          credential_type_id: 'type-bearer',
+          enabled: true,
+          inputs: {},
+          project_id: '550e8400-e29b-41d4-a716-446655440003',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          created_by: { id: '550e8400-e29b-41d4-a716-446655440004', name: 'user-1', type: 'user' },
+        },
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    })
+    vi.mocked(credentialsClient.useQuery).mockImplementation(
+      (_method: string, path: string): ReturnType<(typeof credentialsClient)['useQuery']> =>
+        (path === '/credential_types'
+          ? {
+              data: {
+                resources: [
+                  {
+                    id: 'type-bearer',
+                    name: 'HTTP Bearer Token',
+                    description: 'Bearer token authentication',
+                    inputs: {},
+                    injectors: {},
+                    managed: true,
+                    created_at: '2026-01-01T00:00:00Z',
+                    updated_at: '2026-01-01T00:00:00Z',
+                  },
+                ],
+              },
+              isPending: false,
+              error: null,
+              refetch: vi.fn(),
+            }
+          : { data: { resources: [] }, isPending: false, error: null, refetch: vi.fn() }) as ReturnType<
+          (typeof credentialsClient)['useQuery']
+        >
+    )
     renderWithHeader(
       <ActionStepForm
         onSubmit={onSubmit}
@@ -760,16 +787,13 @@ describe('ActionStepForm', () => {
       />
     )
     await user.click(screen.getByRole('tab', { name: 'Execution' }))
-    await user.click(screen.getByRole('button', { name: 'HTTP integration' }))
-    await user.click(screen.getByRole('option', { name: 'Trusted API' }))
+    await user.click(screen.getByRole('button', { name: 'HTTP credential' }))
+    await user.click(screen.getByRole('option', { name: 'Bearer Token' }))
     await user.click(screen.getByRole('button', { name: 'Submit' }))
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
-          integration_id: '550e8400-e29b-41d4-a716-446655440001',
-          credential_bindings: [
-            { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
-          ],
+          credential_bindings: [{ credential_recipe_id: 'syntara.http.bearer', credential_ref: credentialId }],
           execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
         })
       )

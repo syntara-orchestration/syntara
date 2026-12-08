@@ -23,7 +23,7 @@ def _environment(tmp_path: Path) -> dict[str, str]:
         EP_API_URL="https://ep.example.com",
         E2E_HTTP_BASE_URL="https://fixture.example.com",
         E2E_HTTP_TARGET_ID="550e8400-e29b-41d4-a716-446655440000",
-        E2E_HTTP_INTEGRATION_ID="550e8400-e29b-41d4-a716-446655440001",
+        E2E_HTTP_CREDENTIAL_ID="550e8400-e29b-41d4-a716-446655440001",
         ADMIN_PASSWORD="never-print-this-secret",  # noqa: S106 - Deliberate test sentinel, never a real credential.
         EP_API_CA_FILE=str(certificate),
         EP_AO_JWT_PRIVATE_KEY_FILE=str(key),
@@ -50,7 +50,7 @@ def test_configured_deployment_passes_without_connecting(tmp_path):
         "EP_API_URL",
         "E2E_HTTP_BASE_URL",
         "E2E_HTTP_TARGET_ID",
-        "E2E_HTTP_INTEGRATION_ID",
+        "E2E_HTTP_CREDENTIAL_ID",
         "ADMIN_PASSWORD",
     ],
 )

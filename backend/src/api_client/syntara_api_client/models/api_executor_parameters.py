@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, TypeVar, cast
-from uuid import UUID
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -27,7 +26,6 @@ class APIExecutorParameters:
 
     Attributes:
         method (HTTPMethod): Supported HTTP methods for API requests.
-        integration_id (None | Unset | UUID): HTTP integration authorizing an EP bearer credential and HTTPS origin
         execution_profile (ExecutionTargetProfile | None | Unset): Execution Plane placement profile for this workload.
         url (None | str | Unset): Request URL (optional when a Secret URL credential provides it)
         headers (APIExecutorParametersHeaders | Unset):
@@ -39,7 +37,6 @@ class APIExecutorParameters:
     """
 
     method: HTTPMethod
-    integration_id: None | Unset | UUID = UNSET
     execution_profile: ExecutionTargetProfile | None | Unset = UNSET
     url: None | str | Unset = UNSET
     headers: APIExecutorParametersHeaders | Unset = UNSET
@@ -54,14 +51,6 @@ class APIExecutorParameters:
         from ..models.execution_target_profile import ExecutionTargetProfile
 
         method = self.method.value
-
-        integration_id: None | str | Unset
-        if isinstance(self.integration_id, Unset):
-            integration_id = UNSET
-        elif isinstance(self.integration_id, UUID):
-            integration_id = str(self.integration_id)
-        else:
-            integration_id = self.integration_id
 
         execution_profile: dict[str, Any] | None | Unset
         if isinstance(self.execution_profile, Unset):
@@ -113,8 +102,6 @@ class APIExecutorParameters:
                 "method": method,
             }
         )
-        if integration_id is not UNSET:
-            field_dict["integration_id"] = integration_id
         if execution_profile is not UNSET:
             field_dict["execution_profile"] = execution_profile
         if url is not UNSET:
@@ -142,23 +129,6 @@ class APIExecutorParameters:
 
         d = dict(src_dict)
         method = HTTPMethod(d.pop("method"))
-
-        def _parse_integration_id(data: object) -> None | Unset | UUID:
-            if data is None:
-                return data
-            if isinstance(data, Unset):
-                return data
-            try:
-                if not isinstance(data, str):
-                    raise TypeError()
-                integration_id_type_0 = UUID(data)
-
-                return integration_id_type_0
-            except (TypeError, ValueError, AttributeError, KeyError):
-                pass
-            return cast(None | Unset | UUID, data)
-
-        integration_id = _parse_integration_id(d.pop("integration_id", UNSET))
 
         def _parse_execution_profile(data: object) -> ExecutionTargetProfile | None | Unset:
             if data is None:
@@ -237,7 +207,6 @@ class APIExecutorParameters:
 
         api_executor_parameters = cls(
             method=method,
-            integration_id=integration_id,
             execution_profile=execution_profile,
             url=url,
             headers=headers,

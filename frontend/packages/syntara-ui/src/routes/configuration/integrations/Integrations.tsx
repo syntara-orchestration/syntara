@@ -44,7 +44,7 @@ import { StatusLabel } from './StatusLabel'
 import { useIntegrationActions } from './useIntegrationActions'
 import { useIntegrationPermissions } from './useIntegrationPermissions'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
+type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 function buildRowActions(
   integration: IntegrationRead,
@@ -203,7 +203,7 @@ export default function Integrations() {
 
   const query = integrationsClient.useQuery(
     'get',
-    '/integration_catalog',
+    '/integrations',
     {
       params: { query: queryParams },
     },

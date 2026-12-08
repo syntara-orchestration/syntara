@@ -8,7 +8,6 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 import syntara.integrations.adapters.aap  # register AAP adapter
-import syntara.integrations.adapters.http
 import syntara.integrations.adapters.llm_provider  # register LLM provider adapter
 import syntara.integrations.adapters.mcp_server
 import syntara.integrations.adapters.openshift  # noqa: F401 — register OpenShift adapter
@@ -29,12 +28,14 @@ from syntara.core.syntara_router import SyntaraRouter
 from syntara.integrations.adapters.protocol import DiscoverResult, ValidateResult
 from syntara.integrations.exceptions import IntegrationNotFoundError, IntegrationTypeMismatchError
 from syntara.integrations.models import (
+    IntegrationCreate,
     IntegrationListParams,
     IntegrationListResponse,
     IntegrationProjectAssignmentListParams,
     IntegrationProjectAssignmentListResponse,
     IntegrationProjectAssignmentRead,
     IntegrationRead,
+    IntegrationUpdate,
 )
 from syntara.integrations.models.integration import (
     Integration,
@@ -151,37 +152,16 @@ async def integration_read_visibility(
 # ============================================================================
 
 
-async def _list_integration_collection(
-    request: Request,
-    service: IntegrationService,
-    params: IntegrationListParams,
-    allowed_projects: AllowedProjectsResult,
-    *,
-    http_only: bool | None,
-) -> IntegrationListResponse:
-    return await service.list_integrations(
-        limit=params.limit,
-        cursor=params.cursor,
-        sort=params.sort,
-        query_params_items=request.query_params.items(),
-        include_total=params.include_total,
-        allowed_projects=allowed_projects,
-        project_id=params.project_id,
-        http_only=http_only,
-    )
-
-
 @router.post(
     "/integrations",
     summary="Create integration",
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(_perm_create)],
-    response_model=resources.IntegrationRead,
     operation_id="create_integration",
 )
 @audit(EventCategory.USER_ACTION, event_action="integration_create")
 async def create_integration(
-    data: resources.IntegrationCreate,
+    data: IntegrationCreate,
     service: Annotated[IntegrationService, Depends(get_integration_service)],
 ) -> IntegrationRead:
     """Create a new integration."""
@@ -192,24 +172,30 @@ async def create_integration(
     "/integrations",
     summary="List integrations",
     dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
-    response_model=resources.IntegrationListResponse,
     operation_id="list_integrations",
 )
 async def list_integrations(
     request: Request,
     service: Annotated[IntegrationService, Depends(get_integration_service)],
-    params: Annotated[resources.IntegrationListParams, Query()],
+    params: Annotated[IntegrationListParams, Query()],
     allowed_projects: Annotated[AllowedProjectsResult, Depends(integration_read_visibility)],
 ) -> IntegrationListResponse:
     """List integrations with filtering and pagination."""
-    return await _list_integration_collection(request, service, params, allowed_projects, http_only=False)
+    return await service.list_integrations(
+        limit=params.limit,
+        cursor=params.cursor,
+        sort=params.sort,
+        query_params_items=request.query_params.items(),
+        include_total=params.include_total,
+        allowed_projects=allowed_projects,
+        project_id=params.project_id,
+    )
 
 
 @router.get(
     "/integrations/{integration_id}",
     summary="Get integration",
     dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
-    response_model=resources.IntegrationRead,
     operation_id="get_integration",
 )
 async def get_integration(
@@ -218,14 +204,15 @@ async def get_integration(
     allowed_projects: Annotated[AllowedProjectsResult, Depends(integration_read_visibility)],
 ) -> IntegrationRead:
     """Get an integration by ID."""
-    return await service.get_integration(integration_id, allowed_projects=allowed_projects, http_only=False)
+    return await service.get_integration(integration_id, allowed_projects=allowed_projects)
 
 
+# No VisibilityFilter on update/delete: these are admin-only permissions,
+# and admins have unrestricted project access (all_projects=True).
 @router.patch(
     "/integrations/{integration_id}",
     summary="Update integration",
     dependencies=[Depends(_perm_update)],
-    response_model=resources.IntegrationRead,
     operation_id="update_integration",
     responses={
         502: {
@@ -241,7 +228,7 @@ async def get_integration(
 @audit(EventCategory.USER_ACTION, event_action="integration_update", capture_args={"integration_id"})
 async def update_integration(
     integration_id: UUID,
-    data: resources.IntegrationUpdate,
+    data: IntegrationUpdate,
     service: Annotated[IntegrationService, Depends(get_integration_service)],
 ) -> IntegrationRead:
     """Update an integration.
@@ -250,7 +237,7 @@ async def update_integration(
     before persistence. A protected default cluster returns 409; unavailability returns
     503. Both failures leave the integration unchanged.
     """
-    return await service.update_integration(integration_id, data, http_only=False)
+    return await service.update_integration(integration_id, data)
 
 
 @router.delete(
@@ -267,121 +254,7 @@ async def delete_integration(
     service: Annotated[IntegrationService, Depends(get_integration_service)],
 ) -> None:
     """Delete an integration."""
-    await service.delete_integration(integration_id, http_only=False)
-
-
-@router.post(
-    "/http_integrations",
-    summary="Create HTTP integration",
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(_perm_create)],
-    response_model=resources.HTTPIntegrationRead,
-    operation_id="create_http_integration",
-)
-@audit(EventCategory.USER_ACTION, event_action="integration_create")
-async def create_http_integration(
-    data: resources.HTTPIntegrationCreate,
-    service: Annotated[IntegrationService, Depends(get_integration_service)],
-) -> IntegrationRead:
-    """Create a new integration."""
-    return await service.create_integration(data)
-
-
-@router.get(
-    "/http_integrations",
-    summary="List HTTP integrations",
-    dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
-    response_model=resources.HTTPIntegrationListResponse,
-    operation_id="list_http_integrations",
-)
-async def list_http_integrations(
-    request: Request,
-    service: Annotated[IntegrationService, Depends(get_integration_service)],
-    params: Annotated[IntegrationListParams, Query()],
-    allowed_projects: Annotated[AllowedProjectsResult, Depends(integration_read_visibility)],
-) -> IntegrationListResponse:
-    """List integrations with filtering and pagination."""
-    return await _list_integration_collection(request, service, params, allowed_projects, http_only=True)
-
-
-@router.get(
-    "/http_integrations/{integration_id}",
-    summary="Get HTTP integration",
-    dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
-    response_model=resources.HTTPIntegrationRead,
-    operation_id="get_http_integration",
-)
-async def get_http_integration(
-    integration_id: UUID,
-    service: Annotated[IntegrationService, Depends(get_integration_service)],
-    allowed_projects: Annotated[AllowedProjectsResult, Depends(integration_read_visibility)],
-) -> IntegrationRead:
-    """Get an integration by ID."""
-    return await service.get_integration(integration_id, allowed_projects=allowed_projects, http_only=True)
-
-
-@router.patch(
-    "/http_integrations/{integration_id}",
-    summary="Update HTTP integration",
-    dependencies=[Depends(_perm_update)],
-    response_model=resources.HTTPIntegrationRead,
-    operation_id="update_http_integration",
-)
-@audit(EventCategory.USER_ACTION, event_action="integration_update", capture_args={"integration_id"})
-async def update_http_integration(
-    integration_id: UUID,
-    data: resources.HTTPIntegrationUpdate,
-    service: Annotated[IntegrationService, Depends(get_integration_service)],
-) -> IntegrationRead:
-    """Update an HTTP integration."""
-    return await service.update_integration(integration_id, data, http_only=True)
-
-
-@router.delete(
-    "/http_integrations/{integration_id}",
-    summary="Delete HTTP integration",
-    status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(_perm_delete)],
-    operation_id="delete_http_integration",
-)
-@audit(EventCategory.USER_ACTION, event_action="integration_delete", capture_args={"integration_id"})
-async def delete_http_integration(
-    integration_id: UUID,
-    service: Annotated[IntegrationService, Depends(get_integration_service)],
-) -> None:
-    """Delete an integration."""
-    await service.delete_integration(integration_id, http_only=True)
-
-
-@router.get(
-    "/integration_catalog",
-    summary="List catalog integrations",
-    dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
-    operation_id="list_catalog_integrations",
-)
-async def list_catalog_integrations(
-    request: Request,
-    service: Annotated[IntegrationService, Depends(get_integration_service)],
-    params: Annotated[IntegrationListParams, Query()],
-    allowed_projects: Annotated[AllowedProjectsResult, Depends(integration_read_visibility)],
-) -> IntegrationListResponse:
-    """List integrations with filtering and pagination."""
-    return await _list_integration_collection(request, service, params, allowed_projects, http_only=None)
-
-
-@router.get(
-    "/integration_catalog/{integration_id}",
-    summary="Get catalog integration",
-    dependencies=[Depends(_read_gate), Depends(_read_all_scope)],
-    operation_id="get_catalog_integration",
-)
-async def get_catalog_integration(
-    integration_id: UUID,
-    service: Annotated[IntegrationService, Depends(get_integration_service)],
-    allowed_projects: Annotated[AllowedProjectsResult, Depends(integration_read_visibility)],
-) -> IntegrationRead:
-    """Get an integration by ID."""
-    return await service.get_integration(integration_id, allowed_projects=allowed_projects)
+    await service.delete_integration(integration_id)
 
 
 @router.post(

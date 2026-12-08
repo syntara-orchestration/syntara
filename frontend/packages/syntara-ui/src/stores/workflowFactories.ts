@@ -96,7 +96,6 @@ export type CreateApiActivityOptions = {
   body?: string
   inputs?: string
   credentialId?: string
-  integrationId?: string
   credentialBindings?: WorkflowAPI.components['schemas']['CredentialBinding'][]
   affinity?: ScriptAffinity
   executionTargetId?: string
@@ -120,7 +119,6 @@ export function createApiActivity(options: CreateApiActivityOptions): Activity {
     headers,
     body,
     credentialId,
-    integrationId,
     credentialBindings,
     affinity,
     executionTargetId,
@@ -153,7 +151,6 @@ export function createApiActivity(options: CreateApiActivityOptions): Activity {
     parameters: {
       ...config,
       ...(credentialId && { credential_id: credentialId }),
-      ...(integrationId && { integration_id: integrationId }),
       ...(credentialBindings && { credential_bindings: credentialBindings }),
       ...(executionProfile && {
         execution_profile: executionProfile,

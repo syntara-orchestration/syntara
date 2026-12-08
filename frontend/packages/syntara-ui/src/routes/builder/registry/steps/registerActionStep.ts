@@ -82,7 +82,6 @@ export default function registerActionStep() {
                 body: data.body,
                 inputs: data.parameters,
                 credentialId: data.credential_id,
-                integrationId: data.integration_id,
                 credentialBindings: data.credential_bindings,
                 affinity: data.affinity,
                 executionTargetId: data.execution_target_id,

@@ -7,7 +7,7 @@ import { SynLabel } from '../../../components/labels/SynLabel'
 
 import styles from './IntegrationDetail.module.css'
 
-type IntegrationRead = IntegrationsAPI.components['schemas']['CatalogIntegrationRead']
+type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 export function SecuritySection({ configuration }: Readonly<{ configuration: IntegrationRead['configuration'] }>) {
   if (!configuration || !('allow_http' in configuration) || !('insecure_skip_tls_verify' in configuration)) {

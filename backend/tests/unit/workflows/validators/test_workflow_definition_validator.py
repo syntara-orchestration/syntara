@@ -61,9 +61,9 @@ class TestValidWorkflowDefinition:
         with pytest.raises(SafeValueError, match=r"schema_version|schema validation failed"):
             validator.validate_workflow_definition(_definition("2.0.0", node_type))
 
-    @pytest.mark.parametrize("with_integration", [False, True])
+    @pytest.mark.parametrize("with_credential", [False, True])
     def test_http_execution_target_passes_save_validation(
-        self, validator: WorkflowValidator, *, with_integration: bool
+        self, validator: WorkflowValidator, *, with_credential: bool
     ) -> None:
         definition = _valid_definition()
         parameters: dict[str, Any] = {
@@ -74,8 +74,7 @@ class TestValidWorkflowDefinition:
                 "execution_target_id": "00000000-0000-0000-0000-000000000001",
             },
         }
-        if with_integration:
-            parameters["integration_id"] = "00000000-0000-0000-0000-000000000002"
+        if with_credential:
             parameters["credential_bindings"] = [
                 {
                     "credential_recipe_id": "syntara.http.bearer",

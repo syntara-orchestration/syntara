@@ -29,7 +29,6 @@ export type ActionFormData = {
   parameters?: string
   requiresApproval?: boolean
   credential_id?: string
-  integration_id?: string
   credential_bindings?: WorkflowAPI.components['schemas']['CredentialBinding'][]
   /** Script Execution tab: none lets EP place; required_target pins a target. */
   affinity?: ScriptAffinity

@@ -90,11 +90,6 @@
           "execution_target_id": { "type": "string", "format": "uuid" }
         },
         "additionalProperties": false
-      },
-      "integration_id": {
-        "type": ["string", "null"],
-        "format": "uuid",
-        "description": "HTTP integration authorizing the HTTPS origin and bearer credential."
       }
     },
     "additionalProperties": false
