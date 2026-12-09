@@ -15,8 +15,6 @@ export type KebabAction = {
   href?: string
   /** Callback fired when the item is clicked (ignored when `isAriaDisabled`). */
   onClick?: () => void
-  /** Route destination rendered as a navigation link. */
-  href?: string
   /** Render a visual divider instead of a clickable item. */
   isSeparator?: boolean
   /** Apply danger styling (red text). Automatically suppressed when `isAriaDisabled`. */

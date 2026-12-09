@@ -18,7 +18,7 @@ import {
   SynListPanelView,
 } from '../../components/panels/list/SynListPanel'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
-import { TanStackRouterButtonLink } from '../../components/SynLink'
+import { SynLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { LinkCell } from '../../components/table/LinkCell'
 import { useCursorPagination, useCursorReset } from '../../hooks/useCursorPagination'
@@ -232,14 +232,9 @@ export default function ExecutionPlane() {
                   actions={
                     <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
                       {permissions.canCreate ? (
-                        <Button
-                          variant="primary"
-                          icon={<RhUiAddIcon />}
-                          component={TanStackRouterButtonLink}
-                          href={AppRoute.ExecutionPlane.Create}
-                        >
+                        <SynLink to={AppRoute.ExecutionPlane.Create} variant="primary" icon={<RhUiAddIcon />}>
                           Configure execution target
-                        </Button>
+                        </SynLink>
                       ) : (
                         <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
                           Configure execution target
