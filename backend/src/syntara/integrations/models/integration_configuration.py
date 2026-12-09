@@ -31,7 +31,11 @@ class IntegrationSecurityMixin(SQLModel):
 
     allow_http: bool = Field(
         default=False,
-        description="Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+        description=(
+            "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still "
+            "permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for "
+            "all addresses, including loopback."
+        ),
     )
 
     insecure_skip_tls_verify: bool = Field(
@@ -141,8 +145,35 @@ class AAPConfiguration(IntegrationSecurityMixin):
         return self
 
 
+class OpenShiftConfiguration(IntegrationSecurityMixin):
+    """Non-secret connection settings for an OpenShift cluster."""
+
+    integration_type: Literal["openshift"] = "openshift"
+    base_url: str = Field(description="OpenShift Kubernetes API URL", json_schema_extra={"format": "uri"})
+    ca_certificate: str = Field(
+        description="PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.",
+    )
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")  # type: ignore[assignment]
+
+    @model_validator(mode="after")
+    def validate_base_url_scheme(self) -> Self:
+        """Require a TLS-protected API endpoint without a path or query."""
+        self.base_url = validate_host_url(
+            self.base_url,
+            allow_http=self.allow_http,
+            allow_loopback_http=False,
+        )
+        if self.allow_http or self.insecure_skip_tls_verify:
+            msg = "OpenShift integrations require HTTPS with TLS verification"
+            raise ValueError(msg)
+        return self
+
+
 # Configuration types (used by DB model, read schema, and create/patch)
-IntegrationConfigurationTypes = MCPServerConfigurationInput | LLMProviderConfiguration | AAPConfiguration
+IntegrationConfigurationTypes = (
+    MCPServerConfigurationInput | LLMProviderConfiguration | AAPConfiguration | OpenShiftConfiguration
+)
 IntegrationConfiguration = Annotated[
     IntegrationConfigurationTypes,
     Field(discriminator="integration_type"),

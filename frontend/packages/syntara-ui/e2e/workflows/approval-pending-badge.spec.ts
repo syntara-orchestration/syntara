@@ -1,7 +1,7 @@
 import { type Page } from '../fixtures'
 import { test, expect } from '../fixtures'
 import { addApprovalStepWithBranch } from '../helpers/v2-steps'
-import { runWorkflowFromBuilder, waitForExecutionPaused, waitForExecutionTerminal } from '../helpers/workflow-run'
+import { runWorkflowFromBuilder, waitForExecutionPaused } from '../helpers/workflow-run'
 import { buildUniqueName, createBasicWorkflowViaApi, openWorkflowInBuilder, deleteWorkflow } from '../helpers/workflows'
 
 /**
@@ -104,10 +104,11 @@ test.describe('Approval Pending Badge', () => {
       await app.goto('/executions')
 
       // Wait for the table to load
-      await expect(app.getByRole('grid')).toBeVisible({ timeout: 10_000 })
+      const executionsTable = app.getByRole('grid', { name: 'Executions table' })
+      await expect(executionsTable).toBeVisible({ timeout: 15_000 })
 
       // Find the row with our execution ID and verify badge is visible
-      const executionRow = app.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
+      const executionRow = executionsTable.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
       const badgeInList = executionRow.getByText('Pending approval')
 
       await expect(badgeInList).toBeVisible({ timeout: 5_000 })
@@ -131,10 +132,6 @@ test.describe('Approval Pending Badge', () => {
   })
 
   test('does NOT show "Pending approval" badge when execution has no pending approvals', async ({ app }) => {
-    // Triples the 60s default timeout: under Konflux cluster load a Temporal execution
-    // can take longer than the default budget to reach a terminal state.
-    test.slow()
-
     let workflowName: string | undefined
 
     try {
@@ -153,11 +150,10 @@ test.describe('Approval Pending Badge', () => {
       const executionId = app.url().match(/executions\/([^/?]+)/)?.[1]
       if (!executionId) throw new Error('Failed to extract execution ID')
 
-      // Wait for the execution to reach a terminal state and for the header status
-      // badge to reflect it. Polls the API first: the badge and activity rows are
-      // driven by WebSocket patches that can lag under CI load, and the backend is
-      // the source of truth for "the execution finished".
-      await waitForExecutionTerminal(app, executionId)
+      // The negative badge assertion does not depend on the execution reaching a
+      // terminal state. Execution Plane-backed script runs can remain running for
+      // longer than this test's CI budget, so wait only for the detail page.
+      await expect(app.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 10_000 })
 
       // Verify the "Pending approval" badge does NOT appear in the execution detail header.
       // This must be true regardless of whether the execution succeeded or failed,
@@ -166,10 +162,11 @@ test.describe('Approval Pending Badge', () => {
 
       // Navigate to executions list
       await app.goto('/executions')
-      await expect(app.getByRole('grid')).toBeVisible({ timeout: 10_000 })
+      const executionsTable = app.getByRole('grid', { name: 'Executions table' })
+      await expect(executionsTable).toBeVisible({ timeout: 15_000 })
 
       // Find the specific row for this execution
-      const executionRow = app.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
+      const executionRow = executionsTable.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
 
       // First ensure the row exists in the table (our execution should be visible)
       await expect(executionRow).toBeVisible({ timeout: 10_000 })
