@@ -320,6 +320,37 @@ class TestFormPromptPortRules:
         assert fallback_errors[0].node_id == "form"
         assert fallback_errors[0].field_path == "settings.continue_on_failure"
 
+    def test_null_settings_does_not_crash(self) -> None:
+        """A JSON null ``settings`` is treated as empty instead of raising."""
+        workflow_def = {
+            "schema_version": "2.0.0",
+            "name": "test",
+            "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {"id": "fail_handler", "type": "script", "parameters": {"language": "bash", "code": "echo fail"}},
+                {
+                    "id": "form",
+                    "type": "form_prompt",
+                    "parameters": {"form_definition": _VALID_FORM_DEFINITION},
+                    "settings": None,
+                },
+            ],
+            "edges": [
+                {"from": "trigger", "to": "form"},
+                {"from": "form", "to": "fail_handler", "from_port": "fallback"},
+            ],
+        }
+        result = WorkflowValidator().collect_findings(workflow_def)
+        assert not result.is_valid
+        form_errors = [
+            f
+            for f in result.findings
+            if f.severity == ValidationSeverity.error and f.category == ValidationCategory.form_prompt_configuration
+        ]
+        assert len(form_errors) == 1
+        assert "missing a connection from the 'Submitted' branch" in form_errors[0].message
+        assert form_errors[0].node_id == "form"
+
 
 class TestFormPromptNoFalsePositives:
     """No false positives on other node types."""
