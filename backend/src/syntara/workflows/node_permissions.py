@@ -36,6 +36,7 @@ class NodeKindDenial:
     blocked: BlockedStepType
     policy: str | None = None
     scope: str | None = None
+    is_project_scoped: bool = False
 
 
 def node_kind_denial(kind: str, project_name: str, result: AuthzResult) -> NodeKindDenial | None:
@@ -55,6 +56,7 @@ def node_kind_denial(kind: str, project_name: str, result: AuthzResult) -> NodeK
         ),
         policy=result.policy_name(result.denied_by) if result.denied_by else None,
         scope=scope,
+        is_project_scoped=result.is_project_scoped_denial(project_name),
     )
 
 
@@ -68,6 +70,7 @@ async def check_node_kind_write_permission(
     operation: str,
     resource_id: str = "",
     resource_name: str = "",
+    is_import: bool = False,
 ) -> None:
     """Check each distinct type before any write, including unchanged definitions."""
     kinds = step_types_in_definitions(list(definitions))
@@ -112,6 +115,10 @@ async def check_node_kind_write_permission(
                     resource_project=project_name,
                     user_labels=user.labels,
                     user_metadata=user.authz_metadata,
+                    # Only the import path reads the denial scope; keeping the
+                    # statements out of every other write check keeps the
+                    # evaluations (and cached results) minimal.
+                    include_denying_statements=is_import,
                 ),
             )
         except Exception as exc:
@@ -124,4 +131,8 @@ async def check_node_kind_write_permission(
             denials.append(denial)
             audit_denial(kind, denial.blocked.reason, denial.policy, denial.scope)
     if denials:
-        raise NodeKindWriteDeniedError(operation, [denial.blocked for denial in denials])
+        raise NodeKindWriteDeniedError(
+            operation,
+            [denial.blocked for denial in denials],
+            is_project_scoped=all(denial.is_project_scoped for denial in denials) if is_import else None,
+        )

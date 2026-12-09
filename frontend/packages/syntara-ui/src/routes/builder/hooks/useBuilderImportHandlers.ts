@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 
 import type { AlertConfig, AlertMessage } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
+import { getImportWorkflowApiErrorAlert } from '../../workflows/importWorkflowErrors'
 import type { BuilderAction } from '../builderReducer'
 import { applyImportToCanvas, type PendingImportData } from '../useWorkflowImportExport'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
@@ -104,7 +105,7 @@ export function useBuilderImportHandlers(
           }
         },
         onError: (error) => {
-          showError({ title: 'Import failed', description: getErrorMessage(error) })
+          showError(getImportWorkflowApiErrorAlert(error, getErrorMessage))
         },
       }
     )
