@@ -10,19 +10,21 @@ from typing import Any, Literal
 from uuid import UUID
 
 import structlog
+from sqlalchemy import and_, or_
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import selectinload
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
-from temporalio.api.enums.v1 import PendingActivityState
+from temporalio.api.enums.v1 import EventType, PendingActivityState
 from temporalio.api.history.v1 import HistoryEvent
 from temporalio.client import Client, WorkflowHandle, WorkflowHistoryEventFilterType
 from temporalio.exceptions import TemporalError
+from temporalio.service import RPCError, RPCStatusCode
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.workflows.audit.execution_started import WorkflowStartEvent
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
-from syntara.workflows.models.execution import Execution, ExecutionStatus
+from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution, ExecutionStatus
 from syntara.workflows.models.visualization import JsonPatchOperation
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
@@ -316,53 +318,119 @@ class ActivitySyncService(
     )
 
     async def reconcile_stale_executions(self) -> None:
-        """Reconcile executions stuck in RUNNING status after a worker restart.
+        """Reconcile stale execution and Sub-workflow activity rows after worker restart.
 
-        Queries the database for executions in RUNNING status, checks each
-        one's Temporal workflow status, and updates the DB for any that have
-        already completed in Temporal. Executions still running in Temporal
-        are skipped to avoid duplicate monitoring across workers.
+        Reconcile RUNNING executions that Temporal has already closed, non-scheduled
+        PENDING executions accepted by Temporal before their database status was synced,
+        and terminal executions whose Sub-workflow activity row was left non-terminal.
+        The latter is an activity-history repair only; it must not re-emit completion
+        events. Executions still running in Temporal are skipped to avoid duplicate
+        monitoring; scheduled PENDING rows remain owned by the scheduler.
         """
         try:
-            async with self.session_factory() as session:
-                query = (
-                    select(Execution)
-                    .where(Execution.status == ExecutionStatus.RUNNING)
-                    .options(selectinload(Execution.activities))  # type: ignore[arg-type]
-                )
-                result = await session.exec(query)
-                stale_executions = result.all()
-
+            stale_executions = await self._load_stale_executions()
             if not stale_executions:
                 logger.info("No stale executions found during startup reconciliation")
                 return
 
             logger.info("Found executions to reconcile", count=len(stale_executions))
-
-            reconciled = 0
-
-            for execution in stale_executions:
-                try:
-                    outcome = await self._reconcile_single_execution(execution)
-                    if outcome == "reconciled":
-                        reconciled += 1
-                except TemporalError:
-                    logger.warning(
-                        "Temporal error during reconciliation, skipping",
-                        execution_id=execution.id,
-                        exc_info=True,
-                    )
-                except Exception:
-                    logger.exception("Error reconciling execution, skipping", execution_id=execution.id)
-
+            reconciled_count = await self._reconcile_execution_batch(stale_executions)
             logger.info(
                 "Startup reconciliation complete",
-                reconciled_to_terminal=reconciled,
+                reconciled_count=reconciled_count,
                 total_checked=len(stale_executions),
             )
-
         except Exception:
             logger.exception("Failed to query stale executions during reconciliation")
+
+    async def _load_stale_executions(self) -> list[Execution]:
+        """Select recovery candidates, ordering children before their parents."""
+        async with self.session_factory() as session:
+            unfinished_subworkflow_exists = (
+                select(ActivityExecution.id)
+                .where(
+                    ActivityExecution.execution_id == Execution.id,
+                    col(ActivityExecution.status).notin_(list(TERMINAL_ACTIVITY_STATUSES)),
+                    col(ActivityExecution.node_type) == NodeType.SUB_WORKFLOW,
+                )
+                .exists()
+            )
+            execution_parent_id = col(Execution.execution_metadata)["parent_execution_id"].astext
+            schedule_id = col(Execution.execution_metadata)["schedule_id"].astext
+            recoverable_pending_execution = and_(
+                col(Execution.status) == ExecutionStatus.PENDING,
+                or_(execution_parent_id.is_not(None), schedule_id.is_(None)),
+            )
+            query = (
+                select(Execution)
+                .where(
+                    or_(
+                        col(Execution.status) == ExecutionStatus.RUNNING,
+                        recoverable_pending_execution,
+                        and_(
+                            col(Execution.status).in_(list(TERMINAL_EXECUTION_STATUSES)),
+                            unfinished_subworkflow_exists,
+                        ),
+                    )
+                )
+                .options(selectinload(Execution.activities))  # type: ignore[arg-type]
+            )
+            result = await session.exec(query)
+            return sorted(
+                result.all(),
+                key=lambda execution: (
+                    -self._execution_depth(execution),
+                    execution.status == ExecutionStatus.PENDING,
+                ),
+            )
+
+    async def _reconcile_execution_batch(self, executions: list[Execution]) -> int:
+        """Reconcile candidates and retry missing-child checks after parent states update."""
+        reconciled_count = 0
+        children_to_recheck: list[Execution] = []
+        for execution in executions:
+            outcome = await self._reconcile_one_safely(execution)
+            if outcome == "reconciled":
+                reconciled_count += 1
+            elif self._is_active_child_execution(execution):
+                # A missing child is deferred while its parent is active. Recheck
+                # after parent reconciliation so it cannot remain orphaned.
+                children_to_recheck.append(execution)
+
+        for execution in children_to_recheck:
+            if await self._reconcile_one_safely(execution, recheck=True) == "reconciled":
+                reconciled_count += 1
+        return reconciled_count
+
+    async def _reconcile_one_safely(
+        self,
+        execution: Execution,
+        *,
+        recheck: bool = False,
+    ) -> Literal["reconciled", "skipped"]:
+        """Isolate a single Temporal/database failure so other candidates still recover."""
+        try:
+            return await self._reconcile_single_execution(execution)
+        except TemporalError:
+            logger.warning(
+                "Temporal error during child recovery recheck" if recheck else "Temporal error during reconciliation",
+                execution_id=execution.id,
+                exc_info=True,
+            )
+        except Exception:
+            logger.exception(
+                "Error rechecking child execution recovery" if recheck else "Error reconciling execution",
+                execution_id=execution.id,
+            )
+        return "skipped"
+
+    @classmethod
+    def _is_active_child_execution(cls, execution: Execution) -> bool:
+        """Return whether a pending or running execution can be an orphaned child."""
+        return execution.status in {
+            ExecutionStatus.PENDING,
+            ExecutionStatus.RUNNING,
+        } and cls._is_subworkflow_child_execution(execution)
 
     async def _reconcile_single_execution(
         self,
@@ -370,59 +438,355 @@ class ActivitySyncService(
     ) -> Literal["reconciled", "skipped"]:
         """Reconcile a single stale execution against Temporal."""
         handle = self.temporal_client.get_workflow_handle(execution.temporal_workflow_id)
+        try:
+            close_result = await self._fetch_temporal_close_result(handle, execution)
+        except RPCError as exc:
+            if exc.status == RPCStatusCode.NOT_FOUND:
+                return await self._reconcile_missing_temporal_execution(execution)
+            raise
+        if close_result is None:
+            return "skipped"
+        status, completed_at, error_details, close_event = close_result
+        return await self._apply_temporal_close_result(execution, status, completed_at, error_details, close_event)
+
+    async def _fetch_temporal_close_result(
+        self,
+        handle: WorkflowHandle[Any, Any],
+        execution: Execution,
+    ) -> tuple[ExecutionStatus, datetime, str | None, HistoryEvent | None] | None:
+        """Return a terminal Temporal result, or None while the workflow is still open."""
         description = await handle.describe()
         status_name = description.status.name.upper() if description.status else "UNKNOWN"
-
         if status_name not in self._TEMPORAL_TERMINAL_STATUSES:
-            return "skipped"
+            return None
 
-        # Workflow completed in Temporal — fetch the close event and update DB
         history = await handle.fetch_history(
             event_filter_type=WorkflowHistoryEventFilterType.CLOSE_EVENT,
         )
         close_event = next(iter(history.events), None)
-        if close_event:
+        if close_event is not None:
             status, completed_at, error_details = self._extract_execution_status_from_event(close_event)
-        else:
-            logger.warning(
-                "No close event found for completed workflow, forcing FAILED",
-                execution_id=execution.id,
-                temporal_workflow_id=execution.temporal_workflow_id,
-            )
-            status = ExecutionStatus.FAILED
-            completed_at = datetime.now(UTC)
-            error_details = "Workflow completed in Temporal but close event could not be retrieved"
+            return status, completed_at, error_details, close_event
 
+        logger.warning(
+            "No close event found for completed workflow, forcing FAILED",
+            execution_id=execution.id,
+            temporal_workflow_id=execution.temporal_workflow_id,
+        )
+        return (
+            ExecutionStatus.FAILED,
+            datetime.now(UTC),
+            "Workflow completed in Temporal but close event could not be retrieved",
+            None,
+        )
+
+    async def _apply_temporal_close_result(
+        self,
+        execution: Execution,
+        status: ExecutionStatus,
+        completed_at: datetime,
+        error_details: str | None,
+        close_event: HistoryEvent | None,
+    ) -> Literal["reconciled", "skipped"]:
+        """Persist a Temporal close result and finalize any stale activity records."""
         async with self.session_factory() as session:
             query = (
                 select(Execution).where(Execution.id == execution.id).options(selectinload(Execution.activities))  # type: ignore[arg-type]
             )
             result = await session.exec(query)
             fresh_execution = result.one_or_none()
-            if not fresh_execution or fresh_execution.status != ExecutionStatus.RUNNING:
+            if not fresh_execution:
                 return "skipped"
 
-            if completed_at <= fresh_execution.created_at:
+            was_running = fresh_execution.status == ExecutionStatus.RUNNING
+            was_pending = fresh_execution.status == ExecutionStatus.PENDING
+            is_subworkflow_child = self._is_subworkflow_child_execution(fresh_execution)
+            has_unfinished_subworkflow = self._has_unfinished_subworkflow_activity(fresh_execution)
+            if not was_running and not has_unfinished_subworkflow and not was_pending:
+                return "skipped"
+
+            if not close_event and not was_running and not was_pending:
+                logger.warning(
+                    "Repairing terminal execution Sub-workflow row without Temporal close event",
+                    execution_id=fresh_execution.id,
+                )
+
+            terminal_status_mismatch = has_unfinished_subworkflow and fresh_execution.status != status
+            update_execution_status = was_running or was_pending or terminal_status_mismatch
+            if update_execution_status and completed_at <= fresh_execution.created_at:
                 completed_at = fresh_execution.created_at + timedelta(microseconds=1)
 
-            fresh_execution.status = status
-            fresh_execution.completed_at = completed_at
-            if error_details:
+            if update_execution_status:
+                fresh_execution.status = status
+                fresh_execution.completed_at = completed_at
                 fresh_execution.error_details = error_details
-            fresh_execution.updated_at = datetime.now(UTC)
+                fresh_execution.updated_at = datetime.now(UTC)
+
+            await self._finalize_reconciled_activities(session, fresh_execution, status, completed_at, close_event)
             await session.commit()
 
-            await self._dispatch_subworkflow_invocation_telemetry(
-                session,
-                fresh_execution,
-                status,
-                completed_at,
-                request_id=None,
-            )
+            # Dispatch completion telemetry when this reconciliation moves an
+            # execution to terminal. A PENDING child can have completed in Temporal
+            # before the activity sync service observed its start. A terminal row
+            # repair only fills missing activity history and must not emit again.
+            if was_running or (was_pending and is_subworkflow_child):
+                await self._dispatch_subworkflow_invocation_telemetry(
+                    session,
+                    fresh_execution,
+                    status,
+                    completed_at,
+                    request_id=None,
+                )
 
         await self._publish_snapshot(execution.id, "final_snapshot")
-        logger.info("Reconciled stale execution", execution_id=execution.id, new_status=status.value)
+        logger.info(
+            "Reconciled stale execution" if was_running else "Reconciled unfinished Sub-workflow activity",
+            execution_id=execution.id,
+            new_status=status.value,
+        )
         return "reconciled"
+
+    async def _reconcile_missing_temporal_execution(self, execution: Execution) -> Literal["reconciled", "skipped"]:
+        """Terminalize a persisted execution whose Temporal workflow no longer exists.
+
+        A prepared Sub-workflow child may be persisted before its parent starts it.
+        Leave it untouched while the parent is active because replay can still issue
+        the deterministic child-start command. Once the parent is terminal, a missing
+        Temporal child cannot be resumed; mark it failed or cancelled with an explicit
+        recovery error. Missing scheduled root runs are left pending so the scheduler
+        can start them; other root runs are marked failed because their outcome cannot
+        be reconstructed without Temporal history.
+        """
+        async with self.session_factory() as session:
+            query = (
+                select(Execution).where(Execution.id == execution.id).options(selectinload(Execution.activities))  # type: ignore[arg-type]
+            )
+            result = await session.exec(query)
+            fresh_execution = result.one_or_none()
+            if not fresh_execution or fresh_execution.status not in {ExecutionStatus.PENDING, ExecutionStatus.RUNNING}:
+                return "skipped"
+
+            parent_context = await self._get_missing_temporal_parent_context(session, fresh_execution)
+            if parent_context is None:
+                return "skipped"
+            is_subworkflow_child, parent_id, parent_execution, invalid_parent_id = parent_context
+
+            terminal_status = self._missing_temporal_terminal_status(
+                parent_execution,
+                is_subworkflow_child=is_subworkflow_child,
+            )
+            now = datetime.now(UTC)
+            completed_at = self._missing_temporal_completed_at(fresh_execution, parent_execution, now)
+            recovery_error = self._missing_temporal_recovery_error(
+                fresh_execution,
+                parent_execution,
+                is_subworkflow_child=is_subworkflow_child,
+                invalid_parent_id=invalid_parent_id,
+            )
+            fresh_execution.status = terminal_status
+            fresh_execution.completed_at = completed_at
+            fresh_execution.error_details = recovery_error
+            fresh_execution.updated_at = now
+            self._finalize_missing_temporal_activities(
+                fresh_execution,
+                terminal_status,
+                recovery_error,
+                completed_at,
+                now,
+            )
+            await session.commit()
+
+        await self._publish_snapshot(fresh_execution.id, "final_snapshot")
+        logger.warning(
+            "Terminalized execution without a Temporal workflow during recovery",
+            execution_id=fresh_execution.id,
+            status=terminal_status.value,
+            parent_execution_id=parent_id,
+        )
+        return "reconciled"
+
+    async def _get_missing_temporal_parent_context(
+        self,
+        session: AsyncSession,
+        execution: Execution,
+    ) -> tuple[bool, UUID | None, Execution | None, bool] | None:
+        """Resolve lineage for a missing Temporal run, preserving scheduled pending roots."""
+        metadata = execution.execution_metadata if isinstance(execution.execution_metadata, dict) else {}
+        raw_parent_id = metadata.get("parent_execution_id")
+        if not isinstance(raw_parent_id, str):
+            return None if metadata.get("schedule_id") is not None else (False, None, None, False)
+
+        try:
+            parent_id = UUID(raw_parent_id)
+        except (TypeError, ValueError):
+            return True, None, None, True
+
+        parent_execution = await session.get(Execution, parent_id)
+        if parent_execution is not None and parent_execution.status not in TERMINAL_EXECUTION_STATUSES:
+            return None
+        return True, parent_id, parent_execution, False
+
+    @staticmethod
+    def _missing_temporal_terminal_status(
+        parent_execution: Execution | None,
+        *,
+        is_subworkflow_child: bool,
+    ) -> ExecutionStatus:
+        """Map an unrecoverable child under a cancelled parent to CANCELLED."""
+        if (
+            is_subworkflow_child
+            and parent_execution is not None
+            and parent_execution.status == ExecutionStatus.CANCELLED
+        ):
+            return ExecutionStatus.CANCELLED
+        return ExecutionStatus.FAILED
+
+    @staticmethod
+    def _missing_temporal_completed_at(
+        execution: Execution,
+        parent_execution: Execution | None,
+        now: datetime,
+    ) -> datetime:
+        """Keep recovered terminal timestamps at or after every started child activity."""
+        activity_started_at = max(
+            (
+                ensure_timezone_aware(activity.started_at)
+                for activity in execution.activities or []
+                if activity.started_at is not None
+            ),
+            default=execution.created_at,
+        )
+        parent_completed_at = parent_execution.completed_at if parent_execution is not None else None
+        completed_at = max(parent_completed_at or now, execution.created_at, activity_started_at)
+        if completed_at <= execution.created_at:
+            return execution.created_at + timedelta(microseconds=1)
+        return completed_at
+
+    @staticmethod
+    def _missing_temporal_recovery_error(
+        execution: Execution,
+        parent_execution: Execution | None,
+        *,
+        is_subworkflow_child: bool,
+        invalid_parent_id: bool,
+    ) -> str:
+        """Explain why startup recovery could not restore an execution."""
+        if not is_subworkflow_child:
+            return "Temporal workflow history was unavailable; execution outcome could not be confirmed."
+        if invalid_parent_id:
+            return "Child execution has an invalid parent ID; recovery cannot confirm its lineage."
+        if parent_execution is None:
+            return "Parent execution record is missing; child completion could not be confirmed."
+        if parent_execution.status == ExecutionStatus.CANCELLED:
+            if execution.status == ExecutionStatus.PENDING:
+                return "Parent execution was cancelled before the child workflow started."
+            return "Parent cancellation stopped the child before its completion could be confirmed."
+        return "Temporal history was unavailable during recovery; child completion could not be confirmed."
+
+    def _finalize_missing_temporal_activities(
+        self,
+        execution: Execution,
+        status: ExecutionStatus,
+        error_message: str,
+        completed_at: datetime,
+        updated_at: datetime,
+    ) -> None:
+        """Finalize child node rows when its Temporal workflow cannot be recovered."""
+        if status == ExecutionStatus.CANCELLED:
+            self._update_non_terminal_activities_on_cancel(execution, completed_at)
+            return
+
+        active_statuses = {ActivityStatus.RUNNING, ActivityStatus.RETRYING, ActivityStatus.WAITING}
+        failed_node_map = {
+            activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]: error_message
+            for activity in execution.activities or []
+            if activity.status in active_statuses
+        }
+        non_terminal_activities = [
+            activity for activity in execution.activities or [] if activity.status not in TERMINAL_ACTIVITY_STATUSES
+        ]
+        self._finalize_non_terminal_activities(execution, execution.id, failed_node_map)
+        for activity in non_terminal_activities:
+            activity.completed_at = completed_at
+            activity.updated_at = updated_at
+
+    @staticmethod
+    def _is_subworkflow_child_execution(execution: Execution) -> bool:
+        """Return whether an execution record carries a parent invocation identity."""
+        metadata = execution.execution_metadata
+        return isinstance(metadata, dict) and isinstance(metadata.get("parent_execution_id"), str)
+
+    @staticmethod
+    def _execution_depth(execution: Execution) -> int:
+        """Return a safe nesting depth for recovery ordering, including test doubles."""
+        metadata = execution.execution_metadata
+        if not isinstance(metadata, dict):
+            return 0
+        depth = metadata.get("sub_workflow_depth", 0)
+        return depth if isinstance(depth, int) and not isinstance(depth, bool) else 0
+
+    @staticmethod
+    def _has_unfinished_subworkflow_activity(execution: Execution) -> bool:
+        """Return whether an execution has a non-terminal Sub-workflow activity row."""
+        return any(
+            activity.node_type == NodeType.SUB_WORKFLOW and activity.status not in TERMINAL_ACTIVITY_STATUSES
+            for activity in execution.activities or []
+        )
+
+    async def _finalize_reconciled_activities(
+        self,
+        session: AsyncSession,
+        execution: Execution,
+        status: ExecutionStatus,
+        completed_at: datetime,
+        close_event: HistoryEvent | None,
+    ) -> None:
+        """Finalize activity rows from a Temporal close event during stale recovery."""
+        if status == ExecutionStatus.CANCELLED:
+            self._update_non_terminal_activities_on_cancel(execution, completed_at)
+            return
+
+        failed_node_map = self._extract_failed_activities_from_event(close_event) if close_event else {}
+        completed_node_ids = self._extract_completed_nodes_from_event(close_event) if close_event else set()
+        if status == ExecutionStatus.FAILED and (
+            close_event is None
+            or close_event.event_type
+            in {
+                EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED,
+                EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT,
+            }
+        ):
+            close_error = self._close_event_failure_message(close_event)
+            active_statuses = {ActivityStatus.RUNNING, ActivityStatus.RETRYING, ActivityStatus.WAITING}
+            for activity in execution.activities or []:
+                is_unconfirmed_subworkflow = close_event is None and activity.node_type == NodeType.SUB_WORKFLOW
+                if activity.status in active_statuses or (
+                    is_unconfirmed_subworkflow and activity.status not in TERMINAL_ACTIVITY_STATUSES
+                ):
+                    base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
+                    failed_node_map.setdefault(base_name, close_error)
+        child_completed_at = await self._child_completion_times(session, execution)
+        self._finalize_non_terminal_activities(
+            execution,
+            execution.id,
+            failed_node_map,
+            completed_node_ids,
+            child_completed_at,
+        )
+
+    @staticmethod
+    def _close_event_failure_message(event: HistoryEvent | None) -> str:
+        """Extract a useful failure reason for activities interrupted by a closed run."""
+        if event is None:
+            return "Temporal close event could not be retrieved."
+        if event.event_type == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED:
+            attrs = event.workflow_execution_failed_event_attributes
+            if attrs and attrs.failure and attrs.failure.message:
+                return attrs.failure.message
+            return "Workflow execution failed before the activity completed."
+        if event.event_type == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT:
+            return "Workflow execution timed out before the activity completed."
+        return "Workflow execution ended before the activity completed."
 
     async def _initialize_monitoring(
         self,

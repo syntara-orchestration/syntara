@@ -16,15 +16,21 @@ the base-node status to each of them.
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
+from temporalio.api.enums.v1 import EventType
+from temporalio.service import RPCError, RPCStatusCode
 
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
-from syntara.workflows.models.execution import Execution
+from syntara.workflows.models.execution import Execution, ExecutionStatus
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
@@ -33,6 +39,7 @@ from syntara.workflows.workflow_engine.services.activity_sync_service import Act
 if TYPE_CHECKING:
     from uuid import UUID
 
+    from sqlalchemy.ext.asyncio import async_sessionmaker
     from sqlmodel.ext.asyncio.session import AsyncSession
 
     from syntara.core.models import User
@@ -304,3 +311,120 @@ async def test_idempotent_second_finalize(
 
     row = (await _read_rows(test_db_session, exec_id))[0]
     assert row.status == ActivityStatus.COMPLETED
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_startup_reconciles_terminal_parent_activity_and_orphan_child(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Recovery repairs persisted rows against PostgreSQL and Temporal close history."""
+    parent_id = await _create_execution_with_activities(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        activities=[("invoke_child", NodeType.SUB_WORKFLOW, ActivityStatus.PENDING)],
+    )
+    child_id = await _create_execution_with_activities(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        activities=[],
+    )
+    parent_completed_at = datetime.now(UTC)
+    async with test_db_session_factory() as session:
+        parent = await session.get(Execution, parent_id)
+        child = await session.get(Execution, child_id)
+        assert parent is not None
+        assert child is not None
+        parent.status = ExecutionStatus.FAILED
+        parent.completed_at = parent_completed_at
+        child.status = ExecutionStatus.PENDING
+        child.execution_metadata = {
+            "parent_execution_id": str(parent_id),
+            "parent_node_id": "invoke_child",
+            "sub_workflow_depth": 1,
+        }
+        await session.commit()
+
+    close_event = Mock()
+    close_event.event_type = EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED
+    close_event.event_time = parent_completed_at
+    close_event.workflow_execution_completed_event_attributes = Mock()
+    payload = Mock()
+    payload.data = json.dumps(
+        {
+            "status": "failed",
+            "failed_activities": {"invoke_child": "child invocation failed before start"},
+            "completed_nodes": [],
+        }
+    ).encode()
+    close_event.workflow_execution_completed_event_attributes.result = Mock(payloads=[payload])
+
+    parent_handle = AsyncMock()
+    parent_handle.describe.return_value = SimpleNamespace(status=SimpleNamespace(name="COMPLETED"))
+    parent_handle.fetch_history.return_value = Mock(events=[close_event])
+    child_handle = AsyncMock()
+    child_handle.describe.side_effect = RPCError("workflow not found", RPCStatusCode.NOT_FOUND, b"")
+    temporal_client = Mock()
+    temporal_client.get_workflow_handle.side_effect = lambda workflow_id: (
+        child_handle if workflow_id == f"tmp-{child_id.hex[:8]}" else parent_handle
+    )
+    service = ActivitySyncService(temporal_client, test_db_session_factory)
+
+    with (
+        patch.object(service, "_publish_snapshot", new_callable=AsyncMock),
+        patch.object(service, "_dispatch_subworkflow_invocation_telemetry", new_callable=AsyncMock),
+    ):
+        await service.reconcile_stale_executions()
+
+    async with test_db_session_factory() as session:
+        parent = await session.get(Execution, parent_id)
+        child = await session.get(Execution, child_id)
+        assert parent is not None
+        assert child is not None
+        parent_activity = (
+            await session.exec(select(ActivityExecution).where(ActivityExecution.execution_id == parent_id))
+        ).one()
+
+    assert parent.status == ExecutionStatus.FAILED
+    assert parent_activity.status == ActivityStatus.FAILED
+    assert parent_activity.error_details == "child invocation failed before start"
+    assert child.status == ExecutionStatus.FAILED
+    assert child.completed_at == parent_completed_at
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_startup_recovery_terminalizes_unscheduled_root_without_temporal_history(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """A pending root without Temporal history is failed with an explicit recovery reason."""
+    execution_id = await _create_execution_with_activities(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        activities=[],
+    )
+    temporal_client = Mock()
+    missing_temporal_handle = AsyncMock()
+    missing_temporal_handle.describe.side_effect = RPCError("workflow not found", RPCStatusCode.NOT_FOUND, b"")
+    temporal_client.get_workflow_handle.return_value = missing_temporal_handle
+    service = ActivitySyncService(temporal_client, test_db_session_factory)
+
+    with patch.object(service, "_publish_snapshot", new_callable=AsyncMock):
+        await service.reconcile_stale_executions()
+
+    temporal_client.get_workflow_handle.assert_called_once()
+    async with test_db_session_factory() as session:
+        execution = await session.get(Execution, execution_id)
+    assert execution is not None
+    assert execution.status == ExecutionStatus.FAILED
+    assert execution.error_details is not None
+    assert "outcome could not be confirmed" in execution.error_details
