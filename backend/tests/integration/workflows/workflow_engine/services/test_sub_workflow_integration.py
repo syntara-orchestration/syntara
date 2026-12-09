@@ -464,6 +464,21 @@ class _MockExecResult:
 _CAPTURED_ADDS: list[Any] = []
 
 
+def _captured_child_execution_ids(parent_execution_id: str) -> set[UUID]:
+    """Return captured child IDs for one parent, ignoring other background executions."""
+    child_execution_ids: set[UUID] = set()
+    for record in _CAPTURED_ADDS:
+        metadata = getattr(record, "execution_metadata", None)
+        execution_id = getattr(record, "id", None)
+        if (
+            isinstance(metadata, dict)
+            and metadata.get("parent_execution_id") == parent_execution_id
+            and isinstance(execution_id, UUID)
+        ):
+            child_execution_ids.add(execution_id)
+    return child_execution_ids
+
+
 class _MockSession:
     """Mock async DB session supporting exec/get/add/commit."""
 
@@ -984,7 +999,6 @@ class TestSubWorkflowLifecycle:
             if event.event_type == EventType.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED
         ]
         expected_child_execution_id = uuid5(_SUB_WORKFLOW_NAMESPACE, f"{parent_execution_id}:sub_wf_node")
-        captured_child_execution_ids = {getattr(record, "id", None) for record in _CAPTURED_ADDS}
         assert result["status"] == "completed", result.get("failed_activities")
         assert "downstream_script" in result["completed_activities"]
         public_output = SubWorkflowOutput.model_validate(result["activity_outputs"]["sub_wf_node"])
@@ -993,11 +1007,11 @@ class TestSubWorkflowLifecycle:
         }
         assert result["activity_outputs"]["downstream_script"]["stdout_json"]["release_url"] == release_url
         assert len(child_start_events) == 1
-        assert captured_child_execution_ids == {expected_child_execution_id}
+        assert _captured_child_execution_ids(parent_execution_id) == {expected_child_execution_id}
 
         await Replayer(workflows=[OrchestratorWorkflow]).replay_workflow(history)
 
-        assert {getattr(record, "id", None) for record in _CAPTURED_ADDS} == {expected_child_execution_id}
+        assert _captured_child_execution_ids(parent_execution_id) == {expected_child_execution_id}
 
     async def test_parent_replay_after_child_completion_before_continuation(self, temporal_env: object) -> None:
         """A replay at the child-close boundary preserves the child result and pending parent path."""
@@ -1077,9 +1091,9 @@ class TestSubWorkflowLifecycle:
                     ]
                     assert _count_activity_scheduled_events(partial_events, "downstream_script") == 0
                     assert len(child_start_events) == 1
-                    assert {getattr(record, "id", None) for record in _CAPTURED_ADDS} == {child_execution.id}
+                    assert _captured_child_execution_ids(parent_execution_id) == {child_execution.id}
                     await Replayer(workflows=[OrchestratorWorkflow]).replay_workflow(partial_history)
-                    assert {getattr(record, "id", None) for record in _CAPTURED_ADDS} == {child_execution.id}
+                    assert _captured_child_execution_ids(parent_execution_id) == {child_execution.id}
 
                     await parent_handle.cancel()
                     with pytest.raises(WorkflowFailureError) as parent_failure:
