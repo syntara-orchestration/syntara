@@ -318,7 +318,30 @@ async def _seed_assignments_and_admin(
     await session.commit()
 
 
-async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR0911
+async def _install_bootstrap_password_from_mounted_secret(
+    session: AsyncSession,
+    admin_user: User,
+    secret_password: str,
+    *,
+    reason: str,
+) -> None:
+    """Write the mounted deployment secret to the bootstrap admin (with reset side effects)."""
+    if not _bootstrap_admin_secret_complexity_ok(secret_password):
+        logger.warning(
+            "Bootstrap admin password resync skipped — mounted secret does not meet complexity "
+            "requirements. Update the secret file or run 'automation-orchestrator-admin reset-password'.",
+            user_id=str(admin_user.id),
+        )
+        return
+    await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
+    logger.info(
+        "Resynced bootstrap admin password from current secret",
+        user_id=str(admin_user.id),
+        reason=reason,
+    )
+
+
+async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: PLR0911
     session: AsyncSession,
     admin_user: User,
 ) -> None:
@@ -333,20 +356,22 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR
         if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
             await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
             return
+        # No API path sets password_hash to NULL; treat it as never seeded (e.g. secret absent
+        # on first deploy) rather than a deliberate operator password.
+        if admin_user.password_hash is None:
+            await _install_bootstrap_password_from_mounted_secret(
+                session,
+                admin_user,
+                secret_password,
+                reason="never_seeded",
+            )
+            return
         if not _bootstrap_admin_password_hash_is_usable(admin_user.password_hash):
-            if not _bootstrap_admin_secret_complexity_ok(secret_password):
-                logger.warning(
-                    "Bootstrap admin password resync skipped — mounted secret does not meet "
-                    "complexity requirements. Update the secret file or run "
-                    "'automation-orchestrator-admin reset-password'.",
-                    user_id=str(admin_user.id),
-                )
-                return
-            await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
-            logger.info(
-                "Resynced bootstrap admin password from current secret",
-                user_id=str(admin_user.id),
-                reason="missing_or_malformed_password_hash",
+            await _install_bootstrap_password_from_mounted_secret(
+                session,
+                admin_user,
+                secret_password,
+                reason="malformed_password_hash",
             )
             return
         logger.warning(
@@ -378,18 +403,11 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR
         )
         return
 
-    if not _bootstrap_admin_secret_complexity_ok(secret_password):
-        logger.warning(
-            "Bootstrap admin password resync skipped — mounted secret does not meet complexity "
-            "requirements. Update the secret file or run 'automation-orchestrator-admin reset-password'.",
-            user_id=str(admin_user.id),
-        )
-        return
-
-    await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
-    logger.info(
-        "Resynced bootstrap admin password from current secret",
-        user_id=str(admin_user.id),
+    await _install_bootstrap_password_from_mounted_secret(
+        session,
+        admin_user,
+        secret_password,
+        reason="deployment_secret_changed",
     )
 
 
