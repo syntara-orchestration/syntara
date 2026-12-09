@@ -50,7 +50,7 @@ function buildFullDefinition(parsed: ReturnType<typeof parseWorkflowFile>, name:
       : undefined
 
   return {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name,
     triggers: parsed.triggers as V2WorkflowDefinition['triggers'],
     nodes: parsed.nodes as V2WorkflowDefinition['nodes'],

@@ -93,7 +93,7 @@ export async function createWorkflowViaApi(
     is_enabled: false,
     project_id: projectId,
     workflow_definition: {
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: options.name,
       description: `E2E seed workflow: ${options.name}`,
       triggers: [

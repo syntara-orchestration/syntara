@@ -61,7 +61,7 @@ class TestExecutionMetadata:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [],
             "nodes": [],
             "edges": [],
@@ -242,7 +242,7 @@ class TestSetupActivityNoTemporalStart:
         scheduled_at = datetime(2024, 1, 1, 9, 0, 0, tzinfo=UTC)
         triggered_at = datetime(2024, 1, 1, 9, 0, 3, tzinfo=UTC)
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [],
             "nodes": [],
             "edges": [],
@@ -303,7 +303,7 @@ class TestSetupActivityNoTemporalStart:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [],
             "nodes": [],
             "edges": [],
@@ -353,7 +353,7 @@ class TestScheduledLauncherConcurrencyLimit:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [],
             "nodes": [],
             "edges": [],
@@ -403,7 +403,7 @@ class TestScheduledLauncherConcurrencyLimit:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [],
             "nodes": [],
             "edges": [],
@@ -447,7 +447,7 @@ class TestLauncherWorkflow:
         setup_data = {
             "execution_id": "exec-123",
             "temporal_workflow_id": "wf-exec-123",
-            "workflow_definition": {"schema_version": "2.0.0", "triggers": [], "nodes": [], "edges": []},
+            "workflow_definition": {"schema_version": "2.1.0", "triggers": [], "nodes": [], "edges": []},
             "trigger_node_id": "trigger_1",
             "input_data": {"scheduled_at": "2024-01-01T09:00:00", "triggered_at": "2024-01-01T09:00:03"},
             "task_queue": "test-queue",

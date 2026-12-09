@@ -804,7 +804,7 @@ flowchart TB
     S1[Zustand Store<br/>flat activities + edges] --> S2[Validation]
     S2 --> S3[workflowDefinitionBuilder.ts]
     S3 --> S4["Map handles to v2 ports<br/>Resolve trigger display IDs<br/>Sanitize inputs"]
-    S4 --> S5["API Payload<br/>{ schema_version: '2.0.0', triggers, nodes, edges }"]
+    S4 --> S5["API Payload<br/>{ schema_version: '2.1.0', triggers, nodes, edges }"]
   end
 
   Load -.->|"user edits"| Save

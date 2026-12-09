@@ -8,7 +8,7 @@ import { useUndoRedoKeyboard } from './useUndoRedoKeyboard'
 
 function makeWorkflow(name: string, activities: Activity[] = []): WorkflowDefinition {
   return {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name,
     description: '',
     triggers: [],

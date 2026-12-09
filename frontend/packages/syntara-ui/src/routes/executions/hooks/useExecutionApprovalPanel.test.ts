@@ -237,6 +237,41 @@ describe('useExecutionApprovalPanel', () => {
     expect(mockSetApprovalsAndIndex).toHaveBeenCalledWith([mockApproval], 0)
   })
 
+  it('does not reopen panel from an in-flight detection after run history opens', async () => {
+    const { useAutoApprovalDetection } = await import('./useAutoApprovalDetection')
+
+    let capturedCallback: ((a: Approval) => void) | undefined
+    vi.mocked(useAutoApprovalDetection).mockImplementation((opts: { onApprovalDetected: (a: Approval) => void }) => {
+      capturedCallback = opts.onApprovalDetected
+    })
+
+    let resolveFetchApprovals: ((approvals: Approval[]) => void) | undefined
+    mockFetchApprovals.mockReturnValue(
+      new Promise<Approval[]>((resolve) => {
+        resolveFetchApprovals = resolve
+      })
+    )
+
+    const { result, rerender } = renderHook(
+      ({ search }: { search: string }) => useExecutionApprovalPanel('exec-1', search, makeStepClick(), undefined),
+      { initialProps: { search: '' } }
+    )
+
+    act(() => {
+      capturedCallback!(mockApproval)
+    })
+
+    rerender({ search: 'history=open' })
+
+    await act(async () => {
+      resolveFetchApprovals!([mockApproval])
+      await vi.runAllTimersAsync()
+    })
+
+    expect(result.current.panelOpen).toBe(false)
+    expect(mockSetApprovalsAndIndex).toHaveBeenCalledWith([mockApproval], 0)
+  })
+
   it('returns approvalMessage from workflow definition', () => {
     const stepClick = makeStepClick(mockApproval, [mockApproval])
     const wfDef = {
