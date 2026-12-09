@@ -171,6 +171,29 @@ async def test_seed_preserves_legacy_password_without_fingerprint() -> None:
 
 
 @pytest.mark.asyncio
+async def test_seed_adopts_mounted_secret_when_admin_password_hash_is_null() -> None:
+    """Admin rows created without a password file must adopt the secret when it appears."""
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=None,
+    )
+    session = _mock_seed_session(admin=admin)
+
+    with patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD):
+        await _run_seed(session)
+
+    assert admin.password_hash is not None
+    assert verify_password(_BOOTSTRAP_TEST_PASSWORD, admin.password_hash)
+    marker = admin.preferences["bootstrap_admin_secret_fingerprint"]
+    assert verify_password(_BOOTSTRAP_TEST_PASSWORD, marker)
+
+
+@pytest.mark.asyncio
 async def test_seed_resyncs_legacy_row_with_malformed_hash_and_no_fingerprint() -> None:
     """Incomplete seeds (null/malformed hash) must align to the mounted secret."""
     admin = User(
