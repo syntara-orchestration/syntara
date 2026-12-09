@@ -1,5 +1,5 @@
 import type { NavigateFn } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { FlowNodeType } from '../../../constants/nodeTypes'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
@@ -46,7 +46,7 @@ export function useExecutionFormPromptPanel(
     setTrackedExecutionId(executionId)
     setPanelOpen(false)
   }
-  const prevPromptsLengthRef = useRef(0)
+  const prevFormPromptCountRef = useRef(formPrompts.length)
   const handledUrlPromptIdRef = useRef<string | null>(null)
   const { showError } = useAlerts()
 
@@ -66,13 +66,23 @@ export function useExecutionFormPromptPanel(
     showError,
   })
 
+  const panelOpenForUi = panelOpen && formPrompts.length > 0
+
   useFormPromptPanelOutboundUrlSync({
     executionId,
-    panelOpen,
+    panelOpen: panelOpenForUi,
     selectedFormPromptId: currentFormPrompt?.id,
     formPromptIdFromUrl,
     navigate,
   })
+
+  useLayoutEffect(() => {
+    const prevCount = prevFormPromptCountRef.current
+    prevFormPromptCountRef.current = formPrompts.length
+    if (panelOpen && prevCount > 0 && formPrompts.length === 0) {
+      setPanelOpen(false)
+    }
+  }, [panelOpen, formPrompts.length])
 
   const shouldDetectNode = useCallback(
     (nodeId: string) => resolveCanvasNodeType(nodeId, workflowDefinition) === FlowNodeType.FORM_PROMPT,
@@ -170,26 +180,8 @@ export function useExecutionFormPromptPanel(
     },
   })
 
-  /* eslint-disable reactYouMightNotNeedAnEffect/no-event-handler -- close panel when prompt list clears externally */
   useEffect(() => {
-    const prevLength = prevPromptsLengthRef.current
-    const currentLength = formPrompts.length
-
-    if (panelOpen && prevLength > 0 && currentLength === 0) {
-      const timer = setTimeout(() => {
-        setPanelOpen(false)
-        clearFormPrompts()
-      }, 0)
-      prevPromptsLengthRef.current = currentLength
-      return () => clearTimeout(timer)
-    }
-
-    prevPromptsLengthRef.current = currentLength
-  }, [panelOpen, formPrompts.length, clearFormPrompts])
-  /* eslint-enable reactYouMightNotNeedAnEffect/no-event-handler */
-
-  useEffect(() => {
-    if (!panelOpen || !currentFormPrompt) return
+    if (!panelOpenForUi || !currentFormPrompt) return
 
     const canvasId = canvasNodeIdFromPromptNodeId(currentFormPrompt.prompt_node_id)
 
@@ -202,7 +194,7 @@ export function useExecutionFormPromptPanel(
     })
 
     return unsubscribe
-  }, [panelOpen, currentFormPrompt, dismiss])
+  }, [panelOpenForUi, currentFormPrompt, dismiss])
 
-  return { panelOpen, open, close, dismiss }
+  return { panelOpen: panelOpenForUi, open, close, dismiss }
 }

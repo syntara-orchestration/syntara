@@ -95,7 +95,7 @@ describe('useExecutionFormPromptPanel', () => {
 
   it('opens and closes via open/close', async () => {
     const { result } = renderHook(() =>
-      useExecutionFormPromptPanel('exec-1', '', makeNodeClick(), {
+      useExecutionFormPromptPanel('exec-1', '', makeNodeClick({ formPrompts: [mockSummary] }), {
         workflowDefinition: undefined,
         navigate: mockNavigate,
       })
@@ -131,16 +131,20 @@ describe('useExecutionFormPromptPanel', () => {
     })
     mockFetchFormPrompts.mockResolvedValue([mockSummary])
 
-    const { result } = renderHook(() =>
-      useExecutionFormPromptPanel('exec-1', '?form_prompt=fp-1', makeNodeClick(), {
-        workflowDefinition: undefined,
-        navigate: mockNavigate,
-      })
+    const { result, rerender } = renderHook(
+      ({ nc }) =>
+        useExecutionFormPromptPanel('exec-1', '?form_prompt=fp-1', nc, {
+          workflowDefinition: undefined,
+          navigate: mockNavigate,
+        }),
+      { initialProps: { nc: makeNodeClick() } }
     )
 
     await act(async () => {
       await Promise.resolve()
     })
+
+    rerender({ nc: makeNodeClick({ formPrompts: [mockSummary] }) })
 
     expect(result.current.panelOpen).toBe(true)
     expect(mockFetchFormPrompts).toHaveBeenCalled()
@@ -204,17 +208,21 @@ describe('useExecutionFormPromptPanel', () => {
     )
     mockFetchFormPrompts.mockResolvedValue([mockSummary])
 
-    const { result } = renderHook(() =>
-      useExecutionFormPromptPanel('exec-1', '', makeNodeClick(), {
-        workflowDefinition: undefined,
-        navigate: mockNavigate,
-      })
+    const { result, rerender } = renderHook(
+      ({ nc }) =>
+        useExecutionFormPromptPanel('exec-1', '', nc, {
+          workflowDefinition: undefined,
+          navigate: mockNavigate,
+        }),
+      { initialProps: { nc: makeNodeClick() } }
     )
 
     await act(async () => {
       onDetected?.(mockSummary)
       await Promise.resolve()
     })
+
+    rerender({ nc: makeNodeClick({ formPrompts: [mockSummary] }) })
 
     expect(result.current.panelOpen).toBe(true)
     expect(mockSetFormPromptsAndIndex).toHaveBeenCalledWith([mockSummary], 0)
@@ -276,11 +284,6 @@ describe('useExecutionFormPromptPanel', () => {
     })
     rerender({ nc: makeNodeClick({ formPrompts: [] }) })
 
-    await act(async () => {
-      await vi.runAllTimersAsync()
-    })
-
     expect(result.current.panelOpen).toBe(false)
-    expect(mockClearFormPrompts).toHaveBeenCalled()
   })
 })

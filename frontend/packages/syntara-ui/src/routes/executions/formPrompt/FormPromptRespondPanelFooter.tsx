@@ -1,40 +1,11 @@
 import { StackItem } from '@patternfly/react-core'
-import { createContext, use, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { use, useLayoutEffect, useMemo, type ReactNode } from 'react'
 
 import styles from '../FormPromptResponseContent.module.css'
+import { useFormPromptRespondPanelFooterSnapshot } from '../hooks/useFormPromptRespondPanelFooterSnapshot'
 
-type FormPromptRespondPanelFooterStore = Readonly<{
-  getSnapshot: () => ReactNode | null
-  setFooter: (footer: ReactNode | null) => void
-  subscribe: (onStoreChange: () => void) => () => void
-}>
-
-function createFormPromptRespondPanelFooterStore(
-  onFooterChange?: (footer: ReactNode | null) => void
-): FormPromptRespondPanelFooterStore {
-  let footer: ReactNode | null = null
-  const listeners = new Set<() => void>()
-
-  return {
-    getSnapshot: () => footer,
-    setFooter: (next) => {
-      if (Object.is(footer, next)) {
-        return
-      }
-      footer = next
-      listeners.forEach((listener) => listener())
-      onFooterChange?.(next)
-    },
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-  }
-}
-
-const FormPromptRespondPanelFooterStoreContext = createContext<FormPromptRespondPanelFooterStore | null>(null)
-
-const emptyFormPromptRespondPanelFooterStore = createFormPromptRespondPanelFooterStore()
+import { FormPromptRespondPanelFooterStoreContext } from './formPromptRespondPanelFooterContext'
+import { createFormPromptRespondPanelFooterStore } from './formPromptRespondPanelFooterStore'
 
 type FormPromptRespondPanelFooterProviderProps = Readonly<{
   children: ReactNode
@@ -49,13 +20,6 @@ export function FormPromptRespondPanelFooterProvider({
   const store = useMemo(() => createFormPromptRespondPanelFooterStore(onFooterChange), [onFooterChange])
 
   return <FormPromptRespondPanelFooterStoreContext value={store}>{children}</FormPromptRespondPanelFooterStoreContext>
-}
-
-/** Projected footer content for `SynPanel` `footer` (omit prop when null to avoid an empty `PanelFooter`). */
-// eslint-disable-next-line react-refresh/only-export-components -- footer snapshot hook for `SynPanel`
-export function useFormPromptRespondPanelFooterSnapshot(): ReactNode | null {
-  const store = use(FormPromptRespondPanelFooterStoreContext) ?? emptyFormPromptRespondPanelFooterStore
-  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
 }
 
 /** Renders projected footer content (prefer `useFormPromptRespondPanelFooterSnapshot` for `SynPanel` `footer`). */
