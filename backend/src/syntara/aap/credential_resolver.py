@@ -144,7 +144,7 @@ async def _validate_credential_use_permission(
         user_metadata: User metadata for RBAC evaluation.
 
     Raises:
-        AAPAuthenticationError: If user is not authorized.
+        AAPCredentialNotAuthorizedError: If the caller lacks ``credential:use`` permission.
 
     """
     authz_result = await authorize(
@@ -288,7 +288,7 @@ async def resolve_aap_connection_from_credential(
     user_labels: dict[str, str] | None = None,
     user_metadata: dict[str, Any] | None = None,
 ) -> AAPConnection:
-    """Resolve AAP auth from a Syntara credential the caller owns.
+    """Resolve AAP auth from a Syntara credential the caller has permission to use.
 
     Returns an AAPConnection with authentication fields populated.
     The caller must supply ``base_url`` and ``verify_ssl`` from the
@@ -309,7 +309,8 @@ async def resolve_aap_connection_from_credential(
 
     Raises:
         AAPNotConfiguredError: Credential not found, wrong type, disabled, or orphaned project.
-        AAPAuthenticationError: Missing required fields, user not authorized, or invalid credential_id format.
+        AAPAuthenticationError: Missing required fields, decryption failure, or invalid credential_id format.
+        AAPCredentialNotAuthorizedError: The caller lacks ``credential:use`` permission.
 
     Security:
         - credential_id is validated as UUID format to prevent SQL injection vectors
