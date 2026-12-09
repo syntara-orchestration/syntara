@@ -8,7 +8,7 @@ import { axe } from 'vitest-axe'
 import { usersClient } from '../../../client'
 import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 
-import { IdentityActionsKebab, IdentityDialogs, type ConvertProviderInfo } from './IdentityDialogs'
+import { IdentityActionsKebab, IdentityDialogs } from './IdentityDialogs'
 import type { UserIdentity } from './identityUtils'
 
 // ---------------------------------------------------------------------------
@@ -44,11 +44,6 @@ const mockIdentity: UserIdentity = {
   provider_name: 'Azure',
 }
 
-const mockConvertProvider: ConvertProviderInfo = {
-  name: 'GitHub',
-  authorizeUrl: '/oidc/authorize?provider_id=gh-1&flow=link',
-}
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -79,17 +74,10 @@ function setupMocks() {
 }
 
 const defaultDialogProps = {
-  isAttachOpen: false,
-  onCloseAttach: vi.fn(),
-  currentUserId: 'user-1',
-  onAttached: vi.fn(),
   identityToDetach: null as UserIdentity | null,
   isDetaching: false,
   onConfirmDetach: vi.fn(),
   onCancelDetach: vi.fn(),
-  convertProvider: null as ConvertProviderInfo | null,
-  onCloseConvert: vi.fn(),
-  onConfirmConvert: vi.fn(),
 }
 
 function renderDialogs(overrides: Partial<typeof defaultDialogProps> = {}) {
@@ -158,64 +146,6 @@ describe('IdentityDialogs', () => {
     })
   })
 
-  // ---- Convert dialog ------------------------------------------------------
-
-  describe('ConvertConfirmDialog', () => {
-    it('does not render when convertProvider is null', () => {
-      renderDialogs({ convertProvider: null })
-
-      expect(screen.queryByText('Link identity provider?')).not.toBeInTheDocument()
-    })
-
-    it('renders conversion warning when convertProvider is set', () => {
-      renderDialogs({ convertProvider: mockConvertProvider })
-
-      expect(screen.getByText('Link identity provider?')).toBeInTheDocument()
-      expect(screen.getByText(/GitHub/)).toBeInTheDocument()
-      expect(screen.getByText('Your password will be permanently removed')).toBeInTheDocument()
-      expect(screen.getByText('This action cannot be undone')).toBeInTheDocument()
-    })
-
-    it('has confirm button disabled until acknowledgement checkbox is checked', async () => {
-      const user = userEvent.setup()
-      renderDialogs({ convertProvider: mockConvertProvider })
-
-      const confirmButton = screen.getByRole('button', { name: 'Convert and link identity' })
-      expect(confirmButton).toBeDisabled()
-
-      const checkbox = screen.getByRole('checkbox', { name: 'I understand this action is irreversible' })
-      await user.click(checkbox)
-
-      expect(confirmButton).toBeEnabled()
-    })
-
-    it('calls onConfirmConvert when confirmed after acknowledgement', async () => {
-      const user = userEvent.setup()
-      const { props } = renderDialogs({ convertProvider: mockConvertProvider })
-
-      await user.click(screen.getByRole('checkbox', { name: 'I understand this action is irreversible' }))
-      await user.click(screen.getByRole('button', { name: 'Convert and link identity' }))
-
-      expect(props.onConfirmConvert).toHaveBeenCalledTimes(1)
-    })
-
-    it('calls onCloseConvert when Cancel is clicked', async () => {
-      const user = userEvent.setup()
-      const { props } = renderDialogs({ convertProvider: mockConvertProvider })
-
-      await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-      expect(props.onCloseConvert).toHaveBeenCalledTimes(1)
-    })
-
-    it('has no accessibility violations', async () => {
-      const { baseElement } = renderDialogs({ convertProvider: mockConvertProvider })
-
-      const results = await axe(baseElement)
-      expect(results).toHaveNoViolations()
-    })
-  })
-
   // ---- Closed state --------------------------------------------------------
 
   it('has no accessibility violations when all dialogs are closed', async () => {
@@ -231,15 +161,6 @@ describe('IdentityDialogs', () => {
 // ---------------------------------------------------------------------------
 
 describe('IdentityActionsKebab', () => {
-  const defaultDisconnectedProps = {
-    kind: 'disconnected' as const,
-    isSelf: true,
-    isLocalUser: false,
-    providerName: 'GitHub',
-    authorizeUrl: '/oidc/authorize?provider_id=gh-1&flow=link',
-    onConvert: vi.fn(),
-  }
-
   const defaultConnectedProps = {
     kind: 'connected' as const,
     isLastIdentity: false,
@@ -256,47 +177,8 @@ describe('IdentityActionsKebab', () => {
   })
 
   it('always renders the kebab toggle', () => {
-    renderKebab({ ...defaultDisconnectedProps, isSelf: false })
+    renderKebab(defaultConnectedProps)
     expect(screen.getByRole('button', { name: 'Identity actions' })).toBeInTheDocument()
-  })
-
-  describe('disconnected row', () => {
-    it('shows disabled Connect identity with tooltip when not self', async () => {
-      const user = userEvent.setup()
-      renderKebab({ ...defaultDisconnectedProps, isSelf: false })
-
-      await user.click(screen.getByRole('button', { name: 'Identity actions' }))
-
-      const connectItem = screen.getByRole('menuitem', { name: 'Connect identity' })
-      expect(connectItem).toHaveAttribute('aria-disabled', 'true')
-    })
-
-    it('calls onConvert when self and local user clicks Connect identity', async () => {
-      const user = userEvent.setup()
-      const onConvert = vi.fn()
-      renderKebab({ ...defaultDisconnectedProps, isSelf: true, isLocalUser: true, onConvert })
-
-      await user.click(screen.getByRole('button', { name: 'Identity actions' }))
-      await user.click(screen.getByRole('menuitem', { name: 'Connect identity' }))
-
-      expect(onConvert).toHaveBeenCalledWith({
-        name: 'GitHub',
-        authorizeUrl: '/oidc/authorize?provider_id=gh-1&flow=link',
-      })
-    })
-
-    it('does not call onConvert when self and federated user clicks Connect identity', async () => {
-      const user = userEvent.setup()
-      const onConvert = vi.fn()
-
-      renderKebab({ ...defaultDisconnectedProps, isSelf: true, isLocalUser: false, onConvert })
-
-      await user.click(screen.getByRole('button', { name: 'Identity actions' }))
-      await user.click(screen.getByRole('menuitem', { name: 'Connect identity' }))
-
-      // Federated users navigate directly; the local-user conversion dialog is not triggered
-      expect(onConvert).not.toHaveBeenCalled()
-    })
   })
 
   describe('connected row', () => {
@@ -330,11 +212,6 @@ describe('IdentityActionsKebab', () => {
       const disconnectItem = screen.getByRole('menuitem', { name: 'Disconnect identity' })
       expect(disconnectItem).toHaveAttribute('aria-disabled', 'true')
     })
-  })
-
-  it('has no accessibility violations (disconnected, admin view)', async () => {
-    const { container } = renderKebab({ ...defaultDisconnectedProps, isSelf: false })
-    expect(await axe(container)).toHaveNoViolations()
   })
 
   it('has no accessibility violations (connected)', async () => {

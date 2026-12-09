@@ -181,6 +181,8 @@ class TestAttachUserIdentity:
         )
 
         assert response.status_code == 201
+        assert "deprecated and unsupported" in response.headers["x-api-deprecation-notice"]
+        assert response.headers["link"].endswith('; rel="deprecation"')
         data = response.json()
         assert data["user_id"] == str(target.id)
         assert data["subject"] == "attach-test-sub"

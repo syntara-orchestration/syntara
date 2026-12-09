@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Query, Request, status
+from fastapi import Depends, Query, Request, Response, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.audit.decorators import audit
@@ -22,6 +22,10 @@ from syntara.authz.role_assignment_router import (
     list_sub_resource_assignments,
 )
 from syntara.authz.services.role_assignment_service import RoleAssignmentService
+from syntara.core.api_deprecation import (
+    IDENTITY_LINKING_DEPRECATION_DOCS_URL,
+    add_identity_linking_deprecation_notice,
+)
 from syntara.core.database.session import get_db
 from syntara.core.models import User
 from syntara.core.models.base.query_params import BaseListParams
@@ -433,9 +437,29 @@ async def list_user_identities(
 @router.post(
     "/{user_id}/identities",
     summary="Attach user identity",
+    description=(
+        "Deprecated and unsupported: attaching an identity moves it between accounts. "
+        "Existing identity links remain valid. "
+        f"See the [Red Hat documentation]({IDENTITY_LINKING_DEPRECATION_DOCS_URL}) for details."
+    ),
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(_identity_attach)],
     operation_id="attach_user_identity",
+    deprecated=True,
+    responses={
+        status.HTTP_201_CREATED: {
+            "headers": {
+                "X-API-Deprecation-Notice": {
+                    "description": "Deprecation notice for identity linking and transfer.",
+                    "schema": {"type": "string"},
+                },
+                "Link": {
+                    "description": "Link to identity linking deprecation guidance.",
+                    "schema": {"type": "string"},
+                },
+            }
+        }
+    },
 )
 @audit(EventCategory.USER_ACTION, event_action="identity_attach", capture_args={"user_id"})
 async def attach_user_identity(
@@ -443,10 +467,12 @@ async def attach_user_identity(
     request: UserIdentityAttach,
     service: Annotated[UserIdentityService, Depends(get_identity_service)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    response: Response,
 ) -> UserIdentityRead:
     """Attach a federated identity from another user to this user."""
     result = await service.attach_identity(request.identity_id, user_id)
     await db.commit()
+    add_identity_linking_deprecation_notice(response)
     return result
 
 

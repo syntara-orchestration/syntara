@@ -267,7 +267,3 @@ Integration permission gating uses `useIntegrationPermissions` hook checking `in
 ### Settings — minor UX gap
 
 Settings gating is functionally complete. Minor gap: no loading spinner during initial `useCanI` resolution — authorized users may briefly flash the access-denied state. Consider using `isChecking` to show a spinner.
-
-### Transfer Identity wizard
-
-No `routePermission` on route. When gated, add `routePermission` with `user_identity:attach`.

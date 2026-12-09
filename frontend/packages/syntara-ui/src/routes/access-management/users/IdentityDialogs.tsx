@@ -1,5 +1,4 @@
 import {
-  Content,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -7,12 +6,10 @@ import {
   Dropdown,
   DropdownItem,
   DropdownList,
-  List,
-  ListItem,
   MenuToggle,
   type MenuToggleElement,
 } from '@patternfly/react-core'
-import { RhUiEllipsisVerticalFillIcon, RhUiLinkBrokenIcon, RhUiLinkIcon } from '@patternfly/react-icons'
+import { RhUiEllipsisVerticalFillIcon, RhUiLinkBrokenIcon } from '@patternfly/react-icons'
 import { useState } from 'react'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
@@ -62,56 +59,24 @@ function DetachConfirmModal({
   )
 }
 
-export type ConvertProviderInfo = { name: string; authorizeUrl: string }
-
 export function IdentityDialogs({
   identityToDetach,
   isDetaching,
   onConfirmDetach,
   onCancelDetach,
-  convertProvider,
-  onCloseConvert,
-  onConfirmConvert,
 }: Readonly<{
   identityToDetach: UserIdentity | null
   isDetaching: boolean
   onConfirmDetach: () => void
   onCancelDetach: () => void
-  convertProvider: ConvertProviderInfo | null
-  onCloseConvert: () => void
-  onConfirmConvert: () => void
 }>) {
   return (
-    <>
-      <DetachConfirmModal
-        identity={identityToDetach}
-        isDetaching={isDetaching}
-        onConfirm={onConfirmDetach}
-        onCancel={onCancelDetach}
-      />
-      <SynConfirmationDialog
-        isOpen={!!convertProvider}
-        onClose={onCloseConvert}
-        onConfirm={onConfirmConvert}
-        title="Link identity provider?"
-        confirmLabel="Convert and link identity"
-        confirmVariant="danger"
-        titleIconVariant="warning"
-        destructiveAcknowledgement={{
-          checkboxId: 'convert-to-federated-ack',
-          label: 'I understand this action is irreversible',
-        }}
-      >
-        <Content component="p">
-          Linking to <strong>{convertProvider?.name}</strong> will permanently convert this account:
-        </Content>
-        <List>
-          <ListItem>Your password will be permanently removed</ListItem>
-          <ListItem>You will be signed out and must sign in via the identity provider</ListItem>
-          <ListItem>This action cannot be undone</ListItem>
-        </List>
-      </SynConfirmationDialog>
-    </>
+    <DetachConfirmModal
+      identity={identityToDetach}
+      isDetaching={isDetaching}
+      onConfirm={onConfirmDetach}
+      onCancel={onCancelDetach}
+    />
   )
 }
 
@@ -130,16 +95,7 @@ type ConnectedKebabProps = {
   detachTooltip?: string
 }
 
-type DisconnectedKebabProps = {
-  kind: 'disconnected'
-  isSelf: boolean
-  isLocalUser: boolean
-  providerName: string
-  authorizeUrl: string
-  onConvert: (info: ConvertProviderInfo) => void
-}
-
-export type IdentityKebabProps = ConnectedKebabProps | DisconnectedKebabProps
+export type IdentityKebabProps = ConnectedKebabProps
 
 function IdentityKebabToggle({
   toggleRef,
@@ -159,59 +115,34 @@ function IdentityKebabToggle({
 
 export function IdentityActionsKebab(props: Readonly<IdentityKebabProps>) {
   const [isOpen, setIsOpen] = useState(false)
+  const { isLastIdentity, isDetaching, onDisconnect, canDetach = true, detachTooltip } = props
+  const isDisconnectDisabled = isLastIdentity || isDetaching || !canDetach
 
-  let actionItem: React.ReactNode
-
-  if (props.kind === 'connected') {
-    const { isLastIdentity, isDetaching, onDisconnect, canDetach = true, detachTooltip } = props
-    const isDisconnectDisabled = isLastIdentity || isDetaching || !canDetach
-
-    let disconnectTooltipProps: { content: string } | undefined
-    if (isLastIdentity) {
-      disconnectTooltipProps = { content: 'Cannot disconnect the only sign-in method' }
-    } else if (!canDetach && detachTooltip) {
-      disconnectTooltipProps = { content: detachTooltip }
-    }
-
-    actionItem = (
-      <DropdownItem
-        isDanger
-        icon={<RhUiLinkBrokenIcon />}
-        isAriaDisabled={isDisconnectDisabled}
-        tooltipProps={disconnectTooltipProps}
-        onClick={
-          isDisconnectDisabled
-            ? undefined
-            : () => {
-                onDisconnect()
-                setIsOpen(false)
-              }
-        }
-      >
-        Disconnect identity
-      </DropdownItem>
-    )
-  } else {
-    const { isSelf, isLocalUser, providerName, authorizeUrl, onConvert } = props
-    const handleConnect = () => {
-      if (isLocalUser) {
-        onConvert({ name: providerName, authorizeUrl })
-      } else {
-        globalThis.location.href = authorizeUrl
-      }
-      setIsOpen(false)
-    }
-    actionItem = (
-      <DropdownItem
-        icon={<RhUiLinkIcon />}
-        isAriaDisabled={!isSelf}
-        tooltipProps={!isSelf ? { content: 'Only the user can connect their own identity' } : undefined}
-        onClick={isSelf ? handleConnect : undefined}
-      >
-        Connect identity
-      </DropdownItem>
-    )
+  let disconnectTooltipProps: { content: string } | undefined
+  if (isLastIdentity) {
+    disconnectTooltipProps = { content: 'Cannot disconnect the only sign-in method' }
+  } else if (!canDetach && detachTooltip) {
+    disconnectTooltipProps = { content: detachTooltip }
   }
+
+  const actionItem = (
+    <DropdownItem
+      isDanger
+      icon={<RhUiLinkBrokenIcon />}
+      isAriaDisabled={isDisconnectDisabled}
+      tooltipProps={disconnectTooltipProps}
+      onClick={
+        isDisconnectDisabled
+          ? undefined
+          : () => {
+              onDisconnect()
+              setIsOpen(false)
+            }
+      }
+    >
+      Disconnect identity
+    </DropdownItem>
+  )
 
   return (
     <Dropdown

@@ -82,6 +82,11 @@ from syntara.authz.audit.group_membership import GroupMembershipEvent
 from syntara.authz.dependencies import get_authz_evaluator
 from syntara.authz.engine import AuthzRequest, authorize
 from syntara.authz.resolver import AUTHENTICATED_GROUP_NAME
+from syntara.core.api_deprecation import (
+    IDENTITY_LINKING_DEPRECATION_DOCS_URL,
+    IDENTITY_LINKING_DEPRECATION_NOTICE,
+    add_identity_linking_deprecation_notice,
+)
 from syntara.core.config.base import get_encryption_key, get_settings
 from syntara.core.constants import FieldLimits
 from syntara.core.database.session import get_db
@@ -1016,12 +1021,26 @@ async def list_auth_providers(
     description=(
         "Initiates the OIDC authorization code flow. Redirects the user's browser\n"
         "to the identity provider's authorization endpoint.\n\n"
+        "The `flow=link` option is deprecated and unsupported. Existing identity links remain valid. "
+        f"See the [Red Hat documentation]({IDENTITY_LINKING_DEPRECATION_DOCS_URL}) for details.\n\n"
         "This is a public endpoint (no authentication required). On any error it\n"
         "redirects to the frontend login page with an `auth_error` query parameter\n"
         "instead of returning a JSON error response.\n"
     ),
     responses={
-        302: {"description": "Redirect to identity provider or frontend on error"},
+        302: {
+            "description": "Redirect to identity provider or frontend on error",
+            "headers": {
+                "X-API-Deprecation-Notice": {
+                    "description": f"Present only for `flow=link`: {IDENTITY_LINKING_DEPRECATION_NOTICE}",
+                    "schema": {"type": "string"},
+                },
+                "Link": {
+                    "description": "Present only for `flow=link`; links to identity-linking deprecation guidance.",
+                    "schema": {"type": "string"},
+                },
+            },
+        },
     },
 )
 @audit(EventCategory.SECURITY_EVENT)
@@ -1030,7 +1049,15 @@ async def oidc_authorize(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     redirect_to: Annotated[str | None, Query(description="URL to redirect to after successful login")] = None,
-    flow: Literal["link", "test_signin"] | None = None,
+    flow: Annotated[
+        Literal["link", "test_signin"] | None,
+        Query(
+            description=(
+                f"OIDC flow. `link` is deprecated and unsupported; it remains available for compatibility. "
+                f"See the [Red Hat documentation]({IDENTITY_LINKING_DEPRECATION_DOCS_URL})."
+            )
+        ),
+    ] = None,
 ) -> RedirectResponse:
     """Initiate OIDC login by redirecting to the provider's authorization endpoint."""
     origin = _extract_referer_origin(request)
@@ -1038,6 +1065,8 @@ async def oidc_authorize(
     try:
         result = await _build_oidc_authorize_redirect(provider_id, request, db, redirect_to, flow=flow)
         AuditEventDispatcher.dispatch(OIDCFlowEvent(provider_id=provider_id, stage=OIDCStage.AUTHORIZE))
+        if flow == "link":
+            add_identity_linking_deprecation_notice(result)
         return result
     except (OIDCError, OIDCCallbackError) as e:
         AuditEventDispatcher.dispatch(
@@ -1045,13 +1074,19 @@ async def oidc_authorize(
         )
         logger.warning("OIDC authorize failed, redirecting to login", provider_id=str(provider_id), error=str(e))
         error_code = e.error_code if isinstance(e, OIDCCallbackError) else OIDCErrorCode.AUTH_FAILED
-        return _build_authorize_error_redirect(origin, redirect_to, flow, error_code)
+        error_response = _build_authorize_error_redirect(origin, redirect_to, flow, error_code)
+        if flow == "link":
+            add_identity_linking_deprecation_notice(error_response)
+        return error_response
     except Exception as e:
         AuditEventDispatcher.dispatch(
             OIDCFlowEvent(provider_id=provider_id, stage=OIDCStage.AUTHORIZE, error_type=type(e).__name__)
         )
         logger.exception("Unexpected error during OIDC authorize", provider_id=str(provider_id))
-        return _build_authorize_error_redirect(origin, redirect_to, flow, OIDCErrorCode.DISCOVERY_FAILED)
+        error_response = _build_authorize_error_redirect(origin, redirect_to, flow, OIDCErrorCode.DISCOVERY_FAILED)
+        if flow == "link":
+            add_identity_linking_deprecation_notice(error_response)
+        return error_response
 
 
 async def _verify_idp_test_permission(request: Request, db: AsyncSession) -> None:
@@ -1458,7 +1493,7 @@ async def _resolve_oidc_user(
     """Resolve a user from OIDC claims using federated identity linking.
 
     1. Look up UserIdentity by (issuer, sub) — if found, return linked user.
-    2. If an existing user matches by email — block login and direct to self-service linking.
+    2. If an existing user matches by email — block login and require the original provider.
     3. If no match — auto-create new user + identity.
 
     Returns:
@@ -1485,7 +1520,7 @@ async def _resolve_oidc_user(
             return resolved
 
         # Step 2: Check if a user with the same email already exists.
-        # Block login and direct the user to self-service identity linking.
+        # Preserve no-automatic-linking behavior and require the original provider.
         if email:
             existing_user = await _find_user_by_email(db, email)
             if existing_user:
@@ -1501,8 +1536,9 @@ async def _resolve_oidc_user(
                 )
                 msg = (
                     "This email is already associated with an existing account. "
-                    "Please sign in with your original authentication method and "
-                    "link this identity provider via the Identities tab on your user profile page."
+                    "Sign in with the identity provider originally used for that account. "
+                    "Account identity linking is deprecated and unsupported; contact your administrator "
+                    "if you can no longer access that provider."
                 )
                 raise OIDCError(msg, error_code=OIDCErrorCode.EMAIL_ALREADY_LINKED)
 
@@ -1655,10 +1691,26 @@ _OIDC_ERR_NO_GROUP_MATCH = (
     description=(
         "Handles the OIDC callback after the user authenticates at the identity provider.\n"
         "Exchanges the authorization code for tokens, validates the ID token,\n"
-        "creates or maps a local user, and establishes a session.\n"
+        "creates or maps a local user, and establishes a session. When completing a\n"
+        "deprecated identity-link flow, the redirect includes the deprecation notice.\n"
     ),
     responses={
-        302: {"description": "Redirect to frontend after successful login"},
+        302: {
+            "description": "Redirect to frontend after successful login or identity-link flow",
+            "headers": {
+                "X-API-Deprecation-Notice": {
+                    "description": (
+                        "Present for identity-link flows; states that identity linking and transfer are "
+                        "deprecated and unsupported."
+                    ),
+                    "schema": {"type": "string"},
+                },
+                "Link": {
+                    "description": "Present for identity-link flows; links to deprecation guidance.",
+                    "schema": {"type": "string"},
+                },
+            },
+        },
         401: {"description": "Authentication failed"},
     },
     response_model=None,
@@ -1701,7 +1753,14 @@ async def oidc_callback(
         AuditEventDispatcher.dispatch(
             OIDCFlowEvent(provider_id=None, stage=OIDCStage.CALLBACK, error_type=type(e).__name__)
         )
-        return _build_callback_error_redirect(e)
+        response = _build_callback_error_redirect(e)
+        if e.error_code in {
+            OIDCErrorCode.LINK_FAILED,
+            OIDCErrorCode.IDENTITY_ALREADY_LINKED,
+            OIDCErrorCode.EMAIL_ALREADY_LINKED,
+        }:
+            add_identity_linking_deprecation_notice(response)
+        return response
     except SessionStoreUnavailableError:
         raise
     except Exception:
@@ -1724,7 +1783,9 @@ async def oidc_callback(
     # and we must create a new session (the old password session was revoked).
     # Otherwise, just redirect back — the existing session is still valid.
     if flow_type == "link":
-        return await _build_link_redirect(user, provider, identity, state_data, request, db, id_token_raw)
+        response = await _build_link_redirect(user, provider, identity, state_data, request, db, id_token_raw)
+        add_identity_linking_deprecation_notice(response)
+        return response
 
     # Login flow: user and identity are guaranteed non-None here
     if user is None or identity is None:  # pragma: no cover - defensive guard for type narrowing

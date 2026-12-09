@@ -38,12 +38,11 @@ describe('useUserIdentityPermissions', () => {
 
     const { result } = renderHook(() => useUserIdentityPermissions(), { wrapper: createWrapper() })
 
-    expect(result.current.canAttach).toBe(false)
     expect(result.current.canDetach).toBe(false)
     expect(result.current.isLoading).toBe(true)
   })
 
-  it('returns all true when API grants all permissions', async () => {
+  it('returns true when API grants permission to disconnect an identity', async () => {
     vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
 
     const { result } = renderHook(() => useUserIdentityPermissions(), { wrapper: createWrapper() })
@@ -51,7 +50,6 @@ describe('useUserIdentityPermissions', () => {
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false)
     })
-    expect(result.current.canAttach).toBe(true)
     expect(result.current.canDetach).toBe(true)
   })
 
@@ -61,10 +59,7 @@ describe('useUserIdentityPermissions', () => {
     renderHook(() => useUserIdentityPermissions(), { wrapper: createWrapper() })
 
     await waitFor(() => {
-      expect(accessFetchClient.POST).toHaveBeenCalledTimes(2)
-    })
-    expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
-      body: { action: 'attach', resource_type: 'user_identity' },
+      expect(accessFetchClient.POST).toHaveBeenCalledTimes(1)
     })
     expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
       body: { action: 'detach', resource_type: 'user_identity' },
@@ -76,7 +71,6 @@ describe('useUserIdentityPermissions', () => {
 
     const { result } = renderHook(() => useUserIdentityPermissions(), { wrapper: createWrapper() })
 
-    expect(result.current.tooltips.attach).toContain('user_identity:attach')
     expect(result.current.tooltips.detach).toContain('user_identity:detach')
   })
 
@@ -88,7 +82,6 @@ describe('useUserIdentityPermissions', () => {
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false)
     })
-    expect(result.current.canAttach).toBe(false)
     expect(result.current.canDetach).toBe(false)
   })
 })

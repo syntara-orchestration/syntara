@@ -472,8 +472,11 @@ paths:
 
     post:
       summary: Attach user identity
-      description: Attach a federated identity from another user to this user.
+      description: |-
+        Deprecated and unsupported: attaching an identity moves it between accounts.
+        Existing identity links remain valid. See the [Red Hat documentation](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/configure-manage_identity_provider_links) for details.
       operationId: attach_user_identity
+      deprecated: true
       x-app-permission:
         resource: user_identity
         action: attach
@@ -496,6 +499,15 @@ paths:
       responses:
         '201':
           description: Successful Response
+          headers:
+            X-API-Deprecation-Notice:
+              description: Deprecation notice for identity linking and transfer.
+              schema:
+                type: string
+            Link:
+              description: Link to identity linking deprecation guidance.
+              schema:
+                type: string
           content:
             application/json:
               schema:
