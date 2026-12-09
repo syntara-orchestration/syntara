@@ -983,6 +983,8 @@ class TestSubWorkflowLifecycle:
             for event in parent_events
             if event.event_type == EventType.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED
         ]
+        expected_child_execution_id = uuid5(_SUB_WORKFLOW_NAMESPACE, f"{parent_execution_id}:sub_wf_node")
+        captured_child_execution_ids = {getattr(record, "id", None) for record in _CAPTURED_ADDS}
         assert result["status"] == "completed", result.get("failed_activities")
         assert "downstream_script" in result["completed_activities"]
         public_output = SubWorkflowOutput.model_validate(result["activity_outputs"]["sub_wf_node"])
@@ -991,11 +993,11 @@ class TestSubWorkflowLifecycle:
         }
         assert result["activity_outputs"]["downstream_script"]["stdout_json"]["release_url"] == release_url
         assert len(child_start_events) == 1
-        assert len(_CAPTURED_ADDS) == 1
+        assert captured_child_execution_ids == {expected_child_execution_id}
 
         await Replayer(workflows=[OrchestratorWorkflow]).replay_workflow(history)
 
-        assert len(_CAPTURED_ADDS) == 1
+        assert {getattr(record, "id", None) for record in _CAPTURED_ADDS} == {expected_child_execution_id}
 
     async def test_parent_replay_after_child_completion_before_continuation(self, temporal_env: object) -> None:
         """A replay at the child-close boundary preserves the child result and pending parent path."""
@@ -1068,9 +1070,16 @@ class TestSubWorkflowLifecycle:
 
                     partial_history = await parent_handle.fetch_history()
                     partial_events = [event async for event in parent_handle.fetch_history_events()]
+                    child_start_events = [
+                        event
+                        for event in partial_events
+                        if event.event_type == EventType.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED
+                    ]
                     assert _count_activity_scheduled_events(partial_events, "downstream_script") == 0
+                    assert len(child_start_events) == 1
+                    assert {getattr(record, "id", None) for record in _CAPTURED_ADDS} == {child_execution.id}
                     await Replayer(workflows=[OrchestratorWorkflow]).replay_workflow(partial_history)
-                    assert len(_CAPTURED_ADDS) == 1
+                    assert {getattr(record, "id", None) for record in _CAPTURED_ADDS} == {child_execution.id}
 
                     await parent_handle.cancel()
                     with pytest.raises(WorkflowFailureError) as parent_failure:
