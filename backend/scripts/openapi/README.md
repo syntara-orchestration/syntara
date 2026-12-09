@@ -176,8 +176,12 @@ Breaking-change detection runs through the shared `ansible/actions` oasdiff work
   `oasdiff-detect-breaking-changes.yml` workflow when `backend/src/syntara/schemas/openapi.yaml`
   changes, and fails the PR on unresolved breaking changes
 - **`OpenAPI Breaking Changes Comment`** (`.github/workflows/openapi-breaking-changes-comment.yml`)
-  posts the breaking-change analysis as a PR comment via the shared
-  `oasdiff-post-breaking-change-comment.yml` workflow
+  posts the breaking-change analysis as a PR comment through the **local** renderer in
+  `.github/scripts/src/post-oasdiff-breaking-changes.ts` (built on
+  `.github/scripts/src/lib/oasdiff-comment.ts`). The local renderer is authoritative rather
+  than the shared `oasdiff-post-breaking-change-comment.yml` workflow because it escapes all
+  spec-derived text before posting with `pull-requests: write`, closing the Markdown and HTML
+  injection the shared commenter leaves open.
 - The CI `pre-commit` job enforces the `check-openapi-breaking-pre-commit` hook and passes
   `OPENAPI_PR_LABELS` so the `breaking-change-approved` override can succeed on the required
   backend check

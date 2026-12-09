@@ -1418,3 +1418,21 @@ class TestOpenapiBreakingChangesWorkflow:
         # explicitly so the shared workflow's default can never silently
         # diverge from the policy.
         assert "override-label: breaking-change-approved" in text
+
+    def test_comment_workflow_grants_checkout_read(self):
+        comment_workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes-comment.yml"
+        text = comment_workflow.read_text()
+        # Declaring `permissions` sets every unlisted scope to none, and the
+        # checkout of the comment script needs contents: read to fetch the
+        # repository — without it the commenter fails before posting.
+        assert "contents: read" in text
+
+    def test_skips_detection_for_non_override_label_events(self):
+        workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml"
+        text = workflow.read_text()
+        # The trigger includes labeled/unlabeled so applying the override
+        # label re-runs detection, but the job-level guard must filter out
+        # other label churn to avoid redundant detection runs.
+        assert "github.event.action != 'labeled'" in text
+        assert "github.event.action != 'unlabeled'" in text
+        assert "github.event.label.name == 'breaking-change-approved'" in text
