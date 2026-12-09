@@ -24,19 +24,20 @@ export function stepTypeWriteDeniedMessage(isProjectScoped: boolean): string {
   return `Your assigned policies don't allow you to write one or more steps${qualifier}.`
 }
 
-/**
- * Denial message for several blocked step types: the project is mentioned only
- * when every denial is project-scoped. Missing verdicts count as not scoped.
- */
-export function stepTypesWriteDeniedMessage(
+export function areStepTypeDenialsProjectScoped(
   denials: ReadonlyArray<{ is_project_scoped?: boolean } | undefined | null>
-): string {
-  return stepTypeWriteDeniedMessage(denials.every((denial) => denial?.is_project_scoped === true))
+): boolean {
+  return denials.every((denial) => denial?.is_project_scoped === true)
+}
+
+export function importStepTypeWriteDeniedMessage(isProjectScoped: boolean): string {
+  const qualifier = isProjectScoped ? ' in this project' : ''
+  return `This workflow includes one or more steps that your assigned policies don't allow you to write${qualifier}.`
 }
 
 export function getImportStepTypeWriteDeniedMessage(error: unknown): string | undefined {
   const denial = denialBody(error)
-  return denial ? stepTypeWriteDeniedMessage(denial.is_project_scoped === true) : undefined
+  return denial ? importStepTypeWriteDeniedMessage(denial.is_project_scoped === true) : undefined
 }
 
 export function extractNodeKindDenials(error: unknown): NodeKindDenial[] {

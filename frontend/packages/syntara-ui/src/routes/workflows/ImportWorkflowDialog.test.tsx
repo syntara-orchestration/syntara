@@ -316,7 +316,8 @@ describe('ImportWorkflowDialog', () => {
     await waitFor(() => {
       expect(mockShowError).toHaveBeenCalledWith({
         title: 'Cannot import as a new workflow',
-        description: "Your assigned policies don't allow you to write one or more steps in this project.",
+        description:
+          "This workflow includes one or more steps that your assigned policies don't allow you to write in this project.",
       })
     })
   })

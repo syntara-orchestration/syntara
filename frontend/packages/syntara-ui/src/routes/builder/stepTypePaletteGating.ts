@@ -1,5 +1,5 @@
 import type { BlockedStepType, NodeKind } from '../../hooks/useStepTypesQuery'
-import { stepTypeWriteDeniedMessage, stepTypesWriteDeniedMessage } from '../../utils/nodeKindDenials'
+import { areStepTypeDenialsProjectScoped, stepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
 
 /** Minimal palette entry shape the gate needs — a registry step type or one of its subtypes. */
 export type GateablePaletteEntry = {
@@ -114,12 +114,11 @@ export function gatePaletteEntries<T extends GateablePaletteEntry>(
     if (!gate.isBlocked) return gatedEntry
 
     if (!isUnavailable && entry.subtypes?.length) {
+      const denials = entry.subtypes.map(({ id }) => nodeKindByKind.get(id)?.blocked_by)
       return {
         ...gatedEntry,
         isRestrictedCategory: true,
-        restrictionTooltip: stepTypesWriteDeniedMessage(
-          entry.subtypes.map(({ id }) => nodeKindByKind.get(id)?.blocked_by)
-        ),
+        restrictionTooltip: stepTypeWriteDeniedMessage(areStepTypeDenialsProjectScoped(denials)),
       }
     }
 
