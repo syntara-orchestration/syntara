@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import status
 
-UPSTREAM_PROVIDER_ERROR_RESPONSES: dict[int, dict[str, Any]] = {
+UPSTREAM_PROVIDER_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     status.HTTP_502_BAD_GATEWAY: {
         "description": "Bad Gateway",
         "content": {
