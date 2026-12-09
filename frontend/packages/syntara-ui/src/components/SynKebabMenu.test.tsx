@@ -1,5 +1,5 @@
 import { useRouterState } from '@tanstack/react-router'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -187,12 +187,15 @@ describe('SynKebabMenu', () => {
 
   it('renders a navigation action as a link with the correct href', async () => {
     const user = userEvent.setup()
+    const wrapper = createTestRouter('/')
     const actions: KebabAction[] = [{ key: 'edit', title: 'Edit', href: '/resources/1/edit' }]
-    render(<SynKebabMenu actions={actions} aria-label="Row actions" />)
+    render(<SynKebabMenu actions={actions} aria-label="Row actions" />, { wrapper })
 
-    await user.click(screen.getByRole('button', { name: 'Row actions' }))
+    await user.click(await screen.findByRole('button', { name: 'Row actions' }))
 
-    expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/resources/1/edit')
+    await waitFor(() => {
+      expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/resources/1/edit')
+    })
   })
 
   it('calls onOpenChange when the menu opens and closes', async () => {
