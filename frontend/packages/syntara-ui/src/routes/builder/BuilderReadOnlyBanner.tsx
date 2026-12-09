@@ -1,7 +1,7 @@
 import { Alert, AlertActionLink, StackItem } from '@patternfly/react-core'
 import { useState, type ReactNode } from 'react'
 
-import { AppRoute } from '../../app/AppRoute'
+import { MY_PROFILE_PERMISSIONS_PATH } from '../../app/AppRoute'
 import { SynLink } from '../../components/SynLink'
 
 type BuilderReadOnlyBannerProps = Readonly<{
@@ -16,14 +16,12 @@ type BuilderReadOnlyBannerProps = Readonly<{
   isStepEditorOpen?: boolean
 }>
 
-const PERMISSIONS_PATH = `${AppRoute.MyProfile.Root}/permissions`
-
 /** The step editor's read-only notice when blocked step types lock the workflow. */
 export function StepTypesReadOnlyReason() {
   return (
     <>
       This step is read-only because your permissions restrict editing some step types in this workflow. Check your{' '}
-      <SynLink to={PERMISSIONS_PATH}>permissions</SynLink>.
+      <SynLink to={MY_PROFILE_PERMISSIONS_PATH}>permissions</SynLink>.
     </>
   )
 }
@@ -86,7 +84,7 @@ export function BuilderReadOnlyBanner({
     description = (
       <>
         This workflow contains step types that your assigned policies don&apos;t allow you to edit. Check your{' '}
-        <SynLink to={PERMISSIONS_PATH}>permissions</SynLink>.
+        <SynLink to={MY_PROFILE_PERMISSIONS_PATH}>permissions</SynLink>.
       </>
     )
   }
