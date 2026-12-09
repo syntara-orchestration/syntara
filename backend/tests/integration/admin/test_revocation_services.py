@@ -8,8 +8,6 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func
-from sqlmodel import select
 
 from syntara.admin.services import (
     find_idp_by_name,
@@ -20,6 +18,8 @@ from syntara.admin.services import (
     set_global_revocation_timestamp,
 )
 from syntara.auth.models.global_revocation_timestamp import GlobalRevocationTimestamp
+from syntara.auth.services.global_revocation import clear_global_revocation_cache, is_token_globally_revoked
+from syntara.auth.services.token_service import TokenService, get_database_time
 
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -97,36 +97,45 @@ class TestSetGlobalRevocationTimestamp:
         assert result.tzinfo is UTC
 
     @pytest.mark.parametrize("clock_skew_minutes", [-10, 10])
-    async def test_uses_database_clock_when_application_clock_is_skewed(
+    async def test_tokens_use_database_clock_and_are_revoked_with_skewed_app_clock(
         self,
         test_db_session: AsyncSession,
         clock_skew_minutes: int,
     ) -> None:
-        actual_now = datetime.now(UTC)
+        database_now = await get_database_time(test_db_session)
 
         class SkewedClock:
             @staticmethod
             def now(tz: tzinfo | None = None) -> datetime:
-                skewed_now = actual_now + timedelta(minutes=clock_skew_minutes)
+                skewed_now = database_now + timedelta(minutes=clock_skew_minutes)
                 return skewed_now if tz is None else skewed_now.astimezone(tz)
 
-        with (
-            patch("syntara.admin.services.datetime", SkewedClock, create=True),
-            patch("syntara.admin.services.AuditEventDispatcher"),
-        ):
-            result = await set_global_revocation_timestamp(
+        token_service = TokenService()
+        clear_global_revocation_cache()
+        with patch("syntara.auth.services.token_service.datetime", SkewedClock):
+            issued_at = await get_database_time(test_db_session)
+            access_token = token_service.create_access_token(
+                subject_id=uuid4(),
+                username="clock-skew-test",
+                issued_at=issued_at,
+            )
+            refresh_token, _, _ = token_service.create_refresh_token(uuid4(), issued_at=issued_at)
+
+        access_payload = token_service.decode_token(access_token)
+        refresh_payload = token_service.decode_token(refresh_token, token_type="refresh")  # noqa: S106
+        assert abs((access_payload.iat - database_now).total_seconds()) < 1
+        assert abs((refresh_payload.iat - database_now).total_seconds()) < 1
+
+        with patch("syntara.admin.services.AuditEventDispatcher"):
+            cutoff = await set_global_revocation_timestamp(
                 test_db_session,
                 actor_username="admin",
                 actor_source="api",
             )
 
-        db_now = (await test_db_session.exec(select(func.now()))).one()
-        row = await get_revocation_timestamp(test_db_session)
-
-        assert row is not None
-        assert result == db_now
-        assert row.revoked_before == db_now
-        assert row.updated_at == db_now
+        clear_global_revocation_cache()
+        assert await is_token_globally_revoked(access_payload.iat, test_db_session) == cutoff
+        assert await is_token_globally_revoked(refresh_payload.iat, test_db_session) == cutoff
 
     async def test_does_not_move_revocation_cutoff_backwards(
         self,
