@@ -11,6 +11,7 @@ from syntara.core.constants import EventSchedulingDefaults
 from syntara.eventstreams.core.deduplication import DeliveryIdentity, TemporalAcceptance, input_fingerprint
 from syntara.eventstreams.core.handler import EventLaunchError, SchedulingFailureCode
 from syntara.eventstreams.core.preparation import AcceptedWorkflow, PreparedExecution
+from syntara.metrics.kafka_trigger import kafka_trigger_outcome
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
 from syntara.workflow_runtime.engines.temporal.workflow_auth import HEADER_NAME, verify_workflow
@@ -84,6 +85,7 @@ class TemporalWorkflowLauncher:
                 )
             return self._acceptance(prepared, handle.first_execution_run_id)
         except WorkflowAlreadyStartedError as exc:
+            kafka_trigger_outcome("redelivery", redelivery=True)
             if exc.workflow_id != prepared.temporal_workflow_id or exc.workflow_type != _WORKFLOW_TYPE:
                 raise EventLaunchError(SchedulingFailureCode.EVIDENCE_MISMATCH, transient=False) from None
             return await self._describe(prepared, exc.run_id)

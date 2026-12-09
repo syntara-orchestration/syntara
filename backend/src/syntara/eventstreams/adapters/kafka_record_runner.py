@@ -59,6 +59,7 @@ from syntara.eventstreams.services.admission_service import EventAdmissionServic
 from syntara.eventstreams.services.execution_preparation_service import EventExecutionPreparationService
 from syntara.eventstreams.services.record_processing_service import EventRecordProcessingService
 from syntara.integrations.adapters.kafka_tls import KafkaMTLSError
+from syntara.metrics.kafka_trigger import kafka_record_received, kafka_stage
 
 logger = structlog.stdlib.get_logger(__name__)
 _TRANSPORT_ERRORS = (ConsumerNotRunningError, KafkaTransportError, OwnershipRevokedError, StaleEpochError)
@@ -984,11 +985,18 @@ class KafkaRecordRunner:
                     fetched_state = self._partitions.get(partition)
                     if fetched_state is not None and fetched_state.epoch == epoch and self._owned(fetched_state):
                         fetched_state.connection_failures = 0
+                self._record_receipts(batches)
                 await self._enqueue(batches, epoch)
         except _TRANSPORT_ERRORS:
             await self._broker_failed(candidates, epoch)
         finally:
             await self._finish_fetch()
+
+    def _record_receipts(self, batches: dict[int, list[RawEvent]]) -> None:
+        for events in batches.values():
+            for event in events:
+                if event.metrics_received_at is not None:
+                    kafka_record_received(self._identity(event), event.metrics_received_at)
 
     async def _finish_fetch(self) -> None:
         self._fetching = frozenset()
@@ -1396,7 +1404,11 @@ class KafkaRecordRunner:
                     if not offsets:
                         return
                     try:
-                        await self._client.commit(offsets, expected_epoch=epoch)
+                        with kafka_stage(
+                            "offset_commit",
+                            labels={"workflow_id": str(self.snapshot.workflow_id)},
+                        ):
+                            await self._client.commit(offsets, expected_epoch=epoch)
                     except (*_TRANSPORT_ERRORS, TimeoutError, OSError) as exc:
                         if isinstance(exc, KafkaCommitUncertainError) and skip_partitions.intersection(offsets):
                             await self._fence_failed_commit(exc)
