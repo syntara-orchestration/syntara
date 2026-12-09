@@ -136,12 +136,27 @@ def _build_invocation(
     }
 
 
+def _validation_error_path(error: JsonSchemaValidationError) -> str:
+    """Format the failing input path without including submitted values."""
+    path = "$"
+    for part in error.absolute_path:
+        path += f"[{part}]" if isinstance(part, int) else f".{part}"
+    return path
+
+
 def _validate_input_schema(inputs: dict[str, Any], schema: dict[str, Any]) -> None:
     """Reject an action request before it reaches Execution Plane dispatch."""
     try:
         Draft202012Validator(schema).validate(inputs)
     except JsonSchemaValidationError as error:
-        message = f"Script action input is invalid: {error.message}"
+        logger.debug("Script action input failed registry schema validation", validation_error=error)
+        path = _validation_error_path(error)
+        message = f"Script action input is invalid at {path}: {error.validator} constraint failed"
+        if error.validator == "required":
+            required_fields = ", ".join(str(field) for field in cast("list[object]", error.validator_value))
+            message += f" (required fields: {required_fields})"
+        elif error.validator == "type":
+            message += f" (expected {error.validator_value})"
         raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
 
@@ -173,10 +188,14 @@ async def _work_runtime_context(
     }
 
 
-async def _submit_and_read_work(
-    client: ExecutionPlaneHttpClient, message: MessageEnvelope, work_item_id: uuid.UUID
-) -> dict[str, Any]:
-    """Recover work after duplicate submission; receipts contain no work state."""
+async def _submit_work(
+    client: ExecutionPlaneHttpClient,
+    message: MessageEnvelope,
+    work_item_id: uuid.UUID,
+    *,
+    read_work_state: bool,
+) -> dict[str, Any] | None:
+    """Submit work and optionally read its state for AAP terminal auditing."""
     try:
         receipt = await client.submit_command(message)
     except ExecutionPlaneRejectedError as exc:
@@ -184,6 +203,8 @@ async def _submit_and_read_work(
             raise
         # A prior POST may have committed before its response was lost.
         # The ActivityExecution UUID identifies the same work on every retry.
+        if not read_work_state:
+            return None
     else:
         if (
             receipt.resource is None
@@ -192,6 +213,8 @@ async def _submit_and_read_work(
         ):
             msg = "Execution Plane receipt does not identify the submitted work"
             raise ExecutionPlaneRejectedError(msg)
+        if not read_work_state:
+            return None
     return await client.get_work_item(work_item_id=work_item_id)
 
 
@@ -257,6 +280,8 @@ async def _submit_until_accepted(
     message: MessageEnvelope,
     work_item_id: uuid.UUID,
     timeout_seconds: float,
+    *,
+    read_work_state: bool,
 ) -> dict[str, Any] | None:
     """Retry one identical submission until EP accepts it or reports a terminal state.
 
@@ -276,7 +301,12 @@ async def _submit_until_accepted(
 
         try:
             async with ExecutionPlaneHttpClient(timeout=min(settings.ep_request_timeout_seconds, remaining)) as client:
-                response = await _submit_and_read_work(client, message, work_item_id)
+                response = await _submit_work(
+                    client,
+                    message,
+                    work_item_id,
+                    read_work_state=read_work_state,
+                )
         except ExecutionPlaneInvalidResponseError as exc:
             raise ApplicationError(str(exc), type="ExecutionPlaneInvalidResponse", non_retryable=True) from exc
         except ExecutionPlaneRejectedError as exc:
@@ -285,6 +315,9 @@ async def _submit_until_accepted(
             retry_delay = await _delay_after_unavailable(deadline, work_item_id, retry_delay, exc)
             continue
 
+        if response is None:
+            activity.logger.info("Script accepted by Execution Plane work_item_id=%s", work_item_id)
+            return None
         finished = _result_for_work_state(str(response["status"]), response)
         if finished is not None:
             return finished
@@ -300,6 +333,8 @@ async def _dispatch_to_ep(
     execution_target_id: uuid.UUID | None,
     plugin_name: str,
     runtime_context_additions: dict[str, object] | None = None,
+    *,
+    read_work_state: bool = True,
 ) -> dict[str, Any] | None:
     """Submit a stable work command and recover existing work after an ambiguous retry.
 
@@ -357,7 +392,12 @@ async def _dispatch_to_ep(
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
     timeout_seconds = float(input_config.get(ENGINE_TIMEOUT_SECONDS_KEY, 300))
-    return await _submit_until_accepted(message, work_item_id, timeout_seconds)
+    return await _submit_until_accepted(
+        message,
+        work_item_id,
+        timeout_seconds,
+        read_work_state=read_work_state,
+    )
 
 
 async def _execute_script_activity(
@@ -391,6 +431,7 @@ async def _execute_script_activity(
         canvas_node_id,
         _execution_target_id(config.execution_profile),
         plugin_name,
+        read_work_state=False,
     )
     if result is None:
         raise_complete_async = cast("Callable[[], Any]", activity.raise_complete_async)
