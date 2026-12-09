@@ -178,7 +178,7 @@ async def test_revocation_before_node_then_restoration(
     test_project_id: UUID,
     rego_evaluator: RegoEvaluator,
 ) -> None:
-    """Permission revoked after the parent starts but before the node denies; restoring it then succeeds (AC3/AC4).
+    """Permission revoked after the parent starts but before the node denies; restoring it then succeeds.
 
     Deterministic — the revoke happens before the activity call — with no sleeps, no mocked decision, and no
     manual cache clearing: ``authorize`` resolves effective policies fresh and the result-cache key derives
