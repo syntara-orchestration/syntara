@@ -1,9 +1,10 @@
 import { Divider, Dropdown, DropdownItem, DropdownList, MenuToggle } from '@patternfly/react-core'
 import type { MenuToggleElement, TooltipProps } from '@patternfly/react-core'
 import { RhUiEllipsisVerticalFillIcon } from '@patternfly/react-icons'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createContext, use, useCallback, useEffect, useId, useRef, useState } from 'react'
 
-import { TanStackRouterButtonLink } from './SynLink'
+import { SynLink } from './SynLink'
+import type { SynLinkMenuItemProps } from './SynLink'
 
 export type KebabAction = {
   /** Unique identifier for this action, used as the React `key`. */
@@ -36,6 +37,43 @@ type SynKebabMenuProps = Readonly<{
 
 /** Ensures only one SynKebabMenu is open at a time across the app. */
 const openMenuClosers = new Map<string, () => void>()
+const kebabMenuLinkTarget = createContext<string | null>(null)
+
+type KebabMenuRouterLinkProps = SynLinkMenuItemProps
+
+function KebabMenuRouterLink({
+  children,
+  className,
+  id,
+  role,
+  tabIndex,
+  'aria-current': ariaCurrent,
+  'aria-label': ariaLabel,
+  onClick,
+  ref,
+}: KebabMenuRouterLinkProps) {
+  const to = use(kebabMenuLinkTarget)
+  if (to === null) {
+    throw new Error('Kebab menu route links require a route target.')
+  }
+
+  return (
+    <SynLink
+      to={to}
+      asMenuItem
+      className={className}
+      id={id}
+      role={role}
+      tabIndex={tabIndex}
+      aria-current={ariaCurrent}
+      aria-label={ariaLabel}
+      onClick={onClick}
+      ref={ref}
+    >
+      {children}
+    </SynLink>
+  )
+}
 
 function KebabToggle({
   toggleRef,
@@ -122,22 +160,29 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }:
             return <Divider key={action.key} />
           }
           const useRouterLink = Boolean(action.href) && !action.isAriaDisabled && !action.isDisabled
+          const menuItemProps = {
+            isDanger: action.isDanger && !action.isAriaDisabled,
+            isDisabled: action.isDisabled,
+            isAriaDisabled: action.isAriaDisabled,
+            tooltipProps: action.tooltipProps,
+          }
+
+          if (useRouterLink) {
+            return (
+              <kebabMenuLinkTarget.Provider key={action.key} value={action.href ?? null}>
+                <DropdownItem
+                  {...menuItemProps}
+                  component={KebabMenuRouterLink}
+                  onClick={() => handleOpenChange(false)}
+                >
+                  {action.title}
+                </DropdownItem>
+              </kebabMenuLinkTarget.Provider>
+            )
+          }
 
           return (
-            <DropdownItem
-              key={action.key}
-              isDanger={action.isDanger && !action.isAriaDisabled}
-              isDisabled={action.isDisabled}
-              isAriaDisabled={action.isAriaDisabled}
-              tooltipProps={action.tooltipProps}
-              {...(useRouterLink
-                ? {
-                    component: TanStackRouterButtonLink,
-                    to: action.href,
-                    onClick: () => handleOpenChange(false),
-                  }
-                : { onClick: () => handleItemClick(action) })}
-            >
+            <DropdownItem key={action.key} {...menuItemProps} onClick={() => handleItemClick(action)}>
               {action.title}
             </DropdownItem>
           )

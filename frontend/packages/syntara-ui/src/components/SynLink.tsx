@@ -1,8 +1,7 @@
 import { Button } from '@patternfly/react-core'
 import { Link as TanStackLink } from '@tanstack/react-router'
-import type { ComponentProps, ReactNode, Ref } from 'react'
+import type { AriaAttributes, ComponentProps, HTMLAttributes, MouseEventHandler, ReactNode, Ref } from 'react'
 
-type ButtonOnClick = ComponentProps<typeof Button>['onClick']
 type ButtonIcon = ComponentProps<typeof Button>['icon']
 type ButtonVariant = ComponentProps<typeof Button>['variant']
 
@@ -17,22 +16,75 @@ export function TanStackRouterButtonLink({ href, children, ...rest }: RouterLink
   )
 }
 
-type SynLinkProps = {
+export type SynLinkMenuItemProps = Readonly<{
+  children: ReactNode
+  className?: string
+  id?: string
+  role?: HTMLAttributes<HTMLAnchorElement>['role']
+  tabIndex?: number
+  'aria-current'?: AriaAttributes['aria-current']
+  'aria-label'?: string
+  onClick?: MouseEventHandler<HTMLAnchorElement>
+  ref?: Ref<HTMLAnchorElement>
+}>
+
+type SynLinkProps = Readonly<{
   /** Route path to navigate to on click. */
   to: string
   children: ReactNode
   variant?: ButtonVariant
   icon?: ButtonIcon
   className?: string
-  onClick?: ButtonOnClick
+  onClick?: MouseEventHandler<Element>
   ref?: Ref<HTMLAnchorElement>
-}
+  id?: string
+  role?: HTMLAttributes<HTMLAnchorElement>['role']
+  tabIndex?: number
+  'aria-current'?: AriaAttributes['aria-current']
+  'aria-label'?: string
+  /** Render the router anchor directly so menu styling and keyboard behavior apply to it. */
+  asMenuItem?: boolean
+}>
 
 /**
  * Application-level route link styled with PatternFly. It defaults to an inline
- * link and supports button variants for prominent navigation actions.
+ * link and supports button variants for prominent navigation actions. The
+ * `asMenuItem` option renders the router link directly so PatternFly menu styling
+ * and keyboard behavior can apply to the link itself.
  */
-export function SynLink({ to, children, variant = 'link', icon, className, onClick, ref }: Readonly<SynLinkProps>) {
+export function SynLink({
+  to,
+  children,
+  variant = 'link',
+  icon,
+  className,
+  onClick,
+  ref,
+  asMenuItem = false,
+  id,
+  role,
+  tabIndex,
+  'aria-current': ariaCurrent,
+  'aria-label': ariaLabel,
+}: SynLinkProps) {
+  if (asMenuItem) {
+    return (
+      <TanStackLink
+        to={to}
+        className={className}
+        id={id}
+        role={role}
+        tabIndex={tabIndex}
+        aria-current={ariaCurrent}
+        aria-label={ariaLabel}
+        onClick={onClick}
+        ref={ref}
+      >
+        {children}
+      </TanStackLink>
+    )
+  }
+
   return (
     <Button
       ref={ref}
