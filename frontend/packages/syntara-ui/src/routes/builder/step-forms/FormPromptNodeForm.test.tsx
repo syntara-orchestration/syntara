@@ -168,7 +168,7 @@ describe('FormPromptNodeForm', () => {
         />
       )
 
-      expect(screen.getByRole('heading', { name: 'No response data on timeout' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Warning alert: No response data on timeout' })).toBeInTheDocument()
       expect(
         screen.getByText(
           "On timeout, the step fails and routes to the Submitted path without submitting the form's initial answers. response_data is null, so downstream references to its fields are empty."

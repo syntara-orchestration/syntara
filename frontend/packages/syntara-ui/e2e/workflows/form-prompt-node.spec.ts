@@ -131,7 +131,7 @@ test.describe('Form prompt — node configuration', { tag: '@pr-check' }, () => 
       await expect(app.getByRole('spinbutton', { name: 'Expected duration (seconds)' })).toHaveCount(0)
       await app.getByRole('tab', { name: 'Parameters' }).click()
       await expect(app.getByRole('textbox', { name: 'Field label' })).toHaveValue(fieldLabel)
-      await expect(app.getByRole('heading', { name: 'No response data on timeout' })).toBeVisible()
+      await expect(app.getByRole('heading', { name: 'Warning alert: No response data on timeout' })).toBeVisible()
       await expect(
         app.getByText(
           "On timeout, the step fails and routes to the Submitted path without submitting the form's initial answers. response_data is null, so downstream references to its fields are empty."
