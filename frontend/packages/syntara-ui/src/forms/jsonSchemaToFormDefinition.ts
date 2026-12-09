@@ -48,7 +48,7 @@ function dateDefaultFromImported(value: unknown): DateDefaultValue | null {
   }
 
   const keys = Object.keys(value)
-  if (keys.some((key) => !DATE_COMPONENT_NAMES.some((component) => component === key))) {
+  if (keys.some((key) => !(DATE_COMPONENT_NAMES as readonly string[]).includes(key))) {
     return null
   }
 
@@ -76,16 +76,12 @@ function parseEnumValues(raw: unknown): OptionScalar[] | null {
   return raw
 }
 
-function staticOptionValueFromScalar(value: OptionScalar): string {
-  return String(value)
-}
-
 function staticOptionsFromEnum(enumValues: readonly OptionScalar[]) {
   return {
     source: 'static' as const,
     values: enumValues.map((value) => ({
       display_label: String(value),
-      value: staticOptionValueFromScalar(value),
+      value: String(value),
     })),
   }
 }

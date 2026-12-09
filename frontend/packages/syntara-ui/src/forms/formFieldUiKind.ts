@@ -20,7 +20,7 @@ export type TextFormFieldUiKind =
 export const FORM_FIELD_UI_KIND_VALUES = Object.values(FormFieldUiKindEnum) as FormFieldUiKind[]
 
 export function isFormFieldUiKind(value: unknown): value is FormFieldUiKind {
-  return typeof value === 'string' && FORM_FIELD_UI_KIND_VALUES.some((kind) => kind === value)
+  return typeof value === 'string' && (FORM_FIELD_UI_KIND_VALUES as readonly string[]).includes(value)
 }
 
 type FormFieldBase = Pick<FormField, 'value_name' | 'label' | 'help_text' | 'required'> & {
