@@ -26,7 +26,7 @@ import {
   parseWorkflowFile,
 } from '../../utils/downloadWorkflowExport'
 
-import { getImportWorkflowApiErrorMessage, getImportWorkflowFileErrorMessage } from './importWorkflowErrors'
+import { getImportWorkflowApiErrorAlert, getImportWorkflowFileErrorMessage } from './importWorkflowErrors'
 import { importWorkflowSchema } from './importWorkflowSchema'
 import type { ImportWorkflowFormData } from './importWorkflowSchema'
 
@@ -147,7 +147,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
       })
 
       if (error) {
-        showError({ title: 'Import failed', description: getImportWorkflowApiErrorMessage(error) })
+        showError(getImportWorkflowApiErrorAlert(error))
         return
       }
 
@@ -158,7 +158,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
         result?.validation_result?.findings
       )
     } catch (err: unknown) {
-      showError({ title: 'Import failed', description: getImportWorkflowApiErrorMessage(err) })
+      showError(getImportWorkflowApiErrorAlert(err))
     } finally {
       setIsSaving(false)
     }

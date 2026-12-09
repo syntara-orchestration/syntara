@@ -50,7 +50,10 @@ function setNodeKinds(...kinds: NodeKind[]) {
 const scriptDeny = {
   kind: 'script',
   label: 'Script',
+  is_project_scoped: true,
 } as const
+const projectDenialMessage = "Your assigned policies don't allow you to write one or more steps in this project."
+const denialMessage = "Your assigned policies don't allow you to write one or more steps."
 
 const scriptEntry = {
   id: 'script',
@@ -199,7 +202,7 @@ describe('AddStepPanel step-type gating', () => {
     await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
     await user.hover(screen.getByRole('button', { name: 'Script' }))
 
-    expect(await screen.findByText("You don't have permission to write Script steps.")).toBeInTheDocument()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(projectDenialMessage)
   })
 
   it('points at the switch when every entry in the list is blocked', async () => {
@@ -291,7 +294,7 @@ describe('AddStepPanel step-type gating', () => {
     await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
     await user.hover(screen.getByRole('button', { name: 'Script' }))
 
-    expect(await screen.findByText("You don't have permission to write Script steps.")).toBeInTheDocument()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(projectDenialMessage)
   })
 })
 
@@ -403,22 +406,18 @@ describe('AddStepPanel step-type gating for container entries', () => {
     expect(aap).not.toHaveAttribute('aria-disabled')
     expect(within(aap).getByTestId('step-type-lock-icon')).toBeInTheDocument()
     await user.hover(aap)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'You don’t have permission to write any step types in this category.'
-    )
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(denialMessage)
     await user.click(aap)
 
     const toggle = screen.getByRole('switch', { name: 'Show restricted steps' })
     expect(toggle).toBeChecked()
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
-    for (const { label, permissionLabel } of aapEntry.subtypes) {
+    for (const { label } of aapEntry.subtypes) {
       const template = screen.getByRole('button', { name: label })
       expect(template).toHaveAttribute('aria-disabled', 'true')
       expect(within(template).getByTestId('step-type-lock-icon')).toBeInTheDocument()
       await user.hover(template)
-      expect(
-        await screen.findByText(`You don't have permission to write ${permissionLabel} steps.`)
-      ).toBeInTheDocument()
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(denialMessage)
       await user.click(template)
       await user.keyboard('{Enter} ')
     }

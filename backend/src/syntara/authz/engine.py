@@ -12,7 +12,7 @@ from cachetools import TTLCache
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from syntara.authz.evaluator import AuthzEvaluator
+from syntara.authz.evaluator import INCLUDE_DENIED_STATEMENTS_INPUT_KEY, AuthzEvaluator
 from syntara.authz.models.assignments import RoleAssignment
 from syntara.authz.models.project import Project
 from syntara.authz.resolver import resolve_effective_policies, resolve_user_groups
@@ -143,6 +143,11 @@ class AuthzRequest:
     # empty resource_project alone must never act as a wildcard.
     # PermissionChecker / enforcement paths must never set this True.
     check_any_project: bool = False
+    # Opt in to having the evaluation report which statements denied the
+    # decision (AuthzResult.denying_statements), e.g. to tell project-scoped
+    # denies from global ones via is_project_scoped_denial(). Off by default
+    # so results stay minimal for callers that don't read the statements.
+    include_denying_statements: bool = False
 
 
 @dataclass
@@ -155,6 +160,18 @@ class AuthzResult:
     denial_reason: str
     denied_by: str
     effective_policies: list[dict[str, Any]]
+    denying_statements: tuple[str, ...] = ()
+
+    def is_project_scoped_denial(self, project: str) -> bool:
+        """Identify denies that apply only in the evaluated project."""
+        if self.allowed or not project or not self.denying_statements:
+            return False
+        project_statements = {
+            statement["name"]
+            for statement in self.effective_policies
+            if statement.get("scope") == "project" and statement.get("project") == project
+        }
+        return project_statements.issuperset(self.denying_statements)
 
     def policy_name(self, identifier: str) -> str:
         """Resolve an evaluation identifier to its originating display policy name."""
@@ -237,6 +254,8 @@ async def authorize_resolved(
         "groups": groups,
         "effective_policies": effective_policies,
     }
+    if request.include_denying_statements:
+        authz_input[INCLUDE_DENIED_STATEMENTS_INPUT_KEY] = True
 
     opa_result = await _evaluate_authz_policy(
         evaluator, authz_input, resource_type=request.resource_type, action=request.action
@@ -249,6 +268,7 @@ async def authorize_resolved(
         denial_reason=opa_result.get("denial_reason", ""),
         denied_by=opa_result.get("denied_by", ""),
         effective_policies=effective_policies,
+        denying_statements=tuple(opa_result.get("_denied_by_policies", ())),
     )
 
     logger.debug(
