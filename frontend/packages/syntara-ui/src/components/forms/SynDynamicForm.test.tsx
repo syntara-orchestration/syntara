@@ -50,6 +50,94 @@ describe('SynDynamicForm', () => {
     expect(subscribe).toBeRequired()
   })
 
+  it('renders configured placeholders for every field type that supports them', () => {
+    const definition = parseFormDefinition({
+      fields: [
+        {
+          type: FormFieldTypeEnum.TEXT,
+          value_name: 'name',
+          label: 'Name',
+          placeholder: 'Enter a name',
+        },
+        {
+          type: FormFieldTypeEnum.EMAIL,
+          value_name: 'email',
+          label: 'Email',
+          placeholder: 'name@example.com',
+        },
+        {
+          type: FormFieldTypeEnum.TEXT,
+          display: FormFieldDisplayEnum.MULTI_LINE,
+          value_name: 'notes',
+          label: 'Notes',
+          placeholder: 'Add notes',
+        },
+        {
+          type: FormFieldTypeEnum.TEXT,
+          display: FormFieldDisplayEnum.MASKED,
+          value_name: 'token',
+          label: 'Token',
+          placeholder: 'Enter a token',
+        },
+        {
+          type: FormFieldTypeEnum.NUMBER,
+          value_name: 'count',
+          label: 'Count',
+          placeholder: 'Enter a count',
+        },
+        {
+          type: FormFieldTypeEnum.DROPDOWN,
+          value_name: 'priority',
+          label: 'Priority',
+          placeholder: 'Choose a priority',
+          options: staticPriorityOptions,
+        },
+        {
+          type: FormFieldTypeEnum.MULTI_SELECT,
+          value_name: 'tags',
+          label: 'Tags',
+          placeholder: 'Choose tags',
+          options: staticPriorityOptions,
+        },
+      ],
+    })
+
+    renderWithQueryClient(<SynDynamicForm definition={definition} onSubmit={vi.fn()} hideSubmitButton />)
+
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute('placeholder', 'Enter a name')
+    expect(screen.getByRole('textbox', { name: 'Email' })).toHaveAttribute('placeholder', 'name@example.com')
+    expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveAttribute('placeholder', 'Add notes')
+    expect(screen.getByLabelText('Token')).toHaveAttribute('placeholder', 'Enter a token')
+    expect(screen.getByRole('spinbutton', { name: 'Count' })).toHaveAttribute('placeholder', 'Enter a count')
+    expect(getOptionsTypeahead('Priority')).toHaveAttribute('placeholder', 'Choose a priority')
+    expect(getOptionsTypeahead('Tags')).toHaveAttribute('placeholder', 'Choose tags')
+  })
+
+  it('uses default placeholders when dropdown placeholders are omitted or blank', () => {
+    const definition = parseFormDefinition({
+      fields: [
+        {
+          type: FormFieldTypeEnum.DROPDOWN,
+          value_name: 'priority',
+          label: 'Priority',
+          options: staticPriorityOptions,
+        },
+        {
+          type: FormFieldTypeEnum.MULTI_SELECT,
+          value_name: 'tags',
+          label: 'Tags',
+          placeholder: '',
+          options: staticPriorityOptions,
+        },
+      ],
+    })
+
+    renderWithQueryClient(<SynDynamicForm definition={definition} onSubmit={vi.fn()} hideSubmitButton />)
+
+    expect(getOptionsTypeahead('Priority')).toHaveAttribute('placeholder', 'Select an option')
+    expect(getOptionsTypeahead('Tags')).toHaveAttribute('placeholder', 'Select options')
+  })
+
   it('shows a disabled submit button in read-only mode when showSubmitWhenReadOnly is set', () => {
     renderWithQueryClient(
       <SynDynamicForm

@@ -18,7 +18,6 @@ class CheckboxField:
         value_name (str):
         label (str):
         type_ (Literal['checkbox']):
-        placeholder (None | str | Unset):
         help_text (None | str | Unset):
         required (bool | Unset): When true the checkbox must be checked to submit, for example a terms of service or
             acknowledgment. An unchecked required checkbox fails with error code 'must_be_checked'. Default: False.
@@ -28,7 +27,6 @@ class CheckboxField:
     value_name: str
     label: str
     type_: Literal["checkbox"]
-    placeholder: None | str | Unset = UNSET
     help_text: None | str | Unset = UNSET
     required: bool | Unset = False
     default: bool | Unset = False
@@ -39,12 +37,6 @@ class CheckboxField:
         label = self.label
 
         type_ = self.type_
-
-        placeholder: None | str | Unset
-        if isinstance(self.placeholder, Unset):
-            placeholder = UNSET
-        else:
-            placeholder = self.placeholder
 
         help_text: None | str | Unset
         if isinstance(self.help_text, Unset):
@@ -65,8 +57,6 @@ class CheckboxField:
                 "type": type_,
             }
         )
-        if placeholder is not UNSET:
-            field_dict["placeholder"] = placeholder
         if help_text is not UNSET:
             field_dict["help_text"] = help_text
         if required is not UNSET:
@@ -87,15 +77,6 @@ class CheckboxField:
         if type_ != "checkbox":
             raise ValueError(f"type must match const 'checkbox', got '{type_}'")
 
-        def _parse_placeholder(data: object) -> None | str | Unset:
-            if data is None:
-                return data
-            if isinstance(data, Unset):
-                return data
-            return cast(None | str | Unset, data)
-
-        placeholder = _parse_placeholder(d.pop("placeholder", UNSET))
-
         def _parse_help_text(data: object) -> None | str | Unset:
             if data is None:
                 return data
@@ -113,7 +94,6 @@ class CheckboxField:
             value_name=value_name,
             label=label,
             type_=type_,
-            placeholder=placeholder,
             help_text=help_text,
             required=required,
             default=default,

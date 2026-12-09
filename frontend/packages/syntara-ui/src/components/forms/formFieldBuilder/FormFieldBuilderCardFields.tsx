@@ -92,7 +92,7 @@ export function FormFieldBuilderCardFields({
         </StackItem>
       )}
 
-      {field.type !== FormFieldTypeEnum.CHECKBOX && (
+      {field.type !== FormFieldTypeEnum.CHECKBOX && field.type !== FormFieldTypeEnum.DATE && (
         <StackItem>
           <SynTextField
             name={`fields.${index}.placeholder`}

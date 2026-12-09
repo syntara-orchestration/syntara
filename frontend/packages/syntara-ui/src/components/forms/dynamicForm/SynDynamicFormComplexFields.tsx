@@ -58,6 +58,7 @@ export function SynDynamicFormNumberField({
           ariaLabel={field.label}
           value={rhfField.value}
           emptyValue=""
+          placeholder={field.placeholder ?? undefined}
           onChange={rhfField.onChange}
           onBlur={rhfField.onBlur}
           isDisabled={isDisabled}

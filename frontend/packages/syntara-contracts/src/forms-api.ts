@@ -374,8 +374,6 @@ export interface components {
       value_name: string
       /** Label */
       label: string
-      /** Placeholder */
-      placeholder?: string | null
       /** Help Text */
       help_text?: string | null
       /**
@@ -404,8 +402,6 @@ export interface components {
       value_name: string
       /** Label */
       label: string
-      /** Placeholder */
-      placeholder?: string | null
       /** Help Text */
       help_text?: string | null
       /**

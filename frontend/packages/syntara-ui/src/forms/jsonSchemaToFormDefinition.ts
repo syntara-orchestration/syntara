@@ -20,10 +20,11 @@ type JsonSchemaProperty = {
 type FieldBase = {
   value_name: string
   label: string
-  placeholder: string | null
   help_text: string | null
   required: boolean
 }
+
+type FieldBaseWithPlaceholder = FieldBase & { placeholder: string | null }
 
 const DATE_COMPONENT_NAMES = ['date', 'time', 'timezone'] as const
 
@@ -198,7 +199,7 @@ function dropdownDefaultFromImported(importedDefault: unknown): string | number 
   return null
 }
 
-function dropdownFieldFromProperty(base: FieldBase, property: JsonSchemaProperty): FormField | null {
+function dropdownFieldFromProperty(base: FieldBaseWithPlaceholder, property: JsonSchemaProperty): FormField | null {
   const dynamicOptions = parseSyntaraOptionsExtension(property)
   if (dynamicOptions) {
     return {
@@ -221,7 +222,7 @@ function dropdownFieldFromProperty(base: FieldBase, property: JsonSchemaProperty
   }
 }
 
-function multiSelectFieldFromProperty(base: FieldBase, property: JsonSchemaProperty): FormField | null {
+function multiSelectFieldFromProperty(base: FieldBaseWithPlaceholder, property: JsonSchemaProperty): FormField | null {
   const dynamicOptions = parseSyntaraOptionsExtension(property)
   const importedDefault = defaultFromProperty(property)
   if (dynamicOptions) {
@@ -255,10 +256,10 @@ function fieldFromProperty(valueName: string, property: JsonSchemaProperty, requ
   const base: FieldBase = {
     value_name: valueName,
     label,
-    placeholder: null,
     help_text: null,
     required,
   }
+  const baseWithPlaceholder: FieldBaseWithPlaceholder = { ...base, placeholder: null }
 
   const importedDefault = defaultFromProperty(property)
 
@@ -271,7 +272,7 @@ function fieldFromProperty(valueName: string, property: JsonSchemaProperty, requ
       }
     case FormFieldTypeEnum.NUMBER:
       return {
-        ...base,
+        ...baseWithPlaceholder,
         type: FormFieldTypeEnum.NUMBER,
         default: typeof importedDefault === 'number' ? importedDefault : null,
       }
@@ -282,18 +283,18 @@ function fieldFromProperty(valueName: string, property: JsonSchemaProperty, requ
         default: dateDefaultFromImported(importedDefault),
       }
     case FormFieldTypeEnum.DROPDOWN:
-      return dropdownFieldFromProperty(base, property)
+      return dropdownFieldFromProperty(baseWithPlaceholder, property)
     case FormFieldTypeEnum.MULTI_SELECT:
-      return multiSelectFieldFromProperty(base, property)
+      return multiSelectFieldFromProperty(baseWithPlaceholder, property)
     case FormFieldTypeEnum.TEXT:
       return {
-        ...base,
+        ...baseWithPlaceholder,
         type: FormFieldTypeEnum.TEXT,
         ...(typeof importedDefault === 'string' ? { default: importedDefault } : {}),
       }
     case FormFieldTypeEnum.EMAIL:
       return {
-        ...base,
+        ...baseWithPlaceholder,
         type: FormFieldTypeEnum.EMAIL,
         ...(typeof importedDefault === 'string' ? { default: importedDefault } : {}),
       }

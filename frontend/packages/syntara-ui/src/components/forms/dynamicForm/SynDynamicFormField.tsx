@@ -30,7 +30,10 @@ export function SynDynamicFormField({
   const fieldId = `syn-dynamic-form-${field.value_name}`
   const hint = field.help_text ?? undefined
   const isRequired = Boolean(field.required)
-  const placeholder = field.placeholder ?? undefined
+  const placeholder =
+    field.type === FormFieldTypeEnum.CHECKBOX || field.type === FormFieldTypeEnum.DATE
+      ? undefined
+      : (field.placeholder ?? undefined)
   const uiKind = uiKindForField(field)
 
   switch (uiKind) {

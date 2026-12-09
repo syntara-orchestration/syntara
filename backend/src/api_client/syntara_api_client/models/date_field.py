@@ -22,7 +22,6 @@ class DateField:
         value_name (str):
         label (str):
         type_ (Literal['date']):
-        placeholder (None | str | Unset):
         help_text (None | str | Unset):
         required (bool | Unset):  Default: False.
         include_date (bool | Unset): Collect a calendar date, either alone or with time and timezone. Default: True.
@@ -37,7 +36,6 @@ class DateField:
     value_name: str
     label: str
     type_: Literal["date"]
-    placeholder: None | str | Unset = UNSET
     help_text: None | str | Unset = UNSET
     required: bool | Unset = False
     include_date: bool | Unset = True
@@ -53,12 +51,6 @@ class DateField:
         label = self.label
 
         type_ = self.type_
-
-        placeholder: None | str | Unset
-        if isinstance(self.placeholder, Unset):
-            placeholder = UNSET
-        else:
-            placeholder = self.placeholder
 
         help_text: None | str | Unset
         if isinstance(self.help_text, Unset):
@@ -91,8 +83,6 @@ class DateField:
                 "type": type_,
             }
         )
-        if placeholder is not UNSET:
-            field_dict["placeholder"] = placeholder
         if help_text is not UNSET:
             field_dict["help_text"] = help_text
         if required is not UNSET:
@@ -120,15 +110,6 @@ class DateField:
         type_ = cast(Literal["date"], d.pop("type"))
         if type_ != "date":
             raise ValueError(f"type must match const 'date', got '{type_}'")
-
-        def _parse_placeholder(data: object) -> None | str | Unset:
-            if data is None:
-                return data
-            if isinstance(data, Unset):
-                return data
-            return cast(None | str | Unset, data)
-
-        placeholder = _parse_placeholder(d.pop("placeholder", UNSET))
 
         def _parse_help_text(data: object) -> None | str | Unset:
             if data is None:
@@ -168,7 +149,6 @@ class DateField:
             value_name=value_name,
             label=label,
             type_=type_,
-            placeholder=placeholder,
             help_text=help_text,
             required=required,
             include_date=include_date,
