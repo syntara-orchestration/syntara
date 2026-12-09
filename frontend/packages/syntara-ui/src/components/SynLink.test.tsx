@@ -39,6 +39,18 @@ describe('SynLink', () => {
     expect(link).toHaveClass('pf-v6-c-button', 'pf-m-link', 'pf-m-inline', 'my-class')
   })
 
+  it('renders a plain anchor without button styling when asMenuItem is true', () => {
+    render(
+      <SynLink to="/configuration/integrations/1/edit" asMenuItem>
+        Edit integration
+      </SynLink>
+    )
+
+    const link = screen.getByRole('link', { name: 'Edit integration' })
+    expect(link).toHaveAttribute('href', '/configuration/integrations/1/edit')
+    expect(link).not.toHaveClass('pf-v6-c-button')
+  })
+
   it('has no accessibility violations', async () => {
     const { container } = render(<SynLink to="/path">Accessible link</SynLink>)
     expect(await axe(container)).toHaveNoViolations()

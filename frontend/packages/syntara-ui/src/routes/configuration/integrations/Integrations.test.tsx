@@ -1801,6 +1801,32 @@ describe('Integrations Component', () => {
       expect(editItem).toHaveAttribute('aria-disabled', 'true')
     })
 
+    it('aria-disables edit when integration id is missing', async () => {
+      const user = userEvent.setup()
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: {
+          resources: [
+            {
+              ...mockIntegrations[0],
+              id: undefined,
+            },
+          ],
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<Integrations />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: /Actions for Primary MCP Server/i }))
+
+      const editItem = screen.getByRole('menuitem', { name: /Edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
+      expect(editItem).not.toHaveAttribute('href')
+    })
+
     it('disables validate kebab action when canUpdate is false', async () => {
       mockPermissions.canUpdate = false
       const user = userEvent.setup()

@@ -145,6 +145,24 @@ describe('SynKebabMenu', () => {
     expect(screen.getByText('Current route: /')).toBeInTheDocument()
   })
 
+  it('does not render href actions as links when fully disabled', async () => {
+    const user = userEvent.setup()
+    const actions: KebabAction[] = [
+      {
+        key: 'edit',
+        title: 'Edit item',
+        href: '/items/1/edit',
+        isDisabled: true,
+      },
+    ]
+    render(<SynKebabMenu actions={actions} aria-label="Row actions" />)
+
+    await user.click(screen.getByRole('button', { name: 'Row actions' }))
+
+    const editItem = screen.getByRole('menuitem', { name: 'Edit item' })
+    expect(editItem).not.toHaveAttribute('href')
+  })
+
   it('does not render href actions as links when aria-disabled', async () => {
     const user = userEvent.setup()
     const actions: KebabAction[] = [
