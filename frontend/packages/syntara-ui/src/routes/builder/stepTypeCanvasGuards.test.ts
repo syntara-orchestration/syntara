@@ -48,6 +48,8 @@ vi.mock('../../hooks/useStepTypesQuery', () => ({
 const script = { kind: 'script', label: 'Script' } as const
 const scriptDeny = { ...script, is_project_scoped: true } as const
 const blockedMessage = "Your assigned policies don't allow you to write one or more steps in this project."
+const importBlockedMessage =
+  "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
 
 function kind(overrides: Partial<NodeKind> & { kind: string }): NodeKind {
   return { category: 'action', can_write: true, blocked_by: null, ...overrides }
@@ -140,7 +142,7 @@ describe('importRefusal', () => {
   const verdicts = { nodeKindByKind: verdictsByKind, failClosedMessage: null }
 
   it('refuses a definition containing a blocked activity', () => {
-    expect(importRefusal(pendingImport(['http_request', 'script']), verdicts)).toBe(blockedMessage)
+    expect(importRefusal(pendingImport(['http_request', 'script']), verdicts)).toBe(importBlockedMessage)
   })
 
   it('refuses a definition containing a blocked trigger', () => {
@@ -150,7 +152,7 @@ describe('importRefusal', () => {
       failClosedMessage: null,
     }
     expect(importRefusal(pendingImport([], ['manual_trigger']), blockedTrigger)).toBe(
-      "Your assigned policies don't allow you to write one or more steps."
+      "This workflow includes one or more steps that your assigned policies don't allow you to write."
     )
   })
 
@@ -168,10 +170,10 @@ describe('importRefusal', () => {
     }
 
     expect(importRefusal(pendingImport(['script', 'http_request', 'approval', 'script']), manyBlocked)).toBe(
-      blockedMessage
+      importBlockedMessage
     )
     expect(importRefusal(pendingImport(['approval', 'script', 'approval'], ['email']), manyBlocked)).toBe(
-      "Your assigned policies don't allow you to write one or more steps."
+      "This workflow includes one or more steps that your assigned policies don't allow you to write."
     )
   })
 
@@ -262,7 +264,7 @@ describe('useStepTypeCanvasGuards', () => {
   it('exposes the import refusal for the builder project', () => {
     const { result } = renderGuards()
 
-    expect(result.current.getImportRefusal(pendingImport(['script']))).toBe(blockedMessage)
+    expect(result.current.getImportRefusal(pendingImport(['script']))).toBe(importBlockedMessage)
     expect(result.current.getImportRefusal(pendingImport(['http_request']))).toBeNull()
   })
 })

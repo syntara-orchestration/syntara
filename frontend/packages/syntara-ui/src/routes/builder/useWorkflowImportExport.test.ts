@@ -329,7 +329,9 @@ describe('useWorkflowImportExport', () => {
       mockParseWorkflowFile.mockReturnValue(definition)
       mockLoadDefinition.mockReturnValue({ workflowDef: {}, edges: [], nodePositions: {} })
       mockGetState.mockReturnValue({ replaceWorkflowContent: mockReplaceWorkflowContent })
-      const getImportRefusal = vi.fn(() => "Your assigned policies don't allow you to write one or more steps.")
+      const getImportRefusal = vi.fn(
+        () => "This workflow includes one or more steps that your assigned policies don't allow you to write."
+      )
 
       const file = new File([JSON.stringify(definition)], 'test.json', { type: 'application/json' })
       const { result } = renderHook(() =>
@@ -349,7 +351,7 @@ describe('useWorkflowImportExport', () => {
       await waitFor(() => {
         expect(mockShowError).toHaveBeenCalledWith({
           title: 'Cannot import as a new workflow',
-          description: "Your assigned policies don't allow you to write one or more steps.",
+          description: "This workflow includes one or more steps that your assigned policies don't allow you to write.",
         })
       })
       expect(getImportRefusal).toHaveBeenCalledWith(expect.objectContaining({ name: 'Imported' }))
