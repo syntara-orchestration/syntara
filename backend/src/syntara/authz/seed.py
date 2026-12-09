@@ -41,6 +41,7 @@ _BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE = b"syntara-bootstrap-admin-secret-v1"
 _MAX_BOOTSTRAP_SECRET_MARKERS_HISTORY = 10
 _SEED_RESET_ACTOR_USERNAME = "bootstrap-seed"
 _SEED_RESET_ACTOR_SOURCE = "seed"
+_ARGON2_MARKER_PREFIX = "$argon2"
 
 
 def _is_duplicate_email_error(exc: IntegrityError) -> bool:
@@ -383,7 +384,7 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: PLR0911
         return
 
     if _bootstrap_secret_marker_matches(secret_password, stored_marker):
-        if not stored_marker.startswith("$argon2"):
+        if not stored_marker.startswith(_ARGON2_MARKER_PREFIX):
             await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
         return
 
@@ -468,7 +469,7 @@ def _bootstrap_secret_marker(plain: str) -> str:
 
 def _bootstrap_secret_marker_matches(plain: str, stored: str) -> bool:
     """Return whether *stored* matches the current mounted bootstrap secret."""
-    if stored.startswith("$argon2"):
+    if stored.startswith(_ARGON2_MARKER_PREFIX):
         return _bootstrap_admin_password_verifies(plain, stored)
     return stored == _legacy_bootstrap_secret_fingerprint(plain)
 
@@ -521,12 +522,12 @@ def _get_bootstrap_secret_markers_history(admin_user: User) -> list[str]:
     raw = admin_user.preferences.get(_BOOTSTRAP_SECRET_MARKERS_HISTORY_PREF)
     if not isinstance(raw, list):
         return []
-    return [entry for entry in raw if isinstance(entry, str) and entry.startswith("$argon2")]
+    return [entry for entry in raw if isinstance(entry, str) and entry.startswith(_ARGON2_MARKER_PREFIX)]
 
 
 def _append_marker_to_history(admin_user: User, marker: str) -> None:
     """Remember a superseded deployment-secret marker (bounded list)."""
-    if not marker.startswith("$argon2"):
+    if not marker.startswith(_ARGON2_MARKER_PREFIX):
         return
     history = _get_bootstrap_secret_markers_history(admin_user)
     if marker in history:
