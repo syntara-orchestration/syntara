@@ -11,6 +11,7 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof ImportConfi
     onClose: vi.fn(),
     onImportCurrent: vi.fn(),
     onImportNew: vi.fn(),
+    onClearDenial: vi.fn(),
     workflowName: 'My Workflow',
     isDirty: false,
     isPending: false,
@@ -43,8 +44,9 @@ describe('ImportConfirmationDialog', () => {
     expect(screen.getByRole('radio', { name: /Import into current workflow/ })).not.toBeChecked()
   })
 
-  it('offers the permissions link inside the dialog after a step-type denial', () => {
-    renderDialog({
+  it('offers a permissions link and a close button in the denial toast', async () => {
+    const user = userEvent.setup()
+    const { props } = renderDialog({
       stepTypeDenial: {
         title: 'Cannot import into this workflow',
         description: "This workflow includes one or more steps that your assigned policies don't allow you to write.",
@@ -56,6 +58,8 @@ describe('ImportConfirmationDialog', () => {
       'href',
       '/my-profile/permissions'
     )
+    await user.click(dialog.getByRole('button', { name: /close danger alert/i }))
+    expect(props.onClearDenial).toHaveBeenCalledOnce()
   })
 
   it('calls onImportNew when Import is clicked with default selection', async () => {
