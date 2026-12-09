@@ -128,12 +128,16 @@ class TestCreateIntegration:
 
     @pytest.mark.asyncio
     async def test_create_duplicate_openshift_type_raises(
-        self, test_db_session: AsyncSession, integration_service: IntegrationService
+        self, test_db_session: AsyncSession, integration_service: IntegrationService, sample_ca_cert: str
     ) -> None:
         data = IntegrationCreate(
             name="OpenShift One",
             integration_type=IntegrationType.OPENSHIFT,
-            configuration={"integration_type": "openshift", "base_url": "https://api.example.com"},
+            configuration={
+                "integration_type": "openshift",
+                "base_url": "https://api.example.com",
+                "ca_certificate": sample_ca_cert,
+            },
         )
         await integration_service.create_integration(data)
 

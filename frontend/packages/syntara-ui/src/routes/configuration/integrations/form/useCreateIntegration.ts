@@ -79,12 +79,17 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
               }
             }
 
+            const configuration =
+              formData.integration_type === IntegrationTypeEnum.OPENSHIFT
+                ? { ...formData.configuration, ca_certificate: formData.configuration.ca_certificate ?? '' }
+                : formData.configuration
+
             const created = await createIntegration({
               body: {
                 name: formData.name,
                 description: formData.description ?? undefined,
                 integration_type: formData.integration_type,
-                configuration: formData.configuration,
+                configuration,
                 management_credential_id: formData.management_credential_id ?? undefined,
                 scope: formData.scope,
                 discovered_tools:

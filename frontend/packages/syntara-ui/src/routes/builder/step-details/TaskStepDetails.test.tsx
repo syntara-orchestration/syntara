@@ -1,8 +1,8 @@
-import type { TaskActivity } from '@syntara/contracts'
+import type { Activity, TaskActivity } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import * as workflowStore from '../../../stores/useWorkflowStore'
@@ -10,7 +10,21 @@ import type { WorkflowStore } from '../../../stores/useWorkflowStore'
 
 import { TaskStepDetails } from './TaskStepDetails'
 
-const mockUpdateActivity = vi.fn()
+type UpdateActivityFn = (activityId: string, updates: Partial<Activity>) => void
+
+const mockUpdateActivity: Mock<UpdateActivityFn> = vi.fn()
+
+function lastActivityUpdate(): Partial<Activity> {
+  const call = mockUpdateActivity.mock.calls.at(-1)
+  expect(call).toBeDefined()
+  return call![1]
+}
+
+function lastActivityUpdateId(): string {
+  const call = mockUpdateActivity.mock.calls.at(-1)
+  expect(call).toBeDefined()
+  return call![0]
+}
 const mockCreateAAPJobTemplateActivity = vi.fn()
 const realCreateAAPJobTemplateActivity = workflowStore.createAAPJobTemplateActivity
 
@@ -507,16 +521,10 @@ describe('TaskStepDetails Component', () => {
     await user.click(screen.getByTestId('aap-submit-button'))
 
     // AAP nodes use aap_job_template type directly in v2
-    expect(mockUpdateActivity).toHaveBeenCalledWith(
-      'task-aap',
-      expect.objectContaining({
-        name: 'Updated AAP Task',
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        parameters: expect.objectContaining({
-          job_template_id: 456,
-        }),
-      })
-    )
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    expect(lastActivityUpdateId()).toBe('task-aap')
+    expect(lastActivityUpdate()).toMatchObject({ name: 'Updated AAP Task' })
+    expect(lastActivityUpdate().parameters).toMatchObject({ job_template_id: 456 })
   })
 
   it('renders form with initial data', () => {
@@ -565,19 +573,15 @@ describe('TaskStepDetails Component', () => {
 
     await user.click(screen.getByTestId('submit-api-button'))
 
-    expect(mockUpdateActivity).toHaveBeenCalledWith(
-      'task-api',
-      expect.objectContaining({
-        name: 'Updated API Task',
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        parameters: expect.objectContaining({
-          method: 'POST',
-          url: 'https://api.test.com',
-          headers: { 'Content-Type': 'application/json' },
-          body: { data: 'test' },
-        }),
-      })
-    )
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    expect(lastActivityUpdateId()).toBe('task-api')
+    expect(lastActivityUpdate()).toMatchObject({ name: 'Updated API Task' })
+    expect(lastActivityUpdate().parameters).toMatchObject({
+      method: 'POST',
+      url: 'https://api.test.com',
+      headers: { 'Content-Type': 'application/json' },
+      body: { data: 'test' },
+    })
   })
 
   it('loads stored headers into initial data for http_request', () => {
@@ -613,18 +617,35 @@ describe('TaskStepDetails Component', () => {
 
     await user.click(screen.getByTestId('submit-api-credential-button'))
 
-    expect(mockUpdateActivity).toHaveBeenCalledWith(
-      'task-api-cred',
-      expect.objectContaining({
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        parameters: expect.objectContaining({
-          credential_id: 'cred-123',
-        }),
-      })
-    )
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    expect(lastActivityUpdate().parameters).toMatchObject({ credential_id: 'cred-123' })
     // Must NOT use camelCase — backend looks for credential_id
-    const callArgs = mockUpdateActivity.mock.calls[0] as [string, { parameters: Record<string, unknown> }]
-    expect(callArgs[1].parameters).not.toHaveProperty('credentialId')
+    expect(lastActivityUpdate().parameters).not.toHaveProperty('credentialId')
+  })
+
+  it('preserves query_params when updating http_request step details', async () => {
+    const user = userEvent.setup()
+    const taskData = {
+      type: 'http_request' as const,
+      id: 'task-api-query',
+      name: 'API Task',
+      parameters: {
+        method: 'GET' as const,
+        url: 'https://api.example.com',
+        query_params: { page: '1', limit: '10' },
+      },
+    }
+
+    renderTaskStepDetails(taskData, 'task-api-query')
+
+    await user.click(screen.getByTestId('submit-api-credential-button'))
+
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    expect(lastActivityUpdateId()).toBe('task-api-query')
+    expect(lastActivityUpdate().parameters).toMatchObject({
+      query_params: { page: '1', limit: '10' },
+      credential_id: 'cred-123',
+    })
   })
 
   it('handles API form submission with plain text body', async () => {
@@ -643,15 +664,8 @@ describe('TaskStepDetails Component', () => {
 
     await user.click(screen.getByTestId('submit-api-plain-body-button'))
 
-    expect(mockUpdateActivity).toHaveBeenCalledWith(
-      'task-api',
-      expect.objectContaining({
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        parameters: expect.objectContaining({
-          body: 'plain text body',
-        }),
-      })
-    )
+    expect(mockUpdateActivity).toHaveBeenCalledTimes(1)
+    expect(lastActivityUpdate().parameters).toMatchObject({ body: 'plain text body' })
   })
 
   it('renders API task with inputs/parameters', () => {

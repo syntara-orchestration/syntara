@@ -12,7 +12,7 @@
 # step-types-revision makes deploy-ao clone syntara-step-types and build the
 # ao-python-rhel9 / ao-bash-rhel9 workload images from that source
 # (aap-konflux-pipelines#5134) instead of pulling the prebuilt images, so the
-# e2e exercises the current step SDK contract. The pinned bundle is the
+# E2E exercises the current step SDK contract. The pinned bundle is the
 # republished ao-api-tests carrying the EP and step-types params and the
 # bumped deploy-ao task (aap-konflux-pipelines#5164).
 apiVersion: tekton.dev/v1
@@ -58,14 +58,14 @@ spec:
       value: '{{revision}}'
     - name: ao-pr-number
       value: '{{pull_request_number}}'
-    - name: ep-git-url
-      value: https://github.com/syntara-orchestration/syntara-execution-plane.git
-    - name: ep-revision
-      value: 270b32f78bb7ae89cc7bba1ada68c12b31d1f12f
     - name: ao-operator-git-url
       value: https://github.com/automation-nexus/automation-orchestrator-operator.git
     - name: ao-operator-revision
       value: 01f09a119b5415f91ef18d980104f2662297eb0e
+    - name: ep-git-url
+      value: https://github.com/syntara-orchestration/syntara-execution-plane.git
+    - name: ep-revision
+      value: 270b32f78bb7ae89cc7bba1ada68c12b31d1f12f
     - name: aap-dev-revision
       value: feature/execution-plane
     - name: step-types-git-url

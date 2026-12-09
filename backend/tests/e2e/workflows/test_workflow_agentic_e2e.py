@@ -45,6 +45,7 @@ pytestmark = [
 ]
 
 AGENTIC_POLL_TIMEOUT = 180
+INVALID_CREDENTIAL_TIMEOUT_SECONDS = 15
 # Parallel agentic paths need more headroom under OpenRouter rate limits.
 PARALLEL_AGENTIC_POLL_TIMEOUT = AGENTIC_POLL_TIMEOUT * 3
 # Soft retries for LLM-dependent tool-invocation proofs (models may skip tools).
@@ -665,6 +666,7 @@ def test_agentic_invalid_credential_fails(
                         "Say hello",
                         bad_cred_id,
                         bad_model_id,
+                        settings_timeout=INVALID_CREDENTIAL_TIMEOUT_SECONDS,
                     ),
                 ],
                 "edges": [{"from": "trigger", "to": "agent"}],

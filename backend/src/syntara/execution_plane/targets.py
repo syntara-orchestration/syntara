@@ -18,8 +18,8 @@ from syntara.execution_plane.client import (
     EP_AUDIENCE,
     EP_CLIENT_ID,
     ExecutionPlaneHttpClient,
-    ExecutionPlaneRejectedError,
 )
+from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError
 
 
 class _InstalledCluster(SQLModel):

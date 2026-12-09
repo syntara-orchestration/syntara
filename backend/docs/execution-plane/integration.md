@@ -51,6 +51,12 @@ mocks only EP HTTP responses. The live role-grant/revocation case is
 Against an existing deployment, set `APP_BASE_URL` and `EP_API_URL` and use
 `test-e2e` with the same target. The deployment must have an execution target.
 
+`test-e2e-ep` is about the *test run*, not the product: the operator always
+deploys the Execution Plane, but the EP-backed e2e tests skip unless `EP_API_URL`
+is set, and that target is what brings up a local EP (compose services plus a
+kind cluster registered as a dispatch target). It needs `kind` and the
+`syntara-execution-plane` checkout next to this repository.
+
 ### Target payloads
 
 `POST` and `PATCH` accept `name`, `placement`, `labels`, and `is_default`, mapped
@@ -84,13 +90,17 @@ Temporal. The Job/Pod lifecycle is an implementation detail of this cold-start
 backend; a future worker manager can attach to an existing worker without
 changing WorkItem semantics.
 
-EP commits results to a durable outbox and delivers them to AO by authenticated
-callback. AO deduplicates callbacks in its inbox and bridges the result to the
-original Temporal activity. If a callback is missing, AO can reconcile a
-terminal EP result through the status API. An uncertain gRPC outcome becomes
-`reconciliation_required`: EP does not rerun that attempt, emits the state to
-AO, and AO fails the activity with `WorkloadOutcomeUnknownError` while
-preserving EP's WorkItem for operator investigation.
+EP commits results with durable completion-delivery state and delivers them to
+AO by authenticated callback. Its completion notifier retains each completion
+and retries delivery until AO returns the matching transport receipt; transport
+failures, invalid responses, and a missing endpoint configuration leave the
+completion pending for later delivery. AO deduplicates callbacks in its inbox
+and bridges the result to the original Temporal activity. The EP work-item read
+API is an inspection contract, not the production completion recovery path. An
+uncertain gRPC outcome becomes `reconciliation_required`: EP does not rerun
+that attempt, emits the state to AO through the same delivery loop, and AO
+fails the activity with `WorkloadOutcomeUnknownError` while preserving EP's
+WorkItem for operator investigation.
 
 While script work runs, EP can send `work.execute.partial_result` revision 1
 to the same authenticated `POST /api/execution_plane/v1/commands` endpoint.

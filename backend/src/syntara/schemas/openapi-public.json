@@ -15307,6 +15307,40 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/provider-error",
+                  "title": "Provider Error",
+                  "detail": "An upstream provider rejected the request or returned an invalid response",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/service-unavailable",
+                  "title": "Service Unavailable",
+                  "detail": "The service is temporarily unavailable. Try again later",
+                  "code": "SERVICE_UNAVAILABLE",
+                  "retryable": true
+                }
+              }
+            }
           }
         },
         "security": [
@@ -19275,6 +19309,40 @@
                   "code": "VALIDATION_ERROR",
                   "retryable": false,
                   "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/provider-error",
+                  "title": "Provider Error",
+                  "detail": "An upstream provider rejected the request or returned an invalid response",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/service-unavailable",
+                  "title": "Service Unavailable",
+                  "detail": "The service is temporarily unavailable. Try again later",
+                  "code": "SERVICE_UNAVAILABLE",
+                  "retryable": true
                 }
               }
             }
@@ -37193,6 +37261,40 @@
               }
             }
           },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/provider-error",
+                  "title": "Provider Error",
+                  "detail": "An upstream provider rejected the request or returned an invalid response",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/service-unavailable",
+                  "title": "Service Unavailable",
+                  "detail": "The service is temporarily unavailable. Try again later",
+                  "code": "SERVICE_UNAVAILABLE",
+                  "retryable": true
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -45674,19 +45776,13 @@
             "default": false
           },
           "ca_certificate": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Ca Certificate",
-            "description": "PEM-encoded CA certificate to trust for this integration's TLS connections."
+            "description": "PEM-encoded CA certificate required to trust the OpenShift API's TLS connections."
           }
         },
         "required": [
+          "ca_certificate",
           "base_url"
         ],
         "title": "OpenShiftConfiguration",

@@ -15,7 +15,7 @@ from temporalio.client import Client
 from temporalio.converter import DataConverter
 from temporalio.worker import Worker
 
-from syntara.core.config.base import get_encryption_key, get_settings
+from syntara.core.config.base import get_encryption_key, get_settings, validate_execution_plane_settings
 from syntara.core.database.session import AsyncSessionLocal
 from syntara.core.lib.encryption import key_from_string
 from syntara.core.tls.temporal import build_temporal_tls_config
@@ -194,11 +194,10 @@ class TemporalWorkerService:
 
             # Start worker in background task
             self._worker_task = asyncio.create_task(self.worker.run())
-            if get_settings().ep_api_url:
-                self._cluster_reconciliation_worker = get_cluster_reconciliation_worker()
-                self._cluster_reconciliation_worker.start()
-                self._cancellation_reconciliation_worker = get_cancellation_reconciliation_worker()
-                self._cancellation_reconciliation_worker.start()
+            self._cluster_reconciliation_worker = get_cluster_reconciliation_worker()
+            self._cluster_reconciliation_worker.start()
+            self._cancellation_reconciliation_worker = get_cancellation_reconciliation_worker()
+            self._cancellation_reconciliation_worker.start()
             concurrency = self._build_concurrency_config()
             logger.info("temporal_worker_started", task_queue=self.task_queue, **concurrency)
 
@@ -340,6 +339,7 @@ async def start_worker(
         return existing_worker
 
     settings = get_settings()
+    validate_execution_plane_settings(settings)
     worker_service = TemporalWorkerService(
         temporal_address=temporal_address or settings.temporal_address,
         namespace=namespace or settings.temporal_namespace,

@@ -16,8 +16,12 @@ MAKE="${MAKE:-make}"
 PYTEST_ARGS=("$@")
 
 # Execution Plane mode (make test-e2e-ep, or E2E_EP=1): start the EP services
-# from this compose, register a local kind cluster as their dispatch target,
-# and activate the EP-backed e2e tests (EP_API_URL et al.).
+# from this compose, register a local kind cluster as their dispatch target, and
+# activate the EP-backed e2e tests (EP_API_URL et al.).
+#
+# This is not an "is the EP deployed" switch — the operator always deploys it.
+# It is "there is a live EP this suite can dispatch to", which needs an EP image
+# and a kind cluster. Without it, the EP-backed tests in tests/e2e skip.
 E2E_EP="${E2E_EP:-0}"
 EP_IMAGE="${EP_IMAGE:-localhost/execution-plane:latest}"
 EP_REPOSITORY="${EP_REPOSITORY:-../../syntara-execution-plane}"
@@ -26,8 +30,12 @@ EP_KIND_CLUSTER="${EP_KIND_CLUSTER:-ep-kind}"
 # Must match the EP API's EP_AO_JWT_ISSUER, which follows AO's jwt_issuer:
 # APP_SERVER_PUBLIC_URL when set (backend/.env wins over the compose default)
 # or the https://0.0.0.0:8000 fallback.
-EP_JWT_ISSUER="${EP_AO_JWT_ISSUER:-$(grep -E '^APP_SERVER_PUBLIC_URL=' .env 2>/dev/null | tail -1 | cut -d= -f2- | cut -d'#' -f1 | tr -d '"' | xargs)}"
-EP_JWT_ISSUER="${EP_JWT_ISSUER:-https://0.0.0.0:8000}"
+# Guarded: with no backend/.env (CI, fresh checkout) a failing grep in the
+# command substitution would abort this script under `set -e` + pipefail.
+if [[ -f .env ]]; then
+    EP_JWT_ISSUER="${EP_AO_JWT_ISSUER:-$(grep -E '^APP_SERVER_PUBLIC_URL=' .env | tail -1 | cut -d= -f2- | cut -d'#' -f1 | tr -d '"' | xargs)}"
+fi
+EP_JWT_ISSUER="${EP_JWT_ISSUER:-${APP_SERVER_PUBLIC_URL:-https://0.0.0.0:8000}}"
 
 # The Execution Plane services live behind the "execution-plane" compose
 # profile: enabling the profile starts exactly the service set the EP e2e
@@ -51,39 +59,6 @@ fi
 # quay.io/aap/ansible-automation-platform/ao-{python,bash}-rhel9:devel), and
 # nothing publishes those images yet — without this import every dispatched
 # node pod dies on ErrImagePull (401 from the registry).
-load_step_images() {
-    local step_types_repo="${STEP_TYPES_REPOSITORY:-../../syntara-step-types}"
-    local node="${EP_KIND_CLUSTER}-control-plane"
-    if ! podman container exists "${node}"; then
-        echo "⚠️  No ${node} container; skipping the step image import" >&2
-        return 0
-    fi
-    if [[ ! -f "${step_types_repo}/script-bash/Containerfile" ]]; then
-        echo "⚠️  No syntara-step-types checkout at ${step_types_repo}; script nodes will fail" \
-            "to pull quay.io/aap/.../ao-*-rhel9:devel unless the images are otherwise available" >&2
-        return 0
-    fi
-    local image plugin_dir
-    for image in ao-python-rhel9 ao-bash-rhel9; do
-        case "${image}" in
-            ao-python-rhel9) plugin_dir=script-python ;;
-            ao-bash-rhel9) plugin_dir=script-bash ;;
-        esac
-        local full="quay.io/aap/ansible-automation-platform/${image}:devel"
-        echo "📦 Building ${full} from ${step_types_repo}..."
-        if ! podman build -q -f "${step_types_repo}/${plugin_dir}/Containerfile" \
-            -t "${full}" "${step_types_repo}" > /dev/null; then
-            echo "⚠️  Failed to build ${full}; script nodes needing it will fail" >&2
-            continue
-        fi
-        # kind load is unreliable with the podman provider; import directly
-        # into the node's containerd image store instead.
-        if ! podman save "${full}" | podman exec -i "${node}" ctr --namespace=k8s.io images import - > /dev/null 2>&1; then
-            echo "⚠️  Failed to import ${full} into ${node}" >&2
-        fi
-    done
-}
-
 start_kind_log_collector() {
     if ! kubectl --context "kind-${EP_KIND_CLUSTER}" get ns >/dev/null 2>&1; then
         echo "⚠️  No 'kind-${EP_KIND_CLUSTER}' kubeconfig context; skipping kind log collection"
@@ -117,6 +92,31 @@ start_kind_log_collector() {
     ' >/dev/null 2>&1 &
     KIND_LOG_COLLECTOR_PID=$!
     echo "📋 Recording kind cluster pod logs to ${log_dir}/ ..."
+}
+
+ensure_kind_binaries() {
+    # The EP registration tool drives a local kind cluster and needs kind/kubectl
+    # on PATH. Fall back to the usual local spots (~/aap-dev/bin, or an aap-dev
+    # checkout next to this repository).
+    if command -v kind >/dev/null 2>&1 && command -v kubectl >/dev/null 2>&1; then
+        return 0
+    fi
+    local candidate
+    for candidate in "${HOME}/aap-dev/bin" "$(cd ../.. && pwd)/aap-dev/bin"; do
+        if [[ -x "${candidate}/kind" && -x "${candidate}/kubectl" ]]; then
+            export PATH="${candidate}:${PATH}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+kind_api_ip() {
+    # The kind control-plane InternalIP: it is on the API serving certificate,
+    # so it is the endpoint both the EP worker and AO can use.
+    ensure_kind_binaries || return 1
+    kubectl --context "kind-${EP_KIND_CLUSTER}" get nodes \
+        -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null
 }
 
 stop_kind_log_collector() {
@@ -168,13 +168,57 @@ echo "🚀 Starting database first..."
 ${COMPOSE_CMD} --profile telemetry-e2e up -d --force-recreate database \
     > /tmp/syntara-e2e-infra.log 2>&1
 
+if [[ "${E2E_EP}" == "1" ]]; then
+    # EP state must not survive between runs. Its clusters are derived from AO
+    # integrations now, so a row left by an older run (or by an older tool that
+    # registered the cluster directly in EP) shadows the current cluster: it
+    # never resolves its credential, stays degraded, and can hold the default
+    # routing slot. Start from an empty EP database instead.
+    echo "🗑️  Resetting the Execution Plane database..."
+    DATABASE_CONTAINER="$(podman ps --filter "label=com.docker.compose.service=database" \
+        --format '{{.Names}}' | head -1)"
+    EP_DB_RESET=0
+    for _attempt in $(seq 1 30); do
+        # postgres accepts connections a moment after the container starts, so
+        # retry instead of quietly leaving the previous run's rows in place.
+        if podman exec "${DATABASE_CONTAINER}" psql -U postgres -d postgres -q \
+            -c 'DROP DATABASE IF EXISTS execution_plane WITH (FORCE)' \
+            >> /tmp/syntara-e2e-infra.log 2>&1; then
+            EP_DB_RESET=1
+            break
+        fi
+        sleep 2
+    done
+    if [[ "${EP_DB_RESET}" != "1" ]]; then
+        echo "⚠️  Could not drop the execution_plane database; stale EP state may break placement" >&2
+    fi
+fi
+
 echo "🚀 Starting remaining services..."
-APP_SEGMENT_WRITE_KEY=test-e2e-write-key \
-APP_SEGMENT_ENDPOINT="http://mock-segment:9999" \
-APP_SEGMENT_MAX_RETRIES=2 \
-APP_SEGMENT_TIMEOUT=5 \
-APP_COLLECTION_INTERVAL_SECONDS=10 \
-APP_INTEGRATION_URL_ALLOWED_HOSTS='["mcp-server"]' \
+# AO validates an integration base_url against its SSRF allowlist, and the EP
+# resolves the cluster credential through AO only for AO's own integrations.
+# The kind API is a private IP on the podman network, so the address has to be
+# allowlisted — inside a JSON array, hence the quoting.
+INTEGRATION_ALLOWED_HOSTS='["mcp-server"]'
+if [[ "${E2E_EP}" == "1" ]]; then
+    KIND_API_IP="$(kind_api_ip || true)"
+    if [[ -n "${KIND_API_IP}" ]]; then
+        INTEGRATION_ALLOWED_HOSTS="[\"mcp-server\",\"${KIND_API_IP}\"]"
+    else
+        echo "⚠️  Could not read the kind API IP; AO will reject the cluster integration" \
+            "(no kind-${EP_KIND_CLUSTER} context?)" >&2
+    fi
+fi
+# Settings for the stack, exported instead of passed as a command prefix: a
+# comment line inside a `VAR=value \` prefix ends that command, so every
+# variable is silently dropped and the compose file's defaults take over.
+export APP_SEGMENT_WRITE_KEY=test-e2e-write-key
+export APP_SEGMENT_ENDPOINT="http://mock-segment:9999"
+export APP_SEGMENT_MAX_RETRIES=2
+export APP_SEGMENT_TIMEOUT=5
+export APP_COLLECTION_INTERVAL_SECONDS=10
+export APP_INTEGRATION_URL_ALLOWED_HOSTS="${INTEGRATION_ALLOWED_HOSTS}"
+
 # Bare up with profiles: every non-profiled service plus the active profiles
 # (mock-segment, mcp-server-scenarios, and the Execution Plane set in EP mode).
 # The UIs sit behind the "ui" profile so they stay down; no --force-recreate
@@ -241,22 +285,10 @@ echo "🔧 Setting admin password..."
 uv run python tools/set_admin_password.py < .secrets/admin-password
 
 if [[ "${E2E_EP}" == "1" ]]; then
-    # The EP registration tool drives a local kind cluster and needs kind/kubectl
-    # on PATH. Fall back to the usual local spots (~/aap-dev/bin, or an aap-dev
-    # checkout next to this repository).
-    if ! command -v kind >/dev/null 2>&1; then
-        _REPO_PARENT=$(cd ../.. && pwd)
-        for _candidate in "${HOME}/aap-dev/bin" "${_REPO_PARENT}/aap-dev/bin"; do
-            if [[ -x "${_candidate}/kind" ]]; then
-                export PATH="${_candidate}:${PATH}"
-                break
-            fi
-        done
-    fi
-    command -v kind >/dev/null 2>&1 || {
+    if ! ensure_kind_binaries; then
         echo "❌ 'kind' is required for the Execution Plane e2e mode (install it or add it to PATH)" >&2
         exit 1
-    }
+    fi
 
     echo "🛫 Bringing up the Execution Plane..."
     if ! podman image exists "${EP_IMAGE}"; then
@@ -277,25 +309,15 @@ if [[ "${E2E_EP}" == "1" ]]; then
     done
     echo "✅ EP API server is ready"
 
-    echo "🌐 Registering the ${EP_KIND_CLUSTER} kind cluster as the EP dispatch target..."
-    BACKEND_DIR=$(pwd)
-    (
-        cd "${EP_REPOSITORY}"
-        EP_API_URL="https://localhost:${EP_API_PORT}" \
-        EP_API_CA_FILE="${BACKEND_DIR}/.secrets/certs/ca.pem" \
-        EP_AO_JWT_PRIVATE_KEY_FILE="${BACKEND_DIR}/.secrets/jwt-primary.pem" \
-        EP_AO_JWT_ISSUER="${EP_JWT_ISSUER}" \
-        uv run python -m tools.deploy_kind_execution_target \
-            --cluster-name "${EP_KIND_CLUSTER}" \
-            --api-url "https://localhost:${EP_API_PORT}" \
-            --ao-api-url "https://localhost:8000" \
-            --create-ao-credential \
-            --ao-admin-password-file "${BACKEND_DIR}/.secrets/admin-password" \
-            --ao-insecure \
-            --wait-for-api 60
-    )
-
-    load_step_images
+    # Step images + execution-target registration, shared with the backend CI
+    # job: it brings up its own stack and calls the same script.
+    EP_KIND_CLUSTER="${EP_KIND_CLUSTER}" \
+    EP_REPOSITORY="${EP_REPOSITORY}" \
+    STEP_TYPES_REPOSITORY="${STEP_TYPES_REPOSITORY:-../../syntara-step-types}" \
+    EP_API_PORT="${EP_API_PORT}" \
+    EP_AO_JWT_ISSUER="${EP_JWT_ISSUER}" \
+    AO_ADMIN_PASSWORD_FILE="$(pwd)/.secrets/admin-password" \
+        tools/scripts/ep-e2e-setup.sh
 
     start_kind_log_collector
 fi

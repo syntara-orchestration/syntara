@@ -40,6 +40,9 @@ from syntara.core.models.base import BaseListParams
 from syntara.core.syntara_router import SyntaraRouter
 from syntara.execution_plane.client import (
     ExecutionPlaneHttpClient,
+)
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneInvalidResponseError,
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
@@ -159,6 +162,8 @@ async def _target_client() -> AsyncIterator[ExecutionPlaneHttpClient]:
     except ExecutionPlaneRejectedError as exc:
         if exc.status_code in {404, 409, 422}:
             raise HTTPException(exc.status_code, exc.detail or str(exc)) from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Invalid Execution Plane response") from exc
+    except ExecutionPlaneInvalidResponseError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Invalid Execution Plane response") from exc
     except (ValidationError, KeyError, TypeError) as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Invalid Execution Plane response") from exc
@@ -400,6 +405,8 @@ async def _list_ep_resources(
             include_total=params.include_total,
             filters=filters,
         )
+    except ExecutionPlaneInvalidResponseError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Invalid Execution Plane response") from exc
     except ExecutionPlaneRejectedError as exc:
         if exc.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT:
             raise HTTPException(
