@@ -49,8 +49,12 @@ EP_AO_JWT_PRIVATE_KEY_FILE="${EP_AO_JWT_PRIVATE_KEY_FILE:-${BACKEND_DIR}/.secret
 AO_API_URL="${AO_API_URL:-https://localhost:8000}"
 AO_ADMIN_PASSWORD_FILE="${AO_ADMIN_PASSWORD_FILE:-${BACKEND_DIR}/.secrets/admin-password}"
 # Same resolution as e2e-run.sh: APP_SERVER_PUBLIC_URL from .env wins over the
-# compose default, because that is what the EP service is given.
-EP_AO_JWT_ISSUER="${EP_AO_JWT_ISSUER:-$(grep -E '^APP_SERVER_PUBLIC_URL=' .env 2>/dev/null | tail -1 | cut -d= -f2- | cut -d'#' -f1 | tr -d '"' | xargs)}"
+# compose default, because that is what the EP service is given. The probe is
+# guarded: CI has no backend/.env, and under `set -e` with pipefail a failing
+# grep in a command substitution aborts the whole script with its status.
+if [[ -f .env ]]; then
+    EP_AO_JWT_ISSUER="${EP_AO_JWT_ISSUER:-$(grep -E '^APP_SERVER_PUBLIC_URL=' .env | tail -1 | cut -d= -f2- | cut -d'#' -f1 | tr -d '"' | xargs)}"
+fi
 EP_AO_JWT_ISSUER="${EP_AO_JWT_ISSUER:-${APP_SERVER_PUBLIC_URL:-https://0.0.0.0:8000}}"
 
 EP_REPOSITORY="$(cd "${EP_REPOSITORY}" && pwd)"
