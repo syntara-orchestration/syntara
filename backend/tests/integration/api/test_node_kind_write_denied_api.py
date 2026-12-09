@@ -117,6 +117,8 @@ def _assert_denied(response: Response, project: Project, operation: str = "creat
     assert body["detail"] == f"You can't {DENIED_OPERATION[operation]}: Script (write denied)."
     assert body["status"] == 403
     assert body["retryable"] is False
+    if operation != "import":
+        assert "is_project_scoped" not in body
     blocked = body["blocked_step_types"]
     assert {"kind": "script", "label": "Script", "reason": "explicit_deny", "project": project.name} in blocked
     assert {entry["kind"] for entry in blocked} == {"script"}
@@ -236,6 +238,8 @@ async def test_write_path_is_refused_with_blocked_step_types_and_saves_nothing(
     response = await _write(base_client, operation, workflow_id, project)
 
     _assert_denied(response, project, operation)
+    if operation == "import":
+        assert response.json()["is_project_scoped"] is (mode == "project")
     assert await _snapshot(base_client, workflow_id) == before
     project_read = await base_client.get(f"{PROJECTS_URL}/{project.id}")
     assert project_read.status_code == 200, project_read.text

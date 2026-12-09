@@ -21,6 +21,16 @@ _NOT_CONDITION_KEYS: dict[str, tuple[str, str]] = {
     "resource_labels_not": ("resource", "labels"),
 }
 
+#: Input key the authorization engine sets (from
+#: ``AuthzRequest.include_denying_statements``) when the caller needs the
+#: denying statements echoed back in the result as ``_denied_by_policies``.
+INCLUDE_DENIED_STATEMENTS_INPUT_KEY = "_include_denied_statements"
+
+
+def _wants_denied_statements(authz_input: dict[str, Any]) -> bool:
+    """Whether the engine flagged this input for denying-statement reporting."""
+    return authz_input.get(INCLUDE_DENIED_STATEMENTS_INPUT_KEY) is True
+
 
 def _has_not_conditions(policies: list[dict[str, Any]]) -> bool:
     """Check whether any policy uses a ``*_not`` condition key."""
@@ -99,7 +109,7 @@ def evaluate_policy_input(authz_input: dict[str, Any], *, policy_path: Path | No
     module_path = policy_path or get_default_policy_path()
     resolved_input = _resolve_not_conditions(authz_input)
     raw = _rego_runtime.evaluate_once(module_path.name, module_path.read_text(encoding="utf-8"), resolved_input)
-    return _normalize_raw(raw)
+    return _normalize_raw(raw, include_denied_statements=_wants_denied_statements(authz_input))
 
 
 # Native modules that claim the libstdc++ allocator bindings when loaded
@@ -173,10 +183,10 @@ class RegoEvaluator:
             raise RuntimeError(msg)
         resolved_input = _resolve_not_conditions(authz_input)
         raw = _rego_runtime.evaluate(resolved_input)
-        return _normalize_raw(raw)
+        return _normalize_raw(raw, include_denied_statements=_wants_denied_statements(authz_input))
 
 
-def _normalize_raw(raw_result: dict[str, Any]) -> dict[str, Any]:
+def _normalize_raw(raw_result: dict[str, Any], *, include_denied_statements: bool = False) -> dict[str, Any]:
     """Convert a raw Rego result dict into the public authz result shape."""
     matched_policies = sorted(raw_result.get("_matched_policies", []))
     denied_policies = sorted(raw_result.get("_denied_by_policies", []))
@@ -186,4 +196,6 @@ def _normalize_raw(raw_result: dict[str, Any]) -> dict[str, Any]:
         normalized["matched_policy"] = matched_policies[0]
     if not normalized.get("denied_by") and denied_policies:
         normalized["denied_by"] = denied_policies[0]
+    if include_denied_statements:
+        normalized["_denied_by_policies"] = denied_policies
     return normalized

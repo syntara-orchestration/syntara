@@ -22,6 +22,12 @@ class WorkflowWriteForbiddenProblemDetail(ErrorData):
     blocked_step_types: list[BlockedStepType] | None = None
 
 
+class WorkflowCreateForbiddenProblemDetail(WorkflowWriteForbiddenProblemDetail):
+    """Forbidden response with scope information for step-type import denials."""
+
+    is_project_scoped: bool = False
+
+
 class NodeKindWriteDeniedProblemDetail(WorkflowWriteForbiddenProblemDetail):
     """RFC 9457 permission denial with blocked step types."""
 

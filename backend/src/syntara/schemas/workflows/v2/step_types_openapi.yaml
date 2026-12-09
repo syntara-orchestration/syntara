@@ -19,12 +19,12 @@ info:
 
     `GET /step_types?project_id=<uuid>` reports, for the calling principal in
     one project, every registered step type with its `step_type:write` verdict
-    (`can_write`) and, when blocked, the policy that blocks it (`blocked_by`).
+    (`can_write`) and, when blocked, the step type and whether the denial is project-scoped (`blocked_by`).
     The caller's own verdicts only — the endpoint never mutates anything, so
     it has no kill-switch write route. Restricting a step type is a deny-effect
     policy on `step_type:write`; the endpoint is read-only and reflects the
     same authorization evaluation the workflow save path enforces.
-  version: 1.0.0
+  version: 1.1.0
   contact:
     name: Orchestrator Team
 
@@ -97,15 +97,7 @@ components:
     StepTypeBlockedBy:
       type: object
       title: StepTypeBlockedBy
-      description: |
-        The Blocked step type shape shared with the P5 save denial.
-
-        Names the step type only: policy names and scopes are recorded in audit
-        events, never shown to the caller (AC-3.g, R11).
-
-        Attributes:
-            kind: The step type identifier.
-            label: Human-readable step type label.
+      description: A step type the caller cannot author in the requested project.
       properties:
         kind:
           type: string
@@ -113,6 +105,10 @@ components:
         label:
           type: string
           title: Label
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
       required:
         - kind
         - label

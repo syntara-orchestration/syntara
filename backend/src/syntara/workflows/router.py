@@ -50,7 +50,10 @@ from syntara.workflows.models import (
     WorkflowVersionUpdate,
 )
 from syntara.workflows.models.execution import ExecutionRead, TestExecutionCreate
-from syntara.workflows.models.node_permission import WorkflowWriteForbiddenProblemDetail
+from syntara.workflows.models.node_permission import (
+    WorkflowCreateForbiddenProblemDetail,
+    WorkflowWriteForbiddenProblemDetail,
+)
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.services import ExecutionService, WorkflowService
 from syntara.workflows.validators import get_system_continue_on_failure, workflow_validator
@@ -279,10 +282,7 @@ router.include_router(_validate_router)
     dependencies=[Depends(_wf_perm_create)],
     operation_id="create_workflow",
     response_description="Workflow created",
-    responses={
-        **UPSTREAM_PROVIDER_ERROR_RESPONSES,
-        403: {"model": WorkflowWriteForbiddenProblemDetail, "description": "Forbidden"},
-    },
+    responses={403: {"model": WorkflowCreateForbiddenProblemDetail, "description": "Forbidden"}},
 )
 async def create_workflow(
     request: WorkflowCreate,
@@ -397,7 +397,10 @@ async def update_workflow(
     dependencies=[Depends(_wf_perm_delete)],
     operation_id="delete_workflow",
     response_description="Workflow deleted",
-    responses={403: {"model": WorkflowWriteForbiddenProblemDetail, "description": "Forbidden"}},
+    responses={
+        **UPSTREAM_PROVIDER_ERROR_RESPONSES,
+        403: {"model": WorkflowWriteForbiddenProblemDetail, "description": "Forbidden"},
+    },
 )
 async def delete_workflow(
     workflow_id: UUID,
