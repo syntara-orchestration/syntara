@@ -57,6 +57,7 @@ def _make_workflow(retry_context: dict[str, Any] | None = None) -> OrchestratorW
     wf._timed_out_converge_nodes = set()
     wf._detached_nodes = set()
     wf._converge_branch_nodes = {}
+    wf._active_ep_nodes = set()
     init_workflow_runtime(wf)
     wf.execution_id = "test-execution-id"
     wf._created_by_user_id = ""
@@ -70,7 +71,7 @@ def _make_workflow(retry_context: dict[str, Any] | None = None) -> OrchestratorW
 def _node(node_id: str = "step_2", parameters: dict[str, Any] | None = None) -> ActivityNode:
     return ActivityNode(
         node_id=node_id,
-        node_type="script",
+        node_type="script_bash",
         parameters=parameters if parameters is not None else {},
     )
 
@@ -96,8 +97,8 @@ def test_converge_replay_compares_every_predecessor_by_identity() -> None:
     graph = MagicMock()
     graph.get_predecessors.return_value = ["branch_a", "branch_b"]
     nodes = {
-        "branch_a": ActivityNode("branch_a", NodeType.SCRIPT, {}),
-        "branch_b": ActivityNode("branch_b", NodeType.SCRIPT, {}),
+        "branch_a": ActivityNode("branch_a", NodeType.SCRIPT_BASH, {}),
+        "branch_b": ActivityNode("branch_b", NodeType.SCRIPT_BASH, {}),
     }
     graph.get_node.side_effect = nodes.__getitem__
     wf._retry_restorable_cache = set(nodes)
@@ -156,8 +157,8 @@ def test_converge_replay_compares_every_predecessor_by_identity() -> None:
 def _two_branch_converge_graph(strategy: str, n_required: int) -> WorkflowGraph:
     """Build b1, b2 -> join, where join is a converge with the given gate."""
     backend = InMemoryGraphBackend()
-    backend.add_node("b1", {"id": "b1", "type": "script", "parameters": {}})
-    backend.add_node("b2", {"id": "b2", "type": "script", "parameters": {}})
+    backend.add_node("b1", {"id": "b1", "type": "script_bash", "parameters": {}})
+    backend.add_node("b2", {"id": "b2", "type": "script_bash", "parameters": {}})
     backend.add_node(
         "join",
         {"id": "join", "type": "converge", "parameters": {"strategy": strategy, "n_required": n_required}},
@@ -253,7 +254,7 @@ def _trigger_and_branch_converge_graph() -> WorkflowGraph:
     """Build trigger + b2 -> join so the trigger is a direct converge predecessor."""
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-    backend.add_node("b2", {"id": "b2", "type": "script", "parameters": {}})
+    backend.add_node("b2", {"id": "b2", "type": "script_bash", "parameters": {}})
     backend.add_node(
         "join",
         {"id": "join", "type": "converge", "parameters": {"strategy": "all", "n_required": 2}},
@@ -774,7 +775,7 @@ def _chain_graph(*, cof_nodes: set[str] | None = None) -> WorkflowGraph:
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
     for node_id in ("step_1", "step_2", "step_3"):
-        raw: dict[str, Any] = {"id": node_id, "type": "script", "parameters": {}}
+        raw: dict[str, Any] = {"id": node_id, "type": "script_bash", "parameters": {}}
         if node_id in cof_nodes:
             raw["settings"] = {"continue_on_failure": True}
         backend.add_node(node_id, raw)
@@ -861,7 +862,7 @@ def test_control_nodes_are_never_restored(node_type: str) -> None:
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
     backend.add_node("ctrl", {"id": "ctrl", "type": node_type, "parameters": {}})
-    backend.add_node("step_2", {"id": "step_2", "type": "script", "parameters": {}})
+    backend.add_node("step_2", {"id": "step_2", "type": "script_bash", "parameters": {}})
     backend.add_edge("trigger", "ctrl", None)
     backend.add_edge("ctrl", "step_2", None)
     graph = WorkflowGraph(backend)
@@ -913,9 +914,9 @@ def _loop_graph() -> WorkflowGraph:
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
     backend.add_node("loop_1", {"id": "loop_1", "type": "loop", "parameters": {}})
-    backend.add_node("body_a", {"id": "body_a", "type": "script", "parameters": {}})
-    backend.add_node("body_b", {"id": "body_b", "type": "script", "parameters": {}})
-    backend.add_node("step_2", {"id": "step_2", "type": "script", "parameters": {}})
+    backend.add_node("body_a", {"id": "body_a", "type": "script_bash", "parameters": {}})
+    backend.add_node("body_b", {"id": "body_b", "type": "script_bash", "parameters": {}})
+    backend.add_node("step_2", {"id": "step_2", "type": "script_bash", "parameters": {}})
     backend.add_edge("trigger", "loop_1", None)
     backend.add_edge("loop_1", "body_a", {"from_port": "iterate"})
     backend.add_edge("loop_1", "step_2", {"from_port": "complete"})
@@ -1057,7 +1058,7 @@ async def test_restored_output_is_injected_into_the_namespace(mock_wf: MagicMock
     """
     wf = _injectable_workflow()
     wf.retry_context = _retry("step_2")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(
         return_value={
             "status": "completed",
@@ -1091,7 +1092,7 @@ async def test_restored_input_survives_supplied_result_handling(mock_wf: MagicMo
     """
     wf = _injectable_workflow()
     wf.retry_context = _retry("step_2")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(
         return_value={"input_data": {"query": "select 1"}, "output_data": {"result": "ok"}}
     )
@@ -1113,7 +1114,7 @@ async def test_missing_output_falls_through_to_execution(mock_wf: MagicMock) -> 
     """
     wf = _injectable_workflow(source_statuses={})
     wf.retry_context = _retry("step_2")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(return_value=None)
 
     assert await wf._restore_node_state(node, _chain_graph()) is None
@@ -1129,7 +1130,7 @@ async def test_empty_activity_result_falls_through(mock_wf: MagicMock) -> None:
     """A source run with no restorable row for the node is decided without a query."""
     wf = _injectable_workflow(source_statuses={"step_2": "failed"})
     wf.retry_context = _retry("step_2")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(return_value=None)
 
     assert await wf._restore_node_state(node, _chain_graph()) is None
@@ -1145,7 +1146,7 @@ async def test_restore_dispatches_the_retry_outputs_activity(mock_wf: MagicMock)
     """
     wf = _injectable_workflow()
     wf.retry_context = _retry("step_2")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(return_value={"input_data": {}, "output_data": {"result": "ok"}})
 
     await wf._restore_node_state(node, _chain_graph())
@@ -1165,7 +1166,7 @@ async def test_restore_captures_source_state(mock_wf: MagicMock) -> None:
     """
     wf = _injectable_workflow()
     wf.retry_context = _retry("step_2")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(
         return_value={
             "status": "completed",
@@ -1192,7 +1193,7 @@ async def test_maybe_restore_delegates_and_returns_the_synthetic_completion(mock
     """The full path: a restorable node resolves to a completion without dispatching."""
     wf = _injectable_workflow()
     wf.retry_context = _retry("step_2")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(
         return_value={
             "status": "completed",
@@ -1213,7 +1214,7 @@ async def test_non_restorable_node_is_never_restored(mock_wf: MagicMock) -> None
     """A retry starting point is executed, not replaced by its old output."""
     wf = _injectable_workflow()
     wf.retry_context = _retry("step_2")
-    node = ActivityNode(node_id="step_2", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_2", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(side_effect=AssertionError("must not be called"))
 
     assert await wf._maybe_restore_retry_output(node, _chain_graph()) is None
@@ -1223,7 +1224,7 @@ async def test_non_restorable_node_is_never_restored(mock_wf: MagicMock) -> None
 async def test_maybe_restore_returns_none_outside_a_retry(mock_wf: MagicMock) -> None:
     """A normal run never consults the restore path."""
     wf = _injectable_workflow()
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(side_effect=AssertionError("must not be called"))
 
     assert await wf._maybe_restore_retry_output(node, _chain_graph()) is None
@@ -1478,7 +1479,7 @@ class TestRestoredTerminalOutcomeInTheCompletionPath:
         wf = _injectable_workflow()
         wf.retry_context = _retry("step_3")
         wf.retry_context = _retry("step_3")
-        node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+        node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
         mock_wf.execute_activity = AsyncMock(
             return_value={
                 "status": "skipped",
@@ -1510,7 +1511,7 @@ class TestRestoredTerminalOutcomeInTheCompletionPath:
         wf = _injectable_workflow()
         wf.retry_context = _retry("step_3")
         wf.retry_context = _retry("step_3")
-        node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+        node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
         mock_wf.execute_activity = AsyncMock(
             return_value={
                 "status": "skipped",
@@ -1547,7 +1548,7 @@ class TestRestoredTerminalOutcomeInTheCompletionPath:
 
         wf = _injectable_workflow(source_statuses={"step_1": "failed", "step_3": "failed"})
         wf.retry_context = _retry("step_3")
-        node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+        node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
         mock_wf.execute_activity = AsyncMock(
             return_value={
                 "status": "failed",
@@ -1596,7 +1597,7 @@ class TestRestoredTerminalOutcomeInTheCompletionPath:
         wf = _injectable_workflow()
         wf.retry_context = _retry("step_3")
         wf.retry_context = _retry("step_3")
-        node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+        node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
         mock_wf.execute_activity = AsyncMock(
             return_value={
                 "status": "completed",
@@ -1642,9 +1643,9 @@ async def test_restored_unselected_failure_replays_exclusive_recorded_successor(
     from syntara.workflow_core.graph_backend import InMemoryGraphBackend
 
     backend = InMemoryGraphBackend()
-    backend.add_node("east", {"id": "east", "type": "script", "parameters": {}})
-    backend.add_node("east_post", {"id": "east_post", "type": "script", "parameters": {}})
-    backend.add_node("west", {"id": "west", "type": "script", "parameters": {}})
+    backend.add_node("east", {"id": "east", "type": "script_bash", "parameters": {}})
+    backend.add_node("east_post", {"id": "east_post", "type": "script_bash", "parameters": {}})
+    backend.add_node("west", {"id": "west", "type": "script_bash", "parameters": {}})
     backend.add_node("join", {"id": "join", "type": "converge", "parameters": {"strategy": "all"}})
     backend.add_edge("east", "east_post", None)
     backend.add_edge("east_post", "join", None)
@@ -1666,7 +1667,7 @@ async def test_restored_unselected_failure_replays_exclusive_recorded_successor(
             "completed_at": None,
         }
     )
-    node = ActivityNode(node_id="east", node_type="script", parameters={})
+    node = ActivityNode(node_id="east", node_type="script_bash", parameters={})
     result = await wf._maybe_restore_retry_output(node, graph)
     assert result is not None
 
@@ -1702,12 +1703,12 @@ async def test_restored_unselected_failure_keeps_retryable_successor_reachable(
     from unittest.mock import AsyncMock
 
     backend = InMemoryGraphBackend()
-    backend.add_node("east", {"id": "east", "type": "script", "parameters": {}})
+    backend.add_node("east", {"id": "east", "type": "script_bash", "parameters": {}})
     backend.add_node("candidate", {"id": "candidate", "type": successor_type.value, "parameters": {}})
-    backend.add_node("west", {"id": "west", "type": "script", "parameters": {}})
+    backend.add_node("west", {"id": "west", "type": "script_bash", "parameters": {}})
     backend.add_node("join", {"id": "join", "type": "converge", "parameters": {"strategy": "all"}})
     if successor_type == NodeType.LOOP:
-        backend.add_node("body", {"id": "body", "type": "script", "parameters": {}})
+        backend.add_node("body", {"id": "body", "type": "script_bash", "parameters": {}})
         backend.add_edge("candidate", "body", {"from_port": "iterate"})
         backend.add_edge("candidate", "join", {"from_port": "complete"})
         backend.add_edge("body", "candidate", {"from_port": "continue"})
@@ -1720,8 +1721,8 @@ async def test_restored_unselected_failure_keeps_retryable_successor_reachable(
             "join": ActivityStatus.FAILED.value,
         }
     else:
-        backend.add_node("true_branch", {"id": "true_branch", "type": "script", "parameters": {}})
-        backend.add_node("false_branch", {"id": "false_branch", "type": "script", "parameters": {}})
+        backend.add_node("true_branch", {"id": "true_branch", "type": "script_bash", "parameters": {}})
+        backend.add_node("false_branch", {"id": "false_branch", "type": "script_bash", "parameters": {}})
         backend.add_edge("candidate", "true_branch", {"from_port": "true"})
         backend.add_edge("candidate", "false_branch", {"from_port": "false"})
         backend.add_edge("true_branch", "join", None)
@@ -1774,7 +1775,7 @@ async def test_unselected_failure_does_not_schedule_selected_downstream_node(
 
     backend = InMemoryGraphBackend()
     for node_id in ("east", "west", "shared"):
-        backend.add_node(node_id, {"id": node_id, "type": "script", "parameters": {}})
+        backend.add_node(node_id, {"id": node_id, "type": "script_bash", "parameters": {}})
     backend.add_edge("east", "shared", None)
     backend.add_edge("west", "shared", None)
     graph = WorkflowGraph(backend)
@@ -1805,9 +1806,9 @@ async def test_unselected_failure_leaves_missing_source_successor_skipped(
     from unittest.mock import AsyncMock
 
     backend = InMemoryGraphBackend()
-    backend.add_node("east", {"id": "east", "type": "script", "parameters": {}})
-    backend.add_node("never_ran", {"id": "never_ran", "type": "script", "parameters": {}})
-    backend.add_node("west", {"id": "west", "type": "script", "parameters": {}})
+    backend.add_node("east", {"id": "east", "type": "script_bash", "parameters": {}})
+    backend.add_node("never_ran", {"id": "never_ran", "type": "script_bash", "parameters": {}})
+    backend.add_node("west", {"id": "west", "type": "script_bash", "parameters": {}})
     backend.add_edge("east", "never_ran", None)
     graph = WorkflowGraph(backend)
 
@@ -1842,7 +1843,7 @@ async def test_a_restored_failure_with_no_output_falls_back_to_the_declared_mode
 
     wf = _injectable_workflow(source_statuses={"step_1": "failed", "step_3": "failed"})
     wf.retry_context = _retry("step_3")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(
         return_value={
             "status": "failed",
@@ -1884,7 +1885,7 @@ async def test_a_restored_completion_does_not_stash_its_output_as_failure_fallba
     """
     wf = _make_workflow(_retry("step_3"))
     wf.retry_context = _retry("step_3")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(
         return_value={
             "status": "completed",
@@ -1908,10 +1909,10 @@ def _converge_fanin_graph() -> WorkflowGraph:
 
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-    backend.add_node("b1", {"id": "b1", "type": "script", "parameters": {}})
-    backend.add_node("b2", {"id": "b2", "type": "script", "parameters": {}})
+    backend.add_node("b1", {"id": "b1", "type": "script_bash", "parameters": {}})
+    backend.add_node("b2", {"id": "b2", "type": "script_bash", "parameters": {}})
     backend.add_node("join", {"id": "join", "type": "converge", "parameters": {"strategy": "any", "n_required": 2}})
-    backend.add_node("step_3", {"id": "step_3", "type": "script", "parameters": {}})
+    backend.add_node("step_3", {"id": "step_3", "type": "script_bash", "parameters": {}})
     for src in ("trigger", "b1", "b2"):
         backend.add_edge(src, "join", None)
     backend.add_edge("join", "step_3", None)
@@ -1963,9 +1964,9 @@ def _approval_graph() -> WorkflowGraph:
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
     backend.add_node("approval", {"id": "approval", "type": "approval", "parameters": {}})
-    backend.add_node("approved_path", {"id": "approved_path", "type": "script", "parameters": {}})
-    backend.add_node("rejected_path", {"id": "rejected_path", "type": "script", "parameters": {}})
-    backend.add_node("failed_step", {"id": "failed_step", "type": "script", "parameters": {}})
+    backend.add_node("approved_path", {"id": "approved_path", "type": "script_bash", "parameters": {}})
+    backend.add_node("rejected_path", {"id": "rejected_path", "type": "script_bash", "parameters": {}})
+    backend.add_node("failed_step", {"id": "failed_step", "type": "script_bash", "parameters": {}})
     backend.add_edge("trigger", "approval", None)
     backend.add_edge("approval", "approved_path", {"from_port": "approved"})
     backend.add_edge("approval", "rejected_path", {"from_port": "rejected"})
@@ -2072,7 +2073,7 @@ async def test_a_record_vanishing_after_classification_is_loud(mock_wf: MagicMoc
 
     wf = _injectable_workflow()  # map says step_1 is restorable
     wf.retry_context = _retry("step_3")
-    node = ActivityNode(node_id="step_1", node_type="script", parameters={})
+    node = ActivityNode(node_id="step_1", node_type="script_bash", parameters={})
     mock_wf.execute_activity = AsyncMock(return_value=None)
 
     with pytest.raises(SafeValueError, match="disappeared between classification and replay"):
