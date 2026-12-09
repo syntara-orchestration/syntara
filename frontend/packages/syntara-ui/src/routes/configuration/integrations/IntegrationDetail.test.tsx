@@ -1365,4 +1365,30 @@ describe('IntegrationDetail', () => {
       expect(screen.queryByRole('button', { name: 'Save tools' })).not.toBeInTheDocument()
     })
   })
+
+  describe('Pinned footer integration', () => {
+    it('keeps the save footer visible while the resources tab content is rendered', () => {
+      mockUseAllIntegrationTools.mockReturnValue({
+        tools: [{ id: 't1', name: 'tool-1', description: 'A tool', status: 'available' }],
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+      mockActiveTab = 'resources'
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.getByRole('button', { name: 'Save tools' })).toBeVisible()
+      expect(screen.getByRole('tab', { name: /Enabled resources/ })).toBeInTheDocument()
+      expect(screen.getByTestId('resources-tab-content')).toBeInTheDocument()
+    })
+
+    it('hides the save footer on the details tab while keeping tab navigation', () => {
+      mockActiveTab = 'details'
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.queryByRole('button', { name: 'Save tools' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Save models' })).not.toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Details' })).toBeInTheDocument()
+    })
+  })
 })
