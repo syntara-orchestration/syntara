@@ -790,6 +790,20 @@ describe('builderReducer', () => {
       expect(result.validationSource).toBeNull()
     })
 
+    it('INIT_WORKFLOW restores pending save validation findings', () => {
+      const pending = [
+        { message: 'Step "Script" is unreachable from any trigger', nodeId: 'script1', severity: 'error' as const },
+      ]
+      const action: BuilderAction = {
+        type: 'INIT_WORKFLOW',
+        payload: { name: 'wf', description: '', pendingSaveValidationErrors: pending },
+      }
+      const result = builderReducer(initialState, action)
+
+      expect(result.validationErrors).toEqual(pending)
+      expect(result.validationSource).toBe('save')
+    })
+
     it('getInitialBuilderState has empty validationErrors', () => {
       expect(initialState.validationErrors).toEqual([])
       expect(initialState.validationSource).toBeNull()

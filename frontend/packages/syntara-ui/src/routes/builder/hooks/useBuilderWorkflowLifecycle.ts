@@ -3,10 +3,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type Dispatch } from 'react'
 
 import { workflowClient } from '../../../client'
+import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction } from '../builderReducer'
 import type { EdgeConnection } from '../types/edge'
+import { takePendingSaveValidationFindings } from '../utils/pendingSaveValidationFindings'
 import { processExistingWorkflow } from '../utils/processExistingWorkflow'
 import { WORKFLOWS_LIST_PARAMS_FOR_DEFAULT_NAME } from '../utils/workflowListQuery'
 import { DEFAULT_WORKFLOW_NAME, getNextDefaultWorkflowName } from '../utils/workflowNaming'
@@ -112,10 +114,18 @@ export function useBuilderWorkflowLifecycle(options: {
           dispatch({ type: 'SET_WORKFLOW_NAME', payload: initPayload.name })
           dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: initPayload.description })
         } else {
+          const pendingSaveValidationErrors = workflowId ? takePendingSaveValidationFindings(workflowId) : null
           dispatch({
             type: 'INIT_WORKFLOW',
-            payload: { ...initPayload, initialViewVersion },
+            payload: {
+              ...initPayload,
+              initialViewVersion,
+              ...(pendingSaveValidationErrors?.length ? { pendingSaveValidationErrors } : {}),
+            },
           })
+          if (pendingSaveValidationErrors?.length) {
+            useWorkflowStore.getState().setValidationErrorCount(pendingSaveValidationErrors.length)
+          }
         }
         hasLoadedRef.current = true
         setIsWorkflowInitialized(true)

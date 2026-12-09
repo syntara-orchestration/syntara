@@ -8,6 +8,7 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import type { ValidationError } from '../builderReducer'
 import { extractValidationErrors, extractValidationErrorsFromUnknown } from '../useWorkflowVerification'
+import { stashPendingSaveValidationFindings } from '../utils/pendingSaveValidationFindings'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
 import { DEFAULT_WORKFLOW_NAME, getNextDefaultWorkflowName } from '../utils/workflowNaming'
 import type { ConflictInfo } from '../VersionConflictDialog'
@@ -110,6 +111,7 @@ type SaveResponseData = WorkflowCreateResponse | WorkflowUpdateResponse
 
 function reportSaveValidationIssues(
   data: SaveResponseData | undefined,
+  options: { isNew: boolean; newWorkflowId?: string },
   onValidationFindings?: (errors: ValidationError[]) => void,
   onSaveWithValidationIssues?: () => void
 ): void {
@@ -117,7 +119,11 @@ function reportSaveValidationIssues(
     validation_result: data?.validation_result as Record<string, unknown> | undefined,
   })
   if (inlineFindings && inlineFindings.length > 0) {
-    onValidationFindings?.(inlineFindings)
+    if (options.isNew && options.newWorkflowId) {
+      stashPendingSaveValidationFindings(options.newWorkflowId, inlineFindings)
+    } else {
+      onValidationFindings?.(inlineFindings)
+    }
     return
   }
   onSaveWithValidationIssues?.()
@@ -263,7 +269,12 @@ async function processSaveResult(
   const verb = ctx.isNew ? 'created' : 'saved'
   if (hasIssues) {
     ctx.showWarning({ title: `Workflow ${verb} with warnings`, description: `${ctx.nameToSave} has been saved.` })
-    reportSaveValidationIssues(saveResult.data, ctx.onValidationFindings, ctx.onSaveWithValidationIssues)
+    reportSaveValidationIssues(
+      saveResult.data,
+      { isNew: ctx.isNew, newWorkflowId: saveResult.data?.id },
+      ctx.onValidationFindings,
+      ctx.onSaveWithValidationIssues
+    )
     syncToolSelectionsFromResponse(saveResult.data)
   } else {
     ctx.showSuccess({ title: `Workflow ${verb}`, description: `${ctx.nameToSave} has been saved.` })
