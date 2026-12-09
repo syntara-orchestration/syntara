@@ -57,7 +57,7 @@ class OrchestratorPrometheusMetrics:
 
     """
 
-    def __init__(self, registry: CollectorRegistry | None = None) -> None:
+    def __init__(self, registry: CollectorRegistry | None = None) -> None:  # noqa: PLR0915
         """Initialise metrics and bind them to *registry*."""
         self.registry = registry or CollectorRegistry()
 

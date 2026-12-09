@@ -455,18 +455,6 @@ A retired source can be released only after its consumer is drained, its handoff
 
 Sources initialized before handoff tracking return `source_handoff_safety_unproven`. Neither an expired lease nor an empty Execution list proves that an older worker did not receive Temporal acceptance. Their old handoffs require independent reconciliation. Do not flip `handoff_tracking` manually.
 
-### Performance measurement
-
-The Subscribe instrumentation runs only while the existing perf-test worker capture is active (`metrics.perf_test_mode`). Existing Kafka metrics keep their normal recording policy. `kafka_subscribe_stage_duration_ms` records consumer polling, decode/schema validation, filter precheck and payload evaluation, Execution lookup, lifecycle checks, preparation, admission reservation, Temporal start/lookup, normal Execution persistence and offset commit. Failed and cancelled attempts retain an error result. Persistence includes transaction commit; offset-commit duration covers a commit request and may represent many records. Poll duration includes the fetch wait and is not per-record latency.
-
-Consumer receipt is captured immediately after the Kafka poll returns, before validation and runner queueing, in a private, non-serialized telemetry attribute. The existing public `metadata.received_at`, CEL input, signed delivery binding and workflow arguments remain unchanged. `kafka_subscribe_latency_ms` separately records record timestamp to receipt, receipt to handler, receipt to confirmed Temporal acceptance, and record timestamp to confirmed Temporal acceptance. The latter ends before Execution persistence; neither workflow activity start nor workflow completion is part of handoff latency. A monotonic elapsed interval advances the handler-entry wall-clock sample through acceptance.
-
-Only Kafka LogAppendTime represents broker arrival. CreateTime remains producer age, and missing/future timestamps are reported explicitly. Broker/worker clock synchronization must be verified independently; the Redis calibration of raw sample timestamps does not calibrate Kafka latency values. Local admission handoff retries retain the metric receipt boundary in memory. Confirmed reuse of Execution or Temporal evidence is classified separately from a new matching workflow.
-
-`kafka_subscribe_status` distinguishes acceptance, retained matching deliveries, no-matches, CEL errors, invalid content and held work. No-match/error records do not receive acceptance latency. Instrumentation performs no per-record database outcome writes or additional Temporal lookups and cannot make a record eligible for commit. Metrics failures do not block otherwise eligible processing.
-
-Bounded raw captures include deterministic Execution/workflow IDs and numeric Kafka coordinates and the separate `metrics_received_at` boundary for test correlation, without content, credentials or topic names. Prometheus exports stage histograms, handoff histograms and outcome counters using bounded dimensions; raw identifiers are excluded. Capture capacity must account for all stage samples and retries, rather than message count alone. The harness must reject dropped or truncated captures.
-
 ## Migration and recovery
 
 - `07f34fed0845` adds `kafka_publish` to the PostgreSQL node type enum. Without it, Kafka can acknowledge a record while execution or result persistence fails.
