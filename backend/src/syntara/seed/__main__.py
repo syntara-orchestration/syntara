@@ -8,6 +8,10 @@ Usage::
     uv run python -m syntara.seed --only builtin_workflows --strict
     uv run python -m syntara.seed --list       # show registered seeders
 
+``--list`` does not require ``APP_SECRET_ENCRYPTION_KEY``. Actual seed runs
+validate that key at startup (same as the API) because bootstrap admin secret
+markers and legacy-marker upgrades depend on it.
+
 Operational contract
 --------------------
 All seeders are **idempotent**: once the initial seed has populated the

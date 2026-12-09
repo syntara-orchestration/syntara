@@ -318,7 +318,7 @@ async def _seed_assignments_and_admin(
     await session.commit()
 
 
-async def _maybe_resync_bootstrap_admin_password_from_secret(
+async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: PLR0911
     session: AsyncSession,
     admin_user: User,
 ) -> None:
@@ -344,6 +344,12 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(
     if _bootstrap_secret_marker_matches(secret_password, stored_marker):
         if not stored_marker.startswith("$argon2"):
             await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
+        return
+
+    # Legacy HMAC markers become invalid when APP_SECRET_ENCRYPTION_KEY rotates, but the
+    # mounted secret (and login hash) may be unchanged — refresh the marker only.
+    if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
+        await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
         return
 
     if _mounted_secret_matches_marker_history(secret_password, admin_user):

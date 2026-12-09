@@ -269,6 +269,52 @@ async def test_maybe_resync_skips_when_mounted_secret_fails_complexity() -> None
 
 
 @pytest.mark.asyncio
+async def test_maybe_resync_refreshes_marker_when_hash_verifies_after_legacy_hmac() -> None:
+    """Encryption-key rotation can invalidate HMAC markers without changing the secret."""
+    from syntara.auth.passwords import hash_password
+
+    stored_hash = hash_password(_TEST_PASSWORD)
+    wrong_key = "feedbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+    with patch(
+        "syntara.core.config.base.get_encryption_key",
+        return_value=SecretStr(_TEST_ENCRYPTION_KEY),
+    ):
+        legacy_marker = _legacy_bootstrap_secret_fingerprint(_TEST_PASSWORD)
+
+    with patch(
+        "syntara.core.config.base.get_encryption_key",
+        return_value=SecretStr(wrong_key),
+    ):
+        assert legacy_marker != _legacy_bootstrap_secret_fingerprint(_TEST_PASSWORD)
+
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+        preferences={"bootstrap_admin_secret_fingerprint": legacy_marker},
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=_TEST_PASSWORD),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+        patch("syntara.authz.seed._persist_bootstrap_secret_marker", new_callable=AsyncMock) as mock_persist,
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
+    mock_persist.assert_awaited_once_with(session, admin, _TEST_PASSWORD)
+    assert admin.password_hash == stored_hash
+
+
+@pytest.mark.asyncio
 async def test_maybe_resync_upgrades_legacy_hmac_marker_to_argon2() -> None:
     """Legacy HMAC preferences markers are rewritten to Argon2 without resync."""
     from syntara.auth.passwords import hash_password
