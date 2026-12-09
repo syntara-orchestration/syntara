@@ -440,6 +440,49 @@ class TestFormPromptCreateAPI:
         loop_paths = {p["name"]: p["loop_iteration_path"] for p in data["resources"]}
         assert loop_paths == {"Form 1": [], "Form 2": [1, 0]}
 
+    async def test_list_form_prompts_by_status(
+        self,
+        internal_service_client: AsyncClient,
+        jwt_client: AsyncClient,
+        test_execution: Execution,
+        test_db_session: AsyncSession,
+    ) -> None:
+        """List form prompts filtered by status returns only matching prompts."""
+        submitted_payload = _form_prompt_payload(
+            test_execution.id,
+            test_execution.project_id,
+            prompt_node_id="submitted-form",
+            name="Submitted form",
+        )
+        pending_payload = _form_prompt_payload(
+            test_execution.id,
+            test_execution.project_id,
+            prompt_node_id="pending-form",
+            name="Pending form",
+        )
+
+        submitted_response = await internal_service_client.post(FORM_PROMPTS_URL, json=submitted_payload)
+        pending_response = await internal_service_client.post(FORM_PROMPTS_URL, json=pending_payload)
+        assert submitted_response.status_code == 201
+        assert pending_response.status_code == 201
+
+        submitted_prompt = await test_db_session.get(FormPrompt, UUID(submitted_response.json()["id"]))
+        assert submitted_prompt is not None
+        submitted_prompt.status = FormPromptStatus.SUBMITTED
+        test_db_session.add(submitted_prompt)
+        await test_db_session.commit()
+
+        list_response = await jwt_client.get(
+            FORM_PROMPTS_URL,
+            params={"execution_id": str(test_execution.id), "status": FormPromptStatus.SUBMITTED.value},
+        )
+
+        assert list_response.status_code == 200
+        resources = list_response.json()["resources"]
+        assert len(resources) == 1
+        assert resources[0]["name"] == "Submitted form"
+        assert resources[0]["status"] == FormPromptStatus.SUBMITTED.value
+
     async def test_list_form_prompts_sort_by_workflow_name(
         self, internal_service_client: AsyncClient, jwt_client: AsyncClient, test_execution: Execution
     ) -> None:
