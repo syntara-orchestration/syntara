@@ -81,3 +81,5 @@ export const AppRoute = {
     Tab: '/my-profile/:tab',
   },
 } as const
+
+export const MY_PROFILE_PERMISSIONS_PATH = AppRoute.MyProfile.Tab.replace(':tab', 'permissions')
