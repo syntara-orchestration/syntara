@@ -7,7 +7,7 @@ enforcement, and the fact that *read does not grant run*, is decided by the real
 ``authz.rego`` policy rather than a stub. Using the in-process evaluator (not the ``opa``
 CLI) means these execute in the standard integration CI job with no new shared-CI dependency.
 
-Aligned with the ANSTRAT-2347 V1 model: execution permission is **project-scoped** (SDP R5),
+Execution permission is **project-scoped**,
 so there is no per-workflow execute grant. The parent/child distinction is therefore
 exercised through ``read != run`` and runtime revocation — not an unsupported workflow-level
 grant.
