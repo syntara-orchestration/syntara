@@ -4,7 +4,7 @@ import { createFilterChangeHandler } from '../../hooks/useFilterChangeHandler'
 import { FilterTypeEnum } from '../../types/filters'
 
 import {
-  EXECUTION_STATUS_APPROVAL_PENDING,
+  EXECUTION_STATUS_INPUT_PENDING,
   getExecutionWorkflowFilterDefinition,
   getExecutionStatusFilterDefinition,
   getExecutionCreatedAtFilterDefinition,
@@ -166,7 +166,7 @@ describe('executionFilters', () => {
         'completed_with_errors',
         'failed',
         'cancelled',
-        EXECUTION_STATUS_APPROVAL_PENDING,
+        EXECUTION_STATUS_INPUT_PENDING,
       ])
     })
 
@@ -183,7 +183,7 @@ describe('executionFilters', () => {
         'Completed with errors',
         'Failed',
         'Cancelled',
-        'Pending approval',
+        'Waiting for input',
       ])
     })
 
@@ -263,9 +263,9 @@ describe('executionFilters', () => {
   })
 
   describe('transformExecutionStatusFilter', () => {
-    it('maps Pending approval status selection to approval_pending=true', () => {
-      expect(transformExecutionStatusFilter([{ key: 'status', value: EXECUTION_STATUS_APPROVAL_PENDING }])).toEqual([
-        { key: 'approval_pending', value: true },
+    it('maps Waiting for input status selection to input_pending=true', () => {
+      expect(transformExecutionStatusFilter([{ key: 'status', value: EXECUTION_STATUS_INPUT_PENDING }])).toEqual([
+        { key: 'input_pending', value: true },
       ])
     })
 
@@ -279,15 +279,15 @@ describe('executionFilters', () => {
       expect(transformExecutionStatusFilter(filters)).toEqual(filters)
     })
 
-    it('maps only pending approval when mixed with other filters', () => {
+    it('maps only waiting for input when mixed with other filters', () => {
       expect(
         transformExecutionStatusFilter([
           { key: 'workflow_id', value: 'workflow-123' },
-          { key: 'status', value: EXECUTION_STATUS_APPROVAL_PENDING },
+          { key: 'status', value: EXECUTION_STATUS_INPUT_PENDING },
         ])
       ).toEqual([
         { key: 'workflow_id', value: 'workflow-123' },
-        { key: 'approval_pending', value: true },
+        { key: 'input_pending', value: true },
       ])
     })
 
@@ -307,9 +307,9 @@ describe('executionFilters', () => {
         transformFilters: transformExecutionStatusFilter,
       })
 
-      handler([{ key: 'status', value: EXECUTION_STATUS_APPROVAL_PENDING }])
+      handler([{ key: 'status', value: EXECUTION_STATUS_INPUT_PENDING }])
 
-      expect(setAllFilters).toHaveBeenCalledWith([{ key: 'approval_pending', value: true }])
+      expect(setAllFilters).toHaveBeenCalledWith([{ key: 'input_pending', value: true }])
     })
   })
 

@@ -16,7 +16,7 @@ import { RhUiCloseIcon } from '@patternfly/react-icons'
 import type { ExecutionsAPI } from '@syntara/contracts'
 import type React from 'react'
 
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
+import { InputPendingBadge } from '../../components/labels/InputPendingBadge'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import {
@@ -44,7 +44,7 @@ type HeaderMetadataProps = {
     created_at?: string | null
     completed_at?: string | null
     status?: ExecutionStatus | null
-    approval_pending?: boolean
+    input_pending?: boolean
   }
   elapsedLabel?: string
   isRunning: boolean
@@ -141,9 +141,9 @@ function HeaderMetadata({
                 <FlexItem>
                   <StatusLabel status={execution.status} />
                 </FlexItem>
-                {execution.approval_pending && (
+                {execution.input_pending && (
                   <FlexItem>
-                    <ApprovalPendingBadge approvalPending={execution.approval_pending} />
+                    <InputPendingBadge inputPending={execution.input_pending} />
                   </FlexItem>
                 )}
               </Flex>

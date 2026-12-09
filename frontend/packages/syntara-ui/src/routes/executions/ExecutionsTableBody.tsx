@@ -8,7 +8,7 @@ import { useState } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
 import { IconLabel } from '../../components/IconLabel'
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
+import { InputPendingBadge } from '../../components/labels/InputPendingBadge'
 import { ProjectGroupHeaderRow } from '../../components/ProjectGroupHeaderRow'
 import type { KebabAction } from '../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
@@ -41,7 +41,7 @@ type Execution = {
   workflow_version_name?: string | null
   workflow_version_created_at?: string | null
   status?: ExecutionStatus
-  approval_pending?: boolean
+  input_pending?: boolean
   mode?: string
   completed_at?: string | null
   created_at?: string
@@ -181,9 +181,9 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
               <StatusLabel status={execution.status} />
             </FlexItem>
           )}
-          {execution.approval_pending && (
+          {execution.input_pending && (
             <FlexItem>
-              <ApprovalPendingBadge approvalPending={execution.approval_pending} />
+              <InputPendingBadge inputPending={execution.input_pending} />
             </FlexItem>
           )}
         </Flex>

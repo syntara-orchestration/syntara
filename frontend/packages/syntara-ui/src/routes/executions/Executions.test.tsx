@@ -592,7 +592,7 @@ describe('Executions Component', () => {
   describe('API Filter Contract', () => {
     it.todo('passes workflow_id filter to API query params when workflow is selected')
 
-    it('maps Pending approval status filter to approval_pending query param', async () => {
+    it('maps Waiting for input status filter to input_pending query param', async () => {
       const user = userEvent.setup()
       mockExecutionsQuery(mockExecutions)
 
@@ -609,11 +609,11 @@ describe('Executions Component', () => {
       const valueSelector = await screen.findByRole('button', { name: /Filter by status/i }, { timeout: 10000 })
       await user.click(valueSelector)
 
-      const pendingApprovalOption = await screen.findByRole('option', { name: 'Pending approval' })
-      await user.click(pendingApprovalOption)
+      const inputPendingOption = await screen.findByRole('option', { name: 'Waiting for input' })
+      await user.click(inputPendingOption)
 
       await waitFor(() => {
-        assertUrlParam(mockSetSearchParams, 'approval_pending', 'true')
+        assertUrlParam(mockSetSearchParams, 'input_pending', 'true')
       })
     }, 10000)
 

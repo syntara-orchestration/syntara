@@ -21,7 +21,7 @@ describe('buildExecutionHistoryRowModel', () => {
     workflow_version_name: 'release',
     workflow_version_created_at: '2024-01-01T00:00:00Z',
     retried_from_execution_id: 'abcdef01-0000-0000-0000-000000000002',
-    approval_pending: true,
+    input_pending: true,
     execution_metadata: { mode: 'test' as const },
   }
 
@@ -37,7 +37,7 @@ describe('buildExecutionHistoryRowModel', () => {
     expect(model.retriedFromLabel).toBe('Retried from: abcdef01')
     expect(model.status).toBe('failed')
     expect(model.showTestRun).toBe(true)
-    expect(model.approvalPending).toBe(true)
+    expect(model.inputPending).toBe(true)
   })
 
   it('hides optional fields when data is missing', () => {
@@ -50,7 +50,7 @@ describe('buildExecutionHistoryRowModel', () => {
         workflow_version: null,
         workflow_id: null,
         retried_from_execution_id: null,
-        approval_pending: null,
+        input_pending: null,
         execution_metadata: null,
       },
       undefined
@@ -64,7 +64,7 @@ describe('buildExecutionHistoryRowModel', () => {
     expect(model.versionLabel).toBeNull()
     expect(model.retriedFromLabel).toBeNull()
     expect(model.showTestRun).toBe(false)
-    expect(model.approvalPending).toBeUndefined()
+    expect(model.inputPending).toBeUndefined()
   })
 
   it('falls back to version created_at when publish name is missing', () => {

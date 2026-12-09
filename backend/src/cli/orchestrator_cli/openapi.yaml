@@ -36480,6 +36480,12 @@ components:
         approval_pending:
           type: boolean
           title: Approval Pending
+          description: 'Deprecated: use input_pending. Whether this execution has one or more pending approval requests'
+          default: false
+        input_pending:
+          type: boolean
+          title: Input Pending
+          description: Whether this execution is waiting on one or more approval or form prompt steps
           default: false
         current_activities:
           type: array

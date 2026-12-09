@@ -950,9 +950,16 @@ export interface components {
       }
       /**
        * Approval Pending
+       * @description Deprecated: use input_pending. Whether this execution has one or more pending approval requests
        * @default false
        */
       approval_pending?: boolean
+      /**
+       * Input Pending
+       * @description Whether this execution is waiting on one or more approval or form prompt steps
+       * @default false
+       */
+      input_pending?: boolean
       /**
        * Current Activities
        * @description Currently executing activities

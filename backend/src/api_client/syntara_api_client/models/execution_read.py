@@ -60,7 +60,10 @@ class ExecutionRead:
                 eda_trigger, form_trigger)
             interface (None | str | Unset): Originating interface (ui or api)
             labels (ExecutionReadLabels | Unset):
-            approval_pending (bool | Unset):  Default: False.
+            approval_pending (bool | Unset): Deprecated: use input_pending. Whether this execution has one or more pending
+                approval requests Default: False.
+            input_pending (bool | Unset): Whether this execution is waiting on one or more approval or form prompt steps
+                Default: False.
             current_activities (list[CurrentActivity] | Unset): Currently executing activities
             workflow_definition (None | Unset | WorkflowDefinition): Workflow definition from the executed version. Only
                 included when requested via ?include=workflow_definition query parameter.
@@ -93,6 +96,7 @@ class ExecutionRead:
     interface: None | str | Unset = UNSET
     labels: ExecutionReadLabels | Unset = UNSET
     approval_pending: bool | Unset = False
+    input_pending: bool | Unset = False
     current_activities: list[CurrentActivity] | Unset = UNSET
     workflow_definition: None | Unset | WorkflowDefinition = UNSET
     activities: list[ActivityData] | None | Unset = UNSET
@@ -216,6 +220,8 @@ class ExecutionRead:
 
         approval_pending = self.approval_pending
 
+        input_pending = self.input_pending
+
         current_activities: list[dict[str, Any]] | Unset = UNSET
         if not isinstance(self.current_activities, Unset):
             current_activities = []
@@ -288,6 +294,8 @@ class ExecutionRead:
             field_dict["labels"] = labels
         if approval_pending is not UNSET:
             field_dict["approval_pending"] = approval_pending
+        if input_pending is not UNSET:
+            field_dict["input_pending"] = input_pending
         if current_activities is not UNSET:
             field_dict["current_activities"] = current_activities
         if workflow_definition is not UNSET:
@@ -503,6 +511,8 @@ class ExecutionRead:
 
         approval_pending = d.pop("approval_pending", UNSET)
 
+        input_pending = d.pop("input_pending", UNSET)
+
         _current_activities = d.pop("current_activities", UNSET)
         current_activities: list[CurrentActivity] | Unset = UNSET
         if _current_activities is not UNSET:
@@ -577,6 +587,7 @@ class ExecutionRead:
             interface=interface,
             labels=labels,
             approval_pending=approval_pending,
+            input_pending=input_pending,
             current_activities=current_activities,
             workflow_definition=workflow_definition,
             activities=activities,

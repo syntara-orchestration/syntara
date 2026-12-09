@@ -45,9 +45,9 @@ vi.mock('./ExecutionStatus', () => ({
   StatusLabel: ({ status }: { status: string }) => <span data-testid="status-label">{status}</span>,
 }))
 
-vi.mock('../../components/labels/ApprovalPendingBadge', () => ({
-  ApprovalPendingBadge: ({ approvalPending }: { approvalPending?: boolean }) =>
-    approvalPending ? <span data-testid="approval-pending-badge">Pending approval</span> : null,
+vi.mock('../../components/labels/InputPendingBadge', () => ({
+  InputPendingBadge: ({ inputPending }: { inputPending?: boolean }) =>
+    inputPending ? <span data-testid="input-pending-badge">Waiting for input</span> : null,
 }))
 
 vi.mock('../../utils/dateUtils', async (importOriginal) => {
@@ -472,22 +472,22 @@ describe('ExecutionHistoryRow', () => {
     expect(screen.queryByText(/Run ID:/)).not.toBeInTheDocument()
   })
 
-  it('renders approval pending badge when approval_pending is true', () => {
-    const execution: Execution = { ...baseExecution, approval_pending: true }
+  it('renders input pending badge when input_pending is true', () => {
+    const execution: Execution = { ...baseExecution, input_pending: true }
     renderRow(execution)
-    expect(screen.getByTestId('approval-pending-badge')).toBeInTheDocument()
-    expect(screen.getByText('Pending approval')).toBeInTheDocument()
+    expect(screen.getByTestId('input-pending-badge')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
   })
 
-  it('does not render approval pending badge when approval_pending is false', () => {
-    const execution: Execution = { ...baseExecution, approval_pending: false }
+  it('does not render input pending badge when input_pending is false', () => {
+    const execution: Execution = { ...baseExecution, input_pending: false }
     renderRow(execution)
-    expect(screen.queryByTestId('approval-pending-badge')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('input-pending-badge')).not.toBeInTheDocument()
   })
 
-  it('does not render approval pending badge when approval_pending is undefined', () => {
+  it('does not render input pending badge when input_pending is undefined', () => {
     renderRow(baseExecution)
-    expect(screen.queryByTestId('approval-pending-badge')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('input-pending-badge')).not.toBeInTheDocument()
   })
 
   it('renders "Test run" label when execution_metadata.mode is "test"', () => {
@@ -513,14 +513,14 @@ describe('ExecutionHistoryRow', () => {
     expect(screen.queryByText('Test run')).not.toBeInTheDocument()
   })
 
-  it('renders all badges together for a test run with pending approval', () => {
+  it('renders all badges together for a test run with waiting for input', () => {
     const execution = {
       ...baseExecution,
-      approval_pending: true,
+      input_pending: true,
       execution_metadata: { mode: 'test' },
     } as Execution
     renderRow(execution)
-    expect(screen.getByTestId('approval-pending-badge')).toBeInTheDocument()
+    expect(screen.getByTestId('input-pending-badge')).toBeInTheDocument()
     expect(screen.getByText('Test run')).toBeInTheDocument()
   })
 

@@ -122,6 +122,7 @@ class Execution(UserOwnedResource, table=True):
                 "mode",
                 "completed_at",
                 "approval_pending",
+                "input_pending",
             ]
         )
     )
@@ -227,6 +228,15 @@ class Execution(UserOwnedResource, table=True):
     approval_pending: bool = Field(
         default=False,
         description="Whether this execution has one or more pending approval requests",
+        index=True,
+        nullable=False,
+        sa_column_kwargs={"server_default": text("false")},
+    )
+
+    # Human input pending flag (approvals and form prompts)
+    input_pending: bool = Field(
+        default=False,
+        description="Whether this execution is waiting on one or more approval or form prompt steps",
         index=True,
         nullable=False,
         sa_column_kwargs={"server_default": text("false")},
@@ -581,7 +591,14 @@ class ExecutionRead(UserReferenceFieldsMixin, SQLModel):
     trigger_node_id: str | None = None
     error_details: str | None
     labels: dict[str, Any] = Field(default_factory=dict)
-    approval_pending: bool = False
+    approval_pending: bool = Field(
+        default=False,
+        description="Deprecated: use input_pending. Whether this execution has one or more pending approval requests",
+    )
+    input_pending: bool = Field(
+        default=False,
+        description="Whether this execution is waiting on one or more approval or form prompt steps",
+    )
     current_activities: list[CurrentActivity] = Field(
         default_factory=list, description="Currently executing activities"
     )
