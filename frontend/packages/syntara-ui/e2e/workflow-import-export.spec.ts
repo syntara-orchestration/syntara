@@ -20,6 +20,7 @@ import {
   verifyStepVisible,
   waitForUIReady,
 } from './helpers/workflows'
+import { openWorkflowsImportDialog } from './helpers/workflows-list-page'
 import { ensureProject } from './utils/api'
 
 async function downloadAndParseWorkflow(
@@ -67,7 +68,7 @@ async function importFromWorkflowsList(
   // intercept pointer events, silently swallowing the 'Import workflow' click.
   await waitForUIReady(app)
 
-  await app.getByRole('button', { name: 'Import workflow' }).click()
+  await openWorkflowsImportDialog(app)
   const dialog = app.getByRole('dialog')
   await expect(dialog).toBeVisible()
 
@@ -333,7 +334,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -365,7 +366,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -399,7 +400,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -436,7 +437,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -475,7 +476,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(app.getByRole('link', { name: seedName, exact: true })).toBeVisible({ timeout: 15_000 })
 
       await waitForUIReady(app)
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const dialog = app.getByRole('dialog')
       await expect(dialog).toBeVisible()
 
@@ -497,7 +498,7 @@ test.describe('Workflow Import/Export', () => {
       await expect(dialog).not.toBeVisible()
       const validDef = await exportFromWorkflowsList(app, seedName)
 
-      await app.getByRole('button', { name: 'Import workflow' }).click()
+      await openWorkflowsImportDialog(app)
       const retryDialog = app.getByRole('dialog')
       await expect(retryDialog).toBeVisible()
 

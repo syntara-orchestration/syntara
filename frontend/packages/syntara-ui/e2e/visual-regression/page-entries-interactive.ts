@@ -732,7 +732,10 @@ export const workflowDialogPages: CanvasPageEntry[] = [
       await expect(page.locator('table tbody tr').first()).toBeVisible()
     },
     setup: async (page) => {
-      await page.getByRole('button', { name: /Import workflow/i }).click()
+      await page
+        .getByTestId('page-header')
+        .getByRole('button', { name: /Import workflow/i })
+        .click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
       await expect(dialog.getByRole('button', { name: /Import workflow/i })).toBeVisible()

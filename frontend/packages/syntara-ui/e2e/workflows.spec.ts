@@ -7,7 +7,7 @@ test('workflows page toolbar shows Import workflow before Create workflow', asyn
   await expect(app.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
   const createLink = app.getByRole('link', { name: 'Create workflow' })
-  const importButton = app.getByRole('button', { name: 'Import workflow' })
+  const importButton = app.getByTestId('page-header').getByRole('button', { name: 'Import workflow' })
 
   await expect(createLink).toBeVisible()
   await expect(importButton).toBeVisible()
