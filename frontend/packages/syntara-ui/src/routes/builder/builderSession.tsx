@@ -108,6 +108,21 @@ function useExecutionVersionFilter(
   return { executionsByVersion, handleOpenRunHistory }
 }
 
+function useSavedProjectName(
+  projectId: string | undefined,
+  selectedProject: ReturnType<typeof useProjectSelector>['selectedProject']
+) {
+  const selectedName = selectedProject?.id === projectId ? selectedProject?.name?.trim() : undefined
+  const { data, isPending } = accessClient.useQuery(
+    'get',
+    '/projects/{project_id}',
+    { params: { path: { project_id: projectId ?? '' } } },
+    { enabled: !!projectId && !selectedName, retry: false }
+  )
+  const fallback = projectId && isPending ? undefined : 'Project name unavailable'
+  return selectedName || data?.name?.trim() || fallback
+}
+
 function useBuilderProject({
   workflow,
   isNew,
@@ -126,15 +141,7 @@ function useBuilderProject({
     isDisabled: !isNew || !!fixedProjectId,
     clearSelectionOnMount: isNew && !fixedProjectId,
   })
-  const savedProjectName = selectedProject?.id === fixedProjectId ? selectedProject?.name : undefined
-  const projectQuery = accessClient.useQuery(
-    'get',
-    '/projects/{project_id}',
-    { params: { path: { project_id: fixedProjectId ?? '' } } },
-    { enabled: !isNew && !!fixedProjectId && !savedProjectName, retry: false }
-  )
-  const fallbackProjectName = projectQuery.isPending ? undefined : fixedProjectId
-  const existingProjectName = savedProjectName ?? projectQuery.data?.name ?? fallbackProjectName
+  const existingProjectName = useSavedProjectName(isNew ? undefined : fixedProjectId, selectedProject)
   const projectName = isNew ? selectedProjectName : existingProjectName
   const projectDisplay =
     !isNew || fixedProjectId ? (

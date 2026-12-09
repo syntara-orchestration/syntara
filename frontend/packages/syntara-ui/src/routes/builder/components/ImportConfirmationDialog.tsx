@@ -11,6 +11,9 @@ import {
 } from '@patternfly/react-core'
 import { useState } from 'react'
 
+import { ImportStepTypeDenialAlert } from '../../workflows/ImportStepTypeDenialAlert'
+import type { ImportWorkflowErrorAlert } from '../../workflows/importWorkflowErrors'
+
 type ImportChoice = 'new' | 'current'
 
 type ImportConfirmationDialogProps = Readonly<{
@@ -21,6 +24,7 @@ type ImportConfirmationDialogProps = Readonly<{
   workflowName: string
   isDirty: boolean
   isPending: boolean
+  stepTypeDenial?: ImportWorkflowErrorAlert
 }>
 
 export function ImportConfirmationDialog({
@@ -31,6 +35,7 @@ export function ImportConfirmationDialog({
   workflowName,
   isDirty,
   isPending,
+  stepTypeDenial,
 }: ImportConfirmationDialogProps) {
   const [choice, setChoice] = useState<ImportChoice>('new')
 
@@ -57,6 +62,11 @@ export function ImportConfirmationDialog({
       <ModalHeader title="Import workflow?" labelId="import-confirmation-title" />
       <ModalBody id="import-confirmation-body">
         <Stack hasGutter>
+          {stepTypeDenial && (
+            <StackItem>
+              <ImportStepTypeDenialAlert {...stepTypeDenial} />
+            </StackItem>
+          )}
           <StackItem>
             <Content component="p">
               {workflowName ? (

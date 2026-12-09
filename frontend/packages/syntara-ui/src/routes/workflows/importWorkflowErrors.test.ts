@@ -21,6 +21,7 @@ describe('getImportWorkflowApiErrorAlert', () => {
       })
     ).toEqual({
       title: 'Cannot import as a new workflow',
+      isWriteDenied: true,
       description: scope
         ? "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
         : "This workflow includes one or more steps that your assigned policies don't allow you to write.",

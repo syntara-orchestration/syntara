@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { render, screen, waitFor, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -27,7 +27,8 @@ vi.mock('../../hooks/routing/useLocation', () => ({
 }))
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  return { ...actual, useNavigate: () => mockNavigate }
+  const { MockLink } = await import('../../test/setup')
+  return { ...actual, Link: MockLink, useNavigate: () => mockNavigate }
 })
 
 vi.mock('../../client', () => ({
@@ -313,13 +314,18 @@ describe('ImportWorkflowDialog', () => {
     await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
     await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
 
-    await waitFor(() => {
-      expect(mockShowError).toHaveBeenCalledWith({
-        title: 'Cannot import as a new workflow',
-        description:
-          "This workflow includes one or more steps that your assigned policies don't allow you to write in this project.",
-      })
-    })
+    const dialog = screen.getByRole('dialog', { name: 'Import workflow' })
+    expect(await within(dialog).findByRole('heading', { name: /Cannot import as a new workflow/ })).toBeVisible()
+    expect(
+      within(dialog).getByText(
+        "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
+      )
+    ).toBeVisible()
+    expect(within(dialog).getByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    expect(await axe(dialog)).toHaveNoViolations()
   })
 
   it('shows friendly message when API returns a name conflict', async () => {

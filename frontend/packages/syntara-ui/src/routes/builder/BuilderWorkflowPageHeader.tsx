@@ -21,7 +21,7 @@ import { builderVersionViewHasTitleRowExtras } from './builderWorkflowPageHeader
 import { EditWorkflowDetailsPopover } from './EditWorkflowDetailsPopover'
 import { PublishWorkflowDialog } from './PublishWorkflowDialog'
 import type { BuilderPermissions } from './useBuilderPermissions'
-import type { PendingImportData } from './useWorkflowImportExport'
+import type { GetImportRefusal, PendingImportData } from './useWorkflowImportExport'
 
 type BuilderToolbarContentProps = Readonly<{
   isLiveRunActive?: boolean
@@ -51,7 +51,7 @@ type BuilderToolbarContentProps = Readonly<{
   onUnpublish: () => void
   onDuplicate: () => void
   onPendingImport: (data: PendingImportData) => void
-  getImportRefusal?: (data: PendingImportData) => string | null
+  getImportRefusal?: GetImportRefusal
   triggers?: { id: string; name?: string }[]
   isBuiltin: boolean
   isAddStepPanelOpen: boolean
@@ -352,7 +352,7 @@ export type BuilderWorkflowPageHeaderProps = Readonly<{
   isRestoreDisabled?: boolean
   restoreTooltip?: string
   onPendingImport: (data: PendingImportData) => void
-  getImportRefusal?: (data: PendingImportData) => string | null
+  getImportRefusal?: GetImportRefusal
   isStepEditorOpen?: boolean
 }>
 

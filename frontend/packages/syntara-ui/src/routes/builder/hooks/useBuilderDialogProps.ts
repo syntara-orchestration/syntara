@@ -5,7 +5,7 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { parseTriggerIndex } from '../../../utils/triggerNodeIds'
 import type { BuilderAction } from '../builderReducer'
 import type { RunStepDialogData } from '../components/RunStepDialog'
-import type { PendingImportData } from '../useWorkflowImportExport'
+import type { GetImportRefusal, PendingImportData } from '../useWorkflowImportExport'
 
 import type { UseBuilderSaveWorkflowParams } from './useBuilderSaveWorkflow'
 
@@ -31,7 +31,7 @@ export type BuilderDialogPropsParams = {
   setLocation: (path: string) => void
   pinnedMockDataForDialog: Record<string, Record<string, unknown>> | undefined
   /** Refuses pasting an import containing a blocked step type onto the canvas. */
-  getImportRefusal?: (data: PendingImportData) => string | null
+  getImportRefusal?: GetImportRefusal
 }
 
 export function useBuilderDialogProps(params: BuilderDialogPropsParams) {
