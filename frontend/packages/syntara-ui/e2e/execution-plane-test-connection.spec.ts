@@ -166,7 +166,7 @@ test.describe('Execution Plane — test connection', { tag: '@pr-check' }, () =>
       app,
       targetId,
       { healthy: true, message: null, skipped: false },
-      { delayMs: 1500 }
+      { delayMs: 4000 }
     )
 
     try {
@@ -177,11 +177,13 @@ test.describe('Execution Plane — test connection', { tag: '@pr-check' }, () =>
       const row = app.getByRole('row', { name: new RegExp(name) })
       await expect(row).toBeVisible({ timeout: 15_000 })
 
+      const testConnectionItem = app.getByRole('menuitem', { name: /Test connection/i })
       await openRowKebab(row, /Test connection/i)
-      await app.getByRole('menuitem', { name: /Test connection/i }).click()
+      await testConnectionItem.click()
+      await expect(testConnectionItem).toBeHidden()
 
       await openRowKebab(row, /Test connection/i)
-      await expect(app.getByRole('menuitem', { name: /Test connection/i })).toHaveAttribute('aria-disabled', 'true')
+      await expect(testConnectionItem).toHaveAttribute('aria-disabled', 'true')
 
       await expect(app.getByText('Connection successful')).toBeVisible({ timeout: HEALTH_TIMEOUT })
     } finally {
