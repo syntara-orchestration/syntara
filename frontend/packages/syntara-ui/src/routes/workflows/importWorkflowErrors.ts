@@ -2,6 +2,10 @@ import { getErrorCode, isValidationError } from '../../utils/apiErrors'
 import { getImportStepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
 
 export const NEW_WORKFLOW_IMPORT_DENIED_TITLE = 'Cannot import as a new workflow'
+export const CHECK_PERMISSIONS_LABEL = 'Check your permissions'
+
+export type ImportWorkflowRefusal = { description: string; isWriteDenied?: true }
+export type ImportWorkflowErrorAlert = ImportWorkflowRefusal & { title: string }
 
 export const IMPORT_NAME_CONFLICT_MESSAGE = 'Name conflict: A workflow with this name already exists in the project.'
 
@@ -29,9 +33,9 @@ function getImportWorkflowApiErrorMessage(error: unknown): string {
   return IMPORT_DEFAULT_ERROR_MESSAGE
 }
 
-function getImportStepTypeDenialAlert(error: unknown): { title: string; description: string } | undefined {
+function getImportStepTypeDenialAlert(error: unknown): ImportWorkflowErrorAlert | undefined {
   const description = getImportStepTypeWriteDeniedMessage(error)
-  return description ? { title: NEW_WORKFLOW_IMPORT_DENIED_TITLE, description } : undefined
+  return description ? { title: NEW_WORKFLOW_IMPORT_DENIED_TITLE, description, isWriteDenied: true } : undefined
 }
 
 /**
@@ -42,7 +46,7 @@ function getImportStepTypeDenialAlert(error: unknown): { title: string; descript
 export function getImportWorkflowApiErrorAlert(
   error: unknown,
   fallbackDescription: (error: unknown) => string = getImportWorkflowApiErrorMessage
-): { title: string; description: string } {
+): ImportWorkflowErrorAlert {
   return (
     getImportStepTypeDenialAlert(error) ?? {
       title: 'Import failed',
