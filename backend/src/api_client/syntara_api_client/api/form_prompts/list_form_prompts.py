@@ -158,7 +158,6 @@ def sync_detailed(
     Supports filtering using query parameters with standard operators:
     - status: Filter by form prompt status (status=pending)
     - execution_id: Filter by parent execution ID (execution_id=uuid)
-    - prompt_node_id: Filter by node ID (prompt_node_id=form1)
 
     Uses cursor-based pagination for scalability and consistency.
 
@@ -212,7 +211,6 @@ def sync(
     Supports filtering using query parameters with standard operators:
     - status: Filter by form prompt status (status=pending)
     - execution_id: Filter by parent execution ID (execution_id=uuid)
-    - prompt_node_id: Filter by node ID (prompt_node_id=form1)
 
     Uses cursor-based pagination for scalability and consistency.
 
@@ -260,7 +258,6 @@ async def asyncio_detailed(
     Supports filtering using query parameters with standard operators:
     - status: Filter by form prompt status (status=pending)
     - execution_id: Filter by parent execution ID (execution_id=uuid)
-    - prompt_node_id: Filter by node ID (prompt_node_id=form1)
 
     Uses cursor-based pagination for scalability and consistency.
 
@@ -311,7 +308,6 @@ async def asyncio(
     Supports filtering using query parameters with standard operators:
     - status: Filter by form prompt status (status=pending)
     - execution_id: Filter by parent execution ID (execution_id=uuid)
-    - prompt_node_id: Filter by node ID (prompt_node_id=form1)
 
     Uses cursor-based pagination for scalability and consistency.
 
