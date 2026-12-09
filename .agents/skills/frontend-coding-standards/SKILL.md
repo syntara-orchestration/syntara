@@ -1366,38 +1366,31 @@ return groups.map(([id, { credentials }]) => {
 
 ---
 
-## 28. Never Use `eslint-disable` -- Fix the Code Instead
+## 28. Use `eslint-disable` Only With a Clear, Narrow Reason
 
-**Do not add `eslint-disable`, `eslint-disable-next-line`, or `eslint-disable-line` comments to new or modified code.** Every lint rule exists to catch a real problem. The correct response to a lint violation is to fix the code so the rule passes, not to silence the rule.
+Prefer changing the code so lint passes, but a new `eslint-disable`, `eslint-disable-next-line`, or `eslint-disable-line` is not automatically wrong. Some rules cannot recognize valid framework semantics, accessibility patterns, or test setups. Allow a suppression when the specific rule conflicts with correct, intentional code and a reasonable alternative would make the code less clear, less correct, or needlessly complex.
 
-This applies to **all** rules without exception: `jsx-a11y/*`, `react-hooks/*`, `testing-library/*`, `@typescript-eslint/*`, `sonarjs/*`, and every other configured rule.
+Every suppression must:
+
+1. Name only the rule or rules that actually report the line; avoid disabling a whole file or broad rule set.
+2. Include an adjacent, concrete explanation of the valid behavior or tool limitation that triggers the rule.
+3. Be limited to the smallest practical scope and retain relevant behavior or accessibility tests.
+
+Before adding one, understand what the rule protects and consider semantic markup, a helper/component extraction, stronger types, or a different test query. If a suppression is the clearest correct option, document why. Remove it when the underlying limitation or code path goes away. Reviewers should assess the explanation, scope, and alternatives; they should flag suppressions that are inaccurate, generic, broader than needed, or that hide a real defect, not suppressions merely because they exist.
 
 ```typescript
-// ❌ BAD — suppressing instead of fixing
-// eslint-disable-next-line testing-library/no-node-access
-const wrapper = container.querySelector('.pf-v6-c-file-upload')
+// ❌ BAD — the generic reason does not explain why this rule is inapplicable
+// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- needed
+<div role="separator" tabIndex={0} />
 
-// ❌ BAD — suppressing an a11y rule introduces real accessibility bugs
-// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- prevent toggle
-<div onClick={handleClick}>
+// ✅ GOOD — a narrow exception explains the valid interaction model
+// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable separator implements the keyboard-operated window-splitter pattern
+<div role="separator" tabIndex={0} onKeyDown={handleResize} />
 
-// ❌ BAD — suppressing type safety rules hides real type errors
-// eslint-disable-next-line @typescript-eslint/no-unsafe-return
-return mockStore()
-
-// ✅ GOOD — fix the code so the rule passes
-const wrapper = screen.getByRole('group', { name: 'File upload' })
-<button type="button" onClick={handleClick}>
-return mockStore() as ReturnType<typeof createStore>
+// ✅ GOOD — a test uses a low-level event to represent a mismatch a user-event cannot generate
+// eslint-disable-next-line testing-library/prefer-user-event -- this test must set React modifier fields without setting them on the native event
+fireEvent.click(link, { ctrlKey: true, nativeEvent: new Event('click') })
 ```
-
-**When a lint rule fires:**
-
-1. **Understand what the rule protects** (accessibility, type safety, testing quality, code complexity)
-2. **Fix the code**: restructure markup, use semantic HTML, add proper types, extract functions, use PatternFly components
-3. **If the violation is in a third-party component** (e.g., PatternFly renders no accessible role), file an upstream issue and find a workaround that does not suppress the rule (e.g., use a different query, wrap in a labeled container)
-
-**Pre-existing suppressions** in the codebase are technical debt being cleaned up. Do not add new ones. When modifying a file that already has suppressions, remove them if the fix is straightforward.
 
 ---
 

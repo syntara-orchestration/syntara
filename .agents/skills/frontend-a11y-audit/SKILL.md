@@ -286,5 +286,5 @@ Before marking an audit complete:
 | Use unvetted accessibility MCP scanners | Playwright MCP + axe-core + Lighthouse |
 | File one mega-bug per page | One bug per violation with WCAG SC |
 | File tracker issues without user approval | Draft bugs and wait for explicit confirmation |
-| Disable axe rules to "pass" | Fix the component; document upstream PF issues separately |
+| Disable axe rules without evidence | Fix real violations; for a reproducible false positive (such as a test-DOM limitation in third-party markup), document the reason, restrict the disabled rule and scan to the smallest scope, and keep independent accessibility coverage. An upstream issue is useful evidence but not the only way to justify a narrow exception. |
 | Guess locators or roles | `browser_snapshot` first, then interact |
