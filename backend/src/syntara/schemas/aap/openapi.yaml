@@ -18,6 +18,8 @@ info:
     and its management credential are used. When more than one AAP integration
     is visible, pass integration_id to select one. credential_id remains
     optional and defaults to that integration's management credential.
+    credential:use permission is always enforced, including when the
+    management credential is used by default.
 
     Note: This API intentionally diverges from standard Syntara response conventions.
     As a BFF proxy, it mirrors the upstream Ansible Automation Platform API shape (count/results, page_size)
@@ -1266,6 +1268,8 @@ components:
       description: |
         Optional Syntara credential ID for Ansible Automation Platform Controller authentication.
         If omitted, the selected integration's management credential is used.
+        The caller must have credential:use permission on the selected credential,
+        including when the management credential is used by default.
         Credential must be of type "Ansible Automation Platform".
     integrationId:
       in: query

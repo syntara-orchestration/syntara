@@ -11,7 +11,13 @@ import pytest
 from pydantic import SecretStr
 
 from syntara.aap.auth import AAPConnection
-from syntara.aap.exceptions import AAPAuthenticationError, AAPConnectionError, AAPNotConfiguredError, AAPUpstreamError
+from syntara.aap.exceptions import (
+    AAPAuthenticationError,
+    AAPConnectionError,
+    AAPCredentialNotAuthorizedError,
+    AAPNotConfiguredError,
+    AAPUpstreamError,
+)
 from syntara.aap.models.queries import AAPBaseQuery, AAPResourceQuery
 from syntara.aap.services.aap_proxy_service import AAPProxyService
 from syntara.core.config.base import get_settings
@@ -937,6 +943,144 @@ class TestCredentialAuthorization:
             )
 
 
+class TestManagementCredentialAuthorization:
+    """Management credential fallback enforces credential:use RBAC."""
+
+    @pytest.mark.asyncio
+    async def test_omitted_credential_id_denied_by_real_resolver(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Real resolver path: credential found, type/enabled OK, RBAC denies — no decryption or outbound call."""
+        from syntara.credentials.models.credential_type import CredentialType
+
+        management_credential_id = uuid4()
+        integration = _mock_integration(
+            base_url="https://aap-gw.example.com",
+            management_credential_id=management_credential_id,
+        )
+
+        cred_type = MagicMock(spec=CredentialType)
+        cred_type.name = "Ansible Automation Platform"
+
+        credential = MagicMock()
+        credential.id = management_credential_id
+        credential.name = "Mgmt Cred"
+        credential.enabled = True
+        credential.credential_type = cred_type
+        credential.project_id = uuid4()
+
+        mock_row = MagicMock()
+        mock_row.__getitem__ = lambda _, i: (credential, "test-project")[i]
+        mock_result = MagicMock()
+        mock_result.one_or_none.return_value = mock_row
+        mock_session = AsyncMock()
+        mock_session.exec.return_value = mock_result
+
+        authz_result = MagicMock()
+        authz_result.allowed = False
+        monkeypatch.setattr(
+            "syntara.aap.credential_resolver.authorize",
+            AsyncMock(return_value=authz_result),
+        )
+
+        mock_user = _mock_user()
+        service = AAPProxyService(
+            settings=get_settings(),
+            session=mock_session,
+            evaluator=MagicMock(),
+            user=mock_user,
+        )
+
+        with (
+            patch.object(service, "_list_visible_aap_integrations", new_callable=AsyncMock, return_value=[integration]),
+            patch("syntara.aap.credential_resolver.create_secret_service") as mock_secret_svc,
+            patch("syntara.aap.services.aap_proxy_service.httpx.AsyncClient") as mock_httpx,
+            pytest.raises(AAPCredentialNotAuthorizedError),
+        ):
+            await service._resolve_connection()
+
+        mock_secret_svc.assert_not_called()
+        mock_httpx.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_omitted_credential_id_denied_by_rbac_returns_not_authorized(self) -> None:
+        """Caller can see the integration but lacks credential:use on its management credential."""
+        management_credential_id = uuid4()
+        integration = _mock_integration(
+            base_url="https://aap-gw.example.com",
+            management_credential_id=management_credential_id,
+        )
+        service = _service()
+
+        with (
+            patch.object(service, "_list_visible_aap_integrations", new_callable=AsyncMock, return_value=[integration]),
+            patch(
+                "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_credential",
+                new_callable=AsyncMock,
+                side_effect=AAPCredentialNotAuthorizedError("not authorized"),
+            ),
+            pytest.raises(AAPCredentialNotAuthorizedError),
+        ):
+            await service._resolve_connection()
+
+    @pytest.mark.asyncio
+    async def test_omitted_credential_id_with_explicit_integration_denied_by_rbac(self) -> None:
+        """Explicit integration_id, omitted credential_id — denied before decryption."""
+        management_credential_id = uuid4()
+        integration = _mock_integration(
+            base_url="https://aap-gw.example.com",
+            management_credential_id=management_credential_id,
+        )
+        mock_session = _mock_session_with_integration(integration)
+        service = AAPProxyService(
+            settings=get_settings(), session=mock_session, evaluator=MagicMock(), user=_mock_user()
+        )
+
+        with (
+            patch(
+                "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_credential",
+                new_callable=AsyncMock,
+                side_effect=AAPCredentialNotAuthorizedError("not authorized"),
+            ),
+            pytest.raises(AAPCredentialNotAuthorizedError),
+        ):
+            await service._resolve_connection(integration_id=integration.id)
+
+    @pytest.mark.asyncio
+    async def test_explicit_unauthorized_credential_not_retried_with_management(self) -> None:
+        """Explicitly selected unauthorized credential must not fall back to management credential."""
+        management_credential_id = uuid4()
+        explicit_credential_id = uuid4()
+        integration = _mock_integration(
+            base_url="https://aap-gw.example.com",
+            management_credential_id=management_credential_id,
+        )
+        mock_session = _mock_session_with_integration(integration)
+        service = AAPProxyService(
+            settings=get_settings(), session=mock_session, evaluator=MagicMock(), user=_mock_user()
+        )
+
+        with (
+            patch(
+                "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_credential",
+                new_callable=AsyncMock,
+                side_effect=AAPCredentialNotAuthorizedError("not authorized"),
+            ) as mock_cred_resolver,
+            pytest.raises(AAPCredentialNotAuthorizedError),
+        ):
+            await service._resolve_connection(
+                integration_id=integration.id,
+                credential_id=explicit_credential_id,
+            )
+
+        mock_cred_resolver.assert_called_once_with(
+            session=mock_session,
+            credential_id=explicit_credential_id,
+            user_id=service._user.id,
+            evaluator=service._evaluator,
+            user_labels=service._user.labels,
+            user_metadata=service._user.authz_metadata,
+        )
+
+
 def _mock_integration(
     *,
     integration_id: UUID | None = None,
@@ -1343,18 +1487,22 @@ class TestDefaultAAPIntegrationResolution:
         with (
             patch.object(service, "_list_visible_aap_integrations", new_callable=AsyncMock, return_value=[integration]),
             patch(
-                "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_management_credential",
+                "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_credential",
                 new_callable=AsyncMock,
                 return_value=cred_connection,
-            ) as mock_mgmt_resolver,
+            ) as mock_cred_resolver,
         ):
             result = await service._resolve_connection()
 
         assert result.base_url == "https://aap-gw.example.com"
         assert result.headers == {"Authorization": "Bearer mgmt-token"}
-        mock_mgmt_resolver.assert_called_once_with(
+        mock_cred_resolver.assert_called_once_with(
             session=service._session,
-            integration=integration,
+            credential_id=management_credential_id,
+            user_id=service._user.id,
+            evaluator=service._evaluator,
+            user_labels=service._user.labels,
+            user_metadata=service._user.authz_metadata,
         )
 
     @pytest.mark.asyncio
@@ -1377,16 +1525,20 @@ class TestDefaultAAPIntegrationResolution:
         )
 
         with patch(
-            "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_management_credential",
+            "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_credential",
             new_callable=AsyncMock,
             return_value=cred_connection,
-        ) as mock_mgmt_resolver:
+        ) as mock_cred_resolver:
             result = await service._resolve_connection(integration_id=integration.id)
 
         assert result.base_url == "https://aap-gw.example.com"
-        mock_mgmt_resolver.assert_called_once_with(
+        mock_cred_resolver.assert_called_once_with(
             session=mock_session,
-            integration=integration,
+            credential_id=management_credential_id,
+            user_id=service._user.id,
+            evaluator=service._evaluator,
+            user_labels=service._user.labels,
+            user_metadata=service._user.authz_metadata,
         )
 
     @pytest.mark.asyncio
@@ -1525,16 +1677,23 @@ class TestDefaultAAPIntegrationResolution:
                 return_value=[visible.id],
             ),
             patch(
-                "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_management_credential",
+                "syntara.aap.services.aap_proxy_service.resolve_aap_connection_from_credential",
                 new_callable=AsyncMock,
                 return_value=cred_connection,
-            ) as mock_mgmt_resolver,
+            ) as mock_cred_resolver,
         ):
             result = await service._resolve_connection()
 
         assert result.base_url == "https://visible-aap.example.com"
         assert result.headers == {"Authorization": "Bearer visible-mgmt-token"}
-        mock_mgmt_resolver.assert_called_once_with(session=mock_session, integration=visible)
+        mock_cred_resolver.assert_called_once_with(
+            session=mock_session,
+            credential_id=visible.management_credential_id,
+            user_id=service._user.id,
+            evaluator=service._evaluator,
+            user_labels=service._user.labels,
+            user_metadata=service._user.authz_metadata,
+        )
 
 
 class TestSelectDefaultAAPIntegration:
