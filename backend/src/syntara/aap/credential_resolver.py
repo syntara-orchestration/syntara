@@ -14,7 +14,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.aap.auth import AAPConnection
-from syntara.aap.exceptions import AAPAuthenticationError, AAPNotConfiguredError
+from syntara.aap.exceptions import AAPAuthenticationError, AAPCredentialNotAuthorizedError, AAPNotConfiguredError
 from syntara.authz.engine import AuthzRequest, authorize
 from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.models import Project
@@ -22,7 +22,6 @@ from syntara.core.lib.encryption import EncryptionError
 from syntara.core.services.secret_service import SecretService, create_secret_service
 from syntara.credentials.lib.injector_resolver import InjectorResolver
 from syntara.credentials.models.credential import Credential
-from syntara.integrations.models.integration import Integration
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -169,7 +168,7 @@ async def _validate_credential_use_permission(
             project=project_name,
         )
         msg = f"User {user_id} is not authorized to use credential {credential.id}"
-        raise AAPAuthenticationError(msg)
+        raise AAPCredentialNotAuthorizedError(msg)
 
 
 async def _decrypt_credential_inputs(
@@ -329,26 +328,4 @@ async def resolve_aap_connection_from_credential(
     await _validate_credential_use_permission(
         session, evaluator, credential, project_name, user_id, user_labels or {}, user_metadata or {}
     )
-    return await _connection_from_validated_credential(session, credential)
-
-
-async def resolve_aap_connection_from_management_credential(
-    session: AsyncSession,
-    integration: Integration,
-) -> AAPConnection:
-    """Decrypt the integration's management credential. No owner check.
-
-    Call only after integration visibility has been enforced. Loads
-    ``integration.management_credential_id`` only — not an arbitrary credential ID.
-    """
-    if integration.management_credential_id is None:
-        msg = (
-            f"Integration '{integration.name}' has no management credential; "
-            "pass credential_id or configure a management credential on the integration"
-        )
-        raise AAPNotConfiguredError(msg)
-
-    credential, _ = await _fetch_credential(session, integration.management_credential_id)
-    _validate_credential_type(credential)
-    _validate_credential_enabled(credential)
     return await _connection_from_validated_credential(session, credential)
