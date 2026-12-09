@@ -21,6 +21,7 @@ type ImportConfirmationDialogProps = Readonly<{
   onClose: () => void
   onImportCurrent: () => void
   onImportNew: () => void
+  onClearDenial: () => void
   workflowName: string
   isDirty: boolean
   isPending: boolean
@@ -32,6 +33,7 @@ export function ImportConfirmationDialog({
   onClose,
   onImportCurrent,
   onImportNew,
+  onClearDenial,
   workflowName,
   isDirty,
   isPending,
@@ -41,6 +43,11 @@ export function ImportConfirmationDialog({
 
   if (!isOpen && choice !== 'new') {
     setChoice('new')
+  }
+
+  const handleDestinationChange = (destination: ImportChoice) => {
+    setChoice(destination)
+    onClearDenial()
   }
 
   const handleConfirm = () => {
@@ -56,17 +63,13 @@ export function ImportConfirmationDialog({
       isOpen={isOpen}
       onClose={onClose}
       variant="small"
+      hasAnimations={false}
       aria-labelledby="import-confirmation-title"
       aria-describedby="import-confirmation-body"
     >
       <ModalHeader title="Import workflow?" labelId="import-confirmation-title" />
       <ModalBody id="import-confirmation-body">
         <Stack hasGutter>
-          {stepTypeDenial && (
-            <StackItem>
-              <ImportStepTypeDenialAlert {...stepTypeDenial} />
-            </StackItem>
-          )}
           <StackItem>
             <Content component="p">
               {workflowName ? (
@@ -85,7 +88,7 @@ export function ImportConfirmationDialog({
               label="Import as new workflow"
               description="Creates a separate workflow from the imported file."
               isChecked={choice === 'new'}
-              onChange={() => setChoice('new')}
+              onChange={() => handleDestinationChange('new')}
             />
           </StackItem>
           <StackItem>
@@ -95,7 +98,7 @@ export function ImportConfirmationDialog({
               label="Import into current workflow"
               description="Overwrites the canvas with the imported definition."
               isChecked={choice === 'current'}
-              onChange={() => setChoice('current')}
+              onChange={() => handleDestinationChange('current')}
             />
           </StackItem>
           {isDirty && (
@@ -115,6 +118,7 @@ export function ImportConfirmationDialog({
           Cancel
         </Button>
       </ModalFooter>
+      <ImportStepTypeDenialAlert denial={stepTypeDenial} onDismiss={onClearDenial} />
     </Modal>
   )
 }
