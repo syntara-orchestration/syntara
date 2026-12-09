@@ -498,7 +498,11 @@ describe('BuilderContent', () => {
 
   describe('Existing Workflow', () => {
     it("shows the workflow's project as text, since it cannot change", async () => {
-      await renderBuilder({ workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' })
+      await renderBuilder({
+        workflow: { ...mockWorkflow, project_id: 'project-1' },
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
       expect(screen.getByText('Project: Test Project')).toBeInTheDocument()
     })
 

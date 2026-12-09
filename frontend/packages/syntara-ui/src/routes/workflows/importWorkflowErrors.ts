@@ -1,5 +1,7 @@
-import { getErrorCode, getErrorMessage, isValidationError } from '../../utils/apiErrors'
-import { isNodeKindWriteDeniedError } from '../../utils/nodeKindDenials'
+import { getErrorCode, isValidationError } from '../../utils/apiErrors'
+import { getImportStepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
+
+export const NEW_WORKFLOW_IMPORT_DENIED_TITLE = 'Cannot import as a new workflow'
 
 export const IMPORT_NAME_CONFLICT_MESSAGE = 'Name conflict: A workflow with this name already exists in the project.'
 
@@ -13,9 +15,7 @@ function isInvalidFormatApiError(error: unknown): boolean {
   return getErrorCode(error) === 'WORKFLOW_DEFINITION_INVALID' || isValidationError(error)
 }
 
-/** Maps API import failures to user-friendly messages without exposing raw backend details. */
-export function getImportWorkflowApiErrorMessage(error: unknown): string {
-  if (isNodeKindWriteDeniedError(error)) return getErrorMessage(error)
+function getImportWorkflowApiErrorMessage(error: unknown): string {
   const code = getErrorCode(error)
 
   if (code === 'WORKFLOW_NAME_CONFLICT') {
@@ -27,6 +27,28 @@ export function getImportWorkflowApiErrorMessage(error: unknown): string {
   }
 
   return IMPORT_DEFAULT_ERROR_MESSAGE
+}
+
+function getImportStepTypeDenialAlert(error: unknown): { title: string; description: string } | undefined {
+  const description = getImportStepTypeWriteDeniedMessage(error)
+  return description ? { title: NEW_WORKFLOW_IMPORT_DENIED_TITLE, description } : undefined
+}
+
+/**
+ * Maps API import failures to user-friendly alerts without exposing raw backend
+ * details. Callers with their own fallback copy (e.g. a generic error message)
+ * pass it as `fallbackDescription`.
+ */
+export function getImportWorkflowApiErrorAlert(
+  error: unknown,
+  fallbackDescription: (error: unknown) => string = getImportWorkflowApiErrorMessage
+): { title: string; description: string } {
+  return (
+    getImportStepTypeDenialAlert(error) ?? {
+      title: 'Import failed',
+      description: fallbackDescription(error),
+    }
+  )
 }
 
 /** Preserves actionable client-side parse errors for inline field display. */

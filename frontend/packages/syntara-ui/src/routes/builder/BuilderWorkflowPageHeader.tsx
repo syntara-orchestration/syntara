@@ -295,7 +295,7 @@ function BuilderEditorTitleSlot({
           <WorkflowPublishStatusBadge publishedVersionId={publishedVersionId} currentVersionId={currentVersionId} />
         </FlexItem>
       )}
-      {(builderPermissions.canEdit || isBuiltin) && (
+      {(!isNew || builderPermissions.canEdit || isBuiltin) && (
         <FlexItem flex={{ default: 'flexNone' }}>{ProjectSelector}</FlexItem>
       )}
     </Flex>

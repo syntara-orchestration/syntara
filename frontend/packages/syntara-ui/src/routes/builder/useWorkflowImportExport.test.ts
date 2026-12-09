@@ -329,7 +329,7 @@ describe('useWorkflowImportExport', () => {
       mockParseWorkflowFile.mockReturnValue(definition)
       mockLoadDefinition.mockReturnValue({ workflowDef: {}, edges: [], nodePositions: {} })
       mockGetState.mockReturnValue({ replaceWorkflowContent: mockReplaceWorkflowContent })
-      const getImportRefusal = vi.fn(() => "You don't have permission to write Script steps.")
+      const getImportRefusal = vi.fn(() => "Your assigned policies don't allow you to write one or more steps.")
 
       const file = new File([JSON.stringify(definition)], 'test.json', { type: 'application/json' })
       const { result } = renderHook(() =>
@@ -348,8 +348,8 @@ describe('useWorkflowImportExport', () => {
 
       await waitFor(() => {
         expect(mockShowError).toHaveBeenCalledWith({
-          title: 'Cannot import into this workflow',
-          description: "You don't have permission to write Script steps.",
+          title: 'Cannot import as a new workflow',
+          description: "Your assigned policies don't allow you to write one or more steps.",
         })
       })
       expect(getImportRefusal).toHaveBeenCalledWith(expect.objectContaining({ name: 'Imported' }))
