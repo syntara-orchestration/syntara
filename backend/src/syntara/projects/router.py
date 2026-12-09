@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import Depends, Path, Query, Request, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.api.responses import UPSTREAM_PROVIDER_ERROR_RESPONSES
 from syntara.approvals.models.approval_request import ApprovalListResponse
 from syntara.approvals.models.query_params import ApprovalListParams
 from syntara.approvals.services.approval_service import ApprovalService
@@ -255,38 +256,7 @@ async def replace_project(
     dependencies=[Depends(_perm_project_delete)],
     operation_id="delete_project",
     response_description="Project deleted",
-    responses={
-        status.HTTP_502_BAD_GATEWAY: {
-            "description": "Bad Gateway",
-            "content": {
-                "application/problem+json": {
-                    "schema": {"$ref": "#/components/schemas/ErrorData"},
-                    "example": {
-                        "type": "https://api.example.com/errors/provider-error",
-                        "title": "Provider Error",
-                        "detail": "An upstream provider rejected the request or returned an invalid response",
-                        "code": "PROVIDER_ERROR",
-                        "retryable": False,
-                    },
-                }
-            },
-        },
-        status.HTTP_503_SERVICE_UNAVAILABLE: {
-            "description": "Service Unavailable",
-            "content": {
-                "application/problem+json": {
-                    "schema": {"$ref": "#/components/schemas/ErrorData"},
-                    "example": {
-                        "type": "https://api.example.com/errors/service-unavailable",
-                        "title": "Service Unavailable",
-                        "detail": "The service is temporarily unavailable. Try again later",
-                        "code": "SERVICE_UNAVAILABLE",
-                        "retryable": True,
-                    },
-                }
-            },
-        },
-    },
+    responses=UPSTREAM_PROVIDER_ERROR_RESPONSES,
 )
 @audit(EventCategory.USER_ACTION, event_action="project_delete", capture_args={"project_id"})
 async def delete_project(
