@@ -373,7 +373,7 @@ async def _dispatch_to_ep(
         if runtime_context_additions:
             collision = runtime_context.keys() & runtime_context_additions.keys()
             if collision:
-                msg = "Execution Plane runtime context cannot override execution correlation fields"
+                msg = "Execution Plane runtime context cannot replace execution correlation fields"
                 raise ApplicationError(msg, type="ConfigError", non_retryable=True)
             runtime_context.update(runtime_context_additions)
         message = WorkExecute(

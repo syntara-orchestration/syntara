@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 logger = structlog.stdlib.get_logger(__name__)
 
+_DEFAULT_HTTP_IMAGE = "quay.io/aap/ansible-automation-platform/ao-http-rhel9:devel"
+
 _PLUGIN_SEEDS = (
     (
         "script-python",
@@ -126,24 +128,23 @@ def _resolve_image_reference(name: str, image_env_var: str | None, default: str)
 
 
 def _configured_seeds() -> list[tuple[str, NodeType, str, str, str | None, str, str | None]]:
-    """Enable HTTP only when its approved image has been configured."""
+    """Seed the HTTP Action and prefer the operator-configured workload image."""
     seeds = list(_PLUGIN_SEEDS)
     image_env_var = next(
         (name for name in ("RELATED_IMAGE_AO_HTTP", "RELATED_IMAGE_HTTP_REQUEST") if os.environ.get(name)),
-        None,
+        "RELATED_IMAGE_AO_HTTP",
     )
-    if image_env_var is not None:
-        seeds.append(
-            (
-                "http-request",
-                NodeType.HTTP_REQUEST,
-                "syntara.http-request.http-request",
-                "http-request.yaml",
-                image_env_var,
-                os.environ[image_env_var],
-                None,
-            )
+    seeds.append(
+        (
+            "http-request",
+            NodeType.HTTP_REQUEST,
+            "syntara.http-request.http-request",
+            "http-request.yaml",
+            image_env_var,
+            _DEFAULT_HTTP_IMAGE,
+            None,
         )
+    )
     return seeds
 
 
@@ -231,8 +232,7 @@ async def seed_execution_plane_plugins(session: AsyncSession) -> None:
         },
     )
     await session.exec(statement)
-    if any(row["name"] == "http-request" for row in rows):
-        await _seed_http_credentials(session)
+    await _seed_http_credentials(session)
     await session.commit()
     logger.info("execution_plane_plugins.seeded", count=len(rows))
 

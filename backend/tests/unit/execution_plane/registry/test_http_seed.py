@@ -39,7 +39,7 @@ async def test_http_dependency_assets_are_seeded_in_order_without_committing() -
 @pytest.mark.parametrize(
     ("image_env_var", "http_image"),
     [
-        (None, None),
+        (None, "quay.io/aap/ansible-automation-platform/ao-http-rhel9:devel"),
         ("RELATED_IMAGE_AO_HTTP", "registry.example/ao-http@sha256:" + "a" * 64),
         ("RELATED_IMAGE_HTTP_REQUEST", "registry.example/ao-http@sha256:" + "b" * 64),
     ],
@@ -47,24 +47,21 @@ async def test_http_dependency_assets_are_seeded_in_order_without_committing() -
 async def test_http_seeding_uses_configured_image(
     monkeypatch: pytest.MonkeyPatch,
     image_env_var: str | None,
-    http_image: str | None,
+    http_image: str,
 ) -> None:
     monkeypatch.delenv("RELATED_IMAGE_AO_HTTP", raising=False)
     monkeypatch.delenv("RELATED_IMAGE_HTTP_REQUEST", raising=False)
-    if image_env_var is not None and http_image is not None:
+    if image_env_var is not None:
         monkeypatch.setenv(image_env_var, http_image)
     session = AsyncMock()
     await seeder.seed_execution_plane_plugins(session)
     calls = session.exec.await_args_list
-    assert len(calls) == (6 if http_image else 3)
+    assert len(calls) == 6
     plugin_statement = cast("Any", calls[2].args[0])
     assert plugin_statement.table.name == ExecutionPlanePlugin.__tablename__
     statement = plugin_statement.compile(dialect=postgresql.dialect())  # type: ignore[no-untyped-call]
-    if http_image:
-        assert http_image in statement.params.values()
-        assert "syntara.http-request.http-request" in statement.params.values()
-    else:
-        assert "syntara.http-request.http-request" not in statement.params.values()
+    assert http_image in statement.params.values()
+    assert "syntara.http-request.http-request" in statement.params.values()
     session.commit.assert_awaited_once()
 
 

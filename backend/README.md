@@ -950,8 +950,11 @@ Code quality and coverage are tracked via SonarCloud. SonarCloud analysis runs a
 
 ### HTTP workload registry
 
-`RELATED_IMAGE_AO_HTTP` seeds the HTTP Action, IntegrationType and CredentialRecipes
-using the operator-supplied `ao-http` image reference. The legacy
-`RELATED_IMAGE_HTTP_REQUEST` name remains accepted for existing deployments.
-Reseeding updates the image reference and manifests while preserving registry IDs. See [HTTP registry seeding](../docs/http-container-release.md) for the
-required release inputs and the separate runtime migration requirements.
+`RELATED_IMAGE_AO_HTTP` supplies the HTTP Action image, with the legacy
+`RELATED_IMAGE_HTTP_REQUEST` name accepted for existing deployments. If neither
+is set, seeding uses the development image `quay.io/aap/ansible-automation-platform/ao-http-rhel9:devel`.
+The HTTP Action, IntegrationType and CredentialRecipes are always seeded;
+reseeding updates the image reference and manifests while preserving registry
+IDs. Release deployments should provide the approved image reference. See
+[HTTP registry seeding](../docs/http-container-release.md) for the runtime
+migration requirements.

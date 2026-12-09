@@ -2,8 +2,10 @@
 
 `RELATED_IMAGE_AO_HTTP` supplies the Konflux `ao-http` workload image to built-in
 Action seeding. The legacy `RELATED_IMAGE_HTTP_REQUEST` name is also accepted
-for existing operator deployments. Without either image reference, the HTTP
-Action is not registered.
+for existing operator deployments. If neither image reference is present, the
+development image `quay.io/aap/ansible-automation-platform/ao-http-rhel9:devel`
+is used. The HTTP Action, IntegrationType and CredentialRecipes are always
+registered so HTTP dispatch is available to new workflows.
 
 The packaged Action, HTTP CredentialRecipes and its Execution Plane registry
 IntegrationType must match the HTTP step container. That registry
@@ -12,9 +14,10 @@ Syntara integration instance. Registry records are seeded together. Reseeding
 updates the configured image reference and manifests while preserving registry
 IDs.
 
-Release integration requires the operator to forward the `ao-http` image from
-its bundle into the backend migration job. Supply the approved image reference;
-this change does not supply a placeholder digest or mutable tag.
+Release integration should have the operator forward the approved `ao-http`
+image from its bundle into the backend migration job. The development tag is a
+fallback for development environments; release deployments should supply their
+approved image reference.
 
 ## Dispatch and credentials
 
