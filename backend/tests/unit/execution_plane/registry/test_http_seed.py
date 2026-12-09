@@ -11,7 +11,7 @@ from syntara.execution_plane.registry.models import ExecutionPlanePlugin
 
 
 def test_http_action_matches_container_identity(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", "registry.example/http:test")
+    monkeypatch.setenv("RELATED_IMAGE_AO_HTTP", "registry.example/ao-http:test")
     manifest = seeder._load_manifest("http-request.yaml", "http-request")
     assert manifest["spec"]["integrationType"] == "syntara.http"
     assert any(seed[2] == "syntara.http-request.http-request" for seed in seeder._configured_seeds())
@@ -36,12 +36,23 @@ async def test_http_dependency_assets_are_seeded_in_order_without_committing() -
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("http_image", [None, "registry.example/http@sha256:" + "a" * 64])
-async def test_http_seeding_is_opt_in(monkeypatch: pytest.MonkeyPatch, http_image: str | None) -> None:
-    if http_image is None:
-        monkeypatch.delenv("RELATED_IMAGE_HTTP_REQUEST", raising=False)
-    else:
-        monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", http_image)
+@pytest.mark.parametrize(
+    ("image_env_var", "http_image"),
+    [
+        (None, None),
+        ("RELATED_IMAGE_AO_HTTP", "registry.example/ao-http@sha256:" + "a" * 64),
+        ("RELATED_IMAGE_HTTP_REQUEST", "registry.example/ao-http@sha256:" + "b" * 64),
+    ],
+)
+async def test_http_seeding_uses_configured_image(
+    monkeypatch: pytest.MonkeyPatch,
+    image_env_var: str | None,
+    http_image: str | None,
+) -> None:
+    monkeypatch.delenv("RELATED_IMAGE_AO_HTTP", raising=False)
+    monkeypatch.delenv("RELATED_IMAGE_HTTP_REQUEST", raising=False)
+    if image_env_var is not None and http_image is not None:
+        monkeypatch.setenv(image_env_var, http_image)
     session = AsyncMock()
     await seeder.seed_execution_plane_plugins(session)
     calls = session.exec.await_args_list
@@ -55,3 +66,17 @@ async def test_http_seeding_is_opt_in(monkeypatch: pytest.MonkeyPatch, http_imag
     else:
         assert "syntara.http-request.http-request" not in statement.params.values()
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_http_seeding_prefers_konflux_image_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RELATED_IMAGE_AO_HTTP", "registry.example/ao-http:canonical")
+    monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", "registry.example/ao-http:legacy")
+    session = AsyncMock()
+
+    await seeder.seed_execution_plane_plugins(session)
+
+    plugin_statement = cast("Any", session.exec.await_args_list[2].args[0])
+    statement = plugin_statement.compile(dialect=postgresql.dialect())  # type: ignore[no-untyped-call]
+    assert "registry.example/ao-http:canonical" in statement.params.values()
+    assert "registry.example/ao-http:legacy" not in statement.params.values()

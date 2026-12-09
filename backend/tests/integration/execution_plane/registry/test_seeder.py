@@ -21,8 +21,9 @@ async def test_http_seed_installs_dependencies_and_updates_configured_image(
 ) -> None:
     from syntara.execution_plane.registry.models import ExecutionPlaneCredentialRecipe, ExecutionPlaneIntegrationType
 
-    for name in ("SCRIPT_PYTHON", "SCRIPT_BASH", "HTTP_REQUEST"):
+    for name in ("SCRIPT_PYTHON", "SCRIPT_BASH"):
         monkeypatch.setenv(f"RELATED_IMAGE_{name}", _reference("registry.example/workload", "a"))
+    monkeypatch.setenv("RELATED_IMAGE_AO_HTTP", _reference("registry.example/workload", "a"))
     await seeder.seed_execution_plane_plugins(test_db_session)
     first = (
         await test_db_session.exec(select(ExecutionPlanePlugin).where(ExecutionPlanePlugin.name == "http-request"))
@@ -33,7 +34,7 @@ async def test_http_seed_installs_dependencies_and_updates_configured_image(
     first.manifest = pinned_manifest
     test_db_session.add(first)
     await test_db_session.commit()
-    monkeypatch.setenv("RELATED_IMAGE_HTTP_REQUEST", _reference("registry.example/workload", "c"))
+    monkeypatch.setenv("RELATED_IMAGE_AO_HTTP", _reference("registry.example/workload", "c"))
     await seeder.seed_execution_plane_plugins(test_db_session)
     second = (
         await test_db_session.exec(select(ExecutionPlanePlugin).where(ExecutionPlanePlugin.name == "http-request"))

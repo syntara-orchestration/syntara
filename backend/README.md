@@ -950,7 +950,8 @@ Code quality and coverage are tracked via SonarCloud. SonarCloud analysis runs a
 
 ### HTTP workload registry
 
-`RELATED_IMAGE_HTTP_REQUEST` optionally seeds the HTTP Action, IntegrationType
-and bearer CredentialRecipe using the operator-supplied image reference.
+`RELATED_IMAGE_AO_HTTP` seeds the HTTP Action, IntegrationType and CredentialRecipes
+using the operator-supplied `ao-http` image reference. The legacy
+`RELATED_IMAGE_HTTP_REQUEST` name remains accepted for existing deployments.
 Reseeding updates the image reference and manifests while preserving registry IDs. See [HTTP registry seeding](../docs/http-container-release.md) for the
 required release inputs and the separate runtime migration requirements.

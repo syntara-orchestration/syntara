@@ -1,9 +1,9 @@
 # HTTP Execution Plane Action
 
-`RELATED_IMAGE_HTTP_REQUEST` opts the HTTP Action into built-in Action seeding.
-Set it to the workload image reference supplied by the operator. Without this
-input, the HTTP Action is not registered. Python and Bash keep their existing
-image override and fallback behavior.
+`RELATED_IMAGE_AO_HTTP` supplies the Konflux `ao-http` workload image to built-in
+Action seeding. The legacy `RELATED_IMAGE_HTTP_REQUEST` name is also accepted
+for existing operator deployments. Without either image reference, the HTTP
+Action is not registered.
 
 The packaged Action, HTTP CredentialRecipes and its Execution Plane registry
 IntegrationType must match the HTTP step container. That registry
@@ -12,8 +12,8 @@ Syntara integration instance. Registry records are seeded together. Reseeding
 updates the configured image reference and manifests while preserving registry
 IDs.
 
-Release integration requires the operator to forward the HTTP image from its
-bundle into the backend migration job. Supply the approved image reference;
+Release integration requires the operator to forward the `ao-http` image from
+its bundle into the backend migration job. Supply the approved image reference;
 this change does not supply a placeholder digest or mutable tag.
 
 ## Dispatch and credentials
@@ -137,7 +137,8 @@ inputs rather than reporting optional infrastructure skips as acceptance. It
 needs an existing seeded deployment and does not provision one. Run it manually
 or from the deployment pipeline that provisions the test environment.
 
-The local EP E2E runner imports `RELATED_IMAGE_HTTP_REQUEST` into kind using
+The local EP E2E runner imports `RELATED_IMAGE_AO_HTTP` (or the legacy
+`RELATED_IMAGE_HTTP_REQUEST`) into kind using
 its exact digest. Configure the same image reference in the AO deployment
 before seeding the HTTP Action. Registry authentication must permit `podman
 pull` of that reference. `E2E_HTTP_REQUIRED=1` also requires this image when

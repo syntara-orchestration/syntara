@@ -128,15 +128,19 @@ def _resolve_image_reference(name: str, image_env_var: str | None, default: str)
 def _configured_seeds() -> list[tuple[str, NodeType, str, str, str | None, str, str | None]]:
     """Enable HTTP only when its approved image has been configured."""
     seeds = list(_PLUGIN_SEEDS)
-    if os.environ.get("RELATED_IMAGE_HTTP_REQUEST"):
+    image_env_var = next(
+        (name for name in ("RELATED_IMAGE_AO_HTTP", "RELATED_IMAGE_HTTP_REQUEST") if os.environ.get(name)),
+        None,
+    )
+    if image_env_var is not None:
         seeds.append(
             (
                 "http-request",
                 NodeType.HTTP_REQUEST,
                 "syntara.http-request.http-request",
                 "http-request.yaml",
-                "RELATED_IMAGE_HTTP_REQUEST",
-                os.environ["RELATED_IMAGE_HTTP_REQUEST"],
+                image_env_var,
+                os.environ[image_env_var],
                 None,
             )
         )
