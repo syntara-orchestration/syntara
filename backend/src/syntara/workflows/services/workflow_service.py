@@ -203,16 +203,8 @@ def _has_blocking_publish_findings(
     definition_findings: list[ValidationFinding],
     subworkflow_findings: list[ValidationFinding],
 ) -> bool:
-    """Allow only advisory Sub-workflow warnings to pass the publish gate.
-
-    Definition findings of any severity and Sub-workflow errors block. The Sub-workflow
-    validator currently emits advisory warnings for ``parameters.workflow_id`` and
-    ``outputs.*``. Keep that set aligned with the Builder's ``mapFindings`` allowlist;
-    required-input findings are errors and block publish.
-    """
-    return bool(definition_findings) or any(
-        finding.severity == ValidationSeverity.error for finding in subworkflow_findings
-    )
+    """Require clean definition and Sub-workflow validation before publishing."""
+    return bool(definition_findings) or bool(subworkflow_findings)
 
 
 class WorkflowConvertResourceMixin(ConvertResourceMixin):
@@ -2160,11 +2152,6 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if stale_tool_findings:
             stale_msg = "; ".join(f.message for f in stale_tool_findings)
             warning = "; ".join(filter(None, [warning, stale_msg]))
-
-        subworkflow_warning_messages = [
-            finding.message for finding in subworkflow_findings if finding.severity == ValidationSeverity.warning
-        ]
-        warning = "; ".join(filter(None, [warning, *subworkflow_warning_messages]))
 
         affected_parent_names = await self._get_workflow_names_for_audit(
             affected_parent_ids,

@@ -630,7 +630,7 @@ describe('useWorkflowVerification', () => {
         fieldPath: 'outputs.release.tag',
       },
     ])(
-      'keeps advisory Sub-workflow warning at $fieldPath visible but allows publish validation to continue',
+      'blocks publish when a known Sub-workflow reference is invalid at $fieldPath',
       async ({ message, fieldPath }) => {
         mockGetState.mockReturnValue({
           ...workflowState,
@@ -652,7 +652,7 @@ describe('useWorkflowVerification', () => {
               {
                 message,
                 node_id: 'child-step',
-                severity: 'warning',
+                severity: 'error',
                 field_path: fieldPath,
               },
             ],
@@ -674,14 +674,13 @@ describe('useWorkflowVerification', () => {
                 message,
                 nodeId: 'child-step',
                 nodeName: 'Invoke child',
-                severity: 'warning',
+                severity: 'error',
                 fieldPath,
-                blocksPublish: false,
               },
             ],
           })
-          expect(mockSetValidationErrorCount).toHaveBeenCalledWith(0)
-          expect(onValid).toHaveBeenCalledOnce()
+          expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+          expect(onValid).not.toHaveBeenCalled()
         })
       }
     )

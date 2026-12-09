@@ -1,4 +1,4 @@
-import { ActivityTypeEnum, type WorkflowAPI } from '@syntara/contracts'
+import type { WorkflowAPI } from '@syntara/contracts'
 import { useCallback, useState } from 'react'
 
 import { workflowFetchClient } from '../../client'
@@ -40,23 +40,12 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
     const nodeId = f.node_id ?? null
     const nodeName = lookupNodeName(nodeId)
     const fieldPath = f.field_path ?? null
-    const activity = nodeId
-      ? useWorkflowStore.getState().currentWorkflow?.workflow?.activities?.find((item) => item.id === nodeId)
-      : undefined
-    // Match the backend publish gate: only current Sub-workflow warnings at workflow_id
-    // and outputs.* are advisory. Keep this allowlist aligned with _has_blocking_publish_findings;
-    // required-input findings are errors and block.
-    const isAdvisorySubworkflowWarning =
-      severity === 'warning' &&
-      activity?.type === ActivityTypeEnum.SUB_WORKFLOW &&
-      (fieldPath === 'parameters.workflow_id' || fieldPath?.startsWith('outputs.'))
     return {
       message: formatValidationFindingMessage(f.message, nodeId, nodeName),
       nodeId,
       nodeName,
       severity,
       fieldPath,
-      ...(isAdvisorySubworkflowWarning ? { blocksPublish: false } : {}),
     }
   })
 }

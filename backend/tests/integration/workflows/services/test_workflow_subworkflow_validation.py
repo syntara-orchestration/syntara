@@ -806,13 +806,13 @@ async def test_declared_output_references_in_script_code_are_validated(
     findings = await validate_subworkflow_project_references(test_db_session, parent_definition, test_project_id)
 
     assert len(findings) == 1
-    assert findings[0].severity == ValidationSeverity.warning
+    assert findings[0].severity == ValidationSeverity.error
     assert findings[0].node_id == "call_child"
     assert findings[0].field_path == "outputs.release.tag"
 
 
 @pytest.mark.asyncio
-async def test_undeclared_child_output_references_each_produce_warnings(
+async def test_undeclared_child_output_references_each_produce_errors(
     test_db_session: AsyncSession,
     test_user: User,
     test_project_id: UUID,
@@ -847,7 +847,7 @@ async def test_undeclared_child_output_references_each_produce_warnings(
     )
 
     assert len(findings) == 2
-    assert all(finding.severity == ValidationSeverity.warning for finding in findings)
+    assert all(finding.severity == ValidationSeverity.error for finding in findings)
     assert [finding.message for finding in findings] == [
         "Parent references child output 'removed_a.value' which is not declared by the selected Subworkflow Trigger",
         "Parent references child output 'removed_b' which is not declared by the selected Subworkflow Trigger",
@@ -860,7 +860,7 @@ async def test_undeclared_child_output_references_each_produce_warnings(
 
 
 @pytest.mark.asyncio
-async def test_undeclared_child_output_warning_does_not_block_publish(
+async def test_undeclared_child_output_error_on_save_blocks_publish(
     test_db_session: AsyncSession,
     test_user: User,
     test_project_id: UUID,
@@ -897,20 +897,19 @@ async def test_undeclared_child_output_warning_does_not_block_publish(
             project_id=test_project_id,
         )
 
-        assert validation_result.error_count == 0
-        assert validation_result.warning_count == 1
+        assert validation_result.error_count == 1
+        assert validation_result.warning_count == 0
         assert validation_result.findings[0].message == (
             "Parent references child output 'removed_step.value' which is not declared "
             "by the selected Subworkflow Trigger"
         )
 
-        published_workflow, published_version, warning = await service.publish_workflow_version(
-            workflow_id=parent.id,
-            version=version.version,
-        )
+        with pytest.raises(WorkflowPublishValidationError) as exc_info:
+            await service.publish_workflow_version(workflow_id=parent.id, version=version.version)
 
-    assert published_workflow.published_version_id == published_version.id
-    assert "Parent references child output 'removed_step.value' which is not declared" in warning
+    assert exc_info.value.validation_result.error_count == 1
+    assert exc_info.value.validation_result.findings[0].field_path == "outputs.removed_step.value"
+    assert parent.published_version_id is None
 
 
 @pytest.mark.asyncio
@@ -987,7 +986,7 @@ async def test_composed_child_output_schema_applies_any_of_and_all_of_constraint
     )
 
     assert len(findings) == 1
-    assert findings[0].severity == ValidationSeverity.warning
+    assert findings[0].severity == ValidationSeverity.error
     assert findings[0].field_path == "outputs.payload.undeclared"
 
 
@@ -1102,7 +1101,7 @@ async def test_array_child_output_paths_follow_item_schema(
         "outputs.artifacts.0.tag",
         "outputs.artifacts.url",
     ]
-    assert all(finding.severity == ValidationSeverity.warning for finding in findings)
+    assert all(finding.severity == ValidationSeverity.error for finding in findings)
 
 
 @pytest.mark.asyncio
@@ -1238,7 +1237,7 @@ async def test_parent_subworkflow_input_rejects_incompatible_upstream_declared_o
         ("published", "child_entry", "manual_trigger", "child_entry", "parameters.trigger_node_id"),
     ],
 )
-async def test_unavailable_child_invocation_severity_controls_publishability(
+async def test_unavailable_child_invocation_errors_on_save_and_blocks_publish(
     test_db_session: AsyncSession,
     test_user: User,
     test_project_id: UUID,
@@ -1287,24 +1286,17 @@ async def test_unavailable_child_invocation_severity_controls_publishability(
 
         assert version is not None
         assert parent.has_validation_issues is True
-        expected_severity = ValidationSeverity.warning if child_state == "unpublished" else ValidationSeverity.error
-        assert validation_result.error_count == int(expected_severity == ValidationSeverity.error)
-        assert validation_result.warning_count == int(expected_severity == ValidationSeverity.warning)
-        assert validation_result.findings[0].severity == expected_severity
+        assert validation_result.error_count == 1
+        assert validation_result.warning_count == 0
+        assert validation_result.findings[0].severity == ValidationSeverity.error
         assert validation_result.findings[0].field_path == expected_field_path
 
-        if child_state == "unpublished":
-            published_workflow, published_version, warning = await service.publish_workflow_version(
-                workflow_id=parent.id,
-                version=version.version,
-            )
-            assert published_workflow.published_version_id == published_version.id
-            assert "has no published version" in warning
-        else:
-            with pytest.raises(WorkflowPublishValidationError) as exc_info:
-                await service.publish_workflow_version(workflow_id=parent.id, version=version.version)
-            assert exc_info.value.validation_result.error_count == 1
-            assert exc_info.value.validation_result.findings[0].field_path == expected_field_path
+        with pytest.raises(WorkflowPublishValidationError) as exc_info:
+            await service.publish_workflow_version(workflow_id=parent.id, version=version.version)
+
+    assert exc_info.value.validation_result.error_count == 1
+    assert exc_info.value.validation_result.findings[0].field_path == expected_field_path
+    assert parent.published_version_id is None
 
 
 @pytest.mark.asyncio

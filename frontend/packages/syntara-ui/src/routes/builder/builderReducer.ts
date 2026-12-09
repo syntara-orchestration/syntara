@@ -15,7 +15,7 @@ export type ValidationError = {
   nodeName?: string
   severity?: ValidationSeverity
   fieldPath?: string | null
-  /** Explicitly false only for advisory findings, such as Sub-workflow contract warnings. */
+  /** Explicitly false only when the validation policy classifies this finding as advisory. */
   blocksPublish?: boolean
 }
 

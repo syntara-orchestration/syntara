@@ -371,7 +371,7 @@ def _validate_target_workflow(
     if selected_version_id is None:
         return [
             ValidationFinding(
-                severity=ValidationSeverity.warning,
+                severity=ValidationSeverity.error,
                 category=ValidationCategory.invalid_reference,
                 message="The selected child workflow has no published version",
                 node_id=node_id,
@@ -407,7 +407,7 @@ def _validate_target_workflow(
     findings.extend(
         [
             ValidationFinding(
-                severity=ValidationSeverity.warning,
+                severity=ValidationSeverity.error,
                 category=ValidationCategory.invalid_reference,
                 message=(
                     f"Parent references child output '{'.'.join(path)}' which is not declared "
@@ -462,9 +462,10 @@ async def validate_subworkflow_project_references(
 ) -> list[ValidationFinding]:
     """Validate child targets, declared outputs, required inputs, and compatible input mappings.
 
-    Missing required inputs, invalid child references, and incompatible mapped types are
-    errors. Unpublished children and undeclared outputs are warnings because their impact can
-    depend on later publication or runtime contract changes.
+    Missing required inputs, unpublished children, undeclared outputs, invalid child references,
+    and incompatible mapped types are errors. Saving drafts with these findings remains allowed;
+    publishing and Builder runs are blocked until the known contract issues are fixed. Runtime
+    checks still protect published parents when a child changes after publication.
     """
     nodes = workflow_definition.get("nodes", [])
     if not isinstance(nodes, list):
