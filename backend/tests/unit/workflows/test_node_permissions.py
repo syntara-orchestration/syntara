@@ -66,6 +66,47 @@ def test_missing_allow_has_no_policy_attribution():
     assert node_kind_denial("script", "payments", _result(allowed=True)) is None
 
 
+@pytest.mark.parametrize(
+    ("second_scope", "second_project", "is_project_scoped"),
+    [("project", "payments", True), ("any", None, False), ("project", None, False), (None, None, False)],
+)
+async def test_import_denial_qualifies_only_when_every_denied_type_is_project_scoped(
+    second_scope: str | None, second_project: str | None, *, is_project_scoped: bool
+) -> None:
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    results = []
+    for identifier, scope, project in [("script", "project", "payments"), ("wait", second_scope, second_project)]:
+        if scope is None:
+            results.append(_result())
+            continue
+        result = _result(
+            denied=True,
+            identifier=identifier,
+            policies=[{"name": identifier, "scope": scope, "project": project}],
+        )
+        result.denying_statements = (identifier,)
+        results.append(result)
+    with (
+        patch("syntara.workflows.node_permissions.authorize", AsyncMock(side_effect=results)),
+        patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch"),
+        pytest.raises(NodeKindWriteDeniedError) as raised,
+    ):
+        await check_node_kind_write_permission(
+            db,
+            MagicMock(),
+            user,
+            [{"nodes": [{"type": "script"}, {"type": "wait"}]}],
+            project_id=uuid4(),
+            operation="import workflow",
+            is_import=True,
+        )
+    request = Request({"type": "http", "scheme": "https", "server": ("test", 443), "path": "/workflows", "headers": []})
+    response = node_kind_write_denied_handler(request, raised.value)
+    assert json.loads(bytes(response.body))["is_project_scoped"] is is_project_scoped
+
+
 @pytest.mark.parametrize("kind", sorted(NODE_KINDS))
 async def test_every_kind_is_checked_once_and_audited_without_public_policy_details(kind):
     db = AsyncMock()

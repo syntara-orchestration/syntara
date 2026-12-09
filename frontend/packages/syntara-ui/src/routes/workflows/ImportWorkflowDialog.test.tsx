@@ -302,6 +302,25 @@ describe('ImportWorkflowDialog', () => {
     })
   })
 
+  it('shows the project-scoped refusal when the server denies the import', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValue({ error: { code: 'NODE_KIND_WRITE_DENIED', is_project_scoped: true } })
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const validContent = JSON.stringify({ triggers: [], nodes: [{ id: 'n1', type: 'action' }], edges: [] })
+    const file = new File([validContent], 'wf.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+    await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
+
+    await waitFor(() => {
+      expect(mockShowError).toHaveBeenCalledWith({
+        title: 'Cannot import as a new workflow',
+        description: "Your assigned policies don't allow you to write one or more steps in this project.",
+      })
+    })
+  })
+
   it('shows friendly message when API returns a name conflict', async () => {
     const user = userEvent.setup()
     mockPost.mockResolvedValue({

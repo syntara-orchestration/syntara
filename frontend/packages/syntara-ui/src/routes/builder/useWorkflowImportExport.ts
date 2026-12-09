@@ -5,6 +5,7 @@ import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../stores/workflowStoreTypes'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { downloadWorkflowDefinition, parseWorkflowFile, validateFileSize } from '../../utils/downloadWorkflowExport'
+import { NEW_WORKFLOW_IMPORT_DENIED_TITLE } from '../workflows/importWorkflowErrors'
 
 import type { BuilderAction } from './builderReducer'
 import type { EdgeConnection } from './types/edge'
@@ -104,7 +105,7 @@ export function useWorkflowImportExport({
           if (isNew) {
             const refusal = getImportRefusal?.(pendingData) ?? null
             if (refusal) {
-              showError({ title: 'Cannot import into this workflow', description: refusal })
+              showError({ title: NEW_WORKFLOW_IMPORT_DENIED_TITLE, description: refusal })
               return
             }
             applyImportToCanvas(pendingData, dispatch, markDirty, showError)
