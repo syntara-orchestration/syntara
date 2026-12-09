@@ -149,7 +149,8 @@ _BOOTSTRAP_TEST_PASSWORD = "BootstrapResync1!"  # noqa: S105
 @pytest.mark.asyncio
 async def test_seed_preserves_legacy_password_without_fingerprint() -> None:
     """Pre-upgrade operator passwords must survive when no fingerprint was stored."""
-    stale_hash = "stale-hash-from-failed-deployment"
+    operator_password = "OperatorChanged1!"  # noqa: S105
+    stored_hash = hash_password(operator_password)
     admin = User(
         id=uuid4(),
         username=BOOTSTRAP_ADMIN_USERNAME,
@@ -157,15 +158,49 @@ async def test_seed_preserves_legacy_password_without_fingerprint() -> None:
         email="admin@example.com",
         is_enabled=True,
         is_builtin=True,
-        password_hash=stale_hash,
+        password_hash=stored_hash,
     )
     session = _mock_seed_session(admin=admin)
 
     with patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD):
         await _run_seed(session)
 
-    assert admin.password_hash == stale_hash
+    assert admin.password_hash == stored_hash
+    assert verify_password(operator_password, admin.password_hash)
     assert "bootstrap_admin_secret_fingerprint" not in admin.preferences
+
+
+@pytest.mark.asyncio
+async def test_seed_resyncs_legacy_row_with_malformed_hash_and_no_fingerprint() -> None:
+    """Incomplete seeds (null/malformed hash) must align to the mounted secret."""
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash="stale-hash-from-failed-deployment",  # noqa: S106
+    )
+    session = _mock_seed_session(admin=admin)
+
+    async def _apply_resync(_session: object, user: User, secret: str) -> None:
+        user.password_hash = hash_password(secret)
+
+    mock_effects = AsyncMock(side_effect=_apply_resync)
+
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _run_seed(session)
+
+    mock_effects.assert_awaited_once()
+    assert admin.password_hash is not None
+    assert verify_password(_BOOTSTRAP_TEST_PASSWORD, admin.password_hash)
 
 
 @pytest.mark.asyncio

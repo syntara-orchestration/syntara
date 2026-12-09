@@ -318,7 +318,7 @@ async def _seed_assignments_and_admin(
     await session.commit()
 
 
-async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: PLR0911
+async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR0911
     session: AsyncSession,
     admin_user: User,
 ) -> None:
@@ -332,6 +332,22 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: PLR0911
     if stored_marker is None:
         if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
             await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
+            return
+        if not _bootstrap_admin_password_hash_is_usable(admin_user.password_hash):
+            if not _bootstrap_admin_secret_complexity_ok(secret_password):
+                logger.warning(
+                    "Bootstrap admin password resync skipped — mounted secret does not meet "
+                    "complexity requirements. Update the secret file or run "
+                    "'automation-orchestrator-admin reset-password'.",
+                    user_id=str(admin_user.id),
+                )
+                return
+            await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
+            logger.info(
+                "Resynced bootstrap admin password from current secret",
+                user_id=str(admin_user.id),
+                reason="missing_or_malformed_password_hash",
+            )
             return
         logger.warning(
             "Bootstrap admin password does not match the mounted secret and no deployment "
@@ -536,29 +552,76 @@ def _bootstrap_admin_password_verifies(plain: str, stored_hash: str | None) -> b
         return False
 
 
-def _admin_password_path_is_readable_regular_file(path: Path, configured_path: str) -> bool:
-    """Return whether ``path`` is a non-symlink regular file suitable for reading."""
+def _bootstrap_admin_password_hash_is_usable(stored_hash: str | None) -> bool:
+    """Return whether *stored_hash* is a well-formed Argon2 digest suitable for login."""
+    if stored_hash is None:
+        return False
+    from argon2 import PasswordHasher  # noqa: PLC0415
+    from argon2.exceptions import InvalidHashError  # noqa: PLC0415
+
+    try:
+        PasswordHasher().check_needs_rehash(stored_hash)
+    except InvalidHashError:
+        return False
+    return True
+
+
+def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | None:  # noqa: PLR0911
+    """Return the regular file to read for the configured admin password path.
+
+    Kubernetes and similar secret mounts expose each key as a symlink into a
+    ``..data`` directory. Resolve when the configured path is a symlink,
+    but reject targets that escape the mount directory (path traversal).
+    """
     if not path.exists():
         logger.warning("Admin password file not found", path=configured_path)
-        return False
+        return None
     try:
         file_stat = os.lstat(path)
     except OSError:
         logger.warning("Admin password file is not readable", path=configured_path)
-        return False
+        return None
+
+    read_path = path
     if stat.S_ISLNK(file_stat.st_mode):
-        logger.warning(
-            "Admin password path must be a regular file, not a symlink",
-            path=configured_path,
-        )
-        return False
-    if not stat.S_ISREG(file_stat.st_mode):
+        try:
+            read_path = path.resolve(strict=True)
+        except OSError:
+            logger.warning("Admin password symlink target is not readable", path=configured_path)
+            return None
+        anchor = path.parent.resolve()
+        data_root = anchor / "..data"
+        if not read_path.is_relative_to(anchor):
+            logger.warning(
+                "Admin password symlink resolves outside the mount directory",
+                path=configured_path,
+            )
+            return None
+        if not read_path.is_relative_to(data_root):
+            logger.warning(
+                "Admin password symlink must resolve under the ..data directory",
+                path=configured_path,
+            )
+            return None
+        try:
+            target_stat = os.lstat(read_path)
+        except OSError:
+            logger.warning("Admin password file is not readable", path=configured_path)
+            return None
+        if not stat.S_ISREG(target_stat.st_mode):
+            logger.warning(
+                "Admin password path must resolve to a regular file",
+                path=configured_path,
+            )
+            return None
+    elif not stat.S_ISREG(file_stat.st_mode):
         logger.warning(
             "Admin password path must be a regular file",
             path=configured_path,
         )
-        return False
-    return True
+        return None
+
+    return read_path
 
 
 def _read_admin_password_plain() -> str | None:
@@ -578,10 +641,11 @@ def _read_admin_password_plain() -> str | None:
         return None
 
     path = Path(password_path)
-    if not _admin_password_path_is_readable_regular_file(path, password_path):
+    read_path = _admin_password_file_for_read(path, password_path)
+    if read_path is None:
         return None
 
-    password = path.read_text().strip()
+    password = read_path.read_text().strip()
     if not password:
         logger.warning("Admin password file is empty", path=password_path)
         return None

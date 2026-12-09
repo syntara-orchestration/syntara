@@ -354,11 +354,28 @@ async def test_maybe_resync_upgrades_legacy_hmac_marker_to_argon2() -> None:
     assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, upgraded)
 
 
-def test_read_admin_password_plain_rejects_symlink(tmp_path) -> None:
-    real_file = tmp_path / "admin-password"
+def test_read_admin_password_plain_reads_kubernetes_style_symlink(tmp_path) -> None:
+    """Secret mounts expose the key as a symlink under the same directory."""
+    data_dir = tmp_path / "..data"
+    data_dir.mkdir()
+    real_file = data_dir / "admin-password"
     real_file.write_text(_TEST_PASSWORD, encoding="utf-8")
-    symlink_path = tmp_path / "admin-password-link"
+    symlink_path = tmp_path / "admin-password"
     symlink_path.symlink_to(real_file)
+
+    mock_settings = MagicMock()
+    mock_settings.admin_password_path = str(symlink_path)
+    with patch("syntara.authz.seed.get_settings", return_value=mock_settings):
+        assert _read_admin_password_plain() == _TEST_PASSWORD
+
+
+def test_read_admin_password_plain_rejects_symlink_outside_mount(tmp_path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    escaped = outside / "leaked-password"
+    escaped.write_text(_TEST_PASSWORD, encoding="utf-8")
+    symlink_path = tmp_path / "admin-password"
+    symlink_path.symlink_to(escaped)
 
     mock_settings = MagicMock()
     mock_settings.admin_password_path = str(symlink_path)
