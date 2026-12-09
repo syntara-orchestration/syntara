@@ -26,6 +26,14 @@ from syntara.workflow_runtime.engines.temporal.dynamic_workflow import Orchestra
 
 logger = structlog.stdlib.get_logger(__name__)
 
+_SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
+_SPLIT_SCRIPT_NODE_TYPES = frozenset({"script_python", "script_bash"})
+
+
+def _is_async_activity_already_closed(error: RPCError) -> bool:
+    message = str(error).lower()
+    return "not found" in message or "workflow execution already completed" in message
+
 
 class TemporalExecutionService:
     """Service for managing workflow executions."""
@@ -102,7 +110,7 @@ class TemporalExecutionService:
         Example:
             >>> service = TemporalExecutionService(client)
             >>> result = await service.start_workflow(
-            ...     workflow_def={'schema_version': '2.0.0', 'triggers': [...], 'nodes': [...], 'edges': [...]},
+            ...     workflow_def={'schema_version': '2.1.0', 'triggers': [...], 'nodes': [...], 'edges': [...]},
             ...     workflow_name='my-workflow',
             ...     input_data={'user_id': 123}
             ... )
@@ -116,12 +124,24 @@ class TemporalExecutionService:
             # Validate V2 workflow structure (basic check)
             logger.info("Validating V2 workflow definition", workflow_name=workflow_name)
             schema_version = workflow_def.get("schema_version")
-            if schema_version != "2.0.0":
+            if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
                 msg = (
                     f"Unsupported schema_version: {schema_version}. "
-                    "Only V2 workflows (schema_version=2.0.0) are supported."
+                    "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
                 )
                 raise SafeValueError(msg)  # noqa: TRY301
+
+            for node in workflow_def.get("nodes", []):
+                node_type = node.get("type")
+                if node_type == "script":
+                    msg = (
+                        "Unsupported node type 'script' in workflow definition. "
+                        "Use 'script_python' or 'script_bash' instead."
+                    )
+                    raise SafeValueError(msg)  # noqa: TRY301
+                if schema_version == "2.0.0" and node_type in _SPLIT_SCRIPT_NODE_TYPES:
+                    msg = f"Node type '{node_type}' requires schema_version=2.1.0; current schema_version=2.0.0."
+                    raise SafeValueError(msg)  # noqa: TRY301
 
             if not workflow_def.get("triggers"):
                 msg = "V2 workflow must have at least one trigger"
@@ -215,7 +235,7 @@ class TemporalExecutionService:
             logger.info("Workflow cancelled successfully", temporal_workflow_id=temporal_workflow_id)
 
         except RPCError as e:
-            if "not found" in str(e).lower():
+            if _is_async_activity_already_closed(e):
                 logger.info(
                     "Workflow already completed, cancel is a no-op",
                     temporal_workflow_id=temporal_workflow_id,
@@ -253,7 +273,7 @@ class TemporalExecutionService:
             )
 
         except RPCError as e:
-            if "not found" in str(e).lower():
+            if _is_async_activity_already_closed(e):
                 logger.warning(
                     "Async activity already completed or timed out (idempotent no-op)",
                     activity_id=activity_id,
@@ -296,7 +316,7 @@ class TemporalExecutionService:
             )
 
         except RPCError as e:
-            if "not found" in str(e).lower():
+            if _is_async_activity_already_closed(e):
                 logger.warning(
                     "Async activity already completed or timed out (idempotent no-op)",
                     activity_id=activity_id,
@@ -305,6 +325,47 @@ class TemporalExecutionService:
                 return
             logger.exception(
                 "Failed to fail async activity",
+                activity_id=activity_id,
+                temporal_workflow_id=temporal_workflow_id,
+            )
+            raise
+
+    async def report_cancellation_async_activity(
+        self,
+        temporal_workflow_id: str,
+        activity_id: str,
+    ) -> None:
+        """Report cancellation for an async-completion activity.
+
+        Args:
+            temporal_workflow_id: Temporal workflow ID.
+            activity_id: Activity ID from workflow definition.
+
+        """
+        try:
+            handle = self.temporal_client.get_async_activity_handle(
+                workflow_id=temporal_workflow_id,
+                run_id=None,
+                activity_id=activity_id,
+            )
+            await handle.report_cancellation()
+
+            logger.info(
+                "Async activity cancellation reported",
+                activity_id=activity_id,
+                temporal_workflow_id=temporal_workflow_id,
+            )
+
+        except RPCError as e:
+            if _is_async_activity_already_closed(e):
+                logger.warning(
+                    "Async activity already closed; cancellation report is a no-op",
+                    activity_id=activity_id,
+                    temporal_workflow_id=temporal_workflow_id,
+                )
+                return
+            logger.exception(
+                "Failed to report async activity cancellation",
                 activity_id=activity_id,
                 temporal_workflow_id=temporal_workflow_id,
             )

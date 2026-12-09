@@ -72,6 +72,10 @@ export interface paths {
     /**
      * Update integration
      * @description Update an integration.
+     *
+     *     OpenShift updates to cluster-synchronized fields require Execution Plane acceptance
+     *     before persistence. A protected default cluster returns 409; unavailability returns
+     *     503. Both failures leave the integration unchanged.
      */
     patch: operations['update_integration']
     trace?: never
@@ -398,7 +402,7 @@ export interface components {
      * @description Type of external integration.
      * @enum {string}
      */
-    IntegrationType: 'mcp_server' | 'llm_provider' | 'ansible_automation_platform'
+    IntegrationType: 'mcp_server' | 'llm_provider' | 'ansible_automation_platform' | 'openshift'
     /**
      * IntegrationStatus
      * @description Validation status of an integration.
@@ -480,6 +484,7 @@ export interface components {
         | components['schemas']['MCPServerConfigurationInput']
         | components['schemas']['LLMProviderConfiguration']
         | components['schemas']['AAPConfiguration']
+        | components['schemas']['OpenShiftConfiguration']
       /**
        * Management Credential Id
        * @description Optional credential for admin operations
@@ -602,6 +607,7 @@ export interface components {
             | components['schemas']['MCPServerConfigurationInput']
             | components['schemas']['LLMProviderConfiguration']
             | components['schemas']['AAPConfiguration']
+            | components['schemas']['OpenShiftConfiguration']
           )
         | null
       /**
@@ -639,6 +645,7 @@ export interface components {
         | components['schemas']['MCPServerConfigurationInput']
         | components['schemas']['LLMProviderConfiguration']
         | components['schemas']['AAPConfiguration']
+        | components['schemas']['OpenShiftConfiguration']
       /**
        * Credential Id
        * @description Credential to use for the connection test
@@ -675,6 +682,7 @@ export interface components {
         | components['schemas']['MCPServerConfigurationInput']
         | components['schemas']['LLMProviderConfiguration']
         | components['schemas']['AAPConfiguration']
+        | components['schemas']['OpenShiftConfiguration']
       /** Last Validated At */
       last_validated_at?: string | null
       /** Management Credential Id */
@@ -736,7 +744,7 @@ export interface components {
       base_url: string
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -778,7 +786,7 @@ export interface components {
       base_url?: string | null
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -812,7 +820,7 @@ export interface components {
       base_url: string
       /**
        * Allow Http
-       * @description Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
        * @default false
        */
       allow_http?: boolean
@@ -891,6 +899,40 @@ export interface components {
        * @default SCRAM-SHA-256
        */
       sasl_mechanism?: components['schemas']['KafkaSaslMechanism']
+    }
+    /**
+     * OpenShiftConfiguration
+     * @description Non-secret connection settings for an OpenShift cluster.
+     */
+    OpenShiftConfiguration: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      integration_type: 'openshift'
+      /**
+       * Base Url
+       * Format: uri
+       * @description OpenShift Kubernetes API URL
+       */
+      base_url: string
+      /**
+       * Allow Http
+       * @description Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
+       * @default false
+       */
+      allow_http?: boolean
+      /**
+       * Insecure Skip Tls Verify
+       * @description Disable TLS certificate verification for connections to this integration.
+       * @default false
+       */
+      insecure_skip_tls_verify?: boolean
+      /**
+       * Ca Certificate
+       * @description PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.
+       */
+      ca_certificate: string
     }
     /**
      * DiscoveredLLMModel
@@ -1933,6 +1975,42 @@ export interface components {
         'application/problem+json': components['schemas']['ErrorData']
       }
     }
+    /** @description Bad Gateway */
+    BadGatewayError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/provider-error",
+         *       "title": "Provider Error",
+         *       "detail": "An upstream provider rejected the request or returned an invalid response",
+         *       "code": "PROVIDER_ERROR",
+         *       "retryable": false
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
+    /** @description Service Unavailable */
+    ServiceUnavailableError: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        /**
+         * @example {
+         *       "type": "https://api.example.com/errors/service-unavailable",
+         *       "title": "Service Unavailable",
+         *       "detail": "The service is temporarily unavailable. Try again later",
+         *       "code": "SERVICE_UNAVAILABLE",
+         *       "retryable": true
+         *     }
+         */
+        'application/problem+json': components['schemas']['ErrorData']
+      }
+    }
   }
   parameters: {
     /** @description Maximum number of results per page */
@@ -2151,6 +2229,8 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+      502: components['responses']['BadGatewayError']
+      503: components['responses']['ServiceUnavailableError']
     }
   }
   update_integration: {
@@ -2185,6 +2265,24 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+      /** @description Execution Plane rejected the command or returned an invalid response */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
+      /** @description Execution Plane unavailable; the integration update was not saved */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['ErrorData']
+        }
+      }
     }
   }
   discover_integration_connection: {

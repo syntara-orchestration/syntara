@@ -108,6 +108,11 @@ async def test_actor_must_have_credential_use(service: WorkflowService, definiti
     cast("AsyncMock", service.session).exec.return_value = result
     with (
         patch(f"{SERVICE}.authorize", return_value=SimpleNamespace(allowed=False)) as authorize,
+        patch(
+            f"{SERVICE}.find_infrastructure_credential_ids",
+            new_callable=AsyncMock,
+            return_value=set(),
+        ),
         pytest.raises(AuthorizationDeniedError),
     ):
         await service._validate_credential_project_scope(definition, project_id)

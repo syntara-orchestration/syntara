@@ -6,8 +6,9 @@ info:
     REST API for managing Integrations.
 
     Integrations are named, managed connections to external services -
-    MCP servers, LLM providers, and Ansible Automation Platform - that workflows use
-    as building blocks.
+    MCP servers, LLM providers, Ansible Automation Platform, and OpenShift.
+    OpenShift registration provides connectivity checks only in this release;
+    workflow execution on OpenShift is separate follow-up work.
 
     ## Key Features
     - CRUD operations for Integrations with discriminated configuration per type
@@ -371,6 +372,10 @@ paths:
       summary: Update integration
       description: |-
         Update an integration.
+
+        OpenShift updates to cluster-synchronized fields require Execution Plane acceptance
+        before persistence. A protected default cluster returns 409; unavailability returns
+        503. Both failures leave the integration unchanged.
       operationId: update_integration
       tags:
         - Integrations
@@ -412,6 +417,18 @@ paths:
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/ValidationError"
         "500":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
+        "502":
+          description: Execution Plane rejected the command or returned an invalid response
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../base/shared-resources.openapi.yaml#/components/schemas/ErrorData"
+        "503":
+          description: Execution Plane unavailable; the integration update was not saved
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../base/shared-resources.openapi.yaml#/components/schemas/ErrorData"
         "429":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
 
@@ -453,6 +470,10 @@ paths:
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/InternalServerError"
         "429":
           $ref: "../base/shared-resources.openapi.yaml#/components/responses/RateLimitError"
+        "502":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/BadGatewayError"
+        "503":
+          $ref: "../base/shared-resources.openapi.yaml#/components/responses/ServiceUnavailableError"
 
       security:
         - bearerAuth: []
@@ -1478,6 +1499,7 @@ components:
         - mcp_server
         - llm_provider
         - ansible_automation_platform
+        - openshift
       title: IntegrationType
       description: Type of external integration.
 
@@ -1595,6 +1617,7 @@ components:
             - $ref: '#/components/schemas/MCPServerConfigurationInput'
             - $ref: '#/components/schemas/LLMProviderConfiguration'
             - $ref: '#/components/schemas/AAPConfiguration'
+            - $ref: '#/components/schemas/OpenShiftConfiguration'
           title: Configuration
           description: Integration-specific configuration
           discriminator:
@@ -1603,6 +1626,7 @@ components:
               ansible_automation_platform: '#/components/schemas/AAPConfiguration'
               llm_provider: '#/components/schemas/LLMProviderConfiguration'
               mcp_server: '#/components/schemas/MCPServerConfigurationInput'
+              openshift: '#/components/schemas/OpenShiftConfiguration'
         management_credential_id:
           anyOf:
             - type: string
@@ -1748,12 +1772,14 @@ components:
                 - $ref: '#/components/schemas/MCPServerConfigurationInput'
                 - $ref: '#/components/schemas/LLMProviderConfiguration'
                 - $ref: '#/components/schemas/AAPConfiguration'
+                - $ref: '#/components/schemas/OpenShiftConfiguration'
               discriminator:
                 propertyName: integration_type
                 mapping:
                   ansible_automation_platform: '#/components/schemas/AAPConfiguration'
                   llm_provider: '#/components/schemas/LLMProviderConfiguration'
                   mcp_server: '#/components/schemas/MCPServerConfigurationInput'
+                  openshift: '#/components/schemas/OpenShiftConfiguration'
             - type: "null"
           title: Configuration
           description: Integration-specific configuration
@@ -1801,10 +1827,12 @@ components:
               mcp_server: "#/components/schemas/MCPServerConfigurationInput"
               llm_provider: "#/components/schemas/LLMProviderConfiguration"
               ansible_automation_platform: "#/components/schemas/AAPConfiguration"
+              openshift: "#/components/schemas/OpenShiftConfiguration"
           oneOf:
             - $ref: "#/components/schemas/MCPServerConfigurationInput"
             - $ref: "#/components/schemas/LLMProviderConfiguration"
             - $ref: "#/components/schemas/AAPConfiguration"
+            - $ref: "#/components/schemas/OpenShiftConfiguration"
           title: Configuration
         credential_id:
           anyOf:
@@ -1861,6 +1889,7 @@ components:
                 - $ref: '#/components/schemas/MCPServerConfigurationInput'
                 - $ref: '#/components/schemas/LLMProviderConfiguration'
                 - $ref: '#/components/schemas/AAPConfiguration'
+                - $ref: '#/components/schemas/OpenShiftConfiguration'
               title: Configuration
               description: Integration-specific configuration
               discriminator:
@@ -1869,6 +1898,7 @@ components:
                   ansible_automation_platform: '#/components/schemas/AAPConfiguration'
                   llm_provider: '#/components/schemas/LLMProviderConfiguration'
                   mcp_server: '#/components/schemas/MCPServerConfigurationInput'
+                  openshift: '#/components/schemas/OpenShiftConfiguration'
             last_validated_at:
               anyOf:
                 - type: string
@@ -1952,7 +1982,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -2003,7 +2033,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -2038,7 +2068,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -2125,6 +2155,41 @@ components:
         the linked Kafka credential. SSL can use an mTLS Client Identity when
         broker certificate verification is enabled. SSL without a client identity
         and explicitly opted-in PLAINTEXT allow an omitted credential.
+
+    OpenShiftConfiguration:
+      description: Non-secret connection settings for an OpenShift cluster.
+      additionalProperties: false
+      properties:
+        integration_type:
+          type: string
+          const: openshift
+          default: openshift
+          title: Integration Type
+        base_url:
+          type: string
+          format: uri
+          title: Base Url
+          description: OpenShift Kubernetes API URL
+        allow_http:
+          type: boolean
+          title: Allow Http
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
+          default: false
+        insecure_skip_tls_verify:
+          type: boolean
+          title: Insecure Skip Tls Verify
+          description: Disable TLS certificate verification for connections to this integration.
+          default: false
+        ca_certificate:
+          type: string
+          title: Ca Certificate
+          description: PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.
+      required:
+        - ca_certificate
+        - base_url
+      title: OpenShiftConfiguration
+      type: object
+
     DiscoveredLLMModel:
       description: A model discovered from an LLM provider.
       properties:

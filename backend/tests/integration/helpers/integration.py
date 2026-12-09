@@ -13,16 +13,18 @@ from syntara.integrations.models.integration_configuration import (
     KafkaConfiguration,
     LLMProviderConfiguration,
     MCPServerConfiguration,
+    OpenShiftConfiguration,
 )
 
 
 class IntegrationFactory:
     """Factory for creating Integration DB records in tests."""
 
-    def __init__(self, session: AsyncSession, user: User) -> None:
+    def __init__(self, session: AsyncSession, user: User, ca_certificate: str) -> None:
         """Initialize the factory with a DB session and the acting user."""
         self.session = session
         self.user = user
+        self.ca_certificate = ca_certificate
 
     async def create(
         self,
@@ -70,6 +72,12 @@ class IntegrationFactory:
         elif integration_type == IntegrationType.KAFKA:
             configuration = KafkaConfiguration(
                 bootstrap_servers=bootstrap_servers or ["broker.example.com:9093"],
+            )
+        elif integration_type == IntegrationType.OPENSHIFT:
+            configuration = OpenShiftConfiguration(
+                integration_type="openshift",
+                base_url=base_url,
+                ca_certificate=self.ca_certificate,
             )
         else:
             assert_never(integration_type)

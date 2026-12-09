@@ -37,11 +37,12 @@ describe('Kafka Publish action selection', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
       'Kafka Publish',
       'REST API',
-      'Script',
+      'Python Script',
+      'Bash Script',
     ])
     const kafkaOption = screen.getByRole('button', { name: 'Kafka Publish' })
     expect(within(kafkaOption).getByText('Publish a structured message to a Kafka topic.')).toBeInTheDocument()
-    expect(screen.getByText('Developer Preview')).toBeInTheDocument()
+    expect(screen.getAllByText('Developer Preview')).toHaveLength(2)
     expect(await axe(container)).toHaveNoViolations()
   })
 
@@ -69,7 +70,7 @@ describe('Kafka Publish action selection', () => {
     expect(onSelectStep).toHaveBeenLastCalledWith(RegistryStepId.ACTION, RegistryStepId.ACTION_API)
 
     await user.click(screen.getByRole('button', { name: 'Action' }))
-    await user.click(screen.getByRole('button', { name: 'Script' }))
-    expect(onSelectStep).toHaveBeenLastCalledWith(RegistryStepId.ACTION, RegistryStepId.ACTION_SCRIPT)
+    await user.click(screen.getByRole('button', { name: 'Python Script' }))
+    expect(onSelectStep).toHaveBeenLastCalledWith(RegistryStepId.ACTION, RegistryStepId.ACTION_SCRIPT_PYTHON)
   })
 })

@@ -86,7 +86,7 @@ async def _make_workflow(
     version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name=name),
         created_by=user.id,
     )

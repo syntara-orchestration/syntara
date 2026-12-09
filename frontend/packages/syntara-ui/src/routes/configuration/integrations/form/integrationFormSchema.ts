@@ -1,6 +1,7 @@
 import { IntegrationTypeEnum, LLMProviderHintEnum } from '@syntara/contracts'
 import { z } from 'zod'
 
+import { addRequiredCaCertificateIssue } from '../caCertificate'
 import { PROVIDERS_REQUIRING_BASE_URL } from '../integrationFilters'
 import type { IntegrationConfiguration } from '../integrationTypes'
 import { bootstrapServersFieldError, parseBootstrapServers } from '../kafkaBootstrapServers'
@@ -24,11 +25,11 @@ function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]'
 }
 
-function isAllowedScheme(url: string, allowHttp: boolean): boolean {
+function isAllowedScheme(url: string, allowHttp: boolean, allowLoopbackHttp = true): boolean {
   if (allowHttp) return url.startsWith('http://') || url.startsWith('https://')
   try {
     const parsed = new URL(url)
-    if (parsed.protocol === 'http:' && isLoopback(parsed.hostname)) return true
+    if (allowLoopbackHttp && parsed.protocol === 'http:' && isLoopback(parsed.hostname)) return true
   } catch {
     return false
   }
@@ -137,13 +138,42 @@ const llmProviderSchema = z.object({
     }),
 })
 
+const openshiftSchema = z.object({
+  ...sharedFields,
+  integration_type: z.literal(IntegrationTypeEnum.OPENSHIFT),
+  configuration: z
+    .object({
+      integration_type: z.literal(IntegrationTypeEnum.OPENSHIFT),
+      base_url: z.string().min(1, 'API endpoint is required').url('API endpoint must be a valid URL'),
+      insecure_skip_tls_verify: z.boolean().refine((val) => !val, { message: 'OpenShift requires TLS verification' }),
+      allow_http: z.boolean().refine((val) => !val, { message: 'OpenShift requires HTTPS' }),
+      ca_certificate: z.string().optional().nullable(),
+    })
+    .superRefine((data, ctx) => {
+      if (!isAllowedScheme(data.base_url, data.allow_http, false)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: data.allow_http ? 'Must be an HTTP or HTTPS URL' : 'Must be an HTTPS URL',
+          path: ['base_url'],
+        })
+      }
+      addRequiredCaCertificateIssue(data.ca_certificate, ctx)
+    }),
+})
+
 /**
  * Zod schema for the integration create form.
  * Discriminated union on integration_type — each type has its own configuration shape.
  * Backend 422 errors are still applied via useFormMutationErrorHandler.
  */
 export const integrationFormSchema = z
-  .discriminatedUnion('integration_type', [mcpServerSchema, aapSchema, llmProviderSchema, kafkaSchema])
+  .discriminatedUnion('integration_type', [
+    mcpServerSchema,
+    aapSchema,
+    llmProviderSchema,
+    kafkaSchema,
+    openshiftSchema,
+  ])
   .superRefine((data, ctx) => {
     if (data.scope === 'project' && data.project_ids.length === 0) {
       ctx.addIssue({
@@ -180,6 +210,8 @@ export function getStep1Fields(integrationType: string, scope?: string): string[
         'configuration.security_protocol',
         'configuration.allow_plaintext',
       ]
+    case IntegrationTypeEnum.OPENSHIFT:
+      return [...shared, 'configuration.base_url', 'configuration.ca_certificate']
     default:
       return shared
   }
@@ -209,6 +241,14 @@ export function getDefaultConfiguration(integrationType: string): IntegrationFor
         allow_plaintext: false,
         ...SECURITY_DEFAULTS,
       }
+    case IntegrationTypeEnum.OPENSHIFT:
+      return {
+        integration_type: 'openshift' as const,
+        base_url: '',
+        insecure_skip_tls_verify: false,
+        allow_http: false,
+        ca_certificate: null,
+      }
     default:
       return { integration_type: 'mcp_server' as const, base_url: '', ...SECURITY_DEFAULTS }
   }
@@ -219,6 +259,7 @@ export const INTEGRATION_TYPE_OPTIONS = [
   { value: IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM, label: 'Ansible Automation Platform' },
   { value: IntegrationTypeEnum.LLM_PROVIDER, label: 'LLM Provider' },
   { value: IntegrationTypeEnum.KAFKA, label: 'Kafka' },
+  { value: IntegrationTypeEnum.OPENSHIFT, label: 'Execution plane infrastructure' },
 ] as const
 
 export const PROVIDER_HINT_OPTIONS = [
@@ -242,6 +283,9 @@ export function toApiConfiguration(configuration: IntegrationFormData['configura
       insecure_skip_tls_verify: configuration.insecure_skip_tls_verify,
       ca_certificate: configuration.ca_certificate,
     }
+  }
+  if (configuration.integration_type === IntegrationTypeEnum.OPENSHIFT) {
+    return { ...configuration, ca_certificate: configuration.ca_certificate ?? '' }
   }
   return configuration
 }

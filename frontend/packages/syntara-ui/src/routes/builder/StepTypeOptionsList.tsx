@@ -69,14 +69,15 @@ export function StepTypeOptionsList(props: StepTypeOptionsListProps) {
                   <Flex
                     alignItems={{ default: 'alignItemsCenter' }}
                     gap={{ default: 'gapSm' }}
-                    flexWrap={{ default: 'nowrap' }}
+                    flexWrap={{ default: 'wrap' }}
                   >
                     <FlexItem flex={{ default: 'flexNone' }}>
                       <Title headingLevel="h3" size="md">
                         {stepType.label}
                       </Title>
                     </FlexItem>
-                    {stepType.id === RegistryStepId.ACTION_SCRIPT && (
+                    {(stepType.id === RegistryStepId.ACTION_SCRIPT_PYTHON ||
+                      stepType.id === RegistryStepId.ACTION_SCRIPT_BASH) && (
                       <FlexItem>
                         <Label isCompact color="orange" style={{ fontSize: 'var(--pf-t--global--font--size--sm)' }}>
                           Developer Preview
