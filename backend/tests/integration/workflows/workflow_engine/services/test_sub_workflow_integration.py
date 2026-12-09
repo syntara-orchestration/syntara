@@ -108,6 +108,7 @@ _WORKFLOW_RESULT_TIMEOUT = 30
 _HOLD_CHILD_SCRIPT = "hold-for-nested-cancellation-test"
 
 
+<<<<<<< HEAD
 def _count_activity_scheduled_events(history: list[Any], activity_id: str) -> int:
     """Count Temporal scheduled events for one activity ID in a workflow history."""
     return sum(
@@ -184,7 +185,7 @@ async def _wait_for_temporal_event(handle: WorkflowHandle[Any, Any], event_type:
     await asyncio.wait_for(wait_until_event_is_recorded(), timeout=10)
 
 
-class _ControlledScriptGate:
+class _NestedCancellationScriptGate:
     """Gate used to hold a nested leaf workflow until a cancellation is issued."""
 
     started = asyncio.Event()
@@ -229,26 +230,26 @@ class _DenyThirdInvocationEvaluator:
         return {"allow": True, "deny": False, "matched_policy": "nested-test-allow"}
 
 
-def _reset_controlled_script_gate() -> tuple[asyncio.Event, asyncio.Event]:
+def _reset_nested_cancellation_script_gate() -> tuple[asyncio.Event, asyncio.Event]:
     """Reset the leaf-script gate for one cancellation test."""
-    _ControlledScriptGate.started = asyncio.Event()
-    _ControlledScriptGate.release = asyncio.Event()
-    return _ControlledScriptGate.started, _ControlledScriptGate.release
+    _NestedCancellationScriptGate.started = asyncio.Event()
+    _NestedCancellationScriptGate.release = asyncio.Event()
+    return _NestedCancellationScriptGate.started, _NestedCancellationScriptGate.release
 
 
 @activity.defn(name=ActivityName.SCRIPT)
-async def _controlled_script_activity(
+async def _nested_cancellation_script_activity(
     input_config: dict[str, Any],
     _output_config: dict[str, str] | None,
 ) -> dict[str, Any]:
     """Hold the nested leaf open until its test cancels an ancestor workflow."""
     code = input_config.get("code")
     if code == _HOLD_CHILD_SCRIPT:
-        _ControlledScriptGate.started.set()
-        while not _ControlledScriptGate.release.is_set():
+        _NestedCancellationScriptGate.started.set()
+        while not _NestedCancellationScriptGate.release.is_set():
             activity.heartbeat()
             try:
-                await asyncio.wait_for(_ControlledScriptGate.release.wait(), timeout=0.05)
+                await asyncio.wait_for(_NestedCancellationScriptGate.release.wait(), timeout=0.05)
             except TimeoutError:
                 continue
     return {"output": {"return_code": 0, "stdout": str(code or ""), "stderr": ""}}
@@ -276,20 +277,6 @@ async def _parallel_controlled_script_activity(
             except TimeoutError:
                 continue
     return {"output": {"return_code": 0, "stdout": str(code or ""), "stderr": ""}}
-
-
-@activity.defn(name=ActivityName.CANCEL_APPROVAL)
-async def _noop_cancel_approval_activity(_execution_id: str) -> dict[str, Any]:
-    return {}
-
-
-@activity.defn(name=ActivityName.CANCEL_AGENTIC)
-async def _noop_cancel_agentic_activity(
-    _execution_id: str,
-    _node_id: str | None = None,
-    _reason: str = "Workflow cancelled",
-) -> dict[str, Any]:
-    return {}
 
 
 _CHILD_WORKFLOW_DEF: dict[str, Any] = {
@@ -2387,7 +2374,7 @@ class TestNestedSubWorkflowComposition:
 
         assert isinstance(temporal_env, WorkflowEnvironment)
         _CAPTURED_ADDS.clear()
-        script_started, release_script = _reset_controlled_script_gate()
+        script_started, release_script = _reset_nested_cancellation_script_gate()
         parent_execution_id = str(uuid4())
         workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
         child_records = {
@@ -2415,7 +2402,7 @@ class TestNestedSubWorkflowComposition:
             activities=[
                 *_build_activities_for_children(
                     child_records,
-                    script_activity=_controlled_script_activity,
+                    script_activity=_nested_cancellation_script_activity,
                 ),
                 _noop_cancel_approval_activity,
                 _noop_cancel_agentic_activity,
@@ -2481,7 +2468,7 @@ class TestNestedSubWorkflowComposition:
 
         assert isinstance(temporal_env, WorkflowEnvironment)
         _CAPTURED_ADDS.clear()
-        script_started, release_script = _reset_controlled_script_gate()
+        script_started, release_script = _reset_nested_cancellation_script_gate()
         parent_execution_id = str(uuid4())
         workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
         child_records = {
@@ -2509,7 +2496,7 @@ class TestNestedSubWorkflowComposition:
             activities=[
                 *_build_activities_for_children(
                     child_records,
-                    script_activity=_controlled_script_activity,
+                    script_activity=_nested_cancellation_script_activity,
                 ),
                 _noop_cancel_approval_activity,
                 _noop_cancel_agentic_activity,
