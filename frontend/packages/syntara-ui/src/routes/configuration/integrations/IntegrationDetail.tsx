@@ -26,6 +26,7 @@ import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../components/layout/SynPanel'
+import { SynListPanel } from '../../../components/panels/list/SynListPanel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { useQueryState } from '../../../components/states/useQueryState'
 import { SynDetailEditLink } from '../../../components/SynDetailEditLink'
@@ -413,7 +414,7 @@ export function IntegrationDetail() {
       />
 
       <SynPageBody>
-        <SynPanel isFullHeight isScrollable footer={footer} className={styles.tabsFullHeight}>
+        <SynListPanel footer={footer} isScrollable className={styles.tabsFullHeight}>
           <SynUrlTabs
             basePath={integrationBasePath}
             defaultTab="details"
@@ -459,7 +460,7 @@ export function IntegrationDetail() {
               </Tab>
             )}
           </SynUrlTabs>
-        </SynPanel>
+        </SynListPanel>
       </SynPageBody>
 
       <IntegrationDialogs

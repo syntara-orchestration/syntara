@@ -37,25 +37,35 @@ export type SynListPanelProps = {
   children: ReactNode
   /** Actions kept visible beneath the list, including during loading and empty states. */
   footer?: ReactNode
+  /** Forwarded to the underlying `SynPanel` for detail-page tab layouts that need the panel to scroll. */
+  isScrollable?: boolean
+  /** Additional class applied to the underlying panel (e.g. detail tab flex layout). */
+  className?: string
 }
 
 // The list owns its scroll region, so the panel body must shrink within the available height.
 const PANEL_BODY_WITH_FOOTER_STYLE = { flex: 1, minHeight: 0 } as const
 
 /** Full-height scrollable list panel wrapper. */
-export function SynListPanel({ children, footer }: SynListPanelProps) {
+export function SynListPanel({ children, footer, isScrollable, className }: SynListPanelProps) {
   const uid = useId()
   const footerContent = typeof footer === 'boolean' ? undefined : footer
   const tabContextValue = useMemo<SynListPanelTabContextValue>(
     () => ({ getPanelId: (eventKey: string) => `${uid}-tab-panel-${eventKey}` }),
     [uid]
   )
+  // When the outer panel scrolls (detail pages), keep SynPanel's default body flex so bottom
+  // padding is preserved while scrolling; the list layout needs the shrink-to-fit override instead.
+  const panelMainBodyProps =
+    footerContent != null && !isScrollable ? { style: PANEL_BODY_WITH_FOOTER_STYLE } : undefined
   return (
     <SynListPanelTabContext.Provider value={tabContextValue}>
       <SynPanel
         isFullHeight
+        isScrollable={isScrollable}
         footer={footerContent}
-        panelMainBodyProps={footerContent != null ? { style: PANEL_BODY_WITH_FOOTER_STYLE } : undefined}
+        className={className}
+        panelMainBodyProps={panelMainBodyProps}
       >
         <SynPanelContentStack hasGutter>{children}</SynPanelContentStack>
       </SynPanel>

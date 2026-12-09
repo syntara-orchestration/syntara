@@ -130,6 +130,27 @@ describe('SynListPanel', () => {
 
     expect(await axe(container)).toHaveNoViolations()
   })
+
+  it('keeps the footer visible when the panel is scrollable', () => {
+    renderPanel(
+      <SynListPanel footer={<Button>Save</Button>} isScrollable>
+        <SynListPanelView {...baseViewProps()} toolbar={minimalToolbar} body={minimalTable} />
+      </SynListPanel>
+    )
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeVisible()
+    expect(screen.getByRole('grid')).toBeInTheDocument()
+  })
+
+  it('applies a custom className to the underlying panel', () => {
+    const { container } = renderPanel(
+      <SynListPanel className="custom-panel-class" footer={<Button>Save</Button>}>
+        <SynListPanelView {...baseViewProps()} toolbar={minimalToolbar} body={minimalTable} />
+      </SynListPanel>
+    )
+
+    expect(container.querySelector('.custom-panel-class')).toBeInTheDocument()
+  })
 })
 
 describe('SynListPanelView', () => {
