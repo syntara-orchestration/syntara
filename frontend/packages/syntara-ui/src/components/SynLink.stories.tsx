@@ -22,7 +22,7 @@ const meta: Meta<typeof SynLink> = {
     docs: {
       description: {
         component:
-          'A PatternFly-styled inline link that renders as an `<a>` element via TanStack Router, preserving right-click, cmd-click, and middle-click semantics. Uses `Button variant="link" isInline` with a custom `component` so PF handles all styling.',
+          'A PatternFly-styled route link that renders as an `<a>` element via TanStack Router, preserving right-click, cmd-click, and middle-click semantics. Regular links use `Button variant="link" isInline`; the `asMenuItem` option renders the router link directly so PatternFly menus can apply their item styles and roles to the anchor.',
       },
     },
   },

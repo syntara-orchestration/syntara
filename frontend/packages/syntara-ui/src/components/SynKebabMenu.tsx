@@ -39,9 +39,9 @@ type SynKebabMenuProps = Readonly<{
 const openMenuClosers = new Map<string, () => void>()
 const kebabMenuLinkTarget = createContext<string | null>(null)
 
-type KebabMenuRouterLinkProps = SynLinkMenuItemProps
+type SynKebabMenuLinkProps = SynLinkMenuItemProps
 
-function KebabMenuRouterLink({
+function SynKebabMenuLink({
   children,
   className,
   id,
@@ -51,7 +51,7 @@ function KebabMenuRouterLink({
   'aria-label': ariaLabel,
   onClick,
   ref,
-}: KebabMenuRouterLinkProps) {
+}: SynKebabMenuLinkProps) {
   const to = use(kebabMenuLinkTarget)
   if (to === null) {
     throw new Error('Kebab menu route links require a route target.')
@@ -170,11 +170,7 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }:
           if (useRouterLink) {
             return (
               <kebabMenuLinkTarget.Provider key={action.key} value={action.href ?? null}>
-                <DropdownItem
-                  {...menuItemProps}
-                  component={KebabMenuRouterLink}
-                  onClick={() => handleOpenChange(false)}
-                >
+                <DropdownItem {...menuItemProps} component={SynKebabMenuLink} onClick={() => handleOpenChange(false)}>
                   {action.title}
                 </DropdownItem>
               </kebabMenuLinkTarget.Provider>
