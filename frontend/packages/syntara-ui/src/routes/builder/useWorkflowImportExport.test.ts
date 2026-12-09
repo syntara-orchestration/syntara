@@ -1,9 +1,12 @@
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
+import type { AlertConfig } from '../../providers/alerts/AlertContext'
+
 import { useWorkflowImportExport } from './useWorkflowImportExport'
 
 const mockShowError = vi.fn()
+const mockShowAlert = vi.fn<(alert: AlertConfig) => void>()
 const mockDispatch = vi.fn()
 const mockMarkDirty = vi.fn()
 const mockOnPendingImport = vi.fn()
@@ -25,7 +28,7 @@ const mockVerificationReturn = {
 }
 
 vi.mock('../../providers/alerts/AlertContext', () => ({
-  useAlerts: () => ({ showError: mockShowError }),
+  useAlerts: () => ({ showAlert: mockShowAlert, showError: mockShowError }),
 }))
 
 vi.mock('../../stores/useWorkflowStore', () => ({
@@ -344,9 +347,10 @@ describe('useWorkflowImportExport', () => {
       mockParseWorkflowFile.mockReturnValue(definition)
       mockLoadDefinition.mockReturnValue({ workflowDef: {}, edges: [], nodePositions: {} })
       mockGetState.mockReturnValue({ replaceWorkflowContent: mockReplaceWorkflowContent })
-      const getImportRefusal = vi.fn(
-        () => "This workflow includes one or more steps that your assigned policies don't allow you to write."
-      )
+      const getImportRefusal = vi.fn(() => ({
+        description: "This workflow includes one or more steps that your assigned policies don't allow you to write.",
+        isWriteDenied: true as const,
+      }))
 
       const file = new File([JSON.stringify(definition)], 'test.json', { type: 'application/json' })
       const { result } = renderHook(() =>
@@ -364,9 +368,12 @@ describe('useWorkflowImportExport', () => {
       act(() => result.current.handleImportFile(createFileChangeEvent(file)))
 
       await waitFor(() => {
-        expect(mockShowError).toHaveBeenCalledWith({
+        expect(mockShowAlert.mock.calls[0]?.[0]).toMatchObject({
+          variant: 'danger',
+          autoDismiss: true,
           title: 'Cannot import as a new workflow',
           description: "This workflow includes one or more steps that your assigned policies don't allow you to write.",
+          actionLinks: { props: { href: '/my-profile/permissions', children: 'Check your permissions' } },
         })
       })
       expect(getImportRefusal).toHaveBeenCalledWith(expect.objectContaining({ name: 'Imported' }))

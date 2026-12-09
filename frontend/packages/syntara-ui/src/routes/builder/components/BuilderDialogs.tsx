@@ -184,7 +184,7 @@ export function BuilderDialogs({
   const isDirty = useWorkflowStore((state) => state.isDirty)
   const markDirty = useWorkflowStore((state) => state.markDirty)
   const { showAlert, showSuccess, showError: showImportError, showInfo } = useAlerts()
-  const { handleImportCurrent, handleImportNew, clearPendingImport } = useBuilderImportHandlers(
+  const { handleImportCurrent, handleImportNew, clearPendingImport, stepTypeDenial } = useBuilderImportHandlers(
     { ...importDeps, dispatch, markDirty, showAlert, showSuccess, showError: showImportError, showInfo },
     pendingImport,
     setPendingImport
@@ -277,6 +277,7 @@ export function BuilderDialogs({
         onClose={clearPendingImport}
         onImportCurrent={handleImportCurrent}
         onImportNew={handleImportNew}
+        stepTypeDenial={stepTypeDenial}
         workflowName={pendingImport?.name ?? ''}
         isDirty={isDirty}
         isPending={false}

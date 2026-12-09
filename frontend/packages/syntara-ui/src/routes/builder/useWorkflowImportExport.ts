@@ -1,11 +1,17 @@
-import { useCallback, useRef } from 'react'
+import { AlertActionLink } from '@patternfly/react-core'
+import { createElement, useCallback, useRef } from 'react'
 
+import { MY_PROFILE_PERMISSIONS_PATH } from '../../app/AppRoute'
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../stores/workflowStoreTypes'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { downloadWorkflowDefinition, parseWorkflowFile, validateFileSize } from '../../utils/downloadWorkflowExport'
-import { NEW_WORKFLOW_IMPORT_DENIED_TITLE } from '../workflows/importWorkflowErrors'
+import {
+  CHECK_PERMISSIONS_LABEL,
+  NEW_WORKFLOW_IMPORT_DENIED_TITLE,
+  type ImportWorkflowRefusal,
+} from '../workflows/importWorkflowErrors'
 
 import type { BuilderAction } from './builderReducer'
 import type { EdgeConnection } from './types/edge'
@@ -21,6 +27,8 @@ export type PendingImportData = Readonly<{
   description: string
 }>
 
+export type GetImportRefusal = (data: PendingImportData) => ImportWorkflowRefusal | null
+
 type UseWorkflowImportExportOptions = Readonly<{
   dispatch: (action: BuilderAction) => void
   markDirty: () => void
@@ -32,10 +40,10 @@ type UseWorkflowImportExportOptions = Readonly<{
   beforeVerify?: () => Promise<boolean>
   /**
    * Refuse applying an import to an unsaved workflow's canvas when it would
-   * introduce a step type the caller may not author. Returns the refusal
-   * message, or null to allow the import.
+   * introduce a step type the caller may not author. Returns the refusal,
+   * or null to allow the import.
    */
-  getImportRefusal?: (data: PendingImportData) => string | null
+  getImportRefusal?: GetImportRefusal
   canEdit?: boolean
 }>
 
@@ -77,7 +85,7 @@ export function useWorkflowImportExport({
   canEdit = true,
 }: UseWorkflowImportExportOptions) {
   const importFileRef = useRef<HTMLInputElement>(null)
-  const { showError } = useAlerts()
+  const { showAlert, showError } = useAlerts()
   const verification = useWorkflowVerification({ dispatch, beforeVerify })
 
   const handleImportFile = useCallback(
@@ -108,7 +116,21 @@ export function useWorkflowImportExport({
           if (isNew) {
             const refusal = getImportRefusal?.(pendingData) ?? null
             if (refusal) {
-              showError({ title: NEW_WORKFLOW_IMPORT_DENIED_TITLE, description: refusal })
+              const alert = { title: NEW_WORKFLOW_IMPORT_DENIED_TITLE, description: refusal.description }
+              if (refusal.isWriteDenied) {
+                showAlert({
+                  ...alert,
+                  variant: 'danger',
+                  autoDismiss: true,
+                  actionLinks: createElement(
+                    AlertActionLink,
+                    { component: 'a', href: MY_PROFILE_PERMISSIONS_PATH },
+                    CHECK_PERMISSIONS_LABEL
+                  ),
+                })
+              } else {
+                showError(alert)
+              }
               return
             }
             applyImportToCanvas(pendingData, dispatch, markDirty, showError)
@@ -122,7 +144,7 @@ export function useWorkflowImportExport({
 
       event.target.value = ''
     },
-    [dispatch, markDirty, showError, isNew, onPendingImport, getImportRefusal, canEdit]
+    [dispatch, markDirty, showAlert, showError, isNew, onPendingImport, getImportRefusal, canEdit]
   )
 
   const handleExport = useCallback(() => {
