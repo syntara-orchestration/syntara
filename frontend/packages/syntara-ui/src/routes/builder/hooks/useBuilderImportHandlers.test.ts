@@ -74,7 +74,8 @@ describe('useBuilderImportHandlers', () => {
 
     it('refuses the import and applies nothing when getImportRefusal returns a message', () => {
       const getImportRefusal = vi.fn(
-        () => "Your assigned policies don't allow you to write one or more steps in this project."
+        () =>
+          "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
       )
       const params = createParams({ getImportRefusal })
       const setPendingImport = vi.fn()
@@ -85,7 +86,8 @@ describe('useBuilderImportHandlers', () => {
       expect(getImportRefusal).toHaveBeenCalledWith(mockPendingImport)
       expect(params.showError).toHaveBeenCalledWith({
         title: 'Cannot import into this workflow',
-        description: "Your assigned policies don't allow you to write one or more steps in this project.",
+        description:
+          "This workflow includes one or more steps that your assigned policies don't allow you to write in this project.",
       })
       expect(mockReplaceWorkflowContent).not.toHaveBeenCalled()
       expect(params.markDirty).not.toHaveBeenCalled()
@@ -223,7 +225,8 @@ describe('useBuilderImportHandlers', () => {
     })
 
     it('uses the current-workflow refusal copy when the server denies the same import', () => {
-      const description = "Your assigned policies don't allow you to write one or more steps in this project."
+      const description =
+        "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
       const params = createParams({ getImportRefusal: () => description })
       const { result } = renderHook(() => useBuilderImportHandlers(params, mockPendingImport, vi.fn()))
 
