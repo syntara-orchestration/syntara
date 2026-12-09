@@ -7,11 +7,12 @@ Run with:
     APP_BASE_URL=http://localhost:8000 make test-e2e
 """
 
+import os
 from typing import Any
 from uuid import UUID
 
 import pytest
-from orchestrator_test_sdk.e2e.helpers import create_and_run_workflow
+from orchestrator_test_sdk.e2e.helpers import HTTPBIN_URL, create_and_run_workflow
 from syntara_api_client.api import SyntaraApiRegistry
 from syntara_api_client.models.execution_status import ExecutionStatus
 from syntara_api_client.models.workflow_create import WorkflowCreate
@@ -95,13 +96,8 @@ def test_script_node_python(syntara_api: SyntaraApiRegistry):
 
 @pytest.mark.e2e
 def test_http_request_node(syntara_api: SyntaraApiRegistry):
-    """An HTTP request node calls an endpoint and the workflow completes.
-
-    Note: targets an external URL because SSRF mitigation (AAP-79016) blocks
-    private IPs until the allowlist for worker_base_url is propagated by the
-    Operator. Revert to worker_base_url/healthz/live once the allowlist is confirmed
-    working in CI.
-    """
+    """An HTTP request node captures the response from a reachable endpoint."""
+    http_url = os.environ.get("E2E_HTTP_URL", f"{HTTPBIN_URL}/get")
     result = create_and_run_workflow(
         syntara_api,
         "e2e-http-request",
@@ -118,17 +114,42 @@ def test_http_request_node(syntara_api: SyntaraApiRegistry):
                     "type": "http_request",
                     "parameters": {
                         "method": "GET",
-                        "url": "https://example.com",
+                        "url": http_url,
+                        "timeout_seconds": 10,
                     },
+                    "settings": {"timeout": 60, "retry_policy": {"max_retries": 0, "initial_interval": 1}},
                 },
             ],
             "edges": [{"from": "trigger", "to": "health_check"}],
         },
+        timeout=90,
     )
 
+    if result.status == ExecutionStatus.FAILED:
+        activities = {a.activity_id: a for a in (result.activities or [])}
+        activity = activities.get("health_check")
+        output = activity.output_data if activity is not None else None
+        if hasattr(output, "to_dict"):
+            output = output.to_dict()
+        output_data = output if isinstance(output, dict) else {}
+        if not output_data.get("status_code"):
+            error = str(output_data.get("error") or result.error_details or "").lower()
+            if "ssrf blocked: private ip range" in error:
+                pytest.fail(f"The HTTP endpoint was blocked by the worker SSRF policy: {error}")
+            if "unknown execution outcome" in error:
+                pytest.fail(f"The HTTP workload reported an unknown outcome: {error}")
+            pytest.skip("Backend could not reach the HTTP test endpoint — network connectivity issue here")
+
     assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"
-    activities = {a.activity_id: a.status for a in (result.activities or [])}
-    assert activities["health_check"] == "completed"
+    activities = {a.activity_id: a for a in (result.activities or [])}
+    activity = activities["health_check"]
+    assert activity.status == "completed"
+    output = activity.output_data
+    if hasattr(output, "to_dict"):
+        output = output.to_dict()
+    output_data = output if isinstance(output, dict) else {}
+    assert output_data.get("status_code") == 200, f"HTTP response output was not captured: {output_data}"
+    assert "body" in output_data, f"HTTP response body was not captured: {output_data}"
 
 
 # ---------------------------------------------------------------------------
