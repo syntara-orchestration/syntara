@@ -1,7 +1,7 @@
 import { type Page } from '../fixtures'
 import { test, expect } from '../fixtures'
 import { navigateToApprovalAndOpen } from '../helpers/approvals'
-import { addApprovalNodeWithBranch } from '../helpers/v2-nodes'
+import { addApprovalStepWithBranch } from '../helpers/v2-steps'
 import { runWorkflowFromBuilder, waitForExecutionPaused } from '../helpers/workflow-run'
 import { buildUniqueName, createBasicWorkflowViaApi, openWorkflowInBuilder } from '../helpers/workflows'
 import { apiRequest, pollApprovalVisible } from '../utils/api'
@@ -20,14 +20,15 @@ async function createPendingApproval(app: Page): Promise<{ workflowId: string; a
   if (!workflowId) throw new Error('Failed to extract workflow ID')
 
   // Add approval node and save
-  await addApprovalNodeWithBranch(app, approvalName)
+  await addApprovalStepWithBranch(app, approvalName)
   await app.getByRole('button', { name: 'Save workflow' }).click()
   await runWorkflowFromBuilder(app)
 
   const reachedApproval = await waitForExecutionPaused(app)
   expect(reachedApproval, 'Execution stayed Pending — Temporal worker may not be running').toBeTruthy()
 
-  await pollApprovalVisible(app, approvalName)
+  const executionId = app.url().match(/\/executions\/([^/?]+)/)?.[1]
+  await pollApprovalVisible(app, approvalName, executionId ? { executionId } : undefined)
 
   return { workflowId, approvalName }
 }

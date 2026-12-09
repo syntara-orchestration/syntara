@@ -7,6 +7,7 @@ import { CredentialSelector } from '../../../builder/components/CredentialSelect
 import { integrationHelp } from '../integrationFieldHelp'
 import {
   CREDENTIAL_TYPES_BY_INTEGRATION,
+  getIntegrationCredentialLabel,
   getKafkaCredentialTypes,
   isIntegrationCredentialRequired,
 } from '../integrationFilters'
@@ -50,6 +51,7 @@ export function CredentialStep({
     useWatch<IntegrationFormData, 'configuration.security_protocol'>({ name: 'configuration.security_protocol' }) ??
     'SASL_SSL'
   const isRequired = isIntegrationCredentialRequired(integrationTypeValue, protocol)
+  const credentialLabel = getIntegrationCredentialLabel(integrationTypeValue)
   const isTestDisabled = (isRequired && !credentialId) || isTesting || Boolean(credentialError)
   const compatibleTypeNames =
     integrationTypeValue === IntegrationTypeEnum.KAFKA
@@ -59,7 +61,7 @@ export function CredentialStep({
   return (
     <>
       <Title headingLevel="h2" size="lg" className={styles.stepTitle}>
-        Connection credential
+        {credentialLabel}
       </Title>
       <Content component={ContentVariants.p} className={styles.stepDescription}>
         {STEP_DESCRIPTION[integrationTypeValue] ?? STEP_DESCRIPTION[IntegrationTypeEnum.MCP_SERVER]}
@@ -67,7 +69,7 @@ export function CredentialStep({
       <Form className={styles.stepForm}>
         <SynFormField<IntegrationFormData, 'management_credential_id'>
           name="management_credential_id"
-          label="Health check credential"
+          label={credentialLabel}
           fieldId="credential-select"
           isRequired={isRequired}
           labelHelp={integrationHelp.healthCheckCredential}
@@ -82,17 +84,17 @@ export function CredentialStep({
                 onCredentialChange()
               }}
               compatibleTypeNames={compatibleTypeNames}
-              label="Health check credential"
+              label={credentialLabel}
               fieldId="credential-select"
               isRequired={isRequired}
               allowCreate
               placeholder="Select a credential"
               labelHelp={integrationHelp.healthCheckCredential}
+              hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
               errorMessage={credentialError}
             />
           )}
         </SynFormField>
-        {!credentialError && tlsMode && <Content component={ContentVariants.small}>{tlsMode}</Content>}
         <FormGroup fieldId="test-connection">
           <Button
             variant="secondary"

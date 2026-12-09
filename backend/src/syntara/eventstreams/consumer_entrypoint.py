@@ -28,7 +28,7 @@ from syntara.eventstreams.services.worker_gate import EventWorkerGate
 from syntara.eventstreams.services.worker_redis import EventWorkerRedisClient
 from syntara.eventstreams.services.worker_resources import EventWorkerResources
 from syntara.metrics.kafka_observations import kafka_observation_writer
-from syntara.workflows.workflow_engine.services.temporal_execution_service import (
+from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
     create_temporal_execution_service,
 )

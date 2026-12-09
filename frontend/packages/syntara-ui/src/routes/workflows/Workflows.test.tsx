@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import { executionsFetchClient, workflowClient, workflowFetchClient } from '../../client'
-import { AlertProvider } from '../../providers/alerts'
+import { AlertProvider } from '../../providers/alerts/AlertProvider'
 import { ColorSchemeProvider } from '../../providers/theme/ColorSchemeProvider'
 import { assertUrlParam, assertUrlParamIsNull } from '../../test/filter-test-helpers'
 import { expectPageTitle } from '../../test/pageTitle'
@@ -267,17 +267,19 @@ describe('Workflows Component', () => {
 
     it('sets the browser tab title', () => {
       render(<Workflows />, { wrapper })
-      expectPageTitle(['Workflows'])
+      expectPageTitle('Workflows | Syntara')
     })
 
     it('renders Import workflow button before Create workflow in toolbar', () => {
       render(<Workflows />, { wrapper })
 
       const importButton = screen.getByRole('button', { name: 'Import workflow' })
-      const createButton = screen.getByRole('button', { name: 'Create workflow' })
+      const createButton = screen.getByRole('link', { name: 'Create workflow' })
 
       // Import workflow (secondary) must precede Create workflow (primary) in the DOM
       expect(importButton.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(createButton).toHaveClass('pf-m-primary')
+      expect(createButton).toHaveAttribute('href', '/workflow-builder/new')
     })
 
     it('renders workflows in the table', async () => {
@@ -400,7 +402,7 @@ describe('Workflows Component', () => {
 
       render(<Workflows />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Create workflow' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Create workflow' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Import workflow' })).toBeInTheDocument()
     })
 
@@ -510,10 +512,15 @@ describe('Workflows Component', () => {
       const runButton = await screen.findByRole('button', { name: /^Run now$/i })
       await user.click(runButton)
 
-      // Verify error alert is shown
+      // Verify error alert is shown without exposing raw API detail
       await waitFor(() => {
         expect(screen.getByText('Failed to run workflow')).toBeInTheDocument()
-        expect(screen.getByText(/Failed to start workflow "Important Project Workflow"/)).toBeInTheDocument()
+        expect(
+          screen.getByText(
+            'Could not start workflow "Important Project Workflow". Try again, or contact your administrator if this continues.'
+          )
+        ).toBeInTheDocument()
+        expect(screen.queryByText(/Network error/)).not.toBeInTheDocument()
       })
     })
 
@@ -554,7 +561,9 @@ describe('Workflows Component', () => {
       await waitFor(() => {
         expect(screen.getByText('Failed to run workflow')).toBeInTheDocument()
         expect(
-          screen.getByText(/Failed to start workflow "Important Project Workflow": An unexpected error occurred/)
+          screen.getByText(
+            'Could not start workflow "Important Project Workflow". Try again, or contact your administrator if this continues.'
+          )
         ).toBeInTheDocument()
       })
     })
@@ -1030,7 +1039,7 @@ describe('Workflows Component', () => {
         expect(screen.getByText('Delete workflow?')).toBeInTheDocument()
         expect(
           screen.getByText(
-            /will be deleted and any in-progress runs will stop immediately. This action cannot be undone/
+            /will be deleted and any in-progress runs will stop immediately\. Its run history will also be permanently deleted\. This action cannot be undone/
           )
         ).toBeInTheDocument()
       })
@@ -1243,14 +1252,11 @@ describe('Workflows Component', () => {
       expect(screen.getByRole('button', { name: 'Import workflow' })).toBeInTheDocument()
       // Create workflow only appears in the empty state body, not the toolbar (toolbar
       // hides Create when there are no workflows and no active filters).
-      const createButtons = screen.getAllByRole('button', { name: 'Create workflow' })
-      expect(createButtons).toHaveLength(1)
+      const createLinks = screen.getAllByRole('link', { name: 'Create workflow' })
+      expect(createLinks).toHaveLength(1)
     })
 
-    it('navigates to builder when empty state "Create workflow" button is clicked', async () => {
-      const user = userEvent.setup()
-      routerTestState.navigate.mockClear()
-
+    it('links to the builder from the empty state', () => {
       mockWorkflowQuery({
         data: {
           resources: [],
@@ -1267,10 +1273,7 @@ describe('Workflows Component', () => {
 
       render(<Workflows />, { wrapper })
 
-      const createButton = screen.getByRole('button', { name: 'Create workflow' })
-      await user.click(createButton)
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/workflow-builder/new' })
+      expect(screen.getByRole('link', { name: 'Create workflow' })).toHaveAttribute('href', '/workflow-builder/new')
     })
 
     it('shows EmptyStateFilter when active filters return no results', () => {
@@ -2001,7 +2004,11 @@ describe('Workflows Component', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Failed to duplicate workflow')).toBeInTheDocument()
-        expect(screen.getByText('Workflow has no definition to duplicate')).toBeInTheDocument()
+        expect(
+          screen.getByText(
+            'This workflow cannot be duplicated because it has no saved content. Try saving the workflow first.'
+          )
+        ).toBeInTheDocument()
       })
     })
 
@@ -2032,7 +2039,11 @@ describe('Workflows Component', () => {
 
       await waitFor(() => {
         expect(screen.getByText('Failed to duplicate workflow')).toBeInTheDocument()
-        expect(screen.getByText('Workflow must have a project ID')).toBeInTheDocument()
+        expect(
+          screen.getByText(
+            'This workflow cannot be duplicated because it is not associated with a project. Open it from within a project.'
+          )
+        ).toBeInTheDocument()
       })
     })
 

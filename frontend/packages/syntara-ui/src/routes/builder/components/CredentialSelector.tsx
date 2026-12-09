@@ -22,6 +22,7 @@ import { detachPromise } from '../../../utils/detachPromise'
 import type { Credential, CredentialType } from '../../configuration/credentials/credentialConstants'
 import { CredentialFormModal } from '../../configuration/credentials/form/CredentialFormModal'
 
+import styles from './CredentialSelector.module.css'
 import { resolveFormGroupLabelHelp } from './resolveFormGroupLabelHelp'
 import { TypeaheadMenuToggle } from './TypeaheadMenuToggle'
 import { useAllCredentials } from './useAllCredentials'
@@ -55,6 +56,8 @@ export type CredentialSelectorProps = {
   projectId?: string
   /** Whether the credential field is required */
   isRequired?: boolean
+  /** Helper text below the dropdown, replaced by a validation error when present. */
+  hint?: string
   /** Validation error message — when set, shows danger styling and error text */
   errorMessage?: string
   isSearchable?: boolean
@@ -63,12 +66,20 @@ export type CredentialSelectorProps = {
 const NO_CREDENTIAL_VALUE = '__none__'
 const CREATE_NEW_VALUE = '__create_new__'
 
-function credentialMessageIds(fieldId: string, errorMessage: string | undefined, isReadOnlyCredential: boolean) {
+function getCredentialMessages(
+  fieldId: string,
+  errorMessage: string | undefined,
+  hint: string | undefined,
+  isReadOnlyCredential: boolean
+) {
   const errorId = `${fieldId}-error`
+  const hintId = `${fieldId}-hint`
   const warningId = `${fieldId}-readonly-warning`
+  const visibleHint = errorMessage ? undefined : hint
   const describedBy =
-    [errorMessage ? errorId : '', isReadOnlyCredential ? warningId : ''].filter(Boolean).join(' ') || undefined
-  return { errorId, warningId, describedBy }
+    [errorMessage && errorId, visibleHint && hintId, isReadOnlyCredential && warningId].filter(Boolean).join(' ') ||
+    undefined
+  return { describedBy, messages: { errorId, hintId, warningId, visibleHint, errorMessage, isReadOnlyCredential } }
 }
 
 function credentialDescription(credential: { enabled?: boolean; description?: string | null }) {
@@ -247,6 +258,30 @@ function ReadOnlyCredentialWarning({ show, id }: { show: boolean; id: string }) 
   )
 }
 
+function CredentialMessages({
+  errorId,
+  hintId,
+  warningId,
+  visibleHint,
+  errorMessage,
+  isReadOnlyCredential,
+}: Readonly<ReturnType<typeof getCredentialMessages>['messages']>) {
+  // Keep the live region mounted so later hints are announced, with no blank space when empty.
+  return (
+    <>
+      <FormFieldError id={errorId} message={errorMessage} />
+      <FormHelperText role="status" aria-live="polite" aria-atomic className={styles.hintRegion}>
+        {visibleHint && (
+          <HelperText>
+            <HelperTextItem id={hintId}>{visibleHint}</HelperTextItem>
+          </HelperText>
+        )}
+      </FormHelperText>
+      <ReadOnlyCredentialWarning id={warningId} show={isReadOnlyCredential} />
+    </>
+  )
+}
+
 function useReadOnlyCredential(value: string | undefined, usableCredentials: Credential[], isListPending: boolean) {
   const selectedCredential = useMemo(() => usableCredentials.find((c) => c.id === value), [usableCredentials, value])
 
@@ -286,6 +321,7 @@ export function CredentialSelector({
   labelHelp,
   projectId,
   isRequired = false,
+  hint,
   errorMessage,
   isSearchable = false,
 }: Readonly<CredentialSelectorProps>) {
@@ -370,7 +406,7 @@ export function CredentialSelector({
 
   const resolvedLabelHelp = resolveFormGroupLabelHelp(label, labelHelp, helpText)
 
-  const { errorId, warningId, describedBy } = credentialMessageIds(fieldId, errorMessage, isReadOnlyCredential)
+  const { describedBy, messages } = getCredentialMessages(fieldId, errorMessage, hint, isReadOnlyCredential)
   const hasGroups = credentialTypes.length > 0
   const hasDanger = [isError, errorMessage].some(Boolean)
 
@@ -461,8 +497,7 @@ export function CredentialSelector({
         />
       </SynSelect>
 
-      <FormFieldError id={errorId} message={errorMessage} />
-      <ReadOnlyCredentialWarning id={warningId} show={isReadOnlyCredential} />
+      <CredentialMessages {...messages} />
       {isError && (
         <Button
           variant="link"

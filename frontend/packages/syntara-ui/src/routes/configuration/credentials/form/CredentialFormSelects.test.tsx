@@ -1,6 +1,7 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { axe } from 'vitest-axe'
 
 import { CredentialTypeSelect, ProjectSelect } from './CredentialFormSelects'
 
@@ -60,6 +61,11 @@ describe('CredentialFormSelects', () => {
       id: `type-${i + 1}`,
       name: `Credential Type ${i + 1}`,
     }))
+    const kafkaType = {
+      id: 'type-kafka',
+      name: 'Kafka',
+      description: 'Kafka connection credential; SASL_SSL requires a username and password',
+    }
 
     it('opens a menu with many credential type options', async () => {
       const user = userEvent.setup()
@@ -81,6 +87,42 @@ describe('CredentialFormSelects', () => {
       await user.click(screen.getByRole('option', { name: 'Credential Type 2' }))
 
       expect(onSelect).toHaveBeenCalledWith(expect.anything(), 'type-2')
+    })
+
+    it('passes type descriptions to SelectOption', async () => {
+      const user = userEvent.setup()
+      const typesWithDescriptions = [
+        { id: 'type-1', name: 'HTTP Bearer Token', description: 'Authenticate with a bearer token.' },
+        { id: 'type-2', name: 'SSH Key', description: '   ' },
+      ]
+      render(<CredentialTypeSelect types={typesWithDescriptions} selectedTypeId="" onSelect={vi.fn()} />)
+
+      await user.click(screen.getByRole('button', { name: 'Credential type' }))
+      const listbox = screen.getByRole('listbox', { name: 'Credential type options' })
+      expect(listbox).toHaveTextContent('Authenticate with a bearer token.')
+    })
+
+    it('describes the connection modes that need Kafka login fields', async () => {
+      const user = userEvent.setup()
+      render(<CredentialTypeSelect types={[kafkaType]} selectedTypeId="" onSelect={vi.fn()} />)
+
+      await user.click(screen.getByRole('button', { name: 'Credential type' }))
+
+      const listbox = screen.getByRole('listbox', { name: 'Credential type options' })
+      expect(within(listbox).getByRole('option', { name: /^Kafka\b/ })).toHaveTextContent(
+        'Kafka connection credential; SASL_SSL requires a username and password'
+      )
+    })
+
+    it('has no accessibility violations with the Kafka option visible', async () => {
+      const user = userEvent.setup()
+      const { baseElement } = render(<CredentialTypeSelect types={[kafkaType]} selectedTypeId="" onSelect={vi.fn()} />)
+
+      await user.click(screen.getByRole('button', { name: 'Credential type' }))
+
+      expect(screen.getByRole('listbox', { name: 'Credential type options' })).toBeInTheDocument()
+      // PatternFly mounts the menu under document.body. This component test has no page landmarks.
+      expect(await axe(baseElement, { rules: { region: { enabled: false } } })).toHaveNoViolations()
     })
   })
 })

@@ -20,8 +20,8 @@ from temporalio.service import RetryConfig, RPCError, RPCStatusCode
 from syntara.eventstreams.core.handler import EventLaunchError, SchedulingFailureCode
 from syntara.eventstreams.core.preparation import PreparedExecution
 from syntara.eventstreams.handlers.workflow_launcher import TemporalWorkflowLauncher
-from syntara.workflows.workflow_engine import workflow_auth
-from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
+from syntara.workflow_runtime.engines.temporal import workflow_auth
+from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
 from tests.unit.eventstreams.test_execution_preparation_service import preparation_context
 
 if TYPE_CHECKING:

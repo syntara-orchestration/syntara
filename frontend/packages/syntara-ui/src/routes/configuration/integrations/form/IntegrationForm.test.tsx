@@ -6,10 +6,10 @@ import type { ReactNode } from 'react'
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { tanstackRouter } from '../../../../app/tanstackRouter'
+import { AppRoute } from '../../../../app/AppRoute'
 import { integrationsClient } from '../../../../client'
 import { FormFieldError } from '../../../../components/FormFieldError'
-import { AlertProvider } from '../../../../providers/alerts'
+import { AlertProvider } from '../../../../providers/alerts/AlertProvider'
 import type { DocKey } from '../../../../utils/docs/types'
 
 import { IntegrationForm } from './IntegrationForm'
@@ -27,6 +27,8 @@ vi.mock('../useProjectAssignmentSync', () => ({
 }))
 
 vi.mock('../../../../client', () => ({
+  authMiddleware: { onRequest: vi.fn() },
+  interfaceTagMiddleware: { onRequest: vi.fn() },
   integrationsClient: {
     useMutation: vi.fn(() => ({
       mutate: vi.fn(),
@@ -46,8 +48,8 @@ vi.mock('../../../../client', () => ({
   },
 }))
 
-vi.mock('../../../../app/tanstackRouter', () => ({
-  tanstackRouter: { navigate: vi.fn().mockResolvedValue(undefined) },
+vi.mock('../../../../components/SynLink', () => ({
+  SynLink: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
 }))
 
 vi.mock('../../../access/useAllProjects', () => {
@@ -68,12 +70,14 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
     fieldId,
     onChange,
     compatibleTypeNames,
+    hint,
     errorMessage,
   }: {
     label?: string
     fieldId?: string
     onChange?: (id: string | undefined) => void
     compatibleTypeNames?: string[]
+    hint?: string
     errorMessage?: string
   }) => (
     <div data-testid="credential-selector" aria-label={label}>
@@ -89,7 +93,7 @@ vi.mock('../../../builder/components/CredentialSelector', () => ({
           Select client identity
         </button>
       )}
-      <FormFieldError message={errorMessage} />
+      {errorMessage ? <FormFieldError message={errorMessage} /> : hint}
     </div>
   ),
 }))
@@ -170,11 +174,14 @@ describe('IntegrationForm', () => {
     expect(screen.getByText('MCP Server')).toBeInTheDocument()
   })
 
-  it('shows Next and Cancel buttons on step 1', () => {
+  it('shows a Next button and Cancel link on step 1', () => {
     render(<IntegrationForm />, { wrapper })
 
     expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+      'href',
+      AppRoute.Configuration.Integrations.Root
+    )
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
   })
 
@@ -270,14 +277,12 @@ describe('IntegrationForm', () => {
     expect(screen.getByText(/credential is used to discover/i)).toBeInTheDocument()
   })
 
-  it('navigates to integrations list when Cancel is clicked', async () => {
-    const user = userEvent.setup()
+  it('links cancel to the integrations list', () => {
     render(<IntegrationForm />, { wrapper })
 
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-    expect(vi.mocked(tanstackRouter.navigate)).toHaveBeenCalledWith(
-      expect.objectContaining({ to: '/configuration/integrations' })
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+      'href',
+      AppRoute.Configuration.Integrations.Root
     )
   })
 
@@ -577,9 +582,11 @@ describe('IntegrationForm', () => {
       await user.click(screen.getByRole('option', { name: 'SSL — TLS with optional client identity' }))
       await user.click(screen.getByRole('button', { name: 'Next' }))
 
-      expect(screen.getByText('Server-only TLS')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Health check credential' })).toBeVisible()
+      const credential = within(screen.getByTestId('credential-selector'))
+      expect(credential.getByText('TLS mode: Server-only TLS')).toBeVisible()
       await user.click(screen.getByRole('button', { name: 'Select client identity' }))
-      expect(screen.getByText('Mutual TLS')).toBeInTheDocument()
+      expect(credential.getByText('TLS mode: Mutual TLS')).toBeVisible()
       await user.click(screen.getByRole('button', { name: 'Save integration' }))
 
       await waitFor(() => expect(createAsyncMutate).toHaveBeenCalledOnce())
@@ -619,7 +626,7 @@ describe('IntegrationForm', () => {
       await user.click(screen.getByTestId('select-credential'))
       await user.click(screen.getByRole('button', { name: 'Back' }))
       await user.clear(screen.getByRole('textbox', { name: 'Bootstrap servers' }))
-      await user.click(screen.getByRole('button', { name: /Connection credential/i }))
+      await user.click(screen.getByRole('button', { name: 'Health check credential' }))
       await user.click(screen.getByRole('button', { name: 'Save integration' }))
 
       await waitFor(() => {

@@ -18,8 +18,8 @@ from syntara.eventstreams.core.deduplication import (
     input_fingerprint,
 )
 from syntara.eventstreams.core.envelope import WorkflowEventEnvelope
+from syntara.workflow_core.models import NodeType, resolve_trigger_node
 from syntara.workflows.models.execution import Execution, ExecutionStatus
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType, resolve_trigger_node
 
 
 class ExecutionCapacityUnavailable(DeliveryValue):

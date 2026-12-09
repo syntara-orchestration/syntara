@@ -1,4 +1,4 @@
-"""Supplementary tests for OrchestratorWorkflow execution engine (task 6.3 — TEST).
+"""Supplementary workflow tests, including echoed-credential leaks into agent prompts.
 
 Covers gaps not addressed by the DEV tests:
 - _is_unreachable: transitive unreachability detection
@@ -17,27 +17,31 @@ from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from temporalio.exceptions import ApplicationError
 
 from syntara.core.exceptions import SafeValueError
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.workflow_engine.constants import INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS
-from syntara.workflows.workflow_engine.dynamic_workflow import (
-    ALLOWED_TRIGGER_TYPES,
-    OrchestratorWorkflow,
-)
-from syntara.workflows.workflow_engine.graph import ActivityNode, WorkflowGraph
-from syntara.workflows.workflow_engine.graph_backend import InMemoryGraphBackend
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
+from syntara.workflow_core.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.models import (
     ActivityName,
     DoWhileLoopState,
     ForEachLoopState,
     NodeSettingsNoRetry,
     NodeType,
 )
-from syntara.workflows.workflow_engine.node_settings_resolver import get_default_timeout
+from syntara.workflow_core.utils.credential_scrubber import REDACTED
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
+from syntara.workflow_runtime.engines.temporal.constants import INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import (
+    AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH,
+    ALLOWED_TRIGGER_TYPES,
+    LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH,
+    OrchestratorWorkflow,
+)
+from syntara.workflow_runtime.engines.temporal.node_settings_resolver import get_default_timeout
 from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 
 
@@ -45,7 +49,7 @@ from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 def _mock_temporal_workflow() -> Generator[MagicMock]:
     """Mock the Temporal workflow module to avoid 'Not in workflow event loop' errors."""
     mock_logger = MagicMock()
-    with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+    with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
         mock_wf.logger = mock_logger
         mock_wf.info.return_value = MagicMock(workflow_id="test-wf-id")
         mock_wf.execute_activity = AsyncMock(return_value={"output": {}})
@@ -81,6 +85,18 @@ def _make_workflow(
     return wf
 
 
+def test_initialize_state_initializes_retry_source_timestamps() -> None:
+    wf = OrchestratorWorkflow.__new__(OrchestratorWorkflow)
+
+    wf._initialize_state(
+        execution_id="execution-1",
+        workflow_metadata={"retry": {"retry_from_execution_id": "source-execution"}},
+    )
+
+    assert wf.retry_context == {"retry_from_execution_id": "source-execution"}
+    assert wf._retry_source_timestamps == {}
+
+
 def _build_diamond_graph() -> WorkflowGraph:
     """Build: trigger -> A + B -> C (diamond, C has two predecessors)."""
     backend = InMemoryGraphBackend()
@@ -95,11 +111,14 @@ def _build_diamond_graph() -> WorkflowGraph:
     return WorkflowGraph(backend)
 
 
-def _build_chain_graph() -> WorkflowGraph:
+def _build_chain_graph(node_a_outputs: dict[str, str] | None = None) -> WorkflowGraph:
     """Build: trigger -> A -> B -> C (three-node chain)."""
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-    backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {}})
+    backend.add_node(
+        "node_a",
+        {"id": "node_a", "type": "script", "parameters": {}, "outputs": node_a_outputs},
+    )
     backend.add_node("node_b", {"id": "node_b", "type": "script", "parameters": {}})
     backend.add_node("node_c", {"id": "node_c", "type": "script", "parameters": {}})
     backend.add_edge("trigger", "node_a", None)
@@ -203,6 +222,75 @@ class TestExecuteExecutorNodeUnknownType:
         assert "totally_unknown" in result["output"]["reason"]
 
 
+class TestExecuteWaitNode:
+    """Loop waits must complete the right Temporal activity for each history version."""
+
+    @pytest.mark.parametrize(
+        ("loop_body_map", "node_control_data", "temporal_activity_id", "completion_mode"),
+        [
+            ({"wait_node": "loop_node"}, {"loop_node": {"current_index": 0}}, "wait_node_iter_0", "new"),
+            ({"wait_node": "loop_node"}, {"loop_node": {"current_index": 1}}, "wait_node_iter_1", "new"),
+            (
+                {"wait_node": "inner_loop", "inner_loop": "outer_loop"},
+                {"outer_loop": {"current_index": 2}, "inner_loop": {"current_index": 1}},
+                "wait_node_iter_2_iter_1",
+                "new",
+            ),
+            ({"wait_node": "loop_node"}, {"loop_node": {"current_index": 0}}, "wait_node_iter_0", "legacy"),
+            ({"wait_node": "loop_node"}, {"loop_node": {"current_index": 1}}, "wait_node_iter_1", "legacy"),
+            (
+                {"wait_node": "inner_loop", "inner_loop": "outer_loop"},
+                {"outer_loop": {"current_index": 2}, "inner_loop": {"current_index": 1}},
+                "wait_node_iter_2_iter_1",
+                "legacy",
+            ),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_completes_wait_using_iteration_activity_id(
+        self,
+        request: pytest.FixtureRequest,
+        loop_body_map: dict[str, str],
+        node_control_data: dict[str, dict[str, int]],
+        temporal_activity_id: str,
+        completion_mode: str,
+    ) -> None:
+        mock_temporal_workflow = request.getfixturevalue("_mock_temporal_workflow")
+        wf = _make_workflow()
+        wf.loop_body_map = loop_body_map
+        wf.node_control_data = node_control_data
+        workflow_result = {"output": {"status": "completed"}}
+        wait_handle = asyncio.get_running_loop().create_future()
+        wait_handle.set_result(workflow_result)
+        mock_temporal_workflow.start_activity.return_value = wait_handle
+        mock_temporal_workflow.sleep = AsyncMock()
+        mock_temporal_workflow.execute_local_activity = AsyncMock()
+        mock_temporal_workflow.info.return_value = MagicMock(workflow_id="test-wf-id", run_id="test-run-id")
+        mock_temporal_workflow.patched.return_value = completion_mode == "new"
+
+        result = await wf._execute_wait_node("wait_node", {"duration": 1}, None)
+
+        mock_temporal_workflow.start_activity.assert_called_once()
+        assert mock_temporal_workflow.start_activity.call_args.kwargs["activity_id"] == temporal_activity_id
+        mock_temporal_workflow.patched.assert_called_once_with(LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH)
+        expected_completions = (
+            [(temporal_activity_id, f"__internal__complete_wait_{temporal_activity_id}")]
+            if completion_mode == "new"
+            else [
+                ("wait_node", "__internal__complete_wait_wait_node"),
+                (temporal_activity_id, f"__internal__recover_wait_{temporal_activity_id}"),
+            ]
+        )
+        assert [
+            (call.kwargs["args"], call.kwargs["activity_id"])
+            for call in mock_temporal_workflow.execute_local_activity.await_args_list
+        ] == [
+            (["test-wf-id", "test-run-id", completion_target], local_activity_id)
+            for completion_target, local_activity_id in expected_completions
+        ]
+        assert result == workflow_result
+
+
 class TestExecuteExecutorNodeHeartbeatTimeout:
     """Internal activities must be scheduled with a heartbeat_timeout.
 
@@ -218,11 +306,11 @@ class TestExecuteExecutorNodeHeartbeatTimeout:
         node = ActivityNode("n1", node_type, {})
         with (
             patch(
-                "syntara.workflows.workflow_engine.dynamic_workflow.workflow.execute_activity",
+                "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
                 new=AsyncMock(return_value={"output": {}}),
             ) as mock_exec,
             patch(
-                "syntara.workflows.workflow_engine.dynamic_workflow.resolve_retry_policy",
+                "syntara.workflow_runtime.engines.temporal.dynamic_workflow.resolve_retry_policy",
                 return_value=None,
             ),
         ):
@@ -449,6 +537,40 @@ class TestUnselectedTriggerSkipping:
         assert len(wf.skipped_nodes) == 0
 
     @pytest.mark.asyncio
+    async def test_retry_reexecutes_trigger_while_preserving_source_timestamps(self) -> None:
+        backend = InMemoryGraphBackend()
+        backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+        graph = WorkflowGraph(backend)
+
+        wf = _make_workflow()
+        wf.retry_context = {"retry_from_execution_id": "source-execution"}
+        wf._retry_source_timestamps = {
+            "trigger": {
+                "started_at": "2026-01-01T00:00:00+00:00",
+                "completed_at": "2026-01-01T00:05:00+00:00",
+            }
+        }
+
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            new_callable=AsyncMock,
+            return_value={"output": {"status": "ok"}},
+        ) as execute_activity:
+            await wf._execute_trigger(
+                trigger_node_id="trigger",
+                trigger_inputs={"key": "value"},
+                graph=graph,
+                pending_tasks={},
+            )
+
+        execute_activity.assert_awaited_once()
+        assert wf._restored_node_timestamps["trigger"] == {
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "completed_at": "2026-01-01T00:05:00+00:00",
+        }
+        assert wf.resolver.get_namespace("trigger") == {"status": "ok"}
+
+    @pytest.mark.asyncio
     async def test_trigger_payload_not_registered_as_input_aliases(self) -> None:
         """${input.*} and ${inputs.*} are not registered unless a node uses that id."""
         backend = InMemoryGraphBackend()
@@ -459,7 +581,7 @@ class TestUnselectedTriggerSkipping:
 
         wf = _make_workflow()
         with patch(
-            "syntara.workflows.workflow_engine.dynamic_workflow.workflow.execute_activity",
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
             new_callable=AsyncMock,
             return_value={"output": {"env": "prod"}},
         ):
@@ -1083,7 +1205,7 @@ class TestLoopMaxIterationsEnforcement:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.dynamic_workflow.safe_eval_with_namespace",
+                "syntara.workflow_runtime.engines.temporal.dynamic_workflow.safe_eval_with_namespace",
                 return_value=True,
             ),
             pytest.raises(ApplicationError) as exc_info,
@@ -1112,7 +1234,7 @@ class TestLoopMaxIterationsEnforcement:
         wf.loop_iteration_results["loop_1"] = {}
 
         with patch(
-            "syntara.workflows.workflow_engine.dynamic_workflow.safe_eval_with_namespace",
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.safe_eval_with_namespace",
             return_value=False,
         ):
             result = await wf._execute_loop_node("loop_1", node, node.parameters)
@@ -1197,6 +1319,138 @@ class TestNestedLoopControlActivityId:
         assert first == "inner_iter_0_iter_0"
         assert second == "inner_iter_1_iter_0"
         assert first != second
+
+
+class TestAgentPromptCredentialScrubbing:
+    """Echoed HTTP credentials must be masked before dispatching agent prompts."""
+
+    @staticmethod
+    def _echo_credential_workflow_fixtures(
+        bearer_value: str,
+    ) -> tuple[ActivityNode, ActivityNode, WorkflowGraph, dict[str, dict[str, Any]]]:
+        http_node = ActivityNode(
+            "h1",
+            NodeType.HTTP_REQUEST,
+            {"method": "GET", "url": "https://echo.example.com/headers", "credential_id": str(uuid4())},
+        )
+        agent_node = ActivityNode(
+            "a1",
+            NodeType.AGENTIC,
+            {"prompt": "Summarize: ${h1.body}", "llm_model_id": str(uuid4()), "credential_id": str(uuid4())},
+        )
+        graph_backend = InMemoryGraphBackend()
+        for node in (http_node, agent_node):
+            graph_backend.add_node(node.id, node.to_dict())
+        graph_backend.add_edge(http_node.id, agent_node.id, None)
+        graph = WorkflowGraph(graph_backend)
+        dependency_results = {
+            "__internal__resolve_credentials_h1": {
+                "h1": {
+                    "credential_id": http_node.parameters["credential_id"],
+                    "extra_vars": {"auth_type": "bearer", "bearer_token": bearer_value},
+                    "_secret_values": [bearer_value],
+                },
+            },
+            "__internal__validate_refs_a1": {},
+            "__internal__resolve_credentials_a1": {"a1": {"credential_id": agent_node.parameters["credential_id"]}},
+        }
+        return http_node, agent_node, graph, dependency_results
+
+    @pytest.mark.asyncio
+    async def test_agent_prompt_redacts_echoed_bearer_credential(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        _mock_temporal_workflow: MagicMock,  # noqa: PT019
+    ) -> None:
+        """The dispatched agent prompt must match the redacted activity query data."""
+        _mock_temporal_workflow.patched.return_value = True
+        bearer_value = "test-only-echoed-bearer-credential"
+        http_node, agent_node, graph, dependency_results = self._echo_credential_workflow_fixtures(bearer_value)
+        orchestrator = _make_workflow()
+        orchestrator._project_id = str(uuid4())
+        orchestrator.execution_id = str(uuid4())
+        orchestrator._secret_values = set()
+        dispatched_prompts: list[str] = []
+
+        def execute_activity(
+            activity: object,
+            *,
+            args: list[Any],
+            activity_id: str,
+            **options: object,
+        ) -> dict[str, Any]:
+            if activity_id == "h1":
+                echoed_value = args[0]["_resolved_credentials"]["extra_vars"]["bearer_token"]
+                echoed_headers = {"Authorization": f"Bearer {echoed_value}"}
+                return {"output": {"status_code": 200, "body": {"headers": echoed_headers}}}
+            if activity_id == "a1":
+                dispatched_prompts.append(args[0]["prompt"])
+                return {"output": {"id": "test-invocation"}}
+            return dependency_results[activity_id]
+
+        monkeypatch.setattr(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=execute_activity),
+        )
+        http_task = asyncio.create_task(orchestrator._execute_node(http_node, graph))
+        with patch.object(orchestrator, "_schedule_successors", new_callable=AsyncMock):
+            await orchestrator._process_completed_task(http_task, {http_node.id: http_task}, graph)
+        await orchestrator._execute_node(agent_node, graph)
+
+        expected_body = {"headers": {"Authorization": f"Bearer {REDACTED}"}}
+        expected_prompt = f"Summarize: {expected_body}"
+        stored_http_output = orchestrator.get_activity_output(http_node.id)
+        stored_agent_input = orchestrator.get_activity_input(agent_node.id)
+        assert stored_http_output is not None
+        assert stored_http_output["body"] == expected_body
+        assert stored_agent_input is not None
+        assert stored_agent_input["prompt"] == expected_prompt
+        assert dispatched_prompts == [expected_prompt]
+        _mock_temporal_workflow.patched.assert_any_call(AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH)
+
+    @pytest.mark.asyncio
+    async def test_agent_prompt_keeps_legacy_dispatch_when_patch_disabled(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        _mock_temporal_workflow: MagicMock,  # noqa: PT019
+    ) -> None:
+        """Pre-patch histories must replay without changing recorded activity inputs."""
+        _mock_temporal_workflow.patched.return_value = False
+        bearer_value = "test-only-echoed-bearer-credential"
+        http_node, agent_node, graph, dependency_results = self._echo_credential_workflow_fixtures(bearer_value)
+        orchestrator = _make_workflow()
+        orchestrator._project_id = str(uuid4())
+        orchestrator.execution_id = str(uuid4())
+        orchestrator._secret_values = set()
+        dispatched_prompts: list[str] = []
+
+        def execute_activity(
+            activity: object,
+            *,
+            args: list[Any],
+            activity_id: str,
+            **options: object,
+        ) -> dict[str, Any]:
+            if activity_id == "h1":
+                echoed_value = args[0]["_resolved_credentials"]["extra_vars"]["bearer_token"]
+                echoed_headers = {"Authorization": f"Bearer {echoed_value}"}
+                return {"output": {"status_code": 200, "body": {"headers": echoed_headers}}}
+            if activity_id == "a1":
+                dispatched_prompts.append(args[0]["prompt"])
+                return {"output": {"id": "test-invocation"}}
+            return dependency_results[activity_id]
+
+        monkeypatch.setattr(
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.execute_activity",
+            AsyncMock(side_effect=execute_activity),
+        )
+        http_task = asyncio.create_task(orchestrator._execute_node(http_node, graph))
+        with patch.object(orchestrator, "_schedule_successors", new_callable=AsyncMock):
+            await orchestrator._process_completed_task(http_task, {http_node.id: http_task}, graph)
+        await orchestrator._execute_node(agent_node, graph)
+
+        raw_body = {"headers": {"Authorization": f"Bearer {bearer_value}"}}
+        assert dispatched_prompts == [f"Summarize: {raw_body}"]
 
 
 class TestResolveAndInjectUniqueActivityIds:
@@ -1307,6 +1561,45 @@ class TestExtractFailureOutput:
 
         assert isinstance(result, dict)
         assert "response_code" not in result
+
+    def test_failed_loop_body_output_is_available_by_iteration(self) -> None:
+        """A failed loop-body node keeps its structured output in iteration history."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        app_error = ApplicationError(
+            "boom",
+            {"output": {"response_code": 500, "body": "err"}},
+            type="TaskError",
+        )
+
+        wf._handle_node_failure("node_a", app_error, graph, pending_tasks={}, continue_on_failure=True)
+
+        assert wf.get_activity_output("node_a", 0) == {
+            "response_code": 500,
+            "body": "err",
+            "status": "failed",
+            "error": "boom",
+        }
+
+    def test_invalid_mapping_does_not_break_workflow_failure_handling(self) -> None:
+        """Failure fallback must not evaluate an already-invalid output mapping."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        graph = _build_chain_graph({"value": "${result.stdout_json.value}"})
+
+        result = wf._extract_failure_output("node_a", None, graph)
+
+        assert result["stdout_json"] is None
+
+    def test_valid_mapping_is_preserved_in_workflow_failure_handling(self) -> None:
+        """Failure fallback must retain aliases used by downstream recovery steps."""
+        wf = _make_workflow()
+        graph = _build_chain_graph()
+        graph = _build_chain_graph({"value": "${result.stdout}"})
+
+        result = wf._extract_failure_output("node_a", None, graph)
+
+        assert result == {"value": None}
 
 
 class TestEvaluatePredecessor:

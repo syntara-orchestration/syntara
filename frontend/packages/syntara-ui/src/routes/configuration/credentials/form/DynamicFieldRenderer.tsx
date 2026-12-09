@@ -20,8 +20,8 @@ import { SynFormField } from '../../../../components/forms/SynFormField'
 import { SynSelect } from '../../../../components/SynSelect'
 import { ENCRYPTED_SENTINEL } from '../credentialConstants'
 
-import styles from './CredentialFormModal.module.css'
 import type { CredentialFormData } from './credentialFormSchema'
+import styles from './DynamicFieldRenderer.module.css'
 
 const STORED_VALUE_MASK = '\u2022'.repeat(8)
 

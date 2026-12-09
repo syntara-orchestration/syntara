@@ -13,9 +13,9 @@ import {
   Tab,
   Tooltip,
 } from '@patternfly/react-core'
-import { RhUiCheckCircleIcon, RhUiEditIcon, RhUiTrashIcon, RhUiWarningIcon } from '@patternfly/react-icons'
+import { RhUiCheckCircleIcon, RhUiTrashIcon, RhUiWarningIcon } from '@patternfly/react-icons'
 import { IntegrationTypeEnum } from '@syntara/contracts'
-import { useNavigate, useParams, useRouterState } from '@tanstack/react-router'
+import { useParams, useRouterState } from '@tanstack/react-router'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { breadcrumbsIntegrationDetail, breadcrumbsIntegrationDetailEarlyShell } from '../../../app/breadcrumbBuilders'
@@ -29,11 +29,12 @@ import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynDetailEditLink } from '../../../components/SynDetailEditLink'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
-import { DateCell } from '../../../components/table/DateCell.tsx'
+import { DateCell } from '../../../components/table/DateCell'
 import { SynUrlTabs } from '../../../components/tabs/SynUrlTabs'
 import { useUrlTab } from '../../../hooks/useUrlTab'
 import { detachPromise } from '../../../utils/detachPromise'
@@ -41,7 +42,13 @@ import { useDocLink } from '../../../utils/docs/useDocLink'
 
 import styles from './IntegrationDetail.module.css'
 import { IntegrationDialogs } from './IntegrationDialogs'
-import { INTEGRATION_TYPE_LABELS, PROVIDER_HINT_LABELS } from './integrationFilters'
+import {
+  getIntegrationCredentialLabel,
+  getKafkaCredentialCompatibilityError,
+  getKafkaTlsMode,
+  INTEGRATION_TYPE_LABELS,
+  PROVIDER_HINT_LABELS,
+} from './integrationFilters'
 import type { IntegrationRead } from './integrationTypes'
 import {
   getIntegrationPaths,
@@ -81,16 +88,43 @@ function IntegrationProjectsList({ integrationId }: Readonly<{ integrationId: st
   )
 }
 
+function KafkaTlsModeDetail({
+  integration,
+  credentialTypeId,
+}: Readonly<{ integration: IntegrationRead; credentialTypeId?: string }>) {
+  const credentialId = integration.management_credential_id
+  const kafkaConfiguration =
+    integration.integration_type === IntegrationTypeEnum.KAFKA ? integration.configuration : undefined
+  const protocol = kafkaConfiguration?.security_protocol
+  const { data: credentialTypes } = credentialsClient.useQuery('get', '/credential_types', undefined, {
+    enabled: protocol === 'SSL' && Boolean(credentialTypeId),
+  })
+  const credentialType = credentialTypeId
+    ? credentialTypes?.resources.find((type) => type.id === credentialTypeId)?.name
+    : undefined
+  const credentialError = getKafkaCredentialCompatibilityError(
+    credentialType,
+    protocol,
+    kafkaConfiguration?.insecure_skip_tls_verify
+  )
+  const tlsMode =
+    !credentialError && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
+
+  return <SynDetail label="TLS mode">{tlsMode}</SynDetail>
+}
+
 function IntegrationDetailsTab({
   integration,
   enabledResourceCount,
   credentialName,
   credentialEnabled,
+  credentialTypeId,
 }: Readonly<{
   integration: IntegrationRead
   enabledResourceCount: number
   credentialName: string | undefined
   credentialEnabled: boolean
+  credentialTypeId: string | undefined
 }>) {
   const credentialId = integration.management_credential_id
   const resourceNoun = getResourceNoun(integration)
@@ -127,7 +161,7 @@ function IntegrationDetailsTab({
           <SynDetail label={integration.integration_type === IntegrationTypeEnum.KAFKA ? 'Bootstrap servers' : 'URL'}>
             {getBaseUrl(integration) || '—'}
           </SynDetail>
-          <SynDetail label="Connection credential">
+          <SynDetail label={getIntegrationCredentialLabel(integration.integration_type)}>
             {!credentialId || !credentialName ? (
               <>None</>
             ) : (
@@ -147,6 +181,7 @@ function IntegrationDetailsTab({
               </Flex>
             )}
           </SynDetail>
+          <KafkaTlsModeDetail integration={integration} credentialTypeId={credentialTypeId} />
           {(isLLMProvider(integration) || integration.integration_type === IntegrationTypeEnum.MCP_SERVER) && (
             <SynDetail label={`Enabled ${resourceNoun}`}>{String(enabledResourceCount)}</SynDetail>
           )}
@@ -161,13 +196,13 @@ function IntegrationToolbar({
   integration,
   kebabActions,
   onToggleEnabled,
-  onEdit,
+  editTo,
   permissions,
 }: Readonly<{
   integration: IntegrationRead
   kebabActions: KebabAction[]
   onToggleEnabled: () => void
-  onEdit: () => void
+  editTo: string
   permissions: IntegrationPermissions
 }>) {
   return (
@@ -192,14 +227,9 @@ function IntegrationToolbar({
         />
       )}
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        <Button
-          variant="primary"
-          icon={<RhUiEditIcon />}
-          isAriaDisabled={!permissions.canUpdate}
-          onClick={permissions.canUpdate ? onEdit : undefined}
-        >
+        <SynDetailEditLink to={editTo} isAriaDisabled={!permissions.canUpdate}>
           Edit integration
-        </Button>
+        </SynDetailEditLink>
       </DisabledWithTooltip>
       <SynKebabMenu actions={kebabActions} aria-label="Integration actions" />
     </>
@@ -279,11 +309,31 @@ function getFooterState({
   return { isDirty: toolsDirty, isSaving: isToolsSaving, onSave: handleToolsSave, saveLabel: 'Save tools' }
 }
 
+function shouldShowResourcesFooter(
+  isLLM: boolean,
+  tools: ReturnType<typeof useAllIntegrationTools>['tools'],
+  modelsState: ReturnType<typeof useIntegrationModelsState>
+): boolean {
+  if (isLLM) {
+    if (modelsState.isLoading || modelsState.error) return false
+    return modelsState.models.length > 0
+  }
+  return tools.length > 0
+}
+
 function hasResourcesTab(integration: IntegrationRead): boolean {
   return isLLMProvider(integration) || integration.integration_type === IntegrationTypeEnum.MCP_SERVER
 }
 
 type IntegrationDetailTab = 'details' | 'resources' | 'edit'
+
+function renderResourcesFooter(
+  activeTab: IntegrationDetailTab,
+  showResourcesFooter: boolean,
+  footerState: ReturnType<typeof getFooterState>
+) {
+  return activeTab === 'resources' && showResourcesFooter ? <ResourcesFooter {...footerState} /> : undefined
+}
 
 export function IntegrationDetail() {
   const { integrationId }: { integrationId: string } = useParams({ strict: false })
@@ -291,7 +341,6 @@ export function IntegrationDetail() {
     select: (state) => state.location.pathname.startsWith('/configuration/integrations/kafka/'),
   })
   const { resourcePath, detailPath, editPath } = getIntegrationPaths(isKafkaRoute, integrationId)
-  const navigate = useNavigate()
   const integrationBasePath = detailPath
   const [activeTab] = useUrlTab<IntegrationDetailTab>(integrationBasePath)
   const docLink = useDocLink('integrations')
@@ -388,7 +437,8 @@ export function IntegrationDetail() {
   if (!integration?.id) return null
 
   const integrationCrumbs = breadcrumbsIntegrationDetail(integration.name)
-  const footer = activeTab === 'resources' ? <ResourcesFooter {...footerState} /> : undefined
+  const showResourcesFooter = shouldShowResourcesFooter(isLLM, tools, modelsState)
+  const footer = renderResourcesFooter(activeTab, showResourcesFooter, footerState)
 
   return (
     <SynPage>
@@ -402,7 +452,7 @@ export function IntegrationDetail() {
             integration={integration}
             kebabActions={kebabActions}
             onToggleEnabled={() => handleToggleEnabled(integration)}
-            onEdit={() => detachPromise(navigate({ to: editPath }))}
+            editTo={editPath}
             permissions={permissions}
           />
         }
@@ -423,6 +473,7 @@ export function IntegrationDetail() {
                 enabledResourceCount={enabledResourceCount}
                 credentialName={credentialName}
                 credentialEnabled={credentialEnabled}
+                credentialTypeId={credentialQuery.data?.credential_type_id}
               />
             </Tab>
 

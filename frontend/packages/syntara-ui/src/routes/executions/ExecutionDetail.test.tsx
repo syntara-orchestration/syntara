@@ -1,16 +1,31 @@
+import type { ExecutionsAPI } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useParams, useRouterState } from '@tanstack/react-router'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render as testingLibraryRender, screen, waitFor } from '@testing-library/react'
+import type { RenderOptions } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import createFetchClient from 'openapi-fetch'
+import createClient from 'openapi-react-query'
+import type { ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { executionsClient } from '../../client'
+import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
 import { capitalize } from '../../utils/capitalize'
+import { useExecutionWebSocket } from '../workflows/hooks/useExecutionWebSocket'
 import { useExecutionStore } from '../workflows/stores/useExecutionStore'
 
 import ExecutionDetail from './ExecutionDetail'
-import { useExecutionNodeClick } from './hooks/useExecutionNodeClick'
+import { useExecutionStepClick } from './hooks/useExecutionStepClick'
+
+const FeatureFlagsTestWrapper = ({ children }: { children: ReactNode }) => (
+  <FeatureFlagsProvider>{children}</FeatureFlagsProvider>
+)
+
+function render(ui: ReactNode, options?: RenderOptions) {
+  return testingLibraryRender(ui, { ...options, wrapper: FeatureFlagsTestWrapper })
+}
 
 // Create mock functions
 const mockNavigate = vi.fn()
@@ -20,8 +35,10 @@ vi.mock('../../hooks/routing/useLocation', () => ({
 }))
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
+  const { MockLink } = await import('../../test/setup')
   return {
     ...actual,
+    Link: MockLink,
     useNavigate: () => mockNavigate,
     useParams: vi.fn(() => ({ executionId: 'exec-123' })),
     useRouterState: vi.fn(() => ''),
@@ -255,7 +272,7 @@ vi.mock('./hooks/useForkWorkflow', () => ({
 }))
 
 const mockShowError = vi.fn()
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: vi.fn(() => ({
     showError: mockShowError,
     showSuccess: vi.fn(),
@@ -267,10 +284,10 @@ vi.mock('../../providers/alerts', () => ({
   })),
 }))
 
-// Mock useExecutionNodeClick hook
+// Mock useExecutionStepClick hook
 const mockHandleNodeClick = vi.fn()
-const mockSelectNode = vi.fn()
-const mockDeselectNode = vi.fn()
+const mockSelectStep = vi.fn()
+const mockDeselectStep = vi.fn()
 const mockPendingApproval = {
   id: 'approval-1',
   name: 'Test Approval',
@@ -282,10 +299,10 @@ const mockPendingApproval = {
 
 const mockClearPendingApproval = vi.fn()
 const mockSetPendingApproval = vi.fn()
-const mockFetchForNode = vi.fn()
+const mockFetchForStep = vi.fn()
 
-vi.mock('./hooks/useExecutionNodeClick', () => ({
-  useExecutionNodeClick: vi.fn(() => ({
+vi.mock('./hooks/useExecutionStepClick', () => ({
+  useExecutionStepClick: vi.fn(() => ({
     approvals: [],
     currentIndex: 0,
     currentApproval: null,
@@ -293,11 +310,11 @@ vi.mock('./hooks/useExecutionNodeClick', () => ({
     navigateToIndex: vi.fn(),
     clearApprovals: mockClearPendingApproval,
     setApprovalsAndIndex: mockSetPendingApproval,
-    fetchApprovals: mockFetchForNode,
-    selectedNodeId: null,
-    selectedNodeName: null,
-    selectNode: mockSelectNode,
-    deselectNode: mockDeselectNode,
+    fetchApprovals: mockFetchForStep,
+    selectedStepId: null,
+    selectedStepName: null,
+    selectStep: mockSelectStep,
+    deselectStep: mockDeselectStep,
     handleNodeClick: mockHandleNodeClick,
   })),
 }))
@@ -305,6 +322,7 @@ vi.mock('./hooks/useExecutionNodeClick', () => ({
 describe('ExecutionDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockExecutionQuery.data.status = 'running'
     mockNavigate.mockClear()
     vi.mocked(useParams).mockReturnValue({ executionId: 'exec-123' })
     vi.mocked(useRouterState).mockReturnValue('' as never)
@@ -335,6 +353,28 @@ describe('ExecutionDetail', () => {
 
     expect(screen.getByText('Test Workflow')).toBeInTheDocument()
     expect(screen.getByText('Running')).toBeInTheDocument()
+  })
+
+  it('moves focus into retry review and restores it to the retry trigger when closed', async () => {
+    const user = userEvent.setup()
+    const originalStatus = mockExecutionQuery.data.status
+    mockExecutionQuery.data.status = 'failed'
+    const queryClient = new QueryClient()
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ExecutionDetail />
+      </QueryClientProvider>
+    )
+
+    const retryTrigger = screen.getByRole('button', { name: 'Retry run' })
+    await user.click(retryTrigger)
+    await user.click(screen.getByRole('menuitem', { name: 'Retry run from failure' }))
+
+    expect(await screen.findByTestId('retry-from-failure-panel')).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry run' })).toHaveFocus())
+    mockExecutionQuery.data.status = originalStatus
   })
 
   it('renders BuilderContent with execution view props', () => {
@@ -476,8 +516,7 @@ describe('ExecutionDetail', () => {
     )
   })
 
-  it('navigates to workflow builder when Back to editor button is clicked', async () => {
-    const user = userEvent.setup()
+  it('links to the workflow builder from Back to editor', () => {
     const queryClient = new QueryClient()
     render(
       <QueryClientProvider client={queryClient}>
@@ -485,10 +524,7 @@ describe('ExecutionDetail', () => {
       </QueryClientProvider>
     )
 
-    const backButton = screen.getByRole('button', { name: 'Back to editor' })
-    await user.click(backButton)
-
-    expect(mockNavigate).toHaveBeenCalledWith({ to: '/workflow-builder/$workflowId', params: { workflowId: 'wf-456' } })
+    expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/workflow-builder/wf-456')
   })
 
   it('preserves history panel state when navigating to different execution', async () => {
@@ -738,7 +774,7 @@ describe('ExecutionDetail', () => {
 
   describe('Approval Review Side Panel', () => {
     it('opens approval side panel when Review approval is clicked', async () => {
-      vi.mocked(useExecutionNodeClick).mockReturnValue({
+      vi.mocked(useExecutionStepClick).mockReturnValue({
         approvals: [mockPendingApproval] as never,
         currentIndex: 0,
         currentApproval: mockPendingApproval as never,
@@ -746,11 +782,11 @@ describe('ExecutionDetail', () => {
         navigateToIndex: vi.fn(),
         clearApprovals: mockClearPendingApproval,
         setApprovalsAndIndex: mockSetPendingApproval,
-        fetchApprovals: mockFetchForNode,
-        selectedNodeId: null,
-        selectedNodeName: null,
-        selectNode: mockSelectNode,
-        deselectNode: mockDeselectNode,
+        fetchApprovals: mockFetchForStep,
+        selectedStepId: null,
+        selectedStepName: null,
+        selectStep: mockSelectStep,
+        deselectStep: mockDeselectStep,
         handleNodeClick: mockHandleNodeClick,
       })
 
@@ -769,7 +805,7 @@ describe('ExecutionDetail', () => {
     })
 
     it('closes approval side panel when Close is clicked', async () => {
-      vi.mocked(useExecutionNodeClick).mockReturnValue({
+      vi.mocked(useExecutionStepClick).mockReturnValue({
         approvals: [mockPendingApproval] as never,
         currentIndex: 0,
         currentApproval: mockPendingApproval as never,
@@ -777,11 +813,11 @@ describe('ExecutionDetail', () => {
         navigateToIndex: vi.fn(),
         clearApprovals: mockClearPendingApproval,
         setApprovalsAndIndex: mockSetPendingApproval,
-        fetchApprovals: mockFetchForNode,
-        selectedNodeId: null,
-        selectedNodeName: null,
-        selectNode: mockSelectNode,
-        deselectNode: mockDeselectNode,
+        fetchApprovals: mockFetchForStep,
+        selectedStepId: null,
+        selectedStepName: null,
+        selectStep: mockSelectStep,
+        deselectStep: mockDeselectStep,
         handleNodeClick: mockHandleNodeClick,
       })
 
@@ -1131,6 +1167,64 @@ describe('ExecutionDetail', () => {
   })
 
   describe('Connection Banner', () => {
+    it.each(['running', 'paused'])(
+      'updates a %s execution without a page refresh after live updates stop',
+      async (initialStatus) => {
+        let serverStatus = initialStatus
+        const fetchClient = createFetchClient<ExecutionsAPI.paths>({
+          baseUrl: 'http://localhost/api/v1/',
+          fetch: (request) =>
+            Promise.resolve(
+              Response.json(
+                new URL(request.url).pathname === '/api/v1/executions/exec-123'
+                  ? { ...mockExecutionQuery.data, status: serverStatus }
+                  : mockExecutionsQuery.data
+              )
+            ),
+        })
+        const testClient = createClient(fetchClient)
+        vi.mocked(executionsClient.useQuery).mockImplementation(testClient.useQuery)
+        vi.mocked(useExecutionWebSocket).mockReturnValue({
+          isConnected: false,
+          isStale: true,
+          isComplete: false,
+          error: 'WebSocket connection failed',
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        })
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        const { unmount } = render(
+          <QueryClientProvider client={queryClient}>
+            <ExecutionDetail />
+          </QueryClientProvider>
+        )
+
+        try {
+          expect(await screen.findByText(`Execution Status: ${initialStatus}`)).toBeInTheDocument()
+
+          act(() => {
+            useExecutionStore.setState({ isConnected: false, isStale: true, isComplete: false })
+          })
+          expect(screen.getByText('Live updates paused')).toBeInTheDocument()
+
+          serverStatus = 'completed'
+
+          await waitFor(
+            () => {
+              expect(screen.getByText(/^Execution Status:/)).toHaveTextContent('Execution Status: completed')
+            },
+            { timeout: 7000 }
+          )
+        } finally {
+          unmount()
+          queryClient.clear()
+          useExecutionStore.getState().reset()
+        }
+      },
+      10000
+    )
+
     it('shows connection banner when execution store reports stale state', () => {
       const queryClient = new QueryClient()
       render(
@@ -1207,7 +1301,7 @@ describe('ExecutionDetail', () => {
     })
 
     it('renders approval side panel when approval is open with current approval', async () => {
-      vi.mocked(useExecutionNodeClick).mockReturnValue({
+      vi.mocked(useExecutionStepClick).mockReturnValue({
         approvals: [mockPendingApproval] as never,
         currentIndex: 0,
         currentApproval: mockPendingApproval as never,
@@ -1215,11 +1309,11 @@ describe('ExecutionDetail', () => {
         navigateToIndex: vi.fn(),
         clearApprovals: mockClearPendingApproval,
         setApprovalsAndIndex: mockSetPendingApproval,
-        fetchApprovals: mockFetchForNode,
-        selectedNodeId: null,
-        selectedNodeName: null,
-        selectNode: mockSelectNode,
-        deselectNode: mockDeselectNode,
+        fetchApprovals: mockFetchForStep,
+        selectedStepId: null,
+        selectedStepName: null,
+        selectStep: mockSelectStep,
+        deselectStep: mockDeselectStep,
         handleNodeClick: mockHandleNodeClick,
       })
 

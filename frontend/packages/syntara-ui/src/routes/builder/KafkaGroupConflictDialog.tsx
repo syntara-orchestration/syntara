@@ -5,7 +5,7 @@ import { useId, useMemo, type ReactNode } from 'react'
 import { integrationsFetchClient } from '../../client'
 import { SynConfirmationDialog } from '../../components/dialogs/SynConfirmationDialog'
 
-import type { KafkaGroupConflict } from './node-forms/kafkaPublishedGroups'
+import type { KafkaGroupConflict } from './step-forms/kafkaPublishedGroups'
 
 type Props = Readonly<{
   conflicts?: KafkaGroupConflict[]

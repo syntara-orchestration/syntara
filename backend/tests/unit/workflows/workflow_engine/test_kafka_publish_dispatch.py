@@ -9,10 +9,9 @@ import pytest
 from temporalio import workflow
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.workflow_engine.activities.kafka_publish_connection import prepare_kafka_publish
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.graph import ActivityNode
+from syntara.workflow_core.graph import ActivityNode
+from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import prepare_kafka_publish
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 
 PARAMETERS: dict[str, Any] = {
     "integration_id": "11111111-1111-4111-8111-111111111111",
@@ -27,10 +26,8 @@ PARAMETERS: dict[str, Any] = {
 def dispatch(monkeypatch: pytest.MonkeyPatch) -> tuple[OrchestratorWorkflow, AsyncMock]:
     """Isolate scheduling while retaining real validation, encoding and settings."""
     engine = OrchestratorWorkflow()
+    engine._initialize_state("execution")
     engine._project_id = "project"
-    engine._runtime_settings = {}
-    engine._secret_values = set()
-    engine.node_inputs = {}
     monkeypatch.setattr(workflow, "now", lambda: datetime(2026, 1, 1, tzinfo=UTC))
     call = AsyncMock()
     monkeypatch.setattr(workflow, "execute_activity", call)
@@ -88,8 +85,6 @@ async def test_missing_template_reference_fails_safely_before_preparation(
     dispatch: tuple[OrchestratorWorkflow, AsyncMock],
 ) -> None:
     engine, call = dispatch
-    engine.resolver = NamespaceResolver()
-    engine.loop_body_map = {}
     with pytest.raises(ApplicationError) as error:
         await engine._dispatch_kafka_publish(ActivityNode("publish", "kafka_publish", PARAMETERS), None, 30)
     assert error.value.type == "kafka_invalid_message"
@@ -110,13 +105,10 @@ async def test_cloud_event_context_is_frozen_before_preparation_and_new_for_each
         "ce_type": "${trigger.event_type}",
         "ce_source": "${trigger.source}",
     }
-    resolved = {
-        **parameters,
-        "ce_type": "com.example.completed",
-        "ce_source": "/workflows/orders",
-        "payload": None,
-        "headers": [],
-    }
+    engine.resolver.set_namespace(
+        "trigger",
+        {"event_type": "com.example.completed", "source": "/workflows/orders", "payload": None, "headers": []},
+    )
 
     async def execute(function: object, *, args: list[Any], **_options: object) -> dict[str, Any]:
         if function == prepare_kafka_publish:
@@ -126,8 +118,8 @@ async def test_cloud_event_context_is_frozen_before_preparation_and_new_for_each
     call.side_effect = execute
     node = ActivityNode("publish", "kafka_publish", parameters)
 
-    await engine._dispatch_kafka_publish(node, resolved, 30)
-    await engine._dispatch_kafka_publish(node, resolved, 30)
+    await engine._dispatch_kafka_publish(node, None, 30)
+    await engine._dispatch_kafka_publish(node, None, 30)
 
     first = call.await_args_list[0].kwargs["args"][4]
     second = call.await_args_list[2].kwargs["args"][4]

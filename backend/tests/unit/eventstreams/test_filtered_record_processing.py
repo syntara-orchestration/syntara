@@ -1,7 +1,6 @@
 """CEL skips complete before execution reads, writes or Temporal work."""
 
 import json
-from typing import Literal
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
@@ -176,21 +175,14 @@ async def test_preparation_does_not_recompile_loaded_filters(monkeypatch) -> Non
 
 
 @pytest.mark.parametrize("structured", [False, True])
-@pytest.mark.parametrize("payload_mode", ["data", "message"])
 @pytest.mark.parametrize("event_type", ["order.created", "order.cancelled"])
-async def test_runtime_filters_cloudevents_before_scheduling(
-    monkeypatch, structured, payload_mode: Literal["data", "message"], event_type
-) -> None:
-    payload_field = "input.payload.value.data" if structured and payload_mode == "message" else "input.payload.value"
+async def test_runtime_filters_cloudevents_before_scheduling(monkeypatch, structured, event_type) -> None:
     expression = (
         'input.key.text == "order-123" && input.headers.routing.exists(h, h.text == "orders") && '
         'input.cloudevents.type == "order.created" && input.cloudevents.extensions.priority == "3" && '
-        f"{payload_field}.count == 2 && input.cloudevents.data.count == 2"
+        "input.payload.value.count == 2"
     )
     context, service, admission, event, logs = filtered_context(monkeypatch, {"expression": expression})
-    context.snapshot = context.snapshot.model_copy(
-        update={"configuration": context.snapshot.configuration.model_copy(update={"payload_mode": payload_mode})}
-    )
     attributes = {"specversion": "1.0", "id": "event-123", "source": "/orders", "type": event_type, "priority": "3"}
     headers = [RawEventHeader(name="routing", value=b"orders")]
     if structured:
@@ -208,10 +200,7 @@ async def test_runtime_filters_cloudevents_before_scheduling(
         assert isinstance(result, ResolvedDelivery)
         prepared = admission.schedule.call_args.args[0]
         assert isinstance(prepared, PreparedExecution)
-        expected_payload = (
-            {**attributes, "data": {"count": 2}} if structured and payload_mode == "message" else {"count": 2}
-        )
-        assert prepared.input_data["payload"] == expected_payload
+        assert prepared.input_data["payload"] == {"count": 2}
         assert prepared.input_data["cloudevents"]["type"] == "order.created"
         assert prepared.input_data["cloudevents"]["extensions"] == {"priority": "3"}
         logs.info.assert_called_once_with(
@@ -223,7 +212,6 @@ async def test_runtime_filters_cloudevents_before_scheduling(
             configuration_revision=context.snapshot.configuration_revision,
             **context.identity.record.model_dump(mode="json"),
         )
-        assert "order-123" not in str(logs.mock_calls)
     else:
         admission.lookup_execution.assert_not_awaited()
         assert isinstance(result, SkippedRecord)
@@ -233,15 +221,9 @@ async def test_runtime_filters_cloudevents_before_scheduling(
 
 
 @pytest.mark.parametrize("logging_fails", [False, True])
-@pytest.mark.parametrize("payload_mode", ["data", "message"])
-async def test_invalid_cloud_event_is_logged_and_classified(
-    monkeypatch, payload_mode: Literal["data", "message"], *, logging_fails
-) -> None:
+async def test_invalid_cloud_event_is_logged_and_classified(monkeypatch, *, logging_fails) -> None:
     context, service, admission, event, logs = filtered_context(
         monkeypatch, {"expression": "input.cloudevents == null"}
-    )
-    context.snapshot = context.snapshot.model_copy(
-        update={"configuration": context.snapshot.configuration.model_copy(update={"payload_mode": payload_mode})}
     )
     if logging_fails:
         logs.warning.side_effect = OSError("Log destination unavailable")

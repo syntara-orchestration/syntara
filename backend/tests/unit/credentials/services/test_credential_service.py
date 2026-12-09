@@ -1188,7 +1188,7 @@ class TestValidateInputs:
         skipped by workflow-output value scrubbing, risking a plaintext leak.
         """
         from syntara.credentials.lib.preseed import GA_CREDENTIAL_TYPES
-        from syntara.workflows.workflow_engine.utils.credential_scrubber import MIN_SECRET_LENGTH
+        from syntara.workflow_core.utils.credential_scrubber import MIN_SECRET_LENGTH
 
         kafka_type = next(t for t in GA_CREDENTIAL_TYPES if t["name"] == "Kafka")
         too_short = "x" * (MIN_SECRET_LENGTH - 1)

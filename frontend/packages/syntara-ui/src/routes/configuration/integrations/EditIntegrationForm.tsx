@@ -19,6 +19,7 @@ import { breadcrumbsIntegrationEdit } from '../../../app/breadcrumbBuilders'
 import { integrationsClient } from '../../../client'
 import { SynDetail } from '../../../components/details/SynDetail'
 import { SynForm } from '../../../components/forms/SynForm'
+import { SynFormCancelButton } from '../../../components/forms/SynFormCancelButton'
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { SynTextAreaField } from '../../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../../components/forms/SynTextField'
@@ -30,7 +31,7 @@ import { useQueryState } from '../../../components/states/useQueryState'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../../hooks/useDirtyFormGuard'
 import { useSynForm } from '../../../hooks/useSynForm'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 import { CredentialSelector } from '../../builder/components/CredentialSelector'
@@ -44,6 +45,7 @@ import { EditSecurityFields } from './EditSecurityFields'
 import { ScopeFields } from './form/ScopeFields'
 import { integrationHelp } from './integrationFieldHelp'
 import {
+  getIntegrationCredentialLabel,
   getKafkaCredentialCompatibilityError,
   getKafkaCredentialTypes,
   getKafkaTlsMode,
@@ -107,10 +109,7 @@ function useEditConnectionCredential(
   const credentialType = useKafkaCredentialType(isKafka ? credentialId : undefined)
   const credentialError = getKafkaCredentialCompatibilityError(credentialType, protocol, skipTlsVerification)
   const isCredentialRequired = isIntegrationCredentialRequired(integrationType ?? '', protocol)
-  const tlsMode =
-    isKafka && !credentialError && (!credentialId || credentialType)
-      ? getKafkaTlsMode(protocol, credentialType)
-      : undefined
+  const tlsMode = isKafka && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
 
   return {
     isKafka,
@@ -151,6 +150,7 @@ function EditIntegrationFormFields({
   const isLLM = isLLMProvider(integration)
   const hideBaseUrl = shouldHideBaseUrl(integration)
   const nameUsesServiceLabel = usesServiceName(isLLM, integration.integration_type)
+  const credentialLabel = getIntegrationCredentialLabel(integration.integration_type)
 
   const credentialDescription =
     CREDENTIAL_DESCRIPTION[integration.integration_type ?? ''] ?? CREDENTIAL_DESCRIPTION[IntegrationTypeEnum.MCP_SERVER]
@@ -215,7 +215,7 @@ function EditIntegrationFormFields({
 
       <div>
         <Title headingLevel="h2" size="lg" className={styles.credentialHeading}>
-          Connection credential
+          {credentialLabel}
         </Title>
         <Content component={ContentVariants.p} className={styles.credentialDescription}>
           {credentialDescription}
@@ -224,7 +224,7 @@ function EditIntegrationFormFields({
 
       <SynFormField<EditIntegrationFormValues, 'management_credential_id'>
         name="management_credential_id"
-        label="Health check credential"
+        label={credentialLabel}
         fieldId="edit-credential-select"
         isRequired={isCredentialRequired}
         labelHelp={integrationHelp.healthCheckCredential}
@@ -236,17 +236,17 @@ function EditIntegrationFormFields({
             value={field.value ?? undefined}
             onChange={(id) => setValue('management_credential_id', id ?? null)}
             compatibleTypeNames={compatibleTypeNames}
-            label="Health check credential"
+            label={credentialLabel}
             fieldId="edit-credential-select"
             isRequired={isCredentialRequired}
             allowCreate
             placeholder="Select a credential"
             labelHelp={integrationHelp.healthCheckCredential}
+            hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
             errorMessage={credentialError}
           />
         )}
       </SynFormField>
-      {tlsMode && <Content component={ContentVariants.small}>{tlsMode}</Content>}
 
       <FormGroup fieldId="test-connection">
         <Button
@@ -265,8 +265,8 @@ function EditIntegrationFormFields({
 function EditFormFooter({
   isSaving,
   hasCredentialError,
-  onCancel,
-}: Readonly<{ isSaving: boolean; hasCredentialError: boolean; onCancel: () => void }>) {
+  cancelTo,
+}: Readonly<{ isSaving: boolean; hasCredentialError: boolean; cancelTo: string }>) {
   return (
     <ActionGroup>
       <Button
@@ -278,9 +278,7 @@ function EditFormFooter({
       >
         Save integration
       </Button>
-      <Button variant="link" onClick={isSaving ? undefined : onCancel} isAriaDisabled={isSaving}>
-        Cancel
-      </Button>
+      <SynFormCancelButton to={cancelTo} isDisabled={isSaving} />
     </ActionGroup>
   )
 }
@@ -486,7 +484,7 @@ export function EditIntegrationForm() {
           isFullHeight
           isScrollable
           panelMainBodyProps={{ className: styles.panelBody }}
-          footer={<EditFormFooter isSaving={isSaving} hasCredentialError={connection.hasError} onCancel={goToDetail} />}
+          footer={<EditFormFooter isSaving={isSaving} hasCredentialError={connection.hasError} cancelTo={detailPath} />}
         >
           <Form
             id="edit-integration-form"

@@ -4,11 +4,11 @@ import { useCallback, useRef } from 'react'
 
 import { workflowFetchClient } from '../../../client'
 import { useDialogState } from '../../../hooks/useDialogState'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
-import { kafkaSourceRevision, readKafkaPublication, reconcileKafkaGroups } from '../node-forms/kafkaPublishedGroups'
+import { kafkaSourceRevision, readKafkaPublication, reconcileKafkaGroups } from '../step-forms/kafkaPublishedGroups'
 
 export type PublishCallOptions = {
   expectedVersionOverride?: number

@@ -3,14 +3,14 @@
 import pytest
 from pydantic import ValidationError
 
-from syntara.workflows.workflow_engine.graph import ActivityNode
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.graph import ActivityNode
+from syntara.workflow_core.models import (
     NodeSettingsCof,
     NodeSettingsCofDisabled,
     NodeSettingsFull,
     NodeSettingsNoRetry,
 )
-from syntara.workflows.workflow_engine.node_settings_resolver import resolve_retry_policy, resolve_timeout
+from syntara.workflow_runtime.engines.temporal.node_settings_resolver import resolve_retry_policy, resolve_timeout
 
 
 @pytest.mark.parametrize("model", [NodeSettingsCof, NodeSettingsCofDisabled, NodeSettingsNoRetry, NodeSettingsFull])

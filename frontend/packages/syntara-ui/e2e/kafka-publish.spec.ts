@@ -3,6 +3,7 @@ import { IntegrationTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 import { z } from 'zod'
 
 import { expect, test, toAppUrl } from './fixtures'
+import { mockKafkaAdvisorySaves } from './helpers/kafka-publish-validation'
 import {
   buildUniqueName,
   clickAddConnectedStep,
@@ -183,10 +184,10 @@ test('creates, edits and saves Kafka Publish in JSON and CloudEvents modes', asy
     await expect(publishNode.getByText('Target topic', { exact: true })).toBeVisible()
     await expect(publishNode.getByText('automation.outcomes', { exact: true })).toBeVisible()
     await publishNode.screenshot({ path: testInfo.outputPath('kafka-publish-canvas-topic.png') })
-    await publishNode.getByRole('button', { name: 'Collapse step details', exact: true }).click()
+    await publishNode.getByRole('button', { name: 'Collapse details for Publish outcome', exact: true }).click()
     await expect(publishNode.getByText('Target topic', { exact: true })).toBeHidden()
     await expect(publishNode.getByText('automation.outcomes', { exact: true })).toBeHidden()
-    await publishNode.getByRole('button', { name: 'Expand step details', exact: true }).click()
+    await publishNode.getByRole('button', { name: 'Expand details for Publish outcome', exact: true }).click()
     await expect(publishNode.getByText('automation.outcomes', { exact: true })).toBeVisible()
     await publishNode.hover()
     await publishNode.getByRole('button', { name: 'Step actions menu', exact: true }).click()
@@ -241,7 +242,11 @@ test('creates, edits and saves Kafka Publish in JSON and CloudEvents modes', asy
     await expect(app.getByRole('textbox', { name: 'Header 2 value', exact: true })).toHaveValue('AAEC')
     await expect(secondGrip).not.toHaveAttribute('aria-pressed', 'true')
     await expect(secondGrip).toBeFocused()
-    await app.getByRole('textbox', { name: 'Target topic', exact: true }).fill('automation.outcomes.updated')
+    const targetTopic = app.getByRole('textbox', { name: 'Target topic', exact: true })
+    await targetTopic.fill('${trigger.topic}')
+    await targetTopic.blur()
+    await expect(targetTopic).toHaveAccessibleDescription(/Enter one literal Kafka topic name/)
+    await targetTopic.fill('automation.outcomes.updated')
     await app.getByRole('button', { name: 'Update', exact: true }).click()
     await expect(publishNode.getByText('automation.outcomes.updated', { exact: true })).toBeVisible()
     await clickSaveAndWait(app)
@@ -260,6 +265,10 @@ test('creates, edits and saves Kafka Publish in JSON and CloudEvents modes', asy
                 type: z.string(),
                 settings: z.object({ disabled: z.boolean(), expected_duration: z.number() }),
                 parameters: z.object({
+                  integration_id: z.string(),
+                  credential_id: z.string(),
+                  topic: z.string(),
+                  key: z.object({ encoding: z.string(), value: z.string() }),
                   headers: z.array(
                     z.object({
                       name: z.string(),
@@ -276,12 +285,24 @@ test('creates, edits and saves Kafka Publish in JSON and CloudEvents modes', asy
       .version.workflow_definition.nodes.find((node) => node.type === 'kafka_publish')
     expect(savedPublish?.settings.disabled).toBe(true)
     expect(savedPublish?.settings.expected_duration).toBe(2)
+    expect(savedPublish?.parameters).toMatchObject({
+      integration_id: integrationId,
+      credential_id: credentialId,
+      topic: 'automation.outcomes.updated',
+      key: { encoding: 'base64', value: 'AAEC' },
+    })
     expect(savedPublish?.parameters.headers).toEqual([
       { name: 'x', value: { encoding: 'utf-8', value: '' } },
       { name: 'binary', value: { encoding: 'base64', value: 'AAEC' } },
       { name: 'x', value: null },
     ])
+    await app.reload()
     await clickNode(app, 'Publish outcome')
+    await expect(app.getByRole('textbox', { name: 'Target topic', exact: true })).toHaveValue(
+      'automation.outcomes.updated'
+    )
+    await expect(app.getByRole('button', { name: 'Message key encoding', exact: true })).toContainText('Base64 binary')
+    await expect(app.getByRole('button', { name: 'Header 2 encoding', exact: true })).toContainText('Base64 binary')
     await expect(app.getByRole('textbox', { name: 'Header 2 value', exact: true })).toHaveValue('AAEC')
     await expect(app.getByRole('button', { name: 'Header 3 encoding', exact: true })).toContainText('Null')
     await fillCodeEditor(app, { value: '${trigger.payload}', label: 'JSON payload', inputMethod: 'insertText' })
@@ -421,9 +442,9 @@ test('creates, edits and saves Kafka Publish in JSON and CloudEvents modes', asy
 })
 
 test('saves and reopens unfinished Kafka Publish drafts with validation gates', async ({ app }) => {
-  test.skip(!isSkipWebServerForPlaywrightTests(), 'Requires backend advisory-save validation findings')
   test.setTimeout(120_000)
   const name = buildUniqueName('kafka-publish-draft')
+  const draftNodeName = 'Unfinished publish'
   const token = await getAuthToken(app)
   if (!token) throw new Error('No test authentication token')
   let projectId: string | undefined
@@ -447,11 +468,13 @@ test('saves and reopens unfinished Kafka Publish drafts with validation gates', 
     })
     expect(created.ok()).toBeTruthy()
     workflowId = z.object({ id: z.string() }).parse(await created.json()).id
+    const liveBackend = isSkipWebServerForPlaywrightTests()
+    if (!liveBackend) await mockKafkaAdvisorySaves(app, draftNodeName, { workflowId })
     await app.goto(toAppUrl(`/workflow-builder/${workflowId}`))
     const panel = await clickAddConnectedStep(app)
     await panel.getByRole('button', { name: 'Action', exact: true }).click()
     await panel.getByRole('button', { name: 'Kafka Publish', exact: true }).click()
-    await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Unfinished publish')
+    await app.getByRole('textbox', { name: 'Name', exact: true }).fill(draftNodeName)
     await fillCodeEditor(app, { value: '{"result":', label: 'JSON payload', inputMethod: 'insertText' })
     await app.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(app.getByRole('button', { name: 'Create', exact: true })).toBeHidden()
@@ -462,7 +485,8 @@ test('saves and reopens unfinished Kafka Publish drafts with validation gates', 
       'true'
     )
     await app.reload()
-    await clickNode(app, 'Unfinished publish')
+    await expect(app.getByTestId('validation-error-badge')).toBeVisible()
+    await clickNode(app, draftNodeName)
     await expect(app.getByTestId('inline-code-editor').locator('.view-lines')).toContainText('{"result":')
     await expect(app.getByRole('button', { name: 'Integration', exact: true })).toContainText(
       'Select a Kafka integration'
@@ -472,12 +496,12 @@ test('saves and reopens unfinished Kafka Publish drafts with validation gates', 
     await expect(app.getByRole('button', { name: 'Update', exact: true })).toBeHidden()
     await clickSaveAndWait(app)
     await app.reload()
-    await clickNode(app, 'Unfinished publish')
+    await clickNode(app, draftNodeName)
     await expect(app.getByTestId('inline-code-editor').locator('.view-lines')).toContainText('{"edited":')
     const response = await apiRequest(app, 'get', `/workflows/${workflowId}`, { token })
     const saved = z
       .object({
-        has_validation_issues: z.literal(true),
+        has_validation_issues: z.boolean().optional(),
         version: z.object({
           workflow_definition: z.object({
             nodes: z.array(
@@ -490,6 +514,7 @@ test('saves and reopens unfinished Kafka Publish drafts with validation gates', 
         }),
       })
       .parse(await response.json())
+    if (liveBackend) expect(saved.has_validation_issues).toBe(true)
     expect(saved.version.workflow_definition.nodes[0]?.parameters).not.toHaveProperty('payload')
     expect(saved.version.workflow_definition.nodes[0]?.metadata.__kafkaPublishPayloadDraft).toBe('{"edited":')
   } finally {

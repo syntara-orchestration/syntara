@@ -5,12 +5,18 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { routerTestState, MockLink } from '../../../test/setup'
 import { accessClient, accessFetchClient } from '../../access/accessClient'
 import { useGroupPermissions } from '../useGroupPermissions'
 
-import { GroupDetail } from './GroupDetail'
+import {
+  GroupDetail,
+  GroupDetailAssignmentsTabRoute,
+  GroupDetailDetailsTabRoute,
+  GroupDetailMembersTabRoute,
+  GroupDetailUnknownTabRoute,
+} from './GroupDetail'
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -38,11 +44,20 @@ const VALID_GROUP_ID = 'g-1234-5678-abcd'
 let mockLocationValue = `/system-administration/access-management/groups/${VALID_GROUP_ID}`
 const mockUseParams = vi.fn(() => ({ groupId: VALID_GROUP_ID }))
 
+function GroupDetailTestOutlet() {
+  const tab = mockLocationValue.split('/').at(-1)
+  if (tab === 'members') return <GroupDetailMembersTabRoute />
+  if (tab === 'roles') return <GroupDetailAssignmentsTabRoute />
+  if (tab === 'unknown') return <GroupDetailUnknownTabRoute />
+  return <GroupDetailDetailsTabRoute />
+}
+
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
   return {
     ...actual,
     Link: MockLink,
+    Outlet: GroupDetailTestOutlet,
     useParams: () => mockUseParams(),
     useNavigate: () => routerTestState.navigate,
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
@@ -93,12 +108,10 @@ vi.mock('../GroupFormModal', () => ({
 }))
 
 vi.mock('./GroupNotFoundState', () => ({
-  GroupNotFoundState: ({ onBack, onRetry }: { onBack: () => void; onRetry: () => void }) => (
+  GroupNotFoundState: ({ backTo, onRetry }: { backTo: string; onRetry: () => void }) => (
     <div>
       <span>Group not found</span>
-      <button type="button" onClick={onBack}>
-        Back to groups
-      </button>
+      <a href={backTo}>Back to groups</a>
       <button type="button" onClick={onRetry}>
         Retry
       </button>
@@ -423,21 +436,24 @@ describe('GroupDetail', () => {
       render(<GroupDetail />, { wrapper })
 
       expect(screen.getByText('Group not found')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Back to groups' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Back to groups' })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/groups'
+      )
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     })
 
-    it('navigates back to groups list when Back to groups is clicked', async () => {
-      const user = userEvent.setup()
+    it('links back to groups list from the not-found state', () => {
       mockQueryByPath({
         '/groups/{group_id}': { isError: true, error: new Error('Not found') },
       })
 
       render(<GroupDetail />, { wrapper })
 
-      await user.click(screen.getByRole('button', { name: 'Back to groups' }))
-
-      expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/system-administration/access-management/groups' })
+      expect(screen.getByRole('link', { name: 'Back to groups' })).toHaveAttribute(
+        'href',
+        '/system-administration/access-management/groups'
+      )
     })
 
     it('calls refetch when Retry is clicked in error state', async () => {

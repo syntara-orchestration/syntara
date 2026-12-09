@@ -12,9 +12,9 @@ from syntara.eventstreams.core.deduplication import DeliveryIdentity, TemporalAc
 from syntara.eventstreams.core.handler import EventLaunchError, SchedulingFailureCode
 from syntara.eventstreams.core.preparation import AcceptedWorkflow, PreparedExecution
 from syntara.metrics.kafka_trigger import kafka_trigger_outcome
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
-from syntara.workflows.workflow_engine.workflow_auth import HEADER_NAME, verify_workflow
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
+from syntara.workflow_runtime.engines.temporal.workflow_auth import HEADER_NAME, verify_workflow
 
 _WORKFLOW_TYPE = "orchestrator_workflow"
 

@@ -49,7 +49,7 @@ from syntara.eventstreams.models.source import EventSubscriptionSource
 from syntara.eventstreams.models.subscription import EventSubscription
 from syntara.eventstreams.models.subscription_snapshot import SubscriptionSnapshot
 from syntara.integrations.models.integration import Integration, IntegrationProjectAssignment, IntegrationScope
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
+from syntara.workflow_core.models import NodeType
 
 if TYPE_CHECKING:
     from syntara.eventstreams.core.subscribe_parameters import EventSubscribeParameters

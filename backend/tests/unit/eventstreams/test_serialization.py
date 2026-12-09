@@ -35,7 +35,7 @@ from syntara.eventstreams.core.serialization import (
     encoded_envelope_size,
     validate_payload,
 )
-from syntara.workflows.json_schema_validation import NO_REF_REGISTRY
+from syntara.workflow_core.validation import NO_REF_REGISTRY
 
 
 def _metadata() -> KafkaSourceMetadata:

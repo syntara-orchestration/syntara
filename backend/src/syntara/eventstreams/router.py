@@ -23,10 +23,10 @@ _update = PermissionChecker("workflow", "update", resource_model=Workflow, resou
 
 
 def get_inspection_service(
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
     evaluator: Annotated[AuthzEvaluator, Depends(get_authz_evaluator)],
-    request: Request,
 ) -> EventSubscriptionInspectionService:
     """Compose request-scoped connection-test dependencies."""
     return EventSubscriptionInspectionService(

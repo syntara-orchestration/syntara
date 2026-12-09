@@ -4,13 +4,30 @@ Custom ESLint rules for the Syntara UI project to enforce project-specific patte
 
 ## Rules
 
+### `no-route-navigation-callbacks`
+
+Flags `onClick`, CTA, and back callbacks that only navigate. Use `SynLink` for page navigation. The rule catches direct `navigate(...)` calls, calls in local handlers, and `detachPromise(navigate(...))`. Callbacks that do other work before navigating remain allowed. Menu actions that close a menu or open a dialog also remain allowed. Route-only `DropdownItem` and `MenuItem` callbacks need a link destination.
+
+Component action props such as `onNavigate` and `onCancel` are not treated as route-only CTA or back props. They remain valid even when their current handler navigates, as shown by the rule fixtures.
+
+```tsx
+// Invalid: Cmd-click and open-in-new-tab do not work.
+<Button onClick={() => navigate({ to: '/users/new' })}>Create user</Button>
+
+// Valid: native link behavior is preserved.
+<SynLink to="/users/new" variant="primary">Create user</SynLink>
+
+// Valid: this callback performs an action before routing.
+<Button onClick={() => { save(); navigate({ to: '/users' }) }}>Save</Button>
+```
+
 ### `no-raw-http-calls`
 
 Disallows raw HTTP usage in UI source code: references to the global `fetch` and `XMLHttpRequest` instantiation. All API communication must go through typed API clients to maintain UI-API parity.
 
 `axios` is blocked at the import boundary via `no-restricted-imports` (error level) in `eslint.config.js`.
 
-Non-`RhUi` icon imports from `@patternfly/react-icons` are also flagged via `no-restricted-imports` (warn level) as part of the icon migration — existing legacy imports are being phased out incrementally.
+Non-`RhUi` icon imports from `@patternfly/react-icons` are rejected by `no-restricted-imports` at error level in production TypeScript files.
 
 For `fetch`, the rule flags any reference to the global identifier (direct calls, aliasing, passing as a callback). Property access such as `window.fetch` is allowed.
 
@@ -198,7 +215,7 @@ export default function Workflows() {
 }
 ```
 
-The rule only fires on files with a `default export` (i.e. page components) and is scoped via `eslint.config.js` to the explicit list of route-level page files. Sub-components and test files are not checked.
+The rule only fires on files with a default export, including a local alias such as `export { Page as default }`, and is scoped via `eslint.config.js` to the explicit list of route-level page files. Sub-components and test files are not checked.
 
 ## Contributing
 
