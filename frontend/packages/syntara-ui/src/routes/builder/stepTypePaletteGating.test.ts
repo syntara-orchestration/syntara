@@ -25,7 +25,7 @@ function registry(...entries: NodeKind[]): ReadonlyMap<string, NodeKind> {
 }
 
 const allKinds = registry(
-  kind({ kind: 'script' }),
+  kind({ kind: 'script_python' }),
   kind({ kind: 'http_request' }),
   kind({ kind: 'agentic' }),
   kind({ kind: 'approval' }),
@@ -39,8 +39,8 @@ const allKinds = registry(
 )
 
 const scriptDeny = {
-  kind: 'script',
-  label: 'Script',
+  kind: 'script_python',
+  label: 'Python Script',
 } as const
 
 describe('gatePaletteEntry', () => {
@@ -54,10 +54,10 @@ describe('gatePaletteEntry', () => {
   })
 
   it('marks a kind the caller may not write as blocked but visible', () => {
-    const kinds = registry(kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }))
+    const kinds = registry(kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }))
 
-    expect(gatePaletteEntry({ id: RegistryStepId.ACTION_SCRIPT }, kinds)).toEqual({
-      kind: 'script',
+    expect(gatePaletteEntry({ id: RegistryStepId.ACTION_SCRIPT_PYTHON }, kinds)).toEqual({
+      kind: 'script_python',
       isBlocked: true,
       blockedBy: scriptDeny,
       restrictedCount: 1,
@@ -65,13 +65,13 @@ describe('gatePaletteEntry', () => {
   })
 
   it('treats a container entry as ungated while any subtype is usable', () => {
-    const kinds = registry(kind({ kind: 'script' }), kind({ kind: 'http_request', can_write: false }))
+    const kinds = registry(kind({ kind: 'script_python' }), kind({ kind: 'http_request', can_write: false }))
 
     expect(
       gatePaletteEntry(
         {
           id: RegistryStepId.ACTION,
-          subtypes: [{ id: RegistryStepId.ACTION_SCRIPT }, { id: RegistryStepId.ACTION_API }],
+          subtypes: [{ id: RegistryStepId.ACTION_SCRIPT_PYTHON }, { id: RegistryStepId.ACTION_API }],
         },
         kinds
       )
@@ -80,7 +80,7 @@ describe('gatePaletteEntry', () => {
 
   it('marks a container as restricted when every subtype is blocked', () => {
     const kinds = registry(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request', can_write: false, blocked_by: scriptDeny })
     )
 
@@ -88,7 +88,7 @@ describe('gatePaletteEntry', () => {
       gatePaletteEntry(
         {
           id: RegistryStepId.ACTION,
-          subtypes: [{ id: RegistryStepId.ACTION_SCRIPT }, { id: RegistryStepId.ACTION_API }],
+          subtypes: [{ id: RegistryStepId.ACTION_SCRIPT_PYTHON }, { id: RegistryStepId.ACTION_API }],
         },
         kinds
       )
@@ -105,7 +105,7 @@ describe('gatePaletteEntry', () => {
   })
 
   it('fails closed when the permissions are unavailable', () => {
-    expect(gatePaletteEntry({ id: RegistryStepId.ACTION_SCRIPT }, allKinds, true)).toEqual({
+    expect(gatePaletteEntry({ id: RegistryStepId.ACTION_SCRIPT_PYTHON }, allKinds, true)).toEqual({
       kind: null,
       isBlocked: true,
       blockedBy: null,
@@ -116,20 +116,20 @@ describe('gatePaletteEntry', () => {
 
 describe('gatePaletteEntries', () => {
   const entries = [
-    { id: RegistryStepId.ACTION_SCRIPT },
+    { id: RegistryStepId.ACTION_SCRIPT_PYTHON },
     { id: RegistryStepId.ACTION_API },
     { id: RegistryStepId.AGENT },
   ]
 
   it('keeps every entry visible and preserves display order', () => {
     const kinds = registry(
-      kind({ kind: 'script' }),
+      kind({ kind: 'script_python' }),
       kind({ kind: 'http_request', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'agentic' })
     )
 
     expect(gatePaletteEntries(entries, kinds).map((entry) => entry.id)).toEqual([
-      RegistryStepId.ACTION_SCRIPT,
+      RegistryStepId.ACTION_SCRIPT_PYTHON,
       RegistryStepId.ACTION_API,
       RegistryStepId.AGENT,
     ])
@@ -137,7 +137,7 @@ describe('gatePaletteEntries', () => {
 
   it.each([true, false, undefined])('shows scope-aware copy on a blocked entry (project-scoped: %s)', (scope) => {
     const kinds = registry(
-      kind({ kind: 'script', can_write: false, blocked_by: { ...scriptDeny, is_project_scoped: scope } }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: { ...scriptDeny, is_project_scoped: scope } }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -181,7 +181,7 @@ describe('gatePaletteEntries', () => {
 
 describe('filterRestrictedEntries', () => {
   const gated = [
-    { id: 'script', isDisabled: true, restrictedCount: 1 },
+    { id: 'script_python', isDisabled: true, restrictedCount: 1 },
     { id: 'http_request', restrictedCount: 0 },
     { id: 'agentic', isDisabled: true, restrictedCount: 1 },
   ]
@@ -196,12 +196,12 @@ describe('filterRestrictedEntries', () => {
   it('keeps restricted entries in display order when revealed', () => {
     const { entries, restrictedCount } = filterRestrictedEntries(gated, true)
 
-    expect(entries.map((entry) => entry.id)).toEqual(['script', 'http_request', 'agentic'])
+    expect(entries.map((entry) => entry.id)).toEqual(['script_python', 'http_request', 'agentic'])
     expect(restrictedCount).toBe(2)
   })
 
   it('reports no restricted entries when nothing is blocked', () => {
-    const entry = { id: 'script', restrictedCount: 0 }
+    const entry = { id: 'script_python', restrictedCount: 0 }
     expect(filterRestrictedEntries([entry], false)).toEqual({
       entries: [entry],
       restrictedCount: 0,

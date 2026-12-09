@@ -50,7 +50,7 @@ def test_denial_uses_exact_effective_statement(scope, project):
             {"name": "mixed/1@payments", "policy_name": "mixed", "scope": scope, "project": project},
         ],
     )
-    denial = node_kind_denial("script", "payments", result)
+    denial = node_kind_denial("wait", "payments", result)
     assert denial.policy == "mixed"
     assert denial.scope == scope
     assert denial.blocked.project == "payments"
@@ -58,12 +58,12 @@ def test_denial_uses_exact_effective_statement(scope, project):
 
 
 def test_missing_allow_has_no_policy_attribution():
-    denial = node_kind_denial("script", "payments", _result())
+    denial = node_kind_denial("wait", "payments", _result())
     assert denial.policy is None
     assert denial.scope is None
     assert denial.blocked.reason == "no_matching_allow"
     assert denial.blocked.project == "payments"
-    assert node_kind_denial("script", "payments", _result(allowed=True)) is None
+    assert node_kind_denial("wait", "payments", _result(allowed=True)) is None
 
 
 @pytest.mark.parametrize(
@@ -77,7 +77,7 @@ async def test_import_denial_qualifies_only_when_every_denied_type_is_project_sc
     db.scalar.return_value = "payments"
     user = User(id=uuid4(), username="author")
     results = []
-    for identifier, scope, project in [("script", "project", "payments"), ("wait", second_scope, second_project)]:
+    for identifier, scope, project in [("script_bash", "project", "payments"), ("wait", second_scope, second_project)]:
         if scope is None:
             results.append(_result())
             continue
@@ -97,7 +97,7 @@ async def test_import_denial_qualifies_only_when_every_denied_type_is_project_sc
             db,
             MagicMock(),
             user,
-            [{"nodes": [{"type": "script"}, {"type": "wait"}]}],
+            [{"nodes": [{"type": "script_bash"}, {"type": "wait"}]}],
             project_id=uuid4(),
             operation="import workflow",
             is_import=True,
@@ -159,6 +159,6 @@ async def test_evaluator_unavailable_fails_closed(evaluator):
         pytest.raises(AuthorizationDeniedError, match="unavailable"),
     ):
         await check_node_kind_write_permission(
-            db, evaluator, user, [{"nodes": [{"type": "script"}]}], project_id=uuid4(), operation="save workflow"
+            db, evaluator, user, [{"nodes": [{"type": "wait"}]}], project_id=uuid4(), operation="save workflow"
         )
     assert dispatch.call_args.args[0].context["reason"] == "evaluation_unavailable"

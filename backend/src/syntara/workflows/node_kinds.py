@@ -32,7 +32,8 @@ NODE_KIND_DISPLAY_LABELS: dict[str, str] = {
     "agentic": "Task Agent",
     "approval": "Approval",
     "http_request": "REST API",
-    "script": "Script",
+    "script_python": "Python Script",
+    "script_bash": "Bash Script",
 }
 
 

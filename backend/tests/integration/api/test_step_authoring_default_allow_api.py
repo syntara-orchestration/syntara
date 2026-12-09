@@ -88,7 +88,7 @@ def _assert_builtin_protected(response: Any, detail: str) -> None:  # noqa: ANN4
         ),
         ("DELETE", "role", None, "Cannot delete builtin role"),
         ("PATCH", "role", {"policies": []}, "Cannot modify builtin role"),
-        ("PUT", "role", {"policies": ["step_type:write:any:deny:script"]}, "Cannot modify builtin role"),
+        ("PUT", "role", {"policies": ["step_type:write:any:deny:wait"]}, "Cannot modify builtin role"),
         ("PATCH", "role", {"name": "renamed-step-author"}, "Cannot modify builtin role"),
     ],
     ids=[
@@ -165,9 +165,9 @@ async def test_missing_default_allow_fails_closed_until_the_seeder_restores_it(
     body = denied.json()
     assert body["code"] == "NODE_KIND_WRITE_DENIED"
     blocked = {entry["kind"]: entry for entry in body["blocked_step_types"]}
-    assert set(blocked) == {"manual_trigger", "script"}
+    assert set(blocked) == {"manual_trigger", "script_python"}
     assert {entry["reason"] for entry in blocked.values()} == {"no_matching_allow"}
-    assert blocked["script"]["label"] == "Script"
+    assert blocked["script_python"]["label"] == "Python Script"
     assert "no matching write grant" in body["detail"]
     assert DEFAULT_ALLOW_POLICY not in denied.text
     assert DEFAULT_ALLOW_ROLE not in denied.text

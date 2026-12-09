@@ -68,7 +68,7 @@ const mockViewedVersionData = {
   change_description: 'Bug fix',
   name: 'Release 1.0',
   workflow_definition: {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name: 'test',
     triggers: [],
     nodes: [],
@@ -230,7 +230,7 @@ describe('useBuilderVersionHistory', () => {
       if (!versionData.has(version)) {
         versionData.set(version, {
           created_at: '2026-05-19T14:30:00.000Z',
-          workflow_definition: { schema_version: '2.0.0', name: `v${version}`, triggers: [], nodes: [], edges: [] },
+          workflow_definition: { schema_version: '2.1.0', name: `v${version}`, triggers: [], nodes: [], edges: [] },
         })
       }
       return { data: versionData.get(version), isLoading: false, isError: false }
@@ -526,8 +526,8 @@ describe('useBuilderVersionHistory', () => {
         callbacks?.onError?.({
           cause: {
             code: 'NODE_KIND_WRITE_DENIED',
-            detail: "You can't restore workflow version: Script (write denied).",
-            blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
+            detail: "You can't restore workflow version: Python Script (write denied).",
+            blocked_step_types: [{ kind: 'script_python', label: 'Python Script', reason: 'explicit_deny' }],
           },
         })
       })
@@ -541,7 +541,8 @@ describe('useBuilderVersionHistory', () => {
 
       expect(params.showError).toHaveBeenCalledWith({
         title: 'Failed to restore version',
-        description: "This workflow includes Script steps, but your assigned policies don't allow you to write them.",
+        description:
+          "This workflow includes Python Script steps, but your assigned policies don't allow you to write them.",
       })
       expect(result.current.restoreDialog.isOpen).toBe(true)
       expect(params.showSuccess).not.toHaveBeenCalled()

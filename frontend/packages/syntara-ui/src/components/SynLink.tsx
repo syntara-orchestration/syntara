@@ -33,7 +33,16 @@ type SynLinkProps = {
  * Application-level route link styled with PatternFly. It defaults to an inline
  * link and supports button variants for prominent navigation actions.
  */
-export function SynLink({ to, search, children, variant = 'link', icon, className, onClick, ref }: Readonly<SynLinkProps>) {
+export function SynLink({
+  to,
+  search,
+  children,
+  variant = 'link',
+  icon,
+  className,
+  onClick,
+  ref,
+}: Readonly<SynLinkProps>) {
   return (
     <Button
       ref={ref}

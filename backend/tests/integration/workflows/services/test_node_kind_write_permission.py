@@ -15,7 +15,7 @@ from syntara.authz.audit.authorization_denied import AuthorizationDeniedEvent
 from syntara.authz.engine import clear_authz_cache
 from syntara.authz.evaluator import AuthzEvaluator, evaluate_policy_input
 from syntara.authz.exceptions import AuthorizationDeniedError
-from syntara.authz.models import Project, Role, RoleAssignment
+from syntara.authz.models import Policy, Project, Role, RoleAssignment
 from syntara.core.models import User
 from syntara.core.models.principal import Principal, PrincipalType, make_service_user
 from syntara.projects.service import ProjectService
@@ -24,7 +24,9 @@ from syntara.workflows.models import Workflow, WorkflowVersion
 from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
 from syntara.workflows.services.workflow_service import WorkflowService
-from tests.helpers.workflow import create_minimal_workflow_definition
+from tests.helpers.workflow import bash_step_deny_statement, create_minimal_workflow_definition
+
+pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
 
 
 @pytest.fixture
@@ -32,12 +34,17 @@ def evaluator():
     return MagicMock(spec=AuthzEvaluator, evaluate=MagicMock(side_effect=evaluate_policy_input))
 
 
-async def _assign_policy(db, user, project, mode, kind="script") -> None:
+def _bash_definition() -> dict[str, Any]:
+    return create_minimal_workflow_definition(activity_type="script_bash")
+
+
+async def _assign_policy(db, user, project, mode) -> None:
     if mode != "missing":
         db.add(RoleAssignment(principal_id=user.id, role_name="step-author"))
     if mode in {"global", "project", "other"}:
-        deny = f"step_type:write:any:deny:{kind}"
-        role = Role(name="restricted-author", policy_names=[deny])
+        deny = Policy(name="test-deny-bash", statements=[bash_step_deny_statement()])
+        db.add(deny)
+        role = Role(name="restricted-author", policy_names=[deny.name])
         db.add(role)
         await db.flush()
         other = Project(name="other-project")
@@ -114,7 +121,7 @@ async def _write(service, operation, workflow, definition) -> Any:  # noqa: ANN4
 async def test_all_write_paths(test_db_session, test_user, test_project_id, evaluator, operation, mode):
     db = test_db_session
     project = await db.get(Project, test_project_id)
-    definition = create_minimal_workflow_definition()
+    definition = _bash_definition()
     workflow, version = await _stored_workflow(db, test_user, project.id, definition, target=definition)
     await _assign_policy(db, test_user, project, mode)
     service = WorkflowService(db, test_user, evaluator)
@@ -122,7 +129,7 @@ async def test_all_write_paths(test_db_session, test_user, test_project_id, eval
         if mode in {"global", "project", "missing"}:
             with pytest.raises(NodeKindWriteDeniedError) as raised:
                 await _write(service, operation, workflow, definition)
-            assert {b.kind for b in raised.value.blocked_step_types} >= {"script"}
+            assert {b.kind for b in raised.value.blocked_step_types} >= {"script_bash"}
             assert {b.reason for b in raised.value.blocked_step_types} == {
                 "no_matching_allow" if mode == "missing" else "explicit_deny"
             }
@@ -149,10 +156,10 @@ async def test_checks_stored_and_submitted_types(
 ):
     db = test_db_session
     project = await db.get(Project, test_project_id)
-    script = create_minimal_workflow_definition()
+    bash_definition = _bash_definition()
     other = create_minimal_workflow_definition(activity_type="wait")
-    stored = other if change == "added" else script
-    submitted = other if change == "removed" else deepcopy(script)
+    stored = other if change == "added" else bash_definition
+    submitted = other if change == "removed" else deepcopy(bash_definition)
     if change == "existing":
         submitted["nodes"][0]["parameters"]["code"] = "print('changed')"
     workflow, _ = await _stored_workflow(db, test_user, project.id, stored, target=submitted)
@@ -176,7 +183,7 @@ async def test_create_import_duplicate(test_db_session, test_user, test_project_
             name="new",
             description=None,
             labels={},
-            workflow_definition=create_minimal_workflow_definition(),
+            workflow_definition=_bash_definition(),
             project_id=project.id,
             is_import=operation == "import",
         )
@@ -196,11 +203,11 @@ async def test_published_only_denial_blocks_unpublish_but_allows_draft_save_and_
 ):
     db = test_db_session
     project = await db.get(Project, test_project_id)
-    script = create_minimal_workflow_definition()
+    bash_definition = _bash_definition()
     draft = create_minimal_workflow_definition(activity_type="wait")
     draft["nodes"][0]["parameters"] = {"duration": 1}
     draft = WorkflowDefinition.model_validate(draft).model_dump(exclude_defaults=True)
-    workflow, published = await _stored_workflow(db, test_user, project.id, script, target=draft)
+    workflow, published = await _stored_workflow(db, test_user, project.id, bash_definition, target=draft)
     workflow.current_version = 2
     workflow.published_version_id = published.id
     workflow.is_enabled = True
@@ -244,7 +251,7 @@ async def test_published_only_denial_blocks_project_delete(test_db_session, test
     db = test_db_session
     project = await db.get(Project, test_project_id)
     allowed_draft = create_minimal_workflow_definition(activity_type="wait")
-    denied_published = create_minimal_workflow_definition()
+    denied_published = _bash_definition()
     workflow, _ = await _stored_workflow(db, test_user, project.id, allowed_draft, target=denied_published)
     published = (
         await db.exec(
@@ -265,7 +272,7 @@ async def test_published_only_denial_blocks_workflow_delete(test_db_session, tes
     db = test_db_session
     project = await db.get(Project, test_project_id)
     allowed_draft = create_minimal_workflow_definition(activity_type="wait")
-    denied_published = create_minimal_workflow_definition()
+    denied_published = _bash_definition()
     workflow, _ = await _stored_workflow(db, test_user, project.id, allowed_draft, target=denied_published)
     published = (
         await db.exec(
@@ -279,7 +286,7 @@ async def test_published_only_denial_blocks_workflow_delete(test_db_session, tes
     await _assign_policy(db, test_user, project, "global")
     with pytest.raises(NodeKindWriteDeniedError) as raised:
         await WorkflowService(db, test_user, evaluator).delete_workflow(workflow.id)
-    assert {b.kind for b in raised.value.blocked_step_types} == {"script"}
+    assert {b.kind for b in raised.value.blocked_step_types} == {"script_bash"}
     assert await db.get(Workflow, workflow.id) is not None
 
 
@@ -288,7 +295,7 @@ async def test_step_type_summary_includes_latest_and_published_versions(
 ):
     db = test_db_session
     draft = create_minimal_workflow_definition(activity_type="wait")
-    published_definition = create_minimal_workflow_definition(activity_type="script")
+    published_definition = _bash_definition()
     workflow, _ = await _stored_workflow(db, test_user, test_project_id, draft, target=published_definition)
     published = (
         await db.exec(
@@ -301,15 +308,13 @@ async def test_step_type_summary_includes_latest_and_published_versions(
 
     summary = await WorkflowService(db, test_user, evaluator).to_read(workflow)
 
-    assert summary.step_types == ["manual_trigger", "script", "wait"]
+    assert summary.step_types == ["manual_trigger", "script_bash", "wait"]
 
 
 async def test_missing_current_version_returns_unavailable_step_type_summary(
     test_db_session, test_user, test_project_id, evaluator
 ):
-    workflow, _ = await _stored_workflow(
-        test_db_session, test_user, test_project_id, create_minimal_workflow_definition()
-    )
+    workflow, _ = await _stored_workflow(test_db_session, test_user, test_project_id, _bash_definition())
     workflow.current_version = 99
     await test_db_session.commit()
 
@@ -336,9 +341,9 @@ async def test_empty_current_definition_returns_empty_step_type_summary(
 async def test_selected_historical_definition_is_checked(test_db_session, test_user, test_project_id, evaluator):
     db = test_db_session
     project = await db.get(Project, test_project_id)
-    script = create_minimal_workflow_definition()
+    bash_definition = _bash_definition()
     permitted_draft = create_minimal_workflow_definition(activity_type="wait")
-    workflow, _ = await _stored_workflow(db, test_user, project.id, script, target=permitted_draft)
+    workflow, _ = await _stored_workflow(db, test_user, project.id, bash_definition, target=permitted_draft)
     workflow.current_version = 2
     await db.commit()
     await _assign_policy(db, test_user, project, "global")
@@ -366,7 +371,7 @@ async def test_inline_publish_replaces_denied_selected_definition_when_latest_an
     permitted = create_minimal_workflow_definition(activity_type="wait")
     permitted["nodes"][0]["parameters"] = {"duration": 1}
     permitted = WorkflowDefinition.model_validate(permitted).model_dump(exclude_defaults=True)
-    selected_denied = create_minimal_workflow_definition()
+    selected_denied = _bash_definition()
     workflow, _ = await _stored_workflow(db, test_user, project.id, selected_denied, target=permitted)
     workflow.current_version = 2
     await _assign_policy(db, test_user, project, "global")
@@ -390,10 +395,12 @@ async def test_reports_multiple_blocked_step_types(test_db_session, test_user, t
     db = test_db_session
     project = await db.get(Project, test_project_id)
     db.add(RoleAssignment(principal_id=test_user.id, role_name="step-author"))
+    deny = Policy(name="test-deny-bash", statements=[bash_step_deny_statement()])
+    db.add(deny)
     deny_role = Role(
         name="restricted-author-multiple-kinds",
         policy_names=[
-            "step_type:write:any:deny:script",
+            deny.name,
             "step_type:write:any:deny:wait",
         ],
     )
@@ -403,7 +410,7 @@ async def test_reports_multiple_blocked_step_types(test_db_session, test_user, t
     await db.commit()
     clear_authz_cache()
 
-    definition = create_minimal_workflow_definition()
+    definition = _bash_definition()
     definition["nodes"].append({"id": "wait-2", "type": "wait", "parameters": {"duration": 5}})
     with pytest.raises(NodeKindWriteDeniedError) as raised:
         await WorkflowService(db, test_user, evaluator).create_workflow(
@@ -414,13 +421,13 @@ async def test_reports_multiple_blocked_step_types(test_db_session, test_user, t
             project_id=project.id,
         )
 
-    assert {blocked.kind for blocked in raised.value.blocked_step_types} >= {"script", "wait"}
+    assert {blocked.kind for blocked in raised.value.blocked_step_types} >= {"script_bash", "wait"}
 
 
 async def test_project_denial_precedes_external_cleanup(test_db_session, test_user, test_project_id, evaluator):
     db = test_db_session
     project = await db.get(Project, test_project_id)
-    await _stored_workflow(db, test_user, project.id, create_minimal_workflow_definition())
+    await _stored_workflow(db, test_user, project.id, _bash_definition())
     await _assign_policy(db, test_user, project, "global")
     service = ProjectService(db, test_user, evaluator)
     with (
@@ -438,9 +445,7 @@ async def test_project_denial_precedes_external_cleanup(test_db_session, test_us
 async def test_unavailable_evaluation_leaves_metadata_unchanged(
     test_db_session, test_user, test_project_id, evaluator, available
 ):
-    workflow, _ = await _stored_workflow(
-        test_db_session, test_user, test_project_id, create_minimal_workflow_definition()
-    )
+    workflow, _ = await _stored_workflow(test_db_session, test_user, test_project_id, _bash_definition())
     if available:
         evaluator.evaluate.side_effect = RuntimeError("evaluation failed")
     service = WorkflowService(test_db_session, test_user, evaluator if available else None)
@@ -458,7 +463,7 @@ async def test_builtin_seeder_exemption_does_not_exempt_normal_saves(
 
     project = await test_db_session.get(Project, test_project_id)
     await _assign_policy(test_db_session, test_user, project, "global")
-    definition = create_minimal_workflow_definition()
+    definition = _bash_definition()
     with patch("syntara.workflows.seed_builtin._sync_builtin_schedules"):
         await _seed_one(test_db_session, definition, test_user.id, project.id)
     builtins = (await test_db_session.exec(select(Workflow).where(Workflow.is_builtin == True))).all()  # noqa: E712
@@ -509,12 +514,12 @@ async def test_certificate_caller_is_checked_after_route_permission_bypass(
             json={
                 "name": "cert-denied",
                 "project_id": str(project.id),
-                "workflow_definition": create_minimal_workflow_definition(),
+                "workflow_definition": _bash_definition(),
             },
         )
     assert response.status_code == 403
     assert response.json()["code"] == "NODE_KIND_WRITE_DENIED"
-    assert response.json()["blocked_step_types"][0]["kind"] == "script"
+    assert response.json()["blocked_step_types"][0]["kind"] == "script_bash"
     assert "policy" not in response.json()["blocked_step_types"][0]
 
 
@@ -536,7 +541,7 @@ async def test_service_account_is_subject_to_the_same_denies(test_db_session, te
             name="sa-denied",
             description=None,
             labels={},
-            workflow_definition=create_minimal_workflow_definition(),
+            workflow_definition=_bash_definition(),
             project_id=project.id,
         )
     event = dispatch.call_args.args[0]

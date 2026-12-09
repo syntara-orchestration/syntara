@@ -16,15 +16,7 @@ vi.mock('../../../utils/docs/useDocLink', () => ({
 vi.mock('../StepDetailsPanel', async () => {
   const { useIsStepFormReadOnly, useStepFormReadOnlyReason } = await import('../VersionViewContext')
   return {
-    StepDetailsPanel: ({
-      mode,
-      docLink,
-      readOnly,
-    }: {
-      mode: string
-      docLink?: string
-      readOnly?: boolean
-    }) => (
+    StepDetailsPanel: ({ mode, docLink, readOnly }: { mode: string; docLink?: string; readOnly?: boolean }) => (
       <div data-testid="step-details-panel">
         {mode}
         {readOnly ? <span data-testid="read-only">read-only</span> : null}

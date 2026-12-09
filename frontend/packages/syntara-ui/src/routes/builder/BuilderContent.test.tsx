@@ -3493,7 +3493,7 @@ describe('BuilderContent', () => {
 
       act(() => useWorkflowStore.getState().setValidationErrorCount(1))
       mockStepTypePermissions.canAuthor = false
-      mockStepTypePermissions.blockedStepTypes = [{ kind: 'script', label: 'Script' }]
+      mockStepTypePermissions.blockedStepTypes = [{ kind: 'script_python', label: 'Python Script' }]
       view.rerender(<BuilderContent {...props} />)
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -3556,7 +3556,7 @@ describe('BuilderContent', () => {
       async (count) => {
         mockStepTypePermissions.canAuthor = false
         mockStepTypePermissions.blockedStepTypes = [
-          { kind: 'script', label: 'Script' },
+          { kind: 'script_python', label: 'Python Script' },
           { kind: 'http_request', label: 'REST API' },
         ].slice(0, count)
         const props = { workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' }

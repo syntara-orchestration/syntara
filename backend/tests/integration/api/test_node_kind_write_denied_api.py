@@ -16,10 +16,10 @@ import pytest
 from sqlmodel import select
 
 from syntara.authz.engine import clear_authz_cache
-from syntara.authz.models import Project, RoleAssignment
+from syntara.authz.models import Policy, Project, RoleAssignment
 from syntara.authz.models.role import Role
 from syntara.workflows.models import Workflow
-from tests.helpers.workflow import create_minimal_workflow_definition
+from tests.helpers.workflow import bash_step_deny_statement, create_minimal_workflow_definition
 from tests.integration.api.conftest import make_project_admin
 
 if TYPE_CHECKING:
@@ -30,13 +30,15 @@ if TYPE_CHECKING:
 
     from syntara.core.models import User
 
+pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
+
 WORKFLOWS_URL = "/api/v1/workflows"
 PROJECTS_URL = "/api/v1/projects"
 
-GLOBAL_DENY_POLICY = "step_type:write:any:deny:script"
-PROJECT_DENY_POLICY = "step_type:write:project:deny:script"
-GLOBAL_DENY_ROLE = "no-script-anywhere"
-PROJECT_DENY_ROLE = "no-script-in-project"
+GLOBAL_DENY_POLICY = "test-deny-bash-any"
+PROJECT_DENY_POLICY = "test-deny-bash-project"
+GLOBAL_DENY_ROLE = "no-bash-anywhere"
+PROJECT_DENY_ROLE = "no-bash-in-project"
 
 OPERATIONS = [
     "save",
@@ -74,9 +76,9 @@ DENIED_OPERATION = {
 }
 
 
-def _script_definition(code: str = "print('hello')") -> dict[str, Any]:
-    definition = create_minimal_workflow_definition()
-    definition["nodes"][0]["parameters"]["code"] = code
+def _bash_definition(code: str = "echo hello") -> dict[str, Any]:
+    definition = create_minimal_workflow_definition(activity_type="script_bash")
+    definition["nodes"][0]["parameters"] = {"code": code}
     return definition
 
 
@@ -95,14 +97,21 @@ async def _project(db: AsyncSession, name: str) -> Project:
 
 
 async def _add_deny(db: AsyncSession, user: User, *, scope: str, project: Project | None = None) -> None:
-    """Compose a built-in deny policy into a custom role and assign it to *user*."""
+    """Compose a test-only deny policy into a custom role and assign it to the user."""
     if scope == "global":
-        role = Role(name=GLOBAL_DENY_ROLE, policy_names=[GLOBAL_DENY_POLICY], labels={})
-        project_id = None
+        role_name, policy_name, policy_scope, project_id = GLOBAL_DENY_ROLE, GLOBAL_DENY_POLICY, "any", None
     else:
         assert project is not None
-        role = Role(name=PROJECT_DENY_ROLE, policy_names=[PROJECT_DENY_POLICY], labels={})
-        project_id = project.id
+        role_name, policy_name, policy_scope, project_id = PROJECT_DENY_ROLE, PROJECT_DENY_POLICY, "project", project.id
+    db.add(
+        Policy(
+            name=policy_name,
+            scope=policy_scope,
+            project_id=project_id,
+            statements=[bash_step_deny_statement(policy_scope)],
+        )
+    )
+    role = Role(name=role_name, policy_names=[policy_name], project_id=project_id, labels={})
     db.add(role)
     await db.flush()
     db.add(RoleAssignment(principal_id=user.id, role_name=role.name, project_id=project_id))
@@ -114,21 +123,26 @@ def _assert_denied(response: Response, project: Project, operation: str = "creat
     assert response.status_code == 403, response.text
     body = response.json()
     assert body["code"] == "NODE_KIND_WRITE_DENIED"
-    assert body["detail"] == f"You can't {DENIED_OPERATION[operation]}: Script (write denied)."
+    assert body["detail"] == f"You can't {DENIED_OPERATION[operation]}: Bash Script (write denied)."
     assert body["status"] == 403
     assert body["retryable"] is False
     if operation != "import":
         assert "is_project_scoped" not in body
     blocked = body["blocked_step_types"]
-    assert {"kind": "script", "label": "Script", "reason": "explicit_deny", "project": project.name} in blocked
-    assert {entry["kind"] for entry in blocked} == {"script"}
+    assert {
+        "kind": "script_bash",
+        "label": "Bash Script",
+        "reason": "explicit_deny",
+        "project": project.name,
+    } in blocked
+    assert {entry["kind"] for entry in blocked} == {"script_bash"}
     for leaked in (
         GLOBAL_DENY_POLICY,
         PROJECT_DENY_POLICY,
         GLOBAL_DENY_ROLE,
         PROJECT_DENY_ROLE,
         "step_type:write",
-        "deny:script",
+        "deny:script_bash",
     ):
         assert leaked not in response.text
     for entry in blocked:
@@ -144,16 +158,16 @@ async def _snapshot(client: AsyncClient, workflow_id: str) -> dict[str, Any]:
 
 
 async def _setup_workflow(client: AsyncClient, project: Project, *, published: bool) -> str:
-    """Create v1 and v2 (both containing a script step), optionally publishing v2."""
+    """Create v1 and v2 with a Bash Script step, optionally publishing v2."""
     created = await client.post(
         WORKFLOWS_URL,
-        json={"name": "governed", "project_id": str(project.id), "workflow_definition": _script_definition()},
+        json={"name": "governed", "project_id": str(project.id), "workflow_definition": _bash_definition()},
     )
     assert created.status_code == 201, created.text
     workflow_id: str = created.json()["id"]
     saved = await client.patch(
         f"{WORKFLOWS_URL}/{workflow_id}",
-        json={"workflow_definition": _script_definition("print('v2')")},
+        json={"workflow_definition": _bash_definition("echo v2")},
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["current_version"] == 2
@@ -163,11 +177,11 @@ async def _setup_workflow(client: AsyncClient, project: Project, *, published: b
     return workflow_id
 
 
-async def _setup_published_script_with_wait_draft(client: AsyncClient, project: Project) -> str:
-    """Publish v1 with a script step, then save v2 as a draft that only waits."""
+async def _setup_published_bash_with_wait_draft(client: AsyncClient, project: Project) -> str:
+    """Publish v1 with a Bash Script step, then save v2 as a draft that only waits."""
     created = await client.post(
         WORKFLOWS_URL,
-        json={"name": "governed", "project_id": str(project.id), "workflow_definition": _script_definition()},
+        json={"name": "governed", "project_id": str(project.id), "workflow_definition": _bash_definition()},
     )
     assert created.status_code == 201, created.text
     workflow_id: str = created.json()["id"]
@@ -184,14 +198,14 @@ async def _setup_published_script_with_wait_draft(client: AsyncClient, project: 
 async def _write(client: AsyncClient, operation: str, workflow_id: str, project: Project) -> Response:  # noqa: PLR0911
     path = f"{WORKFLOWS_URL}/{workflow_id}"
     if operation == "save":
-        return await client.patch(path, json={"workflow_definition": _script_definition("print('v3')")})
+        return await client.patch(path, json={"workflow_definition": _bash_definition("echo v3")})
     if operation == "import":
         return await client.post(
             WORKFLOWS_URL,
             json={
                 "name": "imported",
                 "project_id": str(project.id),
-                "workflow_definition": _script_definition(),
+                "workflow_definition": _bash_definition(),
                 "is_import": True,
             },
         )
@@ -270,7 +284,7 @@ async def test_write_path_succeeds_without_an_applicable_deny(
         # The deny is live in its own project.
         blocked = await base_client.post(
             WORKFLOWS_URL,
-            json={"name": "elsewhere", "project_id": str(other.id), "workflow_definition": _script_definition()},
+            json={"name": "elsewhere", "project_id": str(other.id), "workflow_definition": _bash_definition()},
         )
         _assert_denied(blocked, other)
 
@@ -302,7 +316,7 @@ async def test_write_path_succeeds_without_an_applicable_deny(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation", ["unpublish", "delete", "project_delete"])
 @pytest.mark.parametrize("mode", ["global", "project"])
-async def test_published_only_script_still_blocks_unpublish_and_delete(
+async def test_published_only_bash_still_blocks_unpublish_and_delete(
     base_client: AsyncClient,
     test_db_session: AsyncSession,
     author: User,
@@ -310,12 +324,12 @@ async def test_published_only_script_still_blocks_unpublish_and_delete(
     operation: str,
     mode: str,
 ) -> None:
-    """The draft only waits, so the script step that blocks the write is in the published version."""
+    """The draft only waits, so the script_bash step that blocks the write is in the published version."""
     db = test_db_session
     project = await _project(db, "payments")
     await make_project_admin(db, author, project)
     auth_as(author)
-    workflow_id = await _setup_published_script_with_wait_draft(base_client, project)
+    workflow_id = await _setup_published_bash_with_wait_draft(base_client, project)
     before = await _snapshot(base_client, workflow_id)
 
     await _add_deny(db, author, scope=mode, project=project)
@@ -346,7 +360,7 @@ async def test_create_is_refused_and_creates_nothing(
 
     response = await base_client.post(
         WORKFLOWS_URL,
-        json={"name": "new", "project_id": str(project.id), "workflow_definition": _script_definition()},
+        json={"name": "new", "project_id": str(project.id), "workflow_definition": _bash_definition()},
     )
 
     _assert_denied(response, project)
@@ -391,7 +405,7 @@ async def test_admin_with_step_type_deny_is_refused_on_writes(
     """The admin role grants every workflow action, yet a step-type deny still wins."""
     db = test_db_session
     project = await _project(db, "payments")
-    # Before the deny, the admin can author a script workflow.
+    # Before the deny, the admin can author a script_bash workflow.
     workflow_id = await _setup_workflow(admin_client, project, published=False)
     before = await _snapshot(admin_client, workflow_id)
 
@@ -399,7 +413,7 @@ async def test_admin_with_step_type_deny_is_refused_on_writes(
     if operation == "create":
         response = await admin_client.post(
             WORKFLOWS_URL,
-            json={"name": "admin-new", "project_id": str(project.id), "workflow_definition": _script_definition()},
+            json={"name": "admin-new", "project_id": str(project.id), "workflow_definition": _bash_definition()},
         )
     else:
         response = await _write(admin_client, operation, workflow_id, project)
@@ -423,14 +437,14 @@ async def test_admin_and_project_admin_roles_do_not_lift_a_project_deny(
 
     response = await admin_client.post(
         WORKFLOWS_URL,
-        json={"name": "admin-new", "project_id": str(project.id), "workflow_definition": _script_definition()},
+        json={"name": "admin-new", "project_id": str(project.id), "workflow_definition": _bash_definition()},
     )
 
     _assert_denied(response, project)
     other = await _project(db, "unrestricted")
     allowed = await admin_client.post(
         WORKFLOWS_URL,
-        json={"name": "admin-new", "project_id": str(other.id), "workflow_definition": _script_definition()},
+        json={"name": "admin-new", "project_id": str(other.id), "workflow_definition": _bash_definition()},
     )
     assert allowed.status_code == 201, allowed.text
     assert UUID(allowed.json()["project_id"]) == other.id

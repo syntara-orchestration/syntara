@@ -162,8 +162,8 @@ describe('buildWorkflowRowActions', () => {
         canAuthor: false,
         blockedStepTypes: [
           {
-            kind: 'script',
-            label: 'Script',
+            kind: 'script_python',
+            label: 'Python Script',
           },
         ],
         isChecking: false,

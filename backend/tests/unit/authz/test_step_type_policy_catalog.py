@@ -25,13 +25,14 @@ DENY_POLICIES = [p for p in BUILTIN_POLICIES if p.resource == "step_type" and p.
 
 
 def test_catalog_covers_exactly_the_grantable_kinds_and_scopes() -> None:
-    """New grantable kinds automatically get both variants, with no implicit denies."""
+    """Python and Bash have no dedicated built-in policies."""
+    expected_kinds = NODE_KINDS - {"script_python", "script_bash"}
     assert {(p.kind, p.scope) for p in DENY_POLICIES} == {
-        (kind, scope) for kind in NODE_KINDS for scope in ("any", "project")
+        (kind, scope) for kind in expected_kinds for scope in ("any", "project")
     }
-    assert len(DENY_POLICIES) == 2 * len(NODE_KINDS)
+    assert len(DENY_POLICIES) == 2 * len(expected_kinds)
     assert {p.name for p in DENY_POLICIES} == {
-        f"step_type:write:{scope}:deny:{kind}" for kind in NODE_KINDS for scope in ("any", "project")
+        f"step_type:write:{scope}:deny:{kind}" for kind in expected_kinds for scope in ("any", "project")
     }
     assert all(not p.roles for p in DENY_POLICIES)
     assert all(p.kind != "internal_activity" for p in DENY_POLICIES)
@@ -81,7 +82,7 @@ def test_catalog_denies_only_the_matching_kind_and_project(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "name", ["step_type:write:any", "step_type:write:any:deny:script", "step_type:write:project:deny:script"]
+    "name", ["step_type:write:any", "step_type:write:any:deny:wait", "step_type:write:project:deny:wait"]
 )
 async def test_builtin_step_policy_can_be_read_but_not_modified(name: str) -> None:
     """Step policies use the existing UUID lookup, filtering, and builtin protection."""

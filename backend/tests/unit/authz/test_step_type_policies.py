@@ -60,9 +60,9 @@ def test_resource_actions_endpoint_lists_only_write(policy_client: tuple[TestCli
         ({"resource_labels": {"kind": []}}, "non-empty string"),
         ({"resource_labels": {"kind": ""}}, "non-empty string"),
         ({"resource_labels": {"kind": "   "}}, "non-empty string"),
-        ({"resource_labels": {"kind": "script", "language": "bash"}}, "Unsupported step type labels: language"),
+        ({"resource_labels": {"kind": "wait", "language": "bash"}}, "Unsupported step type labels: language"),
         ({"resource_labels_not": {"model": "unapproved"}}, "Unsupported step type labels: model"),
-        ({"resource_labels": ["script"]}, "must be an object"),
+        ({"resource_labels": ["wait"]}, "must be an object"),
     ],
 )
 def test_invalid_step_type_returns_422(

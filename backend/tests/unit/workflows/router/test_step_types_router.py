@@ -145,29 +145,30 @@ class TestListStepTypes:
         by_kind = {entry.kind: entry for entry in response}
         assert by_kind["manual_trigger"].category == "trigger"
         assert by_kind["condition"].category == "flow_control"
-        assert by_kind["script"].category == "action"
+        assert by_kind["script_python"].category == "action"
+        assert by_kind["script_bash"].category == "action"
 
     async def test_allowed_kind_has_no_blocked_by(self) -> None:
-        response = await self._call({"script": _result(allowed=True)})
+        response = await self._call({"script_bash": _result(allowed=True)})
         by_kind = {entry.kind: entry for entry in response}
-        assert by_kind["script"].can_write is True
-        assert by_kind["script"].blocked_by is None
+        assert by_kind["script_bash"].can_write is True
+        assert by_kind["script_bash"].blocked_by is None
 
     async def test_blocked_kind_names_the_step_type_only(self) -> None:
         """The Blocked step type carries kind, label and scope; policy attribution stays in audit events (R11)."""
-        script = _result(allowed=False, denied=True, denied_by="no-scripts")
-        response = await self._call({"script": script})
-        blocked = {entry.kind: entry for entry in response}["script"].blocked_by
+        script = _result(allowed=False, denied=True, denied_by="no-bash")
+        response = await self._call({"script_bash": script})
+        blocked = {entry.kind: entry for entry in response}["script_bash"].blocked_by
         assert blocked is not None
-        assert blocked.kind == "script"
-        assert blocked.label == "Script"
+        assert blocked.kind == "script_bash"
+        assert blocked.label == "Bash Script"
         assert set(blocked.model_dump()) == {"kind", "label", "is_project_scoped"}
 
     async def test_missing_allow_also_blocks(self) -> None:
-        response = await self._call({"script": _result(allowed=False)})
-        blocked = {entry.kind: entry for entry in response}["script"].blocked_by
+        response = await self._call({"script_bash": _result(allowed=False)})
+        blocked = {entry.kind: entry for entry in response}["script_bash"].blocked_by
         assert blocked is not None
-        assert blocked.label == "Script"
+        assert blocked.label == "Bash Script"
 
     async def test_unknown_project_is_rejected(self) -> None:
         with patch.object(module, "_project_name", AsyncMock(side_effect=ProjectNotFoundError("nope"))):

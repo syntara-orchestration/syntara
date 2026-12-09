@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { getErrorMessage } from './apiErrors'
 import { extractNodeKindDenials, getNodeKindWriteDeniedMessage, isNodeKindWriteDeniedError } from './nodeKindDenials'
 
-const blocked = { kind: 'script', label: 'Script', reason: 'explicit_deny' }
-const detail = "You can't save workflow: Script (write denied)."
-const message = "This workflow includes Script steps, but your assigned policies don't allow you to write them."
+const blocked = { kind: 'script_python', label: 'Python Script', reason: 'explicit_deny' }
+const detail = "You can't save workflow: Python Script (write denied)."
+const message = "This workflow includes Python Script steps, but your assigned policies don't allow you to write them."
 const denial = { code: 'NODE_KIND_WRITE_DENIED', detail, blocked_step_types: [blocked] }
 
 describe('step-type denial errors', () => {
@@ -78,9 +78,12 @@ describe('step-type denial errors', () => {
   })
 
   it('sanitizes response labels before displaying them', () => {
-    const error = { ...denial, blocked_step_types: [{ ...blocked, label: '<script>Denied</script> Script\u0000' }] }
+    const error = {
+      ...denial,
+      blocked_step_types: [{ ...blocked, label: '<script>Denied</script> Python Script\u0000' }],
+    }
     expect(getErrorMessage(error)).toBe(
-      "This workflow includes Denied Script steps, but your assigned policies don't allow you to write them."
+      "This workflow includes Denied Python Script steps, but your assigned policies don't allow you to write them."
     )
   })
 })

@@ -3,6 +3,16 @@
 from typing import Any
 
 
+def bash_step_deny_statement(scope: str = "any") -> dict[str, Any]:
+    """Return a custom deny statement for tests that restrict Bash Script."""
+    return {
+        "effect": "deny",
+        "actions": ["step_type:write"],
+        "scope": scope,
+        "conditions": {"resource_labels": {"kind": "script_bash"}},
+    }
+
+
 def create_minimal_workflow_definition(
     name: str = "test-workflow",
     description: str = "Test workflow description",

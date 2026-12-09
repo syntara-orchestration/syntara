@@ -108,7 +108,7 @@ function copyRunToEditor(
  * steps out. It fails closed when the verdicts are unavailable.
  */
 export function useExecutionCopyToEditor({
-  executionCopy: requestedCopy,
+  executionCopy,
   isWorkflowInitialized,
   mostRecentExecutionId,
   mostRecentRunPanelOpen,
@@ -120,11 +120,6 @@ export function useExecutionCopyToEditor({
 }: UseExecutionCopyToEditorOptions): ExecutionCopyToEditor {
   const hasAppliedRef = useRef(false)
   const appliedRun = useRef<{ executionId: string; copiedRunActivityIds: string[] } | null>(null)
-  const latchedCopy = useRef<ExecutionCopyData | undefined>(undefined)
-  const executionCopy = requestedCopy ?? latchedCopy.current
-  useEffect(() => {
-    if (requestedCopy) latchedCopy.current = requestedCopy
-  }, [requestedCopy])
 
   const showCopiedRun = useCallback(
     (executionId: string, copiedRunActivityIds: string[]) => {
@@ -175,18 +170,29 @@ export function useExecutionCopyToEditor({
       const activityIds = copyRunToEditor(parsed, null, { dispatch, markDirty, showSuccess })
       showCopiedRun(executionCopy.executionId, activityIds)
     }
-  }, [executionCopy, currentWorkflow, isWorkflowInitialized, parsed, decision, dispatch, markDirty, showSuccess, showError, showCopiedRun])
+  }, [
+    executionCopy,
+    currentWorkflow,
+    isWorkflowInitialized,
+    parsed,
+    decision,
+    dispatch,
+    markDirty,
+    showSuccess,
+    showError,
+    showCopiedRun,
+  ])
 
   useEffect(() => {
     const run = appliedRun.current
-    if (!run || !executionCopy || run.executionId !== executionCopy.executionId || !isWorkflowInitialized) return
+    if (!run || !isWorkflowInitialized || (executionCopy && run.executionId !== executionCopy.executionId)) return
     if (mostRecentExecutionId !== run.executionId || !mostRecentRunPanelOpen) {
       dispatch({ type: 'SET_MOST_RECENT_EXECUTION', payload: run })
       return
     }
     const timer = window.setTimeout(() => {
       clearExecutionParams()
-      latchedCopy.current = undefined
+      appliedRun.current = null
     }, URL_CLEANUP_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [executionCopy, isWorkflowInitialized, mostRecentExecutionId, mostRecentRunPanelOpen, dispatch])

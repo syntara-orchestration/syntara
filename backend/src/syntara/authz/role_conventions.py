@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID, uuid5
 
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.node_kinds import NODE_ACTION_WRITE, NODE_KINDS, NODE_RESOURCE_TYPE, node_kind_display_label
 
 _BUILTIN_NS = UUID("a3c1f8d0-7e2b-4f5a-9c6d-1b8e3f0a2d4c")
@@ -269,10 +270,10 @@ BUILTIN_POLICIES: list[PolicyInfo] = [
     PolicyInfo("service_account", "enable", scope="project", roles=("project-admin",)),
 ]
 
-# Deny policies are available for custom roles, never assigned automatically.
+# Script steps use the general authoring grant without dedicated built-in policies.
 BUILTIN_POLICIES.extend(
     PolicyInfo(NODE_RESOURCE_TYPE, NODE_ACTION_WRITE, scope=scope, effect="deny", kind=kind)
-    for kind in sorted(NODE_KINDS)
+    for kind in sorted(NODE_KINDS - {NodeType.SCRIPT_PYTHON.value, NodeType.SCRIPT_BASH.value})
     for scope in ("any", "project")
 )
 

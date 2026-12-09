@@ -75,14 +75,14 @@ async def _published_workflow(db: AsyncSession, user: User, project_id: UUID) ->
         workflow_id=workflow.id,
         version=1,
         workflow_definition=_script_definition("v1"),
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         created_by=user.id,
     )
     v2 = WorkflowVersion(
         workflow_id=workflow.id,
         version=2,
         workflow_definition=_script_definition("v2"),
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         created_by=user.id,
     )
     db.add_all([v1, v2])
@@ -204,7 +204,7 @@ async def test_write_is_refused_and_nothing_is_stored_when_policies_cannot_be_ev
     # first kind in sorted order.
     kinds = [event.context["kind"] for event in events]
     if mode == "no_evaluator":
-        assert sorted(kinds) == ["manual_trigger", "script"]
+        assert sorted(kinds) == ["manual_trigger", "script_python"]
     else:
         assert kinds == ["manual_trigger"]
 

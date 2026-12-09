@@ -56,20 +56,22 @@ describe('GET /api/v1/step_types', () => {
     const entries = (await response.json()) as StepTypePermission[]
     const byKind = new Map(entries.map((entry) => [entry.kind, entry]))
     expect(byKind.size).toBeGreaterThan(0)
-    expect(byKind.get('script')).toMatchObject({ category: 'action', can_write: true, blocked_by: null })
+    for (const kind of ['script_python', 'script_bash']) {
+      expect(byKind.get(kind)).toMatchObject({ category: 'action', can_write: true, blocked_by: null })
+    }
     expect(byKind.get('condition')).toMatchObject({ category: 'flow_control', can_write: true })
     expect(byKind.get('manual_trigger')).toMatchObject({ category: 'trigger', can_write: true })
   })
 
   it('reports a global deny as blocked in every project', async () => {
-    writeDeniedStepTypes.push('script')
+    writeDeniedStepTypes.push('wait')
     try {
       for (const projectId of [FIRST_PROJECT_ID, SECOND_PROJECT_ID]) {
         const response = await listStepTypes(`project_id=${projectId}`)
         const entries = (await response.json()) as StepTypePermission[]
-        const script = entries.find((entry) => entry.kind === 'script')
+        const script = entries.find((entry) => entry.kind === 'wait')
         expect(script?.can_write).toBe(false)
-        expect(script?.blocked_by).toEqual({ kind: 'script', label: 'Script' })
+        expect(script?.blocked_by).toEqual({ kind: 'wait', label: 'Wait' })
       }
     } finally {
       writeDeniedStepTypes.length = 0
@@ -78,16 +80,16 @@ describe('GET /api/v1/step_types', () => {
 
   it('reports a project deny as blocked only in that project', async () => {
     // p-001 is the 'default' project; p-002 is 'alice-sandbox'.
-    projectWriteDeniedStepTypes['default'] = ['script']
+    projectWriteDeniedStepTypes['default'] = ['wait']
     try {
       const blocked = (await (await listStepTypes(`project_id=${FIRST_PROJECT_ID}`)).json()) as StepTypePermission[]
-      expect(blocked.find((entry) => entry.kind === 'script')?.blocked_by).toEqual({
-        kind: 'script',
-        label: 'Script',
+      expect(blocked.find((entry) => entry.kind === 'wait')?.blocked_by).toEqual({
+        kind: 'wait',
+        label: 'Wait',
       })
 
       const elsewhere = (await (await listStepTypes(`project_id=${SECOND_PROJECT_ID}`)).json()) as StepTypePermission[]
-      expect(elsewhere.find((entry) => entry.kind === 'script')).toMatchObject({ can_write: true, blocked_by: null })
+      expect(elsewhere.find((entry) => entry.kind === 'wait')).toMatchObject({ can_write: true, blocked_by: null })
     } finally {
       delete projectWriteDeniedStepTypes['default']
     }

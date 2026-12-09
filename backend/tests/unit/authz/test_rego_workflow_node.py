@@ -10,11 +10,9 @@ from tests.unit.authz.conftest import allow_policy, build_opa_input, deny_policy
 
 @pytest.mark.parametrize("scope", ["any", "project"])
 @pytest.mark.parametrize("project", ["payments", "other", ""])
-@pytest.mark.parametrize("kind", ["script", "http_request"])
+@pytest.mark.parametrize("kind", ["wait", "http_request"])
 def test_deny_overrides_allow_only_in_matching_context(scope: str, project: str, kind: str) -> None:
-    deny = deny_policy(
-        "no-scripts", ["step_type:write"], scope=scope, conditions={"resource_labels": {"kind": "script"}}
-    )
+    deny = deny_policy("no-wait", ["step_type:write"], scope=scope, conditions={"resource_labels": {"kind": "wait"}})
     if scope == "project":
         deny["project"] = "payments"
     result = evaluate_policy_input(
@@ -26,13 +24,13 @@ def test_deny_overrides_allow_only_in_matching_context(scope: str, project: str,
             effective_policies=[*policies_for_role("admin"), allow_policy("allow-all", ["step_type:write"]), deny],
         )
     )
-    denied = kind == "script" and (scope == "any" or project == "payments")
+    denied = kind == "wait" and (scope == "any" or project == "payments")
     assert result["allow"] is not denied
     assert result["deny"] is denied
-    assert result["denied_by"] == ("no-scripts" if denied else "")
+    assert result["denied_by"] == ("no-wait" if denied else "")
 
 
-@pytest.mark.parametrize("kind", ["script", "manual_trigger", "condition"])
+@pytest.mark.parametrize("kind", ["wait", "manual_trigger", "condition"])
 def test_no_matching_allow_is_blocked_without_explicit_deny(kind: str) -> None:
     result = evaluate_policy_input(
         build_opa_input(action="write", resource_type="step_type", resource_labels={"kind": kind})
@@ -60,7 +58,7 @@ def test_multiple_denies_choose_first_sorted_statement(*, reverse: bool) -> None
     assert result["denied_by"] == "a-mixed/1@payments"
 
 
-@pytest.mark.parametrize("kind", ["script", "http_request"])
+@pytest.mark.parametrize("kind", ["wait", "http_request"])
 def test_deny_without_selector_covers_all_kinds(kind: str) -> None:
     result = evaluate_policy_input(
         build_opa_input(
@@ -77,7 +75,7 @@ def test_deny_without_selector_covers_all_kinds(kind: str) -> None:
     assert result["denied_by"] == "block-all"
 
 
-@pytest.mark.parametrize(("kind", "expected"), [("script", False), ("http_request", True)])
+@pytest.mark.parametrize(("kind", "expected"), [("wait", False), ("http_request", True)])
 def test_negative_kind_selector_uses_runtime_normalization(kind: str, *, expected: bool) -> None:
     policies: list[dict[str, Any]] = [
         allow_policy("allow-all", ["step_type:write"]),

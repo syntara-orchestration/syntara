@@ -52,7 +52,7 @@ const BLOCKED_DEFINITION: Record<string, unknown> = {
   name: 'Test Workflow',
   nodes: [
     { id: 'a', type: 'http' },
-    { id: 'b', type: 'script' },
+    { id: 'b', type: 'script_python' },
   ],
   edges: [
     { from: 't1', to: 'a' },
@@ -73,7 +73,7 @@ describe('useForkWorkflow', () => {
     mockVerdicts = {
       nodeKindByKind: new Map([
         ['http', verdict('http', true)],
-        ['script', verdict('script', false, 'Script')],
+        ['script_python', verdict('script_python', false, 'Python Script')],
         ['webhook', verdict('webhook', false, 'Webhook')],
       ]),
       isLoading: false,
@@ -181,7 +181,7 @@ describe('useForkWorkflow', () => {
     expect(newId).toBeUndefined()
     expect(mockMutateAsync).not.toHaveBeenCalled()
     expect(result.current.blockedFork).toEqual(
-      expect.objectContaining({ labels: ['Script', 'Webhook'], losesAllTriggers: true })
+      expect.objectContaining({ labels: ['Python Script', 'Webhook'], losesAllTriggers: true })
     )
 
     await act(async () => {
@@ -242,7 +242,7 @@ describe('useForkWorkflow', () => {
   it('names the step types when the server still denies them', async () => {
     mockMutateAsync.mockRejectedValue({
       code: 'NODE_KIND_WRITE_DENIED',
-      blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
+      blocked_step_types: [{ kind: 'script_python', label: 'Python Script', reason: 'explicit_deny' }],
     })
 
     const { result } = renderHook(() =>
@@ -257,7 +257,7 @@ describe('useForkWorkflow', () => {
     expect(newId).toBeUndefined()
     expect(mockShowError).toHaveBeenCalledWith({
       title: 'Cannot fork workflow',
-      description: "You don't have permission to write these step types: Script.",
+      description: "You don't have permission to write these step types: Python Script.",
     })
   })
 })

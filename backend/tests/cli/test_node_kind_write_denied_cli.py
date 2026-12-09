@@ -27,14 +27,14 @@ WORKFLOW_ID = str(uuid4())
 PROJECT_ID = str(uuid4())
 DEFINITION = json.dumps(
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
                 "id": "run",
                 "name": "Run",
-                "type": "script",
-                "parameters": {"language": "python", "code": "print('hello')"},
+                "type": "wait",
+                "parameters": {"duration": 1},
             }
         ],
         "edges": [{"from": "trigger_manual", "to": "run"}],
@@ -116,7 +116,7 @@ COMMANDS: dict[str, tuple[list[str], str, str, str]] = {
 }
 
 BLOCKED = [
-    BlockedStepType(kind="script", label="Script", reason="explicit_deny", project="payments"),
+    BlockedStepType(kind="wait", label="Wait", reason="explicit_deny", project="payments"),
     BlockedStepType(kind="http_request", label="REST API", reason="no_matching_allow", project="payments"),
 ]
 
@@ -172,10 +172,9 @@ def test_write_command_reports_node_kind_denial_and_exits_non_zero(command: str)
     assert error["error"] == json.loads(body)
     assert error["error"]["code"] == "NODE_KIND_WRITE_DENIED"
     assert error["error"]["blocked_step_types"] == [
-        {"kind": "script", "label": "Script", "reason": "explicit_deny", "project": "payments"},
+        {"kind": "wait", "label": "Wait", "reason": "explicit_deny", "project": "payments"},
         {"kind": "http_request", "label": "REST API", "reason": "no_matching_allow", "project": "payments"},
     ]
     assert (
-        f"You can't {operation}: Script (write denied); REST API (no matching write grant)."
-        == (error["error"]["detail"])
+        f"You can't {operation}: Wait (write denied); REST API (no matching write grant)." == (error["error"]["detail"])
     )

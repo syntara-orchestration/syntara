@@ -16,7 +16,7 @@ from collections.abc import AsyncGenerator, Generator
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, NamedTuple, Protocol, cast
+from typing import NamedTuple, Protocol, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -340,7 +340,7 @@ async def _reset_outbox_worker_for_test(
 
 
 @pytest.fixture(autouse=True)
-def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace authz evaluator with one that always allows requests.
 
     This is a lightweight fallback for integration tests that don't live

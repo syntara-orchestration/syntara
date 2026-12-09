@@ -18,7 +18,7 @@ from syntara.authz import engine
 from syntara.authz.models import Project, RoleAssignment
 from syntara.core.models.group import Group
 from syntara.workflows.models import Workflow, WorkflowVersion
-from tests.helpers.workflow import create_minimal_workflow_definition
+from tests.helpers.workflow import bash_step_deny_statement, create_minimal_workflow_definition
 
 if TYPE_CHECKING:
     from httpx import AsyncClient, Response
@@ -32,9 +32,6 @@ ROLES_URL = "/api/v1/roles"
 ROLE_ASSIGNMENTS_URL = "/api/v1/role_assignments"
 PROJECTS_URL = "/api/v1/projects"
 
-GLOBAL_DENY_POLICY = "step_type:write:any:deny:script"
-PROJECT_DENY_POLICY = "step_type:write:project:deny:script"
-
 # (scope of the assignment, who receives it, which endpoint creates and removes it)
 SCENARIOS = [
     pytest.param("global", "authenticated", "role_assignments", id="global-deny-on-authenticated-group"),
@@ -43,14 +40,15 @@ SCENARIOS = [
 ]
 
 
-def _script_definition(code: str) -> dict[str, Any]:
-    definition = create_minimal_workflow_definition()
-    definition["nodes"][0]["parameters"]["code"] = code
+def _bash_definition(code: str) -> dict[str, Any]:
+    definition = create_minimal_workflow_definition(activity_type="script_bash")
+    definition["nodes"][0]["parameters"] = {"code": code}
     return definition
 
 
-def _script_code(definition: dict[str, Any]) -> str:
-    return str(next(node for node in definition["nodes"] if node["type"] == "script")["parameters"]["code"])
+def _bash_code(definition: dict[str, Any]) -> str:
+    bash_step = next(node for node in definition["nodes"] if node["type"] == "script_bash")
+    return str(bash_step["parameters"]["code"])
 
 
 async def _project(db: AsyncSession, name: str) -> Project:
@@ -102,8 +100,18 @@ async def _assign_deny(
     endpoint: str,
 ) -> tuple[str, UUID]:
     """Create a deny role and assign it through the API; return the removal URL and assignment id."""
-    policy = GLOBAL_DENY_POLICY if scope == "global" else PROJECT_DENY_POLICY
-    role_body: dict[str, Any] = {"name": f"no-script-{scope}-{target}", "policies": [policy]}
+    policy_name = f"test-deny-bash-{scope}"
+    policy_scope = "project" if scope == "project" else "any"
+    policy = await client.post(
+        "/api/v1/policies",
+        json={
+            "name": policy_name,
+            "project_id": str(project.id) if scope == "project" else None,
+            "statements": [bash_step_deny_statement(policy_scope)],
+        },
+    )
+    assert policy.status_code == 201, policy.text
+    role_body: dict[str, Any] = {"name": f"no-bash-{scope}-{target}", "policies": [policy_name]}
     if scope == "project":
         # Project-only policies can only go into a role that belongs to the project.
         role_body["project_id"] = str(project.id)
@@ -130,7 +138,7 @@ async def _assign_deny(
 
 
 async def _save(client: AsyncClient, workflow_id: UUID, code: str) -> Response:
-    return await client.patch(f"{WORKFLOWS_URL}/{workflow_id}", json={"workflow_definition": _script_definition(code)})
+    return await client.patch(f"{WORKFLOWS_URL}/{workflow_id}", json={"workflow_definition": _bash_definition(code)})
 
 
 @pytest.mark.asyncio
@@ -151,7 +159,7 @@ async def test_removing_the_deny_assignment_through_the_api_lets_the_admin_save_
     project = await _project(db, "payments")
     created = await admin_client.post(
         WORKFLOWS_URL,
-        json={"name": "governed", "project_id": str(project.id), "workflow_definition": _script_definition("v1")},
+        json={"name": "governed", "project_id": str(project.id), "workflow_definition": _bash_definition("v1")},
     )
     assert created.status_code == 201, created.text
     workflow_id = UUID(created.json()["id"])
@@ -165,9 +173,9 @@ async def test_removing_the_deny_assignment_through_the_api_lets_the_admin_save_
     refused = await _save(admin_client, workflow_id, "v3")
     assert refused.status_code == 403, refused.text
     assert refused.json()["code"] == "NODE_KIND_WRITE_DENIED"
-    assert {entry["kind"] for entry in refused.json()["blocked_step_types"]} == {"script"}
+    assert {entry["kind"] for entry in refused.json()["blocked_step_types"]} == {"script_bash"}
     workflow, versions, current = await _stored(test_db_session_factory, workflow_id)
-    assert (workflow.current_version, versions, _script_code(current.workflow_definition)) == (2, 2, "v2")
+    assert (workflow.current_version, versions, _bash_code(current.workflow_definition)) == (2, 2, "v2")
 
     removed = await admin_client.delete(removal_url)
     assert removed.status_code == 204, removed.text
@@ -178,4 +186,4 @@ async def test_removing_the_deny_assignment_through_the_api_lets_the_admin_save_
     assert retried.status_code == 200, retried.text
     assert retried.json()["current_version"] == 3
     workflow, versions, current = await _stored(test_db_session_factory, workflow_id)
-    assert (workflow.current_version, versions, _script_code(current.workflow_definition)) == (3, 3, "v3")
+    assert (workflow.current_version, versions, _bash_code(current.workflow_definition)) == (3, 3, "v3")

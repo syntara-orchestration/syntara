@@ -75,7 +75,7 @@ async def test_can_i_reports_exact_effective_statement(
         db,
         test_user,
         "a-mixed-policy",
-        [_statement("allow", kind="http_request"), _statement("deny", kind="script")],
+        [_statement("allow", kind="http_request"), _statement("deny", kind="wait")],
         project.id if project_scoped else None,
     )
     if project_scoped:
@@ -86,7 +86,7 @@ async def test_can_i_reports_exact_effective_statement(
         await db.commit()
         projects.append(other)
     await _assign_policy(
-        db, test_user, "z-second-deny", [_statement("deny", kind="script")], project.id if project_scoped else None
+        db, test_user, "z-second-deny", [_statement("deny", kind="wait")], project.id if project_scoped else None
     )
 
     for target in projects:
@@ -96,7 +96,7 @@ async def test_can_i_reports_exact_effective_statement(
                 json={
                     "action": "write",
                     "resource_type": "step_type",
-                    "resource_labels": {"kind": "script"},
+                    "resource_labels": {"kind": "wait"},
                     "resource_project": context,
                 },
             )
@@ -110,7 +110,7 @@ async def test_can_i_reports_exact_effective_statement(
                 "denied_scope": "project" if project_scoped else "any",
                 "denied_project": target.name if project_scoped else "",
             }
-    for kind, context in (("http_request", "payments"), ("script", "unassigned-project")):
+    for kind, context in (("http_request", "payments"), ("wait", "unassigned-project")):
         response = await auth_client.post(
             "/api/v1/authz/can_i",
             json={
@@ -120,7 +120,7 @@ async def test_can_i_reports_exact_effective_statement(
                 "resource_project": context,
             },
         )
-        assert response.json()["allowed"] is (kind != "script" or project_scoped)
+        assert response.json()["allowed"] is (kind != "wait" or project_scoped)
 
     permissions = await auth_client.post("/api/v1/authz/what_can_i", json={"limit": 100})
     assert permissions.status_code == 200, permissions.text
@@ -137,7 +137,7 @@ async def test_global_and_project_assignment_of_same_policy_are_distinct(
     project = Project(name="payments", labels={})
     db.add(project)
     await db.commit()
-    role = await _assign_policy(db, test_user, "same-deny", [_statement("deny", kind="script")], project.id)
+    role = await _assign_policy(db, test_user, "same-deny", [_statement("deny", kind="wait")], project.id)
     db.add(RoleAssignment(principal_id=test_user.id, role_name=role.name))
     await db.commit()
     result = await authorize(
@@ -148,7 +148,7 @@ async def test_global_and_project_assignment_of_same_policy_are_distinct(
             action="write",
             resource_type="step_type",
             resource_id="",
-            resource_labels={"kind": "script"},
+            resource_labels={"kind": "wait"},
             resource_project="payments",
         ),
     )
@@ -163,7 +163,7 @@ async def test_global_and_project_assignment_of_same_policy_are_distinct(
 async def test_project_scoped_deny_on_global_assignment_fails_closed(
     auth_client: AsyncClient, test_db_session: AsyncSession, test_user: User, *, builtin: bool
 ) -> None:
-    """A project-scoped deny assigned globally applies in every project (AAP-101796).
+    """A project-scoped deny assigned globally applies in every project.
 
     The statement is expanded without a project stamp, so it is evaluated like
     an ``any`` deny: it blocks the step type in every project and is reported
@@ -174,14 +174,14 @@ async def test_project_scoped_deny_on_global_assignment_fails_closed(
     await db.commit()
     await _assign_policy(db, test_user, "allow-all-step-types", [_statement("allow")])
     if builtin:
-        deny_name = "step_type:write:project:deny:script"
-        db.add(Role(name="no-scripts-role", policy_names=[deny_name], labels={}))
+        deny_name = "step_type:write:project:deny:wait"
+        db.add(Role(name="no-wait-role", policy_names=[deny_name], labels={}))
         await db.flush()
-        db.add(RoleAssignment(principal_id=test_user.id, role_name="no-scripts-role"))
+        db.add(RoleAssignment(principal_id=test_user.id, role_name="no-wait-role"))
         await db.commit()
     else:
-        deny_name = "no-scripts"
-        await _assign_policy(db, test_user, deny_name, [{**_statement("deny", kind="script"), "scope": "project"}])
+        deny_name = "no-wait"
+        await _assign_policy(db, test_user, deny_name, [{**_statement("deny", kind="wait"), "scope": "project"}])
 
     for resource_project in ("payments", "unassigned-project"):
         response = await auth_client.post(
@@ -189,7 +189,7 @@ async def test_project_scoped_deny_on_global_assignment_fails_closed(
             json={
                 "action": "write",
                 "resource_type": "step_type",
-                "resource_labels": {"kind": "script"},
+                "resource_labels": {"kind": "wait"},
                 "resource_project": resource_project,
             },
         )
@@ -231,10 +231,10 @@ async def test_who_can_applies_default_allow_and_explicit_denial_with_pagination
     default_author = await user_factory(username="step-default-author", email="step-default-author@example.com")
     for user in (allowed, denied):
         await _assign_policy(db, user, f"allow-{user.username}", [_statement("allow")])
-    await _assign_policy(db, denied, "deny-script", [_statement("deny", kind="script")])
+    await _assign_policy(db, denied, "deny-wait", [_statement("deny", kind="wait")])
     enabled_users = await db.exec(select(User).where(User.is_enabled))
     default_authors = {user.username for user in enabled_users.all()}
-    for kind in ("script", "http_request"):
+    for kind in ("wait", "http_request"):
         usernames: list[str] = []
         cursor = None
         while True:
@@ -254,7 +254,7 @@ async def test_who_can_applies_default_allow_and_explicit_denial_with_pagination
             cursor = data.get("next")
             if not cursor:
                 break
-        expected = default_authors - ({denied.username} if kind == "script" else set())
+        expected = default_authors - ({denied.username} if kind == "wait" else set())
         assert data["total"] == len(expected)
         assert set(usernames) == expected
         assert default_author.username in usernames
@@ -271,8 +271,8 @@ async def test_who_can_excludes_explicit_and_implicit_denials_without_default_al
     implicit = await user_factory(username="step-no-allow", email="step-no-allow@example.com")
     for user in (allowed, denied):
         await _assign_policy(db, user, f"allow-{user.username}", [_statement("allow")])
-    await _assign_policy(db, denied, "deny-script-no-default", [_statement("deny", kind="script")])
-    for kind in ("script", "http_request"):
+    await _assign_policy(db, denied, "deny-wait-no-default", [_statement("deny", kind="wait")])
+    for kind in ("wait", "http_request"):
         usernames: list[str] = []
         cursor = None
         while True:
@@ -289,11 +289,11 @@ async def test_who_can_excludes_explicit_and_implicit_denials_without_default_al
             assert response.status_code == 200, response.text
             data = response.json()
             usernames.extend(user["username"] for user in data["resources"])
-            assert data["total"] == (1 if kind == "script" else 2)
+            assert data["total"] == (1 if kind == "wait" else 2)
             cursor = data.get("next")
             if not cursor:
                 break
-        assert set(usernames) == ({allowed.username} if kind == "script" else {allowed.username, denied.username})
+        assert set(usernames) == ({allowed.username} if kind == "wait" else {allowed.username, denied.username})
         assert implicit.username not in usernames
 
 
@@ -308,7 +308,7 @@ async def test_who_can_keeps_existing_query_gate(
         json={
             "action": "write",
             "resource_type": "step_type",
-            "resource_labels": {"kind": "script"},
+            "resource_labels": {"kind": "wait"},
             "resource_project": "payments",
         },
     )
@@ -324,7 +324,7 @@ async def test_authenticated_default_step_allow_is_reported_by_can_i(
         json={
             "action": "write",
             "resource_type": "step_type",
-            "resource_labels": {"kind": "script"},
+            "resource_labels": {"kind": "wait"},
             "resource_project": "payments",
         },
     )
@@ -341,7 +341,7 @@ async def test_missing_allow_is_reported_by_can_i(auth_client: AsyncClient) -> N
         json={
             "action": "write",
             "resource_type": "step_type",
-            "resource_labels": {"kind": "script"},
+            "resource_labels": {"kind": "wait"},
             "resource_project": "payments",
         },
     )
@@ -358,7 +358,7 @@ async def test_policy_api_and_project_api_accept_denies_and_reject_invalid_updat
     test_db_session.add(project)
     await test_db_session.commit()
     for path, scope in (("/api/v1/policies", "any"), (f"/api/v1/projects/{project.id}/policies", "project")):
-        statement = {**_statement("deny", kind="script"), "scope": scope}
+        statement = {**_statement("deny", kind="wait"), "scope": scope}
         created = await auth_client.post(path, json={"name": f"deny-{scope}", "statements": [statement]})
         assert created.status_code == 201, created.text
         policy_id = created.json()["id"]

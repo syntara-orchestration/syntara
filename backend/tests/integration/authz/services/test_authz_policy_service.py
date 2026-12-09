@@ -415,7 +415,7 @@ async def test_create_project_policy_wildcard_eligible(test_db_session: AsyncSes
 
 
 # ---------------------------------------------------------------------------
-# Non-step deny rejection preserves recovery permissions (AAP-74620)
+# Non-step deny rejection preserves recovery permissions
 # ---------------------------------------------------------------------------
 
 

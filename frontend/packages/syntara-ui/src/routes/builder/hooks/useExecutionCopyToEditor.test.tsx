@@ -43,7 +43,7 @@ vi.mock('../utils/parseImportedDefinition', () => ({
       workflow: {
         activities: [
           { id: 'copied-task-1', type: 'http_request' },
-          { id: 'copied-cond-1', type: 'script' },
+          { id: 'copied-cond-1', type: 'script_python' },
         ],
       },
       triggers: def.withoutTriggers ? [] : [{ id: 'copied-trigger-1', type: 'manual_trigger' }],
@@ -314,6 +314,9 @@ describe('useExecutionCopyToEditor', () => {
         payload: expect.objectContaining({ executionId: 'exec-retry' }),
       })
     )
+    rerender(
+      buildOptions({ dispatch, executionCopy, mostRecentExecutionId: 'exec-retry', mostRecentRunPanelOpen: true })
+    )
     dispatch.mockClear()
     rerender(buildOptions({ dispatch, executionCopy, mostRecentExecutionId: null }))
     await waitFor(() =>
@@ -326,78 +329,17 @@ describe('useExecutionCopyToEditor', () => {
     expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_WORKFLOW_NAME' }) as unknown)
   })
 
-  describe('preserveWorkflow mode', () => {
-    it('skips content replacement when preserveWorkflow is true', () => {
-      const replaceSpy = vi.spyOn(useWorkflowStore.getState(), 'replaceWorkflowContent')
-      const opts = buildOptions({ executionCopy: buildExecutionCopy({ preserveWorkflow: true }) })
-      renderHook(() => useExecutionCopyToEditor(opts))
-      expect(replaceSpy).not.toHaveBeenCalled()
-    })
-
-    it('does not overwrite workflow name when preserveWorkflow is true', () => {
-      const dispatch = vi.fn()
-      const opts = buildOptions({ dispatch, executionCopy: buildExecutionCopy({ preserveWorkflow: true }) })
-      renderHook(() => useExecutionCopyToEditor(opts))
-      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_WORKFLOW_NAME' }) as unknown)
-    })
-
-    it('still dispatches SET_MOST_RECENT_EXECUTION when preserveWorkflow is true', async () => {
-      useWorkflowStore.getState().setWorkflow({
-        schema_version: '2.1.0',
-        name: 'existing',
-        description: '',
-        workflow: { activities: [{ id: 'existing-task' } as never] },
-        triggers: [{ id: 'existing-trigger' } as never],
-      })
-      const opts = buildOptions({
-        executionCopy: buildExecutionCopy({ executionId: 'exec-fork', preserveWorkflow: true }),
-      })
-      renderHook(() => useExecutionCopyToEditor(opts))
-      await waitFor(() =>
-        expect(opts.dispatch).toHaveBeenCalledWith({
-          type: 'SET_MOST_RECENT_EXECUTION',
-          payload: {
-            executionId: 'exec-fork',
-            copiedRunActivityIds: ['existing-task', 'existing-trigger'],
-          },
-        })
-      )
-    })
-
-    it('does not wait on step-type verdicts when preserveWorkflow is true', () => {
-      mockNodeKinds.isLoading = true
-      const opts = buildOptions({
-        projectId: undefined,
-        executionCopy: buildExecutionCopy({ executionId: 'exec-fork', preserveWorkflow: true }),
-      })
-      const { result } = renderHook(() => useExecutionCopyToEditor(opts))
-
-      expect(mockUseNodeKindsQuery).toHaveBeenCalledWith(undefined, { enabled: false })
-      expect(opts.dispatch).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'SET_MOST_RECENT_EXECUTION' }) as unknown
-      )
-      expect(result.current.blockedRunCopy).toBeNull()
-    })
-
-    it('does not mark dirty or show toast when preserveWorkflow is true', () => {
-      const opts = buildOptions({ executionCopy: buildExecutionCopy({ preserveWorkflow: true }) })
-      renderHook(() => useExecutionCopyToEditor(opts))
-      expect(opts.markDirty).not.toHaveBeenCalled()
-      expect(opts.showSuccess).not.toHaveBeenCalled()
-    })
-  })
-
   describe('step types the user may not write', () => {
     beforeEach(() => {
       mockNodeKinds.byKind = new Map([
-        ['script', verdict('script', 'Script')],
+        ['script_python', verdict('script_python', 'Python Script')],
         ['manual_trigger', verdict('manual_trigger', 'Manual trigger')],
       ])
     })
 
     it('copies as before when every step type is permitted', () => {
       mockNodeKinds.byKind = new Map(
-        ['http_request', 'script', 'manual_trigger'].map((kind) => [
+        ['http_request', 'script_python', 'manual_trigger'].map((kind) => [
           kind,
           { kind, category: 'action', can_write: true, blocked_by: null },
         ])
@@ -418,7 +360,10 @@ describe('useExecutionCopyToEditor', () => {
       const opts = buildOptions({ executionCopy: buildExecutionCopy() })
       const { result } = renderHook(() => useExecutionCopyToEditor(opts))
 
-      expect(result.current.blockedRunCopy).toEqual({ labels: ['Script', 'Manual trigger'], losesAllTriggers: true })
+      expect(result.current.blockedRunCopy).toEqual({
+        labels: ['Python Script', 'Manual trigger'],
+        losesAllTriggers: true,
+      })
       expect(replaceSpy).not.toHaveBeenCalled()
       expect(opts.dispatch).not.toHaveBeenCalled()
       expect(opts.showSuccess).not.toHaveBeenCalled()
@@ -447,19 +392,19 @@ describe('useExecutionCopyToEditor', () => {
       expect(opts.showSuccess).toHaveBeenCalledWith({
         title: 'Run copied to editor',
         description:
-          'The run has been loaded into the editor with pinned runtime data. Steps of these types were left out: Script, Manual trigger. Review and reconnect the affected steps. Add a permitted trigger before running this workflow.',
+          'The run has been loaded into the editor with pinned runtime data. Steps of these types were left out: Python Script, Manual trigger. Review and reconnect the affected steps. Add a permitted trigger before running this workflow.',
       })
       expect(replaceStateSpy).not.toHaveBeenCalled()
       expect(result.current.blockedRunCopy).toBeNull()
     })
 
     it('keeps a permitted trigger and leaves the trigger step out of the toast', () => {
-      mockNodeKinds.byKind = new Map([['script', verdict('script', 'Script')]])
+      mockNodeKinds.byKind = new Map([['script_python', verdict('script_python', 'Python Script')]])
       const replaceSpy = vi.spyOn(useWorkflowStore.getState(), 'replaceWorkflowContent')
       const opts = buildOptions({ executionCopy: buildExecutionCopy() })
       const { result } = renderHook(() => useExecutionCopyToEditor(opts))
 
-      expect(result.current.blockedRunCopy).toEqual({ labels: ['Script'], losesAllTriggers: false })
+      expect(result.current.blockedRunCopy).toEqual({ labels: ['Python Script'], losesAllTriggers: false })
 
       act(() => result.current.confirmBlockedRunCopy())
 
@@ -469,7 +414,7 @@ describe('useExecutionCopyToEditor', () => {
       expect(opts.showSuccess).toHaveBeenCalledWith({
         title: 'Run copied to editor',
         description:
-          'The run has been loaded into the editor with pinned runtime data. Steps of these types were left out: Script. Review and reconnect the affected steps.',
+          'The run has been loaded into the editor with pinned runtime data. Steps of these types were left out: Python Script. Review and reconnect the affected steps.',
       })
     })
 
@@ -481,14 +426,14 @@ describe('useExecutionCopyToEditor', () => {
       })
       const { result } = renderHook(() => useExecutionCopyToEditor(opts))
 
-      expect(result.current.blockedRunCopy).toEqual({ labels: ['Script'], losesAllTriggers: false })
+      expect(result.current.blockedRunCopy).toEqual({ labels: ['Python Script'], losesAllTriggers: false })
 
       act(() => result.current.confirmBlockedRunCopy())
 
       expect(opts.showSuccess).toHaveBeenCalledWith({
         title: 'Run copied to editor',
         description:
-          'The run has been loaded into the editor with pinned runtime data. Steps of these types were left out: Script. Review and reconnect the affected steps.',
+          'The run has been loaded into the editor with pinned runtime data. Steps of these types were left out: Python Script. Review and reconnect the affected steps.',
       })
     })
 
@@ -578,7 +523,7 @@ describe('useExecutionCopyToEditor', () => {
       const { result, rerender } = renderHook(() => useExecutionCopyToEditor(opts))
       expect(opts.showSuccess).toHaveBeenCalledOnce()
 
-      mockNodeKinds.byKind = new Map([['script', verdict('script', 'Script')]])
+      mockNodeKinds.byKind = new Map([['script_python', verdict('script_python', 'Python Script')]])
       rerender()
 
       expect(result.current.blockedRunCopy).toBeNull()

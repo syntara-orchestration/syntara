@@ -114,12 +114,15 @@ class TestListStepTypes:
         resp = await author_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})
         assert resp.status_code == 200, resp.text
         entries = _by_kind(resp.json())
-        assert set(entries) >= {"script", "http_request", "condition", "manual_trigger", "agentic"}
+        assert {"script_python", "script_bash", "http_request", "condition", "manual_trigger", "agentic"}.issubset(
+            entries
+        )
         assert "internal_activity" not in entries
         for entry in entries.values():
             assert entry["can_write"] is True
             assert entry["blocked_by"] is None
-        assert entries["script"]["category"] == "action"
+        assert entries["script_python"]["category"] == "action"
+        assert entries["script_bash"]["category"] == "action"
         assert entries["condition"]["category"] == "flow_control"
         assert entries["manual_trigger"]["category"] == "trigger"
 
@@ -133,26 +136,30 @@ class TestListStepTypes:
         await _assign_policy(
             db,
             author_user,
-            "no-scripts-in-payments",
-            [_statement("deny", kind="script", scope="project")],
+            "no-bash-in-payments",
+            [_statement("deny", kind="script_bash", scope="project")],
             payments.id,
         )
 
         blocked = _by_kind((await author_client.get(_STEP_TYPES_URL, params={"project_id": str(payments.id)})).json())
-        assert blocked["script"]["can_write"] is False
-        assert blocked["script"]["blocked_by"] == {"kind": "script", "label": "Script", "is_project_scoped": True}
+        assert blocked["script_bash"]["can_write"] is False
+        assert blocked["script_bash"]["blocked_by"] == {
+            "kind": "script_bash",
+            "label": "Bash Script",
+            "is_project_scoped": True,
+        }
         assert blocked["http_request"]["can_write"] is True
 
         elsewhere = _by_kind((await author_client.get(_STEP_TYPES_URL, params={"project_id": str(other.id)})).json())
-        assert elsewhere["script"]["can_write"] is True
-        assert elsewhere["script"]["blocked_by"] is None
+        assert elsewhere["script_bash"]["can_write"] is True
+        assert elsewhere["script_bash"]["blocked_by"] is None
 
         # A global deny on the same type makes the message apply across projects.
-        await _assign_policy(db, author_user, "no-scripts-anywhere", [_statement("deny", kind="script")])
+        await _assign_policy(db, author_user, "no-bash-anywhere", [_statement("deny", kind="script_bash")])
         overlapping = _by_kind(
             (await author_client.get(_STEP_TYPES_URL, params={"project_id": str(payments.id)})).json()
         )
-        assert overlapping["script"]["blocked_by"]["is_project_scoped"] is False
+        assert overlapping["script_bash"]["blocked_by"]["is_project_scoped"] is False
 
     @pytest.mark.asyncio
     async def test_global_deny_blocks_in_every_project(
@@ -161,13 +168,17 @@ class TestListStepTypes:
         db = test_db_session
         first = await _make_project(db, "first")
         second = await _make_project(db, "second")
-        await _assign_policy(db, author_user, "no-scripts-anywhere", [_statement("deny", kind="script")])
+        await _assign_policy(db, author_user, "no-bash-anywhere", [_statement("deny", kind="script_bash")])
 
         for project in (first, second):
             response = await author_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})
             entries = _by_kind(response.json())
-            assert entries["script"]["can_write"] is False
-            assert entries["script"]["blocked_by"] == {"kind": "script", "label": "Script", "is_project_scoped": False}
+            assert entries["script_bash"]["can_write"] is False
+            assert entries["script_bash"]["blocked_by"] == {
+                "kind": "script_bash",
+                "label": "Bash Script",
+                "is_project_scoped": False,
+            }
 
     @pytest.mark.asyncio
     async def test_missing_allow_also_blocks(
@@ -206,8 +217,12 @@ class TestListStepTypes:
             resp = await base_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})
             assert resp.status_code == 200, resp.text
             entries = _by_kind(resp.json())
-            assert entries["script"]["can_write"] is False
-            assert entries["script"]["blocked_by"] == {"kind": "script", "label": "Script", "is_project_scoped": False}
+            assert entries["script_bash"]["can_write"] is False
+            assert entries["script_bash"]["blocked_by"] == {
+                "kind": "script_bash",
+                "label": "Bash Script",
+                "is_project_scoped": False,
+            }
         finally:
             app.dependency_overrides.pop(get_current_user, None)
 
@@ -218,15 +233,19 @@ class TestListStepTypes:
         """There is no admin exemption: a deny beats the admin's grants."""
         db = test_db_session
         project = await _make_project(db, "payments")
-        await _assign_policy(db, test_user, "deny-scripts-for-admin", [_statement("deny", kind="script")])
+        await _assign_policy(db, test_user, "deny-bash-for-admin", [_statement("deny", kind="script_bash")])
         entries = _by_kind((await auth_client.get(_STEP_TYPES_URL, params={"project_id": str(project.id)})).json())
-        assert entries["script"]["can_write"] is False
-        assert entries["script"]["blocked_by"] == {"kind": "script", "label": "Script", "is_project_scoped": False}
+        assert entries["script_bash"]["can_write"] is False
+        assert entries["script_bash"]["blocked_by"] == {
+            "kind": "script_bash",
+            "label": "Bash Script",
+            "is_project_scoped": False,
+        }
 
     @pytest.mark.asyncio
     async def test_no_kill_switch_write_route(self, author_client: AsyncClient) -> None:
         """The 1750-era kill switch is not ported: only GET exists."""
-        resp = await author_client.put(f"{_STEP_TYPES_URL}/script/enabled", json={"enabled": False})
+        resp = await author_client.put(f"{_STEP_TYPES_URL}/script_bash/enabled", json={"enabled": False})
         assert resp.status_code == 404
 
     @pytest.mark.asyncio

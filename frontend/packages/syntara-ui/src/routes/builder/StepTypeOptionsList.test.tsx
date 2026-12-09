@@ -118,8 +118,8 @@ describe('StepTypeOptionsList', () => {
       <StepTypeOptionsList
         stepTypes={[
           {
-            id: 'script',
-            label: 'Script',
+            id: 'script_python',
+            label: 'Python Script',
             icon: vi.fn(),
             isDisabled: true,
             restrictionTooltip: "You don't have permission to write this step.",
@@ -130,7 +130,7 @@ describe('StepTypeOptionsList', () => {
       />
     )
 
-    const script = screen.getByRole('button', { name: 'Script' })
+    const script = screen.getByRole('button', { name: 'Python Script' })
     expect(script).toHaveAttribute('aria-disabled', 'true')
     expect(within(script).getByTestId('step-type-lock-icon')).toBeInTheDocument()
     expect(within(screen.getByRole('button', { name: 'Loop' })).queryByTestId('step-type-lock-icon')).toBeNull()

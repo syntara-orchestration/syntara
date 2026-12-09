@@ -18,7 +18,8 @@ const STEP_TYPE_LABELS: Record<string, string> = {
   agentic: 'Task Agent',
   approval: 'Approval',
   http_request: 'REST API',
-  script: 'Script',
+  script_python: 'Python Script',
+  script_bash: 'Bash Script',
 }
 
 export type BlockedStepType = { kind: string; label: string }

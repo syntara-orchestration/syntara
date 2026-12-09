@@ -213,7 +213,7 @@ TanStack Query cache keys by project and kind.
 
 When project deletion is blocked by step-type permissions, all project deletion views show an error
 titled `Cannot delete project "<project name>"`, with the blocked step types in the message:
-"This project includes workflows with Script steps, but your assigned policies don't allow you to
+"This project includes workflows with Wait steps, but your assigned policies don't allow you to
 write them." The shared frontend deletion handler generates the title from the project name and
 the message from the response's structured `blocked_step_types`. Errors from rejected workflow
 writes also identify blocked step types from structured response data. Other deletion failures and

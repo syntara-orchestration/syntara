@@ -106,13 +106,13 @@ def test_node_labels_without_a_type(node: dict[str, Any]) -> None:
 
 def test_node_labels_excludes_parameters() -> None:
     """Parameters are neither policy selectors nor exposed resource labels."""
-    assert node_labels({"type": "script", "parameters": {"language": "bash", "code": "secret"}}) == {"kind": "script"}
+    assert node_labels({"type": "script_python", "parameters": {"code": "secret"}}) == {"kind": "script_python"}
 
 
 def test_step_types_in_definitions_are_sorted_distinct_and_include_triggers() -> None:
     assert step_types_in_definitions(
         [
-            {"triggers": [{"type": "manual_trigger"}], "nodes": [{"type": "script"}, {"type": "wait"}]},
-            {"triggers": [{"type": "manual_trigger"}], "nodes": [{"type": "script"}]},
+            {"triggers": [{"type": "manual_trigger"}], "nodes": [{"type": "script_python"}, {"type": "wait"}]},
+            {"triggers": [{"type": "manual_trigger"}], "nodes": [{"type": "script_python"}]},
         ]
-    ) == ["manual_trigger", "script", "wait"]
+    ) == ["manual_trigger", "script_python", "wait"]

@@ -32,8 +32,8 @@ type UseStepTypesQueryOptions = {
  * @example
  * ```ts
  * const { nodeKindByKind, isLoading, isUnavailable } = useStepTypesQuery(projectId)
- * const script = nodeKindByKind.get('script')
- * const canAddScript = script?.can_write === true
+ * const wait = nodeKindByKind.get('wait')
+ * const canAddWait = wait?.can_write === true
  * ```
  */
 export function useStepTypesQuery(projectId: string | null | undefined, options?: UseStepTypesQueryOptions) {

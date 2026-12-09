@@ -264,10 +264,10 @@ async def test_authenticated_step_baseline_and_scoped_deny(seeded_db: AsyncSessi
             }
         )
 
-    assert (await evaluate("script"))["allow"]
+    assert (await evaluate("wait"))["allow"]
     role = Role(
-        name="restrict-script",
-        policy_names=[f"step_type:write:{scope}:deny:script"],
+        name="restrict-wait",
+        policy_names=[f"step_type:write:{scope}:deny:wait"],
         scope="project" if scope == "project" else "system",
         project_id=project.id if scope == "project" else None,
     )
@@ -275,11 +275,11 @@ async def test_authenticated_step_baseline_and_scoped_deny(seeded_db: AsyncSessi
     seeded_db.add(RoleAssignment(principal_id=user.id, role_name=role.name, project_id=role.project_id))
     await seeded_db.commit()
 
-    denied = await evaluate("script")
+    denied = await evaluate("wait")
     assert denied["deny"]
     assert not denied["allow"]
     assert (await evaluate("http_request"))["allow"]
-    outside = await evaluate("script", "other")
+    outside = await evaluate("wait", "other")
     assert outside["deny"] is (scope == "any")
     assert outside["allow"] is (scope == "project")
 

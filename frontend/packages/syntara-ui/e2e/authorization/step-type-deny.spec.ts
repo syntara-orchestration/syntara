@@ -7,17 +7,17 @@
  * one project only, so the backend's own verdicts drive the UI.
  *
  * Critical paths covered:
- * - In the denied project the add-step panel hides Script, reveals it
+ * - In the denied project the add-step panel hides Bash Script, reveals it
  *   padlocked behind "Show restricted steps" with the permission tooltip, and
- *   keeps REST API addable
+ *   keeps Python Script and REST API addable
  * - A fully restricted AAP Execution category opens with the mouse or keyboard
  *   and shows individual permission messages for its disabled templates
- * - In the denied project a saved workflow containing a Script step opens
+ * - In the denied project a saved workflow containing a Bash Script step opens
  *   read-only with the banner
- * - In the other project Script is addable and a saved Script workflow can be
+ * - In the other project Bash Script is addable and a saved Bash Script workflow can be
  *   edited and saved
  * - "Import into current workflow" is refused in the denied project when the
- *   definition contains a Script step, leaving the canvas unchanged, and
+ *   definition contains a Bash Script step, leaving the canvas unchanged, and
  *   succeeds in the other project
  *
  * Requires a real backend (`SYNTARA_E2E_SKIP_WEB_SERVER=1`): the mock API has
@@ -45,6 +45,7 @@ import { apiRequest, createProjectViaApi, deleteWorkflowViaApi, getAuthToken } f
 import {
   createRoleAssignmentViaApi,
   createRoleViaApi,
+  deletePolicyViaApi,
   deleteRoleAssignmentViaApi,
   deleteRoleViaApi,
 } from '../utils/api-rbac'
@@ -61,7 +62,6 @@ import {
 
 const isRealBackend = isSkipWebServerForPlaywrightTests()
 
-const DENY_SCRIPT_IN_PROJECT = 'step_type:write:project:deny:script'
 const PROJECT_DENIAL_MESSAGE = "Your assigned policies don't allow you to write one or more steps in this project."
 const IMPORT_DENIAL_MESSAGE =
   "This workflow includes one or more steps that your assigned policies don't allow you to write."
@@ -74,8 +74,8 @@ type StepDef = { id: string; type: string; name: string; parameters: Record<stri
 
 const MANUAL_TRIGGER: StepDef = { id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }
 
-function scriptStep(name: string): StepDef {
-  return { id: 'script_1', type: 'script', name, parameters: { language: 'python', code: 'print("hello")' } }
+function bashStep(name: string): StepDef {
+  return { id: 'bash_1', type: 'script_bash', name, parameters: { code: 'echo hello' } }
 }
 
 function waitStep(name: string): StepDef {
@@ -89,11 +89,12 @@ type Created = {
   workflowIds: string[]
   roleAssignments: Array<{ projectId: string; id: string }>
   projectRoles: Array<{ projectId: string; id: string }>
+  policyIds: string[]
   systemRole?: { id: string; assignmentId?: string }
 }
 
 function emptyCreated(): Created {
-  return { projectIds: [], userIds: [], workflowIds: [], roleAssignments: [], projectRoles: [] }
+  return { projectIds: [], userIds: [], workflowIds: [], roleAssignments: [], projectRoles: [], policyIds: [] }
 }
 
 async function adminToken(app: Page): Promise<string> {
@@ -147,7 +148,7 @@ async function createWorkflow(
       name,
       project_id: projectId,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers: [MANUAL_TRIGGER],
         nodes: [step],
@@ -174,16 +175,39 @@ async function cleanup(app: Page, created: Created): Promise<void> {
   }
   if (created.systemRole?.assignmentId) await deleteRoleAssignmentViaApi(app, created.systemRole.assignmentId)
   if (created.systemRole) await deleteRoleViaApi(app, created.systemRole.id)
+  for (const id of created.policyIds) await deletePolicyViaApi(app, id)
   for (const id of created.userIds) await deleteUserApi(app, id)
   for (const id of created.projectIds) await deleteProjectApi(app, id)
 }
 
+async function createBashDenyPolicy(app: Page, created: Created, projectId?: string) {
+  const response = await apiRequest(app, 'post', '/policies', {
+    token: await adminToken(app),
+    data: {
+      name: buildUniqueName('deny-bash-step'),
+      ...(projectId ? { project_id: projectId } : {}),
+      statements: [
+        {
+          effect: 'deny',
+          actions: ['step_type:write'],
+          scope: projectId ? 'project' : 'any',
+          conditions: { resource_labels: { kind: 'script_bash' } },
+        },
+      ],
+    },
+  })
+  expect(response.ok(), await response.text()).toBeTruthy()
+  const policy = (await response.json()) as { id: string; name: string }
+  created.policyIds.push(policy.id)
+  return policy.name
+}
+
 /**
  * Two projects and a non-admin author with the built-in `project-user` role in
- * both. A project role holding the built-in Script deny and any additional denies
+ * both. A project role holding a Bash Script deny and any additional denies
  * is assigned to the author in project A alone.
  */
-async function setUpProjectScopedScriptDeny(app: Page, created: Created, extraDenyPolicies: string[] = []) {
+async function setUpProjectScopedBashDeny(app: Page, created: Created, extraDenyPolicies: string[] = []) {
   const projectA = await createProject(app, created, 'step-deny-a')
   const projectB = await createProject(app, created, 'step-deny-b')
 
@@ -192,10 +216,11 @@ async function setUpProjectScopedScriptDeny(app: Page, created: Created, extraDe
   await assignProjectRole(app, created, { projectId: projectA.id, userId: author.id, roleName: 'project-user' })
   await assignProjectRole(app, created, { projectId: projectB.id, userId: author.id, roleName: 'project-user' })
 
+  const denyPolicy = await createBashDenyPolicy(app, created, projectA.id)
   const denyRole = await createProjectRole(app, created, {
     projectId: projectA.id,
-    name: buildUniqueName('no-scripts'),
-    policies: [DENY_SCRIPT_IN_PROJECT, ...extraDenyPolicies],
+    name: buildUniqueName('no-bash'),
+    policies: [denyPolicy, ...extraDenyPolicies],
   })
   const denyAssignmentId = await assignProjectRole(app, created, {
     projectId: projectA.id,
@@ -225,17 +250,17 @@ async function openStepPalette(page: Page, projectId: string) {
   return clickAddConnectedStep(page)
 }
 
-/** Write a workflow definition with one Script step to a file the import control can read. */
-function writeScriptImportFile(name: string): string {
+/** Write a workflow definition with one Bash Script step to a file the import control can read. */
+function writeBashImportFile(name: string): string {
   const filePath = test.info().outputPath(`${name}.json`)
   writeFileSync(
     filePath,
     JSON.stringify({
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name,
       triggers: [MANUAL_TRIGGER],
-      nodes: [scriptStep('Imported script')],
-      edges: [{ from: MANUAL_TRIGGER.id, to: 'script_1' }],
+      nodes: [bashStep('Imported Bash step')],
+      edges: [{ from: MANUAL_TRIGGER.id, to: 'bash_1' }],
     })
   )
   return filePath
@@ -284,7 +309,7 @@ async function expectNewWorkflowImportDenied(page: Page, description: string) {
 test.describe('Step type deny with a real project role', () => {
   test.skip(!isRealBackend, 'Needs the real backend policy engine; the mock API does not evaluate step-type denies')
 
-  test('in the denied project Script is hidden, then shown padlocked with the permission tooltip', async ({
+  test('in the denied project Bash Script is hidden, then shown padlocked with the permission tooltip', async ({
     app,
     browser,
   }) => {
@@ -292,31 +317,36 @@ test.describe('Step type deny with a real project role', () => {
     let authorContext: BrowserContext | undefined
 
     try {
-      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const setup = await setUpProjectScopedBashDeny(app, created)
       const { context, page } = await openAuthorPage(browser, setup.author.username)
       authorContext = context
 
-      // Script is hidden by default, then shown padlocked; REST API stays addable.
+      // Bash Script is hidden by default, then shown padlocked; Python Script and REST API stay addable.
       const hiddenCountText = '1 restricted step type is hidden.'
       const palette = await openStepPalette(page, setup.projectA.id)
       await expect(palette.getByText(hiddenCountText, { exact: true })).toBeVisible()
       await palette.getByRole('button', { name: 'Action', exact: true }).click()
       const actionList = addStepPanel(page)
-      const restApi = actionList.getByRole('button', { name: 'REST API', exact: true })
-      await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
-      await expect(actionList.getByRole('button', { name: 'Script', exact: true })).toHaveCount(0)
+      const scriptSteps = ['Python Script', 'REST API'].map((name) =>
+        actionList.getByRole('button', { name, exact: true })
+      )
+      for (const step of scriptSteps) {
+        await expect(step).toBeVisible()
+        await expect(step).not.toHaveAttribute('aria-disabled', 'true')
+      }
+      await expect(actionList.getByRole('button', { name: 'Bash Script', exact: true })).toHaveCount(0)
       await expect(actionList.getByText(hiddenCountText, { exact: true })).toBeVisible()
 
       // The switch's toggle track covers its input, so click the label as a user would.
       await actionList.getByText('Show restricted steps', { exact: true }).click()
       await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
       await expect(actionList.getByText(hiddenCountText, { exact: true })).toHaveCount(0)
-      const script = actionList.getByRole('button', { name: 'Script', exact: true })
-      await expect(script).toHaveAttribute('aria-disabled', 'true')
-      await expect(script.getByTestId('step-type-lock-icon')).toBeVisible()
-      await script.hover()
+      const bash = actionList.getByRole('button', { name: 'Bash Script', exact: true })
+      await expect(bash).toHaveAttribute('aria-disabled', 'true')
+      await expect(bash.getByTestId('step-type-lock-icon')).toBeVisible()
+      await bash.hover()
       await expect(page.getByRole('tooltip')).toHaveText(PROJECT_DENIAL_MESSAGE)
-      await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
+      for (const step of scriptSteps) await expect(step).not.toHaveAttribute('aria-disabled', 'true')
       await actionList.getByRole('button', { name: 'Back', exact: true }).click()
       await expect(addStepPanel(page).getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
     } finally {
@@ -334,7 +364,7 @@ test.describe('Step type deny with a real project role', () => {
     let authorContext: BrowserContext | undefined
 
     try {
-      const setup = await setUpProjectScopedScriptDeny(app, created, [
+      const setup = await setUpProjectScopedBashDeny(app, created, [
         'step_type:write:project:deny:aap_job_template',
         'step_type:write:project:deny:aap_workflow_job_template',
       ])
@@ -377,21 +407,21 @@ test.describe('Step type deny with a real project role', () => {
     }
   })
 
-  test('in the denied project a saved workflow with a Script step opens read-only', async ({ app, browser }) => {
+  test('in the denied project a saved workflow with a Bash Script step opens read-only', async ({ app, browser }) => {
     const created = emptyCreated()
     let authorContext: BrowserContext | undefined
 
     try {
-      const setup = await setUpProjectScopedScriptDeny(app, created)
-      const scriptInA = await createWorkflow(app, created, {
+      const setup = await setUpProjectScopedBashDeny(app, created)
+      const bashInA = await createWorkflow(app, created, {
         projectId: setup.projectA.id,
-        name: buildUniqueName('step-deny-script-a'),
-        step: scriptStep('Seeded script'),
+        name: buildUniqueName('step-deny-bash-a'),
+        step: bashStep('Seeded Bash step'),
       })
       const { context, page } = await openAuthorPage(browser, setup.author.username)
       authorContext = context
 
-      await openWorkflowInBuilder(page, scriptInA.name, scriptInA.id)
+      await openWorkflowInBuilder(page, bashInA.name, bashInA.id)
       await expect(page.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
       const permissionsLink = page.getByRole('link', { name: 'permissions', exact: true })
       await expect(permissionsLink.locator('..')).toHaveText(STEP_TYPE_READ_ONLY_REASON)
@@ -413,7 +443,7 @@ test.describe('Step type deny with a real project role', () => {
     }
   })
 
-  test('in the other project Script is addable and a saved Script workflow can be edited and saved', async ({
+  test('in the other project Bash Script is addable and a saved Bash Script workflow can be edited and saved', async ({
     app,
     browser,
   }) => {
@@ -422,35 +452,35 @@ test.describe('Step type deny with a real project role', () => {
 
     try {
       // The deny is still assigned in project A, so this proves it does not reach project B.
-      const setup = await setUpProjectScopedScriptDeny(app, created)
-      const scriptInB = await createWorkflow(app, created, {
+      const setup = await setUpProjectScopedBashDeny(app, created)
+      const bashInB = await createWorkflow(app, created, {
         projectId: setup.projectB.id,
-        name: buildUniqueName('step-deny-script-b'),
-        step: scriptStep('Seeded script'),
+        name: buildUniqueName('step-deny-bash-b'),
+        step: bashStep('Seeded Bash step'),
       })
       const { context, page } = await openAuthorPage(browser, setup.author.username)
       authorContext = context
 
-      // Script is addable with no restriction switch.
+      // Bash Script is addable with no restriction switch.
       const palette = await openStepPalette(page, setup.projectB.id)
       await expect(palette.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
       await palette.getByRole('button', { name: 'Action', exact: true }).click()
       const actionList = addStepPanel(page)
-      const script = actionList.getByRole('button', { name: 'Script', exact: true })
-      await expect(script).toBeVisible()
-      await expect(script).not.toHaveAttribute('aria-disabled', 'true')
+      const bash = actionList.getByRole('button', { name: 'Bash Script', exact: true })
+      await expect(bash).toBeVisible()
+      await expect(bash).not.toHaveAttribute('aria-disabled', 'true')
       await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
 
-      // The saved Script workflow is editable: add another Script step and save.
-      await openWorkflowInBuilder(page, scriptInB.name, scriptInB.id)
+      // The saved Bash Script workflow is editable: add another Bash Script step and save.
+      await openWorkflowInBuilder(page, bashInB.name, bashInB.id)
       const panel = await clickAddConnectedStep(page)
       await panel.getByRole('button', { name: 'Action', exact: true }).click()
-      await addStepPanel(page).getByRole('button', { name: 'Script', exact: true }).click()
-      await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Author script')
-      await fillCodeEditor(page, { value: 'print("author")' })
+      await addStepPanel(page).getByRole('button', { name: 'Bash Script', exact: true }).click()
+      await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Author Bash step')
+      await fillCodeEditor(page, { value: 'echo author' })
       await page.getByRole('button', { name: 'Create', exact: true }).click()
       await closeStepEditorPanel(page)
-      await expectCanvasStepTitleVisible(page, 'Author script')
+      await expectCanvasStepTitleVisible(page, 'Author Bash step')
       await clickSaveAndWait(page)
       await expect(page.getByText(STEP_TYPE_READ_ONLY_REASON, { exact: false })).toHaveCount(0)
     } finally {
@@ -460,17 +490,17 @@ test.describe('Step type deny with a real project role', () => {
     }
   })
 
-  test('importing a definition with a Script step into the current workflow is refused only where Script is denied', async ({
+  test('importing a definition with a Bash Script step into the current workflow is refused only where Bash Script is denied', async ({
     app,
     browser,
   }) => {
     const created = emptyCreated()
     let authorContext: BrowserContext | undefined
     const importName = buildUniqueName('step-deny-import')
-    const importFile = writeScriptImportFile(importName)
+    const importFile = writeBashImportFile(importName)
 
     try {
-      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const setup = await setUpProjectScopedBashDeny(app, created)
       const waitInA = await createWorkflow(app, created, {
         projectId: setup.projectA.id,
         name: buildUniqueName('step-deny-wait-a'),
@@ -497,7 +527,7 @@ test.describe('Step type deny with a real project role', () => {
       await dialogA.getByRole('button', { name: 'Cancel' }).click()
       await expect(dialogA).not.toBeVisible()
       await expectCanvasStepTitleVisible(page, 'Seeded wait')
-      await expect(canvasStepNode(page, 'Imported script')).toHaveCount(0)
+      await expect(canvasStepNode(page, 'Imported Bash step')).toHaveCount(0)
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue(waitInA.name)
 
       // Project B: the same import replaces the canvas.
@@ -507,7 +537,7 @@ test.describe('Step type deny with a real project role', () => {
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeEnabled()
       const dialogB = await importIntoCurrentWorkflow(page, importFile)
       await expect(dialogB).not.toBeVisible()
-      await expectCanvasStepTitleVisible(page, 'Imported script')
+      await expectCanvasStepTitleVisible(page, 'Imported Bash step')
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue(importName)
       await expect(page.getByText('Cannot import into this workflow')).toHaveCount(0)
     } finally {
@@ -517,17 +547,17 @@ test.describe('Step type deny with a real project role', () => {
     }
   })
 
-  test('importing a definition with a Script step onto a new workflow is refused only where Script is denied', async ({
+  test('importing a definition with a Bash Script step onto a new workflow is refused only where Bash Script is denied', async ({
     app,
     browser,
   }) => {
     const created = emptyCreated()
     let authorContext: BrowserContext | undefined
     const importName = buildUniqueName('step-deny-import-new')
-    const importFile = writeScriptImportFile(importName)
+    const importFile = writeBashImportFile(importName)
 
     try {
-      const setup = await setUpProjectScopedScriptDeny(app, created)
+      const setup = await setUpProjectScopedBashDeny(app, created)
       const { context, page } = await openAuthorPage(browser, setup.author.username)
       authorContext = context
 
@@ -539,7 +569,7 @@ test.describe('Step type deny with a real project role', () => {
       await chooseImportFile(page, importFile)
       await expect(page.getByText('Cannot import as a new workflow')).toBeVisible()
       await expect(page.getByText(PROJECT_IMPORT_DENIAL_MESSAGE, { exact: true })).toBeVisible()
-      await expect(canvasStepNode(page, 'Imported script')).toHaveCount(0)
+      await expect(canvasStepNode(page, 'Imported Bash step')).toHaveCount(0)
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).not.toHaveValue(importName)
 
       // Project B: the same import fills the new workflow's canvas.
@@ -547,7 +577,7 @@ test.describe('Step type deny with a real project role', () => {
         openNewWorkflowBuilder(page, { projectId: setup.projectB.id })
       )
       await chooseImportFile(page, importFile)
-      await expectCanvasStepTitleVisible(page, 'Imported script')
+      await expectCanvasStepTitleVisible(page, 'Imported Bash step')
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue(importName)
       await expect(page.getByText('Cannot import as a new workflow')).toHaveCount(0)
     } finally {
@@ -561,18 +591,19 @@ test.describe('Step type deny with a real project role', () => {
     test(`both import targets use generic copy for a ${scope} denial`, async ({ app, browser }) => {
       const created = emptyCreated()
       let authorContext: BrowserContext | undefined
-      const importFile = writeScriptImportFile(buildUniqueName('step-deny-import-scope'))
+      const importFile = writeBashImportFile(buildUniqueName('step-deny-import-scope'))
 
       try {
-        const setup = await setUpProjectScopedScriptDeny(app, created)
+        const setup = await setUpProjectScopedBashDeny(app, created)
         const waitWorkflow = await createWorkflow(app, created, {
           projectId: setup.projectA.id,
           name: buildUniqueName('step-deny-wait'),
           step: waitStep('Seeded wait'),
         })
+        const denyPolicy = await createBashDenyPolicy(app, created)
         const role = await createRoleViaApi(app, {
-          name: buildUniqueName('no-scripts-anywhere'),
-          policies: ['step_type:write:any:deny:script'],
+          name: buildUniqueName('no-bash-anywhere'),
+          policies: [denyPolicy],
         })
         if (!role) throw new Error('System deny role was not created')
         created.systemRole = { id: role.id }
@@ -596,7 +627,7 @@ test.describe('Step type deny with a real project role', () => {
         await expectNewWorkflowImportDenied(page, IMPORT_DENIAL_MESSAGE)
         await dialog.getByRole('button', { name: 'Cancel' }).click()
         await expectCanvasStepTitleVisible(page, 'Seeded wait')
-        await expect(canvasStepNode(page, 'Imported script')).toHaveCount(0)
+        await expect(canvasStepNode(page, 'Imported Bash step')).toHaveCount(0)
       } finally {
         await authorContext?.close().catch(() => undefined)
         await cleanup(app, created)

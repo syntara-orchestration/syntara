@@ -190,12 +190,12 @@ describe('useProjectActions', () => {
       error: {
         code: 'NODE_KIND_WRITE_DENIED',
         title: 'Step types not allowed',
-        detail: "You can't delete project: Script (write denied).",
-        blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
+        detail: "You can't delete project: Python Script (write denied).",
+        blocked_step_types: [{ kind: 'script_python', label: 'Python Script', reason: 'explicit_deny' }],
       },
       title: 'Cannot delete project "Test Project"',
       description:
-        "This project includes workflows with Script steps, but your assigned policies don't allow you to write them.",
+        "This project includes workflows with Python Script steps, but your assigned policies don't allow you to write them.",
     },
     {
       error: new Error('Request failed', {
@@ -203,9 +203,9 @@ describe('useProjectActions', () => {
           data: {
             code: 'NODE_KIND_WRITE_DENIED',
             title: 'Step types not allowed',
-            detail: "You can't delete project: Script (no matching write grant); Wait (write denied).",
+            detail: "You can't delete project: Python Script (no matching write grant); Wait (write denied).",
             blocked_step_types: [
-              { kind: 'script', label: 'Script', reason: 'no_matching_allow' },
+              { kind: 'script_python', label: 'Python Script', reason: 'no_matching_allow' },
               { kind: 'wait', label: 'Wait', reason: 'explicit_deny' },
             ],
           },
@@ -213,7 +213,7 @@ describe('useProjectActions', () => {
       }),
       title: 'Cannot delete project "Test Project"',
       description:
-        "This project includes workflows with Script, Wait steps, but your assigned policies don't allow you to write them.",
+        "This project includes workflows with Python Script, Wait steps, but your assigned policies don't allow you to write them.",
     },
     {
       error: new Error('Permission denied'),

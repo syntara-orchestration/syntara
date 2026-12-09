@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { useCursorPagination, useCursorReset } from '../../../hooks/useCursorPagination'
+import { detachPromise } from '../../../utils/detachPromise'
 import { useWorkflowPermissions } from '../../workflows/useWorkflowPermissions'
 import { useWorkflowsQuery } from '../../workflows/useWorkflowsQuery'
 import { transformIsEnabledFilter, workflowFilterDefinitions } from '../../workflows/workflowFilterDefinitions'

@@ -85,7 +85,9 @@ export function WorkflowsListView({
           title="No workflows yet"
           description="Create your first workflow to get started."
           buttonText="Create workflow"
-          {...(createWorkflowTo ? { linkTo: createWorkflowTo, linkSearch: createWorkflowSearch } : {})}
+          {...(createWorkflowTo
+            ? { linkTo: createWorkflowTo, linkSearch: createWorkflowSearch }
+            : { linkTo: undefined })}
         />
       }
       toolbar={

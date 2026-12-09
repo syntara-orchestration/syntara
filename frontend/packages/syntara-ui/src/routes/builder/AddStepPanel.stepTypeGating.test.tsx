@@ -48,16 +48,16 @@ function setNodeKinds(...kinds: NodeKind[]) {
 }
 
 const scriptDeny = {
-  kind: 'script',
-  label: 'Script',
+  kind: 'script_python',
+  label: 'Python Script',
   is_project_scoped: true,
 } as const
 const projectDenialMessage = "Your assigned policies don't allow you to write one or more steps in this project."
 const denialMessage = "Your assigned policies don't allow you to write one or more steps."
 
 const scriptEntry = {
-  id: 'script',
-  label: 'Script',
+  id: 'script_python',
+  label: 'Python Script',
   icon: () => <div>ScriptIcon</div>,
   category: 'task',
   order: 10,
@@ -94,27 +94,27 @@ describe('AddStepPanel step-type gating', () => {
     )
     mockIsUnavailable.current = false
     mockIsLoading.current = false
-    setNodeKinds(kind({ kind: 'script' }), kind({ kind: 'http_request' }), kind({ kind: 'agentic' }))
+    setNodeKinds(kind({ kind: 'script_python' }), kind({ kind: 'http_request' }), kind({ kind: 'agentic' }))
   })
 
   it('lists every kind the caller may write', () => {
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
-    expect(screen.getByRole('button', { name: 'Script' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Python Script' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'REST API' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Task Agent' })).toBeInTheDocument()
   })
 
   it('hides a blocked kind from the palette by default', () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
-    expect(screen.queryByRole('button', { name: 'Script' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Python Script' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'REST API' })).not.toHaveAttribute('aria-disabled')
     expect(screen.getByRole('switch', { name: 'Show restricted steps' })).not.toBeChecked()
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('1 restricted step type is hidden.')
@@ -122,7 +122,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('announces the revealed step type and keeps focus on the switch', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -140,7 +140,7 @@ describe('AddStepPanel step-type gating', () => {
 
     expect(toggle).toHaveFocus()
     expect(status).toHaveTextContent('1 restricted step type is now shown.')
-    const script = screen.getByRole('button', { name: 'Script' })
+    const script = screen.getByRole('button', { name: 'Python Script' })
     expect(script).toHaveAttribute('aria-disabled', 'true')
     expect(within(script).getByTestId('step-type-lock-icon')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'REST API' })).not.toHaveAttribute('aria-disabled')
@@ -149,7 +149,7 @@ describe('AddStepPanel step-type gating', () => {
 
     await user.keyboard(' ')
     expect(status).toBeEmptyDOMElement()
-    expect(screen.queryByRole('button', { name: 'Script' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Python Script' })).not.toBeInTheDocument()
   })
 
   it('does not show the switch when nothing is blocked', () => {
@@ -161,7 +161,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('does not add a step when a revealed blocked palette entry is activated', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -170,14 +170,14 @@ describe('AddStepPanel step-type gating', () => {
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} projectId="project-1" />)
     await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
-    await user.click(screen.getByRole('button', { name: 'Script' }))
+    await user.click(screen.getByRole('button', { name: 'Python Script' }))
 
     expect(onSelectStep).not.toHaveBeenCalled()
   })
 
   it('still adds a step for an allowed palette entry', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -192,7 +192,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('explains the block in a tooltip naming the step type on hover', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -200,14 +200,14 @@ describe('AddStepPanel step-type gating', () => {
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
     await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
-    await user.hover(screen.getByRole('button', { name: 'Script' }))
+    await user.hover(screen.getByRole('button', { name: 'Python Script' }))
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent(projectDenialMessage)
   })
 
   it('points at the switch when every entry in the list is blocked', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request', can_write: false, blocked_by: { ...scriptDeny, kind: 'http_request' } }),
       kind({ kind: 'agentic', can_write: false, blocked_by: { ...scriptDeny, kind: 'agentic' } })
     )
@@ -215,7 +215,7 @@ describe('AddStepPanel step-type gating', () => {
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
-    expect(screen.queryAllByRole('button', { name: /Script|REST API|Task Agent/ })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: /Python Script|REST API|Task Agent/ })).toHaveLength(0)
     expect(screen.getByTestId('add-step-all-restricted')).toHaveTextContent('Show restricted steps')
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('3 restricted step types are hidden.')
 
@@ -232,7 +232,7 @@ describe('AddStepPanel step-type gating', () => {
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
     // Failing closed keeps every entry listed (disabled) rather than an empty palette.
-    expect(screen.getByRole('button', { name: 'Script' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('button', { name: 'Python Script' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('button', { name: 'REST API' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('button', { name: 'Task Agent' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
@@ -240,7 +240,7 @@ describe('AddStepPanel step-type gating', () => {
       STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
     )
 
-    await user.hover(screen.getByRole('button', { name: 'Script' }))
+    await user.hover(screen.getByRole('button', { name: 'Python Script' }))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP)
   })
 
@@ -252,7 +252,7 @@ describe('AddStepPanel step-type gating', () => {
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={onSelectStep} projectId={null} />)
 
-    for (const name of ['Script', 'REST API', 'Task Agent']) {
+    for (const name of ['Python Script', 'REST API', 'Task Agent']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
     }
     expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
@@ -261,7 +261,7 @@ describe('AddStepPanel step-type gating', () => {
     await user.click(screen.getByRole('button', { name: 'REST API' }))
     expect(onSelectStep).not.toHaveBeenCalled()
 
-    await user.hover(screen.getByRole('button', { name: 'Script' }))
+    await user.hover(screen.getByRole('button', { name: 'Python Script' }))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(STEP_TYPE_NO_PROJECT_TOOLTIP)
   })
 
@@ -270,7 +270,7 @@ describe('AddStepPanel step-type gating', () => {
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} />)
 
-    expect(screen.getByRole('button', { name: 'Script' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('button', { name: 'Python Script' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('shows a loading state instead of disabling every entry while verdicts load', () => {
@@ -279,12 +279,12 @@ describe('AddStepPanel step-type gating', () => {
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
 
     expect(screen.getByText('Checking step permissions…')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Script' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Python Script' })).not.toBeInTheDocument()
   })
 
   it('uses the same tooltip for a missing allow as for an explicit deny', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_python', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -292,7 +292,7 @@ describe('AddStepPanel step-type gating', () => {
 
     render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} projectId="project-1" />)
     await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
-    await user.hover(screen.getByRole('button', { name: 'Script' }))
+    await user.hover(screen.getByRole('button', { name: 'Python Script' }))
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent(projectDenialMessage)
   })
@@ -341,7 +341,7 @@ describe('AddStepPanel step-type gating for container entries', () => {
     )
   })
 
-  it('counts a Script restriction in the palette and Action, and keeps the switch setting across categories', async () => {
+  it('counts a Python Script restriction in the palette and Action, and keeps the switch setting across categories', async () => {
     setNodeKinds(
       kind({ kind: scriptEntry.id, can_write: false, blocked_by: scriptDeny }),
       kind({ kind: apiEntry.id }),
@@ -357,7 +357,7 @@ describe('AddStepPanel step-type gating for container entries', () => {
     await user.click(screen.getByRole('button', { name: 'Action' }))
 
     expect(screen.getByRole('button', { name: 'REST API' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Script' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Python Script' })).not.toBeInTheDocument()
     expect(screen.getByTestId('add-step-hidden-count')).toHaveTextContent('1 restricted step type is hidden.')
 
     await user.click(screen.getByRole('switch', { name: 'Show restricted steps' }))
@@ -372,7 +372,7 @@ describe('AddStepPanel step-type gating for container entries', () => {
     await user.click(screen.getByRole('button', { name: 'Action' }))
     expect(screen.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
 
-    const script = screen.getByRole('button', { name: 'Script' })
+    const script = screen.getByRole('button', { name: 'Python Script' })
     expect(script).toHaveAttribute('aria-disabled', 'true')
     expect(within(script).getByTestId('step-type-lock-icon')).toBeInTheDocument()
     await user.click(script)
@@ -462,7 +462,7 @@ describe('AddStepPanel step-type gating for container entries', () => {
     expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('add-step-hidden-count')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Action' }))
-    expect(screen.getByRole('button', { name: 'Script' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Python Script' })).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'Show restricted steps' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('add-step-hidden-count')).not.toBeInTheDocument()
   })

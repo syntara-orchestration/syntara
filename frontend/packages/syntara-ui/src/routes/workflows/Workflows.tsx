@@ -112,7 +112,12 @@ function WorkflowsPageToolbar({
       {showWorkflowActions && (
         <DisabledWithTooltip isDisabled={!canCreate} content={createTooltip}>
           {canCreate ? (
-            <SynLink to={AppRoute.WorkflowBuilder.New} search={createWorkflowSearch} variant="primary" icon={<RhUiAddIcon />}>
+            <SynLink
+              to={AppRoute.WorkflowBuilder.New}
+              search={createWorkflowSearch}
+              variant="primary"
+              icon={<RhUiAddIcon />}
+            >
               Create workflow
             </SynLink>
           ) : (
