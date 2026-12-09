@@ -212,6 +212,33 @@ describe('IdentityActionsKebab', () => {
       const disconnectItem = screen.getByRole('menuitem', { name: 'Disconnect identity' })
       expect(disconnectItem).toHaveAttribute('aria-disabled', 'true')
     })
+
+    it('shows the permission explanation when Disconnect is not allowed', async () => {
+      const user = userEvent.setup()
+      const detachTooltip = 'You do not have permission to disconnect identities'
+      renderKebab({ ...defaultConnectedProps, canDetach: false, detachTooltip })
+
+      await user.click(screen.getByRole('button', { name: 'Identity actions' }))
+
+      const disconnectItem = screen.getByRole('menuitem', { name: 'Disconnect identity' })
+      expect(disconnectItem).toHaveAttribute('aria-disabled', 'true')
+
+      await user.hover(disconnectItem)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(detachTooltip)
+    })
+
+    it('omits an empty permission explanation', async () => {
+      const user = userEvent.setup()
+      renderKebab({ ...defaultConnectedProps, canDetach: false, detachTooltip: '' })
+
+      await user.click(screen.getByRole('button', { name: 'Identity actions' }))
+
+      const disconnectItem = screen.getByRole('menuitem', { name: 'Disconnect identity' })
+      expect(disconnectItem).toHaveAttribute('aria-disabled', 'true')
+
+      await user.hover(disconnectItem)
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    })
   })
 
   it('has no accessibility violations (connected)', async () => {
