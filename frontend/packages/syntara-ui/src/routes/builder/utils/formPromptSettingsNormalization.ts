@@ -87,7 +87,7 @@ function sanitizeFormPromptParameters(parameters: Record<string, unknown>): Reco
 export function normalizeFormPromptActivityForDefinition(activity: Activity): Activity {
   if (activity.type !== ActivityTypeEnum.FORM_PROMPT) return activity
 
-  const parameters = { ...(activity.parameters ?? {}) } as Record<string, unknown>
+  const parameters: Record<string, unknown> = activity.parameters ? { ...activity.parameters } : {}
   return {
     ...activity,
     parameters: sanitizeFormPromptParameters(parameters),

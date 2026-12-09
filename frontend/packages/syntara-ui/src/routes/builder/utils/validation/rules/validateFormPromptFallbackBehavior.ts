@@ -18,7 +18,7 @@ export function validateFormPromptFallbackBehavior(
     if (activity.type !== ActivityTypeEnum.FORM_PROMPT) continue
     if (!formPromptHasFallbackEdge(activity.id, edges)) continue
 
-    const parameters = { ...(activity.parameters ?? {}) }
+    const parameters: Record<string, unknown> = activity.parameters ? { ...activity.parameters } : {}
     const settings: Record<string, unknown> | undefined = activity.settings ? { ...activity.settings } : undefined
     const behavior = resolveFormPromptFallbackBehavior(parameters, settings, systemContinueOnFailure)
     if (behavior === 'fallback') continue
