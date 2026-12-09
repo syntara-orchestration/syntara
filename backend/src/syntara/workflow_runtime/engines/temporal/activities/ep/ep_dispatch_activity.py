@@ -18,14 +18,12 @@ from temporalio.exceptions import ApplicationError
 
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import AsyncSessionLocal
-from syntara.execution_plane.client import (
-    EP_AUDIENCE,
-    EP_CLIENT_ID,
-    ExecutionPlaneHttpClient,
+from syntara.execution_plane.client import EP_AUDIENCE, EP_CLIENT_ID, ExecutionPlaneHttpClient
+from syntara.execution_plane.exceptions import (
+    ExecutionPlaneInvalidResponseError,
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
-from syntara.execution_plane.exceptions import ExecutionPlaneInvalidResponseError
 from syntara.execution_plane.registry.bindings import legacy_credential_bindings
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,

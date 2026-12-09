@@ -19,7 +19,7 @@ from syntara.agent_orchestrator.executor import container_runtime as runtime
 from syntara.agent_orchestrator.models.agent_state import AgentStateFactory
 from syntara.agent_orchestrator.models.context_data import InvocationContextData, InvocationMetadata
 from syntara.audit.dispatcher import AuditEventDispatcher
-from syntara.execution_plane.client import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
+from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
 from syntara.execution_plane.utils import execution_plane_work_item_id
 
 if TYPE_CHECKING:

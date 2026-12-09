@@ -33,13 +33,8 @@ from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.core.cache.stream import StreamClient
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import AsyncSessionLocal
-from syntara.execution_plane.client import (
-    EP_AUDIENCE,
-    EP_CLIENT_ID,
-    ExecutionPlaneHttpClient,
-    ExecutionPlaneRejectedError,
-    ExecutionPlaneUnavailableError,
-)
+from syntara.execution_plane.client import EP_AUDIENCE, EP_CLIENT_ID, ExecutionPlaneHttpClient
+from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_input_schema,
     execution_plane_plugin_supports_revision,
