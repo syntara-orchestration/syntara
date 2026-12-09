@@ -184,15 +184,17 @@ export function BuilderDialogs({
   const isDirty = useWorkflowStore((state) => state.isDirty)
   const markDirty = useWorkflowStore((state) => state.markDirty)
   const { showAlert, showSuccess, showError: showImportError, showInfo } = useAlerts()
-  const { handleImportCurrent, handleImportNew, clearPendingImport, stepTypeDenial } = useBuilderImportHandlers(
-    { ...importDeps, dispatch, markDirty, showAlert, showSuccess, showError: showImportError, showInfo },
-    pendingImport,
-    setPendingImport
-  )
+  const { handleImportCurrent, handleImportNew, clearPendingImport, clearStepTypeDenial, stepTypeDenial } =
+    useBuilderImportHandlers(
+      { ...importDeps, dispatch, markDirty, showAlert, showSuccess, showError: showImportError, showInfo },
+      pendingImport,
+      setPendingImport
+    )
   const activities = useWorkflowStore(selectActivities)
   const triggers = useWorkflowStore(selectTriggers)
   const triggerNodeIds = useMemo(() => (triggers ?? []).map((t) => t.id).filter(Boolean), [triggers])
   const showFormTriggerDialog = formTriggerRequiresInputCollection(formTrigger)
+
   const willSaveChanges = isDirty && !runReadOnly
   const showJsonInputDialog =
     !showFormTriggerDialog &&
@@ -277,6 +279,7 @@ export function BuilderDialogs({
         onClose={clearPendingImport}
         onImportCurrent={handleImportCurrent}
         onImportNew={handleImportNew}
+        onClearDenial={clearStepTypeDenial}
         stepTypeDenial={stepTypeDenial}
         workflowName={pendingImport?.name ?? ''}
         isDirty={isDirty}

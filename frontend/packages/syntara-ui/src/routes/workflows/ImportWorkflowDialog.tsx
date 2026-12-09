@@ -11,6 +11,7 @@ import {
 import type { V2WorkflowDefinition } from '@syntara/contracts'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
+import { useWatch } from 'react-hook-form'
 
 import { workflowFetchClient } from '../../client'
 import { SynFileField } from '../../components/forms/SynFileField'
@@ -36,6 +37,7 @@ import { importWorkflowSchema, normalizeImportedWorkflowName } from './importWor
 import type { ImportWorkflowFormData } from './importWorkflowSchema'
 
 type ImportFinding = { message?: string }
+type ImportAttempt = { file: File; projectId: string; denial?: ImportWorkflowErrorAlert }
 
 function importAlertDescription(wfName: string, findings?: ImportFinding[] | null): string {
   const warnings = (findings ?? [])
@@ -75,14 +77,14 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
-  const [stepTypeDenial, setStepTypeDenial] = useState<ImportWorkflowErrorAlert>()
+  const [importAttempt, setImportAttempt] = useState<ImportAttempt>()
 
   const { selectedProjectId, ProjectSelector } = useProjectSelector({
     requireProject: true,
     hasValidationError: saveAttemptedWithoutProject,
     onProjectSelect: () => {
       setSaveAttemptedWithoutProject(false)
-      setStepTypeDenial(undefined)
+      setImportAttempt(undefined)
     },
   })
 
@@ -99,11 +101,12 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
     onClose: () => {
       setSaveAttemptedWithoutProject(false)
       workflowNameSourceRef.current = 'empty'
-      setStepTypeDenial(undefined)
+      setImportAttempt(undefined)
       onClose()
     },
   })
-  const { getValues, handleSubmit, handleClose, setError, setValue, watch } = form
+  const { control, getValues, handleSubmit, handleClose, setError, setValue, watch } = form
+  const selectedFile = useWatch({ control, name: 'file' })
 
   useEffect(() => {
     const subscription = watch((_value, { name, type }) => {
@@ -138,10 +141,14 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
     )
   }
 
-  const showImportError = (error: unknown) => {
+  if (importAttempt && (importAttempt.file !== selectedFile || importAttempt.projectId !== selectedProjectId)) {
+    setImportAttempt(undefined)
+  }
+
+  const showImportError = (error: unknown, attempt: ImportAttempt) => {
     const alert = getImportWorkflowApiErrorAlert(error)
     if (alert.isWriteDenied) {
-      setStepTypeDenial(alert)
+      setImportAttempt((current) => (current === attempt ? { ...attempt, denial: alert } : current))
     } else {
       showError(alert)
     }
@@ -166,7 +173,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
   }
 
   const onSubmit = async (data: ImportWorkflowFormData) => {
-    setStepTypeDenial(undefined)
+    setImportAttempt(undefined)
     if (!selectedProjectId) {
       setSaveAttemptedWithoutProject(true)
       showError({ title: 'Project required', description: 'Please select a project to import this workflow.' })
@@ -181,6 +188,8 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
       return
     }
 
+    const attempt = { file, projectId: selectedProjectId }
+    setImportAttempt(attempt)
     setIsSaving(true)
 
     let fullDefinition: V2WorkflowDefinition
@@ -199,13 +208,13 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
         body: {
           name: data.name,
           workflow_definition: fullDefinition,
-          project_id: selectedProjectId,
+          project_id: attempt.projectId,
           is_import: true,
         },
       })
 
       if (error) {
-        showImportError(error)
+        showImportError(error, attempt)
         return
       }
 
@@ -216,19 +225,18 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
         result?.validation_result?.findings
       )
     } catch (err: unknown) {
-      showImportError(err)
+      showImportError(err, attempt)
     } finally {
       setIsSaving(false)
     }
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} variant="small" aria-label="Import workflow">
+    <Modal isOpen={isOpen} onClose={handleClose} variant="small" aria-label="Import workflow" hasAnimations={false}>
       <ModalHeader title="Import workflow" />
       <ModalBody>
         <Form id="import-workflow-form" onSubmit={handleSubmit(onSubmit)}>
           <SynForm form={form}>
-            {stepTypeDenial && <ImportStepTypeDenialAlert {...stepTypeDenial} />}
             <SynFileField
               name="file"
               label="Workflow file"
@@ -258,6 +266,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
           Cancel
         </Button>
       </ModalFooter>
+      <ImportStepTypeDenialAlert denial={importAttempt?.denial} onDismiss={() => setImportAttempt(undefined)} />
     </Modal>
   )
 }
