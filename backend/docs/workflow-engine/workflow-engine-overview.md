@@ -122,6 +122,7 @@ Shared infrastructure every node type gets for free, no per-node opt-in required
 
 - [Trigger System Overview](triggers/overview.md) — trigger nodes dispatch through this same graph; see there for trigger-specific detail
 - [Agentic Node](agentic-node.md)
+- [Kafka Publish Node](kafka-publish-node.md)
 - [Switch Node](switch-node.md)
 - [Wait Node](wait-node.md)
 - [Converge Node](converge-node.md)
