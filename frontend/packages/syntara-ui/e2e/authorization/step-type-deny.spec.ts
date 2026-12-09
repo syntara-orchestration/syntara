@@ -63,7 +63,10 @@ const isRealBackend = isSkipWebServerForPlaywrightTests()
 
 const DENY_SCRIPT_IN_PROJECT = 'step_type:write:project:deny:script'
 const PROJECT_DENIAL_MESSAGE = "Your assigned policies don't allow you to write one or more steps in this project."
-const DENIAL_MESSAGE = "Your assigned policies don't allow you to write one or more steps."
+const IMPORT_DENIAL_MESSAGE =
+  "This workflow includes one or more steps that your assigned policies don't allow you to write."
+const PROJECT_IMPORT_DENIAL_MESSAGE =
+  "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
 const STEP_TYPE_READ_ONLY_REASON =
   "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
 
@@ -489,8 +492,8 @@ test.describe('Step type deny with a real project role', () => {
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).toBeEnabled()
       const dialogA = await importIntoCurrentWorkflow(page, importFile)
       await expect(page.getByText('Cannot import into this workflow')).toBeVisible()
-      await expect(page.getByText(PROJECT_DENIAL_MESSAGE, { exact: true })).toBeVisible()
-      await expectNewWorkflowImportDenied(page, PROJECT_DENIAL_MESSAGE)
+      await expect(page.getByText(PROJECT_IMPORT_DENIAL_MESSAGE, { exact: true })).toBeVisible()
+      await expectNewWorkflowImportDenied(page, PROJECT_IMPORT_DENIAL_MESSAGE)
       await dialogA.getByRole('button', { name: 'Cancel' }).click()
       await expect(dialogA).not.toBeVisible()
       await expectCanvasStepTitleVisible(page, 'Seeded wait')
@@ -535,7 +538,7 @@ test.describe('Step type deny with a real project role', () => {
       )
       await chooseImportFile(page, importFile)
       await expect(page.getByText('Cannot import as a new workflow')).toBeVisible()
-      await expect(page.getByText(PROJECT_DENIAL_MESSAGE, { exact: true })).toBeVisible()
+      await expect(page.getByText(PROJECT_IMPORT_DENIAL_MESSAGE, { exact: true })).toBeVisible()
       await expect(canvasStepNode(page, 'Imported script')).toHaveCount(0)
       await expect(page.getByRole('textbox', { name: 'Workflow name' })).not.toHaveValue(importName)
 
@@ -589,8 +592,8 @@ test.describe('Step type deny with a real project role', () => {
         )
         const dialog = await importIntoCurrentWorkflow(page, importFile)
         await expect(page.getByText('Cannot import into this workflow')).toBeVisible()
-        await expect(page.getByText(DENIAL_MESSAGE, { exact: true })).toBeVisible()
-        await expectNewWorkflowImportDenied(page, DENIAL_MESSAGE)
+        await expect(page.getByText(IMPORT_DENIAL_MESSAGE, { exact: true })).toBeVisible()
+        await expectNewWorkflowImportDenied(page, IMPORT_DENIAL_MESSAGE)
         await dialog.getByRole('button', { name: 'Cancel' }).click()
         await expectCanvasStepTitleVisible(page, 'Seeded wait')
         await expect(canvasStepNode(page, 'Imported script')).toHaveCount(0)

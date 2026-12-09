@@ -4,7 +4,11 @@ import { useStepTypesQuery, type BlockedStepType, type NodeKind } from '../../ho
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../stores/workflowStoreTypes'
-import { stepTypeWriteDeniedMessage, stepTypesWriteDeniedMessage } from '../../utils/nodeKindDenials'
+import {
+  areStepTypeDenialsProjectScoped,
+  importStepTypeWriteDeniedMessage,
+  stepTypeWriteDeniedMessage,
+} from '../../utils/nodeKindDenials'
 
 import {
   STEP_TYPE_NO_PROJECT_TOOLTIP,
@@ -51,7 +55,7 @@ export function importRefusal(data: PendingImportData, verdicts: StepTypeVerdict
   if (blocked.length === 0) return null
   const denials = blocked.map(({ kind }) => verdicts.nodeKindByKind.get(kind)?.blocked_by)
   if (denials.some((denial) => !denial)) return STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
-  return stepTypesWriteDeniedMessage(denials)
+  return importStepTypeWriteDeniedMessage(areStepTypeDenialsProjectScoped(denials))
 }
 
 /**
