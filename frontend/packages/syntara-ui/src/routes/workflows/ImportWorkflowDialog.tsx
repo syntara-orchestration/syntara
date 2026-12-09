@@ -26,7 +26,12 @@ import {
   parseWorkflowFile,
 } from '../../utils/downloadWorkflowExport'
 
-import { getImportWorkflowApiErrorAlert, getImportWorkflowFileErrorMessage } from './importWorkflowErrors'
+import { ImportStepTypeDenialAlert } from './ImportStepTypeDenialAlert'
+import {
+  getImportWorkflowApiErrorAlert,
+  getImportWorkflowFileErrorMessage,
+  type ImportWorkflowErrorAlert,
+} from './importWorkflowErrors'
 import { importWorkflowSchema } from './importWorkflowSchema'
 import type { ImportWorkflowFormData } from './importWorkflowSchema'
 
@@ -70,11 +75,15 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
+  const [stepTypeDenial, setStepTypeDenial] = useState<ImportWorkflowErrorAlert>()
 
   const { selectedProjectId, ProjectSelector } = useProjectSelector({
     requireProject: true,
     hasValidationError: saveAttemptedWithoutProject,
-    onProjectSelect: () => setSaveAttemptedWithoutProject(false),
+    onProjectSelect: () => {
+      setSaveAttemptedWithoutProject(false)
+      setStepTypeDenial(undefined)
+    },
   })
 
   const form = useSynForm({
@@ -85,10 +94,20 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
     },
     onClose: () => {
       setSaveAttemptedWithoutProject(false)
+      setStepTypeDenial(undefined)
       onClose()
     },
   })
   const { handleSubmit, handleClose, setError } = form
+
+  const showImportError = (error: unknown) => {
+    const alert = getImportWorkflowApiErrorAlert(error)
+    if (alert.isWriteDenied) {
+      setStepTypeDenial(alert)
+    } else {
+      showError(alert)
+    }
+  }
 
   const onImportSuccess = (
     wfName: string,
@@ -109,6 +128,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
   }
 
   const onSubmit = async (data: ImportWorkflowFormData) => {
+    setStepTypeDenial(undefined)
     if (!selectedProjectId) {
       setSaveAttemptedWithoutProject(true)
       showError({ title: 'Project required', description: 'Please select a project to import this workflow.' })
@@ -147,7 +167,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
       })
 
       if (error) {
-        showError(getImportWorkflowApiErrorAlert(error))
+        showImportError(error)
         return
       }
 
@@ -158,7 +178,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
         result?.validation_result?.findings
       )
     } catch (err: unknown) {
-      showError(getImportWorkflowApiErrorAlert(err))
+      showImportError(err)
     } finally {
       setIsSaving(false)
     }
@@ -170,6 +190,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
       <ModalBody>
         <Form id="import-workflow-form" onSubmit={handleSubmit(onSubmit)}>
           <SynForm form={form}>
+            {stepTypeDenial && <ImportStepTypeDenialAlert {...stepTypeDenial} />}
             <SynFileField
               name="file"
               label="Workflow file"

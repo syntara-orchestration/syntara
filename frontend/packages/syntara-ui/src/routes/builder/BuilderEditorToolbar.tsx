@@ -11,7 +11,7 @@ import { PublishWorkflowButton } from './PublishWorkflowButton'
 import { RunWorkflowSection } from './RunWorkflowSection'
 import { SaveWorkflowButton } from './SaveWorkflowButton'
 import type { BuilderPermissions } from './useBuilderPermissions'
-import { useWorkflowImportExport, type PendingImportData } from './useWorkflowImportExport'
+import { useWorkflowImportExport, type GetImportRefusal, type PendingImportData } from './useWorkflowImportExport'
 
 type WorkflowKebabToggleProps = Readonly<{
   toggleRef: Ref<MenuToggleElement>
@@ -142,7 +142,7 @@ type BuilderEditorToolbarProps = Readonly<{
   onUnpublish: () => void
   onDuplicate: () => void
   onPendingImport: (data: PendingImportData) => void
-  getImportRefusal?: (data: PendingImportData) => string | null
+  getImportRefusal?: GetImportRefusal
   triggers?: { id: string; name?: string }[]
   builderPermissions: BuilderPermissions
   isStepEditorOpen?: boolean

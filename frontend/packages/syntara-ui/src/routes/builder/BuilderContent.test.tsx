@@ -45,6 +45,12 @@ vi.mock('../../client', () => ({
   interfaceTagMiddleware: { onRequest: vi.fn() },
 }))
 
+const mockProjectQuery = vi.hoisted(() => vi.fn())
+vi.mock('../access/accessClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../access/accessClient')>()
+  return { ...actual, accessClient: { ...actual.accessClient, useQuery: mockProjectQuery } }
+})
+
 // The add-step panel reads step-type verdicts; gating itself is covered by
 // AddStepPanel.stepTypeGating.test.tsx.
 vi.mock('../../hooks/useStepTypesQuery', () => ({
@@ -300,6 +306,7 @@ describe('BuilderContent', () => {
     mockStepTypePermissions.isChecking = false
     mockStepTypePermissions.isError = false
 
+    mockProjectQuery.mockReturnValue({ data: undefined, isPending: false })
     vi.mocked(approvalsClient.useQuery).mockReturnValue({ data: undefined, refetch: vi.fn() })
     vi.mocked(approvalsClient.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false })
 
@@ -504,6 +511,23 @@ describe('BuilderContent', () => {
         workflowId: 'workflow-1',
       })
       expect(screen.getByText('Project: Test Project')).toBeInTheDocument()
+    })
+
+    it.each([
+      { data: undefined, isPending: true, label: '…' },
+      { data: undefined, isPending: false, label: 'Project name unavailable' },
+      { data: { name: '  ' }, isPending: false, label: 'Project name unavailable' },
+      { data: { name: 'Payments' }, isPending: false, label: 'Payments' },
+    ])('shows $label when the saved project is missing from the selector', async ({ data, isPending, label }) => {
+      mockProjectQuery.mockReturnValue({ data, isPending })
+
+      await renderBuilder({
+        workflow: { ...mockWorkflow, project_id: '61cbe793-37db-48cc-8548-be9ca08bcb62' },
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
+
+      expect(screen.getByText(`Project: ${label}`)).toBeVisible()
     })
 
     it('renders existing workflow name in input', async () => {

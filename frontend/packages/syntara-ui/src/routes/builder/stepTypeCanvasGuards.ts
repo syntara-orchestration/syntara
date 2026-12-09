@@ -9,6 +9,7 @@ import {
   importStepTypeWriteDeniedMessage,
   stepTypeWriteDeniedMessage,
 } from '../../utils/nodeKindDenials'
+import type { ImportWorkflowRefusal } from '../workflows/importWorkflowErrors'
 
 import {
   STEP_TYPE_NO_PROJECT_TOOLTIP,
@@ -49,13 +50,16 @@ export function stepTypeRefusal(kind: string, verdicts: StepTypeVerdicts): strin
  * A blocked kind without a reported reason still refuses, with the
  * permissions-unavailable message.
  */
-export function importRefusal(data: PendingImportData, verdicts: StepTypeVerdicts): string | null {
-  if (verdicts.failClosedMessage) return verdicts.failClosedMessage
+export function importRefusal(data: PendingImportData, verdicts: StepTypeVerdicts): ImportWorkflowRefusal | null {
+  if (verdicts.failClosedMessage) return { description: verdicts.failClosedMessage }
   const blocked = blockedStepTypesIn(data.workflowDef, verdicts.nodeKindByKind)
   if (blocked.length === 0) return null
   const denials = blocked.map(({ kind }) => verdicts.nodeKindByKind.get(kind)?.blocked_by)
-  if (denials.some((denial) => !denial)) return STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
-  return importStepTypeWriteDeniedMessage(areStepTypeDenialsProjectScoped(denials))
+  if (denials.some((denial) => !denial)) return { description: STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP }
+  return {
+    description: importStepTypeWriteDeniedMessage(areStepTypeDenialsProjectScoped(denials)),
+    isWriteDenied: true,
+  }
 }
 
 /**

@@ -142,7 +142,10 @@ describe('importRefusal', () => {
   const verdicts = { nodeKindByKind: verdictsByKind, failClosedMessage: null }
 
   it('refuses a definition containing a blocked activity', () => {
-    expect(importRefusal(pendingImport(['http_request', 'script']), verdicts)).toBe(importBlockedMessage)
+    expect(importRefusal(pendingImport(['http_request', 'script']), verdicts)).toEqual({
+      description: importBlockedMessage,
+      isWriteDenied: true,
+    })
   })
 
   it('refuses a definition containing a blocked trigger', () => {
@@ -151,7 +154,7 @@ describe('importRefusal', () => {
       nodeKindByKind: registry(kind({ kind: 'manual_trigger', can_write: false, blocked_by: triggerDeny })),
       failClosedMessage: null,
     }
-    expect(importRefusal(pendingImport([], ['manual_trigger']), blockedTrigger)).toBe(
+    expect(importRefusal(pendingImport([], ['manual_trigger']), blockedTrigger)?.description).toBe(
       "This workflow includes one or more steps that your assigned policies don't allow you to write."
     )
   })
@@ -169,10 +172,10 @@ describe('importRefusal', () => {
       failClosedMessage: null,
     }
 
-    expect(importRefusal(pendingImport(['script', 'http_request', 'approval', 'script']), manyBlocked)).toBe(
-      importBlockedMessage
-    )
-    expect(importRefusal(pendingImport(['approval', 'script', 'approval'], ['email']), manyBlocked)).toBe(
+    expect(
+      importRefusal(pendingImport(['script', 'http_request', 'approval', 'script']), manyBlocked)?.description
+    ).toBe(importBlockedMessage)
+    expect(importRefusal(pendingImport(['approval', 'script', 'approval'], ['email']), manyBlocked)?.description).toBe(
       "This workflow includes one or more steps that your assigned policies don't allow you to write."
     )
   })
@@ -185,9 +188,9 @@ describe('importRefusal', () => {
       ),
       failClosedMessage: null,
     }
-    expect(importRefusal(pendingImport(['script', 'approval']), unexplained)).toBe(
-      STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
-    )
+    expect(importRefusal(pendingImport(['script', 'approval']), unexplained)).toEqual({
+      description: STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP,
+    })
   })
 
   it('allows kinds with no verdict', () => {
@@ -196,7 +199,9 @@ describe('importRefusal', () => {
 
   it('returns the fail-closed message even when blocked kinds are present', () => {
     const failClosed = { nodeKindByKind: verdictsByKind, failClosedMessage: STEP_TYPE_PERMISSIONS_LOADING_MESSAGE }
-    expect(importRefusal(pendingImport(['script']), failClosed)).toBe(STEP_TYPE_PERMISSIONS_LOADING_MESSAGE)
+    expect(importRefusal(pendingImport(['script']), failClosed)).toEqual({
+      description: STEP_TYPE_PERMISSIONS_LOADING_MESSAGE,
+    })
   })
 
   it('allows a definition with only permitted kinds', () => {
@@ -205,7 +210,9 @@ describe('importRefusal', () => {
 
   it('refuses even an empty definition while failing closed', () => {
     const failClosed = { nodeKindByKind: verdictsByKind, failClosedMessage: STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP }
-    expect(importRefusal(pendingImport([]), failClosed)).toBe(STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP)
+    expect(importRefusal(pendingImport([]), failClosed)).toEqual({
+      description: STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP,
+    })
   })
 })
 
@@ -250,7 +257,7 @@ describe('useStepTypeCanvasGuards', () => {
 
     expect(result.current.canDuplicateActivity('act-http')).toBe(false)
     expect(mockShowError).toHaveBeenCalledWith({ title: 'Cannot duplicate step', description: message })
-    expect(result.current.getImportRefusal(pendingImport(['http_request']))).toBe(message)
+    expect(result.current.getImportRefusal(pendingImport(['http_request']))).toEqual({ description: message })
   })
 
   it('fails closed without a project (new workflow with no project picked)', () => {
@@ -258,13 +265,18 @@ describe('useStepTypeCanvasGuards', () => {
     const { result } = renderGuards(null)
 
     expect(result.current.canDuplicateActivity('act-http')).toBe(false)
-    expect(result.current.getImportRefusal(pendingImport(['http_request']))).toBe(STEP_TYPE_NO_PROJECT_TOOLTIP)
+    expect(result.current.getImportRefusal(pendingImport(['http_request']))).toEqual({
+      description: STEP_TYPE_NO_PROJECT_TOOLTIP,
+    })
   })
 
   it('exposes the import refusal for the builder project', () => {
     const { result } = renderGuards()
 
-    expect(result.current.getImportRefusal(pendingImport(['script']))).toBe(importBlockedMessage)
+    expect(result.current.getImportRefusal(pendingImport(['script']))).toEqual({
+      description: importBlockedMessage,
+      isWriteDenied: true,
+    })
     expect(result.current.getImportRefusal(pendingImport(['http_request']))).toBeNull()
   })
 })
