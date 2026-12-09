@@ -3,9 +3,23 @@ import { describe, expect, it } from 'vitest'
 
 import { createDefaultField } from '../components/forms/formFieldBuilder/createDefaultField'
 
-import { applyUiKind, FORM_FIELD_UI_KIND_VALUES, FormFieldUiKindEnum, uiKindForField } from './formFieldUiKind'
+import {
+  applyUiKind,
+  FORM_FIELD_UI_KIND_VALUES,
+  FormFieldUiKindEnum,
+  isFormFieldUiKind,
+  uiKindForField,
+} from './formFieldUiKind'
 
 describe('formFieldUiKind', () => {
+  it('accepts a known UI kind in the type guard', () => {
+    expect(isFormFieldUiKind(FormFieldUiKindEnum.DROPDOWN)).toBe(true)
+  })
+
+  it('rejects an unrelated string in the type guard', () => {
+    expect(isFormFieldUiKind('approval')).toBe(false)
+  })
+
   it.each(FORM_FIELD_UI_KIND_VALUES)('round-trips the %s builder kind', (kind) => {
     expect(uiKindForField(createDefaultField(kind))).toBe(kind)
   })
