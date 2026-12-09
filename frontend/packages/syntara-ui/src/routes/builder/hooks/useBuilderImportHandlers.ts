@@ -44,16 +44,18 @@ export function useBuilderImportHandlers(
     showInfo,
     getImportRefusal,
   } = params
-  const [denial, setDenial] = useState<{ data: PendingImportData; alert: ImportWorkflowErrorAlert }>()
+  const [importAttempt, setImportAttempt] = useState<{ data: PendingImportData; alert?: ImportWorkflowErrorAlert }>()
+
+  const clearStepTypeDenial = useCallback(() => setImportAttempt(undefined), [])
 
   const handleImportCurrent = useCallback(() => {
     if (!pendingImport) return
-    setDenial(undefined)
+    clearStepTypeDenial()
     const refusal = getImportRefusal?.(pendingImport) ?? null
     if (refusal) {
       const alert = { title: 'Cannot import into this workflow', ...refusal }
       if (refusal.isWriteDenied) {
-        setDenial({ data: pendingImport, alert })
+        setImportAttempt({ data: pendingImport, alert })
       } else {
         showError(alert)
       }
@@ -61,16 +63,18 @@ export function useBuilderImportHandlers(
     }
     applyImportToCanvas(pendingImport, dispatch, markDirty, showInfo)
     setPendingImport(null)
-  }, [pendingImport, getImportRefusal, showError, dispatch, markDirty, showInfo, setPendingImport])
+  }, [pendingImport, clearStepTypeDenial, getImportRefusal, showError, dispatch, markDirty, showInfo, setPendingImport])
 
   const handleImportNew = useCallback(() => {
     if (!pendingImport) return
-    setDenial(undefined)
     const projectId = selectedProject?.id
     if (!projectId) {
+      clearStepTypeDenial()
       showError({ title: 'Project required', description: 'Select a project to import this workflow.' })
       return
     }
+    const attempt = { data: pendingImport }
+    setImportAttempt(attempt)
     const importName = pendingImport.name || 'imported-workflow'
     const importDescription = pendingImport.description || importName
     const activities = pendingImport.workflowDef.workflow.activities ?? []
@@ -115,20 +119,30 @@ export function useBuilderImportHandlers(
         onError: (error) => {
           const alert = getImportWorkflowApiErrorAlert(error, getErrorMessage)
           if (alert.isWriteDenied) {
-            setDenial({ data: pendingImport, alert })
+            setImportAttempt((current) => (current === attempt ? { ...attempt, alert } : current))
           } else {
             showError(alert)
           }
         },
       }
     )
-  }, [pendingImport, selectedProject, createWorkflow, showAlert, showSuccess, showError, setLocation, setPendingImport])
+  }, [
+    pendingImport,
+    selectedProject,
+    clearStepTypeDenial,
+    createWorkflow,
+    showAlert,
+    showSuccess,
+    showError,
+    setLocation,
+    setPendingImport,
+  ])
 
   const clearPendingImport = useCallback(() => {
-    setDenial(undefined)
+    clearStepTypeDenial()
     setPendingImport(null)
-  }, [setPendingImport])
+  }, [clearStepTypeDenial, setPendingImport])
 
-  const stepTypeDenial = denial?.data === pendingImport ? denial.alert : undefined
-  return { handleImportCurrent, handleImportNew, clearPendingImport, stepTypeDenial }
+  const stepTypeDenial = importAttempt?.data === pendingImport ? importAttempt.alert : undefined
+  return { handleImportCurrent, handleImportNew, clearPendingImport, clearStepTypeDenial, stepTypeDenial }
 }
