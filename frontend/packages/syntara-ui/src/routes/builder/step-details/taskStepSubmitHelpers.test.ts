@@ -78,6 +78,15 @@ describe('taskStepSubmitHelpers', () => {
       expect(data.credential_id).toBe('cred-1')
     })
 
+    it('maps legacy camelCase credentialId on http_request config', () => {
+      const data = buildRegistryActionInitialData(
+        ExecutorTypeEnum.HTTP_REQUEST,
+        { method: 'GET', url: 'https://x', credentialId: 'cred-legacy' },
+        baseTask
+      )
+      expect(data.credential_id).toBe('cred-legacy')
+    })
+
     it('populates parameters from environment for script executor', () => {
       const data = buildRegistryActionInitialData(
         ExecutorTypeEnum.SCRIPT_PYTHON,
@@ -121,6 +130,19 @@ describe('taskStepSubmitHelpers', () => {
       expect(data.executor).toBe(ExecutorTypeEnum.SCRIPT_BASH)
       expect(data.affinity).toBe(ScriptAffinityEnum.REQUIRED_TARGET)
       expect(data.execution_target_id).toBe('target-2')
+    })
+
+    it('includes task settings in initial form data', () => {
+      const task: TaskActivity = {
+        ...baseTask,
+        settings: { timeout: 45 },
+      }
+      const data = buildRegistryActionInitialData(
+        ExecutorTypeEnum.HTTP_REQUEST,
+        { method: 'GET', url: 'https://example.com' },
+        task
+      )
+      expect(data.settings).toEqual({ timeout: 45 })
     })
   })
 
@@ -272,6 +294,105 @@ describe('taskStepSubmitHelpers', () => {
       }
       const activity = buildRegistryActivityUpdate(baseTask, data)
       expect((activity.parameters as { headers?: unknown }).headers).toBeUndefined()
+    })
+
+    it('preserves unedited http fields and clears omitted form fields', () => {
+      const httpTask: TaskActivity = {
+        id: 'http-1',
+        name: 'API',
+        type: ExecutorTypeEnum.HTTP_REQUEST,
+        parameters: {
+          method: 'GET',
+          url: 'https://api.example.com',
+          query_params: { page: '1', limit: '10' },
+          credential_bindings: [{ credential_recipe_id: 'registry/pull', credential_ref: 'credential-1' }],
+          headers: { Accept: 'application/json' },
+          body: { stale: true },
+          credential_id: 'cred-old',
+        },
+      }
+      const data: ActionFormData = {
+        name: 'Updated API',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        method: 'GET',
+        url: 'https://api.example.com/v2',
+      }
+
+      const activity = buildRegistryActivityUpdate(httpTask, data)
+
+      expect(activity.parameters).toEqual({
+        method: 'GET',
+        url: 'https://api.example.com/v2',
+        query_params: { page: '1', limit: '10' },
+        credential_bindings: [{ credential_recipe_id: 'registry/pull', credential_ref: 'credential-1' }],
+      })
+      expect(activity.parameters).not.toHaveProperty('headers')
+      expect(activity.parameters).not.toHaveProperty('body')
+      expect(activity.parameters).not.toHaveProperty('credential_id')
+    })
+
+    it('clears legacy credentialId when no credential is selected', () => {
+      const httpTask: TaskActivity = {
+        id: 'http-1',
+        name: 'API',
+        type: ExecutorTypeEnum.HTTP_REQUEST,
+        parameters: {
+          method: 'GET',
+          url: 'https://api.example.com',
+          credentialId: 'cred-legacy',
+        },
+      }
+      const data: ActionFormData = {
+        name: 'Updated API',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        method: 'GET',
+        url: 'https://api.example.com',
+      }
+
+      const activity = buildRegistryActivityUpdate(httpTask, data)
+
+      expect(activity.parameters).not.toHaveProperty('credential_id')
+      expect(activity.parameters).not.toHaveProperty('credentialId')
+    })
+
+    it('migrates legacy credentialId to credential_id when a credential is selected', () => {
+      const httpTask: TaskActivity = {
+        id: 'http-1',
+        name: 'API',
+        type: ExecutorTypeEnum.HTTP_REQUEST,
+        parameters: { method: 'GET', url: 'https://api.example.com', credentialId: 'cred-legacy' },
+      }
+      const data: ActionFormData = {
+        name: 'Updated API',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        method: 'GET',
+        url: 'https://api.example.com',
+        credential_id: 'cred-new',
+      }
+      const activity = buildRegistryActivityUpdate(httpTask, data)
+      expect(activity.parameters).toMatchObject({ credential_id: 'cred-new' })
+      expect(activity.parameters).not.toHaveProperty('credentialId')
+    })
+
+    it('passes settings from form data onto updated activity', () => {
+      const httpTask: TaskActivity = {
+        id: 'http-1',
+        name: 'API',
+        type: ExecutorTypeEnum.HTTP_REQUEST,
+        parameters: { method: 'GET', url: 'https://api.example.com' },
+        settings: { timeout: 30 },
+      }
+      const data: ActionFormData = {
+        name: 'Updated API',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        method: 'GET',
+        url: 'https://api.example.com',
+        settings: { timeout: 120 },
+      }
+
+      const activity = buildRegistryActivityUpdate(httpTask, data)
+
+      expect(activity.settings).toEqual({ timeout: 120 })
     })
 
     it('includes environment when script has valid parameters JSON', () => {

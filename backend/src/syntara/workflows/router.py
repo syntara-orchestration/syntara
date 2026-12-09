@@ -15,6 +15,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.responses import Response
 
+from syntara.api.responses import UPSTREAM_PROVIDER_ERROR_RESPONSES
 from syntara.auth import get_current_user
 from syntara.authz.dependencies import PermissionChecker, VisibilityFilter
 from syntara.authz.engine import VisibilityResult
@@ -388,6 +389,7 @@ async def update_workflow(
     dependencies=[Depends(_wf_perm_delete)],
     operation_id="delete_workflow",
     response_description="Workflow deleted",
+    responses=UPSTREAM_PROVIDER_ERROR_RESPONSES,
 )
 async def delete_workflow(
     workflow_id: UUID,

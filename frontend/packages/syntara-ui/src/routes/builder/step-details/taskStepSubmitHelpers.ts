@@ -38,6 +38,7 @@ export function buildRegistryActionInitialData(
   }
   const isScript = executor === ExecutorTypeEnum.SCRIPT_PYTHON || executor === ExecutorTypeEnum.SCRIPT_BASH
   const executionFields = isScript ? parseScriptExecutionFormFields(parameters) : undefined
+  const credFields = parameters as { credentialId?: string; credential_id?: string }
 
   return {
     name: taskData.name,
@@ -65,15 +66,48 @@ export function buildRegistryActionInitialData(
       }
       return typeof parameters.body === 'string' ? parameters.body : JSON.stringify(parameters.body, null, 2)
     })(),
-    credential_id: (parameters as { credential_id?: string }).credential_id ?? undefined,
+    credential_id: credFields.credentialId ?? credFields.credential_id ?? undefined,
     parameters: isScript && parameters.environment ? JSON.stringify(parameters.environment, null, 2) : undefined,
     ...executionFields,
     settings: taskData.settings,
   }
 }
 
+function buildHttpRequestParameters(
+  existingParameters: Record<string, unknown> | undefined,
+  data: RegistryActionFormData
+): Record<string, unknown> {
+  const parameters: Record<string, unknown> = existingParameters ? { ...existingParameters } : {}
+
+  parameters.method = data.method
+  parameters.url = data.url ?? ''
+
+  const apiHeaders = headersEntriesToRecord(data.headers)
+  if (apiHeaders) {
+    parameters.headers = apiHeaders
+  } else {
+    delete parameters.headers
+  }
+
+  if (data.body) {
+    parameters.body = parseHttpBodyField(data.body)
+  } else {
+    delete parameters.body
+  }
+
+  if (data.credential_id) {
+    parameters.credential_id = data.credential_id
+    delete parameters.credentialId
+  } else {
+    delete parameters.credential_id
+    delete parameters.credentialId
+  }
+
+  return parameters
+}
+
 export function buildRegistryActivityUpdate(taskData: TaskActivity, data: RegistryActionFormData): Activity {
-  const apiHeaders = data.executor === ExecutorTypeEnum.HTTP_REQUEST ? headersEntriesToRecord(data.headers) : undefined
+  const existingHttpConfig = taskData.type === ExecutorTypeEnum.HTTP_REQUEST ? taskData.parameters : undefined
 
   const isPythonScript = data.executor === ExecutorTypeEnum.SCRIPT_PYTHON
   const isBashScript = data.executor === ExecutorTypeEnum.SCRIPT_BASH
@@ -101,17 +135,7 @@ export function buildRegistryActivityUpdate(taskData: TaskActivity, data: Regist
     name: data.name,
     type: data.executor,
     settings: data.settings,
-    parameters: isScript
-      ? scriptParameters
-      : {
-          method: data.method,
-          url: data.url ?? '',
-          ...(apiHeaders && { headers: apiHeaders }),
-          ...(data.body && {
-            body: parseHttpBodyField(data.body),
-          }),
-          ...(data.credential_id && { credential_id: data.credential_id }),
-        },
+    parameters: isScript ? scriptParameters : buildHttpRequestParameters(existingHttpConfig, data),
   }
 }
 

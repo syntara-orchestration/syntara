@@ -12,6 +12,7 @@
  * - UI-30: Self-contained — reject a pending approval and verify execution terminates
  */
 import { test, expect, toAppUrl } from '../fixtures'
+import { clickWhenEnabled } from '../helpers/patternfly'
 import { buildUniqueName } from '../helpers/workflows'
 import {
   apiRequest,
@@ -19,11 +20,9 @@ import {
   deleteWorkflowViaApi,
   getAuthToken,
   pollExecutionStatus,
+  pollPendingApprovalId,
   publishWorkflowViaApi,
 } from '../utils/api'
-
-/** Per-attempt budget for the Review approval click and the panel to come back. */
-const REVIEW_REOPEN_TIMEOUT = 5_000
 
 test.describe('Approval Side Panel', () => {
   test.skip(!process.env['SYNTARA_E2E_HAS_TEMPORAL_WORKER'], 'Temporal worker unavailable (globalSetup probe)')
@@ -66,12 +65,7 @@ test.describe('Approval Side Panel', () => {
 
       await pollExecutionStatus(page, executionId, ['paused'], { token, timeout: 60_000 })
 
-      await expect(async () => {
-        const r = await apiRequest(page, 'get', `/approvals?execution_id=${executionId}&status=pending`, { token })
-        const data = (await r.json()) as { resources?: Array<{ id: string }> }
-        approvalId = data.resources?.[0]?.id ?? ''
-        expect(approvalId).toBeTruthy()
-      }).toPass({ timeout: 30_000, intervals: [2_000] })
+      approvalId = await pollPendingApprovalId(page, { approvalName, executionId }, { token, timeout: 60_000 })
     } finally {
       await page.close()
     }
@@ -164,27 +158,8 @@ test.describe('Approval Side Panel', () => {
       await expect(historyHeading).toBeVisible()
       await expect(reviewHeading).not.toBeVisible()
 
-      /**
-       * `toggleHistoryCard` sets `panelOpen = false`, but `useAutoApprovalDetection`
-       * can asynchronously set it back to `true` afterwards. The Review approval
-       * button is `isAriaDisabled={isLoading || isDisabled}` with `isDisabled`
-       * being "the approval panel is open" (`ApprovalActionButtons`), and
-       * Playwright's actionability wait honours `aria-disabled` — so a bare
-       * `click()` against a re-opened panel waits out the whole test timeout,
-       * which is the observed 120s.
-       *
-       * The click is swallowed and the *outcome* is the success condition,
-       * because detection re-opening the panel reaches the same end state the
-       * click was after. `clickWhenEnabled` alone would not do: once the panel is
-       * open the button never becomes enabled again, so the helper would fail
-       * fast rather than hang — better, but still a failure.
-       */
-      await expect(async () => {
-        if (await reviewBtn.isEnabled().catch(() => false)) {
-          await reviewBtn.click({ timeout: REVIEW_REOPEN_TIMEOUT }).catch(() => {})
-        }
-        await expect(reviewHeading).toBeVisible({ timeout: REVIEW_REOPEN_TIMEOUT })
-      }).toPass({ timeout: 30_000, intervals: [1_000, 2_000] })
+      await clickWhenEnabled(reviewBtn)
+      await expect(reviewHeading).toBeVisible()
 
       await expect(historyHeading).not.toBeVisible()
     })
@@ -290,15 +265,11 @@ test.describe('Approval Side Panel', () => {
 
         await pollExecutionStatus(app, localExecutionId, ['paused'], { token, timeout: 60_000 })
 
-        let localApprovalId: string | undefined
-        await expect(async () => {
-          const r = await apiRequest(app, 'get', `/approvals?execution_id=${localExecutionId}&status=pending`, {
-            token,
-          })
-          const body = (await r.json()) as { resources?: Array<{ id: string }> }
-          localApprovalId = body.resources?.[0]?.id
-          expect(localApprovalId).toBeTruthy()
-        }).toPass({ timeout: 30_000, intervals: [2_000] })
+        const localApprovalId = await pollPendingApprovalId(
+          app,
+          { approvalName: localApprovalName, executionId: localExecutionId },
+          { token, timeout: 60_000 }
+        )
 
         await app.goto(toAppUrl(`/executions/${localExecutionId}?approval=${localApprovalId}&history=closed`))
         await expect(app.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 })

@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import Depends, Path, Query, Request, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.api.responses import UPSTREAM_PROVIDER_ERROR_RESPONSES
 from syntara.approvals.models.approval_request import ApprovalListResponse
 from syntara.approvals.models.query_params import ApprovalListParams
 from syntara.approvals.services.approval_service import ApprovalService
@@ -255,6 +256,7 @@ async def replace_project(
     dependencies=[Depends(_perm_project_delete)],
     operation_id="delete_project",
     response_description="Project deleted",
+    responses=UPSTREAM_PROVIDER_ERROR_RESPONSES,
 )
 @audit(EventCategory.USER_ACTION, event_action="project_delete", capture_args={"project_id"})
 async def delete_project(

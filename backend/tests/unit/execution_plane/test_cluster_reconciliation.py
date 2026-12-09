@@ -11,7 +11,7 @@ import pytest
 
 from syntara.core.config.base import get_settings
 from syntara.execution_plane import integration_sync
-from syntara.execution_plane.client import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
+from syntara.execution_plane.exceptions import ExecutionPlaneRejectedError, ExecutionPlaneUnavailableError
 
 
 @pytest.fixture

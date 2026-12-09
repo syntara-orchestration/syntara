@@ -38,16 +38,16 @@ spec:
       value: '{{revision}}'
     - name: pipeline-github-pr-number
       value: '{{pull_request_number}}'
-    - name: ep-git-url
-      value: https://github.com/syntara-orchestration/syntara-execution-plane.git
-    - name: ep-revision
-      value: 270b32f78bb7ae89cc7bba1ada68c12b31d1f12f
     - name: ao-operator-git-url
       value: https://github.com/automation-nexus/automation-orchestrator-operator.git
     - name: ao-operator-revision
       value: 01f09a119b5415f91ef18d980104f2662297eb0e
+    - name: ep-git-url
+      value: https://github.com/syntara-orchestration/syntara-execution-plane.git
+    - name: ep-revision
+      value: 270b32f78bb7ae89cc7bba1ada68c12b31d1f12f
     - name: aap-dev-revision
-      value: feature/execution-plane
+      value: main
     - name: step-types-git-url
       value: https://github.com/syntara-orchestration/syntara-step-types.git
     - name: step-types-revision
