@@ -9,7 +9,7 @@ the child result and completes.
 Also proves downstream parent nodes can consume SubWorkflowOutput fields via
 the normal template resolver.
 
-AAP-91286 coverage map:
+Reference Mode coverage map:
 - Synchronous invocation, separate child identity, and lineage:
   ``TestSubWorkflowLifecycle``.
 - Static/expression input mapping, nested/nullable/omitted public outputs, and
@@ -20,7 +20,7 @@ AAP-91286 coverage map:
 - Child failure, continue-on-failure, cancellation, and no Sub-workflow retry:
   ``TestSubWorkflowChildFailure`` and ``TestSubWorkflowCancellation``.
 - Parent-side child-execution timeout and child activity timeout:
-  ``TestSubWorkflowTimeouts``.
+  ``TestSubWorkflowTimeouts``, including ``test_child_activity_timeout_is_reported_through_parent``.
 - Retryable child activities retry within one child execution:
   ``test_child_activity_retry_does_not_retry_subworkflow_invocation``.
 - Parent/child history lookup and status/lineage visibility:
@@ -2951,6 +2951,35 @@ class TestSubWorkflowTimeouts:
         ]
         assert len(child_start_events) == 1
 
+    async def test_child_activity_timeout_is_reported_through_parent(self, temporal_env: object) -> None:
+        """A timeout in a child step is available as actionable parent failure detail."""
+        from temporalio.testing import WorkflowEnvironment
+
+        assert isinstance(temporal_env, WorkflowEnvironment)
+        parent_execution_id = str(uuid4())
+        result = await _run_parent_workflow(
+            temporal_env,
+            workflow_def=_parent_workflow_with_child_and_downstream(continue_on_failure=False, timeout=20),
+            workflow_name="sub-wf-child-activity-timeout",
+            child_workflow_def=_child_workflow_def_with_script("sleep 5", timeout=1),
+            execution_id=parent_execution_id,
+        )
+
+        assert result["status"] == "failed"
+        error = result["failed_activities"]["sub_wf_node"]
+        assert "child step 'child_script' failed" in error
+        assert "timed out after 1 seconds" in error
+        assert result["activity_outputs"]["sub_wf_node"]["child_status"] == "failed"
+        assert "downstream_script" not in result["completed_activities"]
+
+        parent_handle = temporal_env.client.get_workflow_handle(f"sub-wf-child-activity-timeout-{parent_execution_id}")
+        child_start_events = [
+            event
+            async for event in parent_handle.fetch_history_events()
+            if event.event_type == EventType.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED
+        ]
+        assert len(child_start_events) == 1
+
 
 @pytest.mark.integration
 @pytest.mark.asyncio
@@ -3003,192 +3032,6 @@ async def test_child_activity_retry_does_not_retry_subworkflow_invocation(tempor
         if event.event_type == EventType.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED
     ]
     assert len(child_start_events) == 1
-
-    async def test_child_activity_timeout_is_reported_through_parent(self, temporal_env: object) -> None:
-        """A timeout in a child step is available as actionable parent failure detail."""
-        from temporalio.testing import WorkflowEnvironment
-
-        assert isinstance(temporal_env, WorkflowEnvironment)
-        parent_execution_id = str(uuid4())
-        result = await _run_parent_workflow(
-            temporal_env,
-            workflow_def=_parent_workflow_with_child_and_downstream(continue_on_failure=False, timeout=20),
-            workflow_name="sub-wf-child-activity-timeout",
-            child_workflow_def=_child_workflow_def_with_script("sleep 5", timeout=1),
-            execution_id=parent_execution_id,
-        )
-
-        assert result["status"] == "failed"
-        error = result["failed_activities"]["sub_wf_node"]
-        assert "child step 'child_script' failed" in error
-        assert "timed out after 1 seconds" in error
-        assert result["activity_outputs"]["sub_wf_node"]["child_status"] == "failed"
-        assert "downstream_script" not in result["completed_activities"]
-
-        parent_handle = temporal_env.client.get_workflow_handle(f"sub-wf-child-activity-timeout-{parent_execution_id}")
-        child_start_events = [
-            event
-            async for event in parent_handle.fetch_history_events()
-            if event.event_type == EventType.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED
-        ]
-        assert len(child_start_events) == 1
-
-    async def test_retryable_child_activity_does_not_duplicate_child_execution(self, temporal_env: object) -> None:
-        """A child HTTP activity can retry without retrying the parent Sub-workflow invocation."""
-        from temporalio.testing import WorkflowEnvironment
-
-        assert isinstance(temporal_env, WorkflowEnvironment)
-        _CHILD_HTTP_RETRY_ATTEMPTS.clear()
-        _CAPTURED_ADDS.clear()
-
-        child_workflow_id = str(uuid4())
-        child_workflow_def = {
-            "schema_version": "2.0.0",
-            "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
-            "nodes": [
-                {
-                    "id": "child_request",
-                    "type": "http_request",
-                    "parameters": {"method": "GET", "url": "https://example.test/retry"},
-                    "settings": {
-                        "retry_policy": {
-                            "max_retries": 1,
-                            "initial_interval": 1,
-                            "max_interval": 1,
-                            "backoff_coefficient": 1.0,
-                        }
-                    },
-                }
-            ],
-            "edges": [{"from": "child_trigger", "to": "child_request"}],
-        }
-        child_records = {
-            child_workflow_id: _child_workflow_record(child_workflow_id, "retry-child", child_workflow_def),
-        }
-        activities: list[Callable[..., Any]] = [
-            *_build_activities_for_children(child_records),
-            _retrying_child_http_activity,
-        ]
-        parent_execution_id = str(uuid4())
-        parent_workflow_def = {
-            "schema_version": "2.0.0",
-            "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [
-                {
-                    "id": "invoke_child",
-                    "type": "sub_workflow",
-                    "parameters": {
-                        "workflow_id": child_workflow_id,
-                        "trigger_node_id": "child_trigger",
-                        "input_mapping": {},
-                    },
-                }
-            ],
-            "edges": [{"from": "trigger", "to": "invoke_child"}],
-        }
-
-        async with Worker(
-            temporal_env.client,
-            task_queue=_TASK_QUEUE,
-            workflows=[OrchestratorWorkflow],
-            activities=activities,
-        ):
-            start = await TemporalExecutionService(
-                temporal_client=temporal_env.client,
-                task_queue=_TASK_QUEUE,
-            ).start_workflow(
-                workflow_def=parent_workflow_def,
-                workflow_name="sub-wf-child-activity-retry",
-                trigger_node_id="trigger",
-                include_node_results=True,
-                execution_id=parent_execution_id,
-                workflow_metadata=_parent_workflow_metadata(parent_execution_id),
-            )
-            parent_handle = temporal_env.client.get_workflow_handle(start.temporal_workflow_id)
-            result: dict[str, Any] = await asyncio.wait_for(parent_handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
-            parent_history = [event async for event in parent_handle.fetch_history_events()]
-
-        child_execution_id = str(uuid5(_SUB_WORKFLOW_NAMESPACE, f"{parent_execution_id}:invoke_child"))
-        child_executions = [
-            entry
-            for entry in _CAPTURED_ADDS
-            if isinstance(getattr(entry, "execution_metadata", None), dict)
-            and entry.execution_metadata.get("parent_execution_id") == parent_execution_id
-        ]
-        child_start_events = [
-            event
-            for event in parent_history
-            if event.event_type == EventType.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED
-        ]
-
-        assert result["status"] == "completed", result.get("failed_activities")
-        assert len(_CHILD_HTTP_RETRY_ATTEMPTS) == 2
-        assert len(child_executions) == 1
-        assert str(child_executions[0].id) == child_execution_id
-        assert child_executions[0].execution_metadata["parent_execution_id"] == parent_execution_id
-        assert child_executions[0].execution_metadata["parent_node_id"] == "invoke_child"
-        assert len(child_start_events) == 1
-
-
-@pytest.mark.integration
-@pytest.mark.asyncio
-class TestSubWorkflowTimeouts:
-    """Verify Sub-workflow execution timeout closes the child and fails its parent step."""
-
-    async def test_node_timeout_closes_child_and_preserves_parent_failure_state(
-        self,
-        temporal_env: object,
-    ) -> None:
-        from temporalio.testing import WorkflowEnvironment
-
-        assert isinstance(temporal_env, WorkflowEnvironment)
-        _CAPTURED_ADDS.clear()
-        child_workflow_def = {
-            "schema_version": "2.0.0",
-            "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
-            "nodes": [
-                {
-                    "id": "child_script",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "sleep 30"},
-                    "settings": {"timeout": 30},
-                }
-            ],
-            "edges": [{"from": "child_trigger", "to": "child_script"}],
-        }
-        parent_definition = _parent_workflow_def_with_downstream()
-        subworkflow_node = next(node for node in parent_definition["nodes"] if node["id"] == "sub_wf_node")
-        subworkflow_node["settings"] = {"timeout": 2}
-
-        result = await _run_parent_workflow(
-            temporal_env,
-            workflow_def=parent_definition,
-            workflow_name="sub-wf-node-timeout-recovery",
-            child_workflow_def=child_workflow_def,
-        )
-
-        expected_child_id = str(uuid5(_SUB_WORKFLOW_NAMESPACE, f"{_PARENT_EXECUTION_ID}:sub_wf_node"))
-        child_record = next(
-            record
-            for record in _CAPTURED_ADDS
-            if getattr(record, "execution_metadata", {}).get("parent_execution_id") == _PARENT_EXECUTION_ID
-        )
-        child_handle = temporal_env.client.get_workflow_handle(child_record.temporal_workflow_id)
-        child_description = await child_handle.describe()
-        child_close_events = [
-            event
-            async for event in child_handle.fetch_history_events()
-            if event.event_type == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT
-        ]
-
-        assert result["status"] == "failed"
-        assert "Sub-workflow timed out" in result["failed_activities"]["sub_wf_node"]
-        assert result["activity_outputs"]["sub_wf_node"]["child_execution_id"] == expected_child_id
-        assert result["activity_outputs"]["sub_wf_node"]["child_status"] == "failed"
-        assert "downstream_script" not in result["completed_activities"]
-        assert child_description.status is not None
-        assert child_description.status.name == "TIMED_OUT"
-        assert len(child_close_events) == 1
 
 
 def _foreach_parent_def() -> dict[str, Any]:
