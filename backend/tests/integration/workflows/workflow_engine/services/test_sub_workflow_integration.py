@@ -252,6 +252,29 @@ async def _wait_for_temporal_event(handle: WorkflowHandle[Any, Any], event_type:
     await asyncio.wait_for(wait_until_event_is_recorded(), timeout=10)
 
 
+class _NestedCancellationScriptGate:
+    """Gate used to hold a nested leaf workflow until a cancellation is issued."""
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+
+class _ParallelScriptGate:
+    """Independent gates for two concurrent child executions."""
+
+    alpha_started = asyncio.Event()
+    beta_started = asyncio.Event()
+    alpha_release = asyncio.Event()
+    beta_release = asyncio.Event()
+
+
+def _reset_parallel_script_gates() -> None:
+    _ParallelScriptGate.alpha_started = asyncio.Event()
+    _ParallelScriptGate.beta_started = asyncio.Event()
+    _ParallelScriptGate.alpha_release = asyncio.Event()
+    _ParallelScriptGate.beta_release = asyncio.Event()
+
+
 class _DenyThirdInvocationEvaluator:
     """Allow the first two levels, then deny the grandchild invocation."""
 
@@ -286,6 +309,51 @@ async def _noop_cancel_agentic_activity(
     _reason: str = "Workflow cancelled",
 ) -> dict[str, Any]:
     return {}
+def _reset_nested_cancellation_script_gate() -> tuple[asyncio.Event, asyncio.Event]:
+    """Reset the leaf-script gate for one cancellation test."""
+    _NestedCancellationScriptGate.started = asyncio.Event()
+    _NestedCancellationScriptGate.release = asyncio.Event()
+    return _NestedCancellationScriptGate.started, _NestedCancellationScriptGate.release
+
+
+async def _nested_cancellation_script_activity(
+    input_config: dict[str, Any],
+    _output_config: dict[str, str] | None,
+) -> dict[str, Any]:
+    """Hold the nested leaf open until its test cancels an ancestor workflow."""
+    code = input_config.get("code")
+    if code == _HOLD_CHILD_SCRIPT:
+        _NestedCancellationScriptGate.started.set()
+        while not _NestedCancellationScriptGate.release.is_set():
+            activity.heartbeat()
+            try:
+                await asyncio.wait_for(_NestedCancellationScriptGate.release.wait(), timeout=0.05)
+            except TimeoutError:
+                continue
+    return {"output": {"return_code": 0, "stdout": str(code or ""), "stderr": ""}}
+
+
+async def _parallel_controlled_script_activity(
+    input_config: dict[str, Any],
+    _output_config: dict[str, str] | None,
+) -> dict[str, Any]:
+    """Hold either parallel child independently until its test releases it."""
+    code = input_config.get("code")
+    gate_by_code = {
+        "hold-alpha": (_ParallelScriptGate.alpha_started, _ParallelScriptGate.alpha_release),
+        "hold-beta": (_ParallelScriptGate.beta_started, _ParallelScriptGate.beta_release),
+    }
+    gate = gate_by_code.get(code) if isinstance(code, str) else None
+    if gate is not None:
+        started, release = gate
+        started.set()
+        while not release.is_set():
+            activity.heartbeat()
+            try:
+                await asyncio.wait_for(release.wait(), timeout=0.05)
+            except TimeoutError:
+                continue
+    return {"output": {"return_code": 0, "stdout": str(code or ""), "stderr": ""}}
 
 
 _CHILD_WORKFLOW_DEF: dict[str, Any] = {
@@ -1032,6 +1100,7 @@ def _build_activities_for_children(
     child_records: dict[str, tuple[Any, Any]],
     *,
     evaluator: AuthzEvaluator | None = None,
+    script_activity: Callable[..., Any] | None = None,
 ) -> Sequence[Callable[..., Any]]:
     workflows = {workflow_id: records[0] for workflow_id, records in child_records.items()}
     versions = {str(records[1].id): records[1] for records in child_records.values()}
@@ -1045,11 +1114,15 @@ def _build_activities_for_children(
         task_queue=_TASK_QUEUE,
         evaluator=evaluator,
     )
+    script_activities = (
+        [execute_python_script_activity, execute_bash_script_activity]
+        if script_activity is None
+        else _script_activity_wrappers(script_activity)
+    )
     return [
         manual_trigger,
         subworkflow_trigger,
-        execute_python_script_activity,
-        execute_bash_script_activity,
+        *script_activities,
         cancel_execution_plane_work_activity,
         converge,
         fetch_workflow_runtime_settings,
@@ -2663,13 +2736,12 @@ class TestNestedSubWorkflowComposition:
     async def test_parent_cancellation_reaches_an_in_flight_grandchild(
         self,
         temporal_env: object,
-        script_observer: _ScriptObserver,
     ) -> None:
         from temporalio.testing import WorkflowEnvironment
 
         assert isinstance(temporal_env, WorkflowEnvironment)
         _CAPTURED_ADDS.clear()
-        script_started, release_script = script_observer.gate(_HOLD_CHILD_SCRIPT)
+        script_started, release_script = _reset_nested_cancellation_script_gate()
         parent_execution_id = str(uuid4())
         workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
         child_records = {
@@ -2697,6 +2769,7 @@ class TestNestedSubWorkflowComposition:
             activities=[
                 *_build_activities_for_children(
                     child_records,
+                    script_activity=_nested_cancellation_script_activity,
                 ),
                 _noop_cancel_approval_activity,
                 _noop_cancel_agentic_activity,
@@ -2758,13 +2831,12 @@ class TestNestedSubWorkflowComposition:
         temporal_env: object,
         failure_policy: str,
         expected_status: str,
-        script_observer: _ScriptObserver,
     ) -> None:
         from temporalio.testing import WorkflowEnvironment
 
         assert isinstance(temporal_env, WorkflowEnvironment)
         _CAPTURED_ADDS.clear()
-        script_started, release_script = script_observer.gate(_HOLD_CHILD_SCRIPT)
+        script_started, release_script = _reset_nested_cancellation_script_gate()
         parent_execution_id = str(uuid4())
         workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
         child_records = {
@@ -2792,6 +2864,7 @@ class TestNestedSubWorkflowComposition:
             activities=[
                 *_build_activities_for_children(
                     child_records,
+                    script_activity=_nested_cancellation_script_activity,
                 ),
                 _noop_cancel_approval_activity,
                 _noop_cancel_agentic_activity,
