@@ -382,7 +382,7 @@ async def test_denial_continue_on_failure_true_does_not_fail_parent_e2e(
     test_user: User,
     test_project_id: UUID,
 ) -> None:
-    """Authorization denial with ``continue_on_failure=True``: the step fails but the run is not failed (AC7).
+    """Authorization denial with ``continue_on_failure=True``: the step fails but the run is not failed.
 
     The non-retryable authz failure is absorbed by ``continue_on_failure``, so the parent run does not end
     ``failed``; the node is still recorded as a failed activity and no child Execution is created.
