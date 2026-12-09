@@ -320,7 +320,7 @@ class TestFormPromptPortRules:
         assert fallback_errors[0].node_id == "form"
         assert fallback_errors[0].field_path == "settings.continue_on_failure"
 
-    def test_null_settings_does_not_crash(self) -> None:
+    def test_handle_null_settings(self) -> None:
         """A JSON null ``settings`` is treated as empty instead of raising."""
         workflow_def = {
             "schema_version": "2.0.0",
