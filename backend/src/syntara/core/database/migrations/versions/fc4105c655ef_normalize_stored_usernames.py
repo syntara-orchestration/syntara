@@ -1,7 +1,7 @@
 """normalize stored usernames
 
 Revision ID: fc4105c655ef
-Revises: e7f4a1b2c3d4
+Revises: 51b91cffe64c
 Create Date: 2026-12-04 00:00:00.000000
 
 Login and the user write paths compare usernames in normalized form (NFKC,
@@ -34,7 +34,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "fc4105c655ef"
-down_revision: str | Sequence[str] | None = "e7f4a1b2c3d4"
+down_revision: str | Sequence[str] | None = "51b91cffe64c"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
