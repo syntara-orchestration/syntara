@@ -35,18 +35,28 @@ function useSynListPanelTabContext() {
 
 export type SynListPanelProps = {
   children: ReactNode
+  /** Actions kept visible beneath the list, including during loading and empty states. */
+  footer?: ReactNode
 }
 
+// The list owns its scroll region, so the panel body must shrink within the available height.
+const PANEL_BODY_WITH_FOOTER_STYLE = { flex: 1, minHeight: 0 } as const
+
 /** Full-height scrollable list panel wrapper. */
-export function SynListPanel({ children }: SynListPanelProps) {
+export function SynListPanel({ children, footer }: SynListPanelProps) {
   const uid = useId()
+  const footerContent = typeof footer === 'boolean' ? undefined : footer
   const tabContextValue = useMemo<SynListPanelTabContextValue>(
     () => ({ getPanelId: (eventKey: string) => `${uid}-tab-panel-${eventKey}` }),
     [uid]
   )
   return (
     <SynListPanelTabContext.Provider value={tabContextValue}>
-      <SynPanel isFullHeight>
+      <SynPanel
+        isFullHeight
+        footer={footerContent}
+        panelMainBodyProps={footerContent != null ? { style: PANEL_BODY_WITH_FOOTER_STYLE } : undefined}
+      >
         <SynPanelContentStack hasGutter>{children}</SynPanelContentStack>
       </SynPanel>
     </SynListPanelTabContext.Provider>
