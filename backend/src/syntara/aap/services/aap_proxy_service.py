@@ -350,7 +350,8 @@ class AAPProxyService:
 
         Raises:
             AAPNotConfiguredError: Integration/credential not found, disabled, or IDs missing.
-            AAPAuthenticationError: Credential decryption failed or user not authorized.
+            AAPAuthenticationError: Credential decryption failed or authentication fields are invalid.
+            AAPCredentialNotAuthorizedError: The caller lacks ``credential:use`` permission.
 
         """
         integration = await self._resolve_aap_integration(integration_id)
