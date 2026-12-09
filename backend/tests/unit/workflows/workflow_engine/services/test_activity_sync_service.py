@@ -1361,7 +1361,8 @@ class TestControlNodeSyncTrigger:
         scheduled.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
         scheduled.event_id = 10
         scheduled.activity_task_scheduled_event_attributes.activity_id = expiry_activity_id
-        self.service._track_scheduled_timeout_expiry(scheduled, metadata)
+        with patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock):
+            await self.service._handle_event_post_processing(scheduled, metadata, self.mock_handle)
 
         if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
             event = self._create_completed_event(scheduled_event_id=10, event_id=12)
@@ -1376,7 +1377,8 @@ class TestControlNodeSyncTrigger:
             mock_skipped.assert_called_once_with(metadata, self.mock_handle)
         assert metadata.scheduled_timeout_expiry_event_ids == set()
 
-    def test_track_scheduled_timeout_expiry_ignores_other_activities(self) -> None:
+    @pytest.mark.asyncio
+    async def test_track_scheduled_timeout_expiry_ignores_other_activities(self) -> None:
         """Only timeout-expiry activities are tracked, not the batch end-of-run expiries."""
         metadata = create_test_metadata()
         for event_id, activity_id in enumerate(
@@ -1387,7 +1389,8 @@ class TestControlNodeSyncTrigger:
             scheduled.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
             scheduled.event_id = event_id
             scheduled.activity_task_scheduled_event_attributes.activity_id = activity_id
-            self.service._track_scheduled_timeout_expiry(scheduled, metadata)
+            with patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock):
+                await self.service._handle_event_post_processing(scheduled, metadata, self.mock_handle)
 
         assert metadata.scheduled_timeout_expiry_event_ids == set()
 
