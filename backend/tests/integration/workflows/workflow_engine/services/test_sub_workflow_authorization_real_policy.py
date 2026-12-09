@@ -1,4 +1,4 @@
-"""Real-policy execution-permission tests for sub-workflow invocation (AAP-91287).
+"""Real-policy execution-permission tests for sub-workflow invocation.
 
 Companion to ``test_sub_workflow_authorization.py`` (which stubs the decision): these drive
 the **production** authorization evaluator — the regopy-backed ``RegoEvaluator``, the same
