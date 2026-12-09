@@ -36,6 +36,19 @@ _MONITOR_RETRY_MAX_DELAY_S = 30.0
 _MONITOR_RETRY_BACKOFF_FACTOR = 2.0
 _MONITOR_RETRY_JITTER_FACTOR = 0.5
 
+# Control nodes whose completion can skip the branches it did not take.
+_BRANCHING_NODE_TYPES = frozenset(
+    {NodeType.CONDITION, NodeType.APPROVAL, NodeType.FORM_PROMPT, NodeType.CONVERGE, NodeType.SWITCH}
+)
+
+# Nodes that route to a fallback port when they fail with continue_on_failure.
+_FALLBACK_ROUTING_NODE_TYPES = frozenset({NodeType.APPROVAL, NodeType.FORM_PROMPT})
+
+# After an approval or form prompt times out, the workflow expires its pending
+# requests through one of these internal activities and only then routes to the
+# fallback port, so the branch skip is visible once that activity finishes.
+_TIMEOUT_EXPIRY_ACTIVITY_PREFIXES = ("__internal__expire_approval_", "__internal__expire_form_prompt_")
+
 
 class ActivitySyncMonitorMixin:
     """Consume Temporal history and coordinate activity synchronization."""
@@ -105,22 +118,8 @@ class ActivitySyncMonitorMixin:
             Event ID if sync was performed, None otherwise
 
         """
-        # Sync skipped nodes after control node completions that cause branching
-        if event.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
-            attrs = event.activity_task_completed_event_attributes
-            scheduled_id = attrs.scheduled_event_id
-
-            if scheduled_id in metadata.pending_activity_updates:
-                activity_id = metadata.pending_activity_updates[scheduled_id]["activity_id"]
-                # Check if this is a control node that causes branch skipping
-                activity_def = metadata.activity_definitions_map.get(activity_id, {})
-                activity_type = activity_def.get("type")
-
-                if (
-                    activity_type in (NodeType.CONDITION, NodeType.APPROVAL, NodeType.CONVERGE, NodeType.SWITCH)
-                    or activity_type in self._TRIGGER_ACTIVITY_TYPES
-                ):
-                    await self._sync_skipped_nodes(metadata, handle)
+        if self._should_sync_skipped_nodes(event, metadata):
+            await self._sync_skipped_nodes(metadata, handle)
 
         if event.event_type in {
             EventType.EVENT_TYPE_ACTIVITY_TASK_STARTED,
@@ -144,6 +143,54 @@ class ActivitySyncMonitorMixin:
                 return event.event_id
 
         return None
+
+    @staticmethod
+    def _terminal_scheduled_event_id(event: HistoryEvent) -> int | None:
+        """Return the scheduled event ID for a completed, failed or timed-out activity event."""
+        event_type = event.event_type
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
+            return int(event.activity_task_completed_event_attributes.scheduled_event_id)
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED:
+            return int(event.activity_task_failed_event_attributes.scheduled_event_id)
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT:
+            return int(event.activity_task_timed_out_event_attributes.scheduled_event_id)
+        return None
+
+    def _should_sync_skipped_nodes(self, event: HistoryEvent, metadata: ExecutionMonitorMetadata) -> bool:
+        """Decide whether this activity event may have caused the workflow to skip branches.
+
+        - A branching control node or trigger completed and picked a port.
+        - An approval or form prompt failed or timed out. Without continue_on_failure
+          its downstream nodes are skipped; with it, a non-timeout failure routes to
+          the fallback port straight away.
+        - A timeout-expiry activity finished, after which the workflow routes a
+          timed-out approval or form prompt to its fallback port.
+        """
+        scheduled_id = self._terminal_scheduled_event_id(event)
+        if scheduled_id is None:
+            return False
+
+        if scheduled_id in metadata.scheduled_timeout_expiry_event_ids:
+            metadata.scheduled_timeout_expiry_event_ids.discard(scheduled_id)
+            return True
+
+        update = metadata.pending_activity_updates.get(scheduled_id)
+        if update is None:
+            return False
+        activity_type = metadata.activity_definitions_map.get(update["activity_id"], {}).get("type")
+
+        if event.event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
+            return activity_type in _BRANCHING_NODE_TYPES or activity_type in self._TRIGGER_ACTIVITY_TYPES
+        return activity_type in _FALLBACK_ROUTING_NODE_TYPES
+
+    @staticmethod
+    def _track_scheduled_timeout_expiry(event: HistoryEvent, metadata: ExecutionMonitorMetadata) -> None:
+        """Remember scheduled timeout-expiry activities while scanning Temporal history."""
+        if event.event_type != EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED:
+            return
+        activity_id = event.activity_task_scheduled_event_attributes.activity_id
+        if activity_id.startswith(_TIMEOUT_EXPIRY_ACTIVITY_PREFIXES):
+            metadata.scheduled_timeout_expiry_event_ids.add(event.event_id)
 
     async def _history_event_producer(
         self,
@@ -270,6 +317,7 @@ class ActivitySyncMonitorMixin:
 
         Returns False if the monitor loop should stop (shutdown requested).
         """
+        self._track_scheduled_timeout_expiry(event, metadata)
         if self._process_form_prompt_history_event(event, metadata):
             return not self._shutdown
 
