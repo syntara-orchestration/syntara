@@ -37,7 +37,7 @@ from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.emission import emit_completion_metrics
 from syntara.metrics.interface_tag import interface_context_var
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import NodeType, resolve_trigger_node
+from syntara.workflow_core.models import PORT_ROUTED_NODE_TYPES, NodeType, resolve_trigger_node
 from syntara.workflow_core.validation import apply_schema_defaults
 from syntara.workflow_runtime.execution import WorkflowExecutionService
 from syntara.workflow_runtime.signals import resolve_signal_failure_message
@@ -702,12 +702,13 @@ class ExecutionService(UserReferenceResolverMixin, BaseService):
             )
             raise SafeValueError(msg)
 
-        control_flow_types = {"condition", "loop", "approval"}
+        # The engine routes these by port; a mock without next_port would make it
+        # schedule every successor instead of following one branch.
         for node_id, node_output in pre_resolved_nodes.items():
             node_def = next((n for n in all_nodes if n.get("id") == node_id), None)
             if (
                 node_def
-                and node_def.get("type") in control_flow_types
+                and node_def.get("type") in PORT_ROUTED_NODE_TYPES
                 and (not node_output.control or "next_port" not in node_output.control)
             ):
                 msg = (

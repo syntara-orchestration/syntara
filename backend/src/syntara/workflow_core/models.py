@@ -195,6 +195,23 @@ class NodeType(str, Enum):
     SCRIPT_BASH = "script_bash"
 
 
+#: Nodes the engine routes by ``control.next_port``: their successors are picked
+#: by output port, so one without port data fans out to every successor.
+PORT_ROUTED_NODE_TYPES: frozenset[NodeType] = frozenset(
+    {
+        NodeType.CONDITION,
+        NodeType.LOOP,
+        NodeType.APPROVAL,
+        NodeType.FORM_PROMPT,
+        NodeType.SWITCH,
+    }
+)
+
+#: Port-routed nodes that skip the branches they did not take. A loop is routed
+#: by port too, but its "iterate" and "complete" ports both run in turn.
+BRANCH_SKIPPING_NODE_TYPES: frozenset[NodeType] = PORT_ROUTED_NODE_TYPES - {NodeType.LOOP}
+
+
 def resolve_trigger_node(
     workflow_def: dict[str, Any],
     trigger_node_id: str,

@@ -18,7 +18,7 @@ from temporalio.service import RPCError
 from syntara.audit.context_managers import actor_context
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import NodeType
+from syntara.workflow_core.models import BRANCH_SKIPPING_NODE_TYPES, NodeType
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import (
     ExecutionMonitorMetadata,
     QueueItem,
@@ -36,10 +36,9 @@ _MONITOR_RETRY_MAX_DELAY_S = 30.0
 _MONITOR_RETRY_BACKOFF_FACTOR = 2.0
 _MONITOR_RETRY_JITTER_FACTOR = 0.5
 
-# Control nodes whose completion can skip the branches it did not take.
-_BRANCHING_NODE_TYPES = frozenset(
-    {NodeType.CONDITION, NodeType.APPROVAL, NodeType.FORM_PROMPT, NodeType.CONVERGE, NodeType.SWITCH}
-)
+# Control nodes whose completion can skip nodes: those that skip untaken branches,
+# plus converge, which skips its unfinished predecessors once it fires.
+_BRANCHING_NODE_TYPES = BRANCH_SKIPPING_NODE_TYPES | {NodeType.CONVERGE}
 
 # Nodes that route to a fallback port when they fail with continue_on_failure.
 _FALLBACK_ROUTING_NODE_TYPES = frozenset({NodeType.APPROVAL, NodeType.FORM_PROMPT})
