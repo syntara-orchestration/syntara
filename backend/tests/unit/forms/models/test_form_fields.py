@@ -148,6 +148,41 @@ class TestOptions:
         with pytest.raises(ValidationError):
             _form(_text(type="dropdown", options={"source": "static", "values": []}))
 
+    def test_static_options_reject_duplicate_values(self) -> None:
+        """A static value may select only one option."""
+        with pytest.raises(ValidationError, match="Duplicate option values are not allowed: shared"):
+            _form(
+                _text(
+                    type="dropdown",
+                    options={
+                        "source": "static",
+                        "values": [
+                            {"display_label": "First", "value": "shared"},
+                            {"display_label": "Second", "value": "shared"},
+                        ],
+                    },
+                )
+            )
+
+    def test_static_options_accept_unique_values(self) -> None:
+        """Distinct static values remain valid."""
+        form = _form(
+            _text(
+                type="multi_select",
+                options={
+                    "source": "static",
+                    "values": [
+                        {"display_label": "First", "value": "first"},
+                        {"display_label": "Second", "value": "second"},
+                    ],
+                },
+            )
+        )
+
+        assert isinstance(form.fields[0], MultiSelectField)
+        assert isinstance(form.fields[0].options, StaticOptions)
+        assert [option.value for option in form.fields[0].options.values] == ["first", "second"]
+
     def test_dynamic_options_require_label_and_value_keys(self) -> None:
         """Dynamic sources need explicit label and value keys at save time."""
         for options in (

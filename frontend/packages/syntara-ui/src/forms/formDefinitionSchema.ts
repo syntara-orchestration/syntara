@@ -198,6 +198,19 @@ function findDuplicateFieldNames(fields: ReadonlyArray<{ value_name: string }>):
   return duplicateNames.slice().sort((a, b) => a.localeCompare(b, 'en'))
 }
 
+function findDuplicateOptionValues(values: ReadonlyArray<{ value: string }>): string[] {
+  const duplicateValues = new Set<string>()
+  const valueCounts = new Map<string, number>()
+  for (const { value } of values) {
+    const seen = valueCounts.get(value) ?? 0
+    valueCounts.set(value, seen + 1)
+    if (seen === 1) {
+      duplicateValues.add(value)
+    }
+  }
+  return [...duplicateValues].sort((a, b) => a.localeCompare(b, 'en'))
+}
+
 function validateMultiSelectDefault(
   field: Extract<z.infer<typeof formFieldSchema>, { type: typeof FormFieldTypeEnum.MULTI_SELECT }>,
   validValues: ReadonlySet<string | number | boolean>,
@@ -258,6 +271,39 @@ function validateOptionDefaults(fields: ReadonlyArray<z.infer<typeof formFieldSc
   }
 }
 
+function validateStaticOptionValues(
+  fields: ReadonlyArray<z.infer<typeof formFieldSchema>>,
+  ctx: z.RefinementCtx
+): void {
+  for (const [fieldIndex, field] of fields.entries()) {
+    if (
+      (field.type !== FormFieldTypeEnum.DROPDOWN && field.type !== FormFieldTypeEnum.MULTI_SELECT) ||
+      field.options.source !== 'static'
+    ) {
+      continue
+    }
+
+    const duplicateValues = findDuplicateOptionValues(field.options.values)
+    if (duplicateValues.length === 0) {
+      continue
+    }
+
+    const duplicates = new Set(duplicateValues)
+    const message = `Duplicate option values are not allowed: ${duplicateValues.join(', ')}`
+    for (const [optionIndex, option] of field.options.values.entries()) {
+      if (!duplicates.has(option.value)) {
+        continue
+      }
+
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message,
+        path: ['fields', fieldIndex, 'options', 'values', optionIndex, 'value'],
+      })
+    }
+  }
+}
+
 /** Permissive schema for workflow builder node editors (draft definitions allowed). */
 const formDefinitionBuilderFieldSchema = z.object({}).passthrough()
 
@@ -285,6 +331,7 @@ export const formDefinitionSchema = z
       })
     }
 
+    validateStaticOptionValues(definition.fields, ctx)
     validateOptionDefaults(definition.fields, ctx)
   })
 

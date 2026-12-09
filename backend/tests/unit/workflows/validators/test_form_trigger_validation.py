@@ -217,7 +217,7 @@ def test_default_that_fails_submission_coercion_is_reported_at_default() -> None
 
     assert finding.category == ValidationCategory.form_trigger_configuration
     assert finding.field_path == "parameters.form_definition.fields.0.default"
-    assert "Default value is not valid" in finding.message
+    assert "Initial answer is not valid" in finding.message
 
 
 @pytest.mark.parametrize(

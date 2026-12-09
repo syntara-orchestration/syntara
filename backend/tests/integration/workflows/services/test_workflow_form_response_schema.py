@@ -101,7 +101,9 @@ def _large_static_form_definition() -> dict[str, Any]:
                 "required": True,
                 "options": {
                     "source": "static",
-                    "values": [{"display_label": f"Option {index}", "value": option_value} for index in range(500)],
+                    "values": [
+                        {"display_label": f"Option {index}", "value": f"{option_value}-{index}"} for index in range(500)
+                    ],
                 },
             }
         ]
