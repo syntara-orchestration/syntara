@@ -73,7 +73,9 @@ describe('useBuilderImportHandlers', () => {
     })
 
     it('refuses the import and applies nothing when getImportRefusal returns a message', () => {
-      const getImportRefusal = vi.fn(() => "You don't have permission to write Script steps.")
+      const getImportRefusal = vi.fn(
+        () => "Your assigned policies don't allow you to write one or more steps in this project."
+      )
       const params = createParams({ getImportRefusal })
       const setPendingImport = vi.fn()
       const { result } = renderHook(() => useBuilderImportHandlers(params, mockPendingImport, setPendingImport))
@@ -83,7 +85,7 @@ describe('useBuilderImportHandlers', () => {
       expect(getImportRefusal).toHaveBeenCalledWith(mockPendingImport)
       expect(params.showError).toHaveBeenCalledWith({
         title: 'Cannot import into this workflow',
-        description: "You don't have permission to write Script steps.",
+        description: "Your assigned policies don't allow you to write one or more steps in this project.",
       })
       expect(mockReplaceWorkflowContent).not.toHaveBeenCalled()
       expect(params.markDirty).not.toHaveBeenCalled()
@@ -218,6 +220,23 @@ describe('useBuilderImportHandlers', () => {
         title: 'Import failed',
         description: 'Network failure',
       })
+    })
+
+    it('uses the current-workflow refusal copy when the server denies the same import', () => {
+      const description = "Your assigned policies don't allow you to write one or more steps in this project."
+      const params = createParams({ getImportRefusal: () => description })
+      const { result } = renderHook(() => useBuilderImportHandlers(params, mockPendingImport, vi.fn()))
+
+      act(() => result.current.handleImportCurrent())
+      act(() => result.current.handleImportNew())
+      const createCall = vi.mocked(params.createWorkflow).mock.calls[0]
+      const onError = createCall[1]?.onError as (error: unknown) => void
+      act(() => onError({ data: { code: 'NODE_KIND_WRITE_DENIED', is_project_scoped: true } }))
+
+      expect(params.showError).toHaveBeenNthCalledWith(1, { title: 'Cannot import into this workflow', description })
+      expect(params.showError).toHaveBeenNthCalledWith(2, { title: 'Cannot import as a new workflow', description })
+      expect(mockReplaceWorkflowContent).not.toHaveBeenCalled()
+      expect(params.setLocation).not.toHaveBeenCalled()
     })
   })
 

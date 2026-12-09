@@ -4,13 +4,12 @@ import { useStepTypesQuery, type BlockedStepType, type NodeKind } from '../../ho
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../stores/workflowStoreTypes'
+import { stepTypeWriteDeniedMessage, stepTypesWriteDeniedMessage } from '../../utils/nodeKindDenials'
 
 import {
   STEP_TYPE_NO_PROJECT_TOOLTIP,
   STEP_TYPE_PERMISSIONS_LOADING_MESSAGE,
   STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP,
-  stepTypeBlockedMessage,
-  stepTypesBlockedMessage,
 } from './stepTypePaletteGating'
 import type { EdgeConnection } from './types/edge'
 import type { PendingImportData } from './useWorkflowImportExport'
@@ -35,22 +34,24 @@ export function stepTypeRefusal(kind: string, verdicts: StepTypeVerdicts): strin
   if (verdicts.failClosedMessage) return verdicts.failClosedMessage
   const verdict = verdicts.nodeKindByKind.get(kind)
   if (!verdict || verdict.can_write) return null
-  return verdict.blocked_by ? stepTypeBlockedMessage(verdict.blocked_by) : STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
+  return verdict.blocked_by
+    ? stepTypeWriteDeniedMessage(verdict.blocked_by.is_project_scoped === true)
+    : STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
 }
 
 /**
  * Refusal message for pasting `data` onto the canvas, or null to allow it.
  *
- * Names every blocked step type once, in the order they first appear. A
- * blocked kind without a reported reason still refuses, with the
+ * A blocked kind without a reported reason still refuses, with the
  * permissions-unavailable message.
  */
 export function importRefusal(data: PendingImportData, verdicts: StepTypeVerdicts): string | null {
   if (verdicts.failClosedMessage) return verdicts.failClosedMessage
   const blocked = blockedStepTypesIn(data.workflowDef, verdicts.nodeKindByKind)
   if (blocked.length === 0) return null
-  const unexplained = blocked.some(({ kind }) => !verdicts.nodeKindByKind.get(kind)?.blocked_by)
-  return unexplained ? STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP : stepTypesBlockedMessage(blocked)
+  const denials = blocked.map(({ kind }) => verdicts.nodeKindByKind.get(kind)?.blocked_by)
+  if (denials.some((denial) => !denial)) return STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
+  return stepTypesWriteDeniedMessage(denials)
 }
 
 /**

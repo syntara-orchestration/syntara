@@ -6,33 +6,32 @@ from typing import Any, TypeVar
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..types import UNSET, Unset
+
 T = TypeVar("T", bound="StepTypeBlockedBy")
 
 
 @_attrs_define
 class StepTypeBlockedBy:
-    """The Blocked step type shape shared with the P5 save denial.
-
-    Names the step type only: policy names and scopes are recorded in audit
-    events, never shown to the caller (AC-3.g, R11).
+    """A step type the caller cannot author in the requested project.
 
     Attributes:
-        kind: The step type identifier.
-        label: Human-readable step type label.
-
-        Attributes:
-            kind (str):
-            label (str):
+        kind (str):
+        label (str):
+        is_project_scoped (bool | Unset):  Default: False.
     """
 
     kind: str
     label: str
+    is_project_scoped: bool | Unset = False
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         kind = self.kind
 
         label = self.label
+
+        is_project_scoped = self.is_project_scoped
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -42,6 +41,8 @@ class StepTypeBlockedBy:
                 "label": label,
             }
         )
+        if is_project_scoped is not UNSET:
+            field_dict["is_project_scoped"] = is_project_scoped
 
         return field_dict
 
@@ -52,9 +53,12 @@ class StepTypeBlockedBy:
 
         label = d.pop("label")
 
+        is_project_scoped = d.pop("is_project_scoped", UNSET)
+
         step_type_blocked_by = cls(
             kind=kind,
             label=label,
+            is_project_scoped=is_project_scoped,
         )
 
         step_type_blocked_by.additional_properties = d

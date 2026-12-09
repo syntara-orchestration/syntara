@@ -184,7 +184,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
       })
 
       if (error) {
-        showError({ title: 'Import failed', description: getImportWorkflowApiErrorMessage(error) })
+        showError(getImportWorkflowApiErrorMessage(error))
         return
       }
 
@@ -195,7 +195,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
         result?.validation_result?.findings
       )
     } catch (err: unknown) {
-      showError({ title: 'Import failed', description: getImportWorkflowApiErrorMessage(err) })
+      showError(getImportWorkflowApiErrorMessage(err))
     } finally {
       setIsSaving(false)
     }

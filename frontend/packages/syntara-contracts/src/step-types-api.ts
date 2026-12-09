@@ -35,20 +35,18 @@ export interface components {
   schemas: {
     /**
      * StepTypeBlockedBy
-     * @description The Blocked step type shape shared with the P5 save denial.
-     *
-     *     Names the step type only: policy names and scopes are recorded in audit
-     *     events, never shown to the caller (AC-3.g, R11).
-     *
-     *     Attributes:
-     *         kind: The step type identifier.
-     *         label: Human-readable step type label.
+     * @description A step type the caller cannot author in the requested project.
      */
     StepTypeBlockedBy: {
       /** Kind */
       kind: string
       /** Label */
       label: string
+      /**
+       * Is Project Scoped
+       * @default false
+       */
+      is_project_scoped?: boolean
     }
     /**
      * StepTypePermissionRead
