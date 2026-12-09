@@ -30,8 +30,12 @@ EP_KIND_CLUSTER="${EP_KIND_CLUSTER:-ep-kind}"
 # Must match the EP API's EP_AO_JWT_ISSUER, which follows AO's jwt_issuer:
 # APP_SERVER_PUBLIC_URL when set (backend/.env wins over the compose default)
 # or the https://0.0.0.0:8000 fallback.
-EP_JWT_ISSUER="${EP_AO_JWT_ISSUER:-$(grep -E '^APP_SERVER_PUBLIC_URL=' .env 2>/dev/null | tail -1 | cut -d= -f2- | cut -d'#' -f1 | tr -d '"' | xargs)}"
-EP_JWT_ISSUER="${EP_JWT_ISSUER:-https://0.0.0.0:8000}"
+# Guarded: with no backend/.env (CI, fresh checkout) a failing grep in the
+# command substitution would abort this script under `set -e` + pipefail.
+if [[ -f .env ]]; then
+    EP_JWT_ISSUER="${EP_AO_JWT_ISSUER:-$(grep -E '^APP_SERVER_PUBLIC_URL=' .env | tail -1 | cut -d= -f2- | cut -d'#' -f1 | tr -d '"' | xargs)}"
+fi
+EP_JWT_ISSUER="${EP_JWT_ISSUER:-${APP_SERVER_PUBLIC_URL:-https://0.0.0.0:8000}}"
 
 # The Execution Plane services live behind the "execution-plane" compose
 # profile: enabling the profile starts exactly the service set the EP e2e
