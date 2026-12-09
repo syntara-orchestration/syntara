@@ -39,37 +39,14 @@ type SynKebabMenuProps = Readonly<{
 const openMenuClosers = new Map<string, () => void>()
 const kebabMenuLinkTarget = createContext<string | null>(null)
 
-type SynKebabMenuLinkProps = SynLinkMenuItemProps
-
-function SynKebabMenuLink({
-  children,
-  className,
-  id,
-  role,
-  tabIndex,
-  'aria-current': ariaCurrent,
-  'aria-label': ariaLabel,
-  onClick,
-  ref,
-}: SynKebabMenuLinkProps) {
+function SynKebabMenuLink({ children, ...linkProps }: SynLinkMenuItemProps) {
   const to = use(kebabMenuLinkTarget)
   if (to === null) {
     throw new Error('Kebab menu route links require a route target.')
   }
 
   return (
-    <SynLink
-      to={to}
-      asMenuItem
-      className={className}
-      id={id}
-      role={role}
-      tabIndex={tabIndex}
-      aria-current={ariaCurrent}
-      aria-label={ariaLabel}
-      onClick={onClick}
-      ref={ref}
-    >
+    <SynLink to={to} asMenuItem {...linkProps}>
       {children}
     </SynLink>
   )

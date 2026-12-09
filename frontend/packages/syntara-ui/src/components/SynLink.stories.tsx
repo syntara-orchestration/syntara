@@ -10,7 +10,14 @@ const mockRoute = createRoute({
   path: '$',
 })
 
-const meta: Meta<typeof SynLink> = {
+type SynLinkStoryArgs = {
+  to: string
+  children: string
+  className?: string
+  preload?: 'intent' | 'render' | 'viewport' | false
+}
+
+const meta: Meta<SynLinkStoryArgs> = {
   component: SynLink,
   tags: ['autodocs'],
   parameters: {
@@ -22,7 +29,7 @@ const meta: Meta<typeof SynLink> = {
     docs: {
       description: {
         component:
-          'A PatternFly-styled route link that renders as an `<a>` element via TanStack Router, preserving right-click, cmd-click, and middle-click semantics. Regular links use `Button variant="link" isInline`; the `asMenuItem` option renders the router link directly so PatternFly menus can apply their item styles and roles to the anchor.',
+          'A PatternFly-styled TanStack Router link that preserves right-click, cmd-click, and middle-click semantics. TanStack link options such as route parameters and preloading pass through. The asMenuItem option renders the router anchor directly so PatternFly can apply menu item styles and keyboard behavior to it.',
       },
     },
   },
@@ -44,5 +51,14 @@ export const WithCustomClassName: Story = {
     to: '/workflows',
     children: 'Styled link',
     className: 'pf-v6-u-font-weight-bold',
+  },
+}
+
+export const WithRouterPreloading: Story = {
+  name: 'With router preloading',
+  args: {
+    to: '/workflows',
+    children: 'Preload workflows on intent',
+    preload: 'intent',
   },
 }
