@@ -91,15 +91,15 @@ export const FORM_PROMPT_MESSAGE_HELP =
   'Message shown above the form when the prompt is presented. Supports ${...} template expressions.'
 
 export const FORM_PROMPT_FALLBACK_DECISION_HELP =
-  'When the response window expires with Continue on failure enabled: Fallback routes to the fallback branch; Submit with defaults auto-submits using each field’s default value from the form definition.'
+  "When the response window expires with Continue on failure enabled, choose which branch the failed step follows. Selecting Submitted path does not submit the form's initial answers or create response data."
 
 export const FORM_PROMPT_FALLBACK_ENABLED_HELPER =
   'Determines the routing path when the prompt cannot complete (response window expired).'
 
 export const FORM_PROMPT_FALLBACK_ENABLE_LINK = 'Enable continue on failure'
 
-export const FORM_PROMPT_FALLBACK_DEFAULTS_HELPER =
-  'On timeout, the form is auto-submitted using the default values defined for each field on the Parameters tab.'
+export const FORM_PROMPT_FALLBACK_TIMEOUT_WARNING =
+  "On timeout, the step fails and routes to the Submitted path without submitting the form's initial answers. response_data is null, so downstream references to its fields are empty."
 
 export const FORM_PROMPT_RESPONSE_WINDOW_HELP =
   'How long the user has to submit the form before it expires. Falls back to the system default if not set.'

@@ -155,7 +155,7 @@ describe('FormPromptNodeForm', () => {
       expect(screen.getByText(FORM_PROMPT_FALLBACK_ENABLED_HELPER)).toBeInTheDocument()
     })
 
-    it('shows default field values callout when continue on failure and submit path', () => {
+    it('shows timeout routing warning when continue on failure and submitted path are selected', () => {
       renderFormPrompt(
         <FormPromptNodeForm
           onSubmit={mockOnSubmit}
@@ -168,9 +168,11 @@ describe('FormPromptNodeForm', () => {
         />
       )
 
-      expect(screen.getByText('Default field values')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'No response data on timeout' })).toBeInTheDocument()
       expect(
-        screen.getByText(/auto-submitted using the default values defined for each field on the Parameters tab/i)
+        screen.getByText(
+          "On timeout, the step fails and routes to the Submitted path without submitting the form's initial answers. response_data is null, so downstream references to its fields are empty."
+        )
       ).toBeInTheDocument()
     })
 
