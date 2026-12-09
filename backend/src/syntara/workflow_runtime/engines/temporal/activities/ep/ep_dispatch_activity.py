@@ -280,9 +280,7 @@ async def _submit_until_accepted(
             async with ExecutionPlaneHttpClient(timeout=min(settings.ep_request_timeout_seconds, remaining)) as client:
                 response = await _submit_and_read_work(client, message, work_item_id)
         except ExecutionPlaneInvalidResponseError as exc:
-            raise ApplicationError(
-                str(exc), type="ExecutionPlaneInvalidResponse", non_retryable=True
-            ) from exc
+            raise ApplicationError(str(exc), type="ExecutionPlaneInvalidResponse", non_retryable=True) from exc
         except ExecutionPlaneRejectedError as exc:
             raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
         except ExecutionPlaneUnavailableError as exc:

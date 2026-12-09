@@ -149,6 +149,7 @@ def _use_full_workflow_definition_validation() -> bool:
 # keep matching those recorded activity inputs.
 AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH = "agent-prompt-credential-scrub"
 
+
 def _parse_items(items: Any) -> Any:  # noqa: ANN401
     """Parse loop items from string JSON to a list if needed."""
     if isinstance(items, str):
