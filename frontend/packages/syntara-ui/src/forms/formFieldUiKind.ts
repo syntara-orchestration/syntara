@@ -23,7 +23,9 @@ export function isFormFieldUiKind(value: unknown): value is FormFieldUiKind {
   return typeof value === 'string' && FORM_FIELD_UI_KIND_VALUES.some((kind) => kind === value)
 }
 
-type FormFieldBase = Pick<FormField, 'value_name' | 'label' | 'placeholder' | 'help_text' | 'required'>
+type FormFieldBase = Pick<FormField, 'value_name' | 'label' | 'help_text' | 'required'> & {
+  placeholder?: string | null
+}
 
 export function uiKindForField(field: FormField): FormFieldUiKind {
   if (field.type !== FormFieldTypeEnum.TEXT) {

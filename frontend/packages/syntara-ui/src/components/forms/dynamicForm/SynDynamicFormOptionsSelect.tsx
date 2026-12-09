@@ -38,6 +38,7 @@ export function SynDynamicFormOptionsSelect<T extends FieldValues>({
       isDisabled={isDisabled}
       isLoading={isLoading}
       loadErrorMessage={loadErrorMessage}
+      emptyPlaceholder={field.placeholder ?? undefined}
     />
   )
 }

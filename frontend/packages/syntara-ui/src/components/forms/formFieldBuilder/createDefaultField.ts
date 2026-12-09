@@ -57,20 +57,20 @@ export function createDefaultField(
   const base = {
     value_name: labelToValueName(label, takenNames),
     label,
-    placeholder: null as string | null,
     help_text: null as string | null,
     required: false,
   }
+  const baseWithPlaceholder = { ...base, placeholder: null as string | null }
 
   switch (type) {
     case FormFieldUiKindEnum.TEXT:
     case FormFieldUiKindEnum.TEXTAREA:
     case FormFieldUiKindEnum.MASKED_TEXT:
-      return applyUiKind(base, type)
+      return applyUiKind(baseWithPlaceholder, type)
     case FormFieldUiKindEnum.EMAIL:
-      return { ...base, type: FormFieldTypeEnum.EMAIL }
+      return { ...baseWithPlaceholder, type: FormFieldTypeEnum.EMAIL }
     case FormFieldUiKindEnum.NUMBER:
-      return { ...base, type: FormFieldTypeEnum.NUMBER, default: null }
+      return { ...baseWithPlaceholder, type: FormFieldTypeEnum.NUMBER, default: null }
     case FormFieldUiKindEnum.CHECKBOX:
       return { ...base, type: FormFieldTypeEnum.CHECKBOX, default: false }
     case FormFieldUiKindEnum.DATE:
@@ -84,14 +84,14 @@ export function createDefaultField(
       }
     case FormFieldUiKindEnum.DROPDOWN:
       return {
-        ...base,
+        ...baseWithPlaceholder,
         type: FormFieldTypeEnum.DROPDOWN,
         options: defaultStaticOptionsSource(),
         default: null,
       }
     case FormFieldUiKindEnum.MULTI_SELECT:
       return {
-        ...base,
+        ...baseWithPlaceholder,
         type: FormFieldTypeEnum.MULTI_SELECT,
         options: defaultStaticOptionsSource(),
         default: null,
@@ -149,12 +149,31 @@ export function replaceFieldType(
 
   const preservedNames = takenNames.filter((name) => name !== field.value_name)
   const fresh = createDefaultField(newType, preservedNames)
-  return {
-    ...fresh,
+  const shared = {
     value_name: field.value_name,
     label: field.label,
-    placeholder: field.placeholder ?? null,
     help_text: field.help_text ?? null,
     required: field.required ?? false,
+  }
+
+  const placeholder =
+    field.type === FormFieldTypeEnum.CHECKBOX || field.type === FormFieldTypeEnum.DATE
+      ? null
+      : (field.placeholder ?? null)
+
+  switch (fresh.type) {
+    case FormFieldTypeEnum.CHECKBOX:
+    case FormFieldTypeEnum.DATE:
+      return { ...fresh, ...shared }
+    case FormFieldTypeEnum.TEXT:
+    case FormFieldTypeEnum.EMAIL:
+    case FormFieldTypeEnum.NUMBER:
+    case FormFieldTypeEnum.DROPDOWN:
+    case FormFieldTypeEnum.MULTI_SELECT:
+      return { ...fresh, ...shared, placeholder }
+    default: {
+      const exhaustive: never = fresh
+      return exhaustive
+    }
   }
 }

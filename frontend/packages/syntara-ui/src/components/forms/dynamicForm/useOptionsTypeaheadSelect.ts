@@ -64,7 +64,8 @@ export function useOptionsTypeaheadSelect({
   const selectedKeys = selectedValues.map((entry) => optionKey(entry))
   const selectedLabels = getSelectedOptionLabels(options, selectedValues)
 
-  const emptyPlaceholderText = emptyPlaceholder ?? (isMulti ? 'Select options' : 'Select an option')
+  const defaultPlaceholder = isMulti ? 'Select options' : 'Select an option'
+  const emptyPlaceholderText = emptyPlaceholder?.trim() ? emptyPlaceholder : defaultPlaceholder
   const placeholder = isLoading ? 'Loading options…' : (loadErrorMessage ?? emptyPlaceholderText)
   const toggleDisabled = Boolean(loadErrorMessage)
 
@@ -82,7 +83,7 @@ export function useOptionsTypeaheadSelect({
     return buildSelectedChips(options, values)
   }, [isMulti, options, value])
 
-  const displayValue = getSelectToggleLabel(selectedLabels, placeholder, false)
+  const displayValue = getSelectToggleLabel(selectedLabels, '', false)
 
   const handleOpenChange = useCallback((open: boolean) => {
     setIsOpen(open)
