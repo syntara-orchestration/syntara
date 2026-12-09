@@ -347,6 +347,7 @@ class ActivityExecutionStateMixin:
         failed_node_map: dict[str, str] | None = None,
         completed_node_ids: set[str] | None = None,
         child_completed_at: dict[str, datetime] | None = None,
+        cancelled_node_map: dict[str, str] | None = None,
     ) -> None:
         """Mark any non-terminal activities as skipped when a workflow completes.
 
@@ -365,9 +366,11 @@ class ActivityExecutionStateMixin:
 
         When ``completed_node_ids`` is provided, activities whose base node ID
         appears in that set are marked COMPLETED instead of SKIPPED, with
-        precedence FAILED > COMPLETED > SKIPPED. This fixes sub-workflow nodes,
-        whose work runs under an internal setup activity plus a child workflow
-        and therefore never emits an ACTIVITY_TASK_COMPLETED event.
+        precedence FAILED > CANCELLED > COMPLETED > SKIPPED. Cancelled node IDs
+        from a completion payload retain their cancellation reason when recovery
+        finalizes stale activity rows. This fixes sub-workflow nodes, whose work
+        runs under an internal setup activity plus a child workflow and therefore
+        never emits an ACTIVITY_TASK_COMPLETED event.
         """
         now = datetime.now(UTC)
         finalized_count = 0
@@ -375,9 +378,13 @@ class ActivityExecutionStateMixin:
             if activity.status not in TERMINAL_ACTIVITY_STATUSES:
                 base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
                 error_msg = failed_node_map.get(base_name) if failed_node_map else None
+                cancellation_msg = cancelled_node_map.get(base_name) if cancelled_node_map else None
                 if error_msg is not None:
                     activity.status = ActivityStatus.FAILED
                     activity.error_details = error_msg
+                elif cancellation_msg is not None:
+                    activity.status = ActivityStatus.CANCELLED
+                    activity.error_details = cancellation_msg
                 elif completed_node_ids and base_name in completed_node_ids:
                     activity.status = ActivityStatus.COMPLETED
                 else:

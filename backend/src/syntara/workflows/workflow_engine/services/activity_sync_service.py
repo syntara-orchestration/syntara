@@ -797,6 +797,7 @@ class ActivitySyncService(
             return
 
         failed_node_map = self._extract_failed_activities_from_event(close_event) if close_event else {}
+        cancelled_node_map = self._extract_cancelled_activities_from_event(close_event) if close_event else {}
         completed_node_ids = self._extract_completed_nodes_from_event(close_event) if close_event else set()
         if status == ExecutionStatus.FAILED and (
             close_event is None
@@ -822,6 +823,7 @@ class ActivitySyncService(
             failed_node_map,
             completed_node_ids,
             child_completed_at,
+            cancelled_node_map,
         )
 
     @staticmethod
