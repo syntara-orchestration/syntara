@@ -70,6 +70,7 @@ from syntara.workflows.workflow_engine.utils.loop_iteration_ids import (
 # when they already marked the loop-iteration patch via a loop or approval.
 _SUBWORKFLOW_ITERATION_IDS_PATCH = "subworkflow-iteration-unique-ids"
 _SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH = "subworkflow-completed-with-errors-success"
+_PENDING_NODE_CANCELLATION_PATCH = "workflow-cancel-pending-node-tasks"
 
 # Trigger types allowed for dynamic dispatch via Temporal activities.
 # Each entry must have a corresponding @activity.defn with a matching name.
@@ -136,6 +137,8 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         # Note: Activity monitoring (register_activity_monitoring) should be called
         # by the application code BEFORE starting the workflow execution.
         # This keeps the workflow logic independent of infrastructure concerns.
+        pending_tasks: dict[str, asyncio.Task[Any]] = {}
+        pending_node_cancellation_patch_enabled = False
         try:
             graph = WorkflowGraph.from_dict(workflow_definition)
             self._initialize_state(
@@ -145,6 +148,10 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
                 stop_after_nodes=stop_after_nodes,
                 workflow_metadata=workflow_metadata,
             )
+            # Record this before scheduling work. Older histories replay the old
+            # cancellation path, while new histories cancel child-owning node tasks
+            # before the workflow closes and ParentClosePolicy takes effect.
+            pending_node_cancellation_patch_enabled = workflow.patched(_PENDING_NODE_CANCELLATION_PATCH)
             self._workflow_definition = workflow_definition
             self._trigger_node_id = trigger_node_id
             self._runtime_settings = cast(
@@ -160,7 +167,6 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             # Scope skips non-trigger nodes; _execute_trigger handles trigger skipping separately.
             self._apply_execution_scope(graph)
 
-            pending_tasks: dict[str, asyncio.Task[Any]] = {}
             await self._execute_trigger(trigger_node_id, trigger_inputs, graph, pending_tasks)
             await self._process_pending_tasks(pending_tasks, graph)
             self._cleanup_timeout_tasks()
@@ -173,6 +179,10 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
 
         except asyncio.CancelledError:
             workflow.logger.info("Workflow cancelled, cleaning up pending approvals and agentic invocations")
+            await self._cancel_pending_nodes_on_workflow_cancellation(
+                pending_tasks,
+                patch_enabled=pending_node_cancellation_patch_enabled,
+            )
             await self._cancel_approval_requests()
             await self._cancel_agentic_invocations()
             raise
@@ -633,6 +643,22 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         for task in self._timeout_tasks.values():
             task.cancel()
         self._timeout_tasks.clear()
+
+    async def _cancel_pending_nodes_on_workflow_cancellation(
+        self,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+        *,
+        patch_enabled: bool,
+    ) -> None:
+        """Cancel and join in-flight graph nodes when the workflow itself is cancelled."""
+        if not patch_enabled:
+            return
+        for task in pending_tasks.values():
+            if not task.done():
+                task.cancel()
+        if pending_tasks:
+            await asyncio.gather(*pending_tasks.values(), return_exceptions=True)
+        self._cleanup_timeout_tasks()
 
     def _build_result(self, execution_id: str, include_node_results: bool) -> dict[str, Any]:  # noqa: FBT001
         """Build the final workflow execution result."""
