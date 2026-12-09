@@ -3940,8 +3940,6 @@ paths:
         Initiates the OIDC authorization code flow. Redirects the user's browser
         to the identity provider's authorization endpoint.
 
-        The `flow=link` option is deprecated and unsupported. Existing identity links remain valid. See the [Red Hat documentation](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/configure-manage_identity_provider_links) for details.
-
         This is a public endpoint (no authentication required). On any error it
         redirects to the frontend login page with an `auth_error` query parameter
         instead of returning a JSON error response.
@@ -3974,7 +3972,6 @@ paths:
         - name: flow
           in: query
           required: false
-          description: OIDC flow. `link` is deprecated and unsupported; it remains available for compatibility. See the [Red Hat documentation](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/configure-manage_identity_provider_links).
           schema:
             anyOf:
               - type: string
@@ -3991,15 +3988,6 @@ paths:
               schema: {}
         '302':
           description: Redirect to identity provider or frontend on error
-          headers:
-            X-API-Deprecation-Notice:
-              description: 'Present only for `flow=link`: Identity linking and transfer are deprecated and unsupported. Existing identity links are unaffected.'
-              schema:
-                type: string
-            Link:
-              description: Present only for `flow=link`; links to identity-linking deprecation guidance.
-              schema:
-                type: string
         '400':
           description: Bad Request
           content:
@@ -4104,8 +4092,7 @@ paths:
       description: |-
         Handles the OIDC callback after the user authenticates at the identity provider.
         Exchanges the authorization code for tokens, validates the ID token,
-        creates or maps a local user, and establishes a session. When completing a
-        deprecated identity-link flow, the redirect includes the deprecation notice.
+        creates or maps a local user, and establishes a session.
       operationId: oidc_callback
       x-app-permission:
         resource: null
@@ -4154,16 +4141,7 @@ paths:
             application/json:
               schema: {}
         '302':
-          description: Redirect to frontend after successful login or identity-link flow
-          headers:
-            X-API-Deprecation-Notice:
-              description: Present for identity-link flows; states that identity linking and transfer are deprecated and unsupported.
-              schema:
-                type: string
-            Link:
-              description: Present for identity-link flows; links to deprecation guidance.
-              schema:
-                type: string
+          description: Redirect to frontend after successful login
         '400':
           description: Bad Request
           content:
@@ -21045,11 +21023,8 @@ paths:
         - bearerAuth: []
     post:
       summary: Attach user identity
-      description: |-
-        Deprecated and unsupported: attaching an identity moves it between accounts.
-        Existing identity links remain valid. See the [Red Hat documentation](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/configure-manage_identity_provider_links) for details.
+      description: Attach a federated identity from another user to this user.
       operationId: attach_user_identity
-      deprecated: true
       x-app-permission:
         resource: user_identity
         action: attach
@@ -21072,15 +21047,6 @@ paths:
       responses:
         '201':
           description: Successful Response
-          headers:
-            X-API-Deprecation-Notice:
-              description: Deprecation notice for identity linking and transfer.
-              schema:
-                type: string
-            Link:
-              description: Link to identity linking deprecation guidance.
-              schema:
-                type: string
           content:
             application/json:
               schema:

@@ -205,8 +205,6 @@ export interface paths {
      * @description Initiates the OIDC authorization code flow. Redirects the user's browser
      *     to the identity provider's authorization endpoint.
      *
-     *     The `flow=link` option is deprecated and unsupported. Existing identity links remain valid. See the [Red Hat documentation](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/configure-manage_identity_provider_links) for details.
-     *
      *     This is a public endpoint (no authentication required). On any error it
      *     redirects to the frontend login page with an `auth_error` query parameter
      *     instead of returning a JSON error response.
@@ -231,8 +229,7 @@ export interface paths {
      * OIDC callback
      * @description Handles the OIDC callback after the user authenticates at the identity provider.
      *     Exchanges the authorization code for tokens, validates the ID token,
-     *     creates or maps a local user, and establishes a session. When completing a
-     *     deprecated identity-link flow, the redirect includes the deprecation notice.
+     *     creates or maps a local user, and establishes a session.
      */
     get: operations['oidc_callback']
     put?: never
@@ -917,7 +914,6 @@ export interface operations {
         provider_id: string
         /** @description URL to redirect to after successful login */
         redirect_to?: string | null
-        /** @description OIDC flow. `link` is deprecated and unsupported; it remains available for compatibility. See the [Red Hat documentation](https://docs.redhat.com/en/documentation/automation_orchestrator/2026.8/configure-manage_identity_provider_links). */
         flow?: ('link' | 'test_signin') | null
       }
       header?: never
@@ -938,10 +934,6 @@ export interface operations {
       /** @description Redirect to identity provider or frontend on error */
       302: {
         headers: {
-          /** @description Present only for `flow=link`: Identity linking and transfer are deprecated and unsupported. Existing identity links are unaffected. */
-          'X-API-Deprecation-Notice'?: string
-          /** @description Present only for `flow=link`; links to identity-linking deprecation guidance. */
-          Link?: string
           [name: string]: unknown
         }
         content?: never
@@ -983,13 +975,9 @@ export interface operations {
           'application/json': unknown
         }
       }
-      /** @description Redirect to frontend after successful login or identity-link flow */
+      /** @description Redirect to frontend after successful login */
       302: {
         headers: {
-          /** @description Present for identity-link flows; states that identity linking and transfer are deprecated and unsupported. */
-          'X-API-Deprecation-Notice'?: string
-          /** @description Present for identity-link flows; links to deprecation guidance. */
-          Link?: string
           [name: string]: unknown
         }
         content?: never

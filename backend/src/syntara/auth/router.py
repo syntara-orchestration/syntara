@@ -83,8 +83,6 @@ from syntara.authz.dependencies import get_authz_evaluator
 from syntara.authz.engine import AuthzRequest, authorize
 from syntara.authz.resolver import AUTHENTICATED_GROUP_NAME
 from syntara.core.api_deprecation import (
-    IDENTITY_LINKING_DEPRECATION_DOCS_URL,
-    IDENTITY_LINKING_DEPRECATION_NOTICE,
     add_identity_linking_deprecation_notice,
 )
 from syntara.core.config.base import get_encryption_key, get_settings
@@ -1021,27 +1019,11 @@ async def list_auth_providers(
     description=(
         "Initiates the OIDC authorization code flow. Redirects the user's browser\n"
         "to the identity provider's authorization endpoint.\n\n"
-        "The `flow=link` option is deprecated and unsupported. Existing identity links remain valid. "
-        f"See the [Red Hat documentation]({IDENTITY_LINKING_DEPRECATION_DOCS_URL}) for details.\n\n"
         "This is a public endpoint (no authentication required). On any error it\n"
         "redirects to the frontend login page with an `auth_error` query parameter\n"
         "instead of returning a JSON error response.\n"
     ),
-    responses={
-        302: {
-            "description": "Redirect to identity provider or frontend on error",
-            "headers": {
-                "X-API-Deprecation-Notice": {
-                    "description": f"Present only for `flow=link`: {IDENTITY_LINKING_DEPRECATION_NOTICE}",
-                    "schema": {"type": "string"},
-                },
-                "Link": {
-                    "description": "Present only for `flow=link`; links to identity-linking deprecation guidance.",
-                    "schema": {"type": "string"},
-                },
-            },
-        },
-    },
+    responses={302: {"description": "Redirect to identity provider or frontend on error"}},
 )
 @audit(EventCategory.SECURITY_EVENT)
 async def oidc_authorize(
@@ -1049,15 +1031,7 @@ async def oidc_authorize(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     redirect_to: Annotated[str | None, Query(description="URL to redirect to after successful login")] = None,
-    flow: Annotated[
-        Literal["link", "test_signin"] | None,
-        Query(
-            description=(
-                f"OIDC flow. `link` is deprecated and unsupported; it remains available for compatibility. "
-                f"See the [Red Hat documentation]({IDENTITY_LINKING_DEPRECATION_DOCS_URL})."
-            )
-        ),
-    ] = None,
+    flow: Literal["link", "test_signin"] | None = None,
 ) -> RedirectResponse:
     """Initiate OIDC login by redirecting to the provider's authorization endpoint."""
     origin = _extract_referer_origin(request)
@@ -1691,26 +1665,10 @@ _OIDC_ERR_NO_GROUP_MATCH = (
     description=(
         "Handles the OIDC callback after the user authenticates at the identity provider.\n"
         "Exchanges the authorization code for tokens, validates the ID token,\n"
-        "creates or maps a local user, and establishes a session. When completing a\n"
-        "deprecated identity-link flow, the redirect includes the deprecation notice.\n"
+        "creates or maps a local user, and establishes a session.\n"
     ),
     responses={
-        302: {
-            "description": "Redirect to frontend after successful login or identity-link flow",
-            "headers": {
-                "X-API-Deprecation-Notice": {
-                    "description": (
-                        "Present for identity-link flows; states that identity linking and transfer are "
-                        "deprecated and unsupported."
-                    ),
-                    "schema": {"type": "string"},
-                },
-                "Link": {
-                    "description": "Present for identity-link flows; links to deprecation guidance.",
-                    "schema": {"type": "string"},
-                },
-            },
-        },
+        302: {"description": "Redirect to frontend after successful login"},
         401: {"description": "Authentication failed"},
     },
     response_model=None,

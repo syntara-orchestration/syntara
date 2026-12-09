@@ -23,7 +23,6 @@ from syntara.authz.role_assignment_router import (
 )
 from syntara.authz.services.role_assignment_service import RoleAssignmentService
 from syntara.core.api_deprecation import (
-    IDENTITY_LINKING_DEPRECATION_DOCS_URL,
     add_identity_linking_deprecation_notice,
 )
 from syntara.core.database.session import get_db
@@ -437,29 +436,9 @@ async def list_user_identities(
 @router.post(
     "/{user_id}/identities",
     summary="Attach user identity",
-    description=(
-        "Deprecated and unsupported: attaching an identity moves it between accounts. "
-        "Existing identity links remain valid. "
-        f"See the [Red Hat documentation]({IDENTITY_LINKING_DEPRECATION_DOCS_URL}) for details."
-    ),
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(_identity_attach)],
     operation_id="attach_user_identity",
-    deprecated=True,
-    responses={
-        status.HTTP_201_CREATED: {
-            "headers": {
-                "X-API-Deprecation-Notice": {
-                    "description": "Deprecation notice for identity linking and transfer.",
-                    "schema": {"type": "string"},
-                },
-                "Link": {
-                    "description": "Link to identity linking deprecation guidance.",
-                    "schema": {"type": "string"},
-                },
-            }
-        }
-    },
 )
 @audit(EventCategory.USER_ACTION, event_action="identity_attach", capture_args={"user_id"})
 async def attach_user_identity(
