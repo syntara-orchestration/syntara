@@ -129,7 +129,7 @@ def test_http_request_node(syntara_api: SyntaraApiRegistry):
         activities = {a.activity_id: a for a in (result.activities or [])}
         activity = activities.get("health_check")
         output = activity.output_data if activity is not None else None
-        if hasattr(output, "to_dict"):
+        if output is not None and hasattr(output, "to_dict"):
             output = output.to_dict()
         output_data = output if isinstance(output, dict) else {}
         if not output_data.get("status_code"):
