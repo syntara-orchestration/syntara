@@ -81,6 +81,22 @@ describe('WorkflowsListView', () => {
       await user.click(screen.getByRole('button', { name: 'Import workflow' }))
       expect(onImportWorkflow).toHaveBeenCalledOnce()
     })
+
+    it('does not call onImportWorkflow when import is permission-disabled', async () => {
+      const user = userEvent.setup()
+      const onImportWorkflow = vi.fn()
+      render(
+        <WorkflowsListView
+          {...defaultProps}
+          onImportWorkflow={onImportWorkflow}
+          importWorkflowDisabled
+          importWorkflowTooltip="No permission"
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Import workflow' }))
+      expect(onImportWorkflow).not.toHaveBeenCalled()
+    })
   })
 
   describe('filter empty state', () => {

@@ -100,7 +100,7 @@ export function WorkflowsListView({
                   variant="secondary"
                   icon={<RhUiImportIcon />}
                   isAriaDisabled={importWorkflowDisabled}
-                  onClick={onImportWorkflow}
+                  onClick={importWorkflowDisabled ? undefined : onImportWorkflow}
                 >
                   Import workflow
                 </Button>

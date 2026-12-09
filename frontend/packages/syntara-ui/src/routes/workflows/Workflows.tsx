@@ -102,7 +102,12 @@ function WorkflowsPageToolbar({
     <>
       {showImportWorkflow && (
         <DisabledWithTooltip isDisabled={!canCreate} content={createTooltip}>
-          <Button variant="secondary" icon={<RhUiImportIcon />} isAriaDisabled={!canCreate} onClick={onImportClick}>
+          <Button
+            variant="secondary"
+            icon={<RhUiImportIcon />}
+            isAriaDisabled={!canCreate}
+            onClick={canCreate ? onImportClick : undefined}
+          >
             Import workflow
           </Button>
         </DisabledWithTooltip>
