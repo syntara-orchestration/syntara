@@ -1013,10 +1013,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     def _runs_on_execution_plane(self, node: ActivityNode) -> bool:
         """Return whether this node is dispatched to the Execution Plane.
 
-        AAP workflow nodes dispatch to the Execution Plane only on the
-        post-patch path with the catalog flag enabled; pre-patch replays
-        and opted-out executions keep the in-process executor and its
-        cancellation semantics.
+        AAP workflow nodes are dispatched only on the post-patch path with
+        their catalog flag enabled; AAP job-template nodes always use EP.
         """
         return _ep_supported_node_type(node.type, self._runtime_settings)
 
@@ -1562,9 +1560,6 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     # Approval is NOT in this map — it needs custom args and routing logic.
     _EXECUTOR_ACTIVITY_MAP: ClassVar[dict[str, str]] = {
         NodeType.AAP_JOB_TEMPLATE: ActivityName.AAP_JOB_TEMPLATE,
-        # Legacy in-process default so pre-patch histories replay unchanged;
-        # new executions dispatch to the Execution Plane activity through
-        # _resolve_executor_activity_name's patch-gated override.
         NodeType.AAP_WORKFLOW_JOB_TEMPLATE: ActivityName.AAP_WORKFLOW_JOB_TEMPLATE,
         NodeType.HTTP_REQUEST: ActivityName.HTTP_REQUEST,
         NodeType.INTERNAL_ACTIVITY: ActivityName.INTERNAL_ACTIVITY,
@@ -1586,9 +1581,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         activity_name: str | None = None,
     ) -> dict[str, Any]:
         """Execute an executor node via the activity map."""
-        if activity_name is None:
-            activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
-        if not activity_name:
+        resolved_activity_name = activity_name or self._EXECUTOR_ACTIVITY_MAP.get(node_type)
+        if not resolved_activity_name:
             message = f"Unknown executor type: {node_type}"
             raise ApplicationError(message, type="ConfigError", non_retryable=True)
         args: list[Any] = [resolved_parameters, outputs]
@@ -1610,7 +1604,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         return cast(
             "dict[str, Any]",
             await workflow.execute_activity(
-                activity_name,
+                resolved_activity_name,
                 args=args,
                 activity_id=loop_body_temporal_activity_id(node.id, self.loop_body_map, self.node_control_data),
                 start_to_close_timeout=timedelta(seconds=timeout_seconds),
@@ -2422,7 +2416,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         return None
 
     def _executor_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
-        """Return the trailing positional arguments for a node's activity."""
+        """Build activity arguments that depend on the executor node type."""
+        if node_type == NodeType.AAP_JOB_TEMPLATE:
+            # Keep the prior argument layout so scheduled and replayed AAP activities remain compatible.
+            return [self.execution_id, self._created_by_user_id]
         if _ep_supported_node_type(node_type, self._runtime_settings):
             extra_args: list[Any] = [self.execution_id, node_id]
             if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
@@ -2435,6 +2432,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if node_type == NodeType.AGENTIC:
             return [self.execution_id, self.request_id, self._project_id, self._created_by_user_id]
         return None
+
+    def _executor_activity_extra_args(self, node_type: str, node_id: str) -> list[Any] | None:
+        """Return executor arguments using the name introduced by AAP dispatch."""
+        return self._executor_extra_args(node_type, node_id)
 
     async def _dispatch_node_to_executor(
         self,

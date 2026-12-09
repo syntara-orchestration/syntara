@@ -23,6 +23,7 @@ from syntara.execution_plane.commands.completion import CompletionCommandHandler
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError, CommandResourceStateReason
 from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
+from syntara.execution_plane.commands.partial_result import PartialResult
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import aap_workflow_result as aap_result_module
@@ -379,6 +380,144 @@ async def test_completion_rejects_service_principal_without_callback_role(callba
     assert response.status_code == 403
     authorize.assert_awaited_once()
     temporal.complete_async_activity.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_partial_result_records_temporal_heartbeat_and_authorizes_partial_result(callback, monkeypatch):
+    app, temporal, activity_rows, _ = callback
+    activity_rows.first.return_value = (
+        "workflow-id",
+        "activity-id",
+        ActivityStatus.RUNNING,
+    )
+    temporal.get_async_activity_heartbeat_details.return_value = {}
+    temporal.heartbeat_async_activity.return_value = True
+    authorize = AsyncMock()
+    authorize.return_value.allowed = True
+    monkeypatch.setattr(bridge, "authorize", authorize)
+
+    message = PartialResult(
+        work_item_id=uuid4(),
+        attempt_generation=4,
+        invocation_id="invoke-4",
+        sequence=2,
+        is_last=True,
+        data={"complete_percentage": 75},
+    ).to_message(
+        source_id="execution-plane",
+        destination_id="syntara-orchestration",
+        client_id="syntara-orchestration",
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["message_id"] == str(message.message_id)
+    assert response.json()["received"] is True
+    assert authorize.await_args.args[2].action == "partial-result"
+    temporal.heartbeat_async_activity.assert_awaited_once_with(
+        temporal_workflow_id="workflow-id",
+        activity_id="activity-id",
+        details={
+            "stop_monitor": True,
+            "partial_output": {"complete_percentage": 75},
+            "partial_result_attempt_generation": 4,
+            "partial_result_invocation_id": "invoke-4",
+            "partial_result_sequence": 2,
+        },
+    )
+
+
+@pytest.mark.asyncio
+async def test_partial_result_acknowledges_duplicate_sequence_without_heartbeating(callback):
+    app, temporal, activity_rows, _ = callback
+    activity_rows.first.return_value = (
+        "workflow-id",
+        "activity-id",
+        ActivityStatus.RUNNING,
+    )
+    temporal.get_async_activity_heartbeat_details.return_value = {
+        "partial_result_attempt_generation": 4,
+        "partial_result_invocation_id": "invoke-4",
+        "partial_result_sequence": 2,
+        "stop_monitor": False,
+    }
+    message = PartialResult(
+        work_item_id=uuid4(),
+        attempt_generation=4,
+        invocation_id="invoke-4",
+        sequence=2,
+        is_last=False,
+        data={"complete_percentage": 50},
+    ).to_message(
+        source_id="execution-plane",
+        destination_id="syntara-orchestration",
+        client_id="syntara-orchestration",
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["message_id"] == str(message.message_id)
+    temporal.heartbeat_async_activity.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_partial_result_rejects_invalid_payload_before_dispatch(callback):
+    app, temporal, _, _ = callback
+    body = (
+        PartialResult(
+            work_item_id=uuid4(),
+            attempt_generation=4,
+            invocation_id="invoke-4",
+            sequence=2,
+            is_last=False,
+            data={"complete_percentage": 50},
+        )
+        .to_message(
+            source_id="execution-plane",
+            destination_id="syntara-orchestration",
+            client_id="syntara-orchestration",
+        )
+        .model_dump(mode="json")
+    )
+    body["command"]["payload"]["sequence"] = 0
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=body)
+
+    assert response.status_code == 422
+    temporal.heartbeat_async_activity.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_partial_result_rejects_non_object_data(callback):
+    app, temporal, _, _ = callback
+    body = (
+        PartialResult(
+            work_item_id=uuid4(),
+            attempt_generation=4,
+            invocation_id="invoke-4",
+            sequence=2,
+            is_last=False,
+            data={"complete_percentage": 50},
+        )
+        .to_message(
+            source_id="execution-plane",
+            destination_id="syntara-orchestration",
+            client_id="syntara-orchestration",
+        )
+        .model_dump(mode="json")
+    )
+    body["command"]["payload"]["data"] = []
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=body)
+
+    assert response.status_code == 422
+    temporal.heartbeat_async_activity.assert_not_awaited()
 
 
 @pytest.mark.asyncio

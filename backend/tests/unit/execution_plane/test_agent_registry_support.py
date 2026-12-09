@@ -91,18 +91,19 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     class Statement:
         def __init__(self) -> None:
             self.excluded = SimpleNamespace(
+                integration_type_id="excluded-integration-type-id",
+                credential_recipe_id="excluded-credential-recipe-id",
                 step_identity="excluded-step-identity",
                 node_type="excluded-node-type",
                 manifest="excluded-manifest",
                 resolved_execution="excluded-resolved-execution",
                 image_reference="excluded-image-reference",
-                integration_type_id="excluded-integration-type-id",
                 updated_at="excluded-updated-at",
             )
-            self.rows: list[dict[str, Any]] = []
+            self.rows: object = None
             self.upsert: dict[str, Any] = {}
 
-        def values(self, rows: list[dict[str, Any]]) -> Statement:
+        def values(self, rows: object) -> Statement:
             self.rows = rows
             return self
 
@@ -130,12 +131,21 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
 
     # The seeder upserts integration types, credential recipes, then plugin Actions.
     assert len(statements) == 3
-    integration_statement, recipe_statement, statement = statements
+    integration_statement, recipe_statement, plugin_statement = statements
+    assert isinstance(integration_statement.rows, list)
+    assert isinstance(recipe_statement.rows, list)
+    assert isinstance(plugin_statement.rows, list)
     assert [row["integration_type_id"] for row in integration_statement.rows] == ["syntara.aap"]
     assert [row["credential_recipe_id"] for row in recipe_statement.rows] == ["syntara.aap.credential"]
 
-    assert {row["name"] for row in statement.rows} == {"script-python", "script-bash", "ao-task-agent", "aap-wf"}
-    by_name = {row["name"]: row for row in statement.rows}
+    assert {row["name"] for row in plugin_statement.rows} == {
+        "script-python",
+        "script-bash",
+        "ao-task-agent",
+        "aap-wf",
+        "aap-job",
+    }
+    by_name = {row["name"]: row for row in plugin_statement.rows}
     assert by_name["script-python"]["image_reference"] == "registry.example/python@sha256:" + "b" * 64
     assert by_name["script-bash"]["resolved_execution"] is None
     assert by_name["ao-task-agent"]["image_reference"] == "registry.example/agent@sha256:" + "a" * 64
@@ -143,10 +153,9 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
         "syntara.ao-task-agent.ao-task-agent"
     )
     assert by_name["aap-wf"]["resolved_execution"] is None
-    assert statement.upsert["set_"]["resolved_execution"] == "excluded-resolved-execution"
-    for seeded_statement in statements:
-        session.exec.assert_any_await(seeded_statement)
-    assert session.exec.await_count == 3
+    assert by_name["aap-job"]["image_reference"] == "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel"
+    assert plugin_statement.upsert["set_"]["resolved_execution"] == "excluded-resolved-execution"
+    assert [call.args[0] for call in session.exec.await_args_list] == statements
     session.commit.assert_awaited_once()
 
 

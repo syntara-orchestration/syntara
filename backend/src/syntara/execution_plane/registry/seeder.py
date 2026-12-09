@@ -63,6 +63,15 @@ _PLUGIN_SEEDS = (
         "quay.io/aap/ansible-automation-platform/ao-aap-wf-rhel9:devel",
         None,
     ),
+    (
+        "aap-job",
+        NodeType.AAP_JOB_TEMPLATE,
+        "syntara.aap-job.aap-job",
+        "aap-job.yaml",
+        "RELATED_IMAGE_AO_AAP_JOB",
+        "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel",
+        None,
+    ),
 )
 
 # (integration_type_id, manifest name, filename)

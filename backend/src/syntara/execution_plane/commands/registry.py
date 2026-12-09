@@ -11,6 +11,10 @@ from syntara.execution_plane.commands.credentials import (
     CredentialResolveClusterCommandHandler,
     CredentialResolveWorkloadCommandHandler,
 )
+from syntara.execution_plane.commands.partial_result_handler import (
+    PARTIAL_RESULT_DEFINITION,
+    PartialResultCommandHandler,
+)
 
 
 def build_ao_registry() -> CommandRegistry[AOCommandContext]:
@@ -35,4 +39,5 @@ def build_ao_registry() -> CommandRegistry[AOCommandContext]:
         catalog.definition("credential.resolve.workload", 1),
         CredentialResolveWorkloadCommandHandler(),
     )
+    registry.register(PARTIAL_RESULT_DEFINITION, PartialResultCommandHandler())
     return registry

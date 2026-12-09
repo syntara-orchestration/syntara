@@ -13,8 +13,12 @@ import re
 # polling and push a SyntheticActivityStarted event.
 # HEARTBEAT_PARTIAL_OUTPUT_KEY: optional dict of early output data to persist
 # to the DB before the activity completes (e.g. job_id, job_url).
+# The partial-result identity keys fence duplicate and stale Execution Plane snapshots.
 HEARTBEAT_STOP_MONITOR = "stop_monitor"
 HEARTBEAT_PARTIAL_OUTPUT_KEY = "partial_output"
+HEARTBEAT_PARTIAL_RESULT_ATTEMPT_GENERATION_KEY = "partial_result_attempt_generation"
+HEARTBEAT_PARTIAL_RESULT_INVOCATION_ID_KEY = "partial_result_invocation_id"
+HEARTBEAT_PARTIAL_RESULT_SEQUENCE_KEY = "partial_result_sequence"
 
 # Default retryable HTTP status codes (whitelist approach).
 # Only transient errors that typically self-resolve belong here.
