@@ -73,7 +73,7 @@ def _is_loopback(hostname: str) -> bool:
     return addr == _LOOPBACK_V6
 
 
-def _parse_and_validate(url: str, *, label: str, allow_http: bool) -> ParseResult:
+def _parse_and_validate(url: str, *, label: str, allow_http: bool, allow_loopback_http: bool = True) -> ParseResult:
     """Parse a URL and validate scheme and hostname."""
     url = url.strip() if url else ""
     if not url:
@@ -87,7 +87,7 @@ def _parse_and_validate(url: str, *, label: str, allow_http: bool) -> ParseResul
         raise ValueError(msg)
 
     effective_allow_http = allow_http
-    if not effective_allow_http and parsed.hostname and _is_loopback(parsed.hostname):
+    if allow_loopback_http and not effective_allow_http and parsed.hostname and _is_loopback(parsed.hostname):
         effective_allow_http = True
 
     allowed = _ALLOWED_SCHEMES if effective_allow_http else _HTTPS_ONLY
@@ -103,7 +103,7 @@ def _parse_and_validate(url: str, *, label: str, allow_http: bool) -> ParseResul
     return parsed
 
 
-def validate_host_url(url: str, *, allow_http: bool = False) -> str:
+def validate_host_url(url: str, *, allow_http: bool = False, allow_loopback_http: bool = True) -> str:
     """Validate and normalize a host URL to scheme://hostname[:port].
 
     Rejects URLs containing paths, query strings, or fragments to prevent
@@ -112,6 +112,9 @@ def validate_host_url(url: str, *, allow_http: bool = False) -> str:
     Args:
         url: The URL to validate.
         allow_http: If True, allow http:// scheme. Default requires https://.
+        allow_loopback_http: If False, loopback hosts must use https even when
+            ``allow_http`` is False. Integration types that always require TLS
+            (e.g. OpenShift) pass False here.
 
     Returns:
         Normalized URL as ``scheme://hostname[:port]`` (port omitted if default).
@@ -120,7 +123,12 @@ def validate_host_url(url: str, *, allow_http: bool = False) -> str:
         ValueError: If the URL contains disallowed components or an invalid scheme.
 
     """
-    parsed = _parse_and_validate(url, label="Host URL", allow_http=allow_http)
+    parsed = _parse_and_validate(
+        url,
+        label="Host URL",
+        allow_http=allow_http,
+        allow_loopback_http=allow_loopback_http,
+    )
     _check_disallowed_components(parsed, label="Host URL")
     return _normalize_host(parsed)
 
