@@ -439,6 +439,19 @@ describe('Integrations Component', () => {
       expect(routerTestState.navigate).not.toHaveBeenCalled()
     })
 
+    it('omits edit href when the user cannot update integrations', async () => {
+      const user = userEvent.setup()
+      mockPermissions.canUpdate = false
+      render(<Integrations />, { wrapper })
+
+      const actionButtons = screen.getAllByRole('button', { name: /^Actions for /i })
+      await user.click(actionButtons[0])
+
+      const editItem = await screen.findByRole('menuitem', { name: /edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
+      expect(editItem).not.toHaveAttribute('href')
+    })
+
     it('opens validate dialog when validate action is clicked', async () => {
       const user = userEvent.setup()
       render(<Integrations />, { wrapper })

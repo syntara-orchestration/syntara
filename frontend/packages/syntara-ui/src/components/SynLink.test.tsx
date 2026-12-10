@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { RhUiEditIcon } from '@patternfly/react-icons'
+
 import { SynLink } from './SynLink'
 
 describe('SynLink', () => {
@@ -49,6 +51,27 @@ describe('SynLink', () => {
     const link = screen.getByRole('link', { name: 'Edit integration' })
     expect(link).toHaveAttribute('href', '/configuration/integrations/1/edit')
     expect(link).not.toHaveClass('pf-v6-c-button')
+  })
+
+  it('forwards type to the anchor when asMenuItem is true', () => {
+    render(
+      <SynLink to="/path" asMenuItem type="button">
+        Menu action
+      </SynLink>
+    )
+
+    expect(screen.getByRole('link', { name: 'Menu action' })).toHaveAttribute('type', 'button')
+  })
+
+  it('renders icon and respects isAriaDisabled on the button-styled link', () => {
+    render(
+      <SynLink to="/path" icon={<RhUiEditIcon aria-hidden />} isAriaDisabled>
+        Edit
+      </SynLink>
+    )
+
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('aria-disabled', 'true')
+    expect(document.querySelector('svg')).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {

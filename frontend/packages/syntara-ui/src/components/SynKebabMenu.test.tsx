@@ -83,6 +83,20 @@ describe('SynKebabMenu', () => {
     expect(actions[0].onClick).toHaveBeenCalledOnce()
   })
 
+  it('closes the menu after choosing a router href action', async () => {
+    const user = userEvent.setup()
+    const wrapper = createTestRouter('/')
+    const actions: KebabAction[] = [{ key: 'edit', title: 'Edit integration', href: '/edit' }]
+    render(<SynKebabMenu actions={actions} aria-label="Actions for integration" />, { wrapper })
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for integration' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit integration' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Actions for integration', expanded: false })).toBeInTheDocument()
+    })
+  })
+
   it('navigates href actions with the app router without a document reload', async () => {
     const user = userEvent.setup()
     const onClick = vi.fn()
