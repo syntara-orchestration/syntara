@@ -19,7 +19,7 @@ from temporalio.worker import WorkflowInboundInterceptor
 _TEST_KEY = os.urandom(32)
 
 
-_DEFAULT_ARGS: list[Any] = [{"schema_version": "2.0.0"}, "exec-1", "trigger_manual"]
+_DEFAULT_ARGS: list[Any] = [{"schema_version": "2.1.0"}, "exec-1", "trigger_manual"]
 
 
 def _fingerprint(args: Sequence[Any]) -> str:

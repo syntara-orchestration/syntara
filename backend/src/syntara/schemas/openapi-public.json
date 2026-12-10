@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -9725,7 +9725,8 @@
                   "enum": [
                     "user",
                     "group",
-                    "service_account"
+                    "service_account",
+                    "service"
                   ]
                 },
                 {
@@ -14675,7 +14676,8 @@
                         "mcp_server",
                         "llm_provider",
                         "ansible_automation_platform",
-                        "kafka"
+                        "kafka",
+                        "openshift"
                       ],
                       "type": "string"
                     },
@@ -14695,7 +14697,8 @@
                             "mcp_server",
                             "llm_provider",
                             "ansible_automation_platform",
-                            "kafka"
+                            "kafka",
+                            "openshift"
                           ],
                           "type": "string"
                         },
@@ -15568,7 +15571,7 @@
       },
       "patch": {
         "summary": "Update integration",
-        "description": "Update an integration.",
+        "description": "Update an integration.\n\nOpenShift updates to cluster-synchronized fields require Execution Plane acceptance\nbefore persistence. A protected default cluster returns 409; unavailability returns\n503. Both failures leave the integration unchanged.",
         "operationId": "update_integration",
         "tags": [
           "Integrations"
@@ -15727,6 +15730,26 @@
                   "detail": "An unexpected error occurred",
                   "code": "INTERNAL_ERROR",
                   "retryable": true
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Execution Plane rejected the command or returned an invalid response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Execution Plane unavailable; the integration update was not saved",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
                 }
               }
             }
@@ -15915,6 +15938,40 @@
                   "title": "Too Many Requests",
                   "detail": "Rate limit exceeded. Try again in 60 seconds.",
                   "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/provider-error",
+                  "title": "Provider Error",
+                  "detail": "An upstream provider rejected the request or returned an invalid response",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/service-unavailable",
+                  "title": "Service Unavailable",
+                  "detail": "The service is temporarily unavailable. Try again later",
+                  "code": "SERVICE_UNAVAILABLE",
                   "retryable": true
                 }
               }
@@ -20939,6 +20996,40 @@
                   "code": "VALIDATION_ERROR",
                   "retryable": false,
                   "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/provider-error",
+                  "title": "Provider Error",
+                  "detail": "An upstream provider rejected the request or returned an invalid response",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/service-unavailable",
+                  "title": "Service Unavailable",
+                  "detail": "The service is temporarily unavailable. Try again later",
+                  "code": "SERVICE_UNAVAILABLE",
+                  "retryable": true
                 }
               }
             }
@@ -38857,6 +38948,40 @@
               }
             }
           },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/provider-error",
+                  "title": "Provider Error",
+                  "detail": "An upstream provider rejected the request or returned an invalid response",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/service-unavailable",
+                  "title": "Service Unavailable",
+                  "detail": "The service is temporarily unavailable. Try again later",
+                  "code": "SERVICE_UNAVAILABLE",
+                  "retryable": true
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -42320,7 +42445,7 @@
           "type": {
             "type": "string",
             "title": "Type",
-            "description": "Activity type (script, approval, agentic, etc.)"
+            "description": "Activity type (script_python, script_bash, approval, agentic, etc.)"
           }
         }
       },
@@ -44297,7 +44422,8 @@
                 "enum": [
                   "user",
                   "group",
-                  "service_account"
+                  "service_account",
+                  "service"
                 ]
               },
               {
@@ -46685,7 +46811,8 @@
         "enum": [
           "mcp_server",
           "llm_provider",
-          "ansible_automation_platform"
+          "ansible_automation_platform",
+          "openshift"
         ],
         "title": "IntegrationType",
         "description": "Type of external integration."
@@ -46979,6 +47106,9 @@
               },
               {
                 "$ref": "#/components/schemas/AAPConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/OpenShiftConfiguration"
               }
             ],
             "title": "Configuration",
@@ -46988,7 +47118,8 @@
               "mapping": {
                 "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
-                "mcp_server": "#/components/schemas/MCPServerConfigurationInput"
+                "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
+                "openshift": "#/components/schemas/OpenShiftConfiguration"
               }
             }
           },
@@ -47210,6 +47341,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/AAPConfiguration"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OpenShiftConfiguration"
                   }
                 ],
                 "discriminator": {
@@ -47217,7 +47351,8 @@
                   "mapping": {
                     "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
                     "llm_provider": "#/components/schemas/LLMProviderConfiguration",
-                    "mcp_server": "#/components/schemas/MCPServerConfigurationInput"
+                    "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
+                    "openshift": "#/components/schemas/OpenShiftConfiguration"
                   }
                 }
               },
@@ -47298,7 +47433,8 @@
               "mapping": {
                 "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
-                "ansible_automation_platform": "#/components/schemas/AAPConfiguration"
+                "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
+                "openshift": "#/components/schemas/OpenShiftConfiguration"
               }
             },
             "oneOf": [
@@ -47310,6 +47446,9 @@
               },
               {
                 "$ref": "#/components/schemas/AAPConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/OpenShiftConfiguration"
               }
             ],
             "title": "Configuration"
@@ -47451,6 +47590,9 @@
               },
               {
                 "$ref": "#/components/schemas/AAPConfiguration"
+              },
+              {
+                "$ref": "#/components/schemas/OpenShiftConfiguration"
               }
             ],
             "title": "Configuration",
@@ -47460,7 +47602,8 @@
               "mapping": {
                 "ansible_automation_platform": "#/components/schemas/AAPConfiguration",
                 "llm_provider": "#/components/schemas/LLMProviderConfiguration",
-                "mcp_server": "#/components/schemas/MCPServerConfigurationInput"
+                "mcp_server": "#/components/schemas/MCPServerConfigurationInput",
+                "openshift": "#/components/schemas/OpenShiftConfiguration"
               }
             }
           },
@@ -47605,7 +47748,7 @@
           "allow_http": {
             "type": "boolean",
             "title": "Allow Http",
-            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
             "default": false
           },
           "insecure_skip_tls_verify": {
@@ -47675,7 +47818,7 @@
           "allow_http": {
             "type": "boolean",
             "title": "Allow Http",
-            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
             "default": false
           },
           "insecure_skip_tls_verify": {
@@ -47722,7 +47865,7 @@
           "allow_http": {
             "type": "boolean",
             "title": "Allow Http",
-            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
             "default": false
           },
           "insecure_skip_tls_verify": {
@@ -47765,7 +47908,7 @@
           "allow_http": {
             "type": "boolean",
             "title": "Allow Http",
-            "description": "Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
             "default": false
           },
           "insecure_skip_tls_verify": {
@@ -47826,6 +47969,47 @@
         ],
         "title": "KafkaConfiguration",
         "description": "Configuration for a Kafka cluster integration.\n\nBroker addresses live here. SASL_SSL uses the username and password on\nthe linked Kafka credential. SSL can use an mTLS Client Identity when\nbroker certificate verification is enabled. SSL without a client identity\nand explicitly opted-in PLAINTEXT allow an omitted credential."
+      },
+      "OpenShiftConfiguration": {
+        "description": "Non-secret connection settings for an OpenShift cluster.",
+        "additionalProperties": false,
+        "properties": {
+          "integration_type": {
+            "type": "string",
+            "const": "openshift",
+            "default": "openshift",
+            "title": "Integration Type"
+          },
+          "base_url": {
+            "type": "string",
+            "format": "uri",
+            "title": "Base Url",
+            "description": "OpenShift Kubernetes API URL"
+          },
+          "allow_http": {
+            "type": "boolean",
+            "title": "Allow Http",
+            "description": "Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.",
+            "default": false
+          },
+          "insecure_skip_tls_verify": {
+            "type": "boolean",
+            "title": "Insecure Skip Tls Verify",
+            "description": "Disable TLS certificate verification for connections to this integration.",
+            "default": false
+          },
+          "ca_certificate": {
+            "type": "string",
+            "title": "Ca Certificate",
+            "description": "PEM-encoded CA certificate required to trust the OpenShift API's TLS connections."
+          }
+        },
+        "required": [
+          "ca_certificate",
+          "base_url"
+        ],
+        "title": "OpenShiftConfiguration",
+        "type": "object"
       },
       "DiscoveredLLMModel": {
         "description": "A model discovered from an LLM provider.",
@@ -53033,7 +53217,8 @@
           "http_request",
           "kafka_publish",
           "internal_activity",
-          "script"
+          "script_python",
+          "script_bash"
         ]
       },
       "CurrentActivity": {
@@ -54642,7 +54827,10 @@
         "properties": {
           "schema_version": {
             "type": "string",
-            "const": "2.0.0",
+            "enum": [
+              "2.0.0",
+              "2.1.0"
+            ],
             "title": "Schema Version",
             "description": "Schema version that this workflow definition conforms to"
           },
@@ -54696,7 +54884,10 @@
                   "$ref": "#/components/schemas/AgenticNode"
                 },
                 {
-                  "$ref": "#/components/schemas/ScriptNode"
+                  "$ref": "#/components/schemas/PythonScriptNode"
+                },
+                {
+                  "$ref": "#/components/schemas/BashScriptNode"
                 },
                 {
                   "$ref": "#/components/schemas/ApprovalNode"
@@ -54728,7 +54919,8 @@
                   "converge": "#/components/schemas/ConvergeNode",
                   "http_request": "#/components/schemas/HTTPRequestNode",
                   "loop": "#/components/schemas/LoopNode",
-                  "script": "#/components/schemas/ScriptNode",
+                  "script_python": "#/components/schemas/PythonScriptNode",
+                  "script_bash": "#/components/schemas/BashScriptNode",
                   "switch": "#/components/schemas/SwitchNode",
                   "wait": "#/components/schemas/WaitNode",
                   "kafka_publish": "#/components/schemas/KafkaPublishNode"
@@ -55119,7 +55311,7 @@
         "title": "AgenticNode",
         "description": "Agentic executor node."
       },
-      "ScriptNode": {
+      "PythonScriptNode": {
         "properties": {
           "id": {
             "type": "string",
@@ -55181,11 +55373,11 @@
           },
           "type": {
             "type": "string",
-            "const": "script",
+            "const": "script_python",
             "title": "Type"
           },
           "parameters": {
-            "$ref": "#/components/schemas/ScriptExecutorParameters"
+            "$ref": "#/components/schemas/PythonScriptExecutorParameters"
           },
           "settings": {
             "anyOf": [
@@ -55205,8 +55397,97 @@
           "type",
           "parameters"
         ],
-        "title": "ScriptNode",
-        "description": "Script executor node."
+        "title": "PythonScriptNode",
+        "description": "Python script executor node."
+      },
+      "BashScriptNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "title": "Id",
+            "description": "Unique identifier for the node within the workflow"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Human-readable name for the node"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Human-readable description of the node purpose"
+          },
+          "outputs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outputs",
+            "description": "Output extraction mapping"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodePosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional UI position hint"
+          },
+          "type": {
+            "type": "string",
+            "const": "script_bash",
+            "title": "Type"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/BashScriptExecutorParameters"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeSettingsNoRetry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "parameters"
+        ],
+        "title": "BashScriptNode",
+        "description": "Bash script executor node."
       },
       "ApprovalNode": {
         "properties": {
@@ -55771,6 +56052,15 @@
             "title": "Credential Id",
             "description": "Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list."
           },
+          "credential_bindings": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/CredentialBinding"
+            },
+            "title": "Credential Bindings",
+            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
+          },
           "integration_id": {
             "anyOf": [
               {
@@ -56055,6 +56345,15 @@
             "title": "Credential Id",
             "description": "Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list."
           },
+          "credential_bindings": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/CredentialBinding"
+            },
+            "title": "Credential Bindings",
+            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
+          },
           "integration_id": {
             "anyOf": [
               {
@@ -56270,6 +56569,15 @@
             ],
             "title": "Credential Id",
             "description": "Syntara credential UUID for authentication or Secret URL."
+          },
+          "credential_bindings": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/CredentialBinding"
+            },
+            "title": "Credential Bindings",
+            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
           }
         },
         "type": "object",
@@ -56320,6 +56628,15 @@
             ],
             "title": "Credential Id",
             "description": "Syntara credential UUID for LLM provider authentication"
+          },
+          "credential_bindings": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/CredentialBinding"
+            },
+            "title": "Credential Bindings",
+            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
           },
           "file_ids": {
             "items": {
@@ -56415,10 +56732,75 @@
         "title": "IntegrationConnectionConfig",
         "description": "Execution credential override for one integration.\n\n\nWhen included in AgenticExecutorParameters.integration_connections, this credential\n\nis used for calls against that integration instead of the integration's\n\nmanagement credential."
       },
-      "ScriptExecutorParameters": {
+      "CredentialBinding": {
         "properties": {
-          "language": {
-            "$ref": "#/components/schemas/ScriptLanguage"
+          "credential_recipe_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "title": "Credential Recipe Id",
+            "description": "Qualified credential recipe identifier requested by the workload."
+          },
+          "credential_ref": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Credential Ref",
+            "description": "Syntara credential selected for the credential recipe."
+          }
+        },
+        "type": "object",
+        "required": [
+          "credential_recipe_id",
+          "credential_ref"
+        ],
+        "title": "CredentialBinding",
+        "description": "Recipe-to-credential mapping for a workflow node."
+      },
+      "ExecutionTargetProfile": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "execution_target",
+            "title": "Type"
+          },
+          "execution_target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Execution Target Id",
+            "description": "UUID of the Execution Plane execution target selected for this workload."
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "execution_target_id"
+        ],
+        "title": "ExecutionTargetProfile",
+        "description": "Execution Plane profile that selects a specific Execution Target."
+      },
+      "PythonScriptExecutorParameters": {
+        "properties": {
+          "execution_profile": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExecutionTargetProfile"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "execution_target": "#/components/schemas/ExecutionTargetProfile"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Profile",
+            "description": "Execution Plane placement profile for this workload."
           },
           "code": {
             "type": "string",
@@ -56433,15 +56815,80 @@
             "type": "object",
             "title": "Environment",
             "description": "Environment variables"
+          },
+          "credential_bindings": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/CredentialBinding"
+            },
+            "title": "Credential Bindings",
+            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
-          "language",
           "code"
         ],
-        "title": "ScriptExecutorParameters",
-        "description": "Parameters for script executor."
+        "title": "PythonScriptExecutorParameters",
+        "description": "Parameters for Python script executor."
+      },
+      "BashScriptExecutorParameters": {
+        "properties": {
+          "execution_profile": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExecutionTargetProfile"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "execution_target": "#/components/schemas/ExecutionTargetProfile"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Profile",
+            "description": "Execution Plane placement profile for this workload."
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Code",
+            "description": "Script code to execute"
+          },
+          "environment": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Environment",
+            "description": "Environment variables"
+          },
+          "credential_bindings": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/CredentialBinding"
+            },
+            "title": "Credential Bindings",
+            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "BashScriptExecutorParameters",
+        "description": "Parameters for Bash script executor."
       },
       "ApprovalNodeParameters": {
         "properties": {
@@ -56456,6 +56903,15 @@
             ],
             "title": "Credential Id",
             "description": "Syntara credential UUID"
+          },
+          "credential_bindings": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/components/schemas/CredentialBinding"
+            },
+            "title": "Credential Bindings",
+            "description": "Host-side recipe-to-credential bindings for Execution Plane dispatch."
           },
           "approver_users": {
             "anyOf": [
@@ -56896,7 +57352,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "NodeSettingsNoRetry",
-        "description": "Settings with disabled, continue_on_failure, and timeout (script, agentic, approval)."
+        "description": "Settings with disabled, continue_on_failure, and timeout (script types, agentic, approval)."
       },
       "NodeSettingsFull": {
         "properties": {
@@ -57037,15 +57493,6 @@
         ],
         "title": "HTTPMethod",
         "description": "Supported HTTP methods for API requests."
-      },
-      "ScriptLanguage": {
-        "type": "string",
-        "enum": [
-          "bash",
-          "python"
-        ],
-        "title": "ScriptLanguage",
-        "description": "Supported script languages for script executor."
       },
       "ConvergeStrategy": {
         "type": "string",

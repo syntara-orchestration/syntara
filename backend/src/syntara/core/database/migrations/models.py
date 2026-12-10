@@ -26,6 +26,11 @@ from syntara.eventstreams.models.consumer_worker import EventConsumerWorker
 from syntara.eventstreams.models.handoff import EventSourceHandoff
 from syntara.eventstreams.models.source import EventSubscriptionSource
 from syntara.eventstreams.models.subscription import EventSubscription
+from syntara.execution_plane.registry.models import (
+    ExecutionPlaneCredentialRecipe,
+    ExecutionPlaneIntegrationType,
+    ExecutionPlanePlugin,
+)
 from syntara.files.models import FileMetadata
 from syntara.identity_providers.models.identity_provider import IdentityProvider
 from syntara.identity_providers.models.idp_group_mapping import IdpGroupMappingEntry
@@ -89,4 +94,7 @@ ALL_MODELS = [
     EventConsumerWorker,
     EventSourceHandoff,
     KafkaPartitionInitialPosition,
+    ExecutionPlanePlugin,
+    ExecutionPlaneIntegrationType,
+    ExecutionPlaneCredentialRecipe,
 ]
