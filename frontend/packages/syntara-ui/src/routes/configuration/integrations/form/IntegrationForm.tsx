@@ -28,8 +28,8 @@ import { useAlerts } from '../../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../../utils/apiErrors'
 import { detachPromise } from '../../../../utils/detachPromise'
 import { useDocLink } from '../../../../utils/docs/useDocLink'
+import { CA_CERTIFICATE_REQUIRED_MESSAGE } from '../caCertificate'
 import {
-  getIntegrationCredentialLabel,
   getKafkaCredentialCompatibilityError,
   getKafkaTlsMode,
   isIntegrationCredentialRequired,
@@ -48,6 +48,7 @@ import {
   type IntegrationFormData,
 } from './integrationFormSchema'
 import { useCreateIntegration } from './useCreateIntegration'
+import { useOpenShiftIntegrationExists } from './useOpenShiftIntegrationExists'
 import styles from './WizardSteps.module.css'
 
 type DiscoverResult = IntegrationsAPI.components['schemas']['DiscoverResult']
@@ -69,6 +70,12 @@ type WizardNavFooterProps = Readonly<{
   hasCredentialError: boolean
   onDetailsStepValidated: () => void
 }>
+
+function getCredentialStepName(isOpenShift: boolean, integrationTypeValue: string): string {
+  if (isOpenShift) return 'Authentication'
+  if (integrationTypeValue === IntegrationTypeEnum.KAFKA) return 'Health check credential'
+  return 'Connection credential'
+}
 
 function WizardNavFooter({
   trigger,
@@ -220,7 +227,10 @@ function useDiscoverConnection(getValues: () => IntegrationFormData, integration
     resetTestState()
 
     const isLLMType = values.integration_type === IntegrationTypeEnum.LLM_PROVIDER
-    const configuration = toApiConfiguration(values.configuration)
+    const configuration =
+      values.integration_type === IntegrationTypeEnum.OPENSHIFT
+        ? { ...values.configuration, ca_certificate: values.configuration.ca_certificate ?? '' }
+        : toApiConfiguration(values.configuration)
     const body =
       configuration.integration_type === IntegrationTypeEnum.KAFKA
         ? { integration_type: IntegrationTypeEnum.KAFKA, configuration, credential_id: credId ?? undefined }
@@ -324,17 +334,30 @@ export function IntegrationForm() {
   )
   const tlsMode = isKafka && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
   const isCredentialRequired = isIntegrationCredentialRequired(integrationTypeValue, protocol)
+  const isOpenShift = integrationTypeValue === IntegrationTypeEnum.OPENSHIFT
+  const { exists: openShiftExists, isUnavailable: isOpenShiftUnavailable } = useOpenShiftIntegrationExists()
 
   const onTypeChange = useCallback(
     (newType: string) => {
       setValue('configuration', getDefaultConfiguration(newType), { shouldValidate: false })
       setValue('integration_type', newType as IntegrationFormData['integration_type'])
       setValue('management_credential_id', null)
+      if (newType === IntegrationTypeEnum.OPENSHIFT) {
+        setValue('scope', 'global')
+        setValue('project_ids', [])
+      }
       resetTestState()
       setIsDetailsStepValid(false)
     },
     [setValue, resetTestState]
   )
+
+  // If a singleton appears after the user already selected EP (e.g. race with another
+  // create), clear the selection so a disabled menu option is not left as the value.
+  // Adjust during render (not an effect) per React "adjusting state when props change".
+  if (isOpenShift && openShiftExists) {
+    onTypeChange(IntegrationTypeEnum.MCP_SERVER)
+  }
 
   const onSubmit = handleSubmit(
     (formData) => {
@@ -365,6 +388,9 @@ export function IntegrationForm() {
         errors.configuration.bootstrap_servers
       ) {
         messages.push(errors.configuration.bootstrap_servers.message ?? 'Bootstrap servers are invalid')
+      }
+      if (errors.configuration && 'ca_certificate' in errors.configuration && errors.configuration.ca_certificate) {
+        messages.push(errors.configuration.ca_certificate.message ?? CA_CERTIFICATE_REQUIRED_MESSAGE)
       }
       if (messages.length > 0) {
         showAlert({
@@ -400,11 +426,16 @@ export function IntegrationForm() {
               }
             >
               <WizardStep name="Integration details" id="integration-details">
-                <IntegrationDetailsStep setValue={setValue} onTypeChange={onTypeChange} />
+                <IntegrationDetailsStep
+                  setValue={setValue}
+                  onTypeChange={onTypeChange}
+                  openShiftExists={openShiftExists}
+                  isOpenShiftUnavailable={isOpenShiftUnavailable}
+                />
               </WizardStep>
 
               <WizardStep
-                name={getIntegrationCredentialLabel(integrationTypeValue)}
+                name={getCredentialStepName(isOpenShift, integrationTypeValue)}
                 id="credential"
                 navItem={{ isDisabled: !isDetailsStepValid }}
               >

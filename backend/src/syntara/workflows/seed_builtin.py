@@ -49,7 +49,7 @@ logger = structlog.stdlib.get_logger(__name__)
 
 _BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Document Conversion",
         "description": (
             "System workflow that converts uploaded documents to markdown format. "
@@ -78,7 +78,7 @@ _BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
         "edges": [{"from": "trigger_api", "to": "convert"}],
     },
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Agent Execution",
         "description": (
             "System workflow that executes agent invocations. Triggered automatically when an invocation is created."
@@ -99,7 +99,7 @@ _BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
         "edges": [{"from": "trigger_api", "to": "execute"}],
     },
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Integration Health Check",
         "description": (
             "Scheduled workflow that validates integrations on a recurring interval. "
@@ -138,7 +138,7 @@ _BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
         "edges": [{"from": "trigger_schedule", "to": "health_check"}],
     },
     {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Integration Resource Discovery",
         "description": (
             "Scheduled workflow that re-discovers and syncs integration resources "
@@ -309,7 +309,7 @@ async def _seed_one(
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version=workflow_dict.get("schema_version", "2.0.0"),
+            schema_version=workflow_dict.get("schema_version", "2.1.0"),
             workflow_definition=workflow_dict,
             created_by=creator_id,
             change_description="Initial builtin workflow",
@@ -359,7 +359,7 @@ async def _seed_one(
             id=uuid4(),
             workflow_id=existing.id,
             version=new_version_num,
-            schema_version=workflow_dict.get("schema_version", "2.0.0"),
+            schema_version=workflow_dict.get("schema_version", "2.1.0"),
             workflow_definition=workflow_dict,
             created_by=creator_id,
             change_description="Updated builtin workflow definition",

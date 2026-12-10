@@ -412,7 +412,8 @@ export interface components {
       | 'http_request'
       | 'kafka_publish'
       | 'internal_activity'
-      | 'script'
+      | 'script_python'
+      | 'script_bash'
     /**
      * CurrentActivity
      * @description Currently executing activity information.

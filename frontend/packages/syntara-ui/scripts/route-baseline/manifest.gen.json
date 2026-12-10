@@ -122,6 +122,30 @@
       "kind": "page",
       "parameters": [],
       "sources": ["appRoute", "navigation", "router"],
+      "template": "/execution-plane"
+    },
+    {
+      "kind": "page",
+      "parameters": ["executionTargetId"],
+      "sources": ["appRoute", "navigation", "router"],
+      "template": "/execution-plane/$executionTargetId"
+    },
+    {
+      "kind": "page",
+      "parameters": ["executionTargetId"],
+      "sources": ["appRoute", "navigation", "router"],
+      "template": "/execution-plane/$executionTargetId/edit"
+    },
+    {
+      "kind": "page",
+      "parameters": [],
+      "sources": ["appRoute", "navigation", "router"],
+      "template": "/execution-plane/create"
+    },
+    {
+      "kind": "page",
+      "parameters": [],
+      "sources": ["appRoute", "navigation", "router"],
       "template": "/executions"
     },
     {
@@ -460,6 +484,12 @@
       "parameters": ["workflowId"],
       "sources": ["appRoute", "navigation", "router"],
       "template": "/workflow-builder/$workflowId"
+    },
+    {
+      "kind": "page",
+      "parameters": ["workflowId", "stepId"],
+      "sources": ["appRoute", "router"],
+      "template": "/workflow-builder/$workflowId/steps/$stepId"
     },
     {
       "kind": "page",

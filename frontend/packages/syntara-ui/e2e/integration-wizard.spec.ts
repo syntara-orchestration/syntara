@@ -52,7 +52,7 @@ test.describe('Create Integration Wizard', () => {
         await app.getByRole('button', { name: 'Next' }).click()
         await expect(app.getByRole('heading', { level: 2, name: 'Connection credential' })).toBeVisible()
 
-        await app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false }).click()
+        await app.getByRole('button', { name: 'Health check credential', exact: true }).click()
         await app.getByRole('option', { name: credName }).click()
 
         await app.getByRole('button', { name: 'Test connection' }).click()
@@ -112,7 +112,7 @@ test.describe('Create Integration Wizard', () => {
         await app.getByRole('button', { name: 'Next' }).click()
 
         await expect(app.getByRole('heading', { level: 2, name: 'Connection credential' })).toBeVisible()
-        await app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false }).click()
+        await app.getByRole('button', { name: 'Health check credential', exact: true }).click()
         await app.getByRole('option', { name: credName }).click()
 
         await app.getByRole('button', { name: 'Test connection' }).click()
@@ -163,7 +163,7 @@ test.describe('Create Integration Wizard', () => {
         await app.getByRole('button', { name: 'Next' }).click()
 
         await expect(app.getByRole('heading', { level: 2, name: 'Connection credential' })).toBeVisible()
-        await app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false }).click()
+        await app.getByRole('button', { name: 'Health check credential', exact: true }).click()
         await app.getByRole('option', { name: credName }).click()
 
         await app.getByRole('button', { name: 'Test connection' }).click()
@@ -204,7 +204,7 @@ test('credential created inline during wizard persists after wizard abandonment'
     await app.getByRole('button', { name: 'Next' }).click()
 
     await expect(app.getByRole('heading', { level: 2, name: 'Connection credential' })).toBeVisible()
-    await app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false }).click()
+    await app.getByRole('button', { name: 'Health check credential', exact: true }).click()
 
     const createOption = app.getByRole('option', { name: /create/i })
     await expect(createOption).toBeVisible()
@@ -312,7 +312,7 @@ test('discovery failure shows error state, retry after correction succeeds', asy
     await app.getByRole('button', { name: 'Next' }).click()
 
     await expect(app.getByRole('heading', { level: 2, name: 'Connection credential' })).toBeVisible()
-    await app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false }).click()
+    await app.getByRole('button', { name: 'Health check credential', exact: true }).click()
     await app.getByRole('option', { name: credName }).click()
 
     await app.route('**/api/v1/integrations/discover', (route) =>

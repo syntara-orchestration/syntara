@@ -11,7 +11,7 @@
 openapi: 3.1.0
 info:
   title: Syntara API
-  version: 1.8.0
+  version: 1.9.0
   description: A distributed multi-agent workflow orchestration system
 servers:
   - url: /api/v1
@@ -6737,6 +6737,7 @@ paths:
                   - user
                   - group
                   - service_account
+                  - service
               - type: 'null'
             title: Principal Type
         - name: role_name
@@ -10126,6 +10127,7 @@ paths:
                       - llm_provider
                       - ansible_automation_platform
                       - kafka
+                      - openshift
                     type: string
                   - type: 'null'
                 description: Filter by integration type
@@ -10138,6 +10140,7 @@ paths:
                           - llm_provider
                           - ansible_automation_platform
                           - kafka
+                          - openshift
                         type: string
                       - type: 'null'
                     description: Filter by integration type
@@ -10715,7 +10718,12 @@ paths:
         - bearerAuth: []
     patch:
       summary: Update integration
-      description: Update an integration.
+      description: |-
+        Update an integration.
+
+        OpenShift updates to cluster-synchronized fields require Execution Plane acceptance
+        before persistence. A protected default cluster returns 409; unavailability returns
+        503. Both failures leave the integration unchanged.
       operationId: update_integration
       tags:
         - Integrations
@@ -10829,6 +10837,18 @@ paths:
                 detail: An unexpected error occurred
                 code: INTERNAL_ERROR
                 retryable: true
+        '502':
+          description: Execution Plane rejected the command or returned an invalid response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+        '503':
+          description: Execution Plane unavailable; the integration update was not saved
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
         '429':
           description: Too Many Requests
           content:
@@ -10960,6 +10980,30 @@ paths:
                 title: Too Many Requests
                 detail: Rate limit exceeded. Try again in 60 seconds.
                 code: RATE_LIMITED
+                retryable: true
+        '502':
+          description: Bad Gateway
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/provider-error
+                title: Provider Error
+                detail: An upstream provider rejected the request or returned an invalid response
+                code: PROVIDER_ERROR
+                retryable: false
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/service-unavailable
+                title: Service Unavailable
+                detail: The service is temporarily unavailable. Try again later
+                code: SERVICE_UNAVAILABLE
                 retryable: true
       security:
         - bearerAuth: []
@@ -15062,6 +15106,30 @@ paths:
                 code: VALIDATION_ERROR
                 retryable: false
                 instance: /api/v1/workflows
+        '502':
+          description: Bad Gateway
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/provider-error
+                title: Provider Error
+                detail: An upstream provider rejected the request or returned an invalid response
+                code: PROVIDER_ERROR
+                retryable: false
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/service-unavailable
+                title: Service Unavailable
+                detail: The service is temporarily unavailable. Try again later
+                code: SERVICE_UNAVAILABLE
+                retryable: true
         '500':
           description: Internal Server Error
           content:
@@ -27350,6 +27418,30 @@ paths:
                 code: VALIDATION_ERROR
                 retryable: false
                 instance: /api/v1/workflows
+        '502':
+          description: Bad Gateway
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/provider-error
+                title: Provider Error
+                detail: An upstream provider rejected the request or returned an invalid response
+                code: PROVIDER_ERROR
+                retryable: false
+        '503':
+          description: Service Unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorData'
+              example:
+                type: https://api.example.com/errors/service-unavailable
+                title: Service Unavailable
+                detail: The service is temporarily unavailable. Try again later
+                code: SERVICE_UNAVAILABLE
+                retryable: true
         '429':
           description: Too Many Requests
           content:
@@ -29731,7 +29823,7 @@ components:
         type:
           type: string
           title: Type
-          description: Activity type (script, approval, agentic, etc.)
+          description: Activity type (script_python, script_bash, approval, agentic, etc.)
     ApprovalCreateRequest:
       type: object
       title: ApprovalCreateRequest
@@ -31071,6 +31163,7 @@ components:
                 - user
                 - group
                 - service_account
+                - service
             - type: 'null'
           title: Principal Type
         role_name:
@@ -32656,6 +32749,7 @@ components:
         - mcp_server
         - llm_provider
         - ansible_automation_platform
+        - openshift
       title: IntegrationType
       description: Type of external integration.
     IntegrationStatus:
@@ -32835,6 +32929,7 @@ components:
             - $ref: '#/components/schemas/MCPServerConfigurationInput'
             - $ref: '#/components/schemas/LLMProviderConfiguration'
             - $ref: '#/components/schemas/AAPConfiguration'
+            - $ref: '#/components/schemas/OpenShiftConfiguration'
           title: Configuration
           description: Integration-specific configuration
           discriminator:
@@ -32843,6 +32938,7 @@ components:
               ansible_automation_platform: '#/components/schemas/AAPConfiguration'
               llm_provider: '#/components/schemas/LLMProviderConfiguration'
               mcp_server: '#/components/schemas/MCPServerConfigurationInput'
+              openshift: '#/components/schemas/OpenShiftConfiguration'
         management_credential_id:
           anyOf:
             - type: string
@@ -32985,12 +33081,14 @@ components:
                 - $ref: '#/components/schemas/MCPServerConfigurationInput'
                 - $ref: '#/components/schemas/LLMProviderConfiguration'
                 - $ref: '#/components/schemas/AAPConfiguration'
+                - $ref: '#/components/schemas/OpenShiftConfiguration'
               discriminator:
                 propertyName: integration_type
                 mapping:
                   ansible_automation_platform: '#/components/schemas/AAPConfiguration'
                   llm_provider: '#/components/schemas/LLMProviderConfiguration'
                   mcp_server: '#/components/schemas/MCPServerConfigurationInput'
+                  openshift: '#/components/schemas/OpenShiftConfiguration'
             - type: 'null'
           title: Configuration
           description: Integration-specific configuration
@@ -33037,10 +33135,12 @@ components:
               mcp_server: '#/components/schemas/MCPServerConfigurationInput'
               llm_provider: '#/components/schemas/LLMProviderConfiguration'
               ansible_automation_platform: '#/components/schemas/AAPConfiguration'
+              openshift: '#/components/schemas/OpenShiftConfiguration'
           oneOf:
             - $ref: '#/components/schemas/MCPServerConfigurationInput'
             - $ref: '#/components/schemas/LLMProviderConfiguration'
             - $ref: '#/components/schemas/AAPConfiguration'
+            - $ref: '#/components/schemas/OpenShiftConfiguration'
           title: Configuration
         credential_id:
           anyOf:
@@ -33136,6 +33236,7 @@ components:
             - $ref: '#/components/schemas/MCPServerConfigurationInput'
             - $ref: '#/components/schemas/LLMProviderConfiguration'
             - $ref: '#/components/schemas/AAPConfiguration'
+            - $ref: '#/components/schemas/OpenShiftConfiguration'
           title: Configuration
           description: Integration-specific configuration
           discriminator:
@@ -33144,6 +33245,7 @@ components:
               ansible_automation_platform: '#/components/schemas/AAPConfiguration'
               llm_provider: '#/components/schemas/LLMProviderConfiguration'
               mcp_server: '#/components/schemas/MCPServerConfigurationInput'
+              openshift: '#/components/schemas/OpenShiftConfiguration'
         last_validated_at:
           anyOf:
             - type: string
@@ -33232,7 +33334,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -33281,7 +33383,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -33315,7 +33417,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -33349,7 +33451,7 @@ components:
         allow_http:
           type: boolean
           title: Allow Http
-          description: Allow HTTP (unencrypted) connections. Loopback addresses are always permitted over HTTP.
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
           default: false
         insecure_skip_tls_verify:
           type: boolean
@@ -33400,6 +33502,39 @@ components:
         the linked Kafka credential. SSL can use an mTLS Client Identity when
         broker certificate verification is enabled. SSL without a client identity
         and explicitly opted-in PLAINTEXT allow an omitted credential.
+    OpenShiftConfiguration:
+      description: Non-secret connection settings for an OpenShift cluster.
+      additionalProperties: false
+      properties:
+        integration_type:
+          type: string
+          const: openshift
+          default: openshift
+          title: Integration Type
+        base_url:
+          type: string
+          format: uri
+          title: Base Url
+          description: OpenShift Kubernetes API URL
+        allow_http:
+          type: boolean
+          title: Allow Http
+          description: Allow HTTP (unencrypted) connections. When false, loopback HTTP is still permitted for MCP, AAP, and LLM integrations; OpenShift requires HTTPS for all addresses, including loopback.
+          default: false
+        insecure_skip_tls_verify:
+          type: boolean
+          title: Insecure Skip Tls Verify
+          description: Disable TLS certificate verification for connections to this integration.
+          default: false
+        ca_certificate:
+          type: string
+          title: Ca Certificate
+          description: PEM-encoded CA certificate required to trust the OpenShift API's TLS connections.
+      required:
+        - ca_certificate
+        - base_url
+      title: OpenShiftConfiguration
+      type: object
     DiscoveredLLMModel:
       description: A model discovered from an LLM provider.
       properties:
@@ -37066,7 +37201,8 @@ components:
         - http_request
         - kafka_publish
         - internal_activity
-        - script
+        - script_python
+        - script_bash
     CurrentActivity:
       type: object
       title: CurrentActivity
@@ -38151,7 +38287,9 @@ components:
       properties:
         schema_version:
           type: string
-          const: 2.0.0
+          enum:
+            - 2.0.0
+            - 2.1.0
           title: Schema Version
           description: Schema version that this workflow definition conforms to
         name:
@@ -38184,7 +38322,8 @@ components:
               - $ref: '#/components/schemas/HTTPRequestNode'
               - $ref: '#/components/schemas/KafkaPublishNode'
               - $ref: '#/components/schemas/AgenticNode'
-              - $ref: '#/components/schemas/ScriptNode'
+              - $ref: '#/components/schemas/PythonScriptNode'
+              - $ref: '#/components/schemas/BashScriptNode'
               - $ref: '#/components/schemas/ApprovalNode'
               - $ref: '#/components/schemas/ConditionNode'
               - $ref: '#/components/schemas/SwitchNode'
@@ -38202,7 +38341,8 @@ components:
                 converge: '#/components/schemas/ConvergeNode'
                 http_request: '#/components/schemas/HTTPRequestNode'
                 loop: '#/components/schemas/LoopNode'
-                script: '#/components/schemas/ScriptNode'
+                script_python: '#/components/schemas/PythonScriptNode'
+                script_bash: '#/components/schemas/BashScriptNode'
                 switch: '#/components/schemas/SwitchNode'
                 wait: '#/components/schemas/WaitNode'
                 kafka_publish: '#/components/schemas/KafkaPublishNode'
@@ -38445,7 +38585,7 @@ components:
         - parameters
       title: AgenticNode
       description: Agentic executor node.
-    ScriptNode:
+    PythonScriptNode:
       properties:
         id:
           type: string
@@ -38481,10 +38621,10 @@ components:
           description: Optional UI position hint
         type:
           type: string
-          const: script
+          const: script_python
           title: Type
         parameters:
-          $ref: '#/components/schemas/ScriptExecutorParameters'
+          $ref: '#/components/schemas/PythonScriptExecutorParameters'
         settings:
           anyOf:
             - $ref: '#/components/schemas/NodeSettingsNoRetry'
@@ -38495,8 +38635,60 @@ components:
         - id
         - type
         - parameters
-      title: ScriptNode
-      description: Script executor node.
+      title: PythonScriptNode
+      description: Python script executor node.
+    BashScriptNode:
+      properties:
+        id:
+          type: string
+          pattern: ^[a-zA-Z_][a-zA-Z0-9_]*$
+          title: Id
+          description: Unique identifier for the node within the workflow
+        name:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: 'null'
+          title: Name
+          description: Human-readable name for the node
+        description:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: 'null'
+          title: Description
+          description: Human-readable description of the node purpose
+        outputs:
+          anyOf:
+            - additionalProperties:
+                type: string
+              type: object
+            - type: 'null'
+          title: Outputs
+          description: Output extraction mapping
+        position:
+          anyOf:
+            - $ref: '#/components/schemas/NodePosition'
+            - type: 'null'
+          description: Optional UI position hint
+        type:
+          type: string
+          const: script_bash
+          title: Type
+        parameters:
+          $ref: '#/components/schemas/BashScriptExecutorParameters'
+        settings:
+          anyOf:
+            - $ref: '#/components/schemas/NodeSettingsNoRetry'
+            - type: 'null'
+      additionalProperties: true
+      type: object
+      required:
+        - id
+        - type
+        - parameters
+      title: BashScriptNode
+      description: Bash script executor node.
     ApprovalNode:
       properties:
         id:
@@ -38825,6 +39017,13 @@ components:
             - type: 'null'
           title: Credential Id
           description: Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
+        credential_bindings:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/CredentialBinding'
+          title: Credential Bindings
+          description: Host-side recipe-to-credential bindings for Execution Plane dispatch.
         integration_id:
           anyOf:
             - type: string
@@ -38980,6 +39179,13 @@ components:
             - type: 'null'
           title: Credential Id
           description: Syntara credential UUID for Ansible Automation Platform API authentication. Separate from legacy credentials list.
+        credential_bindings:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/CredentialBinding'
+          title: Credential Bindings
+          description: Host-side recipe-to-credential bindings for Execution Plane dispatch.
         integration_id:
           anyOf:
             - type: string
@@ -39101,6 +39307,13 @@ components:
             - type: 'null'
           title: Credential Id
           description: Syntara credential UUID for authentication or Secret URL.
+        credential_bindings:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/CredentialBinding'
+          title: Credential Bindings
+          description: Host-side recipe-to-credential bindings for Execution Plane dispatch.
       type: object
       required:
         - method
@@ -39129,6 +39342,13 @@ components:
             - type: 'null'
           title: Credential Id
           description: Syntara credential UUID for LLM provider authentication
+        credential_bindings:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/CredentialBinding'
+          title: Credential Bindings
+          description: Host-side recipe-to-credential bindings for Execution Plane dispatch.
         file_ids:
           items:
             type: string
@@ -39197,10 +39417,55 @@ components:
         is used for calls against that integration instead of the integration's
 
         management credential.
-    ScriptExecutorParameters:
+    CredentialBinding:
       properties:
-        language:
-          $ref: '#/components/schemas/ScriptLanguage'
+        credential_recipe_id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          title: Credential Recipe Id
+          description: Qualified credential recipe identifier requested by the workload.
+        credential_ref:
+          type: string
+          format: uuid
+          title: Credential Ref
+          description: Syntara credential selected for the credential recipe.
+      type: object
+      required:
+        - credential_recipe_id
+        - credential_ref
+      title: CredentialBinding
+      description: Recipe-to-credential mapping for a workflow node.
+    ExecutionTargetProfile:
+      properties:
+        type:
+          type: string
+          const: execution_target
+          title: Type
+        execution_target_id:
+          type: string
+          format: uuid
+          title: Execution Target Id
+          description: UUID of the Execution Plane execution target selected for this workload.
+      type: object
+      required:
+        - type
+        - execution_target_id
+      title: ExecutionTargetProfile
+      description: Execution Plane profile that selects a specific Execution Target.
+    PythonScriptExecutorParameters:
+      properties:
+        execution_profile:
+          anyOf:
+            - oneOf:
+                - $ref: '#/components/schemas/ExecutionTargetProfile'
+              discriminator:
+                propertyName: type
+                mapping:
+                  execution_target: '#/components/schemas/ExecutionTargetProfile'
+            - type: 'null'
+          title: Execution Profile
+          description: Execution Plane placement profile for this workload.
         code:
           type: string
           minLength: 1
@@ -39212,12 +39477,56 @@ components:
           type: object
           title: Environment
           description: Environment variables
+        credential_bindings:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/CredentialBinding'
+          title: Credential Bindings
+          description: Host-side recipe-to-credential bindings for Execution Plane dispatch.
+      additionalProperties: false
       type: object
       required:
-        - language
         - code
-      title: ScriptExecutorParameters
-      description: Parameters for script executor.
+      title: PythonScriptExecutorParameters
+      description: Parameters for Python script executor.
+    BashScriptExecutorParameters:
+      properties:
+        execution_profile:
+          anyOf:
+            - oneOf:
+                - $ref: '#/components/schemas/ExecutionTargetProfile'
+              discriminator:
+                propertyName: type
+                mapping:
+                  execution_target: '#/components/schemas/ExecutionTargetProfile'
+            - type: 'null'
+          title: Execution Profile
+          description: Execution Plane placement profile for this workload.
+        code:
+          type: string
+          minLength: 1
+          title: Code
+          description: Script code to execute
+        environment:
+          additionalProperties:
+            type: string
+          type: object
+          title: Environment
+          description: Environment variables
+        credential_bindings:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/CredentialBinding'
+          title: Credential Bindings
+          description: Host-side recipe-to-credential bindings for Execution Plane dispatch.
+      additionalProperties: false
+      type: object
+      required:
+        - code
+      title: BashScriptExecutorParameters
+      description: Parameters for Bash script executor.
     ApprovalNodeParameters:
       properties:
         credential_id:
@@ -39226,6 +39535,13 @@ components:
             - type: 'null'
           title: Credential Id
           description: Syntara credential UUID
+        credential_bindings:
+          type: array
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/CredentialBinding'
+          title: Credential Bindings
+          description: Host-side recipe-to-credential bindings for Execution Plane dispatch.
         approver_users:
           anyOf:
             - items:
@@ -39498,7 +39814,7 @@ components:
       additionalProperties: false
       type: object
       title: NodeSettingsNoRetry
-      description: Settings with disabled, continue_on_failure, and timeout (script, agentic, approval).
+      description: Settings with disabled, continue_on_failure, and timeout (script types, agentic, approval).
     NodeSettingsFull:
       properties:
         expected_duration:
@@ -39587,13 +39903,6 @@ components:
         - TRACE
       title: HTTPMethod
       description: Supported HTTP methods for API requests.
-    ScriptLanguage:
-      type: string
-      enum:
-        - bash
-        - python
-      title: ScriptLanguage
-      description: Supported script languages for script executor.
     ConvergeStrategy:
       type: string
       enum:

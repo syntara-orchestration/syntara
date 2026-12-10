@@ -18,11 +18,14 @@ from syntara.integrations.models.integration import (
     validate_configuration_type,
 )
 from syntara.integrations.models.integration_configuration import (
-    IntegrationConfigurationReadTypes as IntegrationConfigurationInputTypes,
+    IntegrationConfigurationReadTypes,
+    OpenShiftConfiguration,
 )
-from syntara.integrations.models.integration_configuration import (
-    IntegrationConfigurationReadTypes as IntegrationConfigurationTypes,
-)
+
+# Devel extended the original v1 contract with OpenShift. Kafka keeps its own
+# separate v1 resource, so it stays out of these unions.
+IntegrationConfigurationInputTypes = IntegrationConfigurationReadTypes | OpenShiftConfiguration
+IntegrationConfigurationTypes = IntegrationConfigurationInputTypes
 
 _CONFIGURATION_DESCRIPTION = "Integration-specific configuration"
 
@@ -33,6 +36,7 @@ class IntegrationType(StrEnum):
     MCP_SERVER = "mcp_server"
     LLM_PROVIDER = "llm_provider"
     ANSIBLE_AUTOMATION_PLATFORM = "ansible_automation_platform"
+    OPENSHIFT = "openshift"
 
 
 class IntegrationCreate(IntegrationCreateBase):

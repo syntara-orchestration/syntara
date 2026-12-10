@@ -153,7 +153,7 @@ test.describe('Integration Wizard @pr-check', () => {
       // Step 2 — Connection credential: select the invalid credential, run the test
       await expect(app.getByRole('heading', { name: 'Connection credential', level: 2 })).toBeVisible()
 
-      const credToggle = app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false })
+      const credToggle = app.getByRole('button', { name: 'Health check credential', exact: true })
       await expect(credToggle).toBeEnabled({ timeout: 10_000 })
       await credToggle.click()
       await app.getByRole('option', { name: credName }).click()
@@ -202,7 +202,7 @@ test.describe('Integration Wizard @pr-check', () => {
       // Step 2 — select credential and run the test; capture the discover API response
       await expect(app.getByRole('heading', { name: 'Connection credential', level: 2 })).toBeVisible()
 
-      const credToggle = app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false })
+      const credToggle = app.getByRole('button', { name: 'Health check credential', exact: true })
       await expect(credToggle).toBeEnabled({ timeout: 10_000 })
       await credToggle.click()
       await app.getByRole('option', { name: credName }).click()
@@ -265,7 +265,7 @@ test.describe('Integration Wizard @pr-check', () => {
       // Step 2 — select credential and run the test
       await expect(app.getByRole('heading', { name: 'Connection credential', level: 2 })).toBeVisible()
 
-      const credToggle = app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false })
+      const credToggle = app.getByRole('button', { name: 'Health check credential', exact: true })
       await expect(credToggle).toBeEnabled({ timeout: 10_000 })
       await credToggle.click()
       await app.getByRole('option', { name: credName }).click()
@@ -328,7 +328,7 @@ test.describe('Integration Wizard @pr-check', () => {
       // Step 2 — select credential and run test
       await expect(app.getByRole('heading', { name: 'Connection credential', level: 2 })).toBeVisible()
 
-      const credToggle = app.getByRole('button', { name: 'Connection credential', exact: true, expanded: false })
+      const credToggle = app.getByRole('button', { name: 'Health check credential', exact: true })
       await expect(credToggle).toBeEnabled({ timeout: 10_000 })
       await credToggle.click()
       await app.getByRole('option', { name: credName }).click()

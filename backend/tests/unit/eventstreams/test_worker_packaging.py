@@ -115,7 +115,7 @@ def test_backend_image_packages_executable_launcher_and_health_module():
         "COPY containers/syntara/scripts/start-event-stream-worker /usr/local/bin/start-event-stream-worker"
     ) in containerfile
     assert "COPY src/ ./src/" in containerfile
-    assert "COPY --from=builder /opt/app-root/ /opt/app-root/" in containerfile
+    assert "COPY --from=syntara-builder /opt/app-root/ /opt/app-root/" in containerfile
     probe_module = ROOT / "backend/src/syntara/eventstreams/consumer_health.py"
     assert probe_module.is_file()
 

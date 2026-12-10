@@ -13,6 +13,7 @@ export const CREDENTIAL_TYPES_BY_INTEGRATION: Record<string, string[]> = {
   [IntegrationTypeEnum.LLM_PROVIDER]: ['LLM Provider'],
   [IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]: ['Ansible Automation Platform'],
   [IntegrationTypeEnum.KAFKA]: KAFKA_CREDENTIAL_TYPES,
+  [IntegrationTypeEnum.OPENSHIFT]: ['HTTP Bearer Token'],
 }
 
 /** Integration types that require a management credential for discovery and validation. */
@@ -20,6 +21,7 @@ const CREDENTIAL_REQUIRED_TYPES: ReadonlySet<string> = new Set([
   IntegrationTypeEnum.LLM_PROVIDER,
   IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM,
   IntegrationTypeEnum.KAFKA,
+  IntegrationTypeEnum.OPENSHIFT,
 ])
 
 export const INTEGRATION_TYPE_LABELS: Record<string, string> = {
@@ -27,6 +29,7 @@ export const INTEGRATION_TYPE_LABELS: Record<string, string> = {
   [IntegrationTypeEnum.LLM_PROVIDER]: 'LLM Provider',
   [IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]: 'Ansible Automation Platform',
   [IntegrationTypeEnum.KAFKA]: 'Kafka',
+  [IntegrationTypeEnum.OPENSHIFT]: 'Execution plane infrastructure',
 }
 
 export const PROVIDER_HINT_LABELS: Record<string, string> = {

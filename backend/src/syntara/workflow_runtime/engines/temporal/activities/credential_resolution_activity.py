@@ -30,6 +30,10 @@ from syntara.credentials.lib.mtls_identity import mtls_identity_vars
 from syntara.credentials.lib.preseed import MTLS_CLIENT_IDENTITY_TYPE_NAME
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
+from syntara.integrations.lib.infrastructure_credentials import (
+    INFRASTRUCTURE_CREDENTIAL_MESSAGE,
+    is_infrastructure_credential,
+)
 from syntara.workflow_core.models import ActivityName
 from syntara.workflow_core.utils.credential_scrubber import MIN_SECRET_LENGTH
 
@@ -120,6 +124,9 @@ async def _resolve_single_credential(
     if project_id and str(credential.project_id) != project_id:
         msg = f"Credential '{credential_id}' does not belong to workflow project"
         raise ApplicationError(msg, non_retryable=True)
+
+    if await is_infrastructure_credential(session, credential.id):
+        raise ApplicationError(INFRASTRUCTURE_CREDENTIAL_MESSAGE, non_retryable=True)
 
     if not credential.enabled:
         msg = f"Credential '{credential.name}' is disabled. Re-enable it before running workflows."
