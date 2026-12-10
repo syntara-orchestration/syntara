@@ -51,8 +51,8 @@ mocks only EP HTTP responses. The live role-grant/revocation case is
 Against an existing deployment, set `APP_BASE_URL` and `EP_API_URL` and use
 `test-e2e` with the same target. The deployment must have an execution target.
 
-`test-e2e-ep` is about the *test run*, not the product: the operator always
-deploys the Execution Plane, but the EP-backed e2e tests skip unless `EP_API_URL`
+`test-e2e-ep` is about the *test run*, not the product: the deployment always
+ships the Execution Plane, but the EP-backed e2e tests skip unless `EP_API_URL`
 is set, and that target is what brings up a local EP (compose services plus a
 kind cluster registered as a dispatch target). It needs `kind` and the
 `syntara-execution-plane` checkout next to this repository.
@@ -100,7 +100,7 @@ API is an inspection contract, not the production completion recovery path. An
 uncertain gRPC outcome becomes `reconciliation_required`: EP does not rerun
 that attempt, emits the state to AO through the same delivery loop, and AO
 fails the activity with `WorkloadOutcomeUnknownError` while preserving EP's
-WorkItem for operator investigation.
+WorkItem for investigation.
 
 AO cancellation is persisted and delivered to EP by stable request ID. EP
 forwards cooperative cancellation over gRPC and only reports confirmed

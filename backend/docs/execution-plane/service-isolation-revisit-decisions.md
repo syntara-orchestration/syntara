@@ -60,12 +60,12 @@ not submitted. If the gRPC outcome is ambiguous after that boundary, EP keeps
 the WorkItem in `reconciliation_required` and never automatically allocates a
 second worker for that attempt. EP emits the state to AO through its completion
 outbox, so AO fails the activity with `WorkloadOutcomeUnknownError` instead of
-waiting indefinitely. The EP WorkItem remains visible for operator
-investigation; callback delivery does not claim that execution stopped. The SDK
+waiting indefinitely. The EP WorkItem remains visible for investigation;
+callback delivery does not claim that execution stopped. The SDK
 has no result replay/status API. If EP loses the terminal frame before
 committing it, Job completion cannot recover the business result or prove
-replayed side effects safe; operators must investigate and any retry must use a
-new request identity. Revisit stronger recovery only with a durable
+replayed side effects safe; administrators must investigate and any retry must
+use a new request identity. Revisit stronger recovery only with a durable
 result-delivery/replay extension in the node protocol/runtime.
 
 Cancellation requests cooperative gRPC `Cancel`. EP reports `cancelled` only
@@ -89,7 +89,7 @@ a return/quarantine decision and cannot inherit unconditional Pod deletion.
   does not automatically encrypt terminal outputs or make arbitrary script
   output free of sensitive data.
 - Before increasing allowed egress, review AO, EP, Temporal, database, and
-  cluster-management destinations. The initial egress allowlist is operator
+  cluster-management destinations. The initial egress allowlist is administrator
   configuration, not a per-user policy.
 
 The earlier integration and callback decisions remain in force: AO owns the

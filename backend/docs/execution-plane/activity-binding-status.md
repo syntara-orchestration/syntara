@@ -74,7 +74,7 @@ stateDiagram-v2
     delivering --> completed: Temporal completion succeeds
     delivering --> reconciliation_required: completion outcome uncertain
 
-    reconciliation_required --> reconciliation_required: preserve EP result for operator reconciliation
+    reconciliation_required --> reconciliation_required: preserve EP result for AO reconciliation
 
     completed_synchronously --> [*]
     completed --> [*]
