@@ -6,8 +6,8 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { expectStringContaining } from '../../../test/test-helpers'
 import { detachPromise } from '../../../utils/detachPromise'
 
-import type { UseBuilderSaveWorkflowParams } from './useBuilderSaveWorkflow'
-import { useBuilderSaveWorkflow } from './useBuilderSaveWorkflow'
+import type { SaveWorkflowOptions, UseBuilderSaveWorkflowParams } from './useBuilderSaveWorkflow'
+import { saveAfterOutputContractReview, useBuilderSaveWorkflow } from './useBuilderSaveWorkflow'
 
 type CreateWorkflow = UseBuilderSaveWorkflowParams['createWorkflow']
 type UpdateWorkflow = UseBuilderSaveWorkflowParams['updateWorkflow']
@@ -81,6 +81,31 @@ function buildParams(overrides: Partial<UseBuilderSaveWorkflowParams> = {}): Use
     ...overrides,
   }
 }
+
+describe('saveAfterOutputContractReview', () => {
+  it('continues only after the confirmed save succeeds', async () => {
+    const sequence: string[] = []
+    const handleSaveWorkflow = vi.fn<(options?: SaveWorkflowOptions) => Promise<boolean>>(() => {
+      sequence.push('save')
+      return Promise.resolve(true)
+    })
+    const onResolved = vi.fn((saved: boolean) => sequence.push(saved ? 'run' : 'stop'))
+
+    await saveAfterOutputContractReview(handleSaveWorkflow, { onOutputContractReviewResolved: onResolved })
+
+    expect(sequence).toEqual(['save', 'run'])
+    expect(onResolved).toHaveBeenCalledWith(true)
+  })
+
+  it('reports a failed save to the deferred action without continuing', async () => {
+    const handleSaveWorkflow = vi.fn().mockRejectedValue(new Error('save failed'))
+    const onResolved = vi.fn()
+
+    await saveAfterOutputContractReview(handleSaveWorkflow, { onOutputContractReviewResolved: onResolved })
+
+    expect(onResolved).toHaveBeenCalledWith(false)
+  })
+})
 
 describe('useBuilderSaveWorkflow', () => {
   beforeEach(() => {

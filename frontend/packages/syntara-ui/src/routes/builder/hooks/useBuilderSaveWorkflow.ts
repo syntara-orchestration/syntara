@@ -134,6 +134,23 @@ type CreateWorkflowBodyExtended = CreateWorkflowBody & {
 type PatchWorkflowBody =
   WorkflowAPI.paths['/workflows/{workflow_id}']['patch']['requestBody']['content']['application/json']
 
+export type SaveWorkflowOptions = {
+  expectedVersionOverride?: number
+  blockOnWarnings?: boolean
+  /** Notify a deferred Save and run request when the output-contract save finishes. */
+  onOutputContractReviewResolved?: (saved: boolean) => void
+  /** Mark that Save and run is waiting for the output-contract confirmation dialog. */
+  onOutputContractReviewRequired?: () => void
+}
+
+export async function saveAfterOutputContractReview(
+  handleSaveWorkflow: (options?: SaveWorkflowOptions) => Promise<boolean>,
+  options?: SaveWorkflowOptions
+): Promise<void> {
+  const saved = await handleSaveWorkflow(options).catch(() => false)
+  options?.onOutputContractReviewResolved?.(saved)
+}
+
 function isWorkflowQuery(query: Query): boolean {
   return (
     query.queryKey[0] === 'get' && typeof query.queryKey[1] === 'string' && query.queryKey[1].startsWith('/workflows')
@@ -279,7 +296,7 @@ async function processSaveResult(
 
 export function useBuilderSaveWorkflow(
   params: UseBuilderSaveWorkflowParams
-): (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean> {
+): (options?: SaveWorkflowOptions) => Promise<boolean> {
   const {
     currentWorkflow,
     workflowName,
@@ -320,7 +337,7 @@ export function useBuilderSaveWorkflow(
   }, [workflowName, workflowDescription])
 
   return useCallback(
-    async (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }): Promise<boolean> => {
+    async (options?: SaveWorkflowOptions): Promise<boolean> => {
       const effectiveExpectedVersion = options?.expectedVersionOverride ?? expectedVersion
       const willPatchExisting = Boolean(workflowId && !isNew)
       if (!currentWorkflow) {

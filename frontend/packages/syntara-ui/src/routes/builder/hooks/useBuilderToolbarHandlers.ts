@@ -16,6 +16,8 @@ import { validateWorkflow } from '../utils/validation'
 import { validateMinimumWorkflow } from '../utils/validation/rules/validateMinimumWorkflow'
 import type { ConflictInfo } from '../VersionConflictDialog'
 
+import type { SaveWorkflowOptions } from './useBuilderSaveWorkflow'
+
 type ShowAlert = (options: AlertMessage) => void
 
 type CheckVersionConflictBeforeRunOptions = {
@@ -68,6 +70,97 @@ type DeleteWorkflowMutate = (
   }
 ) => void
 
+type RunWorkflowAfterSaveOptions = {
+  workflowId: string
+  workflowName: string
+  currentWorkflow: WorkflowDefinition | null
+  inputData?: Record<string, unknown>
+  triggerNodeId?: string
+  executeWorkflow: ExecuteWorkflowMutate
+  dispatch: Dispatch<BuilderAction>
+  showError: ShowAlert
+  setLocation: (to: string) => void
+}
+
+async function runWorkflowAfterSave({
+  workflowId,
+  workflowName,
+  currentWorkflow,
+  inputData,
+  triggerNodeId,
+  executeWorkflow,
+  dispatch,
+  showError,
+  setLocation,
+}: RunWorkflowAfterSaveOptions): Promise<void> {
+  if (!currentWorkflow) {
+    showError({ title: 'Run not started', description: 'No workflow data is available to run.' })
+    dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    return
+  }
+
+  const edges = useWorkflowStore.getState().edges
+  const activities = currentWorkflow.workflow.activities
+  const triggers = currentWorkflow.triggers
+
+  const minimumValidation = validateMinimumWorkflow(activities, edges, triggers)
+  if (minimumValidation.length > 0) {
+    const errorMessages = minimumValidation.map((error) => error.message).join('\n• ')
+    showError({
+      title: 'Run not started',
+      description: `No execution was started because the workflow is incomplete:\n• ${errorMessages}`,
+    })
+    dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    return
+  }
+
+  const validationResult = validateWorkflow(activities, edges, { triggers })
+  if (!validationResult.valid) {
+    const errorMessages = validationResult.errors.map((error) => error.message).join('\n• ')
+    showError({
+      title: 'Run not started',
+      description: `No execution was started because workflow validation failed:\n• ${errorMessages}`,
+    })
+    dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    return
+  }
+
+  const waitErrors = await validateWaitNodeDurations(activities)
+  if (waitErrors.length > 0) {
+    showError({
+      title: 'Run not started',
+      description: `No execution was started because a Wait step is invalid:\n• ${waitErrors.join('\n• ')}`,
+    })
+    dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+    return
+  }
+
+  executeWorkflow(
+    {
+      body: {
+        workflow_id: workflowId,
+        input_data: inputData ?? {},
+        trigger_node_id: triggerNodeId ?? '',
+      },
+    },
+    {
+      onSuccess: (data) => {
+        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+        if (data.id) {
+          setLocation(`/executions/${data.id}?history=closed`)
+        }
+      },
+      onError: (error) => {
+        showError({
+          title: 'Failed to run workflow',
+          description: `Failed to start workflow "${workflowName}": ${getErrorMessage(error)}`,
+        })
+        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+      },
+    }
+  )
+}
+
 export type UseBuilderToolbarHandlersOptions = {
   workflow: { id?: string } | undefined
   workflowName: string
@@ -81,7 +174,7 @@ export type UseBuilderToolbarHandlersOptions = {
   showSuccess: ShowAlert
   showError: ShowAlert
   setLocation: (to: string) => void
-  handleSaveWorkflow: (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean>
+  handleSaveWorkflow: (options?: SaveWorkflowOptions) => Promise<boolean>
   currentWorkflow: WorkflowDefinition | null
   loadedVersion: number | null
   loadedVersionName?: string | null
@@ -119,10 +212,11 @@ export function useBuilderToolbarHandlers({
       runOptions?: { skipPreflightCheck?: boolean }
     ) => {
       if (!workflow?.id) return
+      const workflowId = workflow.id
 
       if (loadedVersion != null && !runOptions?.skipPreflightCheck && onRunConflict) {
         const hasConflict = await checkVersionConflictBeforeRun({
-          workflowId: workflow.id,
+          workflowId,
           loadedVersion,
           onRunConflict,
           loadedVersionName,
@@ -134,80 +228,58 @@ export function useBuilderToolbarHandlers({
         }
       }
 
+      const runAfterSave = () =>
+        runWorkflowAfterSave({
+          workflowId,
+          workflowName,
+          currentWorkflow,
+          inputData,
+          triggerNodeId,
+          executeWorkflow,
+          dispatch,
+          showError,
+          setLocation,
+        })
+
+      const onOutputContractReviewResolved = (saved: boolean) => {
+        if (saved) {
+          detachPromise(runAfterSave())
+          return
+        }
+        const hasValidationIssues = useWorkflowStore.getState().validationErrorCount > 0
+        showError({
+          title: 'Run not started',
+          description: hasValidationIssues
+            ? 'The workflow was saved, but validation found issues. Fix the issues shown in the validation banner before running.'
+            : 'The workflow changes could not be saved, so no execution was started. Review the save error or version conflict and try again.',
+        })
+        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+      }
+
       // Always save before running to ensure node positions are persisted.
       // Auto-layout positions don't mark isDirty, so we save unconditionally.
-      // blockOnWarnings prevents execution when the save reports validation issues.
+      // blockOnWarnings prevents execution when the save reports validation issues or stale tools were auto-cleared.
+      let outputContractReviewPending = false
       try {
-        const saved = await handleSaveWorkflow({ blockOnWarnings: true })
+        const saved = await handleSaveWorkflow({
+          blockOnWarnings: true,
+          onOutputContractReviewRequired: () => {
+            outputContractReviewPending = true
+          },
+          onOutputContractReviewResolved,
+        })
         if (!saved) {
           dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+          if (!outputContractReviewPending) onOutputContractReviewResolved(false)
           return
         }
       } catch {
         dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+        if (!outputContractReviewPending) onOutputContractReviewResolved(false)
         return
       }
 
-      // Validate workflow has minimum requirements to run (after save)
-      if (!currentWorkflow) {
-        showError({ title: 'Cannot run workflow', description: 'No workflow data available' })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      const edges = useWorkflowStore.getState().edges
-      const activities = currentWorkflow.workflow.activities
-      const triggers = currentWorkflow.triggers
-
-      // Check minimum workflow requirements (trigger + node + connection)
-      const minimumValidation = validateMinimumWorkflow(activities, edges, triggers)
-      if (minimumValidation.length > 0) {
-        const errorMessages = minimumValidation.map((error) => error.message).join('\n• ')
-        showError({ title: 'Cannot run workflow', description: `${errorMessages}` })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      // Check all other validation rules (dangling nodes, invalid connections, etc.)
-      const validationResult = validateWorkflow(activities, edges, { triggers })
-      if (!validationResult.valid) {
-        const errorMessages = validationResult.errors.map((error) => error.message).join('\n• ')
-        showError({ title: 'Cannot run workflow', description: `Workflow validation failed:\n• ${errorMessages}` })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      const waitErrors = await validateWaitNodeDurations(activities)
-      if (waitErrors.length > 0) {
-        showError({ title: 'Cannot run workflow', description: waitErrors.join('\n• ') })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      executeWorkflow(
-        {
-          body: {
-            workflow_id: workflow.id,
-            input_data: inputData ?? {},
-            trigger_node_id: triggerNodeId ?? '',
-          },
-        },
-        {
-          onSuccess: (data) => {
-            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-            if (data.id) {
-              setLocation(`/executions/${data.id}?history=closed`)
-            }
-          },
-          onError: (error) => {
-            showError({
-              title: 'Failed to run workflow',
-              description: `Failed to start workflow "${workflowName}": ${getErrorMessage(error)}`,
-            })
-            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-          },
-        }
-      )
+      await runAfterSave()
     },
     [
       workflow,

@@ -721,6 +721,36 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         return [*ref_findings, *subworkflow_findings]
 
+    async def validate_workflow_for_builder(
+        self,
+        workflow_id: UUID,
+        workflow_definition: dict[str, Any],
+    ) -> ValidationResult:
+        """Validate a Builder candidate against definition rules and saved references.
+
+        This read-only check is used by Verify for an existing workflow. Unlike the
+        stateless validation endpoint, it can inspect the workflow's project and the
+        currently published contracts of its referenced child workflows. It never
+        creates or updates a workflow version.
+        """
+        workflow = await self.get_workflow_by_id(workflow_id)
+        system_cof = await get_system_continue_on_failure()
+        definition_result = workflow_validator.collect_findings(
+            workflow_definition,
+            system_continue_on_failure=system_cof,
+        )
+        reference_findings: list[ValidationFinding] = []
+        if workflow.project_id is not None:
+            reference_findings.extend(
+                await self._validate_project_workflow_references(
+                    workflow_definition,
+                    workflow.project_id,
+                    workflow.id,
+                )
+            )
+        reference_findings.extend(validate_self_referencing_subworkflows(workflow_definition, workflow.id))
+        return ValidationResult.from_findings([*definition_result.findings, *reference_findings])
+
     def _is_duplicate_name_error(self, e: IntegrityError) -> bool:
         """Check if IntegrityError is due to duplicate workflow name.
 
