@@ -89,13 +89,11 @@ def _workload_inputs(input_config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _build_invocation(
+def _resolve_credential_bindings(
     input_config: dict[str, Any],
-    step_identity: str,
     credential_recipe_ids: tuple[str, ...],
-    input_schema: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Build the versioned SDK request before AO freezes it for activity retries."""
+) -> list[dict[str, Any]]:
+    """Resolve explicit bindings or a legacy credential ID to work credential bindings."""
     explicit_bindings = input_config.get(_CREDENTIAL_BINDINGS_FIELD)
     legacy_credential_id = input_config.get(_CREDENTIAL_ID_FIELD)
     if legacy_credential_id is not None and explicit_bindings:
@@ -108,12 +106,16 @@ def _build_invocation(
                 message = f"Workflow node binds unreachable credential recipe '{recipe_id}'"
                 raise ApplicationError(message, type="ConfigError", non_retryable=True)
     try:
-        credential_bindings = explicit_bindings or legacy_credential_bindings(
-            legacy_credential_id, credential_recipe_ids
-        )
+        return explicit_bindings or legacy_credential_bindings(legacy_credential_id, credential_recipe_ids)
     except ValueError as error:
         raise ApplicationError(str(error), type="ConfigError", non_retryable=True) from error
 
+
+def _workload_inputs_with_limits(
+    input_config: dict[str, Any],
+    input_schema: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Return workload inputs plus engine limits the Action contract accepts."""
     inputs = _workload_inputs(input_config)
     max_output_bytes = input_config.get(ENGINE_MAX_OUTPUT_BYTES_KEY)
     # Only Actions whose input contract declares ``max_output_bytes`` (the
@@ -123,10 +125,20 @@ def _build_invocation(
         input_schema is None or "max_output_bytes" in (input_schema.get("properties") or {})
     ):
         inputs["max_output_bytes"] = max_output_bytes
+    return inputs
+
+
+def _build_invocation(
+    input_config: dict[str, Any],
+    step_identity: str,
+    credential_recipe_ids: tuple[str, ...],
+    input_schema: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the versioned SDK request before AO freezes it for activity retries."""
     return {
         "step_revision_id": step_identity,
-        "inputs": inputs,
-        "credential_bindings": credential_bindings,
+        "inputs": _workload_inputs_with_limits(input_config, input_schema),
+        "credential_bindings": _resolve_credential_bindings(input_config, credential_recipe_ids),
         "timeout_seconds": int(
             input_config.get(
                 ENGINE_TIMEOUT_SECONDS_KEY,
@@ -254,6 +266,18 @@ async def _delay_after_unavailable(
     return min(retry_delay * 2, MAX_RETRY_DELAY_SECONDS)
 
 
+def _terminal_work_error(state: str, response: dict[str, Any]) -> ExecutionPlaneWorkTerminalError:
+    """Build the non-retryable error for a work item that failed or was cancelled."""
+    result = response.get("result") or {}
+    result = result if isinstance(result, dict) else {}
+    error_message = str(result.get("error", "Execution Plane work failed"))
+    error_type = str(result.get("error_type", "ExecutionPlaneWorkFailed"))
+    if state == "cancelled":
+        error_message = "Execution Plane work was cancelled before execution"
+        error_type = "ExecutionPlaneWorkCancelled"
+    return ExecutionPlaneWorkTerminalError(state, result, error_message, error_type)
+
+
 def _result_for_work_state(state: str, response: dict[str, Any]) -> dict[str, Any] | None:
     """Return a completed result, raise on terminal failure, or None while work is still open."""
     try:
@@ -267,15 +291,26 @@ def _result_for_work_state(state: str, response: dict[str, Any]) -> dict[str, An
         return result if isinstance(result, dict) else {}
 
     if state in {"failed", "cancelled"}:
-        result = response.get("result") or {}
-        result = result if isinstance(result, dict) else {}
-        error_message = str(result.get("error", "Execution Plane work failed"))
-        error_type = str(result.get("error_type", "ExecutionPlaneWorkFailed"))
-        if state == "cancelled":
-            error_message = "Execution Plane work was cancelled before execution"
-            error_type = "ExecutionPlaneWorkCancelled"
-        raise ExecutionPlaneWorkTerminalError(state, result, error_message, error_type)
+        raise _terminal_work_error(state, response)
     return None
+
+
+async def _submit_once(
+    message: MessageEnvelope,
+    work_item_id: uuid.UUID,
+    remaining: float,
+    *,
+    read_work_state: bool,
+) -> dict[str, Any] | None:
+    """Submit once, translating protocol and rejection failures to non-retryable errors."""
+    settings = get_settings()
+    try:
+        async with ExecutionPlaneHttpClient(timeout=min(settings.ep_request_timeout_seconds, remaining)) as client:
+            return await _submit_work(client, message, work_item_id, read_work_state=read_work_state)
+    except ExecutionPlaneInvalidResponseError as exc:
+        raise ApplicationError(str(exc), type="ExecutionPlaneInvalidResponse", non_retryable=True) from exc
+    except ExecutionPlaneRejectedError as exc:
+        raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
 
 
 async def _submit_until_accepted(
@@ -290,7 +325,6 @@ async def _submit_until_accepted(
     A returned dict is the completed result. None means the work was accepted
     and completion arrives through the callback path.
     """
-    settings = get_settings()
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout_seconds
     retry_delay = INITIAL_RETRY_DELAY_SECONDS
@@ -302,17 +336,7 @@ async def _submit_until_accepted(
             raise ApplicationError(msg, type="ExecutionPlaneUnavailable")
 
         try:
-            async with ExecutionPlaneHttpClient(timeout=min(settings.ep_request_timeout_seconds, remaining)) as client:
-                response = await _submit_work(
-                    client,
-                    message,
-                    work_item_id,
-                    read_work_state=read_work_state,
-                )
-        except ExecutionPlaneInvalidResponseError as exc:
-            raise ApplicationError(str(exc), type="ExecutionPlaneInvalidResponse", non_retryable=True) from exc
-        except ExecutionPlaneRejectedError as exc:
-            raise ApplicationError(str(exc), type="ExecutionPlaneRejected", non_retryable=True) from exc
+            response = await _submit_once(message, work_item_id, remaining, read_work_state=read_work_state)
         except ExecutionPlaneUnavailableError as exc:
             retry_delay = await _delay_after_unavailable(deadline, work_item_id, retry_delay, exc)
             continue

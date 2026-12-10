@@ -1509,6 +1509,17 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # among its own body nodes while that task is pending.
         return loop_id in pending_tasks or any(node_id in pending_tasks for node_id in loop_body_nodes)
 
+    def _collect_node_iteration_results(self, node_id: str, loop_results: dict[str, list[Any]]) -> None:
+        """Append one executed node's fields to the loop's per-iteration aggregation."""
+        if not self.resolver.has_namespace(node_id):
+            return  # Skip nodes that didn't execute (e.g., skipped by condition)
+        node_result = self.resolver.get_namespace(node_id)
+        if not isinstance(node_result, dict):
+            return
+        for field_name, field_value in node_result.items():
+            namespaced_key = f"{node_id}.{field_name}"
+            loop_results.setdefault(namespaced_key, []).append(field_value)
+
     def _clear_loop_body(self, loop_id: str) -> None:
         """Clear loop body nodes from tracking to allow re-execution.
 
@@ -1519,26 +1530,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             loop_id: Loop node ID
 
         """
-        # Initialize iteration_results for this loop if not exists
-        if loop_id not in self.loop_iteration_results:
-            self.loop_iteration_results[loop_id] = {}
-
-        # Find all loop body nodes
         loop_body_nodes = [node_id for node_id, parent in self.loop_body_map.items() if parent == loop_id]
 
         # Collect iteration results for aggregation
-        loop_results = self.loop_iteration_results[loop_id]
-
+        loop_results = self.loop_iteration_results.setdefault(loop_id, {})
         for node_id in loop_body_nodes:
-            if not self.resolver.has_namespace(node_id):
-                continue  # Skip nodes that didn't execute (e.g., skipped by condition)
-            node_result = self.resolver.get_namespace(node_id)
-            if isinstance(node_result, dict):
-                for field_name, field_value in node_result.items():
-                    namespaced_key = f"{node_id}.{field_name}"
-                    if namespaced_key not in loop_results:
-                        loop_results[namespaced_key] = []
-                    loop_results[namespaced_key].append(field_value)
+            self._collect_node_iteration_results(node_id, loop_results)
 
         # Clear from loop_body_map to allow fresh tracking on next iteration.
         # Also reset loop_state / iteration_results for body nodes that are
