@@ -1,4 +1,5 @@
 import { Button, DropdownItem } from '@patternfly/react-core'
+import type { MouseEvent } from 'react'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { permissionTooltip } from '../../hooks/permissionUtils'
@@ -6,7 +7,8 @@ import { useCanI } from '../../hooks/useCanI'
 
 type RetryFromFailureButtonProps = Readonly<{
   projectId: string
-  onClick?: (trigger: HTMLElement) => void
+  /** Called with the element that triggered the open, or null when none is known. */
+  onClick?: (trigger: HTMLElement | null) => void
   asDropdownItem?: boolean
 }>
 
@@ -31,8 +33,13 @@ export function RetryFromFailureButton({ projectId, onClick, asDropdownItem = fa
       onClick={
         isDisabled
           ? undefined
-          : () => {
-              if (document.activeElement instanceof HTMLElement) onClick?.(document.activeElement)
+          : (event?: MouseEvent) => {
+              // Use the element that fired the event, not `document.activeElement`:
+              // focus can move off the menu item as the menu closes, which silently
+              // swallowed the open-panel call. A null trigger still opens the panel
+              // (close() falls back to querying the opener by test id for focus).
+              const target = event?.currentTarget
+              onClick?.(target instanceof HTMLElement ? target : null)
             }
       }
       isAriaDisabled={isDisabled}

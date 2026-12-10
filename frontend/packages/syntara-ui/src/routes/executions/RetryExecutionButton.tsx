@@ -22,7 +22,7 @@ type RetryExecutionButtonProps = Readonly<{
   projectId: string
   retryFromFailure?: Readonly<{
     projectId: string
-    onClick?: (trigger: HTMLElement) => void
+    onClick?: (trigger: HTMLElement | null) => void
   }>
 }>
 
