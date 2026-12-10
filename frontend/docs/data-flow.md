@@ -336,12 +336,12 @@ With the v2 API, the backend and builder share the same flat format. No nestedâ†
 
 ```typescript
 {
-  schema_version: '2.0.0',
-  triggers: [{ id: 'manual_trigger', type: 'manual_trigger', config: {} }],
+  schema_version: '2.1.0',
+  triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
   nodes: [
-    { id: 'condition1', type: 'condition', config: { expression: '...' } },
-    { id: 'task1', type: 'script', config: { language: 'python', code: '...' } },
-    { id: 'task2', type: 'script', config: { ... } },
+    { id: 'condition1', type: 'condition', parameters: { condition: '...' } },
+    { id: 'task1', type: 'script_python', parameters: { code: '...' } },
+    { id: 'task2', type: 'script_bash', parameters: { code: '...' } },
   ],
   edges: [
     { from: 'manual_trigger', to: 'condition1' },
@@ -475,7 +475,7 @@ export function buildWorkflowDefinition(
 
   // 2. Build v2 payload
   return {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name: sanitizedName,
     description: sanitizedDescription,
     triggers: triggers.map(t => ({ id: t.id, type: t.type, config: t.config ?? {} })),
@@ -525,7 +525,7 @@ sequenceDiagram
 **Save flow details:**
 
 1. **Validation**: `validateSavePath()` checks graph connectivity, `validateWorkflow()` checks data integrity
-2. **Build v2 payload**: `buildWorkflowDefinition()` maps handles to v2 ports, resolves trigger IDs, sanitizes inputs, and produces `{ schema_version: '2.0.0', triggers, nodes, edges }`
+2. **Build v2 payload**: `buildWorkflowDefinition()` maps handles to v2 ports, resolves trigger IDs, sanitizes inputs, and produces `{ schema_version: '2.1.0', triggers, nodes, edges }`
 3. **HTTP Method**: Uses `PATCH`, not `PUT`
 4. **Cache invalidation**: After success, `queryClient.invalidateQueries()` refreshes the workflow list
 

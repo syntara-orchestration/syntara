@@ -1740,7 +1740,7 @@ describe('Workflows Component', () => {
         mockGetResponse({
           id: '1',
           version: {
-            workflow_definition: { schema_version: '2.0.0', triggers: [], nodes: [], edges: [] },
+            workflow_definition: { schema_version: '2.1.0', triggers: [], nodes: [], edges: [] },
           },
         })
       )
@@ -1794,7 +1794,7 @@ describe('Workflows Component', () => {
           name: 'Important Project Workflow',
           version: {
             workflow_definition: {
-              schema_version: '2.0.0',
+              schema_version: '2.1.0',
               triggers: [],
               nodes: [],
               edges: [],
@@ -1828,7 +1828,7 @@ describe('Workflows Component', () => {
           expect.objectContaining({
             body: expect.objectContaining({
               workflow_definition: expect.objectContaining({
-                schema_version: '2.0.0',
+                schema_version: '2.1.0',
               }) as unknown,
             }) as unknown,
           }) as unknown
@@ -1872,7 +1872,7 @@ describe('Workflows Component', () => {
           name: 'Important Project Workflow',
           version: {
             workflow_definition: {
-              schema_version: '2.0.0',
+              schema_version: '2.1.0',
               triggers: [],
               nodes: [],
               edges: [],
@@ -1909,7 +1909,7 @@ describe('Workflows Component', () => {
           name: 'Important Project Workflow',
           version: {
             workflow_definition: {
-              schema_version: '2.0.0',
+              schema_version: '2.1.0',
               triggers: [],
               nodes: [],
               edges: [],
@@ -1946,7 +1946,7 @@ describe('Workflows Component', () => {
           name: 'Important Project Workflow',
           version: {
             workflow_definition: {
-              schema_version: '2.0.0',
+              schema_version: '2.1.0',
               triggers: [],
               nodes: [],
               edges: [],
@@ -1983,7 +1983,7 @@ describe('Workflows Component', () => {
           name: 'Important Project Workflow',
           version: {
             workflow_definition: {
-              schema_version: '2.0.0',
+              schema_version: '2.1.0',
               triggers: [],
               nodes: [],
               edges: [],
@@ -2079,7 +2079,7 @@ describe('Workflows Component', () => {
         mockGetResponse({
           id: '1',
           version: {
-            workflow_definition: { schema_version: '2.0.0', triggers: [], nodes: [], edges: [] },
+            workflow_definition: { schema_version: '2.1.0', triggers: [], nodes: [], edges: [] },
           },
         })
       )
@@ -2122,7 +2122,7 @@ describe('Workflows Component', () => {
           name: 'Workflow with Approval',
           version: {
             workflow_definition: {
-              schema_version: '2.0.0',
+              schema_version: '2.1.0',
               triggers: [],
               nodes: [
                 {

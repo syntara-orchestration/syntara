@@ -401,7 +401,7 @@ class TestFailedStepTypes:
 
         failed_script = Mock(spec=ActivityExecution)
         failed_script.status = ActivityStatus.FAILED
-        failed_script.node_type = NodeType.SCRIPT
+        failed_script.node_type = NodeType.SCRIPT_BASH
 
         result = Mock()
         result.all.return_value = [unknown_type, failed_script]
@@ -410,14 +410,14 @@ class TestFailedStepTypes:
 
         step_types = await ExecutionService._get_failed_step_types(session, uuid4())
 
-        assert step_types == ["script"]
+        assert step_types == ["script_bash"]
 
     @pytest.mark.asyncio
     async def test_uses_failed_activity_node_types(self) -> None:
         failed_script = Mock(spec=ActivityExecution)
         failed_script.status = ActivityStatus.FAILED
         failed_script.activity_name = "workflow-node-id"
-        failed_script.node_type = NodeType.SCRIPT
+        failed_script.node_type = NodeType.SCRIPT_BASH
 
         failed_http = Mock(spec=ActivityExecution)
         failed_http.status = ActivityStatus.FAILED
@@ -431,7 +431,7 @@ class TestFailedStepTypes:
 
         step_types = await ExecutionService._get_failed_step_types(session, uuid4())
 
-        assert step_types == ["http_request", "script"]
+        assert step_types == ["http_request", "script_bash"]
 
     @pytest.mark.asyncio
     async def test_bounds_normalized_failed_activity_node_types(self) -> None:

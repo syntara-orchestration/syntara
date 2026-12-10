@@ -59,7 +59,7 @@ class TestEdaTrigger:
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [
                         {
                             "id": "eda_trigger_1",
@@ -75,8 +75,8 @@ class TestEdaTrigger:
                         {
                             "id": "process_event",
                             "name": "Process EDA Event",
-                            "type": "script",
-                            "parameters": {"language": "bash", "code": "echo 'EDA event processed'"},
+                            "type": "script_bash",
+                            "parameters": {"code": "echo 'EDA event processed'"},
                         },
                     ],
                     "edges": [{"from": "eda_trigger_1", "to": "process_event"}],

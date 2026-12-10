@@ -44,7 +44,7 @@ def _reject_only_workflow(name: str) -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -56,8 +56,8 @@ def _reject_only_workflow(name: str) -> WorkflowDefinition:
                 {
                     "id": "approved_action",
                     "name": "Approved Action",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "approved path"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "approved path"'},
                 },
             ],
             "edges": [
@@ -78,7 +78,7 @@ def _branched_workflow(name: str) -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -90,14 +90,14 @@ def _branched_workflow(name: str) -> WorkflowDefinition:
                 {
                     "id": "approved_action",
                     "name": "Approved Action",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "approved path"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "approved path"'},
                 },
                 {
                     "id": "rejected_handler",
                     "name": "Rejection Handler",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": 'echo "rejected path"'},
+                    "type": "script_bash",
+                    "parameters": {"code": 'echo "rejected path"'},
                 },
             ],
             "edges": [
