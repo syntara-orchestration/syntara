@@ -10,6 +10,7 @@ These are unit-level contract tests -- no database or Temporal required.
 """
 
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -20,9 +21,9 @@ from syntara.workflow_core.models import (
     AAPJobTemplateExecutorParameters,
     AgenticExecutorParameters,
     APIExecutorParameters,
+    BashScriptExecutorParameters,
     HTTPMethod,
-    ScriptExecutorParameters,
-    ScriptLanguage,
+    PythonScriptExecutorParameters,
 )
 from syntara.workflow_runtime.engines.models.responses import WorkflowResultResponse
 from syntara.workflows.validators.workflow_definition import WorkflowValidator
@@ -35,7 +36,7 @@ from syntara.workflows.validators.workflow_definition import WorkflowValidator
 def _minimal_workflow(**overrides: object) -> dict[str, Any]:
     """Build a minimal valid V2 workflow definition."""
     base: dict[str, Any] = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test-workflow",
         "description": "A test workflow",
         "triggers": [
@@ -44,8 +45,8 @@ def _minimal_workflow(**overrides: object) -> dict[str, Any]:
         "nodes": [
             {
                 "id": "script_1",
-                "type": "script",
-                "parameters": {"language": "python", "code": "print('hello')"},
+                "type": "script_python",
+                "parameters": {"code": "print('hello')"},
             },
         ],
         "edges": [
@@ -59,7 +60,7 @@ def _minimal_workflow(**overrides: object) -> dict[str, Any]:
 def _multi_node_workflow() -> dict[str, Any]:
     """Build a workflow with trigger -> condition -> script / converge."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "multi-node-workflow",
         "triggers": [
             {"id": "trigger_1", "type": "manual_trigger", "parameters": {}},
@@ -72,13 +73,13 @@ def _multi_node_workflow() -> dict[str, Any]:
             },
             {
                 "id": "script_true",
-                "type": "script",
-                "parameters": {"language": "python", "code": "print('true branch')"},
+                "type": "script_python",
+                "parameters": {"code": "print('true branch')"},
             },
             {
                 "id": "script_false",
-                "type": "script",
-                "parameters": {"language": "python", "code": "print('false branch')"},
+                "type": "script_python",
+                "parameters": {"code": "print('false branch')"},
             },
             {
                 "id": "converge_1",
@@ -112,7 +113,7 @@ class TestWorkflowDefinitionStructure:
         self.validator.validate_workflow_definition(_minimal_workflow())
 
     def test_requires_schema_version_2(self) -> None:
-        """Workflow must declare schema_version '2.0.0'."""
+        """Workflow must declare schema_version '2.1.0'."""
         defn = _minimal_workflow(schema_version="1.0.0")
         with pytest.raises(SafeValueError, match="schema_version"):
             self.validator.validate_workflow_definition(defn)
@@ -165,7 +166,7 @@ class TestWorkflowGraphConstruction:
         """Graph stores schema_version, name, description as metadata."""
         defn = _minimal_workflow()
         graph = WorkflowGraph.from_dict(defn)
-        assert graph.metadata["schema_version"] == "2.0.0"
+        assert graph.metadata["schema_version"] == "2.1.0"
         assert graph.metadata["name"] == "test-workflow"
 
     def test_trigger_nodes_detected(self) -> None:
@@ -196,9 +197,9 @@ class TestWorkflowGraphConstruction:
         # The trigger is gone, so the edge from trigger_1 will also fail
         # Use a definition with no triggers and adjust edges
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "nodes": [
-                {"id": "script_1", "type": "script", "parameters": {"language": "python", "code": "x=1"}},
+                {"id": "script_1", "type": "script_python", "parameters": {"code": "x=1"}},
             ],
             "edges": [],
         }
@@ -209,7 +210,7 @@ class TestWorkflowGraphConstruction:
         """Graph rejects non-trigger nodes with no edges."""
         defn = _minimal_workflow()
         defn["nodes"].append(
-            {"id": "orphan", "type": "script", "parameters": {"language": "python", "code": "x=1"}},
+            {"id": "orphan", "type": "script_python", "parameters": {"code": "x=1"}},
         )
         with pytest.raises(ValueError, match="Orphan node"):
             WorkflowGraph.from_dict(defn)
@@ -303,28 +304,43 @@ class TestTriggerStructure:
 
 
 class TestScriptNodeParameters:
-    """Validate ScriptExecutorParameters contract."""
+    """Validate the separate Python and Bash executor parameter contracts."""
 
     def test_valid_python_script(self) -> None:
-        """Python script with code and language is valid."""
-        config = ScriptExecutorParameters(language=ScriptLanguage.PYTHON, code="print('hi')")
-        assert config.language == ScriptLanguage.PYTHON
+        """Python script parameters contain code without a language selector."""
+        config = PythonScriptExecutorParameters(code="print('hi')")
         assert config.code == "print('hi')"
 
     def test_valid_bash_script(self) -> None:
-        """Bash script is a valid language option."""
-        config = ScriptExecutorParameters(language=ScriptLanguage.BASH, code="echo hi")
-        assert config.language == ScriptLanguage.BASH
+        """Bash scripts use their own parameter model."""
+        config = BashScriptExecutorParameters(code="echo hi")
+        assert config.code == "echo hi"
 
     def test_rejects_empty_code(self) -> None:
         """Script node requires non-empty code."""
         with pytest.raises(ValidationError, match="code"):
-            ScriptExecutorParameters(language=ScriptLanguage.PYTHON, code="")
+            PythonScriptExecutorParameters(code="")
 
     def test_template_expression_bypasses_validation(self) -> None:
         """Template expressions like ${input.code} bypass field validation."""
-        config = ScriptExecutorParameters(language=ScriptLanguage.PYTHON, code="${input.code}")
+        config = PythonScriptExecutorParameters(code="${input.code}")
         assert config.code == "${input.code}"
+
+    def test_execution_target_profile_round_trips_through_workflow(self) -> None:
+        """A Script node keeps its Execution Target profile through validation and graph parsing."""
+        execution_target_id = uuid4()
+        definition = _minimal_workflow()
+        definition["nodes"][0]["parameters"]["execution_profile"] = {
+            "type": "execution_target",
+            "execution_target_id": str(execution_target_id),
+        }
+
+        WorkflowValidator().validate_workflow_definition(definition)
+        graph = WorkflowGraph.from_dict(definition)
+        config = PythonScriptExecutorParameters.model_validate(graph.get_node("script_1").parameters)
+
+        assert config.execution_profile is not None
+        assert config.execution_profile.execution_target_id == execution_target_id
 
 
 class TestAPIExecutorParameters:
@@ -515,14 +531,14 @@ class TestNodeSettingsValidation:
     def test_script_node_with_settings_no_retry_tier(self) -> None:
         """Script nodes use nodeSettingsNoRetry tier (cof + timeout, no retry)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print('hello')"},
+                    "type": "script_python",
+                    "parameters": {"code": "print('hello')"},
                     "settings": {"continue_on_failure": True, "timeout": 300},
                 },
             ],
@@ -534,7 +550,7 @@ class TestNodeSettingsValidation:
     def test_aap_job_template_with_settings_full_tier(self) -> None:
         """AAP job template nodes use nodeSettingsFull tier (cof + timeout + retry)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -559,19 +575,19 @@ class TestNodeSettingsValidation:
     def test_converge_node_with_settings_cof_tier(self) -> None:
         """Converge nodes use nodeSettingsCof tier (continue_on_failure only)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print('a')"},
+                    "type": "script_python",
+                    "parameters": {"code": "print('a')"},
                 },
                 {
                     "id": "script_2",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print('b')"},
+                    "type": "script_python",
+                    "parameters": {"code": "print('b')"},
                 },
                 {
                     "id": "converge_1",
@@ -593,7 +609,7 @@ class TestNodeSettingsValidation:
     def test_approval_node_with_settings_no_retry_tier(self) -> None:
         """Approval nodes use nodeSettingsNoRetry tier (cof + timeout, no retry)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -617,7 +633,7 @@ class TestNodeSettingsValidation:
     def test_http_request_with_settings_full_tier(self) -> None:
         """HTTP request nodes use nodeSettingsFull tier (cof + timeout + retry)."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -648,14 +664,14 @@ class TestNodeSettingsValidation:
     def test_rejects_retry_policy_on_script_node(self) -> None:
         """Script nodes (NoRetry tier) should reject retry_policy."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print('hello')"},
+                    "type": "script_python",
+                    "parameters": {"code": "print('hello')"},
                     "settings": {
                         "continue_on_failure": True,
                         "retry_policy": {"max_retries": 3},  # Invalid for script
@@ -670,14 +686,14 @@ class TestNodeSettingsValidation:
     def test_rejects_timeout_on_converge_node(self) -> None:
         """Converge nodes (Cof tier) should reject timeout."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print('a')"},
+                    "type": "script_python",
+                    "parameters": {"code": "print('a')"},
                 },
                 {
                     "id": "converge_1",
@@ -700,14 +716,14 @@ class TestNodeSettingsValidation:
     def test_settings_field_is_optional(self) -> None:
         """Settings field is optional on all node types."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "script_1",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print('hello')"},
+                    "type": "script_python",
+                    "parameters": {"code": "print('hello')"},
                     # No settings field - should use defaults
                 },
                 {
@@ -731,7 +747,7 @@ class TestNodeSettingsValidation:
     def test_form_prompt_node_parameters_round_trip(self) -> None:
         """Form prompt node with full parameters persists and validates correctly."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -765,8 +781,8 @@ class TestNodeSettingsValidation:
                     },
                     "settings": {"continue_on_failure": True, "disabled": False},
                 },
-                {"id": "s1", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
-                {"id": "s2", "type": "script", "parameters": {"language": "bash", "code": "echo fallback"}},
+                {"id": "s1", "type": "script_bash", "parameters": {"code": "echo ok"}},
+                {"id": "s2", "type": "script_bash", "parameters": {"code": "echo fallback"}},
             ],
             "edges": [
                 {"from": "t1", "to": "form_1"},

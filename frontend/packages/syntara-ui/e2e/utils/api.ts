@@ -46,6 +46,7 @@ export {
 export {
   pollExecutionStatus,
   pollApprovalVisible,
+  pollPendingApprovalId,
   pollApprovalStatusForExecution,
   pollApprovalStatusById,
   pollPendingApprovalForExecution,

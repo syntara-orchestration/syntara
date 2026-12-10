@@ -64,7 +64,7 @@ async def _test_expire_form_prompt_activity(
 def _create_form_prompt_fail_workflow_yaml(response_window: int = 5) -> dict[str, Any]:
     """Create workflow with form_prompt that fails on timeout (COF disabled)."""
     workflow_yaml = f"""
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: form-prompt-timeout-fail-test
 description: Integration test for form_prompt timeout with COF disabled
 triggers:
@@ -73,8 +73,8 @@ triggers:
 nodes:
 - id: form1
   type: form_prompt
+  name: Test Form
   parameters:
-    name: Test Form
     response_window: {response_window}
     form_definition:
       fields:
@@ -84,9 +84,8 @@ nodes:
   settings:
     continue_on_failure: false
 - id: next_step
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('submitted')"
 edges:
 - from: trigger_manual
@@ -102,7 +101,7 @@ edges:
 def _create_form_prompt_fallback_workflow_yaml(response_window: int = 5) -> dict[str, Any]:
     """Create workflow with form_prompt that routes to fallback on timeout (COF enabled)."""
     workflow_yaml = f"""
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: form-prompt-timeout-fallback-test
 description: Integration test for form_prompt timeout with COF enabled
 triggers:
@@ -111,8 +110,8 @@ triggers:
 nodes:
 - id: form1
   type: form_prompt
+  name: Test Form
   parameters:
-    name: Test Form
     response_window: {response_window}
     form_definition:
       fields:
@@ -122,14 +121,12 @@ nodes:
   settings:
     continue_on_failure: true
 - id: submitted_step
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('submitted')"
 - id: fallback_step
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('expired')"
 edges:
 - from: trigger_manual
@@ -145,11 +142,12 @@ edges:
     return result
 
 
-@activity.defn(name=ActivityName.SCRIPT)
+@activity.defn(name=ActivityName.SCRIPT_PYTHON)
 async def _test_script_activity(
-    resolved_parameters: dict[str, Any],
-    outputs: dict[str, str] | None = None,
-    **kwargs: object,
+    input_config: dict[str, Any],
+    output_config: dict[str, str] | None,
+    execution_id: str,
+    canvas_node_id: str,
 ) -> dict[str, Any]:
     return {"output": {"status": "completed"}}
 
@@ -259,7 +257,7 @@ class TestFormPromptTimeoutIntegration:
 
         # Create multi-branch workflow with converge(any)
         workflow_yaml = """
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: form-prompt-converge-test
 description: Integration test - detached form_prompt expires on workflow completion
 triggers:
@@ -268,8 +266,8 @@ triggers:
 nodes:
 - id: form_fast
   type: form_prompt
+  name: Fast Form
   parameters:
-    name: Fast Form
     response_window: 1
     form_definition:
       fields:
@@ -280,8 +278,8 @@ nodes:
     continue_on_failure: true
 - id: form_slow
   type: form_prompt
+  name: Slow Form
   parameters:
-    name: Slow Form
     response_window: 60
     form_definition:
       fields:
@@ -294,14 +292,12 @@ nodes:
     strategy: any
     n_required: 1
 - id: post_converge
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('done')"
 - id: fast_submitted
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('fast submitted')"
 edges:
 - from: trigger_manual
@@ -371,7 +367,7 @@ edges:
         _expire_calls.clear()
 
         workflow_yaml = """
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: form-prompt-loop-test
 description: Integration test for form_prompt inside loop
 triggers:
@@ -381,11 +377,12 @@ nodes:
 - id: loop_node
   type: loop
   parameters:
-    items: [1, 2]
+    type: for_each
+    items: '[1, 2]'
 - id: form_in_loop
   type: form_prompt
+  name: Loop Form
   parameters:
-    name: Loop Form
     response_window: 1
     form_definition:
       fields:
@@ -395,14 +392,12 @@ nodes:
   settings:
     continue_on_failure: true
 - id: after_form
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('submitted')"
 - id: after_timeout
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('expired')"
 edges:
 - from: trigger_manual
@@ -462,7 +457,7 @@ edges:
                 activity_input = await handle.query("get_activity_input", activity_id)
                 activity_output = await handle.query("get_activity_output", activity_id)
                 assert activity_input, f"no input recorded for {activity_id}"
-                assert activity_input.get("name") == "Loop Form"
+                assert activity_input.get("response_window") == 1
                 assert activity_output, f"no output recorded for {activity_id}"
                 assert activity_output.get("status") == "failed"
 
@@ -471,7 +466,7 @@ edges:
         task_queue = "form-prompt-no-port-queue"
 
         workflow_yaml = """
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: form-prompt-no-port-test
 description: Integration test for missing submitted port
 triggers:
@@ -480,8 +475,8 @@ triggers:
 nodes:
 - id: form1
   type: form_prompt
+  name: Test Form
   parameters:
-    name: Test Form
     form_definition:
       fields:
       - value_name: field1

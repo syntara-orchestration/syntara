@@ -43,15 +43,16 @@ async def _test_form_prompt_activity(activity_input: FormPromptActivityInput) ->
     activity.raise_complete_async()
 
 
-@activity.defn(name=ActivityName.SCRIPT)
+@activity.defn(name=ActivityName.SCRIPT_PYTHON)
 async def _test_script_activity(
-    resolved_parameters: dict[str, Any],
-    outputs: dict[str, str] | None = None,
-    **kwargs: object,
+    input_config: dict[str, Any],
+    output_config: dict[str, str] | None,
+    execution_id: str,
+    canvas_node_id: str,
 ) -> dict[str, Any]:
     choices: list[dict[str, str]] | str = (
         "not-a-list"
-        if resolved_parameters.get("code") == "return-scalar"
+        if input_config.get("code") == "return-scalar"
         else [{"display_label": "US", "value": "us"}, {"display_label": "EU", "value": "eu"}]
     )
     return {"output": {"status": "completed", "output": {"choices": choices}}}
@@ -70,7 +71,7 @@ async def _wait_for_pending_prompt(index: int = 0) -> str:
 def _create_form_prompt_workflow_yaml() -> dict[str, Any]:
     """Create workflow with form_prompt for async-completion testing."""
     workflow_yaml = """
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: form-prompt-signal-test
 description: Integration test for form_prompt async completion
 triggers:
@@ -78,14 +79,13 @@ triggers:
   type: manual_trigger
 nodes:
 - id: scan
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "return-options"
 - id: form1
   type: form_prompt
+  name: Test Form
   parameters:
-    name: Test Form
     response_window: 300
     form_definition:
       fields:
@@ -101,9 +101,8 @@ nodes:
           label_key: display_label
           value_key: value
 - id: process_step
-  type: script
+  type: script_python
   parameters:
-    language: python
     code: "print('processing')"
 edges:
 - from: trigger_manual

@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: "2.1.0"
 name: timeout-retry-test
 description: Test timeout and retry combination
 
@@ -10,9 +10,8 @@ triggers:
 nodes:
   - id: task_with_both
     name: Task With Timeout and Retry
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Executing task"
         sleep 1

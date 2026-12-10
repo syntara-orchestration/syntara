@@ -45,7 +45,7 @@ export async function createWorkflowViaApi({
       name,
       project_id: project.id,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers,
         nodes,
@@ -111,15 +111,15 @@ export async function createBasicWorkflowViaApi(
         name,
         project_id: options.projectId,
         workflow_definition: {
-          schema_version: '2.0.0',
+          schema_version: '2.1.0',
           name,
           triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
           nodes: [
             {
               id: 'action_1',
-              type: 'script',
+              type: 'script_python',
               name: actionName,
-              parameters: { language: 'python', code: 'print("hello")' },
+              parameters: { code: 'print("hello")' },
             },
           ],
           edges: [{ from: 'trigger_1', to: 'action_1' }],
@@ -141,9 +141,9 @@ export async function createBasicWorkflowViaApi(
     nodes: [
       {
         id: 'action_1',
-        type: 'script',
+        type: 'script_python',
         name: actionName,
-        parameters: { language: 'python', code: 'print("hello")' },
+        parameters: { code: 'print("hello")' },
       },
     ],
     edges: [{ from: 'trigger_1', to: 'action_1' }],

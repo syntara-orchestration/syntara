@@ -13,7 +13,7 @@ import {
   parseFormDefinitionFieldFromApi,
   scrollFormFieldBuilderIntoView,
 } from './formFieldBuilder'
-import { addFormTrigger, addScriptStep } from './v2-steps'
+import { addFormTrigger, addPythonScriptStep } from './v2-steps'
 import { clickSaveAndWait } from './workflow-save'
 import {
   openStepForEditing,
@@ -83,7 +83,7 @@ export async function createFormTriggerWorkflowWithBuilderOpen(
   await page.goto(toAppUrl('/workflow-builder/new'))
   await selectProjectIfRequired(page)
   await addFormTrigger(page, triggerName)
-  await addScriptStep(page, 'Next step', 'print("ok")')
+  await addPythonScriptStep(page, 'Next step', 'print("ok")')
   await expect(page.getByRole('button', { name: 'Save workflow' })).toBeEnabled({ timeout: 15_000 })
   await saveWorkflow(page, workflowName, { timeout: FORM_TRIGGER_BUILDER_SAVE_TIMEOUT })
   const triggerNode = canvasStepNode(page, triggerName)

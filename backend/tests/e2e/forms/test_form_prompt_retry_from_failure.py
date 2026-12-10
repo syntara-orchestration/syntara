@@ -106,14 +106,14 @@ def test_retry_from_failure_restores_completed_form_prompt_route(
     workflow_definition = WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "producer",
                     "name": "Producer",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print('ready')"},
+                    "type": "script_python",
+                    "parameters": {"code": "print('ready')"},
                 },
                 {
                     "id": "prompt",
@@ -129,20 +129,20 @@ def test_retry_from_failure_restores_completed_form_prompt_route(
                 {
                     "id": "failed_step",
                     "name": "Recoverable Failure",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "raise SystemExit(1)"},
+                    "type": "script_python",
+                    "parameters": {"code": "raise SystemExit(1)"},
                 },
                 {
                     "id": "fallback_handler",
                     "name": "Unexpected Fallback",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "raise SystemExit(1)"},
+                    "type": "script_python",
+                    "parameters": {"code": "raise SystemExit(1)"},
                 },
                 {
                     "id": "consumer",
                     "name": "Consumer",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print('retry completed')"},
+                    "type": "script_python",
+                    "parameters": {"code": "print('retry completed')"},
                 },
             ],
             "edges": [

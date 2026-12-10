@@ -13,6 +13,7 @@
  */
 import { test, expect, toAppUrl } from '../fixtures'
 import { gotoApprovalsList } from '../helpers/approvals'
+import { clickWhenEnabled } from '../helpers/patternfly'
 import { buildUniqueName } from '../helpers/workflows'
 import {
   apiRequest,
@@ -27,9 +28,6 @@ import {
 
 /** Execution can stay `running` on live backends while Temporal reaches the approval gate. */
 const EXECUTION_AWAITING_APPROVAL_STATUSES = ['paused', 'running'] as const
-
-/** Per-attempt budget for the Review approval click and the panel to come back. */
-const REVIEW_REOPEN_TIMEOUT = 5_000
 
 /** Temporal can be slow to reach the approval gate under CI load. */
 const APPROVAL_GATE_POLL_TIMEOUT = 90_000
@@ -51,7 +49,7 @@ test.describe('Approval Side Panel', () => {
       const triggers = [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }]
       const nodes = [
         { id: 'approval_1', type: 'approval', name: approvalName, parameters: {} },
-        { id: 'post_1', type: 'script', name: 'Post Approval', parameters: { language: 'python', code: 'pass' } },
+        { id: 'post_1', type: 'script_python', name: 'Post Approval', parameters: { code: 'pass' } },
       ]
       const edges = [
         { from: 'trigger_1', to: 'approval_1' },
@@ -167,27 +165,8 @@ test.describe('Approval Side Panel', () => {
       await expect(historyHeading).toBeVisible()
       await expect(reviewHeading).not.toBeVisible()
 
-      /**
-       * `toggleHistoryCard` sets `panelOpen = false`, but `useAutoApprovalDetection`
-       * can asynchronously set it back to `true` afterwards. The Review approval
-       * button is `isAriaDisabled={isLoading || isDisabled}` with `isDisabled`
-       * being "the approval panel is open" (`ApprovalActionButtons`), and
-       * Playwright's actionability wait honours `aria-disabled` — so a bare
-       * `click()` against a re-opened panel waits out the whole test timeout,
-       * which is the observed 120s.
-       *
-       * The click is swallowed and the *outcome* is the success condition,
-       * because detection re-opening the panel reaches the same end state the
-       * click was after. `clickWhenEnabled` alone would not do: once the panel is
-       * open the button never becomes enabled again, so the helper would fail
-       * fast rather than hang — better, but still a failure.
-       */
-      await expect(async () => {
-        if (await reviewBtn.isEnabled().catch(() => false)) {
-          await reviewBtn.click({ timeout: REVIEW_REOPEN_TIMEOUT }).catch(() => {})
-        }
-        await expect(reviewHeading).toBeVisible({ timeout: REVIEW_REOPEN_TIMEOUT })
-      }).toPass({ timeout: 30_000, intervals: [1_000, 2_000] })
+      await clickWhenEnabled(reviewBtn)
+      await expect(reviewHeading).toBeVisible()
 
       await expect(historyHeading).not.toBeVisible()
     })
@@ -216,7 +195,7 @@ test.describe('Approval Side Panel', () => {
       const triggers = [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }]
       const nodes = [
         { id: 'approval_1', type: 'approval', name: localApprovalName, parameters: {} },
-        { id: 'post_1', type: 'script', name: 'Post Approval', parameters: { language: 'python', code: 'pass' } },
+        { id: 'post_1', type: 'script_python', name: 'Post Approval', parameters: { code: 'pass' } },
       ]
       const edges = [
         { from: 'trigger_1', to: 'approval_1' },
@@ -275,7 +254,7 @@ test.describe('Approval Side Panel', () => {
       const triggers = [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }]
       const nodes = [
         { id: 'approval_1', type: 'approval', name: localApprovalName, parameters: {} },
-        { id: 'post_1', type: 'script', name: 'Post Approval', parameters: { language: 'python', code: 'pass' } },
+        { id: 'post_1', type: 'script_python', name: 'Post Approval', parameters: { code: 'pass' } },
       ]
       const edges = [
         { from: 'trigger_1', to: 'approval_1' },

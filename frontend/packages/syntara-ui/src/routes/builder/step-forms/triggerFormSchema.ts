@@ -150,15 +150,8 @@ function refineScheduledTriggerForm(data: TriggerFormSchemaInput, ctx: z.Refinem
 }
 
 function refineWebhookStyleTriggerForm(data: TriggerFormSchemaInput, ctx: z.RefinementCtx) {
-  if (!WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) return
-
-  validateWebhookPathFormat(data.webhookPath, ctx)
-  if (!data.authorizedServiceAccountIds?.length) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: AUTHORIZED_SERVICE_ACCOUNT_REQUIRED_MESSAGE,
-      path: ['authorizedServiceAccountIds'],
-    })
+  if (WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) {
+    validateWebhookPathFormat(data.webhookPath, ctx)
   }
 }
 

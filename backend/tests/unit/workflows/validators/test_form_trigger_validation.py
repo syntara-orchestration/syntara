@@ -23,10 +23,10 @@ def _parameters(*fields: dict[str, Any], **overrides: Any) -> dict[str, Any]:  #
 def _workflow_with_form_trigger(parameters: dict[str, Any]) -> dict[str, Any]:
     """Build a valid graph so findings come from trigger validation only."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "form-trigger-validation",
         "triggers": [{"id": _FORM_NODE_ID, "type": "form_trigger", "parameters": parameters}],
-        "nodes": [{"id": "consume", "type": "script", "parameters": {"language": "bash", "code": "echo done"}}],
+        "nodes": [{"id": "consume", "type": "script_bash", "parameters": {"code": "echo done"}}],
         "edges": [{"from": _FORM_NODE_ID, "to": "consume"}],
     }
 

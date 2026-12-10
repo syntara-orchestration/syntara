@@ -22,7 +22,7 @@ def _conditional_form_prompt_workflow_definition(name: str) -> WorkflowDefinitio
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
@@ -58,9 +58,8 @@ def _conditional_form_prompt_workflow_definition(name: str) -> WorkflowDefinitio
                 {
                     "id": "red_executor",
                     "name": "Red Pill",
-                    "type": "script",
+                    "type": "script_bash",
                     "parameters": {
-                        "language": "bash",
                         "code": 'echo "$COLOR selected"',
                         "environment": {"COLOR": "${form_prompt.response_data.color}"},
                     },
@@ -68,9 +67,8 @@ def _conditional_form_prompt_workflow_definition(name: str) -> WorkflowDefinitio
                 {
                     "id": "blue_executor",
                     "name": "Blue Pill",
-                    "type": "script",
+                    "type": "script_bash",
                     "parameters": {
-                        "language": "bash",
                         "code": 'echo "$COLOR selected"',
                         "environment": {"COLOR": "${form_prompt.response_data.color}"},
                     },

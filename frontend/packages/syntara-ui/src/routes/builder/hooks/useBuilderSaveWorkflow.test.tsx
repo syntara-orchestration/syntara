@@ -37,11 +37,11 @@ const baseUpdateResponse: UpdateResponse = {
     id: 'ver-1',
     workflow_id: 'test-id',
     version: 1,
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     created_by: { id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', name: 'demo', type: 'user' },
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
-    workflow_definition: { schema_version: '2.0.0', name: 'test-wf', triggers: [], nodes: [], edges: [] },
+    workflow_definition: { schema_version: '2.1.0', name: 'test-wf', triggers: [], nodes: [], edges: [] },
   },
 }
 
@@ -55,7 +55,7 @@ function updateResponse(overrides: Partial<UpdateResponse> = {}): UpdateResponse
 
 function minimalWorkflow(overrides: Partial<WorkflowDefinition> = {}): WorkflowDefinition {
   return {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name: 'test-wf',
     description: 'd',
     workflow: { activities: [] },
@@ -94,7 +94,7 @@ describe('useBuilderSaveWorkflow', () => {
     useWorkflowStore.setState({
       currentWorkflow: minimalWorkflow({
         workflow: {
-          activities: [{ type: 'script', id: 'script3', name: 'Orphan Script', parameters: {} }],
+          activities: [{ type: 'script_python', id: 'script3', name: 'Orphan Script', parameters: {} }],
         },
       }),
     })
@@ -676,7 +676,7 @@ describe('tool selection sync from backend', () => {
             version: {
               ...baseUpdateResponse.version,
               workflow_definition: {
-                schema_version: '2.0.0',
+                schema_version: '2.1.0',
                 name: 'test-wf',
                 triggers: [],
                 nodes: [
@@ -743,7 +743,7 @@ describe('tool selection sync from backend', () => {
             version: {
               ...baseUpdateResponse.version,
               workflow_definition: {
-                schema_version: '2.0.0',
+                schema_version: '2.1.0',
                 name: 'test-wf',
                 triggers: [],
                 nodes: [{ id: 'node-1', parameters: { tool_selection_strategy: 'NONE' } }],
@@ -836,7 +836,7 @@ describe('tool selection sync from backend', () => {
             version: {
               ...baseUpdateResponse.version,
               workflow_definition: {
-                schema_version: '2.0.0',
+                schema_version: '2.1.0',
                 name: 'test-wf',
                 triggers: [],
                 nodes: [
@@ -899,7 +899,7 @@ describe('tool selection sync from backend', () => {
             version: {
               ...baseUpdateResponse.version,
               workflow_definition: {
-                schema_version: '2.0.0',
+                schema_version: '2.1.0',
                 name: 'test-wf',
                 triggers: [],
                 nodes: [
@@ -931,7 +931,9 @@ describe('tool selection sync from backend', () => {
     useWorkflowStore.setState({
       currentWorkflow: minimalWorkflow({
         workflow: {
-          activities: [{ id: 'node-1', type: 'script', name: 'Script', parameters: { language: 'python' } }],
+          activities: [
+            { id: 'node-1', type: 'script_python', name: 'Python Script', parameters: { code: 'print(1)' } },
+          ],
         },
       }),
     })
@@ -944,10 +946,10 @@ describe('tool selection sync from backend', () => {
             version: {
               ...baseUpdateResponse.version,
               workflow_definition: {
-                schema_version: '2.0.0',
+                schema_version: '2.1.0',
                 name: 'test-wf',
                 triggers: [],
-                nodes: [{ id: 'node-1', parameters: { language: 'python' } }],
+                nodes: [{ id: 'node-1', parameters: { code: 'print(1)' } }],
                 edges: [],
               },
             },
@@ -964,7 +966,8 @@ describe('tool selection sync from backend', () => {
     const activity = useWorkflowStore.getState().currentWorkflow?.workflow.activities[0] as {
       parameters?: Record<string, unknown>
     }
-    expect(activity?.parameters?.language).toBe('python')
+    expect(activity?.parameters?.code).toBe('print(1)')
+    expect(activity?.parameters).not.toHaveProperty('language')
     expect(activity?.parameters?.tool_selections).toBeUndefined()
   })
 })

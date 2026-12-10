@@ -55,6 +55,7 @@ function setPermissions(overrides: Record<string, boolean>) {
       'approval:decide': true,
       'form_prompt:read': true,
       'form_prompt:submit': true,
+      'execution_target:read': true,
       ...overrides,
     },
     isLoading: false,
@@ -122,6 +123,29 @@ describe('useFilteredNavigationItems', () => {
     expect(findItem(result.current, 'Tasks')).toBeUndefined()
     expect(findItem(result.current, 'Workflows')).toBeDefined()
     expect(findItem(result.current, 'Workflow Runs')).toBeDefined()
+  })
+
+  it('excludes Execution Plane when execution_target:read is denied', () => {
+    setPermissions({ 'execution_target:read': false })
+    const { result } = renderHook(() => useFilteredNavigationItems())
+
+    expect(findItem(result.current, 'Execution Plane')).toBeUndefined()
+    expect(findItem(result.current, 'Tasks')).toBeDefined()
+    expect(findItem(result.current, 'Configuration')).toBeDefined()
+  })
+
+  it('includes Execution Plane between Tasks and Configuration when granted', () => {
+    setPermissions({ 'execution_target:read': true })
+    const { result } = renderHook(() => useFilteredNavigationItems())
+
+    const labels = result.current.filter((item) => !item.hidden).map((item) => item.label)
+    const tasksIdx = labels.indexOf('Tasks')
+    const executionPlaneIdx = labels.indexOf('Execution Plane')
+    const configurationIdx = labels.indexOf('Configuration')
+
+    expect(executionPlaneIdx).toBeGreaterThan(-1)
+    expect(executionPlaneIdx).toBeGreaterThan(tasksIdx)
+    expect(executionPlaneIdx).toBeLessThan(configurationIdx)
   })
 
   it('excludes Identity Providers when identity-provider:read is denied', () => {

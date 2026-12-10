@@ -193,7 +193,7 @@ def _definition_to_dict(wf_def: WorkflowDefinition | dict[str, Any]) -> dict[str
     """
     if isinstance(wf_def, dict):
         return wf_def
-    return wf_def.model_dump(exclude_defaults=True)
+    return wf_def.model_dump(mode="json", exclude_defaults=True)
 
 
 # ============================================================================
@@ -389,6 +389,38 @@ async def update_workflow(
     dependencies=[Depends(_wf_perm_delete)],
     operation_id="delete_workflow",
     response_description="Workflow deleted",
+    responses={
+        status.HTTP_502_BAD_GATEWAY: {
+            "description": "Bad Gateway",
+            "content": {
+                "application/problem+json": {
+                    "schema": {"$ref": "#/components/schemas/ErrorData"},
+                    "example": {
+                        "type": "https://api.example.com/errors/provider-error",
+                        "title": "Provider Error",
+                        "detail": "An upstream provider rejected the request or returned an invalid response",
+                        "code": "PROVIDER_ERROR",
+                        "retryable": False,
+                    },
+                }
+            },
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "Service Unavailable",
+            "content": {
+                "application/problem+json": {
+                    "schema": {"$ref": "#/components/schemas/ErrorData"},
+                    "example": {
+                        "type": "https://api.example.com/errors/service-unavailable",
+                        "title": "Service Unavailable",
+                        "detail": "The service is temporarily unavailable. Try again later",
+                        "code": "SERVICE_UNAVAILABLE",
+                        "retryable": True,
+                    },
+                }
+            },
+        },
+    },
 )
 async def delete_workflow(
     workflow_id: UUID,

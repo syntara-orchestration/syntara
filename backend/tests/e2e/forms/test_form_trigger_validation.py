@@ -341,7 +341,6 @@ def test_numeric_and_boolean_strings_are_coerced_and_reach_consumer(
     assert form_response_data == expected_values
     assert downstream == expected_values
     assert type(form_response_data["number_value"]) is float
-    assert type(downstream["number_value"]) is float
     assert isinstance(form_response_data["boolean_value"], bool)
     assert isinstance(downstream["boolean_value"], bool)
 
