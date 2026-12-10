@@ -47,6 +47,7 @@ concurrency:
 # Scoped to this file only — other workflows pin their own.
 env:
   NODE_VERSION: '22.23.4'
+  KIND_EXPERIMENTAL_PROVIDER: podman
 
 jobs:
   changes:
@@ -610,6 +611,28 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && 'devel' || (github.event_name == 'workflow_dispatch' && inputs.pr_ref || github.sha) }}
           persist-credentials: false
 
+      # Script nodes always dispatch through the Execution Plane. The sibling
+      # checkouts are required because the workflow workspace does not match the
+      # default paths expected by the backend setup scripts.
+      - name: Checkout Execution Plane
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          repository: syntara-orchestration/syntara-execution-plane
+          path: syntara-execution-plane
+          persist-credentials: false
+
+      - name: Checkout step types
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          repository: syntara-orchestration/syntara-step-types
+          path: syntara-step-types
+          persist-credentials: false
+
+      - name: Install kind
+        uses: helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa # v1.15.1
+        with:
+          install_only: true
+
       - name: Set up Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
@@ -629,6 +652,17 @@ jobs:
         run: make install
         working-directory: backend
 
+      - name: Create kind cluster
+        timeout-minutes: 15
+        run: |
+          kind create cluster --name ep-kind --wait 180s
+          kind_ip="$(kubectl --context kind-ep-kind get nodes \
+            -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')"
+          echo "kind API IP: ${kind_ip}"
+          # The dispatch target is registered as an AO integration, so the kind
+          # API address must be included in the SSRF allowlist.
+          echo "APP_INTEGRATION_URL_ALLOWED_HOSTS=[\"mcp-server\",\"${kind_ip}\"]" >> "$GITHUB_ENV"
+
       - name: Generate secrets
         run: make secrets-generate
         working-directory: backend
@@ -643,11 +677,12 @@ jobs:
           APP_SEGMENT_WRITE_KEY: test-e2e-write-key
           APP_SEGMENT_ENDPOINT: http://mock-segment:9999
           APP_COLLECTION_INTERVAL_SECONDS: "10"
+          APP_WORKFLOW_HTTP_REQUEST_ALLOWED_HOSTS: '["host.containers.internal"]'
         run: |
           ulimit -n 65535
           export PODMAN_BUILD_ARGS="--ulimit nofile=65535:65535"
 
-          COMPOSE="uvx podman-compose -p syntara-ci --profile telemetry-e2e"
+          COMPOSE="uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile ui"
 
           # --no-deps: bypass podman-compose depends_on/service_healthy resolution.
           # GH Actions runner image 20260810+ ships a podman version where both
@@ -699,6 +734,81 @@ jobs:
           wait_healthy syntara-ci_syntara_1 120
           wait_healthy syntara-ci_temporal-background-worker_1 120
           echo "All backend services are healthy"
+
+      - name: Start Execution Plane services
+        timeout-minutes: 20
+        env:
+          EP_BUILD_CONTEXT: ${{ github.workspace }}/syntara-execution-plane
+        run: |
+          ulimit -n 65535
+          # podman-compose ignores ${VAR:-default} in a port mapping, so export
+          # the intended host port rather than relying on the compose default.
+          export EP_API_PORT=8001
+          EP_COMPOSE="uvx podman-compose -p syntara-ci --profile execution-plane"
+
+          wait_exited() {
+            local container="$1" timeout="${2:-300}" elapsed=0 running exit_code
+            echo "Waiting for $container to finish (timeout: ${timeout}s)..."
+            while [ "$elapsed" -lt "$timeout" ]; do
+              running=$(podman inspect --format '{{.State.Running}}' "$container" 2>/dev/null || echo missing)
+              if [ "$running" = "false" ]; then
+                exit_code=$(podman inspect --format '{{.State.ExitCode}}' "$container")
+                if [ "$exit_code" = "0" ]; then
+                  echo "$container completed"
+                  return 0
+                fi
+                echo "ERROR: $container exited with $exit_code" >&2
+                podman logs "$container" 2>&1 | tail -40
+                return 1
+              fi
+              sleep 5
+              elapsed=$((elapsed + 5))
+            done
+            echo "ERROR: $container did not finish after ${timeout}s" >&2
+            podman logs "$container" 2>&1 | tail -40
+            return 1
+          }
+
+          # One-shot containers must create the EP database roles and schema
+          # before the API and worker start.
+          $EP_COMPOSE up --build -d --no-deps execution-plane-db-init execution-plane-migrate
+          wait_exited syntara-ci_execution-plane-db-init_1 180
+          wait_exited syntara-ci_execution-plane-migrate_1 300
+          $EP_COMPOSE up --build -d --no-deps execution-plane-api execution-plane-worker
+
+      - name: Verify Execution Plane is healthy
+        timeout-minutes: 10
+        run: |
+          wait_healthy() {
+            local container="$1" timeout="${2:-180}" elapsed=0 status
+            echo "Waiting for $container to become healthy (timeout: ${timeout}s)..."
+            while [ "$elapsed" -lt "$timeout" ]; do
+              podman healthcheck run "$container" >/dev/null 2>&1 || true
+              status=$(podman inspect --format '{{.State.Health.Status}}' "$container" 2>/dev/null || echo unknown)
+              if [ "$status" = "healthy" ]; then
+                echo "$container is healthy (${elapsed}s)"
+                return 0
+              fi
+              sleep 5
+              elapsed=$((elapsed + 5))
+            done
+            echo "ERROR: $container did not become healthy after ${timeout}s (status: $status)" >&2
+            podman logs "$container" 2>&1 | tail -40
+            return 1
+          }
+
+          wait_healthy syntara-ci_execution-plane-api_1 180
+          wait_healthy syntara-ci_execution-plane-worker_1 180
+
+      - name: Register the kind cluster as the dispatch target
+        timeout-minutes: 30
+        env:
+          EP_REPOSITORY: ${{ github.workspace }}/syntara-execution-plane
+          STEP_TYPES_REPOSITORY: ${{ github.workspace }}/syntara-step-types
+          EP_KIND_CLUSTER: ep-kind
+        run: |
+          ulimit -n 65535
+          backend/tools/scripts/ep-e2e-setup.sh
 
       - name: Wait for syntara-ui to be reachable
         timeout-minutes: 3
@@ -774,13 +884,15 @@ jobs:
       - name: Show service logs on failure
         if: failure()
         run: |
-          uvx podman-compose -p syntara-ci --profile telemetry-e2e logs \
-            database temporal syntara temporal-worker temporal-background-worker mcp-server mock-segment syntara-ui
+          uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile execution-plane --profile ui logs \
+            database temporal syntara temporal-worker temporal-background-worker \
+            mcp-server mock-segment execution-plane-api execution-plane-worker \
+            execution-plane-migrate execution-plane-db-init syntara-ui
 
       - name: Cleanup
         if: always()
         run: |
-          uvx podman-compose -p syntara-ci --profile telemetry-e2e down -v || true
+          uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile execution-plane --profile ui down -v || true
 
   konflux-frontend-gate:
     name: (Frontend) Konflux Gate
