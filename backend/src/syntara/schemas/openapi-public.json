@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.4.0",
+    "version": "1.6.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -51472,6 +51472,171 @@
           }
         }
       },
+      "WorkflowUsedByRow": {
+        "type": "object",
+        "title": "WorkflowUsedByRow",
+        "description": "A referencing published parent row for the Used-By table.\n\nExtends the shared ``WorkflowRead`` with the published version's saved name and publication\ntimestamp. These are only meaningful for the Used-By \"Published version\" column, so they are\nkept off the shared ``WorkflowRead`` contract (GET / publish / restore) and defined on this\ndedicated row model, mirroring ``WorkflowInvocationSchemaRead``.",
+        "required": [
+          "name",
+          "id",
+          "current_version",
+          "is_enabled",
+          "project_id",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Workflow name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Workflow description"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Labels",
+            "description": "Workflow labels"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "current_version": {
+            "type": "integer",
+            "title": "Current Version"
+          },
+          "is_builtin": {
+            "type": "boolean",
+            "default": false,
+            "title": "Is Builtin"
+          },
+          "is_enabled": {
+            "type": "boolean",
+            "title": "Is Enabled"
+          },
+          "has_validation_issues": {
+            "type": "boolean",
+            "default": false,
+            "title": "Has Validation Issues"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User who created the workflow",
+            "readOnly": true,
+            "title": "Created By"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User who last modified the workflow",
+            "readOnly": true,
+            "title": "Updated By"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Project Id"
+          },
+          "published_version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Id"
+          },
+          "published_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Number"
+          },
+          "published_version_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Name"
+          },
+          "published_version_published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Published At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "validation_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidationResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Validation findings from the last save operation. Only included in create/update responses; use has_validation_issues for the durable indicator."
+          }
+        }
+      },
       "WorkflowReadWithVersion": {
         "type": "object",
         "title": "WorkflowReadWithVersion",
@@ -52547,7 +52712,8 @@
         "type": "object",
         "required": [
           "resources",
-          "referencing_parent_count"
+          "referencing_parent_count",
+          "visible_parent_count"
         ],
         "title": "WorkflowUsedByResponse",
         "description": "Used-By response: the published parents that reference a given workflow.\n\n``resources`` is the RBAC-filtered page of referencing parents the requester may view, paged by\n``next``/``prev``. ``referencing_parent_count`` is a domain value -- not a pagination total --\ngiving the number of distinct published parents across all projects, counted regardless of the\nrequester's visibility, so the Used-By badge reflects true impact even when some parents sit in\nprojects the caller cannot see. The page envelope's ``total``/``include_total`` are deliberately\nomitted here: the visible page is already bounded by ``limit`` and the meaningful count is the\ncross-project domain value above.",
@@ -52555,7 +52721,7 @@
           "resources": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/WorkflowRead"
+              "$ref": "#/components/schemas/WorkflowUsedByRow"
             },
             "maxItems": 100,
             "title": "Resources",
@@ -52590,11 +52756,18 @@
             "minimum": 0.0,
             "title": "Referencing Parent Count",
             "description": "Distinct published parent workflows that reference this workflow, counted across all projects regardless of the requester's visibility. A domain value, not a pagination total."
+          },
+          "visible_parent_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Visible Parent Count",
+            "description": "Distinct referencing published parents the requester may view, i.e. referencing_parent_count restricted to the caller's visible projects. This is the pagination total shown to the user; it is at most referencing_parent_count."
           }
         },
         "examples": [
           {
             "referencing_parent_count": 3,
+            "visible_parent_count": 2,
             "resources": []
           }
         ]
