@@ -86,12 +86,9 @@ def _mock_submit_dependencies(monkeypatch: pytest.MonkeyPatch, client: object) -
     return execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
 
 
-def test_container_runtime_requires_enabled_workflow_activity(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(runtime, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
+def test_container_runtime_requires_workflow_activity_context() -> None:
     assert runtime.container_runtime_enabled(_context())
     assert not runtime.container_runtime_enabled(InvocationContextData(execution_id=str(uuid4())))
-    monkeypatch.setattr(runtime, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=False))
-    assert not runtime.container_runtime_enabled(_context())
 
 
 @pytest.mark.parametrize(

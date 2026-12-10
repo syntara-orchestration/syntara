@@ -33,7 +33,6 @@ async def test_execute_orchestration_uses_container_runtime_for_workflow_agent(
     result: dict[str, Any] = {"response_metadata": {"model": "test-model"}, "agent_trace": {"steps": []}}
     orchestration = SimpleNamespace(execute=AsyncMock())
     runtime_call = AsyncMock(return_value=result)
-    monkeypatch.setattr(executor_module, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
     monkeypatch.setattr(executor_module, "get_metrics_recorder", MagicMock(return_value=object()))
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
     gate = MagicMock(return_value=True)
@@ -62,7 +61,6 @@ async def test_execute_orchestration_keeps_non_workflow_invocations_in_process(
     ctx = InvocationContextData()
     result: dict[str, Any] = {"response_metadata": {"model": "test-model"}, "agent_trace": {"steps": []}}
     orchestration = SimpleNamespace(execute=AsyncMock(return_value=result))
-    monkeypatch.setattr(executor_module, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
     monkeypatch.setattr(executor_module, "get_metrics_recorder", MagicMock(return_value=object()))
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
     monkeypatch.setattr(

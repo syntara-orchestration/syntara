@@ -1781,19 +1781,11 @@ class WorkflowClientSettings(BaseSettings):
         ge=0,
     )
 
-    agent_runtime_enabled: bool = Field(
-        default=False,
-        description=(
-            "Run workflow-backed agent invocations in the Execution Plane ao-task-agent container. "
-            "Requires the ao-task-agent Action image and agent.operation callback command to be deployed."
-        ),
-    )
-
     agent_runtime_image: str = Field(
         default="quay.io/aap/ansible-automation-platform/ao-task-agent-rhel9:devel",
         description=(
-            "Container image reference seeded for the AO Task Agent Action. Set a customer-controlled registry "
-            "reference pinned by sha256 digest before enabling the container backend."
+            "Container image reference seeded for the AO Task Agent Action. Overrides the packaged "
+            "development default must use a customer-controlled registry reference pinned by sha256 digest."
         ),
         min_length=1,
     )
@@ -1866,8 +1858,11 @@ class WorkflowClientSettings(BaseSettings):
                 f"must be >= workflow_client_initial_backoff_seconds ({self.workflow_client_initial_backoff_seconds})"
             )
             raise SafeValueError(msg)
-        if self.agent_runtime_enabled and not re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", self.agent_runtime_image):
-            message = "APP_AGENT_RUNTIME_IMAGE must use an immutable sha256 digest when AO Task Agent is enabled"
+        packaged_default = "quay.io/aap/ansible-automation-platform/ao-task-agent-rhel9:devel"
+        if self.agent_runtime_image != packaged_default and not re.fullmatch(
+            r"[^@\s]+@sha256:[0-9a-f]{64}", self.agent_runtime_image
+        ):
+            message = "APP_AGENT_RUNTIME_IMAGE must use an immutable sha256 digest"
             raise SafeValueError(message)
         return self
 

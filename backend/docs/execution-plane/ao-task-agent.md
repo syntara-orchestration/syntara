@@ -23,18 +23,16 @@ AO Task Agent work without completing the workflow activity, avoiding a race
 with that invocation finalization path. A timeout or an uncertain callback
 fails the invocation; the first iteration does not resume an agent loop.
 
-## Enabling the backend
+## Deployment requirements
 
-The backend is disabled by default. Before enabling it, publish the updated
-`execution-plane-client` contract containing the `agent.operation` command and
-host-operation grant fields, then install that release in AO. The EP worker
-and AO Task Agent image also require `syntara-plugin-contracts` 0.1.0a8, which
-contains the SDK callback protocol and `syntara.container/v1alpha2` runtime ABI.
-Build and publish the `ao-task-agent`
-Action image from the step-types repository. Configure AO:
+Publish the updated `execution-plane-client` contract containing the
+`agent.operation` command and host-operation grant fields, then install that
+release in AO. The EP worker and AO Task Agent image also require
+`syntara-plugin-contracts` 0.1.0a8, which contains the SDK callback protocol
+and `syntara.container/v1alpha2` runtime ABI. Build and publish the
+`ao-task-agent` Action image from the step-types repository. Configure AO:
 
 ```text
-APP_AGENT_RUNTIME_ENABLED=true
 APP_AGENT_RUNTIME_IMAGE=<customer-registry>/ao-task-agent@sha256:<digest>
 ```
 
@@ -45,6 +43,6 @@ does not need direct network access: AO provider and MCP calls travel over the
 host callback stream. Keep workload egress restricted to the cluster's normal
 DNS allowance for this Action.
 
-If AO starts with AO Task Agent enabled but without a client contract that
-supports `agent.operation`, startup fails with a configuration error. This is
-intentional; the workload must not start without an installed callback handler.
+If AO starts without a client contract that supports `agent.operation`, startup
+fails with a configuration error. This is intentional; the workload must not
+start without an installed callback handler.

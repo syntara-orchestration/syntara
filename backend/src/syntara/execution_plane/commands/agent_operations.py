@@ -28,7 +28,6 @@ from syntara.agent_orchestrator.utils.context_helpers import extract_execution_i
 from syntara.agent_orchestrator.utils.keyword_association import annotate_tools_with_relevance
 from syntara.agent_orchestrator.utils.response_metadata import normalize_response_metadata
 from syntara.audit.dispatcher import AuditEventDispatcher
-from syntara.core.config.base import get_settings
 from syntara.execution_plane.commands.errors import CommandResourceNotFoundError, CommandResourceStateError
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_supports_revision,
@@ -78,8 +77,6 @@ class AgentOperationCommandHandler:
         if not self._matches_active_invocation(payload, invocation):
             raise CommandResourceStateError
         if not re.fullmatch(rf"{re.escape(str(payload.work_item_id))}-\d+", payload.attempt_id):
-            raise CommandResourceStateError
-        if not get_settings().agent_runtime_enabled:
             raise CommandResourceStateError
 
         plugin = await get_execution_plane_plugin(context.session, "ao-task-agent")

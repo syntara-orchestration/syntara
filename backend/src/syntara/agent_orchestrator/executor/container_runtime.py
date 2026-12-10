@@ -85,8 +85,8 @@ if TYPE_CHECKING:
 
 
 def container_runtime_enabled(ctx: InvocationContextData) -> bool:
-    """Select the container backend only for workflow-backed invocations."""
-    return bool(get_settings().agent_runtime_enabled and ctx.activity_id and extract_execution_id(ctx))
+    """Select the container backend for workflow-backed invocations."""
+    return bool(ctx.activity_id and extract_execution_id(ctx))
 
 
 async def execute_container_agent(  # noqa: C901, PLR0912, PLR0915 -- preserves orchestration result, audit, and callback contracts.
