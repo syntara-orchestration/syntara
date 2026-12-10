@@ -2,13 +2,13 @@
 
 ## Overview
 
-The AAP nodes launch jobs on an Ansible Automation Platform controller. `aap_job_template` is always dispatched to the Execution Plane, where the AAP Job Template Action runs. `aap_workflow_job_template` continues to run as a Temporal activity in the native worker.
+The AAP nodes launch jobs on an Ansible Automation Platform controller. Both node types are always dispatched to the Execution Plane, where their containerized Actions run. The legacy in-process Workflow Job Template activity is registered only so histories recorded before the Execution Plane switch can be replayed; it is never scheduled for new executions.
 
 For configuration fields, see `AAPJobTemplateExecutorParameters` and `AAPWorkflowJobTemplateExecutorParameters` in `workflow_core/models.py`. For output fields, see `AAPJobTemplateOutput` and `AAPWorkflowJobTemplateOutput` in the same file.
 
 ## Workflow Job Template: Fire and Poll
 
-The fire-and-poll flow below describes `aap_workflow_job_template`, which runs in the native Temporal worker. `aap_job_template` runs through the Execution Plane dispatcher and the AAP Job Template Action instead.
+The fire-and-poll flow below describes the legacy in-process `aap_workflow_job_template` executor, retained for replay of histories recorded before the Execution Plane switch. New executions run both AAP node types through the Execution Plane dispatcher and the containerized Actions instead.
 
 ```mermaid
 sequenceDiagram
@@ -118,7 +118,7 @@ HTTP 5xx or connection errors during the poll loop are **absorbed** — logged a
 | Job-specific config | `verbosity`, `job_type`, `forks`, `job_slicing`, `diff_mode`, `instance_group`, `credentials` | `scm_branch` |
 | Resource resolution | Supports inventory, instance group, and credential name-to-ID resolution | No inventory/instance group/credential overrides |
 
-Both node types use the same terminal status set (`AAP_JOB_TERMINAL_STATUSES` in `aap_common.py`), which includes `canceled`, `failed`, `error`, and `successful`. The native Workflow Job Template activity shares helpers from `aap_common.py`; the Job Template Action runs in the Execution Plane.
+Both node types use the same terminal status set (`AAP_JOB_TERMINAL_STATUSES` in `aap_common.py`), which includes `canceled`, `failed`, `error`, and `successful`. The legacy Workflow Job Template activity shares helpers from `aap_common.py`; both containerized Actions run in the Execution Plane.
 
 ## Key Files
 
