@@ -465,7 +465,14 @@ class ActivitySyncService(
         if close_result is None:
             return "skipped"
         status, completed_at, error_details, close_event = close_result
-        return await self._apply_temporal_close_result(execution, status, completed_at, error_details, close_event)
+        return await self._apply_temporal_close_result(
+            execution,
+            status,
+            completed_at,
+            error_details,
+            close_event,
+            handle,
+        )
 
     async def _fetch_temporal_close_result(
         self,
@@ -505,6 +512,7 @@ class ActivitySyncService(
         completed_at: datetime,
         error_details: str | None,
         close_event: HistoryEvent | None,
+        handle: WorkflowHandle[Any, Any],
     ) -> Literal["reconciled", "skipped"]:
         """Persist a Temporal close result and finalize any stale activity records."""
         async with self.session_factory() as session:

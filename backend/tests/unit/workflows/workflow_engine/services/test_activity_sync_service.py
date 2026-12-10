@@ -5929,7 +5929,7 @@ class TestReconcileStaleExecutions:
         assert pending_node.status == ActivityStatus.SKIPPED
 
     @pytest.mark.asyncio
-    async def test_completed_workflow_finalizes_subworkflow_and_downstream_rows(self) -> None:
+    async def test_completed_workflow_finalizes_detached_subworkflow_and_downstream_rows(self) -> None:
         """Stale reconciliation closes activity rows using the Temporal close-event result."""
         service, mock_session, mock_client = self._make_service()
         execution = self._make_stale_execution()
@@ -6096,23 +6096,27 @@ class TestReconcileStaleExecutions:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("parent_close_event_type", "temporal_status"),
+        ("parent_close_event_type", "temporal_status", "expected_error"),
         [
-            (EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED, "FAILED"),
-            (EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT, "TIMED_OUT"),
+            (EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED, "FAILED", "Downstream operation failed"),
+            (
+                EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT,
+                "TIMED_OUT",
+                "Workflow execution timed out before the activity completed.",
+            ),
         ],
     )
-    async def test_recovery_uses_completed_child_history_without_parent_result(
+    async def test_recovery_preserves_completed_child_and_fails_active_downstream_without_parent_result(
         self,
         parent_close_event_type: int,
         temporal_status: str,
+        expected_error: str,
     ) -> None:
-        """A child completed before parent failure/timeout is not mislabeled SKIPPED."""
+        """A completed child stays completed while active downstream work fails with its parent."""
         service, mock_session, mock_client = self._make_service()
         execution = self._make_stale_execution()
         child_execution_id = str(uuid4())
         child_completed_at = datetime(2026, 1, 1, 0, 3, tzinfo=UTC)
-        parent_completed_at = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
         subworkflow_activity = Mock(spec=ActivityExecution)
         subworkflow_activity.activity_name = "invoke_release"
         subworkflow_activity.node_type = NodeType.SUB_WORKFLOW
@@ -6144,7 +6148,7 @@ class TestReconcileStaleExecutions:
 
         parent_failed_event = Mock()
         parent_failed_event.event_type = parent_close_event_type
-        parent_failed_event.event_time = parent_completed_at
+        parent_failed_event.event_time = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
         if parent_close_event_type == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED:
             parent_failed_event.workflow_execution_failed_event_attributes = Mock(
                 failure=Mock(message="Downstream operation failed")
@@ -6167,8 +6171,9 @@ class TestReconcileStaleExecutions:
         assert execution.status == ExecutionStatus.FAILED
         assert subworkflow_activity.status == ActivityStatus.COMPLETED
         assert subworkflow_activity.completed_at == child_completed_at
-        assert downstream_activity.status == ActivityStatus.SKIPPED
-        assert downstream_activity.completed_at == parent_completed_at
+        assert downstream_activity.status == ActivityStatus.FAILED
+        assert downstream_activity.error_details == expected_error
+        assert downstream_activity.completed_at == parent_failed_event.event_time
         mock_session.commit.assert_awaited()
 
     @pytest.mark.asyncio
