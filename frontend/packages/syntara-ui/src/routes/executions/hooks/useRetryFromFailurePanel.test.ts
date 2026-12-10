@@ -34,6 +34,76 @@ describe('useRetryFromFailurePanel', () => {
     otherControl.remove()
   })
 
+  it('opens the panel without a trigger element', () => {
+    const navigate = vi.fn() as unknown as ReturnType<typeof useNavigate>
+    const closeOtherPanels = vi.fn()
+    const { result } = renderHook(() =>
+      useRetryFromFailurePanel({
+        navigate,
+        executionId: 'exec-123',
+        historyCardOpen: false,
+        closeOtherPanels,
+      })
+    )
+
+    act(() => result.current.open(null))
+
+    expect(result.current.isOpen).toBe(true)
+    expect(closeOtherPanels).toHaveBeenCalledOnce()
+
+    act(() => result.current.close())
+
+    expect(result.current.isOpen).toBe(false)
+  })
+
+  it('restores focus to the retry button fallback when opened without a trigger', async () => {
+    const navigate = vi.fn() as unknown as ReturnType<typeof useNavigate>
+    const closeOtherPanels = vi.fn()
+    const fallback = document.createElement('button')
+    fallback.setAttribute('data-testid', 'retry-from-failure-button')
+    document.body.append(fallback)
+    const { result } = renderHook(() =>
+      useRetryFromFailurePanel({
+        navigate,
+        executionId: 'exec-123',
+        historyCardOpen: false,
+        closeOtherPanels,
+      })
+    )
+
+    act(() => result.current.open(null))
+    act(() => result.current.close())
+
+    expect(result.current.isOpen).toBe(false)
+    await waitFor(() => expect(fallback).toHaveFocus())
+    fallback.remove()
+  })
+
+  it('restores focus to the fallback when the trigger is detached before close', async () => {
+    const navigate = vi.fn() as unknown as ReturnType<typeof useNavigate>
+    const closeOtherPanels = vi.fn()
+    const trigger = document.createElement('button')
+    const fallback = document.createElement('button')
+    fallback.setAttribute('data-testid', 'retry-from-failure-button')
+    document.body.append(trigger, fallback)
+    const { result } = renderHook(() =>
+      useRetryFromFailurePanel({
+        navigate,
+        executionId: 'exec-123',
+        historyCardOpen: false,
+        closeOtherPanels,
+      })
+    )
+
+    act(() => result.current.open(trigger))
+    trigger.remove()
+    act(() => result.current.close())
+
+    expect(result.current.isOpen).toBe(false)
+    await waitFor(() => expect(fallback).toHaveFocus())
+    fallback.remove()
+  })
+
   it('closes the history panel before opening retry review', () => {
     const navigate = vi.fn() as unknown as ReturnType<typeof useNavigate>
     const { result } = renderHook(() =>
