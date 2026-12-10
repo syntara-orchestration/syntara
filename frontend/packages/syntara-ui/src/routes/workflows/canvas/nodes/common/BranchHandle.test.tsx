@@ -205,6 +205,18 @@ describe('BranchHandle', () => {
       expect(icon).not.toBeInTheDocument()
     })
 
+    it('does not show checkmark when no execution status is available for the edge', () => {
+      vi.mocked(useEdges).mockReturnValue([{ id: 'e1', source: 'node-1', sourceHandle: 'submitted', target: 'node-2' }])
+      render(
+        <BranchHandle id="submitted" nodeId="node-1" ariaLabel="Submitted branch output">
+          Submitted
+        </BranchHandle>
+      )
+
+      expect(screen.getByTestId('branch-handle-submitted')).not.toHaveClass('branchHandleTaken')
+      expect(screen.getByTestId('handle-submitted')).toHaveAttribute('aria-label', 'Submitted branch output')
+    })
+
     it('appends path taken to aria-label on handle when taken', () => {
       vi.mocked(useEdges).mockReturnValue([
         { id: 'e1', source: 'node-1', sourceHandle: 'true', target: 'node-2', data: { executionStatus: 'passed' } },
