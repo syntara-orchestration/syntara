@@ -97,7 +97,12 @@ test('creates, edits and saves Kafka Publish in JSON and CloudEvents modes', asy
       })
     ).toBeVisible()
     await panel.getByRole('button', { name: 'Action', exact: true }).click()
-    await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Kafka Publish', 'REST API', 'Script'])
+    await expect(panel.getByRole('heading', { level: 3 })).toHaveText([
+      'Kafka Publish',
+      'REST API',
+      'Python Script',
+      'Bash Script',
+    ])
     await expect(panel.getByText('Publish a structured message to a Kafka topic.', { exact: true })).toBeVisible()
     await panel.getByRole('button', { name: 'Kafka Publish', exact: true }).click()
     await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Publish outcome')
