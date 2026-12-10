@@ -9,9 +9,9 @@ import type { FormPromptFormData } from './formPromptNodeFormSchema'
 import { FallbackDecisionSynSelect } from './shared/FallbackDecisionSynSelect'
 import { stepHelp } from './shared/stepFieldHelp'
 import {
-  FORM_PROMPT_FALLBACK_DEFAULTS_HELPER,
   FORM_PROMPT_FALLBACK_ENABLE_LINK,
   FORM_PROMPT_FALLBACK_ENABLED_HELPER,
+  FORM_PROMPT_FALLBACK_TIMEOUT_WARNING,
 } from './shared/stepFieldHelpText'
 
 const FALLBACK_HELPER_ID = 'form-prompt-fallback-decision-helper'
@@ -40,7 +40,7 @@ export function FormPromptFallbackDecisionField() {
   const showDisabledGuidance = !isVersionView && !isEffectivelyEnabled
   const isDisabled = isVersionView || !isEffectivelyEnabled
   const disabledGuidance = showDisabledGuidance ? disabledMessage : undefined
-  const showDefaultsCallout = isEffectivelyEnabled && fallbackDecision === 'submit'
+  const showTimeoutWarning = isEffectivelyEnabled && fallbackDecision === 'submit'
 
   function handleEnableContinueOnFailure() {
     setValue('settings.continue_on_failure', true, { shouldDirty: true })
@@ -92,10 +92,10 @@ export function FormPromptFallbackDecisionField() {
           </Stack>
         </FormGroup>
       </StackItem>
-      {showDefaultsCallout ? (
+      {showTimeoutWarning ? (
         <StackItem>
-          <Alert variant="info" title="Default field values" isInline isPlain>
-            {FORM_PROMPT_FALLBACK_DEFAULTS_HELPER}
+          <Alert variant="warning" title="No response data on timeout" isInline isPlain>
+            {FORM_PROMPT_FALLBACK_TIMEOUT_WARNING}
           </Alert>
         </StackItem>
       ) : null}
