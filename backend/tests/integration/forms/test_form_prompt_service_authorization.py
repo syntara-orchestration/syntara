@@ -483,9 +483,10 @@ async def test_service_submit_keeps_remaining_group_after_another_is_deleted(
     await FormPromptService(session=form_prompt_setup.session, user=form_prompt_setup.user)._validate_responder(
         prompt_record
     )
+    unauthorized_service = FormPromptService(
+        session=form_prompt_setup.session,
+        user=multiple_local_users[0],
+    )
 
     with pytest.raises(FormPromptNotAuthorizedError):
-        await FormPromptService(
-            session=form_prompt_setup.session,
-            user=multiple_local_users[0],
-        )._validate_responder(prompt_record)
+        await unauthorized_service._validate_responder(prompt_record)
