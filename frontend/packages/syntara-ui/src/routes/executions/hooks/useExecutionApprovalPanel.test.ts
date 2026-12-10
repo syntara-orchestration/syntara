@@ -84,7 +84,7 @@ vi.mock('./useAutoApprovalDetection', () => ({
   useAutoApprovalDetection: vi.fn(),
 }))
 
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: vi.fn(() => ({
     showError: vi.fn(),
     showSuccess: vi.fn(),
@@ -230,6 +230,41 @@ describe('useExecutionApprovalPanel', () => {
 
     await act(async () => {
       capturedCallback!(mockApproval)
+      await vi.runAllTimersAsync()
+    })
+
+    expect(result.current.panelOpen).toBe(false)
+    expect(mockSetApprovalsAndIndex).toHaveBeenCalledWith([mockApproval], 0)
+  })
+
+  it('does not reopen panel from an in-flight detection after run history opens', async () => {
+    const { useAutoApprovalDetection } = await import('./useAutoApprovalDetection')
+
+    let capturedCallback: ((a: Approval) => void) | undefined
+    vi.mocked(useAutoApprovalDetection).mockImplementation((opts: { onApprovalDetected: (a: Approval) => void }) => {
+      capturedCallback = opts.onApprovalDetected
+    })
+
+    let resolveFetchApprovals: ((approvals: Approval[]) => void) | undefined
+    mockFetchApprovals.mockReturnValue(
+      new Promise<Approval[]>((resolve) => {
+        resolveFetchApprovals = resolve
+      })
+    )
+
+    const { result, rerender } = renderHook(
+      ({ search }: { search: string }) => useExecutionApprovalPanel('exec-1', search, makeStepClick(), undefined),
+      { initialProps: { search: '' } }
+    )
+
+    act(() => {
+      capturedCallback!(mockApproval)
+    })
+
+    rerender({ search: 'history=open' })
+
+    await act(async () => {
+      resolveFetchApprovals!([mockApproval])
       await vi.runAllTimersAsync()
     })
 
@@ -394,7 +429,7 @@ describe('useExecutionApprovalPanel', () => {
 
   it('shows error alert when URL approval fetch fails', async () => {
     const { useFetchApprovalForUrlParam } = await import('./useFetchApprovalForUrlParam')
-    const { useAlerts } = await import('../../../providers/alerts')
+    const { useAlerts } = await import('../../../providers/alerts/AlertContext')
     const showError = vi.fn()
     vi.mocked(useAlerts).mockReturnValueOnce({
       showError,
@@ -420,7 +455,7 @@ describe('useExecutionApprovalPanel', () => {
 
   it('shows permission message when URL approval fetch returns 403', async () => {
     const { useFetchApprovalForUrlParam } = await import('./useFetchApprovalForUrlParam')
-    const { useAlerts } = await import('../../../providers/alerts')
+    const { useAlerts } = await import('../../../providers/alerts/AlertContext')
     const showError = vi.fn()
     vi.mocked(useAlerts).mockReturnValueOnce({
       showError,
@@ -446,7 +481,7 @@ describe('useExecutionApprovalPanel', () => {
 
   it('shows not-found message when URL by-id fetch fails with APPROVAL_NOT_FOUND', async () => {
     const { useFetchApprovalForUrlParam } = await import('./useFetchApprovalForUrlParam')
-    const { useAlerts } = await import('../../../providers/alerts')
+    const { useAlerts } = await import('../../../providers/alerts/AlertContext')
     const showError = vi.fn()
     vi.mocked(useAlerts).mockReturnValueOnce({
       showError,
@@ -474,7 +509,7 @@ describe('useExecutionApprovalPanel', () => {
 
   it('auto-detection shows error when fetch fails', async () => {
     const { useAutoApprovalDetection } = await import('./useAutoApprovalDetection')
-    const { useAlerts } = await import('../../../providers/alerts')
+    const { useAlerts } = await import('../../../providers/alerts/AlertContext')
     const showError = vi.fn()
     vi.mocked(useAlerts).mockReturnValueOnce({
       showError,

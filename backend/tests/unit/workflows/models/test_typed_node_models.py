@@ -9,10 +9,7 @@ from typing import Any, ClassVar
 import pytest
 from pydantic import ValidationError
 
-from syntara.workflows.models.workflow_definition import (
-    WorkflowDefinition,
-)
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.models import (
     ApprovalNodeParameters,
     ConditionNodeParameters,
     ConvergeNodeParameters,
@@ -21,6 +18,9 @@ from syntara.workflows.workflow_engine.models.workflow_definition import (
     SwitchCase,
     SwitchNodeParameters,
     WaitNodeParameters,
+)
+from syntara.workflows.models.workflow_definition import (
+    WorkflowDefinition,
 )
 
 
@@ -129,7 +129,7 @@ class TestWorkflowNodeDiscriminatedUnion:
     def _make_workflow(self, nodes: list[dict[str, Any]]) -> WorkflowDefinition:
         return WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": nodes,
@@ -137,13 +137,21 @@ class TestWorkflowNodeDiscriminatedUnion:
             }
         )
 
-    def test_script_node(self) -> None:
+    def test_bash_script_node(self) -> None:
         wf = self._make_workflow(
             [
-                {"id": "n1", "type": "script", "parameters": {"language": "bash", "code": "echo hi"}},
+                {"id": "n1", "type": "script_bash", "parameters": {"code": "echo hi"}},
             ]
         )
-        assert type(wf.nodes[0]).__name__ == "ScriptNode"
+        assert type(wf.nodes[0]).__name__ == "BashScriptNode"
+
+    def test_python_script_node(self) -> None:
+        wf = self._make_workflow(
+            [
+                {"id": "n1", "type": "script_python", "parameters": {"code": "print('hi')"}},
+            ]
+        )
+        assert type(wf.nodes[0]).__name__ == "PythonScriptNode"
 
     def test_switch_node(self) -> None:
         wf = self._make_workflow(
@@ -244,10 +252,10 @@ class TestModelDumpExcludeDefaults:
     def test_drops_none_defaults(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
-                "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "bash", "code": "echo"}}],
+                "nodes": [{"id": "n1", "type": "script_bash", "parameters": {"code": "echo"}}],
                 "edges": [],
             }
         )
@@ -261,15 +269,15 @@ class TestModelDumpExcludeDefaults:
     def test_preserves_user_set_fields(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "n1",
-                        "type": "script",
+                        "type": "script_bash",
                         "name": "My Script",
-                        "parameters": {"language": "bash", "code": "echo"},
+                        "parameters": {"code": "echo"},
                         "settings": {"timeout": 5},
                     }
                 ],
@@ -284,7 +292,7 @@ class TestModelDumpExcludeDefaults:
     def test_approval_approvers_preserved(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
@@ -314,14 +322,14 @@ class TestWorkflowNodeBaseFields:
     def test_accepts_position(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "n1",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "echo"},
+                        "type": "script_bash",
+                        "parameters": {"code": "echo"},
                         "position": {"x": 100.0, "y": 200.0},
                     }
                 ],
@@ -334,14 +342,14 @@ class TestWorkflowNodeBaseFields:
     def test_accepts_outputs(self) -> None:
         wf = WorkflowDefinition.model_validate(
             {
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "test",
                 "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                 "nodes": [
                     {
                         "id": "n1",
-                        "type": "script",
-                        "parameters": {"language": "bash", "code": "echo"},
+                        "type": "script_bash",
+                        "parameters": {"code": "echo"},
                         "outputs": {"result": "${result.stdout}"},
                     }
                 ],
@@ -355,7 +363,7 @@ class TestRoundTrip:
     """Test that validate → dump → validate produces identical results (no data loss)."""
 
     _NODE_FIXTURES: ClassVar[list[dict[str, Any]]] = [
-        {"id": "n1", "type": "script", "name": "S", "parameters": {"language": "bash", "code": "echo"}},
+        {"id": "n1", "type": "script_bash", "name": "S", "parameters": {"code": "echo"}},
         {"id": "n2", "type": "http_request", "parameters": {"method": "GET", "url": "http://x.com"}},
         {"id": "n3", "type": "agentic", "parameters": {"prompt": "do"}},
         {"id": "n4", "type": "condition", "parameters": {"condition": "1==1"}},
@@ -376,7 +384,7 @@ class TestRoundTrip:
     def test_round_trip_no_data_loss(self, node_dict: dict[str, Any]) -> None:
         """Validate → dump → validate produces identical output for each node type."""
         wf_dict = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [node_dict],
@@ -396,7 +404,7 @@ class TestDiscriminatorErrorMessages:
         with pytest.raises(ValidationError, match="nonexistent"):
             WorkflowDefinition.model_validate(
                 {
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "name": "test",
                     "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [{"id": "n1", "type": "nonexistent", "parameters": {}}],
@@ -409,7 +417,7 @@ class TestDiscriminatorErrorMessages:
         with pytest.raises(ValidationError):
             WorkflowDefinition.model_validate(
                 {
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "name": "test",
                     "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [{"id": "n1", "parameters": {}}],

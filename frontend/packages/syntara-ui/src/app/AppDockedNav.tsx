@@ -25,13 +25,12 @@ import {
 } from '@patternfly/react-core'
 import type { MenuToggleElement } from '@patternfly/react-core'
 import { RhUiProfileFillIcon, RhUiQuestionMarkCircleIcon } from '@patternfly/react-icons'
-// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- MastheadLogo needs a plain anchor; SynLink adds PF Button styling
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 
 import { authClient } from '../client'
-import { useAlerts } from '../providers/alerts'
-import { useBrand } from '../providers/brand'
+import { useAlerts } from '../providers/alerts/AlertContext'
+import { useBrand } from '../providers/brand/useBrand'
 import { useColorScheme } from '../providers/theme/useColorScheme'
 import { useAuthStore } from '../stores/useAuthStore'
 import { getErrorMessage } from '../utils/apiErrors'
@@ -39,6 +38,7 @@ import { detachPromise } from '../utils/detachPromise'
 import { useDocLink } from '../utils/docs/useDocLink'
 
 import { AppRoute } from './AppRoute'
+import { isModifiedNavClick } from './isModifiedNavClick'
 import type { TNavigationItem } from './navigationItems'
 import { ThemeMenu } from './ThemeMenu'
 import { useDockState } from './useDockState'
@@ -57,6 +57,17 @@ function findFirstEnabledPath(item: TNavigationItem): string {
 }
 
 /** Items with multiple children render as expandable groups instead of direct links. */
+type RouterNavLinkProps = React.AnchorHTMLAttributes<HTMLAnchorElement>
+
+/** Adapts PatternFly's `href` prop to TanStack Router's `to` prop. */
+function RouterNavLink({ href, children, ...rest }: RouterNavLinkProps) {
+  return (
+    <Link to={href ?? '/'} {...(rest as Omit<React.ComponentProps<typeof Link>, 'to' | 'children'>)}>
+      {children}
+    </Link>
+  )
+}
+
 function hasDropdownChildren(item: TNavigationItem): boolean {
   return (item.children?.length ?? 0) > 1
 }
@@ -81,9 +92,15 @@ function createExpandableRefs(items: TNavigationItem[]) {
 
 function navigateToNavItem(
   itemId: string | number,
+  to: string | undefined,
   visibleItems: TNavigationItem[],
   requestNavigation: (path: string) => void
 ) {
+  if (to) {
+    requestNavigation(to)
+    return
+  }
+
   const item = visibleItems.find((navItem) => navItem.path === itemId)
   if (item) requestNavigation(findFirstEnabledPath(item))
 }
@@ -104,7 +121,6 @@ function NavExpandableItem({
   buttonRef,
   location,
   onExpand,
-  requestNavigation,
 }: Readonly<{
   item: TNavigationItem
   isActive: boolean
@@ -113,7 +129,6 @@ function NavExpandableItem({
   buttonRef?: React.RefObject<HTMLButtonElement | null>
   location: string
   onExpand: (event: React.MouseEvent<HTMLButtonElement>, isExpanded: boolean) => void
-  requestNavigation: (path: string) => void
 }>) {
   const enabledChildren = item.children ?? []
   const groupId = getNavGroupId(item.path)
@@ -138,14 +153,13 @@ function NavExpandableItem({
       {enabledChildren.map((child) => (
         <NavItem
           key={child.path}
-          preventDefault
           id={`nav-${child.path.replaceAll('/', '-')}`}
           groupId={groupId}
           itemId={child.path}
-          href={child.path}
+          to={child.path}
+          component={RouterNavLink}
           isActive={location.startsWith(child.path)}
           icon={child.icon}
-          onClick={() => requestNavigation(child.path)}
         >
           {child.label}
         </NavItem>
@@ -155,10 +169,12 @@ function NavExpandableItem({
   /* v8 ignore stop */
 }
 
-function UserMenuDropdown({ showTooltip }: Readonly<{ showTooltip: boolean }>) {
+function UserMenuDropdown({
+  showTooltip,
+  requestNavigation,
+}: Readonly<{ showTooltip: boolean; requestNavigation: (path: string) => void }>) {
   const [isOpen, setIsOpen] = useState(false)
   const userMenuRef = useRef<MenuToggleElement>(null)
-  const navigate = useNavigate()
   const logout = useAuthStore((s) => s.logout)
   const { showAlert } = useAlerts()
   const { data: currentUser } = authClient.useQuery('get', '/auth/me')
@@ -176,6 +192,17 @@ function UserMenuDropdown({ showTooltip }: Readonly<{ showTooltip: boolean }>) {
         })
       },
     })
+  }
+
+  const handleProfileClick = (event: React.MouseEvent | undefined) => {
+    if (isModifiedNavClick(event)) {
+      event?.stopPropagation()
+      return
+    }
+
+    event?.preventDefault()
+    setIsOpen(false)
+    requestNavigation(AppRoute.MyProfile.Root)
   }
 
   /* v8 ignore start -- phantom branches from compiled JSX props */
@@ -209,13 +236,7 @@ function UserMenuDropdown({ showTooltip }: Readonly<{ showTooltip: boolean }>) {
         popperProps={{ placement: 'right-start', preventOverflow: true, enableFlip: false }}
       >
         <DropdownList>
-          <DropdownItem
-            key="profile"
-            onClick={() => {
-              detachPromise(navigate({ to: AppRoute.MyProfile.Root }))
-              setIsOpen(false)
-            }}
-          >
+          <DropdownItem key="profile" to={AppRoute.MyProfile.Root} onClick={handleProfileClick}>
             My Profile
           </DropdownItem>
           <DropdownItem key="logout" onClick={handleLogoutClick}>
@@ -223,8 +244,8 @@ function UserMenuDropdown({ showTooltip }: Readonly<{ showTooltip: boolean }>) {
           </DropdownItem>
         </DropdownList>
       </Dropdown>
-      {showTooltip && (
-        <Tooltip aria="none" aria-live="off" triggerRef={userMenuRef} content={username} position="right" />
+      {showTooltip && !isOpen && (
+        <Tooltip aria="none" aria-live="off" triggerRef={userMenuRef} content="Account" position="right" />
       )}
     </>
   )
@@ -241,10 +262,7 @@ export function AppDockedNav() {
     useDockState()
 
   const filteredItems = useFilteredNavigationItems()
-  const visibleItems = useMemo(
-    () => filteredItems.filter((item) => !item.hidden && !item.path.startsWith('/support')),
-    [filteredItems]
-  )
+  const visibleItems = useMemo(() => filteredItems.filter((item) => !item.hidden), [filteredItems])
   const activeTopLevel = '/' + location.split('/')[1]
 
   const helpRef = useRef<HTMLButtonElement>(null)
@@ -287,8 +305,11 @@ export function AppDockedNav() {
             <ToolbarContent>
               <ToolbarItem>
                 <Nav
-                  onSelect={(_event, selectedItem) => {
-                    navigateToNavItem(selectedItem.itemId, visibleItems, requestNavigation)
+                  onSelect={(event, selectedItem) => {
+                    if (isModifiedNavClick(event)) return
+
+                    event.preventDefault()
+                    navigateToNavItem(selectedItem.itemId, selectedItem.to, visibleItems, requestNavigation)
                     onNavSelect()
                   }}
                   variant="docked"
@@ -313,7 +334,6 @@ export function AppDockedNav() {
                             buttonRef={expandableRefs[item.path]}
                             location={location}
                             onExpand={(event, expanded) => onExpandNavGroup(event, getNavGroupId(item.path), expanded)}
-                            requestNavigation={requestNavigation}
                           />,
                         ]
                       }
@@ -321,10 +341,10 @@ export function AppDockedNav() {
                         separator,
                         <NavItem
                           key={item.path}
-                          preventDefault
                           id={`nav-${item.path.replaceAll('/', '-')}`}
                           itemId={item.path}
-                          href={findFirstEnabledPath(item)}
+                          to={findFirstEnabledPath(item)}
+                          component={RouterNavLink}
                           isActive={isActive}
                           icon={item.icon}
                           aria-label={item.label}
@@ -369,7 +389,7 @@ export function AppDockedNav() {
                   </Button>
                 </ToolbarItem>
                 <ToolbarItem>
-                  <UserMenuDropdown showTooltip={showTooltips} />
+                  <UserMenuDropdown showTooltip={showTooltips} requestNavigation={requestNavigation} />
                 </ToolbarItem>
               </ToolbarGroup>
             </ToolbarContent>

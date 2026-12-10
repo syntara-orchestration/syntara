@@ -16,6 +16,7 @@ from syntara.core.models import User
 from syntara.core.models.pagination import ResourcesResponseBase
 from syntara.core.models.user_reference import UserReference, UserReferenceType
 from syntara.metrics.interface_tag import interface_context_var
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.exceptions import (
     ExecutionNotFoundError,
     TriggerValidationError,
@@ -26,7 +27,6 @@ from syntara.workflows.models.execution import Execution, ExecutionRead, Executi
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.execution_service import ExecutionService, count_active_executions
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 
 def _exec_results(*results: object, users: object = ()) -> object:
@@ -186,9 +186,9 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -267,9 +267,9 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -313,9 +313,9 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = uuid4()
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -366,7 +366,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -438,7 +438,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -572,7 +572,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.WEBHOOK_TRIGGER, "parameters": {}}],
         }
@@ -620,7 +620,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -668,7 +668,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -721,7 +721,7 @@ class TestCreateExecution:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = version_id
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "trigger_1", "type": NodeType.MANUAL_TRIGGER, "parameters": {}}],
         }
@@ -912,7 +912,7 @@ class TestCreateExecutionByName:
         workflow_version = Mock(spec=WorkflowVersion)
         workflow_version.id = uuid4()
         workflow_version.version = 1
-        workflow_version.schema_version = "2.0.0"
+        workflow_version.schema_version = "2.1.0"
         workflow_version.workflow_definition = {
             "triggers": [{"id": "builtin_trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
@@ -1564,7 +1564,7 @@ class TestListExecutionActivities(TestExecutionServiceBase):
             id=activity_id,
             execution_id=execution_id,
             activity_name="run-script-1",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="run-script-1",
             status=ActivityStatus.COMPLETED,
             started_at=datetime(2025, 1, 1, 10, 0, 0, tzinfo=UTC),
@@ -1641,7 +1641,7 @@ class TestListExecutionActivities(TestExecutionServiceBase):
             id=uuid4(),
             execution_id=execution_id,
             activity_name="step-1-script",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="step-1-script",
             status=ActivityStatus.COMPLETED,
             started_at=datetime(2025, 1, 1, 10, 0, 0, tzinfo=UTC),
@@ -1804,7 +1804,7 @@ class TestHandleActivityCallback(TestExecutionServiceBase):
     @pytest.mark.asyncio
     async def test_failed_callback_uses_empty_signal_fallback_when_message_missing(self) -> None:
         """Empty/missing callback error.message uses the SIGNAL-02 fallback on the production path."""
-        from syntara.workflows.workflow_engine.signals.processor import EMPTY_SIGNAL_ERROR_MESSAGE
+        from syntara.workflow_runtime.engines.temporal.signals.processor import EMPTY_SIGNAL_ERROR_MESSAGE
 
         service, mock_temporal = self._make_service()
         service.get_execution = AsyncMock(return_value=self._mock_execution())  # type: ignore[method-assign]
@@ -1821,7 +1821,7 @@ class TestHandleActivityCallback(TestExecutionServiceBase):
     @pytest.mark.asyncio
     async def test_failed_callback_uses_empty_signal_fallback_for_whitespace_message(self) -> None:
         """Whitespace-only callback error.message uses the SIGNAL-02 fallback."""
-        from syntara.workflows.workflow_engine.signals.processor import EMPTY_SIGNAL_ERROR_MESSAGE
+        from syntara.workflow_runtime.engines.temporal.signals.processor import EMPTY_SIGNAL_ERROR_MESSAGE
 
         service, mock_temporal = self._make_service()
         service.get_execution = AsyncMock(return_value=self._mock_execution())  # type: ignore[method-assign]

@@ -222,6 +222,61 @@ export const pages: PageEntry[] = [
   ...approvalInteractivePages,
 
   // ══════════════════════════════════════════════════════════════════════════
+  // EXECUTION PLANE
+  // ══════════════════════════════════════════════════════════════════════════
+  {
+    section: 'execution-plane',
+    name: 'execution-plane-list',
+    path: AppRoute.ExecutionPlane.Root,
+    waitFor: async (page) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
+      await expect(page.locator('table tbody tr').first()).toBeVisible()
+    },
+  },
+  {
+    section: 'execution-plane',
+    name: 'execution-plane-list-empty-filter',
+    path: AppRoute.ExecutionPlane.Root,
+    waitFor: async (page) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Execution Plane' })).toBeVisible()
+      await expect(page.locator('table tbody tr').first()).toBeVisible()
+    },
+    setup: async (page) => {
+      await applyNameFilter(page, 'zzz-no-match-zzz')
+      await expect(page.getByText(/No results found|Adjust your filters/i)).toBeVisible()
+    },
+  },
+  {
+    section: 'execution-plane',
+    name: 'execution-target-detail',
+    path: AppRoute.ExecutionPlane.Detail.replace(':executionTargetId', 'a1000000-0000-4000-8000-000000000001'),
+    waitFor: async (page) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Prod OpenShift West' })).toBeVisible()
+      await expect(page.getByText('Execution namespace')).toBeVisible()
+    },
+  },
+  {
+    section: 'execution-plane',
+    name: 'execution-target-create',
+    path: AppRoute.ExecutionPlane.Create,
+    waitFor: async (page) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Configure execution target' })).toBeVisible()
+      await expect(page.getByRole('textbox', { name: 'Execution target name' })).toBeVisible()
+      await expect(page.getByText('prod-openshift-west')).toBeVisible()
+    },
+  },
+  {
+    section: 'execution-plane',
+    name: 'execution-target-edit',
+    path: AppRoute.ExecutionPlane.Edit.replace(':executionTargetId', 'a1000000-0000-4000-8000-000000000001'),
+    waitFor: async (page) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Edit execution target' })).toBeVisible()
+      await expect(page.getByRole('textbox', { name: 'Execution target name' })).toHaveValue('Prod OpenShift West')
+      await expect(page.getByText('prod-openshift-west')).toBeVisible()
+    },
+  },
+
+  // ══════════════════════════════════════════════════════════════════════════
   // ACCESS MANAGEMENT — Users
   // ══════════════════════════════════════════════════════════════════════════
   {
@@ -898,18 +953,6 @@ export const pages: PageEntry[] = [
   ...credentialEditPages,
 
   // ══════════════════════════════════════════════════════════════════════════
-  // SUPPORT
-  // ══════════════════════════════════════════════════════════════════════════
-  {
-    section: 'support',
-    name: 'glossary',
-    path: AppRoute.Support.Glossary,
-    waitFor: async (page) => {
-      await expect(page.getByRole('heading', { name: 'Glossary' })).toBeVisible()
-    },
-  },
-
-  // ══════════════════════════════════════════════════════════════════════════
   // INTERACTIVE STATES — status variants, detail tabs, settings tabs,
   // authentication (entries defined in page-entries-interactive.ts)
   // ══════════════════════════════════════════════════════════════════════════
@@ -1106,12 +1149,7 @@ export const loginPages: PageEntry[] = [
 // ---------------------------------------------------------------------------
 
 /** Routes in AppRoute.tsx that have no implementation (placeholder/unimplemented) */
-export const excludedUnimplemented: string[] = [
-  AppRoute.Dashboard,
-  AppRoute.Configuration.Overview,
-  AppRoute.Support.Documentation,
-  AppRoute.Support.FAQ,
-]
+export const excludedUnimplemented: string[] = [AppRoute.Dashboard, AppRoute.Configuration.Overview]
 
 /** Routes excluded because they need dynamic setup or have no seeded mock data */
 export const excludedDynamic: string[] = [

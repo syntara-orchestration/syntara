@@ -91,7 +91,13 @@ When `response_schema` is set, the `GenericAgent` uses one of two strategies dep
 - **Without tools**: `llm.with_structured_output(response_schema, method="json_mode")` constrains the LLM to produce JSON matching the schema directly
 - **With tools**: The standard tool-call loop runs first, then a separate extraction LLM call reformats the result into the schema
 
-If structured output fails, execution falls back to standard (unstructured) output. The schema is wrapped in `OpaqueResponseSchema` (similar to `SecretStr`) to prevent it from appearing in logs.
+OpenAI-compatible gateways without native `json_schema` support sometimes return the structured result as a tool call instead of message content, leaving the parse empty. Both paths therefore resolve content from the first schema-valid candidate, in order: the sole tool-call arguments, the `json_mode` parse, then (tool path only) a JSON object embedded in the answer text. The strategy that produced the content is recorded in `structured_output_metadata.fallback_strategy_used` (`tool_call_args`, `json_mode`, `text_parse`, or `none`).
+
+The text-recovery candidate is object-rooted: an array- or primitive-rooted payload is only recovered when it makes up the entire answer text, not when it is embedded in prose.
+
+If no candidate satisfies the schema but a response was parsed, the invocation fails with `StructuredOutputValidationError` (retryable — the gateway quirk is intermittent) rather than completing with empty content. If structured output cannot be parsed at all, execution falls back to standard (unstructured) output. The schema is wrapped in `OpaqueResponseSchema` (similar to `SecretStr`) to prevent it from appearing in logs.
+
+**Upgrade guidance:** agents with a response schema that produce schema-violating content now fail the node on both the toolless and the tool-present path. Previously such runs completed with `result.content == {}` while every step showed green, silently propagating empty values downstream — if a workflow relied on that behavior, those steps will now surface the failure instead. When a gateway intermittently returns the structured result as a tool call, the failing step's message names the response schema as the mismatch; re-running the step or attaching a tool typically resolves it, and the invocation is retried automatically before the step fails.
 
 ## MCP Tool Integration
 
@@ -127,11 +133,11 @@ The agentic activity sends `HEARTBEAT_STOP_MONITOR: True` immediately at dispatc
 
 **Integration connections override management credentials at execution time.** Each `IntegrationConnectionConfig` pairs an `integration_id` with a `credential_id`, allowing the workflow author to substitute a different credential for a specific integration during this execution. Integrations not listed are treated as unauthenticated — the management credential is reserved for tool discovery and health checks and is never used during workflow execution. Credential UUIDs are passed, not secrets.
 
-Parameters are defined by `AgenticExecutorParameters` in `workflow_definition.py`; see that model (or the JSON Schema under `schemas/workflows/v2/executors/`) for the current field list rather than a copy here.
+Parameters are defined by `AgenticExecutorParameters` in `workflow_core/models.py`; see that model (or the JSON Schema under `schemas/workflows/v2/executors/`) for the current field list rather than a copy here.
 
 ## Accessing Results
 
-Downstream nodes access agentic output via the expression system: `${node_id.output}` for the response content, `${node_id.tool_calls}` for tool calls made during execution, and `${node_id.structured_output_metadata}` for fallback strategy details. See `AgenticOutput` in `workflow_definition.py` for the full output shape. Output mapping applies the same way as for any other executor node.
+Downstream nodes access agentic output via the expression system: `${node_id.output}` for the response content, `${node_id.tool_calls}` for tool calls made during execution, and `${node_id.structured_output_metadata}` for fallback strategy details. See `AgenticOutput` in `workflow_core/models.py` for the full output shape. Output mapping applies the same way as for any other executor node.
 
 ## Related Documentation
 

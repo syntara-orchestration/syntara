@@ -9,6 +9,8 @@ import { expect, type Page } from '@playwright/test'
 
 import { AppRoute } from '../../src/app/AppRoute'
 import { toAppUrl } from '../fixtures'
+import { clickCanvasStepToOpenEditor } from '../helpers/canvas-interaction'
+import { credentialTypeOptionName } from '../helpers/credentials'
 
 import { MOCK_IDENTITY_PROVIDER_ID } from './mock-ids'
 import type { CanvasPageEntry, PageEntry } from './page-registry'
@@ -78,9 +80,9 @@ async function enterBuilderVersionViewHeaderState(page: Page, workflowId: string
 }
 
 /**
- * Opens the step editor side panel by clicking the canvas card title (PatternFly `Title` h2).
- * Prefer this over `getByTestId('rf__node-…')` + `force: true`, which often selects the card
- * without opening the editor (seed workflows may lack `name`, so the h2 shows the executor label).
+ * Opens the step editor side panel via the canvas step header Edit control.
+ * Seed workflows may show an executor label in the title h2 when `name` is empty;
+ * pass that visible title string when opening by name.
  */
 async function openStepEditorFromCanvasTitle(page: Page, title: string | RegExp) {
   const canvas = page.locator('.react-flow')
@@ -90,7 +92,17 @@ async function openStepEditorFromCanvasTitle(page: Page, title: string | RegExp)
   // timeout. Explicitly fit the whole graph into view first so every node — including
   // ones far from the trigger — is guaranteed to be on-screen and clickable.
   await page.getByRole('button', { name: 'Fit view' }).click()
-  await canvas.getByRole('heading', { name: title, level: 2 }).first().click()
+  const heading = canvas.getByRole('heading', { name: title, level: 2 }).first()
+  await expect(heading).toBeVisible({ timeout: 15_000 })
+  const node = page.locator('[role="group"][aria-roledescription="node"]').filter({ has: heading })
+  if (typeof title === 'string') {
+    await clickCanvasStepToOpenEditor(node, title)
+  } else {
+    await node
+      .getByRole('button', { name: /^Edit / })
+      .first()
+      .click({ timeout: 5_000 })
+  }
   // Do not key off the header Name field alone — with onHeaderContentChange the
   // toolbar can show a Name input without the three-panel step editor mounting,
   // which previously let --update-snapshots commit empty masked-canvas baselines.
@@ -162,6 +174,8 @@ export async function openWorkflowKebab(page: Page, menuItemPattern: string | Re
 // syntara-mock-api/src/resources/workflows.ts), never from its position in that list —
 // so these stay correct even after `devel` merges in new example fixtures.
 const MOCK_WORKFLOW_ID = 'basic-conditional-demo'
+/** Node id from mock API `examples/basic/conditional-demo.yaml` (`Check Temperature` step). */
+const MOCK_BUILDER_STEP_NODE_ID = 'check_temperature'
 const MOCK_CONDITION_WORKFLOW_ID = 'condition-basic-condition-then-else'
 const MOCK_LOOP_WORKFLOW_ID = 'basic-loop-demo'
 const MOCK_AGENTIC_WORKFLOW_ID = 'agentic-simple-research'
@@ -331,6 +345,21 @@ export const oidcProviderWizardPages: PageEntry[] = [
 export const builderInteractivePages: CanvasPageEntry[] = [
   {
     section: 'workflows',
+    name: 'builder-edit-step-deep-link',
+    perceptual: true,
+    maskCanvas: false,
+    path: AppRoute.WorkflowBuilder.Step.replace(':workflowId', MOCK_WORKFLOW_ID).replace(
+      ':stepId',
+      MOCK_BUILDER_STEP_NODE_ID
+    ),
+    waitFor: async (page) => {
+      await expect(page.locator('.react-flow')).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Run step', exact: true })).toBeVisible()
+    },
+  },
+  {
+    section: 'workflows',
     name: 'builder-edit-add-step-panel',
     perceptual: true,
     path: AppRoute.WorkflowBuilder.Edit.replace(':workflowId', MOCK_WORKFLOW_ID),
@@ -453,7 +482,7 @@ export const builderInteractivePages: CanvasPageEntry[] = [
     maskCanvas: false,
     path: AppRoute.WorkflowBuilder.New,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible({
+      await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible({
         timeout: 30_000,
       })
     },
@@ -476,7 +505,7 @@ export const builderInteractivePages: CanvasPageEntry[] = [
     maskCanvas: false,
     path: AppRoute.WorkflowBuilder.New,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible({
+      await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible({
         timeout: 30_000,
       })
     },
@@ -1180,7 +1209,7 @@ export const credentialEditPages: PageEntry[] = [
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible()
       await dialog.getByRole('button', { name: 'Credential type', exact: true }).click()
-      await page.getByRole('option', { name: 'Ansible Automation Platform' }).click()
+      await page.getByRole('option', { name: credentialTypeOptionName('Ansible Automation Platform') }).click()
       await expect(dialog.getByText('Auth method')).toBeVisible()
     },
   },

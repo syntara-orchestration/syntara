@@ -18,10 +18,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.graph import WorkflowGraph
-from syntara.workflows.workflow_engine.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.graph import WorkflowGraph
+from syntara.workflow_core.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 
 
@@ -29,7 +29,7 @@ from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 def mock_temporal_workflow() -> Generator[MagicMock]:
     """Mock the Temporal workflow module to avoid 'Not in workflow event loop' errors."""
     mock_logger = MagicMock()
-    with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+    with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
         mock_wf.logger = mock_logger
         mock_wf.info.return_value = MagicMock(workflow_id="test-wf-id")
         mock_wf.execute_activity = AsyncMock()
@@ -54,11 +54,13 @@ def _make_workflow(
     wf._timeout_tasks = {}
     wf._timed_out_converge_nodes = set()
     wf._detached_nodes = set()
+    wf._active_ep_nodes = set()
     wf._converge_branch_nodes = {}
     init_workflow_runtime(wf)
     wf.pre_resolved_outputs = pre_resolved_outputs if pre_resolved_outputs is not None else {}
     wf.stop_after_nodes = stop_after_nodes if stop_after_nodes is not None else set()
     wf.execution_id = "test-exec-id"
+    wf._project_id = ""
     wf.request_id = None
     return wf
 
@@ -67,9 +69,9 @@ def _build_linear_graph() -> WorkflowGraph:
     """Build: trigger -> node_a -> node_b -> node_c (linear chain)."""
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
-    backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {"command": "echo A"}})
-    backend.add_node("node_b", {"id": "node_b", "type": "script", "parameters": {"command": "echo B"}})
-    backend.add_node("node_c", {"id": "node_c", "type": "script", "parameters": {"command": "echo C"}})
+    backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {"command": "echo A"}})
+    backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {"command": "echo B"}})
+    backend.add_node("node_c", {"id": "node_c", "type": "script_python", "parameters": {"command": "echo C"}})
     backend.add_edge("trigger", "node_a", None)
     backend.add_edge("node_a", "node_b", None)
     backend.add_edge("node_b", "node_c", None)
@@ -81,8 +83,8 @@ def _build_condition_graph() -> WorkflowGraph:
     backend = InMemoryGraphBackend()
     backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
     backend.add_node("cond", {"id": "cond", "type": "condition", "parameters": {"condition": "true"}})
-    backend.add_node("node_a", {"id": "node_a", "type": "script", "parameters": {"command": "echo A"}})
-    backend.add_node("node_b", {"id": "node_b", "type": "script", "parameters": {"command": "echo B"}})
+    backend.add_node("node_a", {"id": "node_a", "type": "script_python", "parameters": {"command": "echo A"}})
+    backend.add_node("node_b", {"id": "node_b", "type": "script_python", "parameters": {"command": "echo B"}})
     backend.add_edge("trigger", "cond", None)
     backend.add_edge("cond", "node_a", {"from_port": "true"})
     backend.add_edge("cond", "node_b", {"from_port": "false"})

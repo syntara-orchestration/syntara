@@ -9,14 +9,12 @@ import {
   Skeleton,
   Stack,
   StackItem,
-  Switch,
   Tab,
-  Tooltip,
 } from '@patternfly/react-core'
-import { RhUiCheckCircleIcon, RhUiEditIcon, RhUiTrashIcon, RhUiWarningIcon } from '@patternfly/react-icons'
+import { RhUiCheckCircleIcon, RhUiTrashIcon, RhUiWarningIcon } from '@patternfly/react-icons'
 import type { IntegrationsAPI } from '@syntara/contracts'
 import { IntegrationTypeEnum } from '@syntara/contracts'
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { useParams } from '@tanstack/react-router'
 
 import { AppRoute } from '../../../app/AppRoute'
 import { breadcrumbsIntegrationDetail, breadcrumbsIntegrationDetailEarlyShell } from '../../../app/breadcrumbBuilders'
@@ -30,18 +28,21 @@ import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynDetailEditLink } from '../../../components/SynDetailEditLink'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
-import { DateCell } from '../../../components/table/DateCell.tsx'
+import { DateCell } from '../../../components/table/DateCell'
 import { SynUrlTabs } from '../../../components/tabs/SynUrlTabs'
 import { useUrlTab } from '../../../hooks/useUrlTab'
 import { detachPromise } from '../../../utils/detachPromise'
 import { useDocLink } from '../../../utils/docs/useDocLink'
 
+import { ExecutionPlaneEnabledState } from './ExecutionPlaneEnabledState'
 import styles from './IntegrationDetail.module.css'
 import { IntegrationDialogs } from './IntegrationDialogs'
+import { IntegrationEnabledSwitch } from './IntegrationEnabledSwitch'
 import { INTEGRATION_TYPE_LABELS, PROVIDER_HINT_LABELS } from './integrationFilters'
 import {
   getBaseUrl,
@@ -49,6 +50,7 @@ import {
   getProviderHint,
   getResourceNoun,
   getTotalResourceCount,
+  isExecutionPlaneInfrastructure,
   isLLMProvider,
 } from './integrationUtils'
 import { ResourcesTabContent } from './ResourcesTabContent'
@@ -111,6 +113,11 @@ function IntegrationDetailsTab({
               errorMessage={integration.validation_error}
             />
           </SynDetail>
+          {isExecutionPlaneInfrastructure(integration) && (
+            <SynDetail label="State">
+              <ExecutionPlaneEnabledState enabled={integration.enabled} />
+            </SynDetail>
+          )}
           <SynDetail label="Last checked">
             <DateCell dateString={integration.last_validated_at} />
           </SynDetail>
@@ -160,45 +167,31 @@ function IntegrationToolbar({
   integration,
   kebabActions,
   onToggleEnabled,
-  onEdit,
+  editTo,
   permissions,
 }: Readonly<{
   integration: IntegrationRead
   kebabActions: KebabAction[]
   onToggleEnabled: () => void
-  onEdit: () => void
+  editTo: string
   permissions: IntegrationPermissions
 }>) {
   return (
     <>
-      {permissions.isLoading || !permissions.canUpdate ? (
-        <Tooltip content={permissions.tooltips.enable}>
-          <Switch
-            id="integration-enabled-toggle"
-            label={integration.enabled ? 'Enabled' : 'Disabled'}
-            isChecked={integration.enabled ?? true}
-            isDisabled
-            aria-label={`Toggle ${integration.name}`}
-          />
-        </Tooltip>
-      ) : (
-        <Switch
-          id="integration-enabled-toggle"
-          label={integration.enabled ? 'Enabled' : 'Disabled'}
-          isChecked={integration.enabled ?? true}
-          onChange={onToggleEnabled}
-          aria-label={`Toggle ${integration.name}`}
+      {!isExecutionPlaneInfrastructure(integration) && (
+        <IntegrationEnabledSwitch
+          integration={integration}
+          switchId="integration-enabled-toggle"
+          canUpdate={permissions.canUpdate}
+          isPermissionsLoading={permissions.isLoading}
+          updateDeniedTooltip={permissions.tooltips.enable}
+          onToggle={onToggleEnabled}
         />
       )}
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        <Button
-          variant="primary"
-          icon={<RhUiEditIcon />}
-          isAriaDisabled={!permissions.canUpdate}
-          onClick={permissions.canUpdate ? onEdit : undefined}
-        >
+        <SynDetailEditLink to={editTo} isAriaDisabled={!permissions.canUpdate}>
           Edit integration
-        </Button>
+        </SynDetailEditLink>
       </DisabledWithTooltip>
       <SynKebabMenu actions={kebabActions} aria-label="Integration actions" />
     </>
@@ -211,7 +204,7 @@ function buildKebabActions(
   deleteDialog: { open: (item: IntegrationRead) => void },
   permissions: IntegrationPermissions
 ): KebabAction[] {
-  return [
+  const actions: KebabAction[] = [
     {
       key: 'validate',
       title: <IconLabel icon={<RhUiCheckCircleIcon />}>Validate integration</IconLabel>,
@@ -223,20 +216,23 @@ function buildKebabActions(
           }
         : undefined,
     },
-    { key: 'separator', isSeparator: true },
-    {
-      key: 'delete',
-      title: <IconLabel icon={<RhUiTrashIcon />}>Delete integration</IconLabel>,
-      isDanger: true,
-      isAriaDisabled: !permissions.canDelete,
-      tooltipProps: permissions.canDelete ? undefined : { content: permissions.tooltips.delete },
-      onClick: permissions.canDelete
-        ? () => {
-            if (integration) deleteDialog.open(integration)
-          }
-        : undefined,
-    },
   ]
+
+  if (integration && !isExecutionPlaneInfrastructure(integration)) {
+    actions.push(
+      { key: 'separator', isSeparator: true },
+      {
+        key: 'delete',
+        title: <IconLabel icon={<RhUiTrashIcon />}>Delete integration</IconLabel>,
+        isDanger: true,
+        isAriaDisabled: !permissions.canDelete,
+        tooltipProps: permissions.canDelete ? undefined : { content: permissions.tooltips.delete },
+        onClick: permissions.canDelete ? () => deleteDialog.open(integration) : undefined,
+      }
+    )
+  }
+
+  return actions
 }
 
 function ResourcesFooter({
@@ -298,7 +294,6 @@ type IntegrationDetailTab = 'details' | 'resources' | 'edit'
 
 export function IntegrationDetail() {
   const { integrationId }: { integrationId: string } = useParams({ strict: false })
-  const navigate = useNavigate()
   const integrationBasePath = AppRoute.Configuration.Integrations.Detail.replace(':integrationId', integrationId)
   const editPath = AppRoute.Configuration.Integrations.Edit.replace(':integrationId', integrationId)
   const [activeTab] = useUrlTab<IntegrationDetailTab>(integrationBasePath)
@@ -411,7 +406,7 @@ export function IntegrationDetail() {
             integration={integration}
             kebabActions={kebabActions}
             onToggleEnabled={() => handleToggleEnabled(integration)}
-            onEdit={() => detachPromise(navigate({ to: editPath }))}
+            editTo={editPath}
             permissions={permissions}
           />
         }

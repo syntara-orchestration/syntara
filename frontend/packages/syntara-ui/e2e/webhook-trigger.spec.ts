@@ -24,6 +24,7 @@ import {
   deleteWorkflow,
   fillCodeEditor,
   selectProjectIfRequired,
+  expectCanvasStepTitleVisible,
 } from './helpers/workflows'
 import { createServiceAccountViaApi, deleteServiceAccountViaApi, ensureProject } from './utils/api'
 
@@ -43,7 +44,7 @@ test.describe('Webhook Trigger', () => {
       // Add a connected script action
       const panel = await clickAddConnectedStep(app)
       await panel.getByRole('button', { name: 'Action', exact: true }).click()
-      await panel.getByRole('button', { name: 'Script', exact: true }).click()
+      await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
       await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Process payload')
       await fillCodeEditor(app, { value: 'print("processing webhook")' })
       await app.getByRole('button', { name: 'Create' }).click()
@@ -129,7 +130,8 @@ test.describe('Webhook Trigger', () => {
 
       // Trigger is created and appears on the canvas (form closes)
       await expect(app.getByRole('button', { name: 'Create' })).not.toBeAttached({ timeout: 10_000 })
-      await expect(app.getByText('Webhook')).toBeVisible()
+      // Unnamed webhook uses default base name "Trigger" (type is the subtitle).
+      await expectCanvasStepTitleVisible(app, 'Trigger')
     } finally {
       await deleteServiceAccountViaApi(app, sa.id)
     }
@@ -167,7 +169,7 @@ test.describe('Webhook Trigger', () => {
       // Add a connected script action so workflow can be saved
       const panel = await clickAddConnectedStep(app)
       await panel.getByRole('button', { name: 'Action', exact: true }).click()
-      await panel.getByRole('button', { name: 'Script', exact: true }).click()
+      await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
       await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Action')
       await fillCodeEditor(app, { value: 'print("ok")' })
       await app.getByRole('button', { name: 'Create' }).click()
@@ -208,7 +210,7 @@ test.describe('Webhook Trigger', () => {
       // Add a connected action so workflow can be saved
       const panel = await clickAddConnectedStep(app)
       await panel.getByRole('button', { name: 'Action', exact: true }).click()
-      await panel.getByRole('button', { name: 'Script', exact: true }).click()
+      await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
       await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Handle event')
       await fillCodeEditor(app, { value: 'print("event")' })
       await app.getByRole('button', { name: 'Create' }).click()

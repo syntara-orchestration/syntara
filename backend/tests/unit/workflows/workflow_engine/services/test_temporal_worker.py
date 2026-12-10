@@ -7,22 +7,63 @@ Tests the TemporalWorkerService class and global worker management functions.
 
 import asyncio
 from collections.abc import Coroutine
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-import syntara.workflows.workflow_engine.services.temporal_worker
-from syntara.workflows.workflow_engine.client_interceptor import WorkflowAuthClientInterceptor
-from syntara.workflows.workflow_engine.interceptors.auth_interceptor import WorkflowAuthInterceptor
-from syntara.workflows.workflow_engine.interceptors.credential_output_interceptor import CredentialOutputInterceptor
-from syntara.workflows.workflow_engine.interceptors.monitoring_interceptor import MonitoringWorkflowInterceptor
-from syntara.workflows.workflow_engine.services.temporal_worker import (
+import syntara.workflow_runtime.engines.temporal.services.temporal_worker
+from syntara.workflow_runtime.engines.temporal.client_interceptor import WorkflowAuthClientInterceptor
+from syntara.workflow_runtime.engines.temporal.interceptors.auth_interceptor import WorkflowAuthInterceptor
+from syntara.workflow_runtime.engines.temporal.interceptors.credential_output_interceptor import (
+    CredentialOutputInterceptor,
+)
+from syntara.workflow_runtime.engines.temporal.interceptors.monitoring_interceptor import MonitoringWorkflowInterceptor
+from syntara.workflow_runtime.engines.temporal.services.temporal_worker import (
     TemporalWorkerService,
     get_worker,
     start_worker,
     stop_worker,
 )
+
+
+@pytest.fixture(autouse=True)
+def mock_reconciliation_workers(monkeypatch: pytest.MonkeyPatch) -> tuple[MagicMock, MagicMock]:
+    """Isolate startup tests from real reconciliation workers."""
+    cluster_reconciler = MagicMock()
+    cluster_reconciler.stop = AsyncMock()
+    cancellation_reconciler = MagicMock()
+    cancellation_reconciler.stop = AsyncMock()
+    monkeypatch.setattr(
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker,
+        "get_cluster_reconciliation_worker",
+        lambda: cluster_reconciler,
+    )
+    monkeypatch.setattr(
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker,
+        "get_cancellation_reconciliation_worker",
+        lambda: cancellation_reconciler,
+    )
+    return cluster_reconciler, cancellation_reconciler
+
+
+@pytest.fixture(autouse=True)
+def _mock_worker_startup_io(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isolate startup tests from database-backed services."""
+    activity_sync_service = MagicMock()
+    activity_sync_service.reconcile_stale_executions = AsyncMock()
+    activity_sync_service.shutdown = AsyncMock()
+    monkeypatch.setattr(
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker,
+        "ActivitySyncService",
+        lambda *_args, **_kwargs: activity_sync_service,
+    )
+    monkeypatch.setattr(
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker,
+        "initialize_telemetry",
+        AsyncMock(),
+    )
 
 
 class TestTemporalWorkerServiceInit:
@@ -67,8 +108,9 @@ class TestTemporalWorkerServiceStart:
     """Test starting the Temporal worker service."""
 
     @pytest.mark.asyncio
-    async def test_start_success(self) -> None:
+    async def test_start_success(self, mock_reconciliation_workers: tuple[MagicMock, MagicMock]) -> None:
         """Test successfully starting the worker service."""
+        mock_reconciler, mock_cancellation_reconciler = mock_reconciliation_workers
         service = TemporalWorkerService(
             temporal_address="test-address", namespace="test-namespace", task_queue="test-queue"
         )
@@ -87,18 +129,20 @@ class TestTemporalWorkerServiceStart:
         create_task_called = False
         original_create_task = asyncio.create_task
 
-        def mock_create_task(coro: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        def mock_create_task(coro: Coroutine[Any, Any, None], *, name: str | None = None) -> asyncio.Task[None]:
             nonlocal create_task_called
             create_task_called = True
             # Use the original create_task to avoid recursion
-            return original_create_task(coro)
+            return original_create_task(coro, name=name)
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
-            patch("syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
+            ),
             patch("asyncio.create_task", side_effect=mock_create_task),
         ):
             await service.start()
@@ -111,6 +155,16 @@ class TestTemporalWorkerServiceStart:
 
             # Verify worker task was created
             assert create_task_called
+
+            mock_cancellation_reconciler.start.assert_called_once_with()
+            mock_reconciler.start.assert_called_once_with()
+
+            await service.stop()
+
+            mock_cancellation_reconciler.stop.assert_awaited_once_with()
+            mock_reconciler.stop.assert_awaited_once_with()
+            assert service._cluster_reconciliation_worker is None
+            assert service._cancellation_reconciliation_worker is None
 
     @pytest.mark.asyncio
     async def test_start_with_custom_config(self) -> None:
@@ -138,11 +192,11 @@ class TestTemporalWorkerServiceStart:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ) as mock_connect,
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
             ) as mock_worker_class,
             patch("asyncio.create_task", side_effect=mock_create_task),
         ):
@@ -183,14 +237,14 @@ class TestTemporalWorkerServiceStart:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.init_signing_key",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.init_signing_key",
             ) as mock_init_signing_key,
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ) as mock_connect,
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Worker",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker",
                 return_value=mock_worker,
             ) as mock_worker_class,
             patch("asyncio.create_task", side_effect=mock_create_task),
@@ -240,11 +294,11 @@ class TestTemporalWorkerServiceStart:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
             ) as mock_worker_class,
             patch("asyncio.create_task", side_effect=mock_create_task),
         ):
@@ -284,11 +338,11 @@ class TestTemporalWorkerServiceStart:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
             ) as mock_worker_class,
             patch("asyncio.create_task", side_effect=mock_create_task),
         ):
@@ -309,7 +363,7 @@ class TestTemporalWorkerServiceStart:
 
         connection_error = ConnectionError("Connection failed")
         with patch(
-            "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+            "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
             new=AsyncMock(side_effect=connection_error),
         ):
             with pytest.raises(ConnectionError, match="Connection failed"):
@@ -331,11 +385,11 @@ class TestTemporalWorkerServiceStart:
         worker_error = RuntimeError("Worker creation failed")
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Worker",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker",
                 side_effect=worker_error,
             ),
             pytest.raises(RuntimeError, match="Worker creation failed"),
@@ -429,10 +483,12 @@ class TestTemporalWorkerServiceContextManager:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
-            patch("syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
+            ),
         ):
             # Override the worker.run to return our mock task
             mock_worker.run.return_value = None
@@ -474,10 +530,12 @@ class TestTemporalWorkerServiceContextManager:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
-            patch("syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
+            ),
         ):
             # Override the worker.run to return our mock task
             mock_worker.run.return_value = None
@@ -494,11 +552,24 @@ class TestTemporalWorkerServiceContextManager:
 class TestGlobalWorkerManagement:
     """Test global worker management functions."""
 
+    @pytest.fixture(autouse=True)
+    def valid_execution_plane_settings(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Provide the mandatory Execution Plane configuration for worker startup."""
+        from tests.fixtures.tls import generate_ca, generate_service_cert
+
+        ca_key, ca_cert = generate_ca(tmp_path)
+        cert_path, key_path = generate_service_cert(tmp_path, ca_key, ca_cert)
+        monkeypatch.setenv("APP_EP_API_URL", "https://execution-plane-api:8443")
+        monkeypatch.setenv("APP_S2S_TLS_ENABLED", "true")
+        monkeypatch.setenv("APP_S2S_TLS_CA_CERT_PATH", str(tmp_path / "ca.pem"))
+        monkeypatch.setenv("APP_S2S_TLS_CERT_PATH", str(cert_path))
+        monkeypatch.setenv("APP_S2S_TLS_KEY_PATH", str(key_path))
+
     @pytest.mark.asyncio
     async def test_start_worker_first_time(self) -> None:
         """Test starting the global worker for the first time."""
         # Reset global worker state
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(None)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(None)
 
         mock_client = MagicMock()
         mock_worker = MagicMock()
@@ -517,11 +588,11 @@ class TestGlobalWorkerManagement:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
             ) as mock_worker_class,
             patch("asyncio.create_task", side_effect=mock_create_task),
         ):
@@ -543,7 +614,7 @@ class TestGlobalWorkerManagement:
             assert kwargs["max_concurrent_activities"] == 50
 
         # Cleanup
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(None)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(None)
 
     @pytest.mark.asyncio
     async def test_start_worker_respects_activity_concurrency_override(self) -> None:
@@ -563,11 +634,11 @@ class TestGlobalWorkerManagement:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
             ) as mock_worker_class,
             patch("asyncio.create_task", side_effect=mock_create_task),
         ):
@@ -582,7 +653,7 @@ class TestGlobalWorkerManagement:
             _, kwargs = mock_worker_class.call_args
             assert kwargs["max_concurrent_activities"] == 10
 
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(None)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(None)
 
     @pytest.mark.asyncio
     async def test_start_worker_already_running(self) -> None:
@@ -591,7 +662,9 @@ class TestGlobalWorkerManagement:
         existing_worker = TemporalWorkerService(
             temporal_address="test-address", namespace="test-namespace", task_queue="test-queue"
         )
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(existing_worker)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(
+            existing_worker
+        )
 
         worker = await start_worker()
 
@@ -599,7 +672,7 @@ class TestGlobalWorkerManagement:
         assert worker == existing_worker
 
         # Cleanup
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(None)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(None)
 
     @pytest.mark.asyncio
     async def test_stop_worker_when_running(self) -> None:
@@ -607,7 +680,9 @@ class TestGlobalWorkerManagement:
         # Set up running worker
         mock_service = MagicMock()
         mock_service.stop = AsyncMock()
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(mock_service)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(
+            mock_service
+        )
 
         await stop_worker()
 
@@ -615,17 +690,23 @@ class TestGlobalWorkerManagement:
         mock_service.stop.assert_called_once()
 
         # Verify global reference cleared
-        assert syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().get_worker() is None
+        assert (
+            syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().get_worker()
+            is None
+        )
 
     @pytest.mark.asyncio
     async def test_stop_worker_when_not_running(self) -> None:
         """Test stopping worker when none is running."""
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(None)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(None)
 
         # Should not raise any errors
         await stop_worker()
 
-        assert syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().get_worker() is None
+        assert (
+            syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().get_worker()
+            is None
+        )
 
     def test_get_worker_when_running(self) -> None:
         """Test getting the worker when it's running."""
@@ -633,18 +714,20 @@ class TestGlobalWorkerManagement:
         mock_service = TemporalWorkerService(
             temporal_address="test-address", namespace="test-namespace", task_queue="test-queue"
         )
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(mock_service)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(
+            mock_service
+        )
 
         worker = get_worker()
 
         assert worker == mock_service
 
         # Cleanup
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(None)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(None)
 
     def test_get_worker_when_not_running(self) -> None:
         """Test getting worker when none is running."""
-        syntara.workflows.workflow_engine.services.temporal_worker._get_worker_registry().set_worker(None)
+        syntara.workflow_runtime.engines.temporal.services.temporal_worker._get_worker_registry().set_worker(None)
 
         worker = get_worker()
 
@@ -680,12 +763,14 @@ class TestTemporalWorkerServiceLogging:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
-            patch("syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
+            ),
             patch("asyncio.create_task", side_effect=mock_create_task),
-            patch("syntara.workflows.workflow_engine.services.temporal_worker.logger") as mock_logger,
+            patch("syntara.workflow_runtime.engines.temporal.services.temporal_worker.logger") as mock_logger,
         ):
             await service.start()
 
@@ -710,7 +795,7 @@ class TestTemporalWorkerServiceLogging:
         mock_task = asyncio.create_task(mock_worker_run())
         service._worker_task = mock_task
 
-        with patch("syntara.workflows.workflow_engine.services.temporal_worker.logger") as mock_logger:
+        with patch("syntara.workflow_runtime.engines.temporal.services.temporal_worker.logger") as mock_logger:
             await service.stop()
 
             # Verify shutdown logs were called
@@ -727,10 +812,10 @@ class TestTemporalWorkerServiceLogging:
         connection_error = ConnectionError("Connection failed")
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(side_effect=connection_error),
             ),
-            patch("syntara.workflows.workflow_engine.services.temporal_worker.logger") as mock_logger,
+            patch("syntara.workflow_runtime.engines.temporal.services.temporal_worker.logger") as mock_logger,
         ):
             with pytest.raises(ConnectionError, match="Connection failed"):
                 await service.start()
@@ -762,12 +847,14 @@ class TestStartupReconciliation:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
-            patch("syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker),
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.ActivitySyncService",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
+            ),
+            patch(
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.ActivitySyncService",
                 return_value=mock_sync_service,
             ),
             patch("asyncio.create_task"),
@@ -837,15 +924,15 @@ class TestBackgroundWorkerConfiguration:
                 await start_fn()
 
         with (
-            patch("syntara.workflows.background_worker.start_worker", side_effect=mock_start_worker),
-            patch("syntara.workflows.background_worker.run_worker", side_effect=mock_run_worker),
-            patch("syntara.workflows.background_worker.validate_encryption_key_at_startup"),
+            patch("syntara.workflow_runtime.workers.background_worker.start_worker", side_effect=mock_start_worker),
+            patch("syntara.workflow_runtime.workers.background_worker.run_worker", side_effect=mock_run_worker),
+            patch("syntara.workflow_runtime.workers.background_worker.validate_encryption_key_at_startup"),
             patch(
-                "syntara.workflows.workflow_engine.models.workflow_definition._get_valid_timezones",
+                "syntara.workflow_core.models._get_valid_timezones",
                 return_value=["UTC"],
             ),
         ):
-            from syntara.workflows import background_worker
+            from syntara.workflow_runtime.workers import background_worker
 
             await background_worker.main()
 
@@ -893,11 +980,11 @@ class TestActivityQueueingBehavior:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Client.connect",
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Client.connect",
                 new=AsyncMock(return_value=mock_client),
             ),
             patch(
-                "syntara.workflows.workflow_engine.services.temporal_worker.Worker", return_value=mock_worker
+                "syntara.workflow_runtime.engines.temporal.services.temporal_worker.Worker", return_value=mock_worker
             ) as mock_worker_class,
             patch("asyncio.create_task", side_effect=mock_create_task),
         ):

@@ -6,7 +6,7 @@ import type * as ApprovalsAPI from '@syntara/contracts/src/approvals-api.js'
 import type * as ExecutionsAPI from '@syntara/contracts/src/executions-api.js'
 import type * as ToolManagerAPI from '@syntara/contracts/src/tool-manager.js'
 import type * as WorkflowAPI from '@syntara/contracts/src/workflow-api.js'
-import type { Approval, Tool, WorkflowWithVersion, WorkflowsResponse } from '@syntara/contracts'
+import type { Approval, Execution, Tool, WorkflowWithVersion, WorkflowsResponse } from '@syntara/contracts'
 import {
   ExecutionStatusEnum,
   IntegrationStatusEnum,
@@ -14,6 +14,13 @@ import {
   WorkflowVersionStatusEnum,
 } from '@syntara/contracts'
 import { credentials, credentialTypes, credentialWorkflows } from './resources/credentials'
+import {
+  executionTargets,
+  MOCK_ACTIVE_WORKLOAD_COUNTS,
+  MOCK_DELETE_CONFLICT_LABEL,
+  MOCK_HEALTH_FAILURE_LABEL,
+  MOCK_UPDATE_CONFLICT_LABEL,
+} from './resources/executionTargets'
 import { integrations } from './resources/integrations'
 import { models } from './resources/models'
 import { workflows } from './resources/workflows'
@@ -28,6 +35,20 @@ import { identityProviders, type IdentityProvider } from './resources/identityPr
 import { validateGroupJmespathExpression } from './utils/jmespathValidation'
 import { users, userIdentities, type UserRead, type UserIdentityRead } from './resources/users'
 import { groups, userGroupMemberships, type GroupRead } from './resources/groups'
+
+/** Activity statuses used by retry-from-failure handlers. */
+const MOCK_ACTIVITY_STATUS = { COMPLETED: 'completed', FAILED: 'failed' } as const
+
+/** Terminal states the real retry-from-failure endpoint accepts. */
+const RETRY_FROM_FAILURE_STATUSES: ReadonlySet<string> = new Set([
+  ExecutionStatusEnum.FAILED,
+  ExecutionStatusEnum.COMPLETED_WITH_ERRORS,
+])
+
+/** Mirrors the backend guard: failed/completed-with-errors, and never a test run. */
+function isRetryFromFailureRejected(execution: Execution): boolean {
+  return execution.mode === 'test' || !RETRY_FROM_FAILURE_STATUSES.has(execution.status)
+}
 import {
   mockProjects,
   mockPolicies,
@@ -139,7 +160,7 @@ function getOrCreateVersionStore(workflowId: string, workflow: WorkflowWithVersi
         id,
         workflow_id: workflowId,
         version: 1,
-        schema_version: workflow.version?.schema_version ?? '2.0.0',
+        schema_version: workflow.version?.schema_version ?? '2.1.0',
         workflow_definition: workflow.version?.workflow_definition,
         change_description: 'Initial version',
         status: 'draft',
@@ -197,6 +218,16 @@ function getUsernameFromRequest(request: Request): string {
   }
 
   return 'admin'
+}
+
+/** Matches can_i: admin/demo (and other default-allow personas) may write; auditor is read-only. */
+function canWriteExecutionTarget(username: string): boolean {
+  return username === 'admin' || username === 'demo'
+}
+
+/** Matches can_i: admin/demo/auditor may read. */
+function canReadExecutionTarget(username: string): boolean {
+  return username === 'admin' || username === 'demo' || username === 'auditor'
 }
 
 const randomCharacters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -423,6 +454,641 @@ export const handlers = [
   }),
 
   // ── Integrations ──────────────────────────────────────────────────────────
+
+  http.get('/api/execution_plane/v1/execution_targets', ({ request }) => {
+    const username = getUsernameFromRequest(request)
+    // Align with can_i: admin/demo/auditor may read (viewer/user/project personas denied).
+    if (!canReadExecutionTarget(username)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/forbidden',
+          title: 'Forbidden',
+          detail: 'Insufficient permissions for execution_target:read',
+          code: 'FORBIDDEN',
+          retryable: false,
+        },
+        { status: 403 }
+      )
+    }
+
+    const url = new URL(request.url)
+    const id = url.searchParams.get('id')
+    const clusterId = url.searchParams.get('cluster_id')
+    const nameContains = url.searchParams.get('name[contains]')
+    const statusEq = url.searchParams.get('status')
+    const statusIn = url.searchParams.get('status[in]')
+    const enabledParam = url.searchParams.get('enabled')
+    const sort = url.searchParams.get('sort')
+    const cursor = url.searchParams.get('cursor')
+    const parsedLimit = Number.parseInt(url.searchParams.get('limit') ?? '20', 10)
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 20
+    const includeTotal = url.searchParams.get('include_total') === 'true'
+
+    let filtered = [...executionTargets]
+    if (id) {
+      filtered = filtered.filter((target) => target.id === id)
+    }
+    if (clusterId) {
+      filtered = filtered.filter((target) => target.cluster_id === clusterId)
+    }
+    if (nameContains) {
+      const lower = nameContains.toLowerCase()
+      filtered = filtered.filter((target) => target.name.toLowerCase().includes(lower))
+    }
+    if (statusIn) {
+      const allowed = new Set(
+        statusIn
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+      filtered = filtered.filter((target) => allowed.has(target.status))
+    } else if (statusEq) {
+      filtered = filtered.filter((target) => target.status === statusEq)
+    }
+    if (enabledParam !== null) {
+      const enabled = enabledParam === 'true'
+      filtered = filtered.filter((target) => target.enabled === enabled)
+    }
+    if (sort) {
+      const isDesc = sort.startsWith('-')
+      const field = isDesc ? sort.slice(1) : sort
+      // Fields the UI exposes as sortable; unknown values are ignored
+      filtered.sort((a, b) => {
+        let aVal: string
+        let bVal: string
+        switch (field) {
+          case 'name':
+            aVal = a.name
+            bVal = b.name
+            break
+          case 'cluster_id':
+            aVal = a.cluster_id
+            bVal = b.cluster_id
+            break
+          case 'status':
+            aVal = a.status
+            bVal = b.status
+            break
+          case 'enabled':
+            aVal = a.enabled ? '1' : '0'
+            bVal = b.enabled ? '1' : '0'
+            break
+          default:
+            return 0
+        }
+        const cmp = aVal.localeCompare(bVal)
+        return isDesc ? -cmp : cmp
+      })
+    }
+
+    return HttpResponse.json(paginate(filtered, cursor, limit, includeTotal))
+  }),
+
+  http.get('/api/execution_plane/v1/execution_targets/:target_id', ({ request, params }) => {
+    const username = getUsernameFromRequest(request)
+    if (!canReadExecutionTarget(username)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/forbidden',
+          title: 'Forbidden',
+          detail: 'Insufficient permissions for execution_target:read',
+          code: 'FORBIDDEN',
+          retryable: false,
+        },
+        { status: 403 }
+      )
+    }
+
+    const target = executionTargets.find((item) => item.id === params.target_id)
+    if (!target) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/not-found',
+          title: 'Not Found',
+          detail: `Execution target ${params.target_id as string} not found`,
+          code: 'NOT_FOUND',
+          retryable: false,
+        },
+        { status: 404 }
+      )
+    }
+    return HttpResponse.json(target)
+  }),
+
+  http.get('/api/execution_plane/v1/execution_targets/:target_id/usage', ({ request, params }) => {
+    const username = getUsernameFromRequest(request)
+    if (!canReadExecutionTarget(username)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/forbidden',
+          title: 'Forbidden',
+          detail: 'Insufficient permissions for execution_target:read',
+          code: 'FORBIDDEN',
+          retryable: false,
+        },
+        { status: 403 }
+      )
+    }
+
+    const targetId = params.target_id as string
+    const target = executionTargets.find((item) => item.id === targetId)
+    if (!target) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/not-found',
+          title: 'Not Found',
+          detail: `Execution target ${targetId} not found`,
+          code: 'NOT_FOUND',
+          retryable: false,
+        },
+        { status: 404 }
+      )
+    }
+
+    return HttpResponse.json({
+      target_id: targetId,
+      active_workload_count: MOCK_ACTIVE_WORKLOAD_COUNTS[targetId] ?? 0,
+    })
+  }),
+
+  /**
+   * On-demand target health / test-connection probe.
+   * Targets labeled `mock_health_failure` return healthy: false with a reason.
+   */
+  http.get('/api/execution_plane/v1/execution_targets/:target_id/health', ({ request, params }) => {
+    const username = getUsernameFromRequest(request)
+    if (!canReadExecutionTarget(username)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/forbidden',
+          title: 'Forbidden',
+          detail: 'Insufficient permissions for execution_target:read',
+          code: 'FORBIDDEN',
+          retryable: false,
+        },
+        { status: 403 }
+      )
+    }
+
+    const targetId = params.target_id as string
+    const target = executionTargets.find((item) => item.id === targetId)
+    if (!target) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/not-found',
+          title: 'Not Found',
+          detail: `Execution target ${targetId} not found`,
+          code: 'NOT_FOUND',
+          retryable: false,
+        },
+        { status: 404 }
+      )
+    }
+
+    if (target.labels?.[MOCK_HEALTH_FAILURE_LABEL]) {
+      return HttpResponse.json({
+        healthy: false,
+        message: `Unable to reach execution target "${target.name}": connection refused`,
+        skipped: false,
+      })
+    }
+
+    return HttpResponse.json({
+      healthy: true,
+      message: null,
+      skipped: false,
+    })
+  }),
+
+  http.post('/api/execution_plane/v1/execution_targets', async ({ request }) => {
+    const username = getUsernameFromRequest(request)
+    // Align with can_i (admin/demo allowed); otherwise create form is reachable then POST 403s.
+    if (!canWriteExecutionTarget(username)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/forbidden',
+          title: 'Forbidden',
+          detail: 'Insufficient permissions for execution_target:create',
+          code: 'FORBIDDEN',
+          retryable: false,
+        },
+        { status: 403 }
+      )
+    }
+
+    const body = (await request.json()) as {
+      name?: string
+      placement?: {
+        type?: 'kubernetes'
+        namespace?: string
+        node_selectors?: string[]
+        tolerations?: string[]
+      }
+      labels?: Record<string, string>
+      is_default?: boolean
+    }
+
+    const name = body.name?.trim() ?? ''
+    const namespace = body.placement?.namespace?.trim() ?? ''
+
+    if (!name || !namespace) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/validation-error',
+          title: 'Validation Error',
+          detail: 'name and placement.namespace are required',
+          code: 'VALIDATION_ERROR',
+          retryable: false,
+        },
+        { status: 422 }
+      )
+    }
+
+    if (executionTargets.some((target) => target.name.toLowerCase() === name.toLowerCase())) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/conflict',
+          title: 'Conflict',
+          detail: `An execution target named "${name}" already exists`,
+          code: 'CONFLICT',
+          retryable: false,
+        },
+        { status: 409 }
+      )
+    }
+
+    const openshiftIntegrations = integrations.filter((item) => item.integration_type === IntegrationTypeEnum.OPENSHIFT)
+    if (openshiftIntegrations.length !== 1) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/conflict',
+          title: 'Conflict',
+          detail: 'Expected exactly one installed Execution Plane cluster',
+          code: 'CONFLICT',
+          retryable: false,
+        },
+        { status: 409 }
+      )
+    }
+
+    // length === 1 was asserted above
+    const openshiftIntegration = openshiftIntegrations[0]!
+    const id = uuidv4()
+    const created = {
+      id,
+      cluster_id: openshiftIntegration.id,
+      name,
+      backend_type: 'kubernetes',
+      endpoint:
+        openshiftIntegration.configuration && 'base_url' in openshiftIntegration.configuration
+          ? String(openshiftIntegration.configuration.base_url)
+          : 'https://api.openshift.example.com:6443',
+      placement: {
+        type: 'kubernetes' as const,
+        namespace,
+        node_selectors: body.placement?.node_selectors ?? [],
+        tolerations: body.placement?.tolerations ?? [],
+      },
+      status: 'registering',
+      enabled: true,
+      is_default: body.is_default ?? false,
+      status_message: null,
+      labels: {
+        ...(body.labels ?? {}),
+        integration_id: openshiftIntegration.id,
+      },
+      created_at: mockDate.now,
+    }
+
+    if (created.is_default) {
+      for (const item of executionTargets) {
+        item.is_default = false
+      }
+    }
+
+    executionTargets.unshift(created)
+
+    return HttpResponse.json(created, {
+      status: 201,
+      headers: {
+        Location: `/api/execution_plane/v1/execution_targets/${id}`,
+      },
+    })
+  }),
+
+  /**
+   * PATCH execution target — partial update (minProperties: 1).
+   * 422 with FastAPI-style `detail[].loc` for field mapping; 409 for name clashes,
+   * clearing the default flag, or the mock concurrent-edit label.
+   */
+  http.patch('/api/execution_plane/v1/execution_targets/:target_id', async ({ request, params }) => {
+    const username = getUsernameFromRequest(request)
+    if (!canWriteExecutionTarget(username)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/forbidden',
+          title: 'Forbidden',
+          detail: 'Insufficient permissions for execution_target:update',
+          code: 'FORBIDDEN',
+          retryable: false,
+        },
+        { status: 403 }
+      )
+    }
+
+    const targetId = params.target_id as string
+    const target = executionTargets.find((item) => item.id === targetId)
+    if (!target) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/not-found',
+          title: 'Not Found',
+          detail: `Execution target ${targetId} not found`,
+          code: 'NOT_FOUND',
+          retryable: false,
+        },
+        { status: 404 }
+      )
+    }
+
+    if (target.labels?.[MOCK_UPDATE_CONFLICT_LABEL]) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/conflict',
+          title: 'Conflict',
+          detail: 'Execution target was modified by another user. Reload and try again.',
+          code: 'CONFLICT',
+          retryable: false,
+        },
+        { status: 409 }
+      )
+    }
+
+    const body = (await request.json()) as {
+      name?: string | null
+      placement?: {
+        type?: 'kubernetes'
+        namespace?: string | null
+        node_selectors?: string[]
+        tolerations?: string[]
+      } | null
+      labels?: Record<string, string> | null
+      is_default?: boolean | null
+      enabled?: boolean | null
+    }
+
+    const providedKeys = Object.keys(body).filter((key) => body[key as keyof typeof body] !== undefined)
+    if (providedKeys.length === 0) {
+      return HttpResponse.json(
+        {
+          detail: [
+            {
+              loc: ['body'],
+              msg: 'At least one field is required',
+              type: 'value_error',
+            },
+          ],
+        },
+        { status: 422 }
+      )
+    }
+
+    if ('name' in body) {
+      if (body.name === null || typeof body.name !== 'string' || body.name.trim().length === 0) {
+        return HttpResponse.json(
+          {
+            detail: [
+              {
+                loc: ['body', 'name'],
+                msg: 'Name cannot be empty',
+                type: 'value_error',
+              },
+            ],
+          },
+          { status: 422 }
+        )
+      }
+      if (body.name.trim().length > 255) {
+        return HttpResponse.json(
+          {
+            detail: [
+              {
+                loc: ['body', 'name'],
+                msg: 'Name must be 255 characters or fewer',
+                type: 'value_error',
+              },
+            ],
+          },
+          { status: 422 }
+        )
+      }
+    }
+
+    if ('placement' in body) {
+      if (body.placement === null || typeof body.placement !== 'object') {
+        return HttpResponse.json(
+          {
+            detail: [
+              {
+                loc: ['body', 'placement'],
+                msg: 'Placement cannot be cleared',
+                type: 'value_error',
+              },
+            ],
+          },
+          { status: 422 }
+        )
+      }
+      const namespace = body.placement.namespace?.trim() ?? ''
+      if (!namespace) {
+        return HttpResponse.json(
+          {
+            detail: [
+              {
+                loc: ['body', 'placement', 'namespace'],
+                msg: 'Namespace is required',
+                type: 'value_error',
+              },
+            ],
+          },
+          { status: 422 }
+        )
+      }
+    }
+
+    if ('labels' in body && (body.labels === null || typeof body.labels !== 'object')) {
+      return HttpResponse.json(
+        {
+          detail: [
+            {
+              loc: ['body', 'labels'],
+              msg: 'Labels cannot be cleared',
+              type: 'value_error',
+            },
+          ],
+        },
+        { status: 422 }
+      )
+    }
+
+    if ('is_default' in body && body.is_default === null) {
+      return HttpResponse.json(
+        {
+          detail: [
+            {
+              loc: ['body', 'is_default'],
+              msg: 'is_default cannot be null',
+              type: 'value_error',
+            },
+          ],
+        },
+        { status: 422 }
+      )
+    }
+
+    if ('enabled' in body && body.enabled === null) {
+      return HttpResponse.json(
+        {
+          detail: [
+            {
+              loc: ['body', 'enabled'],
+              msg: 'enabled cannot be null',
+              type: 'value_error',
+            },
+          ],
+        },
+        { status: 422 }
+      )
+    }
+
+    const nextName = typeof body.name === 'string' ? body.name.trim() : undefined
+    if (
+      nextName &&
+      executionTargets.some((item) => item.id !== targetId && item.name.toLowerCase() === nextName.toLowerCase())
+    ) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/conflict',
+          title: 'Conflict',
+          detail: `An execution target named "${nextName}" already exists`,
+          code: 'CONFLICT',
+          retryable: false,
+        },
+        { status: 409 }
+      )
+    }
+
+    if (body.is_default === false && target.is_default) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/conflict',
+          title: 'Conflict',
+          detail: 'Cannot clear the default flag; promote another target first',
+          code: 'CONFLICT',
+          retryable: false,
+        },
+        { status: 409 }
+      )
+    }
+
+    if (nextName !== undefined) {
+      target.name = nextName
+    }
+
+    if (body.placement) {
+      const namespace = body.placement.namespace?.trim() ?? ''
+      target.placement = {
+        type: 'kubernetes',
+        namespace,
+        node_selectors: body.placement.node_selectors ?? [],
+        tolerations: body.placement.tolerations ?? [],
+      }
+    }
+
+    if (body.labels) {
+      target.labels = { ...body.labels }
+    }
+
+    if (typeof body.enabled === 'boolean') {
+      target.enabled = body.enabled
+    }
+
+    if (body.is_default === true) {
+      for (const item of executionTargets) {
+        item.is_default = item.id === targetId
+      }
+    }
+
+    return HttpResponse.json(target)
+  }),
+
+  /**
+   * DELETE execution target — 202 Accepted (draining continues independently).
+   * 409 when the target is the current default or marked with the mock in-use label.
+   * Mock removes the row on success for deterministic list/pagination tests; the UI
+   * must still treat 202 as success without requiring immediate absence from the list.
+   */
+  http.delete('/api/execution_plane/v1/execution_targets/:target_id', ({ request, params }) => {
+    const username = getUsernameFromRequest(request)
+    if (!canWriteExecutionTarget(username)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/forbidden',
+          title: 'Forbidden',
+          detail: 'Insufficient permissions for execution_target:delete',
+          code: 'FORBIDDEN',
+          retryable: false,
+        },
+        { status: 403 }
+      )
+    }
+
+    const targetId = params.target_id as string
+    const index = executionTargets.findIndex((item) => item.id === targetId)
+    if (index === -1) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/not-found',
+          title: 'Not Found',
+          detail: `Execution target ${targetId} not found`,
+          code: 'NOT_FOUND',
+          retryable: false,
+        },
+        { status: 404 }
+      )
+    }
+
+    const target = executionTargets[index]
+    if (target?.is_default) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/conflict',
+          title: 'Conflict',
+          detail: 'Cannot delete the default execution target; promote another target first',
+          code: 'CONFLICT',
+          retryable: false,
+        },
+        { status: 409 }
+      )
+    }
+
+    if (target?.labels?.[MOCK_DELETE_CONFLICT_LABEL]) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/conflict',
+          title: 'Conflict',
+          detail: 'Execution target is in use and cannot be deleted',
+          code: 'CONFLICT',
+          retryable: false,
+        },
+        { status: 409 }
+      )
+    }
+
+    executionTargets.splice(index, 1)
+    return HttpResponse.json({ id: targetId, accepted: true as const }, { status: 202 })
+  }),
 
   http.get('/api/v1/integrations', ({ request }) => {
     const url = new URL(request.url)
@@ -995,7 +1661,7 @@ export const handlers = [
       version: {
         id: versionId,
         version: 1,
-        schema_version: body.workflow_definition?.schema_version ?? '2.0.0',
+        schema_version: body.workflow_definition?.schema_version ?? '2.1.0',
         workflow_definition: body.workflow_definition,
         created_by: MOCK_VERSION_USER_REF,
         created_at: now,
@@ -1131,7 +1797,7 @@ export const handlers = [
         id: uuidv4(),
         workflow_id: String(workflowId),
         version: currentVersionNum,
-        schema_version: workflow.version?.schema_version ?? '2.0.0',
+        schema_version: workflow.version?.schema_version ?? '2.1.0',
         workflow_definition: JSON.parse(JSON.stringify(workflow.version?.workflow_definition)),
         change_description: workflow.version?.change_description ?? `Version ${currentVersionNum}`,
         status: 'draft',
@@ -1158,7 +1824,7 @@ export const handlers = [
     mutableWorkflow.version = {
       id: nextVersionId,
       version: nextVersion,
-      schema_version: nextDefinition?.schema_version ?? workflow.version?.schema_version ?? '2.0.0',
+      schema_version: nextDefinition?.schema_version ?? workflow.version?.schema_version ?? '2.1.0',
       workflow_definition: nextDefinition,
       created_by: workflow.version?.created_by ?? MOCK_VERSION_USER_REF,
       created_at: now,
@@ -1169,7 +1835,7 @@ export const handlers = [
       id: nextVersionId,
       workflow_id: String(workflowId),
       version: nextVersion,
-      schema_version: mutableWorkflow.version.schema_version ?? '2.0.0',
+      schema_version: mutableWorkflow.version.schema_version ?? '2.1.0',
       workflow_definition: JSON.parse(JSON.stringify(nextDefinition)),
       change_description: mutableWorkflow.version.change_description ?? '',
       status: 'draft',
@@ -1779,7 +2445,7 @@ export const handlers = [
           timeout_at: null,
           approver_users: [],
           approver_groups: [],
-          next_step_approved: { id: 'script_1', name: 'Approved action', type: 'script' },
+          next_step_approved: { id: 'script_1', name: 'Approved action', type: 'script_python' },
           next_step_rejected: null,
           workflow_context: {
             workflow_id: body.workflow_id,
@@ -1896,6 +2562,156 @@ export const handlers = [
       retried_from_execution_id: execution.id,
       current_activities: [],
     }
+    executions.unshift(newExecution)
+    return HttpResponse.json(newExecution, { status: 201 })
+  }),
+
+  http.get('/api/v1/executions/:executionId/retry_from_failure_preview', ({ params, request }) => {
+    const executionId = params.executionId as string
+    const execution = executions.find((e) => e.id === executionId)
+    if (!execution) {
+      return createExecutionNotFoundResponse(executionId, 'retry_from_failure_preview')
+    }
+
+    if (isRetryFromFailureRejected(execution)) {
+      return HttpResponse.json({
+        eligible: false,
+        reason: `Cannot retry from failure: execution is in '${execution.status}' state.`,
+        eligible_point_ids: [],
+        sanitized_node_ids: [],
+        auto_included_node_ids: [],
+        sanitized_replacements: {},
+        step_count_by_eligible_point: {},
+        total_step_count: 0,
+        retained_result_count: 0,
+      })
+    }
+
+    // Report the run's failed steps as the retry points, mirroring how the real
+    // endpoint derives them from failed activity records.
+    const failedActivityNames = (activityExecutions[executionId] ?? [])
+      .filter((activity) => activity.status === MOCK_ACTIVITY_STATUS.FAILED)
+      .map((activity) => activity.activity_name)
+
+    const eligiblePointIds = [...new Set(failedActivityNames)].sort()
+
+    if (eligiblePointIds.length === 0) {
+      return HttpResponse.json({
+        eligible: false,
+        reason: 'No failed steps were found to retry from.',
+        eligible_point_ids: [],
+        sanitized_node_ids: [],
+        auto_included_node_ids: [],
+        sanitized_replacements: {},
+        step_count_by_eligible_point: {},
+        total_step_count: 0,
+        retained_result_count: 0,
+      })
+    }
+
+    const requestedPointIds = new URL(request.url).searchParams.getAll('retry_point_ids')
+    const selectedPointIds = requestedPointIds.length > 0 ? [...new Set(requestedPointIds)].sort() : eligiblePointIds
+    const unknownPointIds = selectedPointIds.filter((id) => !eligiblePointIds.includes(id))
+    if (unknownPointIds.length > 0) {
+      return HttpResponse.json({
+        eligible: false,
+        reason: `Not failed nodes in this execution: ${unknownPointIds.join(', ')}`,
+        eligible_point_ids: selectedPointIds,
+        sanitized_node_ids: [],
+        auto_included_node_ids: [],
+        sanitized_replacements: {},
+        step_count_by_eligible_point: {},
+        total_step_count: 0,
+        retained_result_count: 0,
+      })
+    }
+
+    const retryPointSet = new Set(selectedPointIds)
+    const retainedResultCount = (activityExecutions[executionId] ?? []).filter(
+      (activity) => activity.status === MOCK_ACTIVITY_STATUS.COMPLETED && !retryPointSet.has(activity.activity_name)
+    ).length
+    const retryDemoIncludesDownstreamStep = executionId === 'exec-retry-demo' && selectedPointIds.includes('step2')
+    const stepCountByPoint = Object.fromEntries(
+      selectedPointIds.map((id) => [id, retryDemoIncludesDownstreamStep && id === 'step2' ? 2 : 1])
+    )
+
+    return HttpResponse.json({
+      eligible: true,
+      reason: null,
+      eligible_point_ids: selectedPointIds,
+      sanitized_node_ids: [],
+      auto_included_node_ids: [],
+      sanitized_replacements: {},
+      step_count_by_eligible_point: stepCountByPoint,
+      total_step_count: retryDemoIncludesDownstreamStep ? 2 : selectedPointIds.length,
+      retained_result_count: retainedResultCount,
+    })
+  }),
+
+  http.post('/api/v1/executions/:executionId/retry_from_failure', async ({ params, request }) => {
+    const executionId = params.executionId as string
+    const execution = executions.find((e) => e.id === executionId)
+    if (!execution) {
+      return createExecutionNotFoundResponse(executionId, 'retry_from_failure')
+    }
+
+    if (isRetryFromFailureRejected(execution)) {
+      return HttpResponse.json(
+        {
+          type: 'https://api.example.com/errors/resource-conflict',
+          title: 'Execution Not Retryable From Failure',
+          detail: `Cannot retry from failure: execution is in '${execution.status}' state.`,
+          code: 'EXECUTION_NOT_RETRYABLE_FROM_FAILURE',
+          retryable: false,
+          instance: `/api/v1/executions/${executionId}/retry_from_failure`,
+        },
+        { status: 409 }
+      )
+    }
+
+    let body: { retry_point_ids?: string[]; input_parameter_overrides?: Record<string, Record<string, unknown>> }
+    try {
+      body = (await request.json()) as typeof body
+    } catch {
+      body = {}
+    }
+
+    const retryPointIds = body.retry_point_ids ?? []
+
+    const newExecution: Execution = {
+      ...execution,
+      id: uuidv4(),
+      status: ExecutionStatusEnum.PENDING,
+      temporal_workflow_id: `exec-${uuidv4()}`,
+      created_at: mockDate.now,
+      updated_at: mockDate.now,
+      completed_at: null,
+      error_details: null,
+      retried_from_execution_id: execution.id,
+      // Steps that already completed keep the source run's timestamps, which is
+      // what the canvas uses to tell a replayed step from a fresh one.
+      execution_metadata: {
+        ...execution.execution_metadata,
+        retry: { retry_from_execution_id: execution.id, eligible_point_ids: retryPointIds },
+      },
+      current_activities: [],
+    }
+
+    // Only successful outputs can be replayed. Failed source activities must
+    // run again in the retry, so carrying them over would incorrectly mark
+    // their failure state as reused output in the new execution.
+    activityExecutions[newExecution.id] = (activityExecutions[executionId] ?? [])
+      .filter(
+        (activity) =>
+          activity.status === MOCK_ACTIVITY_STATUS.COMPLETED && !retryPointIds.includes(activity.activity_name)
+      )
+      .map((activity) => ({
+        ...activity,
+        id: uuidv4(),
+        execution_id: newExecution.id,
+        completed_at: activity.completed_at,
+      }))
+
     executions.unshift(newExecution)
     return HttpResponse.json(newExecution, { status: 201 })
   }),
@@ -4070,6 +4886,32 @@ export const handlers = [
     }
 
     const principalId = body.principal_id!
+    const serviceAccount = mockServiceAccounts.find((serviceAccount) => serviceAccount.id === principalId)
+    if (serviceAccount) {
+      const assignment = {
+        id: uuidv4(),
+        service_account_id: serviceAccount.id,
+        service_account_name: serviceAccount.name,
+        project_id: projectId,
+        role_id: mockRoles.find((role) => role.name === body.role_name)?.id ?? '',
+        role_name: body.role_name,
+        created_at: new Date().toISOString(),
+      }
+      mockServiceAccountRoleAssignments.push(assignment)
+      return HttpResponse.json(
+        {
+          id: assignment.id,
+          principal_id: assignment.service_account_id,
+          group_id: null,
+          principal_name: assignment.service_account_name,
+          role_name: assignment.role_name,
+          project_id: assignment.project_id,
+          created_at: assignment.created_at,
+        },
+        { status: 201 }
+      )
+    }
+
     const assignment = {
       id: uuidv4(),
       user_id: principalId,
@@ -4108,6 +4950,14 @@ export const handlers = [
     )
     if (groupIdx !== -1) {
       mockProjectGroupRoleAssignments.splice(groupIdx, 1)
+      return new HttpResponse(null, { status: 204 })
+    }
+
+    const serviceAccountIdx = mockServiceAccountRoleAssignments.findIndex(
+      (a) => a.id === assignmentId && a.project_id === projectId
+    )
+    if (serviceAccountIdx !== -1) {
+      mockServiceAccountRoleAssignments.splice(serviceAccountIdx, 1)
       return new HttpResponse(null, { status: 204 })
     }
 

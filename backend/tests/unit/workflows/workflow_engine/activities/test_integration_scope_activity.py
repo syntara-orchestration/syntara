@@ -22,8 +22,8 @@ from syntara.integrations.models.integration import (
 )
 from syntara.integrations.models.llm_model import LLMModel
 from syntara.tool_manager.models.tool import Tool, ToolStatus
-from syntara.workflows.workflow_engine.activities import integration_scope_activity
-from syntara.workflows.workflow_engine.activities.integration_scope_activity import (
+from syntara.workflow_runtime.engines.temporal.activities import integration_scope_activity
+from syntara.workflow_runtime.engines.temporal.activities.integration_scope_activity import (
     _validate_node,
     validate_node_references,
 )
@@ -452,7 +452,7 @@ class TestExecutionTimeEdgeCases:
     async def test_script_node_skips_validation(
         self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
     ) -> None:
-        refs: dict[str, Any] = {"language": "python", "script": "pass"}
+        refs: dict[str, Any] = {"code": "pass"}
         await _validate_node(test_db_session, "script", "node-1", refs, str(test_project_id))
 
     async def test_empty_project_id_skips_scope_but_checks_existence(

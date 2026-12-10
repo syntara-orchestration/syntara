@@ -14,9 +14,11 @@ import {
   deleteWorkflow,
   closeStepEditorPanel,
   createWorkflowWithTrigger,
-  addScriptStep,
+  addPythonScriptStep,
   verifyStepVisible,
   triggerLayout,
+  expectCanvasStepTitleVisible,
+  confirmWorkflowStepDeleteDialog,
 } from '../helpers/workflows'
 
 test('delete a middle step removes the step and its connected edges', async ({ app }) => {
@@ -25,12 +27,12 @@ test('delete a middle step removes the step and its connected edges', async ({ a
 
   try {
     await closeStepEditorPanel(app)
-    await expect(app.getByText('Manual trigger')).toBeVisible()
+    await expectCanvasStepTitleVisible(app, 'Manual trigger')
 
     // Add three connected steps: Manual trigger → Step A → Step B → Step C
-    await addScriptStep(app, 'Step A', 'print("A")')
-    await addScriptStep(app, 'Step B', 'print("B")')
-    await addScriptStep(app, 'Step C', 'print("C")')
+    await addPythonScriptStep(app, 'Step A', 'print("A")')
+    await addPythonScriptStep(app, 'Step B', 'print("B")')
+    await addPythonScriptStep(app, 'Step C', 'print("C")')
 
     // Layout to position steps
     await triggerLayout(app)
@@ -64,6 +66,7 @@ test('delete a middle step removes the step and its connected edges', async ({ a
     const deleteMenuItem = app.getByRole('menuitem', { name: 'Delete' })
     await expect(deleteMenuItem).toBeVisible()
     await deleteMenuItem.click()
+    await confirmWorkflowStepDeleteDialog(app)
 
     // Verify Step B is removed from canvas
     await expect(nodeB).not.toBeAttached()
@@ -105,11 +108,11 @@ for (const { position, steps, deleteStep, remainingSteps } of deletePositionCase
 
     try {
       await closeStepEditorPanel(app)
-      await expect(app.getByText('Manual trigger')).toBeVisible()
+      await expectCanvasStepTitleVisible(app, 'Manual trigger')
 
       // Add steps
       for (const stepName of steps) {
-        await addScriptStep(app, stepName, `print("${stepName}")`)
+        await addPythonScriptStep(app, stepName, `print("${stepName}")`)
       }
 
       await triggerLayout(app)
@@ -130,6 +133,7 @@ for (const { position, steps, deleteStep, remainingSteps } of deletePositionCase
       await kebabButton.click()
 
       await app.getByRole('menuitem', { name: 'Delete' }).click()
+      await confirmWorkflowStepDeleteDialog(app)
 
       // Verify deleted step is removed from the DOM
       await expect(targetNode).not.toBeAttached({ timeout: 10000 })

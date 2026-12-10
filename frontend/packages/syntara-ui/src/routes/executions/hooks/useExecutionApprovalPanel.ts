@@ -1,7 +1,7 @@
 import type { Approval } from '@syntara/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getApprovalLoadErrorAlert } from '../../approvals/approvalLoadErrors'
 import {
   canvasNodeIdFromApprovalNodeId,
@@ -49,7 +49,12 @@ export function useExecutionApprovalPanel(
   const { clearApprovals, setApprovalsAndIndex, fetchApprovals, currentApproval, approvals } = stepClick
   const [panelOpen, setPanelOpen] = useState(false)
   const prevApprovalsLengthRef = useRef(0)
+  const searchParamsRef = useRef(searchParams)
   const { showError } = useAlerts()
+
+  useEffect(() => {
+    searchParamsRef.current = searchParams
+  }, [searchParams])
 
   const approvalIdFromUrl = useMemo(() => {
     return new URLSearchParams(searchParams).get('approval')
@@ -145,7 +150,7 @@ export function useExecutionApprovalPanel(
           }
           // Run history and approval panel are mutually exclusive; do not re-open the panel
           // while the user has run history expanded (see ExecutionDetail toggleHistoryCard).
-          if (!isRunHistoryOpen(searchParams)) {
+          if (!isRunHistoryOpen(searchParamsRef.current)) {
             setPanelOpen(true)
           }
         })
@@ -153,7 +158,7 @@ export function useExecutionApprovalPanel(
           showError(getApprovalLoadErrorAlert(error))
         })
     },
-    [fetchApprovals, searchParams, setApprovalsAndIndex, showError]
+    [fetchApprovals, setApprovalsAndIndex, showError]
   )
 
   useAutoApprovalDetection({

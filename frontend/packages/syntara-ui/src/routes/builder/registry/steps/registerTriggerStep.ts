@@ -2,7 +2,7 @@ import { RhUiCalendarIcon, RhUiLanguageIcon, RhUiPlayIcon } from '@patternfly/re
 import { type ScheduleType, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@syntara/contracts'
 
 import EdaIcon from '../../../../assets/eda.svg?react'
-import { RegistryStepId } from '../../../../constants'
+import { RegistryStepId } from '../../../../constants/registryStepIds'
 import {
   createManualTrigger,
   createScheduledTrigger,
@@ -33,7 +33,7 @@ export default function registerTriggerStep() {
         description: 'Start workflow execution with manual, scheduled, or event triggers',
         keywords: ['start', 'begin', 'manual', 'schedule', 'event', 'webhook', 'api', 'http', 'eda'],
         order: 100,
-        selectionTitle: 'Select a trigger step',
+        selectionTitle: 'Select a trigger step type',
         subtypes: [
           {
             id: RegistryStepId.TRIGGER_MANUAL,

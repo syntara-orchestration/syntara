@@ -1,5 +1,5 @@
 import AnsibleIcon from '../../../../assets/ansible-automation-platform.svg?react'
-import { RegistryStepId } from '../../../../constants'
+import { RegistryStepId } from '../../../../constants/registryStepIds'
 import {
   createAAPJobTemplateActivity,
   createAAPWorkflowTemplateActivity,
@@ -35,7 +35,7 @@ export default function registerAAPStep() {
         description: 'Execute Ansible Automation Platform jobs and workflows',
         keywords: ['ansible', 'aap', 'workflow', 'playbook', 'job', 'template'],
         order: 40,
-        selectionTitle: 'Select an AAP execution step',
+        selectionTitle: 'Select an AAP execution step type',
         // Category node with subtypes - form component not used, subtypes provide their own forms
         formComponent: AAPJobTemplateForm,
         subtypes: [

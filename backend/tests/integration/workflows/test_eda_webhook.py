@@ -95,7 +95,7 @@ async def eda_workflow(
 ) -> Workflow:
     """Create a published workflow with an EDA trigger and bind the mock SA."""
     workflow_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Test EDA Workflow",
         "triggers": [
             {
@@ -108,7 +108,7 @@ async def eda_workflow(
             }
         ],
         "nodes": [
-            {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}},
+            {"id": "n1", "type": "script_python", "parameters": {"code": "pass"}},
         ],
         "edges": [{"from": "eda_trigger_1", "to": "n1"}],
     }
@@ -143,7 +143,7 @@ async def eda_workflow_with_schema(
     }
 
     workflow_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "Test EDA Workflow With Schema",
         "triggers": [
             {
@@ -157,7 +157,7 @@ async def eda_workflow_with_schema(
             }
         ],
         "nodes": [
-            {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}},
+            {"id": "n1", "type": "script_python", "parameters": {"code": "pass"}},
         ],
         "edges": [{"from": "eda_trigger_validated", "to": "n1"}],
     }
@@ -440,7 +440,7 @@ class TestCrossTypePathIsolation:
             description=None,
             labels={},
             workflow_definition={
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "Generic Webhook Workflow",
                 "triggers": [
                     {
@@ -450,7 +450,7 @@ class TestCrossTypePathIsolation:
                     },
                 ],
                 "nodes": [
-                    {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}},
+                    {"id": "n1", "type": "script_python", "parameters": {"code": "pass"}},
                 ],
                 "edges": [{"from": "wh_1", "to": "n1"}],
             },
@@ -463,7 +463,7 @@ class TestCrossTypePathIsolation:
             description=None,
             labels={},
             workflow_definition={
-                "schema_version": "2.0.0",
+                "schema_version": "2.1.0",
                 "name": "EDA Webhook Workflow",
                 "triggers": [
                     {
@@ -473,7 +473,7 @@ class TestCrossTypePathIsolation:
                     },
                 ],
                 "nodes": [
-                    {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}},
+                    {"id": "n1", "type": "script_python", "parameters": {"code": "pass"}},
                 ],
                 "edges": [{"from": "eda_1", "to": "n1"}],
             },

@@ -12,21 +12,21 @@ from unittest.mock import MagicMock, patch
 import pytest
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.graph import ActivityNode
-from syntara.workflows.workflow_engine.models.workflow_definition import (
+from syntara.workflow_core.graph import ActivityNode
+from syntara.workflow_core.models import (
     DoWhileLoopState,
     ForEachLoopState,
     LoopType,
 )
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 
 
 @pytest.fixture(autouse=True)
 def mock_temporal_workflow() -> Generator[MagicMock]:
     """Mock the Temporal workflow module to avoid 'Not in workflow event loop' errors."""
     mock_logger = MagicMock()
-    with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+    with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
         mock_wf.logger = mock_logger
         mock_wf.info.return_value = MagicMock(workflow_id="test-wf-id")
         yield mock_wf
@@ -52,6 +52,11 @@ def _make_workflow(
     wf.stop_after_nodes = set()
     wf.execution_id = "test-exec-id"
     wf.request_id = None
+    # Retry-from-failure state. Set in __init__ for a real run; defaulted here so
+    # a workflow built for a non-retry test behaves as one.
+    wf.retry_context = {}
+    wf._retry_restorable_cache = None
+    wf._retry_replay_candidates = set()
     return wf
 
 
@@ -163,7 +168,7 @@ class TestPreResolvedLoopStateInit:
     @pytest.mark.asyncio
     async def test_non_loop_pre_resolved_does_not_init_loop_state(self) -> None:
         """Pre-resolved non-loop nodes should not touch loop state."""
-        node = ActivityNode(node_id="script_1", node_type="script", parameters={})
+        node = ActivityNode(node_id="script_1", node_type="script_python", parameters={})
         wf = _make_workflow(pre_resolved_outputs={"script_1": {"output": {"result": "ok"}}})
         await wf._execute_node(node, MagicMock())
         assert "script_1" not in wf.loop_state

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -60,7 +60,7 @@ vi.mock('./panels/StepPanelNavigationArrow', () => ({
     ) : null,
 }))
 
-vi.mock('../../providers/alerts', () => ({
+vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: vi.fn(() => ({ showInfo: vi.fn() })),
 }))
 
@@ -523,6 +523,64 @@ describe('StepEditorLayout', () => {
 
     const results = await axe(container)
     expect(results).toHaveNoViolations()
+  })
+
+  it('moves focus into the step panel when a step opens', async () => {
+    render(
+      <StepEditorLayout parametersContent={<div>Parameters</div>} showInputPanel={false} nodeId="node-1" mode="edit" />
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('step-editor-panel')).toHaveFocus()
+    })
+  })
+
+  it('does not expose the step panel as a dialog', () => {
+    render(
+      <StepEditorLayout
+        parametersContent={<div>Parameters</div>}
+        showInputPanel={false}
+        nodeId="node-1"
+        mode="edit"
+        panelHeadingText="Run script"
+        headerContent={<h2>Run script</h2>}
+      />
+    )
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  describe('step panel heading', () => {
+    it('renders a screen-reader heading when heading text is set without visible header content', () => {
+      render(
+        <StepEditorLayout
+          parametersContent={<div>Parameters</div>}
+          showInputPanel={false}
+          nodeId="node-1"
+          mode="edit"
+          panelHeadingText="Run script"
+        />
+      )
+
+      const heading = screen.getByRole('heading', { name: 'Step settings: Run script', level: 2 })
+      expect(heading).toHaveClass('pf-v6-u-screen-reader')
+    })
+
+    it('renders a visible heading when heading text and header content are both present', () => {
+      render(
+        <StepEditorLayout
+          parametersContent={<div>Parameters</div>}
+          showInputPanel={false}
+          nodeId="node-1"
+          mode="edit"
+          panelHeadingText="Run script"
+          headerContent={<h2 id="visible-step-title">Run script</h2>}
+        />
+      )
+
+      expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toBeVisible()
+      expect(screen.getByRole('heading', { name: 'Run script', level: 2 })).toHaveAttribute('id', 'visible-step-title')
+    })
   })
 
   it('does not render navigation arrows when showNavigation is false', () => {

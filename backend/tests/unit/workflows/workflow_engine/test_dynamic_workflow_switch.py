@@ -13,10 +13,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from syntara.workflows.utils.namespace_resolver import NamespaceResolver
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.graph import WorkflowGraph
-from syntara.workflows.workflow_engine.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.graph import WorkflowGraph
+from syntara.workflow_core.graph_backend import InMemoryGraphBackend
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 
 
@@ -24,7 +24,7 @@ from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 def _mock_temporal_workflow() -> Generator[MagicMock]:
     """Mock the Temporal workflow module to avoid 'Not in workflow event loop' errors."""
     mock_logger = MagicMock()
-    with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
+    with patch("syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow") as mock_wf:
         mock_wf.logger = mock_logger
         mock_wf.info.return_value = MagicMock(workflow_id="test-wf-id")
         yield mock_wf
@@ -48,6 +48,7 @@ def _make_workflow(
     wf._timeout_tasks = {}
     wf._timed_out_converge_nodes = set()
     wf._detached_nodes = set()
+    wf._active_ep_nodes = set()
     wf._converge_branch_nodes = {}
     init_workflow_runtime(wf)
     wf.pre_resolved_outputs = {}
@@ -73,9 +74,9 @@ def _build_switch_graph() -> WorkflowGraph:
             },
         },
     )
-    backend.add_node("action_a", {"id": "action_a", "type": "script", "parameters": {}})
-    backend.add_node("action_b", {"id": "action_b", "type": "script", "parameters": {}})
-    backend.add_node("action_c", {"id": "action_c", "type": "script", "parameters": {}})
+    backend.add_node("action_a", {"id": "action_a", "type": "script_python", "parameters": {}})
+    backend.add_node("action_b", {"id": "action_b", "type": "script_python", "parameters": {}})
+    backend.add_node("action_c", {"id": "action_c", "type": "script_python", "parameters": {}})
     backend.add_edge("trigger", "sw", None)
     backend.add_edge("sw", "action_a", {"from_port": "case_0"})
     backend.add_edge("sw", "action_b", {"from_port": "case_1"})
@@ -101,12 +102,12 @@ def _build_switch_with_downstream_graph() -> WorkflowGraph:
             },
         },
     )
-    backend.add_node("a", {"id": "a", "type": "script", "parameters": {}})
-    backend.add_node("b", {"id": "b", "type": "script", "parameters": {}})
-    backend.add_node("c", {"id": "c", "type": "script", "parameters": {}})
-    backend.add_node("a_downstream", {"id": "a_downstream", "type": "script", "parameters": {}})
-    backend.add_node("b_downstream", {"id": "b_downstream", "type": "script", "parameters": {}})
-    backend.add_node("c_downstream", {"id": "c_downstream", "type": "script", "parameters": {}})
+    backend.add_node("a", {"id": "a", "type": "script_python", "parameters": {}})
+    backend.add_node("b", {"id": "b", "type": "script_python", "parameters": {}})
+    backend.add_node("c", {"id": "c", "type": "script_python", "parameters": {}})
+    backend.add_node("a_downstream", {"id": "a_downstream", "type": "script_python", "parameters": {}})
+    backend.add_node("b_downstream", {"id": "b_downstream", "type": "script_python", "parameters": {}})
+    backend.add_node("c_downstream", {"id": "c_downstream", "type": "script_python", "parameters": {}})
     backend.add_edge("trigger", "sw", None)
     backend.add_edge("sw", "a", {"from_port": "case_0"})
     backend.add_edge("sw", "b", {"from_port": "case_1"})
