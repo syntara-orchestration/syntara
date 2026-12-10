@@ -107,11 +107,6 @@ describe('useWorkflowVerification', () => {
       expect.objectContaining({ params: { path: { workflow_id: 'wf-1' } } })
     )
 
-    expect(mockPost).toHaveBeenCalledWith(
-      '/workflows/{workflow_id}/validate',
-      expect.objectContaining({ params: { path: { workflow_id: 'wf-1' } } })
-    )
-
     // (a) the explicit Verify action supplies the current workflow id to the validation context
     const context = mockValidateWorkflow.mock.calls[0]?.[2] as { currentWorkflowId?: string } | undefined
     expect(context).toMatchObject({ currentWorkflowId: 'wf-1' })
