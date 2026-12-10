@@ -11,10 +11,12 @@ import { WorkflowDeleteDialog } from './WorkflowDeleteDialog'
 vi.mock('./useWorkflowUsedBy', () => ({
   useWorkflowUsedBy: vi.fn(() => ({
     totalCount: 0,
+    visibleCount: 0,
     referencingParents: [],
     next: null,
     prev: null,
     isLoading: false,
+    isFetching: false,
     isError: false,
   })),
 }))
@@ -66,10 +68,12 @@ describe('WorkflowDeleteDialog', () => {
   it('shows the affected count when the workflow is used as a sub-workflow', () => {
     vi.mocked(useWorkflowUsedBy).mockReturnValue({
       totalCount: 2,
+      visibleCount: 2,
       referencingParents: [{ id: 'hidden-parent', name: 'Hidden parent name' }] as never,
       next: null,
       prev: null,
       isLoading: false,
+      isFetching: false,
       isError: false,
     })
 
@@ -85,10 +89,12 @@ describe('WorkflowDeleteDialog', () => {
   it('disables delete while dependency information is still loading', () => {
     vi.mocked(useWorkflowUsedBy).mockReturnValue({
       totalCount: 0,
+      visibleCount: 0,
       referencingParents: [],
       next: null,
       prev: null,
       isLoading: true,
+      isFetching: false,
       isError: false,
     })
 

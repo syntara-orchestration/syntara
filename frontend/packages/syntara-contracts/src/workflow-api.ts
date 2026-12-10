@@ -455,6 +455,88 @@ export interface components {
       validation_result?: components['schemas']['ValidationResult'] | null
     }
     /**
+     * WorkflowUsedByRow
+     * @description A referencing published parent row for the Used-By table.
+     *
+     *     Extends the shared ``WorkflowRead`` with the published version's saved name and publication
+     *     timestamp. These are only meaningful for the Used-By "Published version" column, so they are
+     *     kept off the shared ``WorkflowRead`` contract (GET / publish / restore) and defined on this
+     *     dedicated row model, mirroring ``WorkflowInvocationSchemaRead``.
+     */
+    WorkflowUsedByRow: {
+      /**
+       * Name
+       * @description Workflow name
+       */
+      name: string
+      /**
+       * Description
+       * @description Workflow description
+       */
+      description?: string | null
+      /**
+       * Labels
+       * @description Workflow labels
+       */
+      labels?: {
+        [key: string]: string
+      }
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Current Version */
+      current_version: number
+      /**
+       * Is Builtin
+       * @default false
+       */
+      is_builtin?: boolean
+      /** Is Enabled */
+      is_enabled: boolean
+      /**
+       * Has Validation Issues
+       * @default false
+       */
+      has_validation_issues?: boolean
+      /**
+       * Created By
+       * @description User who created the workflow
+       */
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the workflow
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
+      /**
+       * Project Id
+       * Format: uuid
+       */
+      project_id: string
+      /** Published Version Id */
+      published_version_id?: string | null
+      /** Published Version Number */
+      published_version_number?: number | null
+      /** Published Version Name */
+      published_version_name?: string | null
+      /** Published Version Published At */
+      published_version_published_at?: string | null
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+      /** @description Validation findings from the last save operation. Only included in create/update responses; use has_validation_issues for the durable indicator. */
+      validation_result?: components['schemas']['ValidationResult'] | null
+    }
+    /**
      * WorkflowReadWithVersion
      * @description Schema for workflow response with current version details.
      *
@@ -1056,6 +1138,7 @@ export interface components {
      *     cross-project domain value above.
      * @example {
      *       "referencing_parent_count": 3,
+     *       "visible_parent_count": 2,
      *       "resources": []
      *     }
      */
@@ -1064,7 +1147,7 @@ export interface components {
        * Resources
        * @description Page of referencing published parents the caller may view.
        */
-      resources: components['schemas']['WorkflowRead'][]
+      resources: components['schemas']['WorkflowUsedByRow'][]
       /**
        * Next
        * @description Cursor for the next page of referencing parents.
@@ -1080,6 +1163,11 @@ export interface components {
        * @description Distinct published parent workflows that reference this workflow, counted across all projects regardless of the requester's visibility. A domain value, not a pagination total.
        */
       referencing_parent_count: number
+      /**
+       * Visible Parent Count
+       * @description Distinct referencing published parents the requester may view, i.e. referencing_parent_count restricted to the caller's visible projects. This is the pagination total shown to the user; it is at most referencing_parent_count.
+       */
+      visible_parent_count: number
     }
     /**
      * WorkflowUsedByCount

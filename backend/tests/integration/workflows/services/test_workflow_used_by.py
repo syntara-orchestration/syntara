@@ -54,7 +54,13 @@ def _plain_def() -> dict[str, Any]:
 
 
 async def _publish(
-    session: AsyncSession, *, created_by: UUID, project_id: UUID, definition: dict[str, Any], name: str
+    session: AsyncSession,
+    *,
+    created_by: UUID,
+    project_id: UUID,
+    definition: dict[str, Any],
+    name: str,
+    version_name: str | None = None,
 ) -> UUID:
     """Create a published workflow (is_enabled + published_version_id, per the DB constraint)."""
     workflow_id = uuid4()
@@ -69,6 +75,7 @@ async def _publish(
             schema_version="2.0.0",
             workflow_definition=definition,
             created_by=created_by,
+            name=version_name,
         )
     )
     await session.flush()
@@ -1044,3 +1051,220 @@ async def test_publish_trigger_removal_gate_passes_when_no_referenced_trigger_re
 
     affected = await service._check_publish_trigger_removal(child, draft_without_trigger, confirm=False)
     assert affected == []
+
+
+# ---------------------------------------------------------------------------
+# Permission-filtered pagination total + published version metadata
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_visible_parent_count_is_permission_filtered(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """``visible_parent_count`` counts only referencing parents in the caller's projects.
+
+    The unfiltered ``referencing_parent_count`` still spans every project, so the two differ when a
+    reference sits in a project the caller cannot see.
+    """
+    service = WorkflowService(test_db_session, test_user)
+    child_id = uuid4()
+    other = Project(name=f"other-{uuid4().hex[:8]}", created_by=test_user.id)
+    test_db_session.add(other)
+    await test_db_session.commit()
+
+    visible = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id),
+        name=f"vis-{uuid4().hex[:8]}",
+    )
+    await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=other.id,
+        definition=_referencing_def(child_id),
+        name=f"hidden-{uuid4().hex[:8]}",
+    )
+
+    allowed = AllowedProjectsResult(all_projects=False, project_ids=[test_project_id])
+    result = await service.list_published_parents(child_id, allowed_projects=allowed)
+
+    assert result.referencing_parent_count == 2  # both projects
+    assert result.visible_parent_count == 1  # only the caller's project
+    assert {r.id for r in result.resources} == {visible}
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_visible_parent_count_zero_when_none_visible(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """A caller allowed no projects gets visible_parent_count 0 but the full global count."""
+    service = WorkflowService(test_db_session, test_user)
+    child_id = uuid4()
+    await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id),
+        name=f"p-{uuid4().hex[:8]}",
+    )
+
+    allowed = AllowedProjectsResult(all_projects=False, project_ids=[])
+    result = await service.list_published_parents(child_id, allowed_projects=allowed)
+
+    assert result.referencing_parent_count == 1
+    assert result.visible_parent_count == 0
+    assert result.resources == []
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_visible_parent_count_matches_total_when_all_visible(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """With full visibility the pagination total equals the global total and the page length."""
+    service = WorkflowService(test_db_session, test_user)
+    child = uuid4()
+    for _ in range(3):
+        await _publish(
+            test_db_session,
+            created_by=test_user.id,
+            project_id=test_project_id,
+            definition=_referencing_def(child, 1),
+            name=f"p-{uuid4().hex[:8]}",
+        )
+
+    result = await service.list_published_parents(child, allowed_projects=_ALL_PROJECTS)
+
+    assert result.referencing_parent_count == 3
+    assert result.visible_parent_count == 3
+    assert len(result.resources) == 3
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_visible_parent_count_dedupes_parent_with_multiple_nodes(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """A visible parent with several sub_workflow nodes to the child counts once in visible_parent_count."""
+    service = WorkflowService(test_db_session, test_user)
+    child = uuid4()
+    await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child, node_count=3),
+        name=f"dup-{uuid4().hex[:8]}",
+    )
+
+    allowed = AllowedProjectsResult(all_projects=False, project_ids=[test_project_id])
+    result = await service.list_published_parents(child, allowed_projects=allowed)
+
+    assert result.visible_parent_count == 1
+    assert len(result.resources) == 1
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_visible_parent_count_is_stable_across_cursor_pages(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """``visible_parent_count`` reports the full visible total regardless of limit or cursor."""
+    service = WorkflowService(test_db_session, test_user)
+    child = uuid4()
+    for _ in range(3):
+        await _publish(
+            test_db_session,
+            created_by=test_user.id,
+            project_id=test_project_id,
+            definition=_referencing_def(child, 1),
+            name=f"p-{uuid4().hex[:8]}",
+        )
+
+    first = await service.list_published_parents(child, limit=1, allowed_projects=_ALL_PROJECTS)
+    assert first.visible_parent_count == 3
+    assert len(first.resources) == 1
+    assert first.next is not None
+
+    second = await service.list_published_parents(child, limit=1, cursor=first.next, allowed_projects=_ALL_PROJECTS)
+    assert second.visible_parent_count == 3  # unchanged across the cursor
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_used_by_populates_published_version_number_and_name(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """Each returned parent carries its published version number, and its saved name when set."""
+    service = WorkflowService(test_db_session, test_user)
+    child_id = uuid4()
+    named = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id),
+        name=f"named-{uuid4().hex[:8]}",
+        version_name="Release 24.2",
+    )
+    unnamed = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id),
+        name=f"unnamed-{uuid4().hex[:8]}",
+    )
+
+    result = await service.list_published_parents(child_id, allowed_projects=_ALL_PROJECTS)
+    by_id = {r.id: r for r in result.resources}
+
+    assert by_id[named].published_version_number == 1
+    assert by_id[named].published_version_name == "Release 24.2"
+    assert by_id[unnamed].published_version_number == 1
+    assert by_id[unnamed].published_version_name is None
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_used_by_populates_published_version_timestamp_from_publish_events(
+    test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+) -> None:
+    """``published_version_published_at`` reflects the most recent PUBLISHED event for the version."""
+    from datetime import UTC, datetime
+
+    from syntara.workflows.models.workflow_publish_event import PublishAction, WorkflowPublishEvent
+
+    service = WorkflowService(test_db_session, test_user)
+    child_id = uuid4()
+    parent_id = await _publish(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        definition=_referencing_def(child_id),
+        name=f"p-{uuid4().hex[:8]}",
+    )
+    parent = await test_db_session.get(Workflow, parent_id)
+    assert parent is not None
+    assert parent.published_version_id is not None
+
+    published_at = datetime(2026, 1, 15, 10, 30, tzinfo=UTC)
+    test_db_session.add(
+        WorkflowPublishEvent(
+            workflow_id=parent_id,
+            version_id=parent.published_version_id,
+            action=PublishAction.PUBLISHED,
+            actor_id=test_user.id,
+            created_at=published_at,
+        )
+    )
+    await test_db_session.commit()
+
+    result = await service.list_published_parents(child_id, allowed_projects=_ALL_PROJECTS)
+    row = next(r for r in result.resources if r.id == parent_id)
+
+    assert row.published_version_published_at == published_at
+    # No saved name on this version, so the timestamp is the fallback label source.
+    assert row.published_version_name is None

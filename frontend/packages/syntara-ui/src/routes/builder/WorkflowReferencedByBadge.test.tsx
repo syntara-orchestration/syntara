@@ -14,10 +14,12 @@ const mockedUseWorkflowUsedBy = vi.mocked(useWorkflowUsedBy)
 function usedBy(overrides: Partial<ReturnType<typeof useWorkflowUsedBy>> = {}) {
   return {
     totalCount: 0,
+    visibleCount: 0,
     referencingParents: [],
     next: null,
     prev: null,
     isLoading: false,
+    isFetching: false,
     isError: false,
     ...overrides,
   }

@@ -392,6 +392,8 @@ __all__ = (
     "WorkflowUsedByCount",
     "WorkflowUsedByCountsResponse",
     "WorkflowUsedByResponse",
+    "WorkflowUsedByRow",
+    "WorkflowUsedByRowLabels",
     "WorkflowValidateRequest",
     "WorkflowValidateRequestWorkflowDefinition",
     "WorkflowVersionListResponse",

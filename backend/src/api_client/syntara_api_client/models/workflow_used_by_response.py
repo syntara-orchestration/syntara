@@ -9,7 +9,7 @@ from attrs import field as _attrs_field
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
-    from ..models.workflow_read import WorkflowRead
+    from ..models.workflow_used_by_row import WorkflowUsedByRow
 
 
 T = TypeVar("T", bound="WorkflowUsedByResponse")
@@ -28,15 +28,19 @@ class WorkflowUsedByResponse:
     cross-project domain value above.
 
         Attributes:
-            resources (list[WorkflowRead]): Page of referencing published parents the caller may view.
+            resources (list[WorkflowUsedByRow]): Page of referencing published parents the caller may view.
             referencing_parent_count (int): Distinct published parent workflows that reference this workflow, counted across
                 all projects regardless of the requester's visibility. A domain value, not a pagination total.
+            visible_parent_count (int): Distinct referencing published parents the requester may view, i.e.
+                referencing_parent_count restricted to the caller's visible projects. This is the pagination total shown to the
+                user; it is at most referencing_parent_count.
             next_ (None | str | Unset): Cursor for the next page of referencing parents.
             prev (None | str | Unset): Cursor for the previous page of referencing parents.
     """
 
-    resources: list[WorkflowRead]
+    resources: list[WorkflowUsedByRow]
     referencing_parent_count: int
+    visible_parent_count: int
     next_: None | str | Unset = UNSET
     prev: None | str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -48,6 +52,8 @@ class WorkflowUsedByResponse:
             resources.append(resources_item)
 
         referencing_parent_count = self.referencing_parent_count
+
+        visible_parent_count = self.visible_parent_count
 
         next_: None | str | Unset
         if isinstance(self.next_, Unset):
@@ -67,6 +73,7 @@ class WorkflowUsedByResponse:
             {
                 "resources": resources,
                 "referencing_parent_count": referencing_parent_count,
+                "visible_parent_count": visible_parent_count,
             }
         )
         if next_ is not UNSET:
@@ -78,17 +85,19 @@ class WorkflowUsedByResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
-        from ..models.workflow_read import WorkflowRead
+        from ..models.workflow_used_by_row import WorkflowUsedByRow
 
         d = dict(src_dict)
         resources = []
         _resources = d.pop("resources")
         for resources_item_data in _resources:
-            resources_item = WorkflowRead.from_dict(resources_item_data)
+            resources_item = WorkflowUsedByRow.from_dict(resources_item_data)
 
             resources.append(resources_item)
 
         referencing_parent_count = d.pop("referencing_parent_count")
+
+        visible_parent_count = d.pop("visible_parent_count")
 
         def _parse_next_(data: object) -> None | str | Unset:
             if data is None:
@@ -111,6 +120,7 @@ class WorkflowUsedByResponse:
         workflow_used_by_response = cls(
             resources=resources,
             referencing_parent_count=referencing_parent_count,
+            visible_parent_count=visible_parent_count,
             next_=next_,
             prev=prev,
         )
