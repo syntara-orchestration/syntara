@@ -689,7 +689,11 @@ def _read_admin_password_plain() -> str | None:
     if read_path is None:
         return None
 
-    password = read_path.read_text().strip()
+    try:
+        password = read_path.read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        logger.warning("Admin password file is not readable", path=password_path)
+        return None
     if not password:
         logger.warning("Admin password file is empty", path=password_path)
         return None
