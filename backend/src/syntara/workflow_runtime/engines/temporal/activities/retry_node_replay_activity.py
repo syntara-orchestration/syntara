@@ -41,6 +41,17 @@ with workflow.unsafe.imports_passed_through():
 
 logger = structlog.stdlib.get_logger(__name__)
 
+# Trigger rows are the only executed nodes whose source timestamps are restored on
+# retry-from-failure. Every trigger NodeType must appear here or that trigger's source
+# times are silently dropped on retry.
+RETRY_TRIGGER_NODE_TYPES: tuple[NodeType, ...] = (
+    NodeType.MANUAL_TRIGGER,
+    NodeType.SCHEDULED_TRIGGER,
+    NodeType.WEBHOOK_TRIGGER,
+    NodeType.EDA_TRIGGER,
+    NodeType.FORM_TRIGGER,
+)
+
 
 def _result_digest(value: Any) -> str | None:  # noqa: ANN401
     """Return a stable digest for a stored branch result without returning the payload."""
@@ -279,12 +290,6 @@ async def fetch_retry_source_state_activity(source_execution_id: str) -> dict[st
     states: dict[str, str] = {}
     temporal_states: dict[str, str] = {}
     temporal_timestamps: dict[str, dict[str, str | None]] = {}
-    trigger_types = (
-        NodeType.MANUAL_TRIGGER,
-        NodeType.SCHEDULED_TRIGGER,
-        NodeType.WEBHOOK_TRIGGER,
-        NodeType.EDA_TRIGGER,
-    )
     async for session in get_db():
         rows = (
             await session.exec(
@@ -310,7 +315,7 @@ async def fetch_retry_source_state_activity(source_execution_id: str) -> dict[st
                     ActivityExecution.completed_at,
                 ).where(
                     ActivityExecution.execution_id == source_execution_id,
-                    col(ActivityExecution.node_type).in_(trigger_types),
+                    col(ActivityExecution.node_type).in_(RETRY_TRIGGER_NODE_TYPES),
                 )
             )
         ).all()
