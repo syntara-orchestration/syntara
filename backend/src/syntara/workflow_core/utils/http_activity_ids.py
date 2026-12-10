@@ -2,7 +2,7 @@
 
 import re
 
-_HTTP_RETRY_ID = re.compile(r"^__internal__http_retry_([2-9]|[1-9][0-9]+)::(.+)$")
+_HTTP_RETRY_ID = re.compile(r"^__internal__http_retry_([2-9]|[1-9]\d+)::(.+)$")
 
 
 def split_http_retry_id(activity_id: str) -> tuple[str, int]:
