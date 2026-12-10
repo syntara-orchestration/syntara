@@ -723,6 +723,41 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             self._has_unhandled_failure = True
         self._mark_downstream_as_skipped(node_id, graph)
 
+    def _mark_loop_namespace_failed(self, loop_id: str, error_msg: str) -> None:
+        """Record the failure on the loop's result namespace, when present."""
+        if not self.resolver.has_namespace(loop_id):
+            return
+        ns = self.resolver.get_namespace(loop_id)
+        if isinstance(ns, dict):
+            ns["status"] = "failed"
+            ns["error"] = error_msg
+
+    def _route_failed_loop(self, loop_id: str, failed_node_id: str, graph: WorkflowGraph) -> bool:
+        """Route a failed loop per its continue_on_failure setting.
+
+        Returns True when the loop absorbs the failure (continue_on_failure)
+        and False when the failure must propagate further upward.
+        """
+        loop_node = graph.get_node(loop_id)
+        cof = resolve_continue_on_failure(loop_node, self._runtime_settings)
+        error_msg = f"Loop body node '{failed_node_id}' failed"
+        self.failed_nodes[loop_id] = error_msg
+        self._mark_loop_namespace_failed(loop_id, error_msg)
+
+        if cof:
+            self._cof_failed_nodes.add(loop_id)
+            self.node_control_data[loop_id] = {"next_port": "complete"}
+            self._timed_out_converge_nodes.add(loop_id)
+            workflow.logger.info(
+                f"Loop {loop_id} marked as failed (continue_on_failure) due to body failure: {failed_node_id}"
+            )
+        else:
+            if loop_id not in self._converge_branch_nodes:
+                self._has_unhandled_failure = True
+            self._mark_downstream_as_skipped(loop_id, graph)
+            workflow.logger.info(f"Loop {loop_id} marked as failed due to body failure: {failed_node_id}")
+        return cof
+
     def _propagate_loop_body_failure(
         self,
         failed_node_id: str,
@@ -746,30 +781,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if parent_loop_id is None or parent_loop_id in self.failed_nodes:
             return
 
-        loop_node = graph.get_node(parent_loop_id)
-        cof = resolve_continue_on_failure(loop_node, self._runtime_settings)
-
-        error_msg = f"Loop body node '{failed_node_id}' failed"
-        self.failed_nodes[parent_loop_id] = error_msg
-
-        if self.resolver.has_namespace(parent_loop_id):
-            ns = self.resolver.get_namespace(parent_loop_id)
-            if isinstance(ns, dict):
-                ns["status"] = "failed"
-                ns["error"] = error_msg
-
-        if cof:
-            self._cof_failed_nodes.add(parent_loop_id)
-            self.node_control_data[parent_loop_id] = {"next_port": "complete"}
-            self._timed_out_converge_nodes.add(parent_loop_id)
-            workflow.logger.info(
-                f"Loop {parent_loop_id} marked as failed (continue_on_failure) due to body failure: {failed_node_id}"
-            )
-        else:
-            if parent_loop_id not in self._converge_branch_nodes:
-                self._has_unhandled_failure = True
-            self._mark_downstream_as_skipped(parent_loop_id, graph)
-            workflow.logger.info(f"Loop {parent_loop_id} marked as failed due to body failure: {failed_node_id}")
+        cof = self._route_failed_loop(parent_loop_id, failed_node_id, graph)
 
         self._check_converge_successors(parent_loop_id, graph, pending_tasks)
         if not cof:
@@ -2370,6 +2382,24 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # For all other nodes: resolve everything (Tier 1)
         return self.resolver.resolve_dict(node.parameters)
 
+    @staticmethod
+    def _http_ep_holds_credentials(node: ActivityNode, resolved_parameters: dict[str, Any]) -> bool:
+        """Whether HTTP dispatch already routes credentials through EP bindings."""
+        if node.type != NodeType.HTTP_REQUEST:
+            return False
+        if workflow.patched("http-ep-dispatch-v2"):
+            return True
+        return resolved_parameters.get("execution_profile") is not None and workflow.patched(
+            "http-ep-bearer-credentials-v1"
+        )
+
+    def _record_resolved_credential(self, resolved_parameters: dict[str, Any], cred_data: dict[str, Any]) -> None:
+        """Store resolved credential data and track its secret values globally."""
+        resolved_parameters["_resolved_credentials"] = cred_data
+        for val in cred_data.get("_secret_values", []):
+            if isinstance(val, str):
+                self._secret_values.add(val)
+
     async def _resolve_and_inject_credentials(
         self,
         node: ActivityNode,
@@ -2380,13 +2410,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         If the node's parameters has a credential_id, calls the credential resolution
         activity to decrypt and inject resolved credentials into the parameters.
         """
-        if node.type == NodeType.HTTP_REQUEST and (
-            workflow.patched("http-ep-dispatch-v2")
-            or (
-                resolved_parameters.get("execution_profile") is not None
-                and workflow.patched("http-ep-bearer-credentials-v1")
-            )
-        ):
+        if self._http_ep_holds_credentials(node, resolved_parameters):
             return
 
         credential_id = resolved_parameters.get("credential_id")
@@ -2402,11 +2426,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         )
 
         if node.id in resolved_creds:
-            cred_data = resolved_creds[node.id]
-            resolved_parameters["_resolved_credentials"] = cred_data
-            for val in cred_data.get("_secret_values", []):
-                if isinstance(val, str):
-                    self._secret_values.add(val)
+            self._record_resolved_credential(resolved_parameters, resolved_creds[node.id])
 
     _AAP_NODE_TYPES: ClassVar[frozenset[str]] = frozenset(
         {NodeType.AAP_JOB_TEMPLATE, NodeType.AAP_WORKFLOW_JOB_TEMPLATE}
