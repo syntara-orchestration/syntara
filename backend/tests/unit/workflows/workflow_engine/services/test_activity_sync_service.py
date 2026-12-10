@@ -4,7 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal, cast
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import UUID, uuid4
 
@@ -16,7 +16,7 @@ from temporalio.service import RPCError, RPCStatusCode
 from syntara.core.exceptions import SafeValueError
 from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
-from syntara.workflows.models.execution import Execution, ExecutionStatus
+from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution, ExecutionStatus
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.workflow_engine.activities.internal import register_activity_monitoring
 from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName, NodeType
@@ -5260,10 +5260,22 @@ class TestReconcileStaleExecutions:
         mock_session.commit.assert_awaited()
 
     @pytest.mark.asyncio
-    async def test_reconciled_subworkflow_child_dispatches_invocation_telemetry(self) -> None:
+    @pytest.mark.parametrize(
+        ("execution_status", "expected_reconciliation_message"),
+        [
+            (ExecutionStatus.RUNNING, "Reconciled stale execution"),
+            (ExecutionStatus.PENDING, "Reconciled pending child execution"),
+        ],
+    )
+    async def test_reconciled_subworkflow_child_dispatches_invocation_telemetry(
+        self,
+        execution_status: ExecutionStatus,
+        expected_reconciliation_message: str,
+    ) -> None:
         """Startup reconciliation emits the same invocation telemetry as live monitoring."""
         service, mock_session, mock_client = self._make_service()
         child_execution = self._make_stale_execution()
+        child_execution.status = execution_status
         parent_execution_id = uuid4()
         parent_workflow_id = uuid4()
         child_workflow_id = uuid4()
@@ -5307,6 +5319,7 @@ class TestReconcileStaleExecutions:
             ),
             patch.object(service, "_dispatch_audit_event") as dispatch_event,
             patch.object(service, "_publish_snapshot", new_callable=AsyncMock),
+            patch("syntara.workflows.workflow_engine.services.activity_sync_service.logger.info") as log_info,
         ):
             await service.reconcile_stale_executions()
 
@@ -5319,6 +5332,7 @@ class TestReconcileStaleExecutions:
         assert invocation_event.child_execution_id == child_execution.id
         assert invocation_event.child_workflow_id == child_workflow_id
         assert invocation_event.occurred_at == completed_at
+        assert any(call.args[0] == expected_reconciliation_message for call in log_info.call_args_list)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("subworkflow_status", [ActivityStatus.RUNNING, ActivityStatus.PENDING])
@@ -5563,6 +5577,39 @@ class TestReconcileStaleExecutions:
         mock_session.commit.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_missing_temporal_terminal_execution_warns_about_unfinished_activity_rows(self) -> None:
+        """A terminal row with a missing Temporal run is left intact but logged for follow-up."""
+        service, mock_session, mock_client = self._make_service()
+        execution = self._make_stale_execution()
+        execution.status = ExecutionStatus.COMPLETED
+        unfinished_activity = Mock(spec=ActivityExecution)
+        unfinished_activity.id = uuid4()
+        unfinished_activity.activity_name = "invoke_child"
+        unfinished_activity.status = ActivityStatus.RUNNING
+        execution.activities = [unfinished_activity]
+
+        mock_result = Mock()
+        mock_result.one_or_none.return_value = execution
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_handle = AsyncMock()
+        mock_handle.describe = AsyncMock(side_effect=RPCError("workflow not found", RPCStatusCode.NOT_FOUND, b""))
+        mock_client.get_workflow_handle = Mock(return_value=mock_handle)
+
+        with patch("syntara.workflows.workflow_engine.services.activity_sync_service.logger.warning") as log_warning:
+            outcome = await service._reconcile_single_execution(execution)
+
+        assert outcome == "skipped"
+        mock_session.commit.assert_not_awaited()
+        log_warning.assert_called_once_with(
+            "Temporal workflow is missing for terminal execution with unfinished activity rows",
+            execution_id=execution.id,
+            execution_status=ExecutionStatus.COMPLETED.value,
+            activity_ids=[unfinished_activity.id],
+            activity_names=["invoke_child"],
+            activity_statuses=[ActivityStatus.RUNNING.value],
+        )
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("execution_status", [ExecutionStatus.PENDING, ExecutionStatus.RUNNING])
     async def test_missing_temporal_unscheduled_root_is_terminalized_with_recovery_error(
         self,
@@ -5790,6 +5837,56 @@ class TestReconcileStaleExecutions:
         assert parent_activity.status == ActivityStatus.FAILED
         assert child.status == ExecutionStatus.FAILED
         mock_session.commit.assert_awaited()
+
+    @pytest.mark.asyncio
+    async def test_nested_children_are_rechecked_parent_first(self) -> None:
+        """A parent terminalized in the scan lets recovery cascade through nested children."""
+        service, _mock_session, _mock_client = self._make_service()
+        root = cast("Execution", self._make_stale_execution())
+        root.execution_metadata = {}
+        child = cast("Execution", self._make_stale_execution())
+        child.status = ExecutionStatus.PENDING
+        child.execution_metadata = {
+            "parent_execution_id": str(root.id),
+            "sub_workflow_depth": 1,
+        }
+        grandchild = cast("Execution", self._make_stale_execution())
+        grandchild.status = ExecutionStatus.PENDING
+        grandchild.execution_metadata = {
+            "parent_execution_id": str(child.id),
+            "sub_workflow_depth": 2,
+        }
+        executions = [grandchild, child, root]
+        execution_by_id = {execution.id: execution for execution in executions}
+        reconciliation_order: list[tuple[UUID, bool]] = []
+
+        async def reconcile(execution: Execution, *, recheck: bool = False) -> Literal["reconciled", "skipped"]:
+            reconciliation_order.append((execution.id, recheck))
+            if execution is root:
+                execution.status = ExecutionStatus.COMPLETED
+                return "reconciled"
+            parent_metadata = execution.execution_metadata
+            assert isinstance(parent_metadata, dict)
+            parent_id = UUID(parent_metadata["parent_execution_id"])
+            parent = execution_by_id[parent_id]
+            if parent.status not in TERMINAL_EXECUTION_STATUSES:
+                return "skipped"
+            execution.status = ExecutionStatus.FAILED
+            return "reconciled"
+
+        with patch.object(service, "_reconcile_one_safely", side_effect=reconcile):
+            reconciled_count = await service._reconcile_execution_batch(executions)
+
+        assert reconciled_count == 3
+        assert child.status == ExecutionStatus.FAILED
+        assert grandchild.status == ExecutionStatus.FAILED
+        assert reconciliation_order == [
+            (grandchild.id, False),
+            (child.id, False),
+            (root.id, False),
+            (child.id, True),
+            (grandchild.id, True),
+        ]
 
     @pytest.mark.asyncio
     async def test_timed_out_temporal_run_marks_active_subworkflow_failed(self) -> None:

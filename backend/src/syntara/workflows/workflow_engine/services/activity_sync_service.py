@@ -6,7 +6,7 @@ to the database in real-time by streaming Temporal history events.
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
 import structlog
@@ -77,6 +77,15 @@ _MONITOR_RETRY_JITTER_FACTOR = 0.5
 
 
 _QueueItem = QueueItem
+
+
+class _MissingTemporalParentContext(NamedTuple):
+    """Lineage information used to recover an execution missing from Temporal."""
+
+    is_subworkflow_child: bool
+    parent_id: UUID | None
+    parent_execution: Execution | None
+    invalid_parent_id: bool
 
 
 __all__ = [
@@ -379,7 +388,7 @@ class ActivitySyncService(
             return sorted(
                 result.all(),
                 key=lambda execution: (
-                    -self._execution_depth(execution),
+                    -ActivitySyncService._execution_depth(execution),
                     execution.status == ExecutionStatus.PENDING,
                 ),
             )
@@ -397,7 +406,9 @@ class ActivitySyncService(
                 # after parent reconciliation so it cannot remain orphaned.
                 children_to_recheck.append(execution)
 
-        for execution in children_to_recheck:
+        # Parents are terminalized before their children on this second pass,
+        # allowing recovery to cascade through arbitrarily nested child chains.
+        for execution in sorted(children_to_recheck, key=ActivitySyncService._execution_depth):
             if await self._reconcile_one_safely(execution, recheck=True) == "reconciled":
                 reconciled_count += 1
         return reconciled_count
@@ -539,8 +550,15 @@ class ActivitySyncService(
                 )
 
         await self._publish_snapshot(execution.id, "final_snapshot")
+        reconciliation_message = (
+            "Reconciled stale execution"
+            if was_running
+            else "Reconciled pending child execution"
+            if was_pending and is_subworkflow_child
+            else "Reconciled unfinished Sub-workflow activity"
+        )
         logger.info(
-            "Reconciled stale execution" if was_running else "Reconciled unfinished Sub-workflow activity",
+            reconciliation_message,
             execution_id=execution.id,
             new_status=status.value,
         )
@@ -563,25 +581,40 @@ class ActivitySyncService(
             )
             result = await session.exec(query)
             fresh_execution = result.one_or_none()
-            if not fresh_execution or fresh_execution.status not in {ExecutionStatus.PENDING, ExecutionStatus.RUNNING}:
+            if not fresh_execution:
+                return "skipped"
+            if fresh_execution.status not in {ExecutionStatus.PENDING, ExecutionStatus.RUNNING}:
+                unfinished_activities = [
+                    activity
+                    for activity in fresh_execution.activities or []
+                    if activity.status not in TERMINAL_ACTIVITY_STATUSES
+                ]
+                if unfinished_activities:
+                    logger.warning(
+                        "Temporal workflow is missing for terminal execution with unfinished activity rows",
+                        execution_id=fresh_execution.id,
+                        execution_status=fresh_execution.status.value,
+                        activity_ids=[activity.id for activity in unfinished_activities],
+                        activity_names=[activity.activity_name for activity in unfinished_activities],
+                        activity_statuses=[activity.status.value for activity in unfinished_activities],
+                    )
                 return "skipped"
 
             parent_context = await self._get_missing_temporal_parent_context(session, fresh_execution)
             if parent_context is None:
                 return "skipped"
-            is_subworkflow_child, parent_id, parent_execution, invalid_parent_id = parent_context
 
             terminal_status = self._missing_temporal_terminal_status(
-                parent_execution,
-                is_subworkflow_child=is_subworkflow_child,
+                parent_context.parent_execution,
+                is_subworkflow_child=parent_context.is_subworkflow_child,
             )
             now = datetime.now(UTC)
-            completed_at = self._missing_temporal_completed_at(fresh_execution, parent_execution, now)
+            completed_at = self._missing_temporal_completed_at(fresh_execution, parent_context.parent_execution, now)
             recovery_error = self._missing_temporal_recovery_error(
                 fresh_execution,
-                parent_execution,
-                is_subworkflow_child=is_subworkflow_child,
-                invalid_parent_id=invalid_parent_id,
+                parent_context.parent_execution,
+                is_subworkflow_child=parent_context.is_subworkflow_child,
+                invalid_parent_id=parent_context.invalid_parent_id,
             )
             fresh_execution.status = terminal_status
             fresh_execution.completed_at = completed_at
@@ -601,7 +634,7 @@ class ActivitySyncService(
             "Terminalized execution without a Temporal workflow during recovery",
             execution_id=fresh_execution.id,
             status=terminal_status.value,
-            parent_execution_id=parent_id,
+            parent_execution_id=parent_context.parent_id,
         )
         return "reconciled"
 
@@ -609,22 +642,39 @@ class ActivitySyncService(
         self,
         session: AsyncSession,
         execution: Execution,
-    ) -> tuple[bool, UUID | None, Execution | None, bool] | None:
+    ) -> _MissingTemporalParentContext | None:
         """Resolve lineage for a missing Temporal run, preserving scheduled pending roots."""
         metadata = execution.execution_metadata if isinstance(execution.execution_metadata, dict) else {}
         raw_parent_id = metadata.get("parent_execution_id")
         if not isinstance(raw_parent_id, str):
-            return None if metadata.get("schedule_id") is not None else (False, None, None, False)
+            if metadata.get("schedule_id") is not None:
+                return None
+            return _MissingTemporalParentContext(
+                is_subworkflow_child=False,
+                parent_id=None,
+                parent_execution=None,
+                invalid_parent_id=False,
+            )
 
         try:
             parent_id = UUID(raw_parent_id)
         except (TypeError, ValueError):
-            return True, None, None, True
+            return _MissingTemporalParentContext(
+                is_subworkflow_child=True,
+                parent_id=None,
+                parent_execution=None,
+                invalid_parent_id=True,
+            )
 
         parent_execution = await session.get(Execution, parent_id)
         if parent_execution is not None and parent_execution.status not in TERMINAL_EXECUTION_STATUSES:
             return None
-        return True, parent_id, parent_execution, False
+        return _MissingTemporalParentContext(
+            is_subworkflow_child=True,
+            parent_id=parent_id,
+            parent_execution=parent_execution,
+            invalid_parent_id=False,
+        )
 
     @staticmethod
     def _missing_temporal_terminal_status(
