@@ -73,9 +73,11 @@ async def identity_provider_create(test_db_session: AsyncSession, test_user: Use
 
 
 @pytest_asyncio.fixture
-async def integration_factory(test_db_session: AsyncSession, test_user: User) -> IntegrationFactory:
+async def integration_factory(
+    test_db_session: AsyncSession, test_user: User, sample_ca_cert: str
+) -> IntegrationFactory:
     """Factory for creating integrations for tests."""
-    return IntegrationFactory(test_db_session, test_user)
+    return IntegrationFactory(test_db_session, test_user, sample_ca_cert)
 
 
 @pytest_asyncio.fixture

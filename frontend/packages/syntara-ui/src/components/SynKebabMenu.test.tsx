@@ -73,6 +73,16 @@ describe('SynKebabMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
   })
 
+  it('renders a navigation action as a link with the correct href', async () => {
+    const user = userEvent.setup()
+    const actions: KebabAction[] = [{ key: 'edit', title: 'Edit', href: '/resources/1/edit' }]
+    render(<SynKebabMenu actions={actions} aria-label="Row actions" />)
+
+    await user.click(screen.getByRole('button', { name: 'Row actions' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/resources/1/edit')
+  })
+
   it('calls onOpenChange when the menu opens and closes', async () => {
     const user = userEvent.setup()
     const onOpenChange = vi.fn()

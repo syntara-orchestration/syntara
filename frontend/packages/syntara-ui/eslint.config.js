@@ -82,12 +82,16 @@ export default tseslint.config(
   {
     ignores: [
       'dist',
+      '.remember/**',
       'storybook-static/**',
       'coverage/**',
       'playwright.config.ts',
       'test-results/**',
       'playwright-report/**',
       'scripts/**',
+      // Flat config itself — pre-commit matches *.js under packages/; linting this file
+      // alongside other packages trips typescript-eslint's multi-tsconfigRootDir check.
+      'eslint.config.js',
     ],
   },
   {
@@ -716,6 +720,9 @@ export default tseslint.config(
       '**/routes/**/ExecutionDetail.tsx',
       '**/routes/**/Integrations.tsx',
       '**/routes/**/IntegrationTools.tsx',
+      '**/routes/**/ExecutionPlane.tsx',
+      '**/routes/**/ExecutionTargetDetail.tsx',
+      '**/routes/**/Glossary.tsx',
       '**/routes/**/Settings.tsx',
       '**/routes/**/Approvals.tsx',
       '**/routes/**/Authentication.tsx',
