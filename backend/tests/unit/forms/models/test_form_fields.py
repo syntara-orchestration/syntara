@@ -197,9 +197,9 @@ class TestOptions:
             {"source": "dynamic", "expression": "${a.output}", "label_key": "", "value_key": "id"},
             {"source": "dynamic", "expression": "${a.output}", "label_key": "name", "value_key": ""},
         ):
-            field = _text(type="multi_select", options=options)
+            field_payload = _text(type="multi_select", options=options)
             with pytest.raises(ValidationError):
-                _form(field)
+                _form(field_payload)
 
         form = _form(
             _text(
