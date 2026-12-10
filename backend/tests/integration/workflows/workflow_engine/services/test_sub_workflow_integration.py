@@ -182,6 +182,8 @@ async def _wait_for_temporal_event(handle: WorkflowHandle[Any, Any], event_type:
             await asyncio.sleep(0.05)
 
     await asyncio.wait_for(wait_until_event_is_recorded(), timeout=10)
+
+
 @activity.defn(name=ActivityName.WAIT)
 async def _test_wait_activity(
     input_config: dict[str, Any],
