@@ -1321,7 +1321,10 @@ class TestControlNodeSyncTrigger:
             mock_skipped.assert_called_once_with(metadata, self.mock_handle)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("node_type", [NodeType.CONDITION, NodeType.SWITCH, NodeType.SCRIPT])
+    @pytest.mark.parametrize(
+        "node_type",
+        [NodeType.CONDITION, NodeType.SWITCH, NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH],
+    )
     async def test_no_sync_skipped_when_other_node_fails(self, node_type: str) -> None:
         """Only approval and form prompt failures route to a fallback port."""
         metadata = create_test_metadata(
