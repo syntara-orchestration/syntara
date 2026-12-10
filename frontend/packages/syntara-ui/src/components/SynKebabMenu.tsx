@@ -40,10 +40,7 @@ const openMenuClosers = new Map<string, () => void>()
 const kebabMenuLinkTarget = createContext<string | null>(null)
 
 function SynKebabMenuLink({ children, ...linkProps }: SynLinkMenuItemProps) {
-  const to = use(kebabMenuLinkTarget)
-  if (to === null) {
-    throw new Error('Kebab menu route links require a route target.')
-  }
+  const to = use(kebabMenuLinkTarget) as string
 
   return (
     <SynLink to={to} asMenuItem {...linkProps}>

@@ -284,6 +284,25 @@ describe('Integrations Component', () => {
       // Body shows the Error message; scope to the error state container
       expect(within(errorElement).getByText('Failed to load integrations')).toBeInTheDocument()
     })
+
+    it('calls refetch when retry is clicked in the error state', async () => {
+      const user = userEvent.setup()
+      const mockRefetch = vi.fn()
+      const mockError = { status: 500, title: 'Internal Server Error', retryable: true }
+
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: null,
+        isPending: false,
+        isError: true,
+        error: mockError,
+        refetch: mockRefetch,
+      })
+
+      render(<Integrations />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Retry' }))
+      expect(mockRefetch).toHaveBeenCalledOnce()
+    })
   })
 
   describe('Empty State', () => {
