@@ -1131,11 +1131,21 @@ export const handlers = [
     const triggerNodeIds = url.searchParams.getAll('trigger_node_ids')
     const parents = findPublishedParents(workflowId, triggerNodeIds)
     const page = paginate(parents, cursor, limit, false)
+    const resources = page.resources.map((wf) => {
+      const version = getOrCreateVersionStore(wf.id, wf).find((v) => v.id === wf.published_version_id)
+      return {
+        ...wf,
+        published_version_name: version?.name ?? null,
+        published_version_published_at: version?.created_at ?? null,
+      }
+    })
     return HttpResponse.json({
-      resources: page.resources,
+      resources,
       next: page.next,
       prev: page.prev,
       referencing_parent_count: parents.length,
+      // The mock applies no project-visibility filtering, so every referencing parent is visible.
+      visible_parent_count: parents.length,
     })
   }),
   http.get('/api/v1/workflows/:workflowId', (request) => {

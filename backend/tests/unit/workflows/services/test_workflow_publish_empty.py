@@ -400,6 +400,8 @@ class TestBuildWorkflowWithVersionResponse:
         workflow.is_enabled = True
         workflow.has_validation_issues = False
         workflow.published_version_id = version_id
+        workflow.published_version_name = None
+        workflow.published_version_published_at = None
         workflow.created_by = uuid4()
         workflow.project_id = uuid4()
         workflow.created_at = MagicMock()
@@ -446,6 +448,8 @@ class TestBuildWorkflowWithVersionResponse:
         workflow.has_validation_issues = False
         workflow.published_version_id = uuid4()
         workflow.published_version_number = None
+        workflow.published_version_name = None
+        workflow.published_version_published_at = None
         workflow.created_by = uuid4()
         workflow.project_id = uuid4()
         workflow.created_at = MagicMock()

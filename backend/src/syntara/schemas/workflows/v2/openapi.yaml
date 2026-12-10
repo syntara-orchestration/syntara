@@ -45,7 +45,7 @@ info:
     Available node types and their configuration schemas are defined in the
     [Node Type Catalog](./catalog/node_type_catalog.json). Individual node schemas
     (config and result) are in the `executors/`, `control-nodes/`, and `triggers/` directories.
-  version: 2.0.0
+  version: 2.1.0
   contact:
     name: Syntara Team
 servers:
@@ -1154,6 +1154,8 @@ components:
     # Import workflow-specific schemas
     WorkflowRead:
       $ref: ./shared-schemas.yaml#/components/schemas/WorkflowRead
+    WorkflowUsedByRow:
+      $ref: ./shared-schemas.yaml#/components/schemas/WorkflowUsedByRow
     WorkflowReadWithVersion:
       $ref: ./shared-schemas.yaml#/components/schemas/WorkflowReadWithVersion
     WorkflowInvocationTriggerSchema:
@@ -1594,6 +1596,7 @@ components:
       required:
         - resources
         - referencing_parent_count
+        - visible_parent_count
       title: WorkflowUsedByResponse
       description: |-
         Used-By response: the published parents that reference a given workflow.
@@ -1609,7 +1612,7 @@ components:
         resources:
           type: array
           items:
-            $ref: '#/components/schemas/WorkflowRead'
+            $ref: '#/components/schemas/WorkflowUsedByRow'
           maxItems: 100
           title: Resources
           description: Page of referencing published parents the caller may view.
@@ -1630,8 +1633,14 @@ components:
           minimum: 0.0
           title: Referencing Parent Count
           description: Distinct published parent workflows that reference this workflow, counted across all projects regardless of the requester's visibility. A domain value, not a pagination total.
+        visible_parent_count:
+          type: integer
+          minimum: 0.0
+          title: Visible Parent Count
+          description: Distinct referencing published parents the requester may view, i.e. referencing_parent_count restricted to the caller's visible projects. This is the pagination total shown to the user; it is at most referencing_parent_count.
       examples:
         - referencing_parent_count: 3
+          visible_parent_count: 2
           resources: []
     WorkflowUsedByCount:
       type: object
