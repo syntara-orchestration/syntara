@@ -100,14 +100,14 @@ Determines if the user has RBAC permission to decide on a specific approval:
 
 **File:** `packages/syntara-ui/src/routes/approvals/useSelectableApprovalIds.ts`
 
-Computes which approvals should have enabled checkboxes. Fetches the current user's groups via `GET /users/{user_id}/groups`, then for each approval checks both RBAC permission (from `approvalPermissions` map) and approver list membership (via `computeCanDecideOnApproval`). Returns a `Set<string>` of selectable approval IDs.
+Computes which approvals should have enabled checkboxes. Fetches the current user's groups via `GET /users/{user_id}/groups` only when at least one visible approval requires an approver-group membership check (`approvalRequiresUserGroupsQuery`); then for each approval checks both RBAC permission (from `approvalPermissions` map) and approver list membership (via `computeCanDecideOnApproval`). Returns a `Set<string>` of selectable approval IDs.
 
 **Criteria for Selectable Approval:**
 
 1. `approval.status === 'pending'` (not already decided)
 2. `canDecideOnThisApproval` (RBAC permission via `canDecideOnApproval`)
 3. `canDecideBasedOnApproverList` (user/group in approver lists)
-4. Not loading permissions (`isLoadingDecideProjects` and `isLoadingUserGroups` both false)
+4. Not loading permissions (`isLoadingDecideProjects` false; `isLoadingUserGroups` false when a group-membership check is required for any visible approval)
 
 ## Selection State Management
 

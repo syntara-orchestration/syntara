@@ -31,6 +31,13 @@ from syntara.workflow_runtime.engines.temporal.activities.credential_resolution_
     resolve_workflow_credentials,
 )
 from syntara.workflow_runtime.engines.temporal.activities.eda_trigger import eda_trigger
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_cancellation_activity import (
+    cancel_execution_plane_work_activity,
+)
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
+    execute_bash_script_activity,
+    execute_python_script_activity,
+)
 from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
 from syntara.workflow_runtime.engines.temporal.activities.integration_resolution_activity import (
     resolve_workflow_integration,
@@ -40,11 +47,18 @@ from syntara.workflow_runtime.engines.temporal.activities.internal import regist
 from syntara.workflow_runtime.engines.temporal.activities.internal_activity import execute_internal_activity
 from syntara.workflow_runtime.engines.temporal.activities.loop import loop
 from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
+from syntara.workflow_runtime.engines.temporal.activities.retry_node_replay_activity import (
+    fetch_retry_converge_metadata_activity,
+    fetch_retry_source_state_activity,
+    probe_retry_loop_iteration,
+    replay_retry_node_activity,
+    retry_control_ports,
+    sync_retry_loop_record_activity,
+)
 from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
     fetch_workflow_runtime_settings,
 )
 from syntara.workflow_runtime.engines.temporal.activities.scheduled_trigger import scheduled_trigger
-from syntara.workflow_runtime.engines.temporal.activities.script_activity import execute_script_activity
 from syntara.workflow_runtime.engines.temporal.activities.switch import switch
 from syntara.workflow_runtime.engines.temporal.activities.wait_activity import complete_wait, wait
 from syntara.workflow_runtime.engines.temporal.activities.webhook_trigger import webhook_trigger
@@ -55,6 +69,12 @@ _TEMPORAL_ACTIVITIES: list[Callable[..., Any]] = [
     resolve_workflow_credentials,
     resolve_workflow_integration,
     validate_node_references,
+    replay_retry_node_activity,
+    retry_control_ports,
+    sync_retry_loop_record_activity,
+    fetch_retry_source_state_activity,
+    fetch_retry_converge_metadata_activity,
+    probe_retry_loop_iteration,
     execute_aap_job_template_activity,
     execute_aap_workflow_job_template_activity,
     execute_agentic_activity,
@@ -73,7 +93,9 @@ _TEMPORAL_ACTIVITIES: list[Callable[..., Any]] = [
     loop,
     manual_trigger,
     scheduled_trigger,
-    execute_script_activity,
+    execute_python_script_activity,
+    execute_bash_script_activity,
+    cancel_execution_plane_work_activity,
     wait,
     complete_wait,
     webhook_trigger,
