@@ -32,6 +32,7 @@ def _sub_wf_activity(
     a.status = status
     a.activity_name = name
     a.started_at = started_at
+    a.completed_at = None
     a.error_details = None
     a.node_type = NodeType.SUB_WORKFLOW
     return a
@@ -42,6 +43,7 @@ def _activity(name: str, status: ActivityStatus = ActivityStatus.PENDING) -> Moc
     a.status = status
     a.activity_name = name
     a.started_at = None
+    a.completed_at = None
     a.error_details = None
     return a
 
@@ -164,6 +166,26 @@ class TestFinalizeCompletedNodes:
 
         assert act.status == ActivityStatus.SKIPPED
 
+    def test_detached_converge_node_is_cancelled_not_skipped(self) -> None:
+        """A running branch detached by Converge Any is persisted CANCELLED."""
+        execution = Mock(spec=Execution)
+        detached = _activity("slow_branch", status=ActivityStatus.RUNNING)
+        skipped = _activity("never_started")
+        execution.activities = [detached, skipped]
+        parent_closed_at = datetime(2024, 1, 1, 0, 5, tzinfo=UTC)
+
+        ActivitySyncService._finalize_non_terminal_activities(
+            execution,
+            uuid4(),
+            detached_node_ids={"slow_branch"},
+            fallback_completed_at=parent_closed_at,
+        )
+
+        assert detached.status == ActivityStatus.CANCELLED
+        assert detached.completed_at == parent_closed_at
+        assert skipped.status == ActivityStatus.SKIPPED
+        assert skipped.completed_at == parent_closed_at
+
 
 def _completed_event(result_data: dict[str, object]) -> Mock:
     event = Mock()
@@ -253,20 +275,28 @@ class TestResolveFinalizedCompletedAt:
         out = _resolve_finalized_completed_at(act, "sub_wf_node", {"sub_wf_node": child_done}, self.NOW)
         assert out == child_done
 
-    def test_falls_back_to_now_without_child_time(self) -> None:
-        """No child time (missing key, empty map, or None) → finalization time."""
+    def test_falls_back_to_parent_close_time_without_recorded_end(self) -> None:
+        """No child or activity end time → parent close time, not recovery time."""
         act = _sub_wf_activity("sub_wf_node", started_at=self.STARTED)
         assert _resolve_finalized_completed_at(act, "sub_wf_node", {}, self.NOW) == self.NOW
         assert _resolve_finalized_completed_at(act, "sub_wf_node", None, self.NOW) == self.NOW
         assert _resolve_finalized_completed_at(act, "sub_wf_node", {"other": self.STARTED}, self.NOW) == self.NOW
 
-    def test_non_sub_workflow_node_always_uses_now(self) -> None:
-        """A non-sub-workflow node ignores the map entirely (unchanged behavior)."""
+    def test_non_sub_workflow_node_uses_parent_close_fallback(self) -> None:
+        """A non-sub-workflow node uses the parent close time when no end is recorded."""
         a = Mock()
         a.node_type = NodeType.SCRIPT
         a.started_at = None
+        a.completed_at = None
         child_done = datetime(2024, 1, 1, 0, 2, tzinfo=UTC)
         assert _resolve_finalized_completed_at(a, "script_node", {"script_node": child_done}, self.NOW) == self.NOW
+
+    def test_recorded_activity_end_is_preserved_when_available(self) -> None:
+        recorded_end = datetime(2024, 1, 1, 0, 3, tzinfo=UTC)
+        activity = _activity("script_node", status=ActivityStatus.RUNNING)
+        activity.completed_at = recorded_end
+
+        assert _resolve_finalized_completed_at(activity, "script_node", None, self.NOW) == recorded_end
 
     def test_candidate_before_started_falls_back_to_now(self) -> None:
         """A child time earlier than the node's start (clock skew) is rejected."""

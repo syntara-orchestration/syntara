@@ -15,6 +15,13 @@ export type ValidationError = {
   nodeName?: string
   severity?: ValidationSeverity
   fieldPath?: string | null
+  /** Explicitly false only when the validation policy classifies this finding as advisory. */
+  blocksPublish?: boolean
+}
+
+/** Count findings that block publish; warnings block unless classified as advisory. */
+export function countBlockingValidationErrors(findings: readonly ValidationError[]): number {
+  return findings.filter((finding) => finding.blocksPublish !== false).length
 }
 
 // Builder state interface

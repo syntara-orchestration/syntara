@@ -136,7 +136,7 @@ export function useBuilderToolbarHandlers({
 
       // Always save before running to ensure node positions are persisted.
       // Auto-layout positions don't mark isDirty, so we save unconditionally.
-      // blockOnWarnings prevents execution when stale tools were auto-cleared.
+      // blockOnWarnings prevents execution when the save reports validation issues.
       try {
         const saved = await handleSaveWorkflow({ blockOnWarnings: true })
         if (!saved) {

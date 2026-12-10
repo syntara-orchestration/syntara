@@ -5,6 +5,7 @@ to the database in real-time by streaming Temporal history events.
 """
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, NamedTuple
 from uuid import UUID
@@ -31,7 +32,10 @@ from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.activity_update_publisher import ActivityUpdatePublisher
 from syntara.workflows.utils.datetime import ensure_timezone_aware
 from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
-from syntara.workflows.workflow_engine.services.activity_execution_state import ActivityExecutionStateMixin
+from syntara.workflows.workflow_engine.services.activity_execution_state import (
+    ActivityExecutionStateMixin,
+    _resolve_finalized_completed_at,
+)
 from syntara.workflows.workflow_engine.services.activity_execution_sync import ActivityExecutionSyncMixin
 from syntara.workflows.workflow_engine.services.activity_execution_synchronizer import ActivityExecutionSynchronizer
 from syntara.workflows.workflow_engine.services.activity_node_sync import ActivityNodeSyncMixin
@@ -48,6 +52,9 @@ from syntara.workflows.workflow_engine.services.activity_sync_types import (
 )
 
 PRE_RESOLVED_ACTIVITY_ID_PREFIX = "pre-resolved-"
+_TEMPORAL_PATCH_MARKER = "core_patch"
+_TEMPORAL_PATCH_DETAILS_KEY = "patch-data"
+_SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH = "subworkflow-completed-with-errors-success"
 
 
 logger = structlog.stdlib.get_logger(__name__)
@@ -458,7 +465,14 @@ class ActivitySyncService(
         if close_result is None:
             return "skipped"
         status, completed_at, error_details, close_event = close_result
-        return await self._apply_temporal_close_result(execution, status, completed_at, error_details, close_event)
+        return await self._apply_temporal_close_result(
+            execution,
+            status,
+            completed_at,
+            error_details,
+            close_event,
+            handle,
+        )
 
     async def _fetch_temporal_close_result(
         self,
@@ -498,6 +512,7 @@ class ActivitySyncService(
         completed_at: datetime,
         error_details: str | None,
         close_event: HistoryEvent | None,
+        handle: WorkflowHandle[Any, Any],
     ) -> Literal["reconciled", "skipped"]:
         """Persist a Temporal close result and finalize any stale activity records."""
         async with self.session_factory() as session:
@@ -533,7 +548,14 @@ class ActivitySyncService(
                 fresh_execution.error_details = error_details
                 fresh_execution.updated_at = datetime.now(UTC)
 
-            await self._finalize_reconciled_activities(session, fresh_execution, status, completed_at, close_event)
+            await self._finalize_reconciled_activities(
+                session,
+                fresh_execution,
+                status,
+                completed_at,
+                close_event,
+                handle,
+            )
             await session.commit()
 
             # Dispatch completion telemetry when this reconciliation moves an
@@ -783,6 +805,298 @@ class ActivitySyncService(
             for activity in execution.activities or []
         )
 
+    async def _recover_subworkflow_child_outcomes(
+        self,
+        session: AsyncSession,
+        handle: WorkflowHandle[Any, Any],
+        execution: Execution,
+        close_event: HistoryEvent | None,
+        parent_completed_at: datetime,
+    ) -> tuple[dict[str, tuple[ActivityStatus, datetime, str | None]], set[str]]:
+        """Recover stale Sub-workflow rows from child-close events in parent history.
+
+        Workflow failure/timeout close events have no result payload. In that case,
+        a child may have finished before the parent closed even though its logical
+        Sub-workflow row still says RUNNING. Match Temporal child-close events to
+        the child's ID in the row runtime metadata so that completed work is not
+        mistaken for a bypassed step. Fall back to persisted child execution state
+        when history is unavailable, and defer unresolved rows for a later recovery
+        pass rather than recording them as skipped without evidence.
+        """
+        if not self._recovery_needs_child_history(close_event):
+            return {}, set()
+
+        activities_by_child_id = self._pending_subworkflow_activities_by_child_id(execution)
+        if not activities_by_child_id:
+            return {}, set()
+
+        try:
+            history = [event async for event in handle.fetch_history_events()]
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "Could not fetch parent history; falling back to persisted Sub-workflow child outcomes",
+                execution_id=execution.id,
+                exc_info=True,
+            )
+            history = []
+
+        completed_with_errors_is_success = bool(history) and self._workflow_history_has_patch(
+            history, _SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH
+        )
+        outcomes: dict[str, tuple[ActivityStatus, datetime, str | None]] = {}
+        for event in history:
+            outcome = self._child_close_event_outcome(event)
+            if outcome is None:
+                continue
+            temporal_workflow_id, status, error_details = outcome
+            activities = self._matching_subworkflow_activities(temporal_workflow_id, activities_by_child_id)
+            activity_status, reason = self._child_activity_recovery_status(
+                status,
+                error_details,
+                completed_with_errors_is_success=completed_with_errors_is_success,
+            )
+            for activity in activities:
+                completed_at = self._recovered_child_completed_at(
+                    ensure_timezone_aware(event.event_time),
+                    parent_completed_at,
+                    activity,
+                )
+                outcomes[activity.activity_name] = (activity_status, completed_at, reason)
+
+        activities_without_history_outcome = {
+            child_id: [activity for activity in activities if activity.activity_name not in outcomes]
+            for child_id, activities in activities_by_child_id.items()
+        }
+        activities_without_history_outcome = {
+            child_id: activities for child_id, activities in activities_without_history_outcome.items() if activities
+        }
+        if activities_without_history_outcome:
+            persisted_outcomes, deferred_node_ids = await self._recover_subworkflow_outcomes_from_database(
+                session,
+                activities_without_history_outcome,
+                parent_completed_at,
+            )
+        else:
+            persisted_outcomes, deferred_node_ids = {}, set()
+        for activity_name, persisted_outcome in persisted_outcomes.items():
+            outcomes.setdefault(activity_name, persisted_outcome)
+        return outcomes, deferred_node_ids
+
+    async def _recover_subworkflow_outcomes_from_database(
+        self,
+        session: AsyncSession,
+        activities_by_child_id: dict[str, list[ActivityExecution]],
+        parent_completed_at: datetime,
+    ) -> tuple[dict[str, tuple[ActivityStatus, datetime, str | None]], set[str]]:
+        """Use persisted child state when history has no outcome for an invocation.
+
+        Unknown or still-active children are returned as deferred node IDs so the
+        finalizer leaves their activity rows non-terminal and a later reconciliation
+        can retry. This preserves the distinction between "not known to have run"
+        and "known to have been bypassed".
+        """
+        child_ids_by_uuid: dict[UUID, str] = {}
+        deferred_node_ids: set[str] = set()
+        for child_id, activities in activities_by_child_id.items():
+            try:
+                child_ids_by_uuid[UUID(child_id)] = child_id
+            except (ValueError, TypeError):
+                deferred_node_ids.update(
+                    activity.activity_name.split(_COMPOSITE_ITER_SEP)[0] for activity in activities
+                )
+
+        if not child_ids_by_uuid:
+            return {}, deferred_node_ids
+
+        result = await session.exec(select(Execution).where(col(Execution.id).in_(list(child_ids_by_uuid))))
+        children_by_id = {str(child.id): child for child in result.all()}
+        outcomes: dict[str, tuple[ActivityStatus, datetime, str | None]] = {}
+
+        for child_id in child_ids_by_uuid.values():
+            activities = activities_by_child_id[child_id]
+            child = children_by_id.get(child_id)
+            if child is None:
+                deferred_node_ids.update(
+                    activity.activity_name.split(_COMPOSITE_ITER_SEP)[0] for activity in activities
+                )
+                continue
+
+            persisted_outcome = self._persisted_subworkflow_child_status(child)
+            if persisted_outcome is None:
+                deferred_node_ids.update(
+                    activity.activity_name.split(_COMPOSITE_ITER_SEP)[0] for activity in activities
+                )
+                continue
+            child_status, reason = persisted_outcome
+
+            child_completed_at = child.completed_at or parent_completed_at
+            for activity in activities:
+                completed_at = self._recovered_child_completed_at(
+                    ensure_timezone_aware(child_completed_at),
+                    parent_completed_at,
+                    activity,
+                )
+                outcomes[activity.activity_name] = (child_status, completed_at, reason)
+
+        return outcomes, deferred_node_ids
+
+    @staticmethod
+    def _persisted_subworkflow_child_status(child: Execution) -> tuple[ActivityStatus, str | None] | None:
+        """Map a persisted terminal child status to its parent activity status."""
+        if child.status == ExecutionStatus.COMPLETED:
+            return ActivityStatus.COMPLETED, None
+        if child.status == ExecutionStatus.CANCELLED:
+            return ActivityStatus.CANCELLED, child.error_details or "Sub-workflow cancelled"
+        if child.status == ExecutionStatus.FAILED:
+            return ActivityStatus.FAILED, child.error_details or "Sub-workflow failed"
+        if child.status == ExecutionStatus.COMPLETED_WITH_ERRORS:
+            # Without Temporal patch history, preserve the legacy failure
+            # interpretation of completed-with-errors child executions.
+            return ActivityStatus.FAILED, child.error_details or "Sub-workflow completed with errors"
+        return None
+
+    @staticmethod
+    def _recovery_needs_child_history(close_event: HistoryEvent | None) -> bool:
+        """Child history is needed when the parent close event has no step results."""
+        return close_event is None or close_event.event_type in {
+            EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED,
+            EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT,
+            EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TERMINATED,
+        }
+
+    @staticmethod
+    def _pending_subworkflow_activities_by_child_id(execution: Execution) -> dict[str, list[ActivityExecution]]:
+        """Index unfinished Sub-workflow rows by their prepared child execution ID."""
+        activities_by_child_id: dict[str, list[ActivityExecution]] = {}
+        for activity in execution.activities or []:
+            if activity.node_type != NodeType.SUB_WORKFLOW or activity.status in TERMINAL_ACTIVITY_STATUSES:
+                continue
+            metadata = activity.runtime_metadata
+            child_id = metadata.get("child_execution_id") if isinstance(metadata, dict) else None
+            if isinstance(child_id, str) and child_id:
+                activities_by_child_id.setdefault(child_id, []).append(activity)
+        return activities_by_child_id
+
+    @staticmethod
+    def _matching_subworkflow_activities(
+        temporal_workflow_id: str,
+        activities_by_child_id: dict[str, list[ActivityExecution]],
+    ) -> list[ActivityExecution]:
+        """Match a child close event to its parent activity rows by child ID."""
+        child_id = next(
+            (
+                child_id
+                for child_id in activities_by_child_id
+                if temporal_workflow_id == child_id or temporal_workflow_id.endswith(f"-{child_id}")
+            ),
+            None,
+        )
+        return activities_by_child_id.get(child_id, []) if child_id else []
+
+    @staticmethod
+    def _child_activity_recovery_status(
+        child_status: str,
+        error_details: str | None,
+        *,
+        completed_with_errors_is_success: bool,
+    ) -> tuple[ActivityStatus, str | None]:
+        """Map a child close outcome to its parent Sub-workflow step status."""
+        if child_status == "completed" or (
+            child_status == "completed_with_errors" and completed_with_errors_is_success
+        ):
+            return ActivityStatus.COMPLETED, error_details
+        if child_status == "cancelled":
+            return ActivityStatus.CANCELLED, error_details or "Sub-workflow cancelled"
+
+        default_reason = {
+            "completed_with_errors": "Sub-workflow completed with errors",
+            "timed_out": "Sub-workflow timed out",
+            "terminated": "Sub-workflow terminated",
+            "failed": "Sub-workflow failed",
+        }.get(child_status, "Sub-workflow child result could not be recovered")
+        return ActivityStatus.FAILED, error_details or default_reason
+
+    @staticmethod
+    def _recovered_child_completed_at(
+        child_completed_at: datetime,
+        parent_completed_at: datetime,
+        activity: ActivityExecution,
+    ) -> datetime:
+        """Use the child end time but never put it after the parent close time."""
+        completed_at = min(ensure_timezone_aware(child_completed_at), parent_completed_at)
+        started_at = ensure_timezone_aware(activity.started_at) if activity.started_at else None
+        return parent_completed_at if started_at is not None and completed_at < started_at else completed_at
+
+    def _child_close_event_outcome(
+        self,
+        event: HistoryEvent,
+    ) -> tuple[str, str, str | None] | None:
+        """Extract a child workflow ID, logical result status, and reason from history."""
+        event_attribute_names = {
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED: (
+                "child_workflow_execution_completed_event_attributes"
+            ),
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_FAILED: ("child_workflow_execution_failed_event_attributes"),
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_CANCELED: (
+                "child_workflow_execution_canceled_event_attributes"
+            ),
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_TIMED_OUT: (
+                "child_workflow_execution_timed_out_event_attributes"
+            ),
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_TERMINATED: (
+                "child_workflow_execution_terminated_event_attributes"
+            ),
+        }
+        attribute_name = event_attribute_names.get(event.event_type)
+        if attribute_name is None:
+            return None
+
+        attrs = getattr(event, attribute_name, None)
+        workflow_execution = getattr(attrs, "workflow_execution", None)
+        temporal_workflow_id = getattr(workflow_execution, "workflow_id", None)
+        if not isinstance(temporal_workflow_id, str) or not temporal_workflow_id:
+            return None
+
+        if event.event_type == EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED:
+            status = self._decode_child_result_status(attrs, self.temporal_client.data_converter.payload_codec)
+            if status is None:
+                status = "unknown"
+            return temporal_workflow_id, status, None
+
+        status_by_event_type = {
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_FAILED: "failed",
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_CANCELED: "cancelled",
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_TIMED_OUT: "timed_out",
+            EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_TERMINATED: "terminated",
+        }
+        status = status_by_event_type[event.event_type]
+        error_details: str | None = None
+        if event.event_type == EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_FAILED:
+            failure = getattr(attrs, "failure", None)
+            error_details = getattr(failure, "message", None)
+        return temporal_workflow_id, status, error_details
+
+    @staticmethod
+    def _workflow_history_has_patch(history: list[HistoryEvent], patch_id: str) -> bool:
+        """Return whether Temporal recorded a named workflow patch in this run."""
+        for event in history:
+            if event.event_type != EventType.EVENT_TYPE_MARKER_RECORDED:
+                continue
+            attrs = event.marker_recorded_event_attributes
+            if attrs.marker_name != _TEMPORAL_PATCH_MARKER:
+                continue
+            marker_payloads = attrs.details.get(_TEMPORAL_PATCH_DETAILS_KEY)
+            if not marker_payloads or not marker_payloads.payloads:
+                continue
+            try:
+                marker_data = json.loads(marker_payloads.payloads[0].data)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                logger.debug("Could not decode Temporal patch marker")
+                continue
+            if isinstance(marker_data, dict) and marker_data.get("id") == patch_id:
+                return True
+        return False
+
     async def _finalize_reconciled_activities(
         self,
         session: AsyncSession,
@@ -790,6 +1104,7 @@ class ActivitySyncService(
         status: ExecutionStatus,
         completed_at: datetime,
         close_event: HistoryEvent | None,
+        handle: WorkflowHandle[Any, Any],
     ) -> None:
         """Finalize activity rows from a Temporal close event during stale recovery."""
         if status == ExecutionStatus.CANCELLED:
@@ -797,7 +1112,10 @@ class ActivitySyncService(
             return
 
         failed_node_map = self._extract_failed_activities_from_event(close_event) if close_event else {}
+        cancelled_node_map = self._extract_cancelled_activities_from_event(close_event) if close_event else {}
+        detached_node_ids = self._extract_detached_nodes_from_event(close_event) if close_event else set()
         completed_node_ids = self._extract_completed_nodes_from_event(close_event) if close_event else set()
+        explicit_failed_node_ids = set(failed_node_map)
         if status == ExecutionStatus.FAILED and (
             close_event is None
             or close_event.event_type
@@ -816,12 +1134,44 @@ class ActivitySyncService(
                     base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
                     failed_node_map.setdefault(base_name, close_error)
         child_completed_at = await self._child_completion_times(session, execution)
+        recovered_child_outcomes, deferred_node_ids = await self._recover_subworkflow_child_outcomes(
+            session,
+            handle,
+            execution,
+            close_event,
+            completed_at,
+        )
+        deferred_node_ids.difference_update(
+            explicit_failed_node_ids | cancelled_node_map.keys() | detached_node_ids | completed_node_ids
+        )
+        for activity in execution.activities or []:
+            if activity.status in TERMINAL_ACTIVITY_STATUSES:
+                continue
+            outcome = recovered_child_outcomes.get(activity.activity_name)
+            if outcome is None:
+                continue
+            activity.status, activity.completed_at, activity.error_details = outcome
+        self._recover_missing_activity_outcomes_from_completed_parent(
+            execution,
+            status,
+            close_event,
+            completed_at,
+            failed_node_map,
+            cancelled_node_map,
+            detached_node_ids,
+            completed_node_ids,
+            child_completed_at,
+        )
         self._finalize_non_terminal_activities(
             execution,
             execution.id,
             failed_node_map,
             completed_node_ids,
             child_completed_at,
+            cancelled_node_map=cancelled_node_map,
+            detached_node_ids=detached_node_ids,
+            fallback_completed_at=completed_at,
+            deferred_node_ids=deferred_node_ids,
         )
 
     @staticmethod
@@ -837,6 +1187,64 @@ class ActivitySyncService(
         if event.event_type == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT:
             return "Workflow execution timed out before the activity completed."
         return "Workflow execution ended before the activity completed."
+
+    def _recover_missing_activity_outcomes_from_completed_parent(
+        self,
+        execution: Execution,
+        status: ExecutionStatus,
+        close_event: HistoryEvent | None,
+        parent_completed_at: datetime,
+        failed_node_map: dict[str, str],
+        cancelled_node_map: dict[str, str],
+        detached_node_ids: set[str],
+        completed_node_ids: set[str],
+        child_completed_at: dict[str, datetime],
+    ) -> None:
+        """Use persisted step evidence when a completed parent payload is incomplete.
+
+        Older histories do not include ``detached_nodes``. A started activity that
+        remains non-terminal when the parent has completed was detached or canceled
+        by its converge path, while a recorded activity/child end time proves that
+        it completed. Current payload maps take precedence over this legacy fallback.
+        """
+        if (
+            close_event is None
+            or close_event.event_type != EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED
+            or status not in {ExecutionStatus.COMPLETED, ExecutionStatus.COMPLETED_WITH_ERRORS}
+        ):
+            return
+
+        known_node_ids = failed_node_map.keys() | cancelled_node_map.keys() | detached_node_ids | completed_node_ids
+        for activity in execution.activities or []:
+            if activity.status in TERMINAL_ACTIVITY_STATUSES:
+                continue
+            base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
+            if base_name in known_node_ids:
+                continue
+
+            recorded_completed_at = activity.completed_at
+            child_end = child_completed_at.get(base_name) if activity.node_type == NodeType.SUB_WORKFLOW else None
+            error_details = activity.error_details if isinstance(activity.error_details, str) else None
+            if error_details:
+                activity.status = ActivityStatus.FAILED
+            elif isinstance(recorded_completed_at, datetime) or child_end is not None:
+                activity.status = ActivityStatus.COMPLETED
+            elif activity.started_at is not None and activity.status in {
+                ActivityStatus.RUNNING,
+                ActivityStatus.RETRYING,
+                ActivityStatus.WAITING,
+            }:
+                activity.status = ActivityStatus.CANCELLED
+            else:
+                continue
+
+            activity.completed_at = _resolve_finalized_completed_at(
+                activity,
+                base_name,
+                child_completed_at,
+                parent_completed_at,
+            )
+            activity.updated_at = datetime.now(UTC)
 
     async def _initialize_monitoring(
         self,

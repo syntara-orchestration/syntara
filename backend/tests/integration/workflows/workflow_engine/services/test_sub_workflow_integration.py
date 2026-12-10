@@ -1216,9 +1216,11 @@ class TestSubWorkflowLifecycle:
             "activity_inputs",
             "completed_activities",
             "completed_nodes",
+            "detached_nodes",
             "failed_activities",
             "cancelled_activities",
         }
+        assert result["detached_nodes"] == []
         assert result["failed_activities"] == {}
         assert result["cancelled_activities"] == {}
 

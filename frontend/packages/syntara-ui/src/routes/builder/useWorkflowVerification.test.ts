@@ -1,3 +1,4 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
@@ -615,6 +616,148 @@ describe('useWorkflowVerification', () => {
 
       await waitFor(() => {
         expect(mockSetValidationErrorCount).toHaveBeenCalledWith(0)
+      })
+    })
+
+    it.each([
+      {
+        message: 'The selected child workflow has no published version',
+        fieldPath: 'parameters.workflow_id',
+      },
+      {
+        message:
+          "Parent references child output 'release.tag' which is not declared by the selected Subworkflow Trigger",
+        fieldPath: 'outputs.release.tag',
+      },
+    ])(
+      'blocks publish when a known Sub-workflow reference is invalid at $fieldPath',
+      async ({ message, fieldPath }) => {
+        mockGetState.mockReturnValue({
+          ...workflowState,
+          currentWorkflow: {
+            ...workflowState.currentWorkflow,
+            workflow: {
+              ...workflowState.currentWorkflow.workflow,
+              activities: [
+                { id: 'child-step', name: 'Invoke child', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} },
+              ],
+            },
+          },
+        })
+        mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+        mockPost.mockResolvedValue({
+          data: {
+            is_valid: false,
+            findings: [
+              {
+                message,
+                node_id: 'child-step',
+                severity: 'error',
+                field_path: fieldPath,
+              },
+            ],
+          },
+          error: undefined,
+          response: { ok: true },
+        })
+
+        const onValid = vi.fn()
+        const { result } = renderVerificationHook()
+
+        act(() => result.current.handleVerify(onValid))
+
+        await waitFor(() => {
+          expect(mockDispatch).toHaveBeenCalledWith({
+            type: 'SET_VALIDATION_ERRORS',
+            payload: [
+              {
+                message,
+                nodeId: 'child-step',
+                nodeName: 'Invoke child',
+                severity: 'error',
+                fieldPath,
+              },
+            ],
+          })
+          expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+          expect(onValid).not.toHaveBeenCalled()
+        })
+      }
+    )
+
+    it('blocks publish validation when a required Sub-workflow input is known to be missing', async () => {
+      mockGetState.mockReturnValue({
+        ...workflowState,
+        currentWorkflow: {
+          ...workflowState.currentWorkflow,
+          workflow: {
+            ...workflowState.currentWorkflow.workflow,
+            activities: [
+              { id: 'child-step', name: 'Invoke child', type: ActivityTypeEnum.SUB_WORKFLOW, parameters: {} },
+            ],
+          },
+        },
+      })
+      mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+      mockPost.mockResolvedValue({
+        data: {
+          is_valid: false,
+          findings: [
+            {
+              message: "The selected child workflow requires input 'release_tag', not provided in input_mapping",
+              node_id: 'child-step',
+              severity: 'error',
+              field_path: 'parameters.input_mapping.release_tag',
+            },
+          ],
+        },
+        error: undefined,
+        response: { ok: true },
+      })
+
+      const onValid = vi.fn()
+      const { result } = renderVerificationHook()
+
+      act(() => result.current.handleVerify(onValid))
+
+      await waitFor(() => {
+        expect(mockDispatch).toHaveBeenCalledWith({
+          type: 'SET_VALIDATION_ERRORS',
+          payload: [
+            {
+              message: "The selected child workflow requires input 'release_tag', not provided in input_mapping",
+              nodeId: 'child-step',
+              nodeName: 'Invoke child',
+              severity: 'error',
+              fieldPath: 'parameters.input_mapping.release_tag',
+            },
+          ],
+        })
+        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+        expect(onValid).not.toHaveBeenCalled()
+      })
+    })
+
+    it('keeps definition warnings blocking publish', async () => {
+      mockGetState.mockReturnValue(workflowState)
+      mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+      mockPost.mockResolvedValue({
+        data: {
+          is_valid: true,
+          findings: [{ message: 'Approval fallback has no effect', node_id: 'n1', severity: 'warning' }],
+        },
+        error: undefined,
+        response: { ok: true },
+      })
+
+      const onValid = vi.fn()
+      const { result } = renderVerificationHook()
+
+      act(() => result.current.handleVerify(onValid))
+
+      await waitFor(() => {
+        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
+        expect(onValid).not.toHaveBeenCalled()
       })
     })
 

@@ -5929,6 +5929,322 @@ class TestReconcileStaleExecutions:
         assert pending_node.status == ActivityStatus.SKIPPED
 
     @pytest.mark.asyncio
+    async def test_completed_workflow_finalizes_detached_subworkflow_and_downstream_rows(self) -> None:
+        """Stale reconciliation closes activity rows using the Temporal close-event result."""
+        service, mock_session, mock_client = self._make_service()
+        execution = self._make_stale_execution()
+        subworkflow_activity = Mock(spec=ActivityExecution)
+        subworkflow_activity.activity_name = "invoke_release"
+        subworkflow_activity.node_type = NodeType.SUB_WORKFLOW
+        subworkflow_activity.status = ActivityStatus.RUNNING
+        subworkflow_activity.started_at = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+        downstream_activity = Mock(spec=ActivityExecution)
+        downstream_activity.activity_name = "release_ok"
+        downstream_activity.node_type = NodeType.WAIT
+        downstream_activity.status = ActivityStatus.PENDING
+        downstream_activity.started_at = None
+        skipped_activity = Mock(spec=ActivityExecution)
+        skipped_activity.activity_name = "release_not_ok"
+        skipped_activity.node_type = NodeType.WAIT
+        skipped_activity.status = ActivityStatus.PENDING
+        skipped_activity.started_at = None
+        detached_activity = Mock(spec=ActivityExecution)
+        detached_activity.activity_name = "slow_branch"
+        detached_activity.node_type = NodeType.SCRIPT
+        detached_activity.status = ActivityStatus.RUNNING
+        detached_activity.started_at = datetime(2026, 1, 1, 0, 2, tzinfo=UTC)
+        execution.activities = [subworkflow_activity, downstream_activity, skipped_activity, detached_activity]
+
+        mock_result_list = Mock()
+        mock_result_list.all.return_value = [execution]
+        mock_result_single = Mock()
+        mock_result_single.one_or_none.return_value = execution
+        mock_session.exec = AsyncMock(side_effect=[mock_result_list, mock_result_single])
+
+        mock_event = Mock()
+        mock_event.event_type = EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED
+        mock_event.event_time = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
+        mock_event.workflow_execution_completed_event_attributes = Mock()
+        payload = Mock()
+        payload.data = json.dumps(
+            {
+                "status": "completed",
+                "completed_nodes": ["invoke_release", "release_ok"],
+                "failed_activities": {},
+                "detached_nodes": ["slow_branch"],
+            }
+        ).encode()
+        mock_event.workflow_execution_completed_event_attributes.result.payloads = [payload]
+        mock_client.get_workflow_handle = Mock(
+            return_value=self._make_temporal_handle("COMPLETED", events=[mock_event]),
+        )
+
+        with (
+            patch.object(service, "_child_completion_times", new_callable=AsyncMock, return_value={}),
+            patch.object(service, "_publish_snapshot", new_callable=AsyncMock) as mock_snapshot,
+        ):
+            await service.reconcile_stale_executions()
+
+        assert execution.status == ExecutionStatus.COMPLETED
+        assert subworkflow_activity.status == ActivityStatus.COMPLETED
+        assert downstream_activity.status == ActivityStatus.COMPLETED
+        assert skipped_activity.status == ActivityStatus.SKIPPED
+        assert detached_activity.status == ActivityStatus.CANCELLED
+        assert detached_activity.completed_at == mock_event.event_time
+        mock_session.commit.assert_awaited()
+        mock_snapshot.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_legacy_completion_recovers_started_detached_row_as_cancelled(self) -> None:
+        """Older completion payloads still preserve already-started detached work."""
+        service, mock_session, mock_client = self._make_service()
+        execution = self._make_stale_execution()
+        parent_completed_at = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
+        detached_activity = Mock(spec=ActivityExecution)
+        detached_activity.activity_name = "slow_branch"
+        detached_activity.node_type = NodeType.SCRIPT
+        detached_activity.status = ActivityStatus.RUNNING
+        detached_activity.started_at = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+        detached_activity.completed_at = None
+        not_started_activity = Mock(spec=ActivityExecution)
+        not_started_activity.activity_name = "never_started"
+        not_started_activity.node_type = NodeType.SCRIPT
+        not_started_activity.status = ActivityStatus.PENDING
+        not_started_activity.started_at = None
+        not_started_activity.completed_at = None
+        execution.activities = [detached_activity, not_started_activity]
+
+        mock_result_list = Mock()
+        mock_result_list.all.return_value = [execution]
+        mock_result_single = Mock()
+        mock_result_single.one_or_none.return_value = execution
+        mock_session.exec = AsyncMock(side_effect=[mock_result_list, mock_result_single])
+
+        mock_event = Mock()
+        mock_event.event_type = EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED
+        mock_event.event_time = parent_completed_at
+        mock_event.workflow_execution_completed_event_attributes = Mock()
+        payload = Mock()
+        payload.data = json.dumps({"status": "completed", "completed_nodes": [], "failed_activities": {}}).encode()
+        mock_event.workflow_execution_completed_event_attributes.result.payloads = [payload]
+        mock_client.get_workflow_handle = Mock(
+            return_value=self._make_temporal_handle("COMPLETED", events=[mock_event]),
+        )
+
+        with patch.object(service, "_publish_snapshot", new_callable=AsyncMock):
+            await service.reconcile_stale_executions()
+
+        assert detached_activity.status == ActivityStatus.CANCELLED
+        assert detached_activity.completed_at == parent_completed_at
+        assert not_started_activity.status == ActivityStatus.SKIPPED
+        assert not_started_activity.completed_at == parent_completed_at
+        mock_session.commit.assert_awaited()
+
+    @pytest.mark.asyncio
+    async def test_recovery_preserves_cancelled_subworkflow_step_and_reason(self) -> None:
+        """A cancelled Sub-workflow step remains CANCELLED instead of becoming SKIPPED."""
+        service, mock_session, mock_client = self._make_service()
+        execution = self._make_stale_execution()
+        cancellation_reason = "Child execution was cancelled by the parent"
+        subworkflow_activity = Mock(spec=ActivityExecution)
+        subworkflow_activity.activity_name = "invoke_release"
+        subworkflow_activity.node_type = NodeType.SUB_WORKFLOW
+        subworkflow_activity.status = ActivityStatus.RUNNING
+        subworkflow_activity.started_at = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+        downstream_activity = Mock(spec=ActivityExecution)
+        downstream_activity.activity_name = "release_ok"
+        downstream_activity.node_type = NodeType.WAIT
+        downstream_activity.status = ActivityStatus.PENDING
+        downstream_activity.started_at = None
+        execution.activities = [subworkflow_activity, downstream_activity]
+
+        mock_result_list = Mock()
+        mock_result_list.all.return_value = [execution]
+        mock_result_single = Mock()
+        mock_result_single.one_or_none.return_value = execution
+        mock_session.exec = AsyncMock(side_effect=[mock_result_list, mock_result_single])
+
+        mock_event = Mock()
+        mock_event.event_type = EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED
+        mock_event.event_time = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
+        mock_event.workflow_execution_completed_event_attributes = Mock()
+        payload = Mock()
+        payload.data = json.dumps(
+            {
+                "status": "completed_with_errors",
+                "failed_activities": {},
+                "completed_nodes": [],
+                "cancelled_activities": {"invoke_release": cancellation_reason},
+            }
+        ).encode()
+        mock_event.workflow_execution_completed_event_attributes.result.payloads = [payload]
+        mock_client.get_workflow_handle = Mock(
+            return_value=self._make_temporal_handle("COMPLETED", events=[mock_event]),
+        )
+
+        with (
+            patch.object(service, "_child_completion_times", new_callable=AsyncMock, return_value={}),
+            patch.object(service, "_publish_snapshot", new_callable=AsyncMock),
+        ):
+            await service.reconcile_stale_executions()
+
+        assert execution.status == ExecutionStatus.COMPLETED_WITH_ERRORS
+        assert subworkflow_activity.status == ActivityStatus.CANCELLED
+        assert subworkflow_activity.error_details == cancellation_reason
+        assert downstream_activity.status == ActivityStatus.SKIPPED
+        mock_session.commit.assert_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("parent_close_event_type", "temporal_status", "expected_error"),
+        [
+            (EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED, "FAILED", "Downstream operation failed"),
+            (
+                EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT,
+                "TIMED_OUT",
+                "Workflow execution timed out before the activity completed.",
+            ),
+        ],
+    )
+    async def test_recovery_preserves_completed_child_and_fails_active_downstream_without_parent_result(
+        self,
+        parent_close_event_type: int,
+        temporal_status: str,
+        expected_error: str,
+    ) -> None:
+        """A completed child stays completed while active downstream work fails with its parent."""
+        service, mock_session, mock_client = self._make_service()
+        execution = self._make_stale_execution()
+        child_execution_id = str(uuid4())
+        child_completed_at = datetime(2026, 1, 1, 0, 3, tzinfo=UTC)
+        subworkflow_activity = Mock(spec=ActivityExecution)
+        subworkflow_activity.activity_name = "invoke_release"
+        subworkflow_activity.node_type = NodeType.SUB_WORKFLOW
+        subworkflow_activity.status = ActivityStatus.RUNNING
+        subworkflow_activity.started_at = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+        subworkflow_activity.runtime_metadata = {"child_execution_id": child_execution_id}
+        downstream_activity = Mock(spec=ActivityExecution)
+        downstream_activity.activity_name = "release_ok"
+        downstream_activity.node_type = NodeType.SCRIPT
+        downstream_activity.status = ActivityStatus.RUNNING
+        downstream_activity.started_at = datetime(2026, 1, 1, 0, 4, tzinfo=UTC)
+        execution.activities = [subworkflow_activity, downstream_activity]
+
+        mock_result_list = Mock()
+        mock_result_list.all.return_value = [execution]
+        mock_result_single = Mock()
+        mock_result_single.one_or_none.return_value = execution
+        mock_session.exec = AsyncMock(side_effect=[mock_result_list, mock_result_single])
+
+        child_completed_event = Mock()
+        child_completed_event.event_type = EventType.EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED
+        child_completed_event.event_time = child_completed_at
+        child_payload = Mock()
+        child_payload.data = json.dumps({"status": "completed"}).encode()
+        child_attrs = Mock()
+        child_attrs.workflow_execution = Mock(workflow_id=f"release-child-{child_execution_id}")
+        child_attrs.result = Mock(payloads=[child_payload])
+        child_completed_event.child_workflow_execution_completed_event_attributes = child_attrs
+
+        parent_failed_event = Mock()
+        parent_failed_event.event_type = parent_close_event_type
+        parent_failed_event.event_time = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
+        if parent_close_event_type == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED:
+            parent_failed_event.workflow_execution_failed_event_attributes = Mock(
+                failure=Mock(message="Downstream operation failed")
+            )
+        handle = self._make_temporal_handle(temporal_status, events=[parent_failed_event])
+
+        async def fetch_history_events() -> AsyncIterator[Mock]:
+            for event in (child_completed_event, parent_failed_event):
+                yield event
+
+        handle.fetch_history_events = fetch_history_events
+        mock_client.get_workflow_handle = Mock(return_value=handle)
+
+        with (
+            patch.object(service, "_child_completion_times", new_callable=AsyncMock, return_value={}),
+            patch.object(service, "_publish_snapshot", new_callable=AsyncMock),
+        ):
+            await service.reconcile_stale_executions()
+
+        assert execution.status == ExecutionStatus.FAILED
+        assert subworkflow_activity.status == ActivityStatus.COMPLETED
+        assert subworkflow_activity.completed_at == child_completed_at
+        assert downstream_activity.status == ActivityStatus.FAILED
+        assert downstream_activity.error_details == expected_error
+        assert downstream_activity.completed_at == parent_failed_event.event_time
+        mock_session.commit.assert_awaited()
+
+    @pytest.mark.asyncio
+    async def test_terminal_execution_with_running_subworkflow_row_is_repaired(self) -> None:
+        """Recovery repairs old terminal execution rows without duplicating invocation events."""
+        service, mock_session, mock_client = self._make_service()
+        execution = self._make_stale_execution()
+        execution.status = ExecutionStatus.COMPLETED
+        parent_execution_id = uuid4()
+        parent_workflow_id = uuid4()
+        execution.workflow_id = uuid4()
+        execution.execution_metadata = {
+            "parent_execution_id": str(parent_execution_id),
+            "parent_node_id": "invoke_release",
+            "workflow_name": "Child workflow",
+        }
+        parent_execution = Mock(spec=Execution)
+        parent_execution.workflow_id = parent_workflow_id
+        parent_workflow = Mock(spec=Workflow)
+        parent_workflow.name = "Parent workflow"
+        mock_session.get = AsyncMock(side_effect=[parent_execution, parent_workflow])
+        subworkflow_activity = Mock(spec=ActivityExecution)
+        subworkflow_activity.activity_name = "invoke_release"
+        subworkflow_activity.node_type = NodeType.SUB_WORKFLOW
+        subworkflow_activity.status = ActivityStatus.RUNNING
+        subworkflow_activity.started_at = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+        downstream_activity = Mock(spec=ActivityExecution)
+        downstream_activity.activity_name = "release_ok"
+        downstream_activity.node_type = NodeType.WAIT
+        downstream_activity.status = ActivityStatus.PENDING
+        downstream_activity.started_at = None
+        execution.activities = [subworkflow_activity, downstream_activity]
+
+        mock_result_list = Mock()
+        mock_result_list.all.return_value = [execution]
+        mock_result_single = Mock()
+        mock_result_single.one_or_none.return_value = execution
+        mock_session.exec = AsyncMock(side_effect=[mock_result_list, mock_result_single])
+
+        mock_event = Mock()
+        mock_event.event_type = EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED
+        mock_event.event_time = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
+        mock_event.workflow_execution_completed_event_attributes = Mock()
+        payload = Mock()
+        payload.data = json.dumps({"status": "completed", "completed_nodes": ["invoke_release", "release_ok"]}).encode()
+        mock_event.workflow_execution_completed_event_attributes.result.payloads = [payload]
+        mock_client.get_workflow_handle = Mock(
+            return_value=self._make_temporal_handle("COMPLETED", events=[mock_event]),
+        )
+        telemetry_registry = Mock()
+        telemetry_registry.is_initialized.return_value = True
+
+        with (
+            patch(
+                "syntara.workflows.workflow_engine.services.activity_execution_state.get_telemetry_registry",
+                return_value=telemetry_registry,
+            ),
+            patch.object(service, "_dispatch_audit_event") as dispatch_event,
+            patch.object(service, "_child_completion_times", new_callable=AsyncMock, return_value={}),
+            patch.object(service, "_publish_snapshot", new_callable=AsyncMock) as mock_snapshot,
+        ):
+            await service.reconcile_stale_executions()
+
+        assert execution.status == ExecutionStatus.COMPLETED
+        assert subworkflow_activity.status == ActivityStatus.COMPLETED
+        assert downstream_activity.status == ActivityStatus.COMPLETED
+        mock_session.commit.assert_awaited()
+        mock_snapshot.assert_awaited_once()
+        dispatch_event.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_completed_at_before_created_at_is_adjusted(self) -> None:
         """When event_time <= created_at, completed_at is bumped to created_at + 1 microsecond."""
         from datetime import timedelta

@@ -371,7 +371,7 @@ def _validate_target_workflow(
     if selected_version_id is None:
         return [
             ValidationFinding(
-                severity=ValidationSeverity.warning,
+                severity=ValidationSeverity.error,
                 category=ValidationCategory.invalid_reference,
                 message="The selected child workflow has no published version",
                 node_id=node_id,
@@ -390,7 +390,7 @@ def _validate_target_workflow(
 
     findings = [
         ValidationFinding(
-            severity=ValidationSeverity.warning,
+            severity=ValidationSeverity.error,
             category=ValidationCategory.missing_field,
             message=f"The selected child workflow requires input '{input_name}', not provided in input_mapping",
             node_id=node_id,
@@ -407,7 +407,7 @@ def _validate_target_workflow(
     findings.extend(
         [
             ValidationFinding(
-                severity=ValidationSeverity.warning,
+                severity=ValidationSeverity.error,
                 category=ValidationCategory.invalid_reference,
                 message=(
                     f"Parent references child output '{'.'.join(path)}' which is not declared "
@@ -462,8 +462,10 @@ async def validate_subworkflow_project_references(
 ) -> list[ValidationFinding]:
     """Validate child targets, declared outputs, required inputs, and compatible input mappings.
 
-    Findings for missing required inputs, unpublished children, and undeclared outputs are
-    warnings. Invalid child references and incompatible mapped types are errors.
+    Missing required inputs, unpublished children, undeclared outputs, invalid child references,
+    and incompatible mapped types are errors. Saving drafts with these findings remains allowed;
+    publishing and Builder runs are blocked until the known contract issues are fixed. Runtime
+    checks still protect published parents when a child changes after publication.
     """
     nodes = workflow_definition.get("nodes", [])
     if not isinstance(nodes, list):
