@@ -200,7 +200,13 @@ class TestDocsNoAuth:
     def test_openapi_json_returns_200_without_auth(self, docs_enabled_client: TestClient) -> None:
         response = docs_enabled_client.get(f"{API_DOCS_V1_PATH_PREFIX}/openapi.json")
         assert response.status_code == 200
-        assert "openapi" in response.json()
+        spec = response.json()
+        assert "openapi" in spec
+        schemas = spec.get("components", {}).get("schemas", {})
+        assert "InternalActivityExecutorParameters" not in schemas
+        assert "InternalActivityNode" not in schemas
+        assert "InternalActivityNode" not in response.text
+        assert "InternalActivityExecutorParameters" not in response.text
 
     def test_docs_redirect_from_root(self, docs_enabled_client: TestClient) -> None:
         response = docs_enabled_client.get("/docs", follow_redirects=False)
