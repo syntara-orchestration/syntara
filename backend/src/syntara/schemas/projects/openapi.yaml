@@ -1607,6 +1607,10 @@ components:
               type: array
             - type: 'null'
           title: Blocked Step Types
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
       type: object
       required:
         - type

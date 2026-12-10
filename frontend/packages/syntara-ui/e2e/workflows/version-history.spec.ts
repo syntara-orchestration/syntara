@@ -137,7 +137,7 @@ test.describe('Version History Panel @pr-check', () => {
       await app.route('**/api/v1/authz/can_i', async (route) => {
         const body = route.request().postDataJSON() as { resource_type?: string; resource_labels?: { kind?: string } }
         if (body.resource_type === 'step_type' && body.resource_labels?.kind === 'script') {
-          await route.fulfill({ json: { allowed: false } })
+          await route.fulfill({ json: { allowed: false, is_project_scoped: true } })
         } else {
           await route.continue()
         }
@@ -160,7 +160,7 @@ test.describe('Version History Panel @pr-check', () => {
       await app.keyboard.press('Shift+Tab')
       await expect(save).toBeFocused()
       await expect(app.getByRole('tooltip')).toHaveText(
-        "This workflow contains step types that your assigned policies don't allow you to edit."
+        "This workflow contains step types that your assigned policies don't allow you to edit in this project."
       )
       await app.keyboard.press('Enter')
       await expect(prompt).toBeVisible()

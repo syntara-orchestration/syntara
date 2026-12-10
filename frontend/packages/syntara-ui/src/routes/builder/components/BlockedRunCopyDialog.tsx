@@ -1,6 +1,7 @@
 import { Content } from '@patternfly/react-core'
 
 import { SynConfirmationDialog } from '../../../components/dialogs/SynConfirmationDialog'
+import { stepTypeWriteDeniedMessage } from '../../../utils/nodeKindDenials'
 import type { BlockedRunCopy } from '../hooks/useExecutionCopyToEditor'
 
 type BlockedRunCopyDialogProps = {
@@ -23,8 +24,7 @@ export function BlockedRunCopyDialog({ blockedRunCopy, onConfirm, onCancel }: Re
       cancelLabel="Cancel"
     >
       <Content component="p">
-        You don&apos;t have permission to write these step types: {blockedRunCopy?.labels.join(', ')}. Copy the run
-        without those steps?
+        {stepTypeWriteDeniedMessage(blockedRunCopy?.isProjectScoped === true)} Copy the run without those steps?
       </Content>
       <Content component="p">
         Connections to those steps will be removed. Review and reconnect the affected steps after copying.

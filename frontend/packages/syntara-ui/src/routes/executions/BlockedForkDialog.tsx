@@ -1,6 +1,7 @@
 import { Content } from '@patternfly/react-core'
 
 import { SynConfirmationDialog } from '../../components/dialogs/SynConfirmationDialog'
+import { stepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
 
 import type { BlockedFork } from './forkStepTypes'
 
@@ -32,8 +33,7 @@ export function BlockedForkDialog({
       confirmLoading={isLoading}
     >
       <Content component="p">
-        You don&apos;t have permission to write these step types: {blockedFork?.labels.join(', ')}. Fork the run without
-        those steps?
+        {stepTypeWriteDeniedMessage(blockedFork?.isProjectScoped === true)} Fork the run without those steps?
       </Content>
       <Content component="p">
         Connections to those steps will be removed. Review and reconnect the affected steps after forking.

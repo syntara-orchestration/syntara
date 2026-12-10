@@ -70,7 +70,6 @@ async def check_node_kind_write_permission(
     operation: str,
     resource_id: str = "",
     resource_name: str = "",
-    is_import: bool = False,
 ) -> None:
     """Check each distinct type before any write, including unchanged definitions."""
     kinds = step_types_in_definitions(list(definitions))
@@ -115,10 +114,7 @@ async def check_node_kind_write_permission(
                     resource_project=project_name,
                     user_labels=user.labels,
                     user_metadata=user.authz_metadata,
-                    # Only the import path reads the denial scope; keeping the
-                    # statements out of every other write check keeps the
-                    # evaluations (and cached results) minimal.
-                    include_denying_statements=is_import,
+                    include_denying_statements=True,
                 ),
             )
         except Exception as exc:
@@ -134,5 +130,5 @@ async def check_node_kind_write_permission(
         raise NodeKindWriteDeniedError(
             operation,
             [denial.blocked for denial in denials],
-            is_project_scoped=all(denial.is_project_scoped for denial in denials) if is_import else None,
+            is_project_scoped=all(denial.is_project_scoped for denial in denials),
         )

@@ -987,6 +987,10 @@ components:
               type: array
             - type: 'null'
           title: Blocked Step Types
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
       type: object
       required:
         - type
@@ -1078,7 +1082,7 @@ components:
         - code
         - retryable
       title: WorkflowCreateForbiddenProblemDetail
-      description: Forbidden response with scope information for step-type import denials.
+      description: Forbidden response for workflow creation and import.
       examples:
         - code: RATE_LIMIT_EXCEEDED
           detail: OpenRouter API rate limit exceeded. Please try again in a few moments.

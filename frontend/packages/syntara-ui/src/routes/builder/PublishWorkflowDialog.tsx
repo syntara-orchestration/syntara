@@ -18,6 +18,7 @@ import { SynTextAreaField } from '../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../components/forms/SynTextField'
 import { useSynForm } from '../../hooks/useSynForm'
 
+import { BlockedStepTypesAlert } from './components/BlockedStepTypesAlert'
 import { publishWorkflowSchema } from './publishWorkflowSchema'
 import type { PublishWorkflowFormData } from './publishWorkflowSchema'
 import stepFormStyles from './step-forms/shared/stepFormStyles.module.css'
@@ -36,6 +37,7 @@ type PublishWorkflowDialogProps = Readonly<{
   permissionCheckError?: boolean
   permissionCheckLoading?: boolean
   blockedStepTypes?: string[]
+  isProjectScoped?: boolean
   onRetryPermissionCheck?: () => void
 }>
 
@@ -49,6 +51,7 @@ export function PublishWorkflowDialog({
   permissionCheckError = false,
   permissionCheckLoading = false,
   blockedStepTypes = [],
+  isProjectScoped,
   onRetryPermissionCheck,
 }: PublishWorkflowDialogProps) {
   const form = useSynForm({
@@ -87,11 +90,7 @@ export function PublishWorkflowDialog({
       </Alert>
     )
   } else if (blockedStepTypes.length > 0) {
-    permissionAlert = (
-      <Alert variant="warning" isInline title="The selected version contains blocked step types.">
-        Blocked step types: {blockedStepTypes.join(', ')}.
-      </Alert>
-    )
+    permissionAlert = <BlockedStepTypesAlert action="publish" isProjectScoped={isProjectScoped} />
   } else if (permissionCheckLoading) {
     permissionAlert = <Alert variant="info" isInline title="Checking step-type permissions." />
   }
