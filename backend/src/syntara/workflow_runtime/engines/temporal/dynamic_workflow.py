@@ -1264,6 +1264,19 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         return False
 
+    def _failed_predecessor_blocks_all(self, pred_id: str, strategy: ConvergeStrategy) -> bool:
+        """Whether a failed predecessor blocks convergence under strategy 'all'."""
+        return (
+            strategy == ConvergeStrategy.ALL and pred_id in self.failed_nodes and pred_id not in self._cof_failed_nodes
+        )
+
+    def _meets_any_strategy(self, node_id: str, completed_count: int, n_required: int | None) -> bool:
+        """Whether enough predecessors completed for an 'any' converge node."""
+        if n_required is None:
+            workflow.logger.error(f"Converge node {node_id} has strategy='any' but no n_required")
+            return False
+        return completed_count >= int(n_required)
+
     def _are_predecessors_complete(self, node_id: str, graph: WorkflowGraph) -> bool:
         """Check if predecessors of a converge node satisfy its convergence strategy.
 
@@ -1289,11 +1302,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         completed_count = 0
 
         for pred_id in predecessor_ids:
-            if (
-                strategy == ConvergeStrategy.ALL
-                and pred_id in self.failed_nodes
-                and pred_id not in self._cof_failed_nodes
-            ):
+            if self._failed_predecessor_blocks_all(pred_id, strategy):
                 return False
 
             result = self._evaluate_predecessor(pred_id, graph)
@@ -1303,10 +1312,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 return False
 
         if strategy == ConvergeStrategy.ANY:
-            if n_required is None:
-                workflow.logger.error(f"Converge node {node_id} has strategy='any' but no n_required")
-                return False
-            return completed_count >= int(n_required)
+            return self._meets_any_strategy(node_id, completed_count, n_required)
 
         return True
 
@@ -1665,18 +1671,22 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                     ),
                 )
             except ActivityError as error:
-                cause = error.cause
-                if (
-                    not isinstance(cause, ApplicationError)
-                    or cause.type != "HttpRequestTransientError"
-                    or cause.non_retryable
-                    or (policy.maximum_attempts and attempt >= policy.maximum_attempts)
-                    or cause.type in (policy.non_retryable_error_types or [])
-                ):
+                if self._http_retry_exhausted(error.cause, attempt, policy):
                     raise
             await workflow.sleep(delay)
             delay = min(delay * policy.backoff_coefficient, maximum_delay)
             attempt += 1
+
+    @staticmethod
+    def _http_retry_exhausted(cause: BaseException | None, attempt: int, policy: RetryPolicy) -> bool:
+        """Whether a failed HTTP attempt must propagate instead of retrying."""
+        return (
+            not isinstance(cause, ApplicationError)
+            or cause.type != "HttpRequestTransientError"
+            or cause.non_retryable
+            or (policy.maximum_attempts and attempt >= policy.maximum_attempts)
+            or cause.type in (policy.non_retryable_error_types or [])
+        )
 
     async def _execute_wait_node(
         self,
@@ -2130,6 +2140,31 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         finally:
             self.resolver.set_context(loop_node_id=None)
 
+    def _revalidate_nested_loop_state(
+        self,
+        node_id: str,
+        loop_id: str,
+        loop_node: ActivityNode,
+        state: ForEachLoopState | DoWhileLoopState,
+    ) -> None:
+        """Rebuild one nested loop's live inputs from its restored state."""
+        resolved_parameters = self._resolve_node_parameters(loop_node)
+        self.node_inputs[loop_id] = copy.deepcopy(resolved_parameters)
+        if isinstance(state, ForEachLoopState):
+            items = _parse_items(resolved_parameters.get("items", []))
+            self._validate_foreach_items(loop_node, items)
+            active_index = self.node_control_data.get(loop_id, {}).get("current_index", 0)
+            if active_index >= len(items):
+                msg = (
+                    f"Cannot safely retry {node_id}: nested loop {loop_id} has no item "
+                    f"at source iteration {active_index}"
+                )
+                raise ApplicationError(msg, type="RetryLoopInputPathMismatch", non_retryable=True)
+            state.items = items
+        elif isinstance(state, DoWhileLoopState):
+            state.condition = loop_node.parameters.get("condition")
+            state.max_iterations = resolved_parameters.get("max_iterations")
+
     def _refresh_nested_loop_inputs_at_retry(self, node: ActivityNode, graph: WorkflowGraph) -> None:
         """Resolve nested loop inputs for the exact outer iteration being resumed.
 
@@ -2153,22 +2188,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             if loop_node is None or state is None:
                 continue
 
-            resolved_parameters = self._resolve_node_parameters(loop_node)
-            self.node_inputs[loop_id] = copy.deepcopy(resolved_parameters)
-            if isinstance(state, ForEachLoopState):
-                items = _parse_items(resolved_parameters.get("items", []))
-                self._validate_foreach_items(loop_node, items)
-                active_index = self.node_control_data.get(loop_id, {}).get("current_index", 0)
-                if active_index >= len(items):
-                    msg = (
-                        f"Cannot safely retry {node.id}: nested loop {loop_id} has no item "
-                        f"at source iteration {active_index}"
-                    )
-                    raise ApplicationError(msg, type="RetryLoopInputPathMismatch", non_retryable=True)
-                state.items = items
-            elif isinstance(state, DoWhileLoopState):
-                state.condition = loop_node.parameters.get("condition")
-                state.max_iterations = resolved_parameters.get("max_iterations")
+            self._revalidate_nested_loop_state(node.id, loop_id, loop_node, state)
 
             # Make this loop's current item available when the next nested loop
             # input is resolved, and when the selected body node resolves inputs.
