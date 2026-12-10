@@ -472,9 +472,12 @@ class ActivityExecutionStateMixin:
         Pre-created PENDING placeholders are excluded — only activities that Temporal
         has actually started (non-PENDING) are considered.
 
-        RUNNING -> PAUSED: when all non-PENDING non-terminal activities are WAITING
-                           (no RUNNING or RETRYING).
-        PAUSED -> RUNNING: when any activity is active, or no WAITING activities remain.
+        RUNNING -> PAUSED: when no activity is active and at least one APPROVAL
+                           activity is WAITING. A WAITING wait-timer alone is not
+                           a pause — the workflow is merely sleeping and stays
+                           RUNNING.
+        PAUSED -> RUNNING: when any activity is active, or no APPROVAL activities
+                           remain WAITING.
         """
         if execution.status not in (ExecutionStatus.RUNNING, ExecutionStatus.PAUSED):
             return None
@@ -489,7 +492,9 @@ class ActivityExecutionStateMixin:
 
         active_statuses = {ActivityStatus.RUNNING, ActivityStatus.RETRYING}
         has_active = any(a.status in active_statuses for a in scheduled)
-        has_waiting = any(a.status == ActivityStatus.WAITING for a in scheduled)
+        # Only a WAITING approval is a true pause: it needs a human decision to
+        # continue. WAITING wait-timers are durable sleeps, not pauses.
+        has_waiting = any(a.node_type == NodeType.APPROVAL and a.status == ActivityStatus.WAITING for a in scheduled)
 
         new_status: ExecutionStatus | None = None
 
