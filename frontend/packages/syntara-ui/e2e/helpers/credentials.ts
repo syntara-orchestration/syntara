@@ -25,13 +25,69 @@ export function credentialTypeOptionName(typeName: string): RegExp {
  * clicking the toggle button to open the menu, then clicking the desired
  * option. The menu is portaled to the document body (PatternFly default),
  * so options are queried from the page rather than the modal container.
+ *
+ * Two races have produced hard failures in CI, both worked around here:
+ *
+ * 1. `/credential_types` may still be in flight when the caller opens the
+ *    modal. Clicking the toggle then opens a menu whose list is empty or
+ *    remounts when the data lands, concurrently selecting `types[0]` and
+ *    re-rendering the open form.
+ * 2. A modal re-render while the menu is open can corrupt the portaled
+ *    menu's accessibility state (patternfly/patternfly-react#12751): the
+ *    menu stays painted but role+name lookups never resolve again, so an
+ *    unbounded click starves the whole test budget.
+ *
+ * The helper therefore gates on the type list being loaded before opening,
+ * and makes the open→pick sequence bounded and retriable: a raced attempt
+ * is closed and reopened instead of starved. A fresh open rebuilds a
+ * healthy menu.
  */
+const CREDENTIAL_TYPE_PICK_TIMEOUT_MS = 10_000
+const CREDENTIAL_TYPE_MAX_ATTEMPTS = 3
+
 export async function selectCredentialType(container: Locator, typeName: string): Promise<void> {
   const page = container.page()
-  await container.getByRole('button', { name: 'Credential type', exact: true }).click()
-  const option = page.getByRole('option', { name: credentialTypeOptionName(typeName) })
-  await option.waitFor({ state: 'visible', timeout: 10_000 })
-  await option.click()
+  const typeToggle = container.getByRole('button', { name: 'Credential type', exact: true })
+
+  // Race 1 gate: interactive and loaded before the menu is opened.
+  await expect(typeToggle).toBeVisible()
+  await expect(typeToggle).toBeEnabled({ timeout: 15_000 })
+  await expect(typeToggle).not.toContainText('Loading types', { timeout: 15_000 })
+
+  for (let attempt = 1; ; attempt++) {
+    await expect(typeToggle).toHaveAttribute('aria-expanded', 'false')
+    await typeToggle.click()
+    await expect(typeToggle).toHaveAttribute('aria-expanded', 'true')
+
+    const option = page.getByRole('option', { name: credentialTypeOptionName(typeName) })
+    try {
+      await option.click({ timeout: CREDENTIAL_TYPE_PICK_TIMEOUT_MS })
+      return
+    } catch (error) {
+      if (attempt >= CREDENTIAL_TYPE_MAX_ATTEMPTS) {
+        const bodyMenus = await page.evaluate(() =>
+          Array.from(document.body.children)
+            .filter((c) => (c.className || '').toString().includes('pf-v6-c-menu'))
+            .map((c) => ({
+              ariaHidden: c.getAttribute('aria-hidden'),
+              popperPlacement: c.getAttribute('data-popper-placement'),
+            }))
+        )
+        throw new Error(
+          `selectCredentialType('${typeName}') failed after ${CREDENTIAL_TYPE_MAX_ATTEMPTS} attempts. ` +
+            `Body-level popper menus after the last failure: ${JSON.stringify(bodyMenus)}`,
+          { cause: error }
+        )
+      }
+      // Race 2 recovery: whatever state the modal re-render left the menu
+      // in, close it and reopen — a fresh open rebuilds a healthy menu.
+      await page.keyboard.press('Escape')
+      if ((await typeToggle.getAttribute('aria-expanded')) === 'true') {
+        await typeToggle.click()
+      }
+      await expect(typeToggle).toHaveAttribute('aria-expanded', 'false', { timeout: 5_000 })
+    }
+  }
 }
 
 /** Secret fields use `aria-label` on the input (password role is not always `textbox`). */
