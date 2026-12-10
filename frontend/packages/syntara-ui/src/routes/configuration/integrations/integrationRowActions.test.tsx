@@ -2,8 +2,8 @@ import { IntegrationStatusEnum } from '@syntara/contracts'
 import type { IntegrationsAPI } from '@syntara/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { useIntegrationPermissions } from './useIntegrationPermissions'
 import { buildIntegrationRowActions } from './integrationRowActions'
+import type { useIntegrationPermissions } from './useIntegrationPermissions'
 
 vi.mock('../../../components/IconLabel', () => ({
   IconLabel: ({ children }: { children: React.ReactNode }) => children,

@@ -1,8 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { RhUiEditIcon } from '@patternfly/react-icons'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
-
-import { RhUiEditIcon } from '@patternfly/react-icons'
 
 import { SynLink } from './SynLink'
 
@@ -70,8 +69,9 @@ describe('SynLink', () => {
       </SynLink>
     )
 
-    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('aria-disabled', 'true')
-    expect(document.querySelector('svg')).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Edit' })
+    expect(link).toHaveAttribute('aria-disabled', 'true')
+    expect(within(link).getByRole('img', { hidden: true })).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {
