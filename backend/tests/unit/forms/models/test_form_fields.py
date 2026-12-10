@@ -80,18 +80,21 @@ class TestFormFieldBase:
     @pytest.mark.parametrize("value_name", ["1abc", "has-dash", "has space", "", "has.dot", "a" * 65])
     def test_invalid_value_names(self, value_name: str) -> None:
         """Non-identifier and over-long names are rejected."""
+        field = _text(value_name=value_name)
         with pytest.raises(ValidationError):
-            TextField.model_validate(_text(value_name=value_name))
+            TextField.model_validate(field)
 
     def test_extra_keys_forbidden(self) -> None:
         """Unknown keys are rejected (extra='forbid')."""
+        field = _text(unexpected="nope")
         with pytest.raises(ValidationError):
-            TextField.model_validate(_text(unexpected="nope"))
+            TextField.model_validate(field)
 
     def test_empty_label_rejected(self) -> None:
         """Label must be non-empty."""
+        field = _text(label="")
         with pytest.raises(ValidationError):
-            TextField.model_validate(_text(label=""))
+            TextField.model_validate(field)
 
 
 class TestFieldDiscriminator:
@@ -117,13 +120,15 @@ class TestFieldDiscriminator:
     @pytest.mark.parametrize("type_name", ["textarea", "masked_text"])
     def test_removed_text_types_rejected(self, type_name: str) -> None:
         """The removed wire discriminators are rejected by the hard cutover."""
+        field = _text(type=type_name)
         with pytest.raises(ValidationError):
-            _form(_text(type=type_name))
+            _form(field)
 
     def test_unknown_type_rejected(self) -> None:
         """An unrecognized discriminator value fails validation."""
+        field = _text(type="rocket")
         with pytest.raises(ValidationError):
-            _form(_text(type="rocket"))
+            _form(field)
 
 
 class TestOptions:
@@ -145,24 +150,24 @@ class TestOptions:
 
     def test_static_options_require_a_value(self) -> None:
         """An empty static option list is rejected."""
+        field = _text(type="dropdown", options={"source": "static", "values": []})
         with pytest.raises(ValidationError):
-            _form(_text(type="dropdown", options={"source": "static", "values": []}))
+            _form(field)
 
     def test_static_options_reject_duplicate_values(self) -> None:
         """A static value may select only one option."""
+        field = _text(
+            type="dropdown",
+            options={
+                "source": "static",
+                "values": [
+                    {"display_label": "First", "value": "shared"},
+                    {"display_label": "Second", "value": "shared"},
+                ],
+            },
+        )
         with pytest.raises(ValidationError, match="Duplicate option values are not allowed: shared"):
-            _form(
-                _text(
-                    type="dropdown",
-                    options={
-                        "source": "static",
-                        "values": [
-                            {"display_label": "First", "value": "shared"},
-                            {"display_label": "Second", "value": "shared"},
-                        ],
-                    },
-                )
-            )
+            _form(field)
 
     def test_static_options_accept_unique_values(self) -> None:
         """Distinct static values remain valid."""
@@ -192,8 +197,9 @@ class TestOptions:
             {"source": "dynamic", "expression": "${a.output}", "label_key": "", "value_key": "id"},
             {"source": "dynamic", "expression": "${a.output}", "label_key": "name", "value_key": ""},
         ):
+            field = _text(type="multi_select", options=options)
             with pytest.raises(ValidationError):
-                _form(_text(type="multi_select", options=options))
+                _form(field)
 
         form = _form(
             _text(
@@ -216,8 +222,9 @@ class TestOptions:
 
     def test_unknown_source_rejected(self) -> None:
         """An unrecognized option source fails validation."""
+        field = _text(type="dropdown", options={"source": "magic", "values": []})
         with pytest.raises(ValidationError):
-            _form(_text(type="dropdown", options={"source": "magic", "values": []}))
+            _form(field)
 
     def test_resolved_options_parse_with_typed_values(self) -> None:
         """Resolved option values preserve their upstream scalar types."""
@@ -236,34 +243,34 @@ class TestOptions:
 
     def test_resolved_options_require_values(self) -> None:
         """Resolved options always carry a concrete option list."""
+        field = _text(type="dropdown", options={"source": "dynamic_resolved"})
         with pytest.raises(ValidationError):
-            _form(_text(type="dropdown", options={"source": "dynamic_resolved"}))
+            _form(field)
 
     def test_resolved_options_reject_empty_values(self) -> None:
+        field = _text(type="dropdown", options={"source": "dynamic_resolved", "values": []})
         with pytest.raises(ValidationError):
-            _form(_text(type="dropdown", options={"source": "dynamic_resolved", "values": []}))
+            _form(field)
 
     def test_resolved_options_reject_extra_keys(self) -> None:
+        field = _text(
+            type="dropdown",
+            options={
+                "source": "dynamic_resolved",
+                "values": [{"display_label": "One", "value": 1, "extra": True}],
+            },
+        )
         with pytest.raises(ValidationError):
-            _form(
-                _text(
-                    type="dropdown",
-                    options={
-                        "source": "dynamic_resolved",
-                        "values": [{"display_label": "One", "value": 1, "extra": True}],
-                    },
-                )
-            )
+            _form(field)
 
     def test_static_option_value_stays_string_only(self) -> None:
         """Static values are authored strings; typed values belong to resolved options."""
+        field = _text(
+            type="dropdown",
+            options={"source": "static", "values": [{"display_label": "One", "value": 1}]},
+        )
         with pytest.raises(ValidationError):
-            _form(
-                _text(
-                    type="dropdown",
-                    options={"source": "static", "values": [{"display_label": "One", "value": 1}]},
-                )
-            )
+            _form(field)
 
 
 class TestFormDefinition:
@@ -276,8 +283,10 @@ class TestFormDefinition:
 
     def test_duplicate_field_names_rejected(self) -> None:
         """Duplicate value_names are rejected and named in the message."""
+        first = _text()
+        second = _text(label="Again")
         with pytest.raises(ValidationError, match="username"):
-            _form(_text(), _text(label="Again"))
+            _form(first, second)
 
     def test_distinct_field_names_allowed(self) -> None:
         """Distinct value_names pass."""
@@ -326,20 +335,16 @@ class TestAuthoredFormDefinitions:
         assert isinstance(field, DropdownField)
         assert isinstance(field.options, DynamicOptions)
 
+        resolved_field = _text(
+            type="dropdown",
+            options={
+                "source": "dynamic_resolved",
+                "values": [{"display_label": "East", "value": "east"}],
+            },
+        )
+        payload = {"fields": [resolved_field]}
         with pytest.raises(ValidationError, match="Input tag 'dynamic_resolved'") as exc_info:
-            FormPromptDefinition.model_validate(
-                {
-                    "fields": [
-                        _text(
-                            type="dropdown",
-                            options={
-                                "source": "dynamic_resolved",
-                                "values": [{"display_label": "East", "value": "east"}],
-                            },
-                        )
-                    ]
-                }
-            )
+            FormPromptDefinition.model_validate(payload)
         assert len(exc_info.value.errors()) == 1
 
     def test_trigger_allows_static_options_but_rejects_non_static_options(self) -> None:
@@ -367,8 +372,10 @@ class TestAuthoredFormDefinitions:
             },
             {"source": "dynamic_resolved", "values": [{"display_label": "East", "value": "east"}]},
         ):
+            field_payload = _text(type="dropdown", options=options)
+            payload = {"fields": [field_payload]}
             with pytest.raises(ValidationError) as exc_info:
-                FormTriggerDefinition.model_validate({"fields": [_text(type="dropdown", options=options)]})
+                FormTriggerDefinition.model_validate(payload)
 
             errors = exc_info.value.errors()
             expected_count = 5 if options["source"] == "dynamic" else 1
@@ -397,8 +404,10 @@ class TestStaticOptionDefaults:
 
     def test_invalid_dropdown_default_rejected(self) -> None:
         """A dropdown default outside the option list is rejected."""
+        options = self._options()
+        field = _text(type="dropdown", options=options, default="z")
         with pytest.raises(ValidationError, match="not in the option list"):
-            _form(_text(type="dropdown", options=self._options(), default="z"))
+            _form(field)
 
     def test_valid_multi_select_default(self) -> None:
         """A multi-select default of known values passes."""
@@ -438,8 +447,10 @@ class TestStaticOptionDefaults:
 
     def test_invalid_multi_select_default_rejected(self) -> None:
         """One unknown entry in a multi-select default is enough to fail."""
+        options = self._options()
+        field = _text(type="multi_select", options=options, default=["a", "z"])
         with pytest.raises(ValidationError, match=r"not in the option list"):
-            _form(_text(type="multi_select", options=self._options(), default=["a", "z"]))
+            _form(field)
 
     def test_dynamic_options_default_not_checked(self) -> None:
         """Defaults are not validated against dynamically resolved options."""
@@ -513,14 +524,13 @@ class TestDateFieldComponents:
     def test_invalid_combinations(self, components: tuple[bool, bool, bool], message: str) -> None:
         """Empty selections and unsupported date component combinations are rejected."""
         include_date, include_time, include_timezone = components
+        field = _date(
+            include_date=include_date,
+            include_time=include_time,
+            include_timezone=include_timezone,
+        )
         with pytest.raises(ValidationError, match=message):
-            DateField.model_validate(
-                _date(
-                    include_date=include_date,
-                    include_time=include_time,
-                    include_timezone=include_timezone,
-                )
-            )
+            DateField.model_validate(field)
 
     def test_supported_combinations_are_exactly_rfc3339_shapes(self) -> None:
         assert SUPPORTED_DATE_COMPONENTS == (
@@ -555,56 +565,57 @@ class TestDateFieldDefault:
 
     def test_partial_default_rejected(self) -> None:
         """A default is substituted wholesale, so an incomplete one is useless."""
+        field = _date(include_date=False, include_time=True, include_timezone=True, default={"time": "14:30"})
         with pytest.raises(ValidationError, match=r"default is missing timezone"):
-            DateField.model_validate(
-                _date(include_date=False, include_time=True, include_timezone=True, default={"time": "14:30"})
-            )
+            DateField.model_validate(field)
 
     def test_default_for_uncollected_component_rejected(self) -> None:
         """Defaulting a component the field never asks for is an authoring mistake."""
+        field = _date(default={"date": "2026-01-05", "time": "14:30"})
         with pytest.raises(ValidationError, match=r"default supplies time, which this field does not collect"):
-            DateField.model_validate(_date(default={"date": "2026-01-05", "time": "14:30"}))
+            DateField.model_validate(field)
 
     @pytest.mark.parametrize("bad_date", ["tomorrow", "01/05/2026", "2026-13-01", "20260105"])
     def test_non_iso_date_rejected(self, bad_date: str) -> None:
         """Only the ISO 8601 extended YYYY-MM-DD form is accepted."""
+        field = _date(default={"date": bad_date})
         with pytest.raises(ValidationError):
-            DateField.model_validate(_date(default={"date": bad_date}))
+            DateField.model_validate(field)
 
     def test_impossible_calendar_date_rejected(self) -> None:
         """A well-shaped string still has to name a real day."""
+        field = _date(default={"date": "2026-02-30"})
         with pytest.raises(ValidationError, match=r"Invalid date: '2026-02-30'"):
-            DateField.model_validate(_date(default={"date": "2026-02-30"}))
+            DateField.model_validate(field)
 
     @pytest.mark.parametrize("bad_time", ["25:00", "14:60", "2:30", "14:30:00", "noon"])
     def test_malformed_time_rejected(self, bad_time: str) -> None:
         """Times are 24-hour HH:MM, zero-padded, with no seconds."""
+        field = _date(
+            include_date=False,
+            include_time=True,
+            include_timezone=True,
+            default={"time": bad_time, "timezone": "UTC"},
+        )
         with pytest.raises(ValidationError):
-            DateField.model_validate(
-                _date(
-                    include_date=False,
-                    include_time=True,
-                    include_timezone=True,
-                    default={"time": bad_time, "timezone": "UTC"},
-                )
-            )
+            DateField.model_validate(field)
 
     def test_unknown_timezone_rejected(self) -> None:
         """Timezones are checked against the IANA database, not just length."""
+        field = _date(
+            include_date=False,
+            include_time=True,
+            include_timezone=True,
+            default={"time": "14:30", "timezone": "Mars/Olympus"},
+        )
         with pytest.raises(ValidationError, match=r"Invalid timezone: 'Mars/Olympus'"):
-            DateField.model_validate(
-                _date(
-                    include_date=False,
-                    include_time=True,
-                    include_timezone=True,
-                    default={"time": "14:30", "timezone": "Mars/Olympus"},
-                )
-            )
+            DateField.model_validate(field)
 
     def test_unknown_component_rejected(self) -> None:
         """A date value carries the three known components and nothing else."""
+        field = _date(default={"date": "2026-01-05", "offset": "-05:00"})
         with pytest.raises(ValidationError):
-            DateField.model_validate(_date(default={"date": "2026-01-05", "offset": "-05:00"}))
+            DateField.model_validate(field)
 
 
 class TestResolvedOptionDefaults:
@@ -621,8 +632,10 @@ class TestResolvedOptionDefaults:
         }
 
     def test_default_checked_against_resolved_options(self) -> None:
+        options = self._options()
+        field = _text(type="dropdown", options=options, default=3)
         with pytest.raises(ValidationError, match="not in the option list"):
-            _form(_text(type="dropdown", options=self._options(), default=3))
+            _form(field)
 
     def test_typed_default_accepted_against_resolved_options(self) -> None:
         form = _form(_text(type="dropdown", options=self._options(), default=2))
@@ -630,5 +643,7 @@ class TestResolvedOptionDefaults:
         assert form.fields[0].default == 2
 
     def test_multi_select_defaults_checked_against_resolved_options(self) -> None:
+        options = self._options()
+        field = _text(type="multi_select", options=options, default=[1, 3])
         with pytest.raises(ValidationError, match="3"):
-            _form(_text(type="multi_select", options=self._options(), default=[1, 3]))
+            _form(field)

@@ -56,17 +56,14 @@ class TestCreateFormPromptActivity:
         mock_client.__aenter__.return_value = mock_client
         mock_client.__aexit__.return_value = None
         mock_client.create_form_prompt = AsyncMock()
+        payload = _form_prompt_input({"form_definition": {"fields": []}})
 
-        with (
-            patch(
-                "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
-                return_value=mock_client,
-            ),
-            pytest.raises(CompleteAsyncError),
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
+            return_value=mock_client,
         ):
-            await create_form_prompt_activity(
-                _form_prompt_input({"form_definition": {"fields": []}}),
-            )
+            with pytest.raises(CompleteAsyncError):
+                await create_form_prompt_activity(payload)
 
         mock_client.create_form_prompt.assert_called_once()
 
@@ -77,19 +74,18 @@ class TestCreateFormPromptActivity:
         mock_client.__aenter__.return_value = mock_client
         mock_client.__aexit__.return_value = None
         mock_client.create_form_prompt = AsyncMock()
+        payload = _form_prompt_input({"name": "Test"})
 
-        with (
-            patch(
-                "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.activity.heartbeat",
-                mock_heartbeat,
-            ),
-            patch(
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.activity.heartbeat",
+            mock_heartbeat,
+        ):
+            with patch(
                 "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
                 return_value=mock_client,
-            ),
-            pytest.raises(CompleteAsyncError),
-        ):
-            await create_form_prompt_activity(_form_prompt_input({"name": "Test"}))
+            ):
+                with pytest.raises(CompleteAsyncError):
+                    await create_form_prompt_activity(payload)
 
         assert mock_heartbeat.called
         heartbeat_arg = mock_heartbeat.call_args[0][0]
@@ -99,8 +95,9 @@ class TestCreateFormPromptActivity:
         """Activity raises non-retryable ApplicationError when project_id is empty."""
         from temporalio.exceptions import ApplicationError
 
+        payload = _form_prompt_input({"project_id": ""})
         with pytest.raises(ApplicationError) as exc_info:
-            await create_form_prompt_activity(_form_prompt_input({"project_id": ""}))
+            await create_form_prompt_activity(payload)
 
         assert exc_info.value.type == "ConfigError"
         assert exc_info.value.non_retryable
@@ -113,15 +110,14 @@ class TestCreateFormPromptActivity:
         mock_client.__aenter__.return_value = mock_client
         mock_client.__aexit__.return_value = None
         mock_client.create_form_prompt = AsyncMock(side_effect=FormPromptsApiClientError("API error"))
+        payload = _form_prompt_input()
 
-        with (
-            patch(
-                "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
-                return_value=mock_client,
-            ),
-            pytest.raises(FormPromptActivityError) as exc_info,
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
+            return_value=mock_client,
         ):
-            await create_form_prompt_activity(_form_prompt_input())
+            with pytest.raises(FormPromptActivityError) as exc_info:
+                await create_form_prompt_activity(payload)
 
         assert "API error" in str(exc_info.value)
 
@@ -131,15 +127,14 @@ class TestCreateFormPromptActivity:
         mock_client.__aenter__.return_value = mock_client
         mock_client.__aexit__.return_value = None
         mock_client.create_form_prompt = AsyncMock(side_effect=RuntimeError("Unexpected"))
+        payload = _form_prompt_input()
 
-        with (
-            patch(
-                "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
-                return_value=mock_client,
-            ),
-            pytest.raises(FormPromptActivityError) as exc_info,
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
+            return_value=mock_client,
         ):
-            await create_form_prompt_activity(_form_prompt_input())
+            with pytest.raises(FormPromptActivityError) as exc_info:
+                await create_form_prompt_activity(payload)
 
         assert "Unexpected error" in str(exc_info.value)
 
@@ -152,32 +147,31 @@ class TestCreateFormPromptActivity:
 
         exec_id = str(uuid4())
         proj_id = str(uuid4())
+        responder_user_id = str(uuid4())
+        responder_group_id = str(uuid4())
+        payload = _form_prompt_input(
+            {
+                "execution_id": exec_id,
+                "form_definition": {"fields": []},
+                "timeout_at": "2024-01-01T00:00:00Z",
+                "responder_user_ids": [responder_user_id],
+                "responder_group_ids": [responder_group_id],
+                "responders_configured": True,
+                "project_id": proj_id,
+                "loop_iteration_path": [0, 1],
+                "temporal_activity_id": "form1_iter_0_iter_1",
+                "message": "Please fill this out",
+                "submit_label": "Submit",
+                "success_message": "Done!",
+            }
+        )
 
-        with (
-            patch(
-                "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
-                return_value=mock_client,
-            ),
-            pytest.raises(CompleteAsyncError),
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity.FormPromptsApiClient",
+            return_value=mock_client,
         ):
-            await create_form_prompt_activity(
-                _form_prompt_input(
-                    {
-                        "execution_id": exec_id,
-                        "form_definition": {"fields": []},
-                        "timeout_at": "2024-01-01T00:00:00Z",
-                        "responder_user_ids": [str(uuid4())],
-                        "responder_group_ids": [str(uuid4())],
-                        "responders_configured": True,
-                        "project_id": proj_id,
-                        "loop_iteration_path": [0, 1],
-                        "temporal_activity_id": "form1_iter_0_iter_1",
-                        "message": "Please fill this out",
-                        "submit_label": "Submit",
-                        "success_message": "Done!",
-                    }
-                ),
-            )
+            with pytest.raises(CompleteAsyncError):
+                await create_form_prompt_activity(payload)
 
         call_args = mock_client.create_form_prompt.call_args[0][0]
         assert call_args["execution_id"] == exec_id

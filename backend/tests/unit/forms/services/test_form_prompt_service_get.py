@@ -44,9 +44,10 @@ class TestFormPromptServiceGet:
     @pytest.mark.asyncio
     async def test_get_raises_not_found_for_unknown_id(self) -> None:
         prompt_id = uuid4()
+        service = _make_service(None)
 
         with pytest.raises(FormPromptNotFoundError):
-            await _make_service(None).get(prompt_id)
+            await service.get(prompt_id)
 
     @pytest.mark.asyncio
     async def test_get_populates_responder_users(self) -> None:

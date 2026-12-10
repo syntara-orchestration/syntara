@@ -87,6 +87,38 @@ def _multi_select_schema(field: MultiSelectField) -> dict[str, Any]:
     return dynamic_schema
 
 
+def _apply_response_schema(
+    item: dict[str, Any],
+    previous_parameters: dict[tuple[str, str], dict[str, Any]],
+) -> None:
+    """Preserve or generate one form node's response schema in place."""
+    node_type = _form_node_type(item)
+    if node_type is None:
+        return
+
+    parameters = item.get("parameters")
+    if not isinstance(parameters, dict):
+        return
+
+    node_id = item.get("id")
+    previous = previous_parameters.get((node_id, node_type)) if isinstance(node_id, str) else None
+    form_definition = parameters.get("form_definition")
+    if previous is not None and previous.get("form_definition") == form_definition:
+        persisted_schema = previous.get("response_schema")
+        if persisted_schema is None:
+            parameters.pop("response_schema", None)
+        else:
+            parameters["response_schema"] = deepcopy(persisted_schema)
+        return
+
+    parameters.pop("response_schema", None)
+    if isinstance(form_definition, dict):
+        try:
+            parameters["response_schema"] = generate_form_response_schema(form_definition)
+        except ValidationError:
+            return
+
+
 def prepare_workflow_definition_for_persistence(
     workflow_definition: dict[str, Any],
     previous_definition: dict[str, Any] | None = None,
@@ -102,33 +134,8 @@ def prepare_workflow_definition_for_persistence(
 
     items = [*prepared.get("triggers", []), *prepared.get("nodes", [])]
     for item in items:
-        if not isinstance(item, dict):
-            continue
-        node_type = _form_node_type(item)
-        if node_type is None:
-            continue
-
-        parameters = item.get("parameters")
-        if not isinstance(parameters, dict):
-            continue
-
-        node_id = item.get("id")
-        previous = previous_parameters.get((node_id, node_type)) if isinstance(node_id, str) else None
-        form_definition = parameters.get("form_definition")
-        if previous is not None and previous.get("form_definition") == form_definition:
-            persisted_schema = previous.get("response_schema")
-            if persisted_schema is None:
-                parameters.pop("response_schema", None)
-            else:
-                parameters["response_schema"] = deepcopy(persisted_schema)
-            continue
-
-        parameters.pop("response_schema", None)
-        if isinstance(form_definition, dict):
-            try:
-                parameters["response_schema"] = generate_form_response_schema(form_definition)
-            except ValidationError:
-                continue
+        if isinstance(item, dict):
+            _apply_response_schema(item, previous_parameters)
 
     validate_jsonb_size(
         prepared,

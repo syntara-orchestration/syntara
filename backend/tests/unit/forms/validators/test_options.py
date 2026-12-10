@@ -364,8 +364,9 @@ class TestResolveDynamicOptions:
 
     @pytest.mark.parametrize("bad", ["not-a-list", [], [1, 2], [{"display_label": "US", "value": {"secret": "x"}}]])
     def test_raises_safe_value_error(self, bad: Any) -> None:  # noqa: ANN401
+        field = self._field("dropdown", "region", bad)
         with pytest.raises(SafeValueError):
-            resolve_dynamic_options({"fields": [self._field("dropdown", "region", bad)]})
+            resolve_dynamic_options({"fields": [field]})
 
     @pytest.mark.parametrize("definition", [{}, {"fields": "nope"}])
     def test_malformed_definition_passed_through(self, definition: dict[str, Any]) -> None:

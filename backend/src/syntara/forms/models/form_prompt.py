@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 from uuid import UUID
 
-from pydantic import ConfigDict, PrivateAttr
+from pydantic import ConfigDict
 from sqlalchemy import Column, Index, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import DateTime, Field, Relationship, SQLModel
@@ -31,6 +31,10 @@ from syntara.forms.models.form_prompt_responders import (
 
 if TYPE_CHECKING:
     from syntara.core.models import Group, User
+
+
+_LOOP_ITERATION_PATH_DESC = "Enclosing-loop indices, outermost first (empty when not inside a loop)"
+_RESPONDED_BY_DESC = "User who submitted the response"
 
 
 class BaseFormPrompt(BaseResource, table=False):
@@ -81,7 +85,7 @@ class BaseFormPrompt(BaseResource, table=False):
     loop_iteration_path: list[int] = Field(
         default_factory=list,
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb")),
-        description="Enclosing-loop indices, outermost first (empty when not inside a loop)",
+        description=_LOOP_ITERATION_PATH_DESC,
     )
 
     # Status
@@ -181,7 +185,7 @@ class FormPrompt(BaseFormPrompt, table=True):
     )
 
     # Transient response metadata; kept out of the database schema.
-    _signal_delivery_error: str | None = PrivateAttr(default=None)
+    _signal_delivery_error: str | None = None
 
     @property
     def signal_delivery_error(self) -> str | None:
@@ -217,7 +221,7 @@ class FormPrompt(BaseFormPrompt, table=True):
         foreign_key="users.id",
         nullable=True,
         ondelete="SET NULL",
-        description="User who submitted the response",
+        description=_RESPONDED_BY_DESC,
     )
 
     temporal_activity_id: str = Field(
@@ -259,7 +263,7 @@ class FormPromptRead(UserReferenceFieldsMixin, BaseFormPrompt, table=False):
     # Override JSONB dict fields with typed models
     loop_iteration_path: list[int] = Field(
         default_factory=list,
-        description="Enclosing-loop indices, outermost first (empty when not inside a loop)",
+        description=_LOOP_ITERATION_PATH_DESC,
     )
 
     # The DB model has a default for existing rows; API responses always include this field.
@@ -290,7 +294,7 @@ class FormPromptRead(UserReferenceFieldsMixin, BaseFormPrompt, table=False):
     # Response field - API returns UserReference object
     responded_by: UserReference | None = Field(
         default=None,
-        description="User who submitted the response",
+        description=_RESPONDED_BY_DESC,
     )
 
     # Signal delivery status (populated only in the respond response, not persisted)
@@ -317,7 +321,7 @@ class FormPromptListRead(UserReferenceFieldsMixin, SQLModel):
     prompt_node_id: str = Field(..., description="Canvas node ID from the workflow definition")
     loop_iteration_path: list[int] = Field(
         default_factory=list,
-        description="Enclosing-loop indices, outermost first (empty when not inside a loop)",
+        description=_LOOP_ITERATION_PATH_DESC,
     )
     name: str = Field(..., description="Display name for the form prompt")
     status: FormPromptStatus = Field(..., description="Current prompt status")
@@ -331,7 +335,7 @@ class FormPromptListRead(UserReferenceFieldsMixin, SQLModel):
     )
     responded_by: UserReference | None = Field(
         default=None,
-        description="User who submitted the response",
+        description=_RESPONDED_BY_DESC,
     )
     workflow_id: UUID | None = Field(default=None, description="ID of the parent workflow")
     workflow_version: int | None = Field(

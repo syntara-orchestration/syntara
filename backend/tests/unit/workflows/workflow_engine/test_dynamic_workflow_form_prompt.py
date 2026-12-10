@@ -656,13 +656,12 @@ class TestPrepareFormPromptArgsDynamicOptions:
         node = self._node({"fields": [self._dynamic_field("dropdown", "region", "${scan.output.choices}")]})
         mock_execute = AsyncMock(return_value={"user_ids": [], "group_ids": []})
 
-        with (
-            patch(
-                "syntara.workflow_runtime.engines.temporal.form_prompt_mixin.workflow.execute_activity", mock_execute
-            ),
-            pytest.raises(SafeValueError, match="region"),
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.form_prompt_mixin.workflow.execute_activity", mock_execute
         ):
-            await wf._prepare_form_prompt_input(node, graph, wf._resolve_node_parameters(node))
+            parameters = wf._resolve_node_parameters(node)
+            with pytest.raises(SafeValueError, match="region"):
+                await wf._prepare_form_prompt_input(node, graph, parameters)
 
         mock_execute.assert_not_awaited()
 
@@ -684,13 +683,12 @@ class TestPrepareFormPromptArgsDynamicOptions:
         )
         mock_execute = AsyncMock(return_value={"user_ids": [], "group_ids": []})
 
-        with (
-            patch(
-                "syntara.workflow_runtime.engines.temporal.form_prompt_mixin.workflow.execute_activity", mock_execute
-            ),
-            pytest.raises(SafeValueError, match="default value 'emea'"),
+        with patch(
+            "syntara.workflow_runtime.engines.temporal.form_prompt_mixin.workflow.execute_activity", mock_execute
         ):
-            await wf._prepare_form_prompt_input(node, graph, wf._resolve_node_parameters(node))
+            parameters = wf._resolve_node_parameters(node)
+            with pytest.raises(SafeValueError, match="default value 'emea'"):
+                await wf._prepare_form_prompt_input(node, graph, parameters)
 
         mock_execute.assert_not_awaited()
 
