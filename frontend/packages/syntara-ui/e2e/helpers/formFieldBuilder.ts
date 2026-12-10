@@ -21,10 +21,6 @@ export type FormFieldBuilderHost = 'form_prompt' | 'form_trigger'
 
 export { parseFormDefinitionFieldFromApi, type FormPromptDefinitionField } from './formFieldDefinitionApi'
 
-function formFieldBuilderFieldsHeading(page: Page) {
-  return page.getByRole('heading', { name: 'Form fields', exact: true })
-}
-
 export const FORM_BUILDER_VALIDATION_ALERT = 'Fix validation errors before changes are saved to the parent form.'
 
 /** Strict-mode design-tab banner (SynFormFieldBuilder without draftMode). Hidden under draftMode on form step/trigger nodes. */
@@ -57,13 +53,8 @@ export const FORM_FIELD_TYPE_MENU_LABELS = {
 export type FormFieldTypeMenuLabel = (typeof FORM_FIELD_TYPE_MENU_LABELS)[keyof typeof FORM_FIELD_TYPE_MENU_LABELS]
 
 function formFieldBuilderScope(page: Page, host: FormFieldBuilderHost = 'form_prompt') {
-  const heading = formFieldBuilderFieldsHeading(page)
-  const builderRoot = heading.locator('xpath=ancestor::*[.//button[contains(normalize-space(.), "Add field")]][1]')
-  const hostMarker =
-    host === 'form_trigger'
-      ? page.getByText('Collect structured input before the workflow runs.')
-      : page.getByText('Pause the workflow and collect structured input', { exact: false })
-  return builderRoot.filter({ has: hostMarker })
+  const testId = host === 'form_trigger' ? 'form-trigger-field-builder' : 'form-prompt-field-builder'
+  return page.getByTestId(testId)
 }
 
 async function ensureFieldExpanded(page: Page, fieldNumber: number, host: FormFieldBuilderHost = 'form_prompt') {
@@ -76,15 +67,12 @@ async function ensureFieldExpanded(page: Page, fieldNumber: number, host: FormFi
 /** Dismiss dnd-kit drag overlays/handles that can intercept clicks on field cards after reorder. */
 async function dismissFormFieldBuilderDragChrome(page: Page, host: FormFieldBuilderHost = 'form_prompt') {
   const scope = formFieldBuilderScope(page, host)
-  const dragging = scope.locator('[class*="dragging"]')
+  const dragging = scope.getByTestId('form-field-builder-card-dragging')
   if ((await dragging.count()) > 0) {
     await page.keyboard.press('Escape')
   }
-  // CSS modules hash local class names in CI preview builds — match the stable suffix.
   await expect(dragging).toHaveCount(0, { timeout: 5_000 })
-  await expect(page.locator('[class*="dragOverlay"]').filter({ visible: true })).toHaveCount(0, {
-    timeout: 5_000,
-  })
+  await expect(scope.getByTestId('form-field-builder-drag-overlay')).toHaveCount(0, { timeout: 5_000 })
 }
 
 async function settleFormFieldBuilderInteraction(page: Page, host: FormFieldBuilderHost = 'form_prompt') {

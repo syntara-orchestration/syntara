@@ -8,13 +8,11 @@ import { useSidePanelFocusOnOpen } from '../../hooks/useSidePanelFocusOnOpen'
 
 import approvalStyles from './ApprovalSidePanel.module.css'
 import { FORM_PROMPT_RESPOND_PANEL_TITLE } from './formPrompt/formPromptRespondPanelConstants'
-import {
-  FormPromptRespondPanelFooterProvider,
-  useFormPromptRespondPanelFooterSnapshot,
-} from './formPrompt/FormPromptRespondPanelFooter'
+import { FormPromptRespondPanelFooterProvider } from './formPrompt/FormPromptRespondPanelFooter'
 import { FormPromptResponseContent } from './FormPromptResponseContent'
 import styles from './FormPromptSidePanel.module.css'
 import type { FormPromptSummary } from './formPromptTypes'
+import { useFormPromptRespondPanelFooterSnapshot } from './hooks/useFormPromptRespondPanelFooterSnapshot'
 
 type FormPromptSidePanelProps = Readonly<{
   executionId: string

@@ -110,23 +110,25 @@ export function FormTriggerConfigurationFields({
               </HelperText>
             </FormHelperText>
           ) : null}
-          <SynFormFieldBuilder
-            designOnly
-            draftMode
-            optionsMode="static-only"
-            serverFieldErrors={serverFieldErrors}
-            value={resolvedDefinition}
-            onChange={(definition: FormDefinition) =>
-              setValue('form_definition', definition, {
-                shouldDirty: true,
-                shouldValidate: false,
-              })
-            }
-            registerCommit={registerBuilderCommit}
-            isDisabled={isVersionView}
-            previewSubmitLabel={submitLabel}
-            previewDescription={message}
-          />
+          <section data-testid="form-trigger-field-builder" aria-labelledby="form-trigger-form-fields">
+            <SynFormFieldBuilder
+              designOnly
+              draftMode
+              optionsMode="static-only"
+              serverFieldErrors={serverFieldErrors}
+              value={resolvedDefinition}
+              onChange={(definition: FormDefinition) =>
+                setValue('form_definition', definition, {
+                  shouldDirty: true,
+                  shouldValidate: false,
+                })
+              }
+              registerCommit={registerBuilderCommit}
+              isDisabled={isVersionView}
+              previewSubmitLabel={submitLabel}
+              previewDescription={message}
+            />
+          </section>
         </StackItem>
         <StackItem>
           <FormPresentationOptionsSection idPrefix="form-trigger" />
