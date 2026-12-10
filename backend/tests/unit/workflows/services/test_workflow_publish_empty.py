@@ -330,18 +330,18 @@ class TestPublishEmptyWorkflow:
         mock_version.id = uuid4()
         mock_version.version = 1
         mock_version.workflow_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "old",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
 
         new_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "new",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
 

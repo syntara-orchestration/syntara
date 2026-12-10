@@ -660,6 +660,11 @@ async def test_kafka_authorization_is_scoped_to_each_step_binding(operation, cha
         patch.object(service, "_validate_event_subscribe_bindings", new_callable=AsyncMock),
         patch.object(service, "_validate_kafka_publish_bindings", new_callable=AsyncMock),
         patch("syntara.workflows.services.workflow_service.collect_event_subscribe_config_findings", return_value=[]),
+        patch(
+            "syntara.workflows.services.workflow_service.find_infrastructure_credential_ids",
+            new_callable=AsyncMock,
+            return_value=set(),
+        ),
         patch("syntara.workflows.services.workflow_service.authorize", return_value=result) as authorize,
     ):
         if change is None:
