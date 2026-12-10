@@ -53,7 +53,7 @@ vi.mock('../../../client', () => ({
             change_description: 'Bug fix',
             name: 'Release 1.0',
             workflow_definition: {
-              schema_version: '2.0.0',
+              schema_version: '2.1.0',
               name: 'test',
               triggers: [],
               nodes: [],
@@ -90,7 +90,7 @@ function createDefaultParams() {
       name: 'test-workflow',
       version: {
         workflow_definition: {
-          schema_version: '2.0.0' as const,
+          schema_version: '2.1.0' as const,
           name: 'current',
           triggers: [],
           nodes: [],
