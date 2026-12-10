@@ -81,7 +81,12 @@ export function FormFieldBuilderCard({
   }
 
   return (
-    <div ref={setNodeRef} style={sortableStyle} className={isDragging ? styles.dragging : undefined}>
+    <div
+      ref={setNodeRef}
+      style={sortableStyle}
+      className={isDragging ? styles.dragging : undefined}
+      data-testid={isDragging ? 'form-field-builder-card-dragging' : undefined}
+    >
       <Flex className={styles.fieldRow} gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsFlexStart' }}>
         <FlexItem>
           <Button

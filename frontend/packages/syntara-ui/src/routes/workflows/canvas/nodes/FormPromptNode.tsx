@@ -17,6 +17,7 @@ import { getStepTypeColor } from '../stepTypeColors'
 import { BranchHandle, BranchHandles } from './common/BranchHandle'
 import { renderText } from './common/detailRenderers'
 import { StandardStepHeader } from './common/StandardStepHeader'
+import styles from './FormPromptNode.module.css'
 import { StepMenuCategory, useStepMenuActions } from './hooks/useStepMenuActions'
 import { renderStepIcon } from './renderStepIcon'
 import { stepMetadata } from './stepMetadata'
@@ -101,12 +102,12 @@ export function FormPromptNodeComponent(props: NodeProps<FormPromptNode>) {
           menuActions={menuActions}
         />
         <Flex justifyContent={{ default: 'justifyContentFlexEnd' }} gap={{ default: 'gapNone' }}>
-          <FlexItem grow={{ default: 'grow' }} style={{ minWidth: 0 }}>
+          <FlexItem grow={{ default: 'grow' }} className={styles.summaryGrow}>
             <SynStepBody>
               <SynDetailList>{renderText('Fields', String(fieldCount))}</SynDetailList>
             </SynStepBody>
           </FlexItem>
-          <div style={{ paddingBottom: 'var(--pf-t--global--spacer--md)' }}>
+          <div className={styles.branchHandles}>
             <BranchHandles>
               <BranchHandle id={EdgeHandleEnum.SUBMITTED} nodeId={props.data.id} ariaLabel="Submitted branch output">
                 Submitted

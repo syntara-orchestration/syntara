@@ -12,6 +12,7 @@ import { SynErrorState } from '../states/SynErrorState'
 import { applyValidationErrors } from './dynamicForm/applyValidationErrors'
 import { buildDefaultValues } from './dynamicForm/buildDefaultValues'
 import { SynDynamicFormField } from './dynamicForm/SynDynamicFormField'
+import styles from './SynDynamicForm.module.css'
 import type { SynDynamicFormProps } from './SynDynamicForm.types'
 import { SynForm } from './SynForm'
 
@@ -124,7 +125,7 @@ export function SynDynamicForm({
                   <StackItem key={field.value_name}>
                     {showFieldTooltip ? (
                       <DisabledWithTooltip isDisabled content={disabledFieldTooltip}>
-                        <span style={{ display: 'block' }}>{fieldControl}</span>
+                        <span className={styles.disabledFieldWrap}>{fieldControl}</span>
                       </DisabledWithTooltip>
                     ) : (
                       fieldControl
