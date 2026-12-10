@@ -356,10 +356,15 @@ export interface components {
       instance?: string | null
       /** Blocked Step Types */
       blocked_step_types?: components['schemas']['BlockedStepType'][] | null
+      /**
+       * Is Project Scoped
+       * @default false
+       */
+      is_project_scoped?: boolean
     }
     /**
      * WorkflowCreateForbiddenProblemDetail
-     * @description Forbidden response with scope information for step-type import denials.
+     * @description Forbidden response for workflow creation and import.
      * @example {
      *       "code": "RATE_LIMIT_EXCEEDED",
      *       "detail": "OpenRouter API rate limit exceeded. Please try again in a few moments.",

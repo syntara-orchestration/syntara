@@ -17,7 +17,7 @@ T = TypeVar("T", bound="WorkflowCreateForbiddenProblemDetail")
 
 @_attrs_define
 class WorkflowCreateForbiddenProblemDetail:
-    """Forbidden response with scope information for step-type import denials.
+    """Forbidden response for workflow creation and import.
 
     Attributes:
         type_ (str): URI reference identifying the problem type

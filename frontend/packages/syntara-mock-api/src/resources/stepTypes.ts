@@ -53,13 +53,9 @@ export const writeDeniedStepTypes: string[] = []
 
 /**
  * Kinds the mock principal may not author in one project (a project deny),
- * keyed by project name or UUID. Takes precedence over the global list.
+ * keyed by project name or UUID.
  */
 export const projectWriteDeniedStepTypes: Record<string, string[]> = {}
-
-function blockedBy(kind: string): StepTypeBlockedBy {
-  return { kind, label: LABELS[kind] ?? kind }
-}
 
 /** Project the step-type verdicts for the calling principal. */
 export function stepTypesForCaller(projectName: string | null): StepTypePermissionRead[] {
@@ -69,6 +65,11 @@ export function stepTypesForCaller(projectName: string | null): StepTypePermissi
     if (!projectDenied && !globallyDenied) {
       return { kind, category, can_write: true, blocked_by: null }
     }
-    return { kind, category, can_write: false, blocked_by: blockedBy(kind) }
+    return {
+      kind,
+      category,
+      can_write: false,
+      blocked_by: { kind, label: LABELS[kind] ?? kind, is_project_scoped: projectDenied && !globallyDenied },
+    }
   })
 }

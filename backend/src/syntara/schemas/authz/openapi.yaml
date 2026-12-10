@@ -333,6 +333,12 @@ components:
           title: Denied Project
           description: Project of the denying statement or missing grant
           default: ""
+        is_project_scoped:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Is Project Scoped
+          description: Whether every matching step-type write deny is scoped to the evaluated project.
 
     WhoCanRequest:
       type: object

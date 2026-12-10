@@ -20,12 +20,11 @@ class WorkflowWriteForbiddenProblemDetail(ErrorData):
     """Standard forbidden response with optional step-type denial details."""
 
     blocked_step_types: list[BlockedStepType] | None = None
+    is_project_scoped: bool = False
 
 
 class WorkflowCreateForbiddenProblemDetail(WorkflowWriteForbiddenProblemDetail):
-    """Forbidden response with scope information for step-type import denials."""
-
-    is_project_scoped: bool = False
+    """Forbidden response for workflow creation and import."""
 
 
 class NodeKindWriteDeniedProblemDetail(WorkflowWriteForbiddenProblemDetail):

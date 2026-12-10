@@ -1532,9 +1532,14 @@ describe('Workflows Component', () => {
     })
 
     expect(screen.getByText('Cannot delete project "Project Alpha"')).toBeInTheDocument()
+    const permissionsLink = screen.getByRole('link', { name: 'Check your permissions' })
+    expect(permissionsLink).toHaveAttribute('href', '/my-profile/permissions')
     expect(
       screen.getByText(
-        "This project includes workflows with REST API steps, but your assigned policies don't allow you to write them."
+        "One or more workflows contain step types that your assigned policies don't allow you to edit.",
+        {
+          exact: false,
+        }
       )
     ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

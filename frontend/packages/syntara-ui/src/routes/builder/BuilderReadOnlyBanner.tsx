@@ -3,12 +3,14 @@ import { useState, type ReactNode } from 'react'
 
 import { MY_PROFILE_PERMISSIONS_PATH } from '../../app/AppRoute'
 import { SynLink } from '../../components/SynLink'
+import { workflowStepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
 
 type BuilderReadOnlyBannerProps = Readonly<{
   canEdit: boolean
   isLoading: boolean
   isBuiltin: boolean
   hasBlockedStepTypes?: boolean
+  isProjectScoped?: boolean
   permissionCheckError?: boolean
   onRetryPermissionCheck?: () => void
   runUsesSavedVersion?: boolean
@@ -17,10 +19,18 @@ type BuilderReadOnlyBannerProps = Readonly<{
 }>
 
 /** The step editor's read-only notice when blocked step types lock the workflow. */
-export function StepTypesReadOnlyReason() {
+export function StepTypesReadOnlyReason({ isProjectScoped }: Readonly<{ isProjectScoped?: boolean }>) {
   return (
     <>
-      This step is read-only because your permissions restrict editing some step types in this workflow. Check your{' '}
+      This step is read-only. <StepTypeRestrictionDescription isProjectScoped={isProjectScoped} />
+    </>
+  )
+}
+
+function StepTypeRestrictionDescription({ isProjectScoped }: Readonly<{ isProjectScoped?: boolean }>) {
+  return (
+    <>
+      {workflowStepTypeWriteDeniedMessage(isProjectScoped)} Check your{' '}
       <SynLink to={MY_PROFILE_PERMISSIONS_PATH}>permissions</SynLink>.
     </>
   )
@@ -66,6 +76,7 @@ export function BuilderReadOnlyBanner({
   isLoading,
   isBuiltin,
   hasBlockedStepTypes = false,
+  isProjectScoped,
   permissionCheckError = false,
   onRetryPermissionCheck,
   runUsesSavedVersion = false,
@@ -81,12 +92,7 @@ export function BuilderReadOnlyBanner({
     title = 'This is a built-in workflow.'
     description = 'Built-in workflows cannot be modified.'
   } else if (hasBlockedStepTypes) {
-    description = (
-      <>
-        This workflow contains step types that your assigned policies don&apos;t allow you to edit. Check your{' '}
-        <SynLink to={MY_PROFILE_PERMISSIONS_PATH}>permissions</SynLink>.
-      </>
-    )
+    description = <StepTypeRestrictionDescription isProjectScoped={isProjectScoped} />
   }
 
   let status: PermissionStatus = canEdit ? 'editable' : 'read-only'

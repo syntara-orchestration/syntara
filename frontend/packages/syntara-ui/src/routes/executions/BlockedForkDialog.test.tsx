@@ -6,7 +6,7 @@ import { BlockedForkDialog } from './BlockedForkDialog'
 
 function renderDialog(overrides: Partial<React.ComponentProps<typeof BlockedForkDialog>> = {}) {
   const props: React.ComponentProps<typeof BlockedForkDialog> = {
-    blockedFork: { labels: ['Script', 'HTTP Request'], losesAllTriggers: false },
+    blockedFork: { losesAllTriggers: false, isProjectScoped: true },
     onConfirm: vi.fn(),
     onCancel: vi.fn(),
     ...overrides,
@@ -21,13 +21,13 @@ describe('BlockedForkDialog', () => {
     expect(screen.queryByText("Some steps can't be forked")).not.toBeInTheDocument()
   })
 
-  it('names the blocked step types and says connections will be removed', () => {
+  it('explains that one or more steps and their connections will be left out', () => {
     renderDialog()
 
     expect(screen.getByText("Some steps can't be forked")).toBeInTheDocument()
     expect(
       screen.getByText(
-        "You don't have permission to write these step types: Script, HTTP Request. Fork the run without those steps?"
+        "Your assigned policies don't allow you to write one or more steps in this project. Fork the run without those steps?"
       )
     ).toBeInTheDocument()
     expect(
@@ -39,7 +39,7 @@ describe('BlockedForkDialog', () => {
   })
 
   it('warns when no trigger survives', () => {
-    renderDialog({ blockedFork: { labels: ['Webhook'], losesAllTriggers: true } })
+    renderDialog({ blockedFork: { losesAllTriggers: true } })
 
     expect(
       screen.getByText('No trigger will be copied. Add a permitted trigger before running this workflow.')

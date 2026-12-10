@@ -79,10 +79,16 @@ describe('BuilderReadOnlyBanner', () => {
     ).toBeInTheDocument()
   })
 
-  it('links to profile permissions when step types are blocked', async () => {
+  it.each([true, false])('links to profile permissions for a denial with project scope %s', async (isProjectScoped) => {
     const user = userEvent.setup()
     const { container } = render(
-      <BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={false} hasBlockedStepTypes />,
+      <BuilderReadOnlyBanner
+        canEdit={false}
+        isLoading={false}
+        isBuiltin={false}
+        hasBlockedStepTypes
+        isProjectScoped={isProjectScoped}
+      />,
       { wrapper: createTestRouter() }
     )
 
@@ -92,13 +98,9 @@ describe('BuilderReadOnlyBanner', () => {
     expect(permissionsLink).toHaveFocus()
     expect(screen.getByText('Info alert:')).toBeInTheDocument()
     expect(screen.getByText('You are viewing this workflow in read-only mode.')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        (_, element) =>
-          element?.textContent ===
-          "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
-      )
-    ).toBeInTheDocument()
+    const qualifier = isProjectScoped ? ' in this project' : ''
+    const description = `This workflow contains step types that your assigned policies don't allow you to edit${qualifier}. Check your permissions.`
+    expect(screen.getByText((_, element) => element?.textContent === description)).toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
   })
 
