@@ -127,6 +127,7 @@ files below.
 | `frontend-library-references` | Public `llms.txt` URLs |
 | `frontend-a11y-audit` | Registry axe sweep plus manual WCAG audits beyond axe-core (keyboard, media matrix, semantics, bug drafting) |
 | `backend-fix-api-spec-drift` | Public OpenAPI workflow |
+| `security-review-pr` | Security review methodology: focus areas, severity model, finding format |
 
 If a consumer vendors these files, re-copy from this repository after merge.
 Do not edit the vendored copy as the source of truth.
