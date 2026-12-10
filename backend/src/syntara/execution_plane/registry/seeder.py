@@ -28,6 +28,8 @@ logger = structlog.stdlib.get_logger(__name__)
 
 _DEFAULT_HTTP_IMAGE = "quay.io/aap/ansible-automation-platform/ao-http-rhel9:devel"
 
+_MANIFESTS_PACKAGE = "syntara.execution_plane.registry.manifests"
+
 _PLUGIN_SEEDS = (
     (
         "script-python",
@@ -85,7 +87,7 @@ _CREDENTIAL_RECIPE_SEEDS = (("syntara.aap.credential", "syntara.aap", "aap-crede
 
 def _load_manifest(filename: str, expected_name: str, expected_kind: str = "Action") -> dict[str, Any]:
     """Load a packaged manifest and check its registry identity."""
-    contents = files("syntara.execution_plane.registry.manifests").joinpath(filename).read_text(encoding="utf-8")
+    contents = files(_MANIFESTS_PACKAGE).joinpath(filename).read_text(encoding="utf-8")
     manifest = yaml.safe_load(contents)
     if not isinstance(manifest, dict) or manifest.get("kind") != expected_kind:
         message = f"Packaged manifest {filename!r} is not a {expected_kind}"
@@ -101,7 +103,7 @@ def _load_resolved_execution(filename: str | None, expected_identity: str) -> di
     """Load compiled SDK binding metadata paired with a packaged Action manifest."""
     if filename is None:
         return None
-    contents = files("syntara.execution_plane.registry.manifests").joinpath(filename).read_text(encoding="utf-8")
+    contents = files(_MANIFESTS_PACKAGE).joinpath(filename).read_text(encoding="utf-8")
     loaded: object = json.loads(contents)
     if not isinstance(loaded, dict):
         message = f"Packaged resolved execution data {filename!r} must be a JSON object"
@@ -244,7 +246,7 @@ async def _seed_http_credentials(session: AsyncSession) -> None:
         (ExecutionPlaneCredentialRecipe, "http-bearer.yaml", "credential_recipe_id"),
         (ExecutionPlaneCredentialRecipe, "http-credential.yaml", "credential_recipe_id"),
     ):
-        manifest = yaml.safe_load(files("syntara.execution_plane.registry.manifests").joinpath(filename).read_text())
+        manifest = yaml.safe_load(files(_MANIFESTS_PACKAGE).joinpath(filename).read_text())
         values = {"id": uuid4(), identity_field: manifest["spec"]["id"], "manifest": manifest, "labels": {}}
         if model is ExecutionPlaneCredentialRecipe:
             values["integration_type_id"] = manifest["spec"]["integrationType"]
