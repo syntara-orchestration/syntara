@@ -717,7 +717,6 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             [workflow_definition],
             project_id=project_id,
             operation="import workflow" if is_import else "create workflow",
-            is_import=is_import,
             resource_name=name,
         )
         await self._validate_credential_project_scope(workflow_definition, project_id)

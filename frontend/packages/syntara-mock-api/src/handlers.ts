@@ -6181,6 +6181,7 @@ export const handlers = [
       resource_type?: string
       check_any_project?: boolean
       resource_project?: string
+      resource_labels?: { kind?: string }
     } | null
     const action = (body?.action ?? '').toLowerCase()
     const resourceType = (body?.resource_type ?? '').toLowerCase()
@@ -6289,16 +6290,26 @@ export const handlers = [
         allowed = projectUserGrants[resourceType]?.has(action) ?? false
       }
     }
-    // admin / demo / default: all actions allowed
+    // admin / demo / default: all actions allowed except for configured step-type denies.
+    const checkStepTypeScope =
+      resourceType === 'step_type' && action === 'write' && hasResourceProject && !checkAnyProject
+    const project = checkStepTypeScope
+      ? mockProjects.find(({ id, name }) => id === body?.resource_project || name === body?.resource_project)
+      : undefined
+    const blockedStepType =
+      project && stepTypesForCaller(project.name).find(({ kind }) => kind === body?.resource_labels?.kind)?.blocked_by
+    const policyDeny = Boolean(blockedStepType)
+    if (policyDeny) allowed = false
 
     return HttpResponse.json({
       allowed,
       matched_policy: allowed ? 'default-policy' : '',
-      denial_reason: allowed ? '' : 'no_matching_allow',
+      denial_reason: allowed ? '' : policyDeny ? 'policy_deny' : 'no_matching_allow',
       denied_by: '',
-      denied: false,
+      denied: policyDeny,
       denied_scope: '',
       denied_project: body?.resource_project ?? '',
+      ...(checkStepTypeScope && !allowed ? { is_project_scoped: blockedStepType?.is_project_scoped === true } : {}),
     })
   }),
 

@@ -1,9 +1,10 @@
 import { ActivityTypeEnum, type Activity } from '@syntara/contracts'
-import { renderHook } from '@testing-library/react'
+import { render, renderHook, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, type MockedFunction } from 'vitest'
 
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
+import { createTestRouter } from '../../../test/createTestRouter'
 import { expectStringContaining } from '../../../test/test-helpers'
 import { parseImportedDefinition } from '../utils/parseImportedDefinition'
 
@@ -826,17 +827,24 @@ describe('useBuilderToolbarHandlers', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_DELETE_DIALOG', payload: false })
   })
 
-  it('shows blocked step types when workflow deletion is denied', () => {
+  it('shows a profile link when workflow deletion is denied by step type', async () => {
     const detail = "You can't delete workflow: Script (write denied)."
     const deleteWorkflow = vi.fn((...args: Parameters<DeleteWorkflow>) => {
       args[1]?.onError?.({ cause: { code: 'NODE_KIND_WRITE_DENIED', detail } })
     }) as MockedFunction<DeleteWorkflow>
-    const showError = vi.fn()
+    const showError = vi.fn<UseBuilderToolbarHandlersOptions['showError']>()
     const { result } = renderHook(() => useBuilderToolbarHandlers(buildOptions({ deleteWorkflow, showError })))
     result.current.handleDeleteWorkflow()
-    expect(showError).toHaveBeenCalledWith({
-      title: 'Failed to delete workflow',
-      description: `Failed to delete workflow "My workflow": ${detail}`,
-    })
+
+    const alert = showError.mock.lastCall?.[0]
+    expect(alert?.title).toBe('Failed to delete workflow')
+    const { container } = render(alert?.description, { wrapper: createTestRouter() })
+    expect(await screen.findByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    expect(container).toHaveTextContent(
+      'The workflow "My workflow" contains step types that your assigned policies don\'t allow you to edit. Check your permissions.'
+    )
   })
 })

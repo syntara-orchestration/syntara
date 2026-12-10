@@ -6,7 +6,7 @@ import { BlockedRunCopyDialog } from './BlockedRunCopyDialog'
 
 function renderDialog(overrides: Partial<React.ComponentProps<typeof BlockedRunCopyDialog>> = {}) {
   const props: React.ComponentProps<typeof BlockedRunCopyDialog> = {
-    blockedRunCopy: { labels: ['Script', 'HTTP Request'], losesAllTriggers: false },
+    blockedRunCopy: { labels: ['Script', 'HTTP Request'], losesAllTriggers: false, isProjectScoped: true },
     onConfirm: vi.fn(),
     onCancel: vi.fn(),
     ...overrides,
@@ -21,13 +21,13 @@ describe('BlockedRunCopyDialog', () => {
     expect(screen.queryByText("Some steps can't be copied")).not.toBeInTheDocument()
   })
 
-  it('names the blocked step types', () => {
+  it('explains that one or more steps cannot be copied', () => {
     renderDialog()
 
     expect(screen.getByText("Some steps can't be copied")).toBeInTheDocument()
     expect(
       screen.getByText(
-        "You don't have permission to write these step types: Script, HTTP Request. Copy the run without those steps?"
+        "Your assigned policies don't allow you to write one or more steps in this project. Copy the run without those steps?"
       )
     ).toBeInTheDocument()
   })

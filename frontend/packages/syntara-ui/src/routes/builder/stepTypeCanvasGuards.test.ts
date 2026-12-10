@@ -286,8 +286,8 @@ describe('blockedStepTypesIn', () => {
     return pendingImport(activityTypes, triggerTypes).workflowDef
   }
 
-  it('lists a blocked activity type by its step type label', () => {
-    expect(blockedStepTypesIn(definition(['http_request', 'script']), verdictsByKind)).toEqual([script])
+  it('lists a blocked activity type by its step type label and scope', () => {
+    expect(blockedStepTypesIn(definition(['http_request', 'script']), verdictsByKind)).toEqual([scriptDeny])
   })
 
   it('lists a blocked trigger type', () => {
@@ -295,7 +295,9 @@ describe('blockedStepTypesIn', () => {
     const byKind = registry(
       kind({ kind: 'manual_trigger', category: 'trigger', can_write: false, blocked_by: triggerDeny })
     )
-    expect(blockedStepTypesIn(definition([], ['manual_trigger']), byKind)).toEqual([triggerDeny])
+    expect(blockedStepTypesIn(definition([], ['manual_trigger']), byKind)).toEqual([
+      { kind: 'manual_trigger', label: 'Manual trigger', is_project_scoped: false },
+    ])
   })
 
   it('allows permitted kinds and kinds with no verdict', () => {
@@ -310,8 +312,8 @@ describe('blockedStepTypesIn', () => {
       kind({ kind: 'http_request', can_write: false })
     )
     expect(blockedStepTypesIn(definition(['http_request', 'script', 'http_request', 'script']), byKind)).toEqual([
-      { kind: 'http_request', label: 'http_request' },
-      script,
+      { kind: 'http_request', label: 'http_request', is_project_scoped: false },
+      scriptDeny,
     ])
   })
 })

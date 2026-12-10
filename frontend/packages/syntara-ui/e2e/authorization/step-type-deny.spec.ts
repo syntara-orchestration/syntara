@@ -68,7 +68,7 @@ const IMPORT_DENIAL_MESSAGE =
 const PROJECT_IMPORT_DENIAL_MESSAGE =
   "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
 const STEP_TYPE_READ_ONLY_REASON =
-  "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
+  "This workflow contains step types that your assigned policies don't allow you to edit in this project. Check your permissions."
 
 type StepDef = { id: string; type: string; name: string; parameters: Record<string, unknown> }
 

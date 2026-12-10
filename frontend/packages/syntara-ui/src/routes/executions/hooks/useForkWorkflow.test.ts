@@ -1,7 +1,9 @@
-import { renderHook, act } from '@testing-library/react'
+import { render, renderHook, screen, act } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import type { NodeKind } from '../../../hooks/useStepTypesQuery'
+import type { AlertMessage } from '../../../providers/alerts/AlertContext'
+import { createTestRouter } from '../../../test/createTestRouter'
 import {
   STEP_TYPE_PERMISSIONS_LOADING_MESSAGE,
   STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP,
@@ -9,7 +11,7 @@ import {
 
 import { useForkWorkflow } from './useForkWorkflow'
 
-const mockShowError = vi.fn()
+const mockShowError = vi.fn<(alert: AlertMessage) => void>()
 
 vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showError: mockShowError }),
@@ -180,9 +182,7 @@ describe('useForkWorkflow', () => {
 
     expect(newId).toBeUndefined()
     expect(mockMutateAsync).not.toHaveBeenCalled()
-    expect(result.current.blockedFork).toEqual(
-      expect.objectContaining({ labels: ['Script', 'Webhook'], losesAllTriggers: true })
-    )
+    expect(result.current.blockedFork).toEqual(expect.objectContaining({ losesAllTriggers: true }))
 
     await act(async () => {
       newId = await result.current.confirmBlockedFork()
@@ -239,9 +239,10 @@ describe('useForkWorkflow', () => {
     expect(mockShowError).toHaveBeenCalledWith({ title: 'Cannot fork workflow', description })
   })
 
-  it('names the step types when the server still denies them', async () => {
+  it('links to permissions when the server denies the fork', async () => {
     mockMutateAsync.mockRejectedValue({
       code: 'NODE_KIND_WRITE_DENIED',
+      is_project_scoped: true,
       blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
     })
 
@@ -255,9 +256,15 @@ describe('useForkWorkflow', () => {
     })
 
     expect(newId).toBeUndefined()
-    expect(mockShowError).toHaveBeenCalledWith({
-      title: 'Cannot fork workflow',
-      description: "You don't have permission to write these step types: Script.",
-    })
+    const alert = mockShowError.mock.lastCall?.[0]
+    expect(alert?.title).toBe('Cannot fork workflow')
+    const { container } = render(alert?.description, { wrapper: createTestRouter() })
+    expect(await screen.findByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    expect(container).toHaveTextContent(
+      "This run contains step types that your assigned policies don't allow you to write in this project. Check your permissions."
+    )
   })
 })

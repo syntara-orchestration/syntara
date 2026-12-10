@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { createTestRouter } from '../../../test/createTestRouter'
 import type { VersionSidePanelState } from '../hooks/useBuilderVersionPanel'
 
 import { VersionHistorySidePanel } from './VersionHistorySidePanel'
@@ -60,6 +61,7 @@ function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): V
       permissionCheckError: false,
       permissionCheckLoading: false,
       blockedStepTypes: [],
+      isProjectScoped: false,
       editTooltip: '',
       onRetryPermissionCheck: vi.fn(),
       onClose: vi.fn(),
@@ -81,6 +83,7 @@ function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): V
       permissionCheckError: false,
       permissionCheckLoading: false,
       blockedStepTypes: [],
+      isProjectScoped: false,
       onRetryPermissionCheck: vi.fn(),
       onClose: vi.fn(),
       onConfirm: vi.fn(),
@@ -147,6 +150,7 @@ describe('VersionHistorySidePanel', () => {
         permissionCheckError: false,
         permissionCheckLoading: false,
         blockedStepTypes: [],
+        isProjectScoped: false,
         editTooltip: '',
         onRetryPermissionCheck: vi.fn(),
         onClose: vi.fn(),
@@ -184,6 +188,7 @@ describe('VersionHistorySidePanel', () => {
         permissionCheckError: false,
         permissionCheckLoading: false,
         blockedStepTypes: [],
+        isProjectScoped: false,
         onRetryPermissionCheck: vi.fn(),
         onClose: vi.fn(),
         onConfirm: vi.fn(),
@@ -193,6 +198,28 @@ describe('VersionHistorySidePanel', () => {
 
     expect(screen.getByText('Restore version from May 19, 2026?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Restore version' })).toBeInTheDocument()
+  })
+
+  it('links to permissions when restoring a version is denied', async () => {
+    const sidePanel = createSidePanelState()
+    sidePanel.restoreDialog = {
+      ...sidePanel.restoreDialog,
+      isOpen: true,
+      canConfirm: false,
+      blockedStepTypes: ['Script'],
+      isProjectScoped: true,
+    }
+
+    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />, {
+      wrapper: createTestRouter(),
+    })
+
+    expect(await screen.findByRole('heading', { name: /Cannot restore this version/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    expect(screen.getByRole('button', { name: 'Restore version' })).toBeDisabled()
   })
 
   it('calls onConfirm when Restore button is clicked', async () => {
@@ -207,6 +234,7 @@ describe('VersionHistorySidePanel', () => {
         permissionCheckError: false,
         permissionCheckLoading: false,
         blockedStepTypes: [],
+        isProjectScoped: false,
         onRetryPermissionCheck: vi.fn(),
         onClose: vi.fn(),
         onConfirm,
@@ -256,6 +284,7 @@ describe('VersionHistorySidePanel', () => {
           permissionCheckError: false,
           permissionCheckLoading: false,
           blockedStepTypes: [],
+          isProjectScoped: false,
           onRetryPermissionCheck: vi.fn(),
           onClose: vi.fn(),
           onConfirm: vi.fn(),

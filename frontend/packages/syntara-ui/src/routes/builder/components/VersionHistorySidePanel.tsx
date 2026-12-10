@@ -8,6 +8,7 @@ import { PublishWorkflowDialog } from '../PublishWorkflowDialog'
 import { SaveBeforeViewDialog } from '../SaveBeforeViewDialog'
 import { VersionHistoryPanel } from '../VersionHistoryPanel'
 
+import { BlockedStepTypesAlert } from './BlockedStepTypesAlert'
 import styles from './VersionHistorySidePanel.module.css'
 
 type RestorePermissionDialog = VersionSidePanelState['restoreDialog']
@@ -28,11 +29,7 @@ function restorePermissionMessage(restoreDialog: RestorePermissionDialog): React
     )
   }
   if (restoreDialog.blockedStepTypes.length > 0) {
-    return (
-      <Alert variant="warning" isInline title="The selected version contains blocked step types.">
-        Blocked step types: {restoreDialog.blockedStepTypes.join(', ')}.
-      </Alert>
-    )
+    return <BlockedStepTypesAlert action="restore" isProjectScoped={restoreDialog.isProjectScoped} />
   }
   if (restoreDialog.permissionCheckLoading) {
     return <Alert variant="info" isInline title="Checking step-type permissions." />
@@ -97,6 +94,7 @@ export function VersionHistorySidePanel({
         permissionCheckError={sidePanel.publishDialog.permissionCheckError}
         permissionCheckLoading={sidePanel.publishDialog.permissionCheckLoading}
         blockedStepTypes={sidePanel.publishDialog.blockedStepTypes}
+        isProjectScoped={sidePanel.publishDialog.isProjectScoped}
         onRetryPermissionCheck={sidePanel.publishDialog.onRetryPermissionCheck}
       />
 

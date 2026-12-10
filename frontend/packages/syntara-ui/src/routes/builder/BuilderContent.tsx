@@ -99,6 +99,7 @@ export function BuilderContent(props: BuilderContentProps) {
             canEdit: builderPermissions.canEdit,
             isBuiltin,
             hasBlockedStepTypes: session.stepTypePermissions.blockedStepTypes.length > 0,
+            isProjectScoped: session.stepTypePermissions.isProjectScoped,
             editTooltip: builderPermissions.tooltips.edit,
           })}
         >
@@ -228,6 +229,7 @@ function BuilderPermissionBanner({
       runUsesSavedVersion={runUsesSavedVersion}
       isStepEditorOpen={session.isStepEditorOpen}
       hasBlockedStepTypes={stepTypePermissions.blockedStepTypes.length > 0}
+      isProjectScoped={stepTypePermissions.isProjectScoped}
       permissionCheckError={stepTypePermissions.isError || versionPanel.selectedVersionPermissionError}
       onRetryPermissionCheck={() =>
         detachPromise(Promise.all([stepTypePermissions.retry(), versionPanel.retrySelectedVersionPermissions()]))
