@@ -34,6 +34,28 @@ describe('useRetryFromFailurePanel', () => {
     otherControl.remove()
   })
 
+  it('opens the panel without a trigger element', () => {
+    const navigate = vi.fn() as unknown as ReturnType<typeof useNavigate>
+    const closeApprovalPanel = vi.fn()
+    const { result } = renderHook(() =>
+      useRetryFromFailurePanel({
+        navigate,
+        executionId: 'exec-123',
+        historyCardOpen: false,
+        closeApprovalPanel,
+      })
+    )
+
+    act(() => result.current.open(null))
+
+    expect(result.current.isOpen).toBe(true)
+    expect(closeApprovalPanel).toHaveBeenCalledOnce()
+
+    act(() => result.current.close())
+
+    expect(result.current.isOpen).toBe(false)
+  })
+
   it('closes the history panel before opening retry review', () => {
     const navigate = vi.fn() as unknown as ReturnType<typeof useNavigate>
     const { result } = renderHook(() =>

@@ -20,7 +20,7 @@ export function useRetryFromFailurePanel({
   const [isOpen, setIsOpen] = useState(false)
   const triggerRef = useRef<HTMLElement | null>(null)
 
-  const open = (trigger: HTMLElement) => {
+  const open = (trigger: HTMLElement | null) => {
     triggerRef.current = trigger
     closeApprovalPanel()
     if (historyCardOpen) {
