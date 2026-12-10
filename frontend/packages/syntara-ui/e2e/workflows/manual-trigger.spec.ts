@@ -19,12 +19,14 @@
  */
 
 import { test, expect, toAppUrl } from '../fixtures'
-import { addManualTrigger, addScriptStep } from '../helpers/v2-steps'
-import { buildUniqueName, deleteWorkflow, selectProjectIfRequired } from '../helpers/workflows'
+import { addManualTrigger, addPythonScriptStep } from '../helpers/v2-steps'
+import { buildUniqueName, deleteWorkflow, layoutCanvas, selectProjectIfRequired } from '../helpers/workflows'
 import { ensureProject } from '../utils/api'
 
 test.describe('Manual Trigger', () => {
   test('creates workflow with manual trigger and verifies canvas display', async ({ app }) => {
+    // Real-backend run + canvas polls exceed default 60s; Konflux does not set CI=true (no retries).
+    test.setTimeout(240_000)
     const workflowName = buildUniqueName('e2e-manual')
 
     await ensureProject(app)
@@ -32,7 +34,7 @@ test.describe('Manual Trigger', () => {
 
     try {
       await addManualTrigger(app, 'Start workflow')
-      await addScriptStep(app, 'Process data', 'print("processing")')
+      await addPythonScriptStep(app, 'Process data', 'print("processing")')
 
       await selectProjectIfRequired(app)
       await app.getByPlaceholder('Workflow name').fill(workflowName)
@@ -50,31 +52,28 @@ test.describe('Manual Trigger', () => {
       // Wait for builder to load
       await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
-      // Click Layout to position nodes within the viewport so both are visible
-      const layoutButton = app.getByRole('button', { name: 'Reset layout', exact: true })
-      await expect(layoutButton).toBeVisible({ timeout: 10_000 })
-      await layoutButton.click()
-      await app
-        .locator('[role="group"][aria-roledescription="node"]')
-        .filter({ hasText: 'Start workflow' })
-        .waitFor({ state: 'visible', timeout: 5_000 })
-
-      // Verify both nodes are visible on the canvas after reopening
       const triggerNode = app
         .locator('[role="group"][aria-roledescription="node"]')
         .filter({ hasText: 'Start workflow' })
       const scriptNode = app.locator('[role="group"][aria-roledescription="node"]').filter({ hasText: 'Process data' })
 
-      await expect(triggerNode).toBeVisible({ timeout: 15_000 })
-      await expect(scriptNode).toBeVisible({ timeout: 15_000 })
+      // Konflux does not set CI=true; use merge_group-style budgets (see test.setTimeout above).
+      const loadRetryTimeoutMs = 90_000
 
-      // Verify the edge connection exists between the nodes (SVG path; see builder.spec.ts).
+      // Reset layout + fit view; edges are SVG paths only (no aria-roledescription="edge" in React Flow).
       await expect(async () => {
+        await layoutCanvas(app)
+        await expect(triggerNode).toBeVisible({ timeout: 15_000 })
+        await expect(scriptNode).toBeVisible()
+
+        const edgePathCount = await app.locator('svg g.react-flow__edge path').count()
+        expect(edgePathCount).toBeGreaterThanOrEqual(1)
+
         const pathData = await app.evaluate(
           () => document.querySelector('svg g.react-flow__edge path')?.getAttribute('d') ?? null
         )
         expect(pathData).toMatch(/^M/)
-      }).toPass({ timeout: 15_000 })
+      }).toPass({ timeout: loadRetryTimeoutMs, intervals: [500, 1_000, 2_000] })
 
       // Test the full end-to-end journey: now run the workflow from the canvas
       const runButton = app.getByRole('button', { name: 'Run' })
@@ -89,12 +88,12 @@ test.describe('Manual Trigger', () => {
       await dialog.getByRole('button', { name: /Run now|Save and run/ }).click()
       await expect(dialog).not.toBeVisible()
 
-      // Verify the run details panel appears after execution starts
-      await expect(app.getByRole('heading', { name: 'Run details' })).toBeVisible({ timeout: 30_000 })
-
-      // Trigger completed successfully. do not require the script node's badge;
-      // see file header note.
-      await expect(triggerNode.getByRole('img', { name: 'Success' })).toBeVisible({ timeout: 60_000 })
+      // Run details and trigger Success badges arrive over WebSocket; poll like canvas edges.
+      await expect(async () => {
+        await expect(app.getByRole('heading', { name: 'Run details' })).toBeVisible({ timeout: 15_000 })
+        // Trigger completed successfully. do not require the script node's badge; see file header.
+        await expect(triggerNode.getByRole('img', { name: 'Success' })).toBeVisible({ timeout: 15_000 })
+      }).toPass({ timeout: loadRetryTimeoutMs, intervals: [500, 1_000, 2_000] })
     } finally {
       await deleteWorkflow(app, workflowName)
     }

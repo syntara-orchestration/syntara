@@ -56,8 +56,7 @@ export function useBuilderWorkflowLifecycle(options: {
 
   const hasLoadedRef = useRef(false)
   const loadGenerationRef = useRef(0)
-  /** Start null so the first mount after leaving the builder always clears stale store data. */
-  const prevWorkflowIdRef = useRef<string | null>(null)
+  const prevWorkflowIdRef = useRef(workflowId)
   const hasInitedNewWorkflowRef = useRef(false)
   const hasAppliedDefaultNameRef = useRef(false)
   const hasRefetchedWorkflowsOnceRef = useRef(false)
@@ -83,7 +82,7 @@ export function useBuilderWorkflowLifecycle(options: {
       const resources = workflowsListResources ?? []
       const defaultName = getNextDefaultWorkflowName(resources)
       const newWorkflow: WorkflowDefinition = {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: defaultName,
         description: 'New workflow',
         workflow: {

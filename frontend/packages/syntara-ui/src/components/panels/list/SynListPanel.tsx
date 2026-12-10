@@ -88,10 +88,8 @@ export type SynListPanelViewProps = {
    */
   toolbar?: ReactNode
   /**
-   * Background refetch in progress. Wire to TanStack Query's `query.isFetching`.
-   *
-   * The toolbar is disabled only while fetching and the table is not yet shown (empty/error);
-   * during a background refetch with data on screen, filters stay interactive.
+   * Background refetch in progress — disables toolbar interaction while the body (the table)
+   * continues to render. Wire to TanStack Query's `query.isFetching`.
    *
    * Consumers should swap `<Tbody>` for `<SynListPanelSkeletonTbody>` when this is true so rows
    * animate while the fresh data loads. Do NOT use this for the initial load — use `isPending`.
@@ -152,17 +150,16 @@ export function SynListPanelView({
 }: SynListPanelViewProps) {
   const showBody = !isPending && !error && !isEmpty
   const tabCtx = useSynListPanelTabContext()
-  const disableToolbar = Boolean(isFetching && !showBody)
 
   const content = (
     <>
       {!isPending && toolbar && (
         <StackItem>
           <fieldset
-            disabled={disableToolbar}
-            className={disableToolbar ? `${styles.toolbarFieldset} ${styles.toolbarDisabled}` : styles.toolbarFieldset}
+            disabled={isFetching}
+            className={isFetching ? `${styles.toolbarFieldset} ${styles.toolbarDisabled}` : styles.toolbarFieldset}
           >
-            {disableToolbar && <legend className="pf-v6-u-screen-reader">Filters — loading</legend>}
+            {isFetching && <legend className="pf-v6-u-screen-reader">Filters — loading</legend>}
             {toolbar}
           </fieldset>
         </StackItem>

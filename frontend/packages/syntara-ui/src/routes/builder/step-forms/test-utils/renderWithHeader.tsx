@@ -16,8 +16,7 @@ import type { ReactElement, ReactNode } from 'react'
  * renderWithHeader(<MyForm onSubmit={mockOnSubmit} />)
  * ```
  */
-export function renderWithHeader(ui: ReactElement, options?: { formId?: string }) {
-  const formId = options?.formId ?? 'action-step-form'
+export function renderWithHeader(ui: ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -34,7 +33,7 @@ export function renderWithHeader(ui: ReactElement, options?: { formId?: string }
         {cloneElement(ui as ReactElement<{ onHeaderContentChange?: (content: ReactNode | null) => void }>, {
           onHeaderContentChange: setHeaderContent,
         })}
-        <button type="submit" form={formId}>
+        <button type="submit" form="action-step-form">
           Submit
         </button>
       </QueryClientProvider>

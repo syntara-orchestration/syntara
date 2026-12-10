@@ -15,11 +15,7 @@ vi.mock('../../hooks/useCanI', () => ({
 }))
 
 vi.mock('../../components/SynLink', () => ({
-  SynLink: ({ to, variant, children }: { to: string; variant?: string; children: ReactNode }) => (
-    <a href={to} data-variant={variant}>
-      {children}
-    </a>
-  ),
+  SynLink: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
 }))
 
 vi.mock('../../client', () => ({
@@ -116,11 +112,9 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
+          editorTo="/workflow-builder/wf-456"
           onCopyToEditor={() => {}}
           isCancellable={false}
           executionId="exec-123"
@@ -128,7 +122,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
         />
       </QueryClientProvider>
     )
-    expect(screen.queryByRole('link', { name: 'Back to editor' })).not.toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
   })
 
@@ -147,9 +140,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -165,34 +155,8 @@ describe('ExecutionDetailPageHeaderParts', () => {
 
     expect(screen.getByRole('button', { name: 'Copy to editor' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/workflow-builder/wf-456')
-    expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('data-variant', 'primary')
     expect(screen.getByRole('button', { name: 'Run history' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry run' })).not.toBeInTheDocument()
-  })
-
-  it('uses the secondary Back to editor link when the form prompt strip is visible', () => {
-    const queryClient = new QueryClient()
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ExecutionDetailHeaderToolbar
-          showApprovalActionStrip={false}
-          isApprovalLoading={false}
-          onReviewClick={() => {}}
-          showFormPromptActionStrip
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
-          historyCardOpen={false}
-          onToggleHistory={() => {}}
-          editorTo="/workflow-builder/wf-456"
-          onCopyToEditor={() => {}}
-          isCancellable={false}
-          executionId="exec-123"
-          execution={undefined}
-        />
-      </QueryClientProvider>
-    )
-
-    expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('data-variant', 'secondary')
   })
 
   it('keeps the cancel action visible while retry mode is active', () => {
@@ -210,9 +174,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -243,9 +204,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -267,9 +225,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -291,9 +246,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -331,9 +283,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={true}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -362,9 +311,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={true}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={true}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -378,7 +324,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
     expect(screen.getByRole('button', { name: 'Cancel run' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Review/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('href', '/workflow-builder/wf-456')
-    expect(screen.getByRole('link', { name: 'Back to editor' })).toHaveAttribute('data-variant', 'secondary')
   })
 
   it('renders copy to editor button', () => {
@@ -389,9 +334,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -415,9 +357,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -448,9 +387,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -482,9 +418,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -530,9 +463,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -573,9 +503,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"
@@ -606,9 +533,6 @@ describe('ExecutionDetailPageHeaderParts', () => {
           showApprovalActionStrip={false}
           isApprovalLoading={false}
           onReviewClick={() => {}}
-          showFormPromptActionStrip={false}
-          isFormPromptLoading={false}
-          onRespondClick={() => {}}
           historyCardOpen={false}
           onToggleHistory={() => {}}
           editorTo="/workflow-builder/wf-456"

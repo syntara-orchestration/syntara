@@ -73,8 +73,6 @@ export async function createPersona(app: Page, name: string, actions: string[]):
   const user = await createUserViaApi(app, {
     username: name,
     password: E2E_TEST_PASSWORD,
-    // Avoid default `users` + project-user on default project (grants approval/form_prompt read).
-    groupNames: [],
   })
   if (!user) throw new Error(`Failed to create user for persona "${name}"`)
 
@@ -430,7 +428,7 @@ export async function tryCreateWorkflow(
       name,
       project_id: projectId,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers: [{ id: 'trigger_1', type: 'manual_trigger', parameters: {} }],
         nodes: [],
@@ -539,7 +537,7 @@ export async function createWorkflowApi(
       name,
       project_id: projectId,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers: [{ id: 'trigger_1', type: 'manual_trigger', parameters: {} }],
         nodes: [],

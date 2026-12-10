@@ -38,13 +38,8 @@ export const activityStatusDisplayLabels: Record<ActivityStatus, string> = {
 
 /** User-visible activity status text (badges, list row aria-labels). */
 export function getActivityStatusDisplayLabel(status: ActivityStatus, nodeType?: string): string {
-  if (status === 'waiting') {
-    if (nodeType === ActivityTypeEnum.FORM_PROMPT) {
-      return 'Waiting for input'
-    }
-    if (nodeType === ActivityTypeEnum.WAIT) {
-      return 'Running'
-    }
+  if (nodeType === ActivityTypeEnum.WAIT && status === 'waiting') {
+    return 'Running'
   }
   return activityStatusDisplayLabels[status] ?? capitalize(status)
 }

@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from temporalio.api.enums.v1 import IndexedValueType
-from temporalio.client import ScheduleAlreadyRunningError, ScheduleOverlapPolicy
+from temporalio.client import ScheduleAlreadyRunningError, ScheduleOverlapPolicy, ScheduleState
 from temporalio.common import TypedSearchAttributes
 from temporalio.service import RPCError, RPCStatusCode
 
@@ -53,7 +53,7 @@ def _make_workflow_definition(
 ) -> dict[str, Any]:
     """Build a minimal workflow definition with trigger nodes."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test-workflow",
         "triggers": triggers or [],
         "nodes": [],
@@ -254,7 +254,6 @@ class TestSyncScheduledTriggers:
             triggers=[
                 {"id": "trigger_1", "type": "manual_trigger", "parameters": {}},
                 {"id": "trigger_2", "type": "webhook_trigger", "parameters": {"webhook_path": "test"}},
-                {"id": "trigger_3", "type": "form_trigger", "parameters": {}},
             ]
         )
 
@@ -1300,14 +1299,12 @@ class TestGetSharedClient:
             patch("syntara.workflows.services.scheduled_trigger_service._CONNECT_TIMEOUT_SECONDS", 0.05),
         ):
             try:
-                waiter = asyncio.create_task(_mod._get_shared_client())
-                await asyncio.wait_for(connect_started.wait(), timeout=2.0)
-                assert await asyncio.wait_for(waiter, timeout=2.0) is None
+                assert await asyncio.wait_for(_mod._get_shared_client(), timeout=1.0) is None
                 in_flight = _mod._connect_task
                 assert in_flight is not None
                 assert not in_flight.cancelled()
                 allow_connect.set()
-                assert await asyncio.wait_for(in_flight, timeout=2.0) is client
+                assert await asyncio.wait_for(in_flight, timeout=1.0) is client
                 assert _mod._cached_client is client
                 assert await _mod._get_shared_client() is client
             finally:
@@ -1503,6 +1500,36 @@ class TestCreateSchedule:
 
         assert schedule_id == "orchestrator-sched-wf-123-trigger_1"
         client.create_schedule.assert_called_once()
+
+    async def test_writes_a_running_schedule_by_default(self) -> None:
+        """Without a state, the schedule is written as not paused."""
+        client = _make_mock_client(search_attr_available=True)
+        service = ScheduledTriggerService(temporal_client=client)
+
+        await service.create_schedule(
+            workflow_id="wf-123",
+            trigger_node_id="trigger_1",
+            config={"schedule_type": "cron", "cron": "0 9 * * *"},
+        )
+
+        written = client.create_schedule.call_args.args[1]
+        assert written.state.paused is False
+
+    async def test_writes_the_given_state(self) -> None:
+        """A given state, such as an existing schedule's pause, is written unchanged."""
+        client = _make_mock_client(search_attr_available=True)
+        service = ScheduledTriggerService(temporal_client=client)
+        state = ScheduleState(paused=True, note="paused to reduce load")
+
+        await service.create_schedule(
+            workflow_id="wf-123",
+            trigger_node_id="trigger_1",
+            config={"schedule_type": "cron", "cron": "0 9 * * *"},
+            state=state,
+        )
+
+        written = client.create_schedule.call_args.args[1]
+        assert written.state is state
 
     async def test_temporal_unavailable_raises_runtime_error(self) -> None:
         """Should raise RuntimeError when Temporal client is unavailable."""

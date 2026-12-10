@@ -42,7 +42,7 @@ export async function waitForUIReady(page: Page) {
 /**
  * Click the "Reset layout" button to trigger an auto-layout of the canvas.
  * Uses explicit `toBeVisible()` to ride out any layout animations still settling
- * from a previous call (e.g. after addScriptStep).
+ * from a previous call (e.g. after addPythonScriptStep).
  *
  * Use this when you only need nodes repositioned after adding steps. Use
  * {@link layoutCanvas} when tests must also fit the viewport (typical in CI) before
@@ -56,6 +56,15 @@ export async function triggerLayout(page: Page) {
 }
 
 export { clickNode, clickStep, layoutCanvas } from './canvas-interaction'
+
+/** Confirms the builder canvas "Delete step?" dialog after choosing Delete from a step kebab menu. */
+export async function confirmWorkflowStepDeleteDialog(page: Page) {
+  const deleteDialog = page.getByRole('dialog')
+  await expect(deleteDialog).toBeVisible()
+  await expect(deleteDialog.getByRole('heading', { name: /Delete step\?/ })).toBeVisible()
+  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(deleteDialog).not.toBeVisible()
+}
 
 export async function closeStepEditorPanel(page: Page) {
   // The step editor cancel button has different aria-labels depending on mode:
@@ -519,7 +528,7 @@ export async function createBasicWorkflow(page: Page, workflowName: string, acti
   await ensureProject(page)
 
   await page.goto(toAppUrl('/workflow-builder/new'))
-  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   // Add manual trigger
   await page.getByRole('button', { name: 'Manual trigger' }).click()
@@ -529,7 +538,7 @@ export async function createBasicWorkflow(page: Page, workflowName: string, acti
   // Add a connected action step
   const panel = await clickAddConnectedStep(page)
   await panel.getByRole('button', { name: 'Action', exact: true }).click()
-  await panel.getByRole('button', { name: 'Script', exact: true }).click()
+  await panel.getByRole('button', { name: 'Python Script', exact: true }).click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill(actionName)
   await fillCodeEditor(page, { value: 'print("hello")' })
   await page.getByRole('button', { name: 'Create', exact: true }).click()
@@ -552,8 +561,9 @@ export async function createBasicWorkflow(page: Page, workflowName: string, acti
 export async function startWorkflowWithTrigger(page: Page) {
   await ensureProject(page)
   await page.goto(toAppUrl('/workflow-builder/new'))
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
+
   await selectProjectIfRequired(page)
-  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Manual trigger' }).click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Manual trigger')
@@ -587,7 +597,7 @@ export async function createWorkflowWithTrigger(page: Page, workflowName: string
   await ensureProject(page)
 
   await page.goto(toAppUrl('/workflow-builder/new'))
-  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Manual trigger' }).click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Manual trigger')
@@ -609,7 +619,7 @@ export async function createWorkflowWithTrigger(page: Page, workflowName: string
 /**
  * Add a Script action step to the workflow canvas.
  */
-export async function addScriptStep(page: Page, name: string, code: string) {
+export async function addPythonScriptStep(page: Page, name: string, code: string) {
   const panel = await clickAddConnectedStep(page)
 
   const actionBtn = panel.getByRole('button', { name: 'Action', exact: true })
@@ -623,12 +633,12 @@ export async function addScriptStep(page: Page, name: string, code: string) {
 
   // Wait for panel re-render to complete before clicking Script
   await expect(async () => {
-    const scriptBtn = panel.getByRole('button', { name: 'Script', exact: true })
+    const scriptBtn = panel.getByRole('button', { name: 'Python Script', exact: true })
     await expect(scriptBtn).toBeVisible()
     await expect(scriptBtn).toBeEnabled()
   }).toPass({ timeout: 15000, intervals: [500, 1000] })
 
-  const scriptBtn = panel.getByRole('button', { name: 'Script', exact: true })
+  const scriptBtn = panel.getByRole('button', { name: 'Python Script', exact: true })
   await scriptBtn.click()
 
   await expect(actionHeading).not.toBeVisible({ timeout: 10000 })
@@ -670,7 +680,7 @@ export async function addScriptStep(page: Page, name: string, code: string) {
  * Add a Script action step WITHOUT auto-connecting it (uses "Add step" instead of "Add connected step").
  * Useful for testing manual edge creation.
  */
-export async function addScriptStepUnconnected(page: Page, name: string, code: string) {
+export async function addPythonScriptStepUnconnected(page: Page, name: string, code: string) {
   // Wait for any existing panel to close and network to settle
   const panel = addStepPanel(page)
   await expect(panel).toHaveCount(0, { timeout: 10000 })
@@ -688,7 +698,7 @@ export async function addScriptStepUnconnected(page: Page, name: string, code: s
     const actionBtn = panel.getByRole('button', { name: 'Action', exact: true })
     await expect(actionBtn).toBeVisible()
     await actionBtn.click()
-    const scriptBtn = panel.getByRole('button', { name: 'Script', exact: true })
+    const scriptBtn = panel.getByRole('button', { name: 'Python Script', exact: true })
     await expect(scriptBtn).toBeVisible()
     await scriptBtn.click()
     const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })
@@ -734,7 +744,7 @@ export async function verifyStepVisible(page: Page, stepName: string) {
 export async function navigateToApiActionForm(page: Page) {
   await ensureProject(page)
   await page.goto(toAppUrl('/workflow-builder/new'))
-  await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   await selectProjectIfRequired(page)
 

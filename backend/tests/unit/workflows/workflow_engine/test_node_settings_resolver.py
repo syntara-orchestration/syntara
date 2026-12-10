@@ -1,7 +1,5 @@
 """Tests for node_settings_resolver pure functions."""
 
-import pytest
-
 from syntara.settings.catalog import SETTINGS_CATALOG
 from syntara.workflow_core.graph import ActivityNode
 from syntara.workflow_runtime.engines.temporal.constants import DEFAULT_MAX_OUTPUT_BYTES
@@ -24,7 +22,7 @@ def test_resolve_retry_policy_inline_fallbacks_match_catalog_defaults() -> None:
     catalog entries. If a catalog default is changed without updating the inline
     fallback (or vice versa), this test fails.
     """
-    node = ActivityNode(node_id="n", node_type="script", parameters={})
+    node = ActivityNode(node_id="n", node_type="script_python", parameters={})
 
     result_inline = resolve_retry_policy(node, {})
     result_catalog = resolve_retry_policy(node, _catalog_defaults())
@@ -38,14 +36,14 @@ def test_resolve_retry_policy_inline_fallbacks_match_catalog_defaults() -> None:
 
 def test_resolve_max_output_bytes_from_catalog() -> None:
     """Catalog value (KB) is converted to bytes."""
-    node = ActivityNode(node_id="n", node_type="script", parameters={})
+    node = ActivityNode(node_id="n", node_type="script_python", parameters={})
     result = resolve_max_output_bytes(node, {"workflow_engine.script_max_output_kb": 512})
     assert result == 512 * 1024
 
 
 def test_resolve_max_output_bytes_fallback() -> None:
     """Default is used when no catalog value is present."""
-    node = ActivityNode(node_id="n", node_type="script", parameters={})
+    node = ActivityNode(node_id="n", node_type="script_python", parameters={})
     result = resolve_max_output_bytes(node, {})
     assert result == DEFAULT_MAX_OUTPUT_BYTES
 
@@ -55,41 +53,3 @@ def test_resolve_max_output_bytes_non_script_node() -> None:
     node = ActivityNode(node_id="n", node_type="http_request", parameters={})
     result = resolve_max_output_bytes(node, {"workflow_engine.script_max_output_kb": 512})
     assert result == DEFAULT_MAX_OUTPUT_BYTES
-
-
-def test_resolve_form_prompt_response_window_from_node() -> None:
-    """Node parameter value is used when present."""
-    from syntara.workflow_runtime.engines.temporal.node_settings_resolver import resolve_form_prompt_response_window
-
-    node = ActivityNode(node_id="n", node_type="form_prompt", parameters={"response_window": 7200})
-    result = resolve_form_prompt_response_window(node, {})
-    assert result == 7200
-
-
-def test_resolve_form_prompt_response_window_from_catalog() -> None:
-    """Catalog value is used when node value is absent."""
-    from syntara.workflow_runtime.engines.temporal.node_settings_resolver import resolve_form_prompt_response_window
-
-    node = ActivityNode(node_id="n", node_type="form_prompt", parameters={})
-    result = resolve_form_prompt_response_window(node, {"workflow_engine.form_prompt_response_window_seconds": 3600})
-    assert result == 3600
-
-
-def test_resolve_form_prompt_response_window_fallback() -> None:
-    """Falls back to 86400 when no catalog value."""
-    from syntara.workflow_runtime.engines.temporal.node_settings_resolver import resolve_form_prompt_response_window
-
-    node = ActivityNode(node_id="n", node_type="form_prompt", parameters={})
-    result = resolve_form_prompt_response_window(node, {})
-    assert result == 86400
-
-
-def test_resolve_form_prompt_response_window_non_integer_raises() -> None:
-    """Non-integer response_window raises ConfigError."""
-    from temporalio.exceptions import ApplicationError
-
-    from syntara.workflow_runtime.engines.temporal.node_settings_resolver import resolve_form_prompt_response_window
-
-    node = ActivityNode(node_id="n", node_type="form_prompt", parameters={"response_window": "not_an_int"})
-    with pytest.raises(ApplicationError, match="ConfigError"):
-        resolve_form_prompt_response_window(node, {})

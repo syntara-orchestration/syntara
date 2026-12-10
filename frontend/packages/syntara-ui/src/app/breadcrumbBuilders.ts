@@ -4,7 +4,8 @@ import type { AppBreadcrumbItem } from './breadcrumbs/appBreadcrumbItem'
 const LABEL_ACCESS_MANAGEMENT = 'Access management'
 const LABEL_IDENTITY_PROVIDERS = 'Identity providers'
 const LABEL_CONFIGURATION = 'Configuration'
-const LABEL_TASKS = 'Tasks'
+const LABEL_APPROVALS = 'Approvals'
+const LABEL_EXECUTION_PLANE = 'Execution Plane'
 
 function crumbAccessManagement(): AppBreadcrumbItem {
   return { label: LABEL_ACCESS_MANAGEMENT, href: AppRoute.AccessManagement.Root }
@@ -42,12 +43,13 @@ function crumbSettings(): AppBreadcrumbItem {
   return { label: 'Settings', href: AppRoute.SystemAdministration.Settings }
 }
 
-function crumbTasks(): AppBreadcrumbItem {
-  return { label: LABEL_TASKS, href: `${AppRoute.Tasks.Root}/approvals` }
+function crumbApprovals(): AppBreadcrumbItem {
+  return { label: LABEL_APPROVALS, href: AppRoute.Approvals.Root }
 }
 
-function crumbApprovals(): AppBreadcrumbItem {
-  return crumbTasks()
+/** Section label only — there is no separate Execution Plane hub page. */
+function crumbExecutionPlane(): AppBreadcrumbItem {
+  return { label: LABEL_EXECUTION_PLANE, href: AppRoute.ExecutionPlane.Root }
 }
 
 function projectDetailTabLabel(tab: string): string {
@@ -161,9 +163,20 @@ export function breadcrumbsApprovalsPage(currentLabel: string): AppBreadcrumbIte
   return [crumbApprovals(), { label: currentLabel }]
 }
 
-export function breadcrumbsTasksTab(tab: 'approvals' | 'form-responses'): AppBreadcrumbItem[] {
-  const tabLabel = tab === 'form-responses' ? 'Form responses' : 'Approvals'
-  return [crumbTasks(), { label: tabLabel }]
+export function breadcrumbsExecutionTargetDetail(targetName: string): AppBreadcrumbItem[] {
+  return [crumbExecutionPlane(), { label: targetName }]
+}
+
+export function breadcrumbsExecutionTargetDetailEarlyShell(): AppBreadcrumbItem[] {
+  return [crumbExecutionPlane(), { label: 'Execution target details' }]
+}
+
+export function breadcrumbsConfigureExecutionTarget(): AppBreadcrumbItem[] {
+  return [crumbExecutionPlane(), { label: 'Configure execution target' }]
+}
+
+export function breadcrumbsEditExecutionTarget(targetName: string, detailPath: string): AppBreadcrumbItem[] {
+  return [crumbExecutionPlane(), { label: targetName, href: detailPath }, { label: 'Edit execution target' }]
 }
 
 export function breadcrumbsUserFormLoading(currentLabel: string): AppBreadcrumbItem[] {

@@ -17,7 +17,6 @@ tests/
 │   ├── auth/
 │   ├── authz/
 │   ├── credentials/
-│   ├── forms/
 │   ├── integrations/
 │   ├── service_accounts/
 │   ├── settings/
@@ -34,7 +33,6 @@ tests/
 │   ├── core/            # Includes auth/, cache/, database/, websocket/, workers/
 │   ├── credentials/     # Credentials tests
 │   ├── files/           # Includes document_conversion/
-│   ├── forms/           # Form prompt API, persistence, and authorization tests
 │   ├── integrations/    # Integration tests
 │   ├── invocations/     # Invocation tests (includes contract tests)
 │   ├── metrics/         # Metrics tests
@@ -58,7 +56,6 @@ tests/
     ├── core/                # Includes auth/, cache/, config/, database/, lib/, logging/, models/, router/, services/, utils/, websocket/, workers/
     ├── credentials/         # Includes audit/, cli/, lib/, services/
     ├── files/               # Includes audit/, document_conversion/, models/, retrievers/, validators/
-    ├── forms/               # Includes audit/, clients/, models/, services/, validators/
     ├── identity_providers/  # Includes audit/, models/, services/
     ├── integrations/        # Includes models/, services/
     ├── invocations/         # Includes audit/, models/, services/

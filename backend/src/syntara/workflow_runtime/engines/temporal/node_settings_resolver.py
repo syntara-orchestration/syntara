@@ -24,11 +24,11 @@ from syntara.workflow_runtime.engines.temporal.constants import (
 )
 
 # Maps executor node type to its catalog setting key for timeout.
-# Approval, form_prompt, and converge are excluded — they use dedicated parameters
-# fields (decision_window, response_window, and wait_duration) resolved by their
-# own functions below.
+# Approval and converge are excluded — they use dedicated parameters fields
+# (decision_window and wait_duration) resolved by their own functions below.
 _TIMEOUT_CATALOG_KEYS: dict[str, str] = {
-    NodeType.SCRIPT: "workflow_engine.script_timeout_seconds",
+    NodeType.SCRIPT_PYTHON: "workflow_engine.script_timeout_seconds",
+    NodeType.SCRIPT_BASH: "workflow_engine.script_timeout_seconds",
     NodeType.HTTP_REQUEST: "workflow_engine.http_request_timeout_seconds",
     NodeType.AAP_JOB_TEMPLATE: "workflow_engine.aap_timeout_seconds",
     NodeType.AAP_WORKFLOW_JOB_TEMPLATE: "workflow_engine.aap_timeout_seconds",
@@ -36,7 +36,8 @@ _TIMEOUT_CATALOG_KEYS: dict[str, str] = {
 }
 
 _MAX_OUTPUT_CATALOG_KEYS: dict[str, str] = {
-    NodeType.SCRIPT: "workflow_engine.script_max_output_kb",
+    NodeType.SCRIPT_PYTHON: "workflow_engine.script_max_output_kb",
+    NodeType.SCRIPT_BASH: "workflow_engine.script_max_output_kb",
 }
 
 _BYTES_PER_KB = 1024
@@ -71,17 +72,6 @@ def resolve_decision_window(node: ActivityNode, runtime_settings: dict[str, Any]
     if node_value is not None:
         return _require_int(node.id, "decision_window", node_value)
     return int(runtime_settings.get("workflow_engine.approval_decision_window_seconds", 86400))
-
-
-def resolve_form_prompt_response_window(node: ActivityNode, runtime_settings: dict[str, Any]) -> int:
-    """Return the response window (seconds) for a form prompt node.
-
-    Resolution: node.parameters.response_window → workflow_engine.form_prompt_response_window_seconds catalog value.
-    """
-    node_value = node.parameters.get("response_window")
-    if node_value is not None:
-        return _require_int(node.id, "response_window", node_value)
-    return int(runtime_settings.get("workflow_engine.form_prompt_response_window_seconds", 86400))
 
 
 def resolve_wait_duration(node: ActivityNode, runtime_settings: dict[str, Any]) -> int:

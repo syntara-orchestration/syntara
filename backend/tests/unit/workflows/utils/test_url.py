@@ -48,6 +48,7 @@ def test_get_api_base_url_constructs_from_host_port(monkeypatch: pytest.MonkeyPa
     # Set specific host and port
     monkeypatch.setenv("APP_SERVER_HOST", "localhost")
     monkeypatch.setenv("APP_SERVER_PORT", "8000")
+    monkeypatch.setenv("APP_S2S_TLS_ENABLED", "false")
 
     url = get_api_base_url()
 
@@ -63,6 +64,7 @@ def test_get_api_base_url_handles_0_0_0_0(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.delenv("APP_WORKFLOW_BASE_URL", raising=False)
     monkeypatch.setenv("APP_SERVER_HOST", "0.0.0.0")  # noqa: S104
     monkeypatch.setenv("APP_SERVER_PORT", "8000")
+    monkeypatch.setenv("APP_S2S_TLS_ENABLED", "false")
 
     url = get_api_base_url()
 

@@ -1,4 +1,3 @@
-import { ActivityTypeEnum, FormFieldTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,22 +7,25 @@ import type { UpstreamStepInfo } from './hooks/useUpstreamSteps'
 import { InputStepContent, InputPanelStepSection } from './InputStepContent'
 import { getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
 
-// Keep the real enums (effectiveOutputSchema needs them) and stub only the output schema lookup
-vi.mock('@syntara/contracts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@syntara/contracts')>()
-  return {
-    ...actual,
-    getNodeOutputSchema: vi.fn((type: string) => {
-      if (type === 'script') {
-        return [
-          { name: 'stdout', type: 'string', description: 'Standard output' },
-          { name: 'return_code', type: 'number', description: 'Exit code' },
-        ]
+// Mock the getNodeOutputSchema function
+vi.mock('@syntara/contracts', () => ({
+  getNodeOutputSchema: vi.fn((type: string) => {
+    if (type === 'script_python' || type === 'script_bash') {
+      return {
+        stdout: { type: 'string' },
+        return_code: { type: 'number' },
       }
-      return actual.getNodeOutputSchema(type)
-    }),
-  }
-})
+    }
+    return null
+  }),
+  TriggerTypeEnum: {
+    MANUAL_TRIGGER: 'manual_trigger',
+    SCHEDULED: 'scheduled',
+    EVENT: 'event',
+    WEBHOOK_TRIGGER: 'webhook_trigger',
+    EDA_TRIGGER: 'eda_trigger',
+  },
+}))
 
 // Mock the view components
 vi.mock('./InputEmptyState', () => ({
@@ -33,50 +35,29 @@ vi.mock('./InputEmptyState', () => ({
 }))
 
 vi.mock('./views/InputSchemaPreview', () => ({
-  InputSchemaPreview: ({
-    fields,
-    nodeId,
-  }: {
-    fields: { name: string; children?: { name: string }[] }[]
-    nodeId: string
-  }) => (
+  InputSchemaPreview: ({ fields, nodeId }: { fields: Record<string, unknown>; nodeId: string }) => (
     <div data-testid="input-schema-preview">
-      Schema preview for {nodeId} with {fields.length} fields
-      <span data-testid="preview-children">
-        {fields.flatMap((field) => field.children?.map((child) => `${field.name}.${child.name}`) ?? []).join(',')}
-      </span>
+      Schema preview for {nodeId} with {Object.keys(fields).length} fields
     </div>
   ),
 }))
 
 vi.mock('./views/InputSchemaView', () => ({
-  InputSchemaView: ({
-    data,
-    nodeId,
-    searchTerm,
-  }: {
-    data: Record<string, unknown>
-    nodeId: string
-    searchTerm: string
-  }) => (
+  InputSchemaView: ({ nodeId, searchTerm }: { nodeId: string; searchTerm: string }) => (
     <div data-testid="input-schema-view">
-      Schema view for {nodeId} (search: {searchTerm || 'none'}){JSON.stringify(data)}
+      Schema view for {nodeId} (search: {searchTerm || 'none'})
     </div>
   ),
 }))
 
 vi.mock('./views/InputTableView', () => ({
-  InputTableView: ({ data, searchTerm }: { data: Record<string, unknown>; searchTerm: string }) => (
-    <div data-testid="input-table-view">
-      Table view (search: {searchTerm || 'none'}) {JSON.stringify(data)}
-    </div>
+  InputTableView: ({ searchTerm }: { searchTerm: string }) => (
+    <div data-testid="input-table-view">Table view (search: {searchTerm || 'none'})</div>
   ),
 }))
 
 vi.mock('./views/InputJsonView', () => ({
-  InputJsonView: ({ data }: { data: Record<string, unknown> }) => (
-    <div data-testid="input-json-view">JSON view {JSON.stringify(data)}</div>
-  ),
+  InputJsonView: () => <div data-testid="input-json-view">JSON view</div>,
 }))
 
 vi.mock('./utils/triggerSchemaUtils', () => ({
@@ -86,7 +67,7 @@ vi.mock('./utils/triggerSchemaUtils', () => ({
 const mockUpstreamNode: UpstreamStepInfo = {
   id: 'upstream-1',
   name: 'Previous Step',
-  type: 'script',
+  type: 'script_python',
 }
 
 const mockTriggerNode: UpstreamStepInfo = {
@@ -263,159 +244,12 @@ describe('InputStepContent', () => {
       )
 
       expect(screen.getByTestId('input-json-view')).toBeInTheDocument()
-      expect(screen.getByTestId('input-json-view')).toHaveTextContent(/^JSON view/)
+      expect(screen.getByText('JSON view')).toBeInTheDocument()
     })
-  })
-
-  describe('configured form outputs without execution data', () => {
-    const form_definition = {
-      fields: [
-        { type: 'text', value_name: 'email', label: 'Email' },
-        { type: 'number', value_name: 'age', label: 'Age' },
-      ],
-    }
-
-    it('previews configured fields of an upstream form prompt under its actual node id', () => {
-      render(
-        <InputStepContent
-          upstreamNode={{ id: 'prompt-1', name: 'Ask', type: 'form_prompt', parameters: { form_definition } }}
-          hasData={false}
-          mergedExecutionData={null}
-          triggers={undefined}
-          activeView="schema"
-          searchTerm=""
-        />
-      )
-
-      expect(screen.getByText(/Schema preview for prompt-1/)).toBeInTheDocument()
-      expect(screen.getByTestId('preview-children')).toHaveTextContent('response_data.email,response_data.age')
-    })
-
-    it('previews configured fields of an upstream form trigger under the trigger alias', () => {
-      render(
-        <InputStepContent
-          upstreamNode={{ id: 'form-trigger-id', name: 'Form', type: 'form_trigger', parameters: { form_definition } }}
-          hasData={false}
-          mergedExecutionData={null}
-          triggers={undefined}
-          activeView="schema"
-          searchTerm=""
-        />
-      )
-
-      expect(screen.getByText(/Schema preview for trigger/)).toBeInTheDocument()
-      expect(screen.getByTestId('preview-children')).toHaveTextContent('response_data.email,response_data.age')
-    })
-
-    it('keeps the generic preview when the form definition is invalid', () => {
-      render(
-        <InputStepContent
-          upstreamNode={{
-            id: 'prompt-1',
-            name: 'Ask',
-            type: 'form_prompt',
-            parameters: { form_definition: { fields: [] } },
-          }}
-          hasData={false}
-          mergedExecutionData={null}
-          triggers={undefined}
-          activeView="schema"
-          searchTerm=""
-        />
-      )
-
-      expect(screen.getByTestId('input-schema-preview')).toBeInTheDocument()
-      expect(screen.getByTestId('preview-children')).toBeEmptyDOMElement()
-    })
-
-    it('shows real execution data instead of the expected form fields when data exists', () => {
-      render(
-        <InputStepContent
-          upstreamNode={{ id: 'prompt-1', name: 'Ask', type: 'form_prompt', parameters: { form_definition } }}
-          hasData={true}
-          mergedExecutionData={{ 'prompt-1': { response_data: { email: 'a@example.com' } } }}
-          triggers={undefined}
-          activeView="schema"
-          searchTerm=""
-        />
-      )
-
-      expect(screen.getByTestId('input-schema-view')).toBeInTheDocument()
-      expect(screen.queryByTestId('input-schema-preview')).not.toBeInTheDocument()
-    })
-  })
-
-  it('orders an upstream form prompt response using its configured fields', () => {
-    const form_definition = {
-      fields: [
-        { type: FormFieldTypeEnum.TEXT, value_name: 'deployment_name', label: 'Deployment' },
-        { type: FormFieldTypeEnum.TEXT, value_name: 'environment', label: 'Environment' },
-        { type: FormFieldTypeEnum.TEXT, value_name: 'id', label: 'ID' },
-      ],
-    }
-
-    render(
-      <InputStepContent
-        upstreamNode={{
-          id: 'prompt-1',
-          name: 'Ask',
-          type: ActivityTypeEnum.FORM_PROMPT,
-          parameters: { form_definition },
-        }}
-        hasData
-        mergedExecutionData={{
-          'prompt-1': {
-            status: 'submitted',
-            response_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
-          },
-        }}
-        triggers={undefined}
-        activeView="json"
-        searchTerm=""
-      />
-    )
-
-    expect(screen.getByTestId('input-json-view')).toHaveTextContent(
-      '{"status":"submitted","response_data":{"deployment_name":"blue","environment":"stage","id":"42"}}'
-    )
-  })
-
-  it('orders an upstream form trigger response_data', () => {
-    const form_definition = {
-      fields: [
-        { type: FormFieldTypeEnum.TEXT, value_name: 'deployment_name', label: 'Deployment' },
-        { type: FormFieldTypeEnum.TEXT, value_name: 'environment', label: 'Environment' },
-        { type: FormFieldTypeEnum.TEXT, value_name: 'id', label: 'ID' },
-      ],
-    }
-
-    render(
-      <InputStepContent
-        upstreamNode={{
-          id: 'form-trigger-id',
-          name: 'Launch',
-          type: TriggerTypeEnum.FORM_TRIGGER,
-          parameters: { form_definition },
-        }}
-        hasData
-        mergedExecutionData={{
-          'form-trigger-id': {
-            response_data: { id: '42', environment: 'stage', deployment_name: 'blue' },
-          },
-        }}
-        triggers={undefined}
-        activeView="json"
-        searchTerm=""
-      />
-    )
-
-    expect(screen.getByTestId('input-json-view')).toHaveTextContent(
-      '{"response_data":{"deployment_name":"blue","environment":"stage","id":"42"}}'
-    )
   })
 
   describe('expressionNodeId computation', () => {
-    it.each(['manual_trigger', 'form_trigger', 'scheduled_trigger', 'event', 'webhook_trigger', 'eda_trigger'])(
+    it.each(['manual_trigger', 'scheduled', 'event', 'webhook_trigger', 'eda_trigger'])(
       'sets expressionNodeId to "trigger" for %s type',
       (type) => {
         render(
@@ -429,7 +263,7 @@ describe('InputStepContent', () => {
           />
         )
 
-        expect(screen.getByTestId('input-schema-view')).toHaveTextContent(/^Schema view for trigger \(search: none\)/)
+        expect(screen.getByText('Schema view for trigger (search: none)')).toBeInTheDocument()
       }
     )
 

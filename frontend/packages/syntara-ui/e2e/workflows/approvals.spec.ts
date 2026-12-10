@@ -7,16 +7,9 @@
  *   run it, find the pending approval in the queue, approve it, verify execution resumes
  */
 import { type Page } from '../fixtures'
-import { test, expect } from '../fixtures'
-import {
-  applyApprovalNameFilter,
-  dismissConnectionBanner,
-  expectApprovalsListPageTitle,
-  getApprovalsBulkToolbar,
-  gotoApprovalsList,
-  navigateToApprovalAndOpen,
-  waitForApprovalsTable,
-} from '../helpers/approvals'
+import { test, expect, toAppUrl } from '../fixtures'
+import { applyApprovalNameFilter, dismissConnectionBanner, navigateToApprovalAndOpen } from '../helpers/approvals'
+import { APP_TITLE } from '../helpers/appTitle'
 import { addApprovalStepWithBranch } from '../helpers/v2-steps'
 import { runWorkflowFromBuilder, waitForExecutionPaused } from '../helpers/workflow-run'
 import { buildUniqueName, openWorkflowInBuilder } from '../helpers/workflows'
@@ -24,7 +17,6 @@ import {
   apiRequest,
   createWorkflowViaApi,
   deleteWorkflowViaApi,
-  pollApprovalNameForExecution,
   pollApprovalVisible,
   publishWorkflowViaApi,
   pollExecutionStatus,
@@ -54,9 +46,9 @@ async function createPendingApproval(
       { id: 'approval_1', type: 'approval', name: approvalName, parameters: {} },
       {
         id: 'script_1',
-        type: 'script',
+        type: 'script_python',
         name: `${approvalName} - approved action`,
-        parameters: { language: 'python', code: 'print("approved")' },
+        parameters: { code: 'print("approved")' },
       },
     ],
     edges: [
@@ -86,7 +78,7 @@ async function createPendingApproval(
   // Wait for the approval record to be queryable in the listing API before returning.
   // There is a brief async gap between the execution reaching "paused" and the approval
   // appearing in the approvals index — polling here prevents the race in the test setup.
-  await pollApprovalVisible(app, approvalName, { timeout: 45_000 })
+  await pollApprovalVisible(app, approvalName, { executionId, timeout: 45_000 })
 
   return { workflowId, approvalName }
 }
@@ -112,9 +104,9 @@ async function createPendingApprovalLight(
       { id: 'approval_1', type: 'approval', name: approvalName, parameters: {} },
       {
         id: 'script_1',
-        type: 'script',
+        type: 'script_python',
         name: `${approvalName} - approved action`,
-        parameters: { language: 'python', code: 'print("approved")' },
+        parameters: { code: 'print("approved")' },
       },
     ],
     edges: [
@@ -134,7 +126,7 @@ async function createPendingApprovalLight(
 
   if (hasTemporal) {
     await pollExecutionStatus(app, executionId, ['paused'])
-    await pollApprovalVisible(app, approvalName, { timeout: 45_000 })
+    await pollApprovalVisible(app, approvalName, { executionId, timeout: 45_000 })
   }
 
   return { workflowId, approvalName }
@@ -144,10 +136,12 @@ test('user filters approvals by name and status', async ({ app }) => {
   const approval = await createPendingApprovalLight(app, 'e2e-filter')
 
   try {
-    await gotoApprovalsList(app)
-    await expectApprovalsListPageTitle(app)
+    await app.goto(toAppUrl('/approvals'))
+    await expect(app.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
+    await expect(app).toHaveTitle(`Approvals | ${APP_TITLE}`)
 
-    const table = await waitForApprovalsTable(app)
+    const table = app.getByRole('grid', { name: 'Approvals table' })
+    await expect(table).toBeVisible({ timeout: 15_000 })
 
     await applyApprovalNameFilter(app, table, approval.approvalName, {
       waitForRowText: approval.approvalName,
@@ -211,9 +205,11 @@ test.describe('Approval Workflow Operations', () => {
 
     try {
       // Navigate to approvals page
-      await gotoApprovalsList(app)
+      await app.goto(toAppUrl('/approvals'))
+      await expect(app.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
 
-      const table = await waitForApprovalsTable(app)
+      const table = app.getByRole('grid', { name: 'Approvals table' })
+      await table.waitFor({ state: 'visible', timeout: 15_000 })
 
       await applyApprovalNameFilter(app, table, batchId)
 
@@ -224,11 +220,12 @@ test.describe('Approval Workflow Operations', () => {
       await expect(rows.filter({ hasText: approval2.approvalName })).toBeVisible({ timeout: 15_000 })
       await rows.filter({ hasText: approval2.approvalName }).getByRole('checkbox').check()
 
-      const bulkToolbar = getApprovalsBulkToolbar(app, 2)
-      await expect(bulkToolbar).toBeVisible()
+      // Bulk actions live in the page header (Compass toolbar has no accessible name).
+      const pageHeader = app.getByTestId('page-header')
+      await expect(pageHeader.getByText('2 selected')).toBeVisible()
 
-      const approveButton = bulkToolbar.getByRole('button', { name: 'Approve' })
-      const rejectButton = bulkToolbar.getByRole('button', { name: 'Reject' })
+      const approveButton = pageHeader.getByRole('button', { name: 'Approve' })
+      const rejectButton = pageHeader.getByRole('button', { name: 'Reject' })
       await expect(approveButton).toBeVisible()
       await expect(rejectButton).toBeVisible()
 
@@ -251,7 +248,7 @@ test.describe('Approval Workflow Operations', () => {
       // Step 7: Verify success notification
       await expect(app.getByText('Approvals submitted')).toBeVisible({ timeout: 10_000 })
 
-      await expect(getApprovalsBulkToolbar(app, 2)).not.toBeVisible()
+      await expect(pageHeader.getByText('2 selected')).not.toBeVisible()
 
       // Step 9: Verify checkboxes are unchecked
       await expect(rows.filter({ hasText: approval1.approvalName }).getByRole('checkbox')).not.toBeChecked()
@@ -271,9 +268,11 @@ test.describe('Approval Workflow Operations', () => {
 
     try {
       // Navigate to approvals page
-      await gotoApprovalsList(app)
+      await app.goto(toAppUrl('/approvals'))
+      await expect(app.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
 
-      const table = await waitForApprovalsTable(app)
+      const table = app.getByRole('grid', { name: 'Approvals table' })
+      await table.waitFor({ state: 'visible', timeout: 15_000 })
 
       await applyApprovalNameFilter(app, table, batchId)
 
@@ -284,10 +283,10 @@ test.describe('Approval Workflow Operations', () => {
       await expect(rows.filter({ hasText: approval2.approvalName })).toBeVisible({ timeout: 15_000 })
       await rows.filter({ hasText: approval2.approvalName }).getByRole('checkbox').check()
 
-      const bulkToolbar = getApprovalsBulkToolbar(app, 2)
-      await expect(bulkToolbar).toBeVisible({ timeout: 15_000 })
+      const pageHeader = app.getByTestId('page-header')
+      await expect(pageHeader.getByText('2 selected')).toBeVisible({ timeout: 15_000 })
 
-      const rejectButton = bulkToolbar.getByRole('button', { name: 'Reject' })
+      const rejectButton = pageHeader.getByRole('button', { name: 'Reject' })
       await expect(rejectButton).toBeVisible()
       await rejectButton.click()
 
@@ -310,7 +309,7 @@ test.describe('Approval Workflow Operations', () => {
       await expect(app.getByText('Approvals rejected')).toBeVisible({ timeout: 10_000 })
 
       // Step 8: Verify selection cleared
-      await expect(getApprovalsBulkToolbar(app, 2)).not.toBeVisible()
+      await expect(pageHeader.getByText('2 selected')).not.toBeVisible()
 
       // Step 9: Verify checkboxes are unchecked
       await expect(rows.filter({ hasText: approval1.approvalName }).getByRole('checkbox')).not.toBeChecked()
@@ -329,12 +328,12 @@ test.describe('Approval Workflow Operations', () => {
     const approval = await createPendingApproval(app)
 
     try {
-      await pollApprovalVisible(app, approval.approvalName)
-
       // Navigate to approvals page
-      await gotoApprovalsList(app)
+      await app.goto(toAppUrl('/approvals'))
+      await expect(app.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
 
-      const table = await waitForApprovalsTable(app)
+      const table = app.getByRole('grid', { name: 'Approvals table' })
+      await table.waitFor({ state: 'visible', timeout: 15_000 })
 
       await applyApprovalNameFilter(app, table, approval.approvalName, {
         waitForRowText: approval.approvalName,
@@ -345,10 +344,10 @@ test.describe('Approval Workflow Operations', () => {
       await expect(row).toBeVisible({ timeout: 15_000 })
       await row.getByRole('checkbox').check()
 
-      const bulkToolbar = getApprovalsBulkToolbar(app, 1)
-      await expect(bulkToolbar).toBeVisible({ timeout: 15_000 })
+      const pageHeader = app.getByTestId('page-header')
+      await expect(pageHeader.getByText('1 selected')).toBeVisible({ timeout: 15_000 })
 
-      const approveButton = bulkToolbar.getByRole('button', { name: 'Approve' })
+      const approveButton = pageHeader.getByRole('button', { name: 'Approve' })
       await expect(approveButton).toBeVisible()
       await approveButton.click()
 
@@ -358,11 +357,11 @@ test.describe('Approval Workflow Operations', () => {
       await dialog.getByRole('button', { name: 'Cancel' }).click()
 
       await expect(app.getByRole('dialog')).not.toBeVisible({ timeout: 10_000 })
-      await expect(getApprovalsBulkToolbar(app, 1)).toBeVisible({ timeout: 10_000 })
+      await expect(pageHeader.getByText('1 selected')).toBeVisible({ timeout: 10_000 })
 
       // Step 4: Deselect to clean up
       await row.getByRole('checkbox').uncheck()
-      await expect(getApprovalsBulkToolbar(app, 1)).not.toBeVisible()
+      await expect(pageHeader.getByText('1 selected')).not.toBeVisible()
     } finally {
       // Cleanup: delete created workflow
       await apiRequest(app, 'delete', `/workflows/${approval.workflowId}`).catch(() => {})
@@ -431,9 +430,11 @@ test.describe('Approval Workflow Operations', () => {
 
     try {
       // Navigate to approvals page
-      await gotoApprovalsList(app)
+      await app.goto(toAppUrl('/approvals'))
+      await expect(app.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
 
-      const table = await waitForApprovalsTable(app)
+      const table = app.getByRole('grid', { name: 'Approvals table' })
+      await table.waitFor({ state: 'visible', timeout: 15_000 })
 
       await applyApprovalNameFilter(app, table, batchId)
 
@@ -443,24 +444,30 @@ test.describe('Approval Workflow Operations', () => {
       await expect(row1).toBeVisible({ timeout: 15_000 })
       await expect(row2).toBeVisible({ timeout: 15_000 })
 
-      // Click header row checkbox to select all. Bulk actions live in the list toolbar.
+      // Click header row checkbox to select all. Bulk actions live in the page header
+      // (Compass toolbar has no accessible name) — same pattern as sibling batch tests.
       // Under merge_group / cluster load the checkbox click can fail to register; retry the whole sequence.
       const selectAllCheckbox = table.getByRole('checkbox', { name: /select all/i })
       await expect(selectAllCheckbox).toBeEnabled()
+      await expect(row1.getByRole('checkbox')).toBeEnabled({ timeout: 30_000 })
+      await expect(row2.getByRole('checkbox')).toBeEnabled({ timeout: 30_000 })
+
+      const pageHeader = app.getByTestId('page-header')
+      const selectionToolbar = pageHeader.getByRole('toolbar', { name: '2 selected' })
 
       await expect(async () => {
         await selectAllCheckbox.check()
         await expect(selectAllCheckbox).toBeChecked()
         await expect(row1.getByRole('checkbox')).toBeChecked()
         await expect(row2.getByRole('checkbox')).toBeChecked()
-        await expect(getApprovalsBulkToolbar(app, 2)).toBeVisible()
+        await expect(selectionToolbar).toBeVisible()
       }).toPass({ timeout: 45_000, intervals: [500, 1_000, 2_000] })
 
       // Uncheck header checkbox to deselect all
       await selectAllCheckbox.uncheck()
 
       // Verify selection cleared
-      await expect(getApprovalsBulkToolbar(app, 2)).not.toBeVisible()
+      await expect(selectionToolbar).not.toBeVisible()
 
       // Verify all checkboxes are unchecked
       await expect(rows.filter({ hasText: approval1.approvalName }).getByRole('checkbox')).not.toBeChecked()
@@ -478,17 +485,14 @@ test.describe('Approval Workflow Operations', () => {
     // substring match and collides with the workflow link button on execution detail.
     const workflowName = buildUniqueName('e2e-ui29')
     const approvalNodeName = buildUniqueName('gate')
-    let workflowId: string | undefined
+    const { id: workflowId } = await createWorkflowViaApi({
+      app,
+      name: workflowName,
+      triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
+    })
+    await openWorkflowInBuilder(app, workflowName, workflowId)
 
     try {
-      const created = await createWorkflowViaApi({
-        app,
-        name: workflowName,
-        triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
-      })
-      workflowId = created.id
-      await openWorkflowInBuilder(app, workflowName, workflowId)
-
       // Add approval node with a unique name so we can find it in the approvals list
       await addApprovalStepWithBranch(app, approvalNodeName)
       await app.getByRole('button', { name: 'Save workflow' }).click()
@@ -500,21 +504,24 @@ test.describe('Approval Workflow Operations', () => {
       const reachedApproval = await waitForExecutionPaused(app)
       expect(reachedApproval, 'Execution stayed Pending — Temporal worker may not be running').toBeTruthy()
 
-      const approvalName = await pollApprovalNameForExecution(app, executionId!, { timeout: 45_000 })
+      // Navigate to the approvals queue and find our approval
+      await app.goto(toAppUrl('/approvals'))
+      await expect(app.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
 
-      await gotoApprovalsList(app)
+      const approvalsTable = app.getByRole('grid', { name: 'Approvals table' })
+      await approvalsTable.waitFor({ state: 'visible', timeout: 15_000 })
 
-      const approvalsTable = await waitForApprovalsTable(app)
+      // Filter by the unique approval node name
+      await app.getByPlaceholder('Filter by name').fill(approvalNodeName)
+      await app.getByRole('button', { name: 'Apply filter' }).click()
 
-      await applyApprovalNameFilter(app, approvalsTable, approvalName, { waitForRowText: approvalName })
-
-      const approvalLink = approvalsTable.getByRole('link', { name: approvalName })
-      await expect(approvalLink).toBeVisible({ timeout: 15_000 })
+      const approvalLink = approvalsTable.getByRole('link', { name: approvalNodeName })
+      await approvalLink.waitFor({ state: 'visible', timeout: 15_000 })
 
       // Click approval — navigates to execution detail with side panel
       await approvalLink.click()
       await expect(app).toHaveURL(/\/executions\/[^?]+\?approval=/)
-      await expect(app.getByRole('heading', { name: 'Review approval' })).toBeVisible({ timeout: 15_000 })
+      await expect(app.getByRole('heading', { name: 'Review Approval' })).toBeVisible({ timeout: 15_000 })
 
       // Approve with notes (exact: true — workflow link names must not substring-match)
       await app.getByRole('button', { name: 'Approve', exact: true }).click()

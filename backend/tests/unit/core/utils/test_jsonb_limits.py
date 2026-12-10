@@ -68,10 +68,10 @@ class TestValidateLabelsDict:
 
 def _minimal_workflow_definition() -> dict[str, Any]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-        "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+        "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
         "edges": [{"from": "t1", "to": "n1"}],
     }
 
@@ -88,32 +88,14 @@ class TestValidateWorkflowDefinitionJson:
         with pytest.raises(SafeValueError, match="workflow_definition exceeds maximum"):
             validate_workflow_definition_json(definition)
 
-    def test_size_check_ignores_generated_form_response_schemas(self) -> None:
-        definition = _minimal_workflow_definition()
-        definition["nodes"][0]["type"] = "form_prompt"
-        definition["nodes"][0]["parameters"] = {
-            "form_definition": {"fields": []},
-            "response_schema": {"enum": ["x" * JsonbLimits.MAX_WORKFLOW_DEFINITION_BYTES]},
-        }
-
-        assert serialized_json_size(definition) > JsonbLimits.MAX_WORKFLOW_DEFINITION_BYTES
-        result = validate_workflow_definition_json(definition)
-
-        assert result is not definition
-        assert "response_schema" not in result["nodes"][0]["parameters"]
-        assert "response_schema" in definition["nodes"][0]["parameters"]
-        assert (
-            result["nodes"][0]["parameters"]["form_definition"]
-            is definition["nodes"][0]["parameters"]["form_definition"]
-        )
-
     def test_skips_non_dict_values(self) -> None:
         assert validate_workflow_definition_json(None) is None
 
     def test_rejects_too_many_nodes(self) -> None:
         defn = _minimal_workflow_definition()
         defn["nodes"] = [
-            {"id": f"n{i}", "type": "script", "parameters": {}} for i in range(JsonbLimits.MAX_WORKFLOW_NODES + 1)
+            {"id": f"n{i}", "type": "script_python", "parameters": {}}
+            for i in range(JsonbLimits.MAX_WORKFLOW_NODES + 1)
         ]
         with pytest.raises(SafeValueError, match="too many nodes"):
             validate_workflow_definition_json(defn)
@@ -121,7 +103,7 @@ class TestValidateWorkflowDefinitionJson:
     def test_accepts_node_count_at_limit(self) -> None:
         defn = _minimal_workflow_definition()
         defn["nodes"] = [
-            {"id": f"n{i}", "type": "script", "parameters": {}} for i in range(JsonbLimits.MAX_WORKFLOW_NODES)
+            {"id": f"n{i}", "type": "script_python", "parameters": {}} for i in range(JsonbLimits.MAX_WORKFLOW_NODES)
         ]
         result = validate_workflow_definition_json(defn)
         assert result is defn
@@ -155,7 +137,7 @@ def test_workflow_create_rejects_oversized_definition() -> None:
 def test_workflow_create_rejects_too_many_nodes() -> None:
     """WorkflowCreate.workflow_definition enforces node count cap at the model layer."""
     defn = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test",
         "triggers": [],
         "nodes": [{"id": f"n{i}"} for i in range(JsonbLimits.MAX_WORKFLOW_NODES + 1)],
@@ -168,7 +150,7 @@ def test_workflow_create_rejects_too_many_nodes() -> None:
 def test_workflow_create_rejects_too_many_edges() -> None:
     """WorkflowCreate.workflow_definition enforces edge count cap at the model layer."""
     defn = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test",
         "triggers": [],
         "nodes": [],

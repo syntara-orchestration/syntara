@@ -4,13 +4,11 @@ import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import { selectEdges, selectActivities, selectTriggers } from '../../../../stores/workflowStoreSelectors'
 import { buildTriggerNodeId } from '../../../../utils/triggerNodeIds'
 import { getUpstreamNodeIds } from '../../utils/edgeHelpers'
-import { toUpstreamStepInfo } from '../utils/toUpstreamStepInfo'
 
 export type UpstreamStepInfo = {
   id: string
   name?: string
   type: string
-  parameters?: Record<string, unknown>
   icon?: ComponentType<{ className?: string }>
   iconId?: string
 }
@@ -38,14 +36,22 @@ export function useUpstreamSteps(nodeId: string): UpstreamStepInfo[] {
 
     if (activities) {
       for (const activity of activities) {
-        nodeMap.set(activity.id, toUpstreamStepInfo(activity))
+        nodeMap.set(activity.id, {
+          id: activity.id,
+          name: activity.name,
+          type: activity.type,
+        })
       }
     }
 
     if (triggers) {
       for (let i = 0; i < triggers.length; i++) {
         const trigger = triggers[i]
-        const info = toUpstreamStepInfo(trigger)
+        const info: UpstreamStepInfo = {
+          id: trigger.id,
+          name: trigger.name,
+          type: trigger.type,
+        }
         nodeMap.set(trigger.id, info)
         nodeMap.set(buildTriggerNodeId(i), info)
       }

@@ -338,21 +338,10 @@ describe('SynListPanelView', () => {
       expect(screen.getByRole('search', { name: 'Filters' })).toBeInTheDocument()
     })
 
-    it('keeps toolbar enabled during background refetch when the table is visible', () => {
+    it('wraps toolbar in a disabled fieldset when isFetching', () => {
       renderPanel(
         <SynListPanel>
           <SynListPanelView {...baseViewProps()} isFetching toolbar={minimalToolbar} body={minimalTable} />
-        </SynListPanel>
-      )
-
-      expect(screen.getByRole('search', { name: 'Filters' })).toBeEnabled()
-      expect(screen.queryByRole('group', { name: 'Filters — loading' })).not.toBeInTheDocument()
-    })
-
-    it('wraps toolbar in a disabled fieldset when isFetching before data is shown', () => {
-      renderPanel(
-        <SynListPanel>
-          <SynListPanelView {...baseViewProps()} isEmpty isFetching toolbar={minimalToolbar} body={minimalTable} />
         </SynListPanel>
       )
 

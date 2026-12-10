@@ -1,4 +1,4 @@
-import { Content, ContentVariants, Icon, Spinner } from '@patternfly/react-core'
+import { Icon, Spinner } from '@patternfly/react-core'
 import {
   RhUiCheckCircleFillIcon,
   RhUiClockIcon,
@@ -9,10 +9,8 @@ import {
 } from '@patternfly/react-icons'
 import { ActivityTypeEnum } from '@syntara/contracts'
 
-import { useElapsedTime } from '../../../hooks/useElapsedTime'
 import type { ActivityStatus } from '../../../routes/workflows/execution/types'
-import { formatElapsedTime } from '../../../utils/dateUtils'
-import { activityStatusColors, getActivityStatusDisplayLabel } from '../executionStatusConstants'
+import { activityStatusColors } from '../executionStatusConstants'
 
 import styles from './ExecutionStatusBadge.module.css'
 
@@ -23,8 +21,6 @@ type ExecutionStatusBadgeProps = {
   status: ActivityStatus
   retryCount?: number
   nodeType?: string
-  /** When a form prompt is waiting, elapsed time is shown under the badge icon. */
-  startedAt?: string
   /** True when this step reused a previous run's output instead of executing. */
   replayed?: boolean
   /** True when a trigger ran again using input from the source run. */
@@ -33,22 +29,6 @@ type ExecutionStatusBadgeProps = {
   retainedFailure?: boolean
   /** True when this step is the selected retry origin. */
   retryOrigin?: boolean
-}
-
-const WAITING_ELAPSED_LABEL_STYLE: React.CSSProperties = {
-  position: 'absolute',
-  top: '100%',
-  left: '50%',
-  transform: 'translateX(-50%)',
-  marginTop: 'var(--pf-t--global--spacer--xs)',
-  fontSize: 'var(--pf-t--global--font--size--body--sm)',
-  color: 'var(--pf-t--global--text--color--regular)',
-  lineHeight: 1.2,
-  whiteSpace: 'nowrap',
-}
-
-function shouldShowFormPromptWaitingElapsed(status: ActivityStatus, nodeType?: string, startedAt?: string): boolean {
-  return status === 'waiting' && nodeType === ActivityTypeEnum.FORM_PROMPT && !!startedAt
 }
 
 type VisualStatus = 'pending' | 'running' | 'waiting' | 'success' | 'error' | 'skipped' | 'cancelled'
@@ -104,10 +84,7 @@ function normalizeStatus(status: ActivityStatus, nodeType?: string): { visualSta
       if (nodeType === ActivityTypeEnum.WAIT) {
         return { visualStatus: 'running', label: 'Running' }
       }
-      return {
-        visualStatus: 'waiting',
-        label: getActivityStatusDisplayLabel('waiting', nodeType),
-      }
+      return { visualStatus: 'waiting', label: 'Waiting for approval' }
     case 'retrying':
       return { visualStatus: 'running', label: 'Retrying' }
     case 'pending':
@@ -135,7 +112,6 @@ export function ExecutionStatusBadge({
   status,
   retryCount,
   nodeType,
-  startedAt,
   replayed = false,
   triggerInputReused = false,
   retainedFailure = false,
@@ -143,46 +119,45 @@ export function ExecutionStatusBadge({
 }: Readonly<ExecutionStatusBadgeProps>) {
   const normalized = normalizeStatus(status, nodeType)
   const config = visualStatusConfig[normalized.visualStatus]
-  const showWaitingElapsed = shouldShowFormPromptWaitingElapsed(status, nodeType, startedAt)
-  const { elapsedMs } = useElapsedTime(startedAt, undefined, showWaitingElapsed)
-  const elapsedLabel = elapsedMs !== undefined ? formatElapsedTime(elapsedMs) : undefined
 
   const baseTitle = retryCount ? `${normalized.label} (${retryCount} retries)` : normalized.label
-  const accessibleLabel = [
-    showWaitingElapsed && elapsedLabel ? `${baseTitle}, elapsed ${elapsedLabel}` : baseTitle,
-    retainedFailure ? 'Retained failure' : undefined,
-    replayed ? 'reused output from a previous run' : undefined,
-    triggerInputReused ? 'reused trigger input; output generated in this retry' : undefined,
+  const title = [
+    baseTitle,
+    retainedFailure ? 'Retained failure' : null,
+    replayed ? 'reused output from a previous run' : null,
+    triggerInputReused ? 'reused trigger input; output generated in this retry' : null,
   ]
-    .filter((label): label is string => label !== undefined)
+    .filter(Boolean)
     .join(' — ')
   const borderStyle = replayed ? 'dashed' : (config.borderStyle ?? 'solid')
 
   return (
     <div
-      className={retryOrigin ? `${styles.badgeAnchor} ${styles.retryOrigin}` : styles.badgeAnchor}
-      data-testid="execution-status-badge-anchor"
+      className={retryOrigin ? styles.retryOrigin : undefined}
+      style={{
+        position: 'absolute',
+        bottom: '-20px',
+        right: '-20px',
+        width: '48px',
+        height: '48px',
+        borderRadius: '50%',
+        backgroundColor: 'var(--pf-t--global--background--color--primary--default)',
+        borderColor: config.color,
+        borderStyle,
+        borderWidth: '2px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 10,
+      }}
+      data-execution-badge=""
+      data-replayed={replayed ? '' : undefined}
+      data-retained-failure={retainedFailure ? '' : undefined}
+      title={title}
+      role="img"
+      aria-label={title}
     >
-      <div
-        className={styles.badgeCircle}
-        style={{
-          borderColor: config.color,
-          borderStyle,
-        }}
-        data-execution-badge=""
-        data-replayed={replayed ? '' : undefined}
-        data-retained-failure={retainedFailure ? '' : undefined}
-        title={accessibleLabel}
-        role="img"
-        aria-label={accessibleLabel}
-      >
-        {normalized.visualStatus === 'running' ? config.node : <Icon size="xl">{config.node}</Icon>}
-      </div>
-      {showWaitingElapsed && elapsedLabel ? (
-        <Content component={ContentVariants.small} style={WAITING_ELAPSED_LABEL_STYLE} aria-hidden="true">
-          {elapsedLabel}
-        </Content>
-      ) : null}
+      {normalized.visualStatus === 'running' ? config.node : <Icon size="xl">{config.node}</Icon>}
     </div>
   )
 }

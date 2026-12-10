@@ -10,6 +10,7 @@ import copy
 import json
 from datetime import timedelta
 from typing import Any, ClassVar, cast
+from uuid import UUID, uuid5
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
@@ -17,7 +18,10 @@ from temporalio.exceptions import ActivityError, ApplicationError
 from temporalio.exceptions import TimeoutError as TemporalTimeoutError
 
 with workflow.unsafe.imports_passed_through():
+    from pydantic import ValidationError
+
     from syntara.core.exceptions import SafeValueError
+    from syntara.execution_plane.utils import execution_plane_supported_node_types
     from syntara.workflow_core.models import ActivityName
     from syntara.workflow_core.utils.credential_scrubber import (
         scrub_credential_values,
@@ -25,6 +29,9 @@ with workflow.unsafe.imports_passed_through():
     )
     from syntara.workflow_runtime.engines.temporal.activities.credential_resolution_activity import (
         resolve_workflow_credentials,
+    )
+    from syntara.workflow_runtime.engines.temporal.activities.ep.ep_cancellation_activity import (
+        cancel_execution_plane_work_activity,
     )
     from syntara.workflow_runtime.engines.temporal.activities.integration_resolution_activity import (
         resolve_workflow_integration,
@@ -40,8 +47,6 @@ with workflow.unsafe.imports_passed_through():
     )
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
         resolve_continue_on_failure,
-        resolve_decision_window,
-        resolve_form_prompt_response_window,
         resolve_max_iterations,
         resolve_max_output_bytes,
         resolve_retry_policy,
@@ -49,6 +54,7 @@ with workflow.unsafe.imports_passed_through():
     )
     from syntara.workflow_runtime.engines.utils.timeout_messages import build_timeout_error_message
     from syntara.workflows.models.activity_execution import ActivityStatus
+    from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
 from syntara.workflow_core.models import (
     NODE_OUTPUT_MODELS,
@@ -62,7 +68,6 @@ from syntara.workflow_core.models import (
 from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
 from syntara.workflow_runtime.engines.temporal.approval_mixin import WorkflowApprovalMixin
 from syntara.workflow_runtime.engines.temporal.converge_mixin import WorkflowConvergeMixin
-from syntara.workflow_runtime.engines.temporal.form_prompt_mixin import WorkflowFormPromptMixin
 from syntara.workflow_runtime.engines.temporal.retry_mixin import WorkflowRetryMixin
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
     join_loop_iteration_id,
@@ -79,7 +84,6 @@ from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
 # Each entry must have a corresponding @activity.defn with a matching name.
 ALLOWED_TRIGGER_TYPES: set[str] = {
     ActivityName.EDA_TRIGGER,
-    ActivityName.FORM_TRIGGER,
     ActivityName.MANUAL_TRIGGER,
     ActivityName.SCHEDULED_TRIGGER,
     ActivityName.WEBHOOK_TRIGGER,
@@ -88,10 +92,31 @@ ALLOWED_TRIGGER_TYPES: set[str] = {
 # Marker value for pre-resolved node inputs in test executions
 PRE_RESOLVED_MARKER = "__pre_resolved"
 
+# Snapshot process-wide configuration at worker import time. Calling
+# get_settings() from workflow code would perform configuration I/O during a
+# deterministic workflow replay.
+_EXECUTION_PLANE_SUPPORTED_NODE_TYPES = execution_plane_supported_node_types()
+_SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
+_SPLIT_SCRIPT_NODE_TYPE_NAMES = frozenset({"script_python", "script_bash"})
+_FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH = "full-workflow-definition-validation"
+
+
+def _use_full_workflow_definition_validation() -> bool:
+    """Return True for new executions and False during pre-patch replay."""
+    if not workflow.in_workflow():
+        return True
+    return workflow.patched(_FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH)
+
+
 # Version marker for the loop-wait completion command change. Older histories
 # completed waits using the canvas node ID, even though loop waits were started
 # with an iteration-specific Temporal activity ID.
 LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH = "loop-wait-completion-activity-id"
+
+# Version marker for scrubbing echoed credentials out of agent prompts before dispatch.
+# Older histories scheduled agentic activities with unredacted prompts; replay must
+# keep matching those recorded activity inputs.
+AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH = "agent-prompt-credential-scrub"
 
 
 def _parse_items(items: Any) -> Any:  # noqa: ANN401
@@ -105,7 +130,7 @@ def _parse_items(items: Any) -> Any:  # noqa: ANN401
 
 
 @workflow.defn(name="orchestrator_workflow")
-class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowApprovalMixin, WorkflowFormPromptMixin):
+class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowApprovalMixin):
     """Temporal workflow for executing v2 graph-based workflows."""
 
     @workflow.run
@@ -146,6 +171,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # by the application code BEFORE starting the workflow execution.
         # This keeps the workflow logic independent of infrastructure concerns.
         try:
+            self._validate_workflow_definition(workflow_definition)
             graph = WorkflowGraph.from_dict(workflow_definition)
             self._initialize_state(
                 execution_id,
@@ -176,16 +202,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
             if self._detached_nodes:
                 await self._expire_remaining_approvals(graph)
-                await self._expire_remaining_form_prompts(graph)
 
             return self._build_result(execution_id, include_node_results)
 
         except asyncio.CancelledError:
-            workflow.logger.info(
-                "Workflow cancelled, cleaning up pending approvals, form prompts, and agentic invocations"
+            workflow.logger.info("Workflow cancelled, cleaning up pending approvals and agentic invocations")
+            await self._cancel_execution_plane_work_nodes(
+                list(self._active_ep_nodes),
+                reason="Workflow cancelled",
             )
             await self._cancel_approval_requests()
-            await self._cancel_form_prompts()
             await self._cancel_agentic_invocations()
             raise
 
@@ -234,6 +260,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         self._timeout_tasks: dict[str, asyncio.Task[Any]] = {}
         self._timed_out_converge_nodes: set[str] = set()
         self._detached_nodes: set[str] = set()
+        self._active_ep_nodes: set[str] = set()
         self._converge_branch_nodes: dict[str, set[str]] = {}
         self._cof_failed_nodes: set[str] = set()
         self._secret_values: set[str] = set()
@@ -327,8 +354,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """Wait for all pending tasks to complete, scheduling successors as they finish."""
         while pending_tasks or self._timed_out_converge_nodes:
             # Cancel pending tasks for nodes that were skipped (by timeout or "any" converge)
-            self._cancel_skipped_pending_tasks(pending_tasks)
-            self._remove_detached_tasks(pending_tasks)
+            await self._cancel_skipped_pending_tasks(pending_tasks)
+            await self._remove_detached_tasks(pending_tasks)
 
             # Schedule successors of converge nodes that failed with continue_on_failure.
             # Sort by node ID for deterministic replay ordering
@@ -362,6 +389,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return
 
         del pending_tasks[completed_node_id]
+        self._active_ep_nodes.discard(completed_node_id)
 
         try:
             output = await task
@@ -378,7 +406,6 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             cof = resolve_continue_on_failure(node, self._runtime_settings)
             self._handle_node_failure(completed_node_id, node_error, graph, pending_tasks, continue_on_failure=cof)
             await self._maybe_expire_approval(completed_node_id, node, node_error)
-            await self._maybe_expire_form_prompt(completed_node_id, node, node_error)
             await self._maybe_cancel_agentic_invocation(node, node_error)
             if cof:
                 self._route_failed_node(completed_node_id, node)
@@ -404,13 +431,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         self.resolver.set_namespace(completed_node_id, completed_output)
         self.activity_output_history.setdefault(completed_node_id, []).append(copy.deepcopy(completed_output))
         completed_node = graph.get_node(completed_node_id)
-        history_activity_id = self._history_activity_id(completed_node)
-        if history_activity_id is not None:
-            self.activity_output_history.setdefault(history_activity_id, []).append(copy.deepcopy(completed_output))
+        if completed_node.type == NodeType.APPROVAL:
+            history_activity_id = self._approval_activity_id(completed_node_id)
+            if history_activity_id != completed_node_id:
+                self.activity_output_history.setdefault(history_activity_id, []).append(copy.deepcopy(completed_output))
         self._record_occurrence_aliases(completed_node_id, output=completed_output)
         workflow.logger.info(f"Node {completed_node_id} completed, pending: {list(pending_tasks.keys())}")
         await self._schedule_successors(completed_node_id=completed_node_id, graph=graph, pending_tasks=pending_tasks)
-        self._cancel_skipped_pending_tasks(pending_tasks)
+        await self._cancel_skipped_pending_tasks(pending_tasks)
 
     async def _process_restored_terminal_task(
         self,
@@ -436,7 +464,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 f"Node {node_id} restored as skipped, not scheduling successors",
                 extra={"pending": list(pending_tasks.keys())},
             )
-            self._cancel_skipped_pending_tasks(pending_tasks)
+            await self._cancel_skipped_pending_tasks(pending_tasks)
             return
 
         node = graph.get_node(node_id)
@@ -604,22 +632,6 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         namespace_entry["status"] = "failed"
         workflow.logger.error(f"Node {node_id} failed: {error_message}")
 
-    def _history_activity_id(self, node: ActivityNode) -> str | None:
-        """Return the extra history key for a node whose Temporal activity ID differs from its canvas ID.
-
-        Inside loops, approval and form_prompt activities run under loop-index
-        suffixed IDs (``{node_id}_iter_{n}``). The activity sync monitor queries
-        I/O by that Temporal ID, so history must also be recorded under it.
-        Returns None when the node has no distinct Temporal ID.
-        """
-        if node.type == NodeType.APPROVAL:
-            activity_id = self._approval_activity_id(node.id)
-        elif node.type == NodeType.FORM_PROMPT:
-            activity_id = self._form_prompt_activity_id(node.id)
-        else:
-            return None
-        return activity_id if activity_id != node.id else None
-
     def _record_failure_history(
         self,
         node_id: str,
@@ -636,8 +648,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             history_activity_id = loop_control_activity_id(
                 node_id, current_index, self.loop_body_map, self.node_control_data
             )
-        else:
-            history_activity_id = self._history_activity_id(failed_node)
+        elif failed_node.type == NodeType.APPROVAL:
+            history_activity_id = self._approval_activity_id(node_id)
         if history_activity_id and history_activity_id != node_id:
             self.activity_output_history.setdefault(history_activity_id, []).append(copy.deepcopy(namespace_entry))
 
@@ -645,9 +657,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """Keep resolved inputs available to iteration-specific sync queries."""
         self.node_inputs[node.id] = copy.deepcopy(resolved_parameters)
         self.activity_input_history.setdefault(node.id, []).append(copy.deepcopy(resolved_parameters))
-        history_activity_id = self._history_activity_id(node)
-        if history_activity_id is not None:
-            self.activity_input_history.setdefault(history_activity_id, []).append(copy.deepcopy(resolved_parameters))
+        if node.type == NodeType.APPROVAL:
+            history_activity_id = self._approval_activity_id(node.id)
+            if history_activity_id != node.id:
+                self.activity_input_history.setdefault(history_activity_id, []).append(
+                    copy.deepcopy(resolved_parameters)
+                )
         self._record_occurrence_aliases(node.id, inputs=self.node_inputs[node.id])
 
     def _inputs_recorded_for_current_occurrence(self, node: ActivityNode) -> bool:
@@ -769,13 +784,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         is_timeout = isinstance(error, ActivityError) and isinstance(error.cause, TemporalTimeoutError)
         if is_timeout:
             node = graph.get_node(node_id)
-            # For form_prompt and approval nodes, use response/decision window instead of node timeout
-            if node.type == NodeType.FORM_PROMPT:
-                timeout_seconds = resolve_form_prompt_response_window(node, self._runtime_settings)
-            elif node.type == NodeType.APPROVAL:
-                timeout_seconds = resolve_decision_window(node, self._runtime_settings)
-            else:
-                timeout_seconds = resolve_timeout(node, self._runtime_settings)
+            timeout_seconds = resolve_timeout(node, self._runtime_settings)
             node_name = node.name or node.id
             return build_timeout_error_message(
                 step_name=node_name,
@@ -847,11 +856,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         For approval nodes, validates and applies fallback_decision routing before
         scheduling successors. Raises ApplicationError for invalid fallback_decision.
-
-        For form_prompt nodes, validates and applies fallback_decision routing (submitted/fallback).
         """
         if node.type == NodeType.APPROVAL:
-            # Apply fallback_decision routing
             resolved = self.node_inputs.get(node_id, node.parameters)
             fallback = resolved.get("fallback_decision", "reject")
             if fallback not in {"approve", "reject"}:
@@ -859,27 +865,18 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 raise ApplicationError(msg, type="ConfigError", non_retryable=True)
             port = "approved" if fallback == "approve" else "rejected"
             self.node_control_data[node_id] = {"next_port": port}
-            await self._schedule_successors(node_id, graph, pending_tasks)
-            self._cancel_skipped_pending_tasks(pending_tasks)
-        elif node.type == NodeType.FORM_PROMPT:
-            # Apply fallback_decision routing
-            resolved = self.node_inputs.get(node_id, node.parameters)
-            fallback = resolved.get("fallback_decision", "fallback")
-            if fallback not in {"submit", "fallback"}:
-                msg = f"Invalid fallback_decision '{fallback}' on node {node_id}: must be 'submit' or 'fallback'"
-                raise ApplicationError(msg, type="ConfigError", non_retryable=True)
-            port = "submitted" if fallback == "submit" else "fallback"
-            self.node_control_data[node_id] = {"next_port": port}
-            await self._schedule_successors(node_id, graph, pending_tasks)
-            self._cancel_skipped_pending_tasks(pending_tasks)
-        else:
-            # All other node types: schedule successors normally when CoF is enabled
-            await self._schedule_successors(node_id, graph, pending_tasks)
-            self._cancel_skipped_pending_tasks(pending_tasks)
+        await self._schedule_successors(node_id, graph, pending_tasks)
+        await self._cancel_skipped_pending_tasks(pending_tasks)
 
-    def _cancel_skipped_pending_tasks(self, pending_tasks: dict[str, asyncio.Task[Any]]) -> None:
+    async def _cancel_skipped_pending_tasks(
+        self,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+        *,
+        reason: str = "Workflow step skipped",
+    ) -> None:
         """Cancel pending tasks for nodes that were marked as skipped."""
         skipped_pending = [nid for nid in pending_tasks if nid in self.skipped_nodes]
+        await self._cancel_execution_plane_work_nodes(skipped_pending, reason=reason)
         for nid in skipped_pending:
             pending_tasks[nid].cancel()
             del pending_tasks[nid]
@@ -897,16 +894,51 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             ):
                 self._detached_nodes.add(pred_id)
 
-    def _remove_detached_tasks(self, pending_tasks: dict[str, asyncio.Task[Any]]) -> None:
+    async def _remove_detached_tasks(
+        self,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+        *,
+        reason: str = "Workflow step detached",
+    ) -> None:
         """Remove detached in-flight tasks from the main loop without cancelling them.
 
         When a converge node fires (ANY) or fails, in-flight predecessors keep
         running in Temporal but no longer block the workflow from completing.
         """
         detached = [nid for nid in pending_tasks if nid in self._detached_nodes]
+        await self._cancel_execution_plane_work_nodes(detached, reason=reason)
         for nid in detached:
             del pending_tasks[nid]
             workflow.logger.info(f"Detached in-flight node {nid} from main loop (converge fired)")
+
+    async def _cancel_execution_plane_work_nodes(self, node_ids: list[str], *, reason: str) -> None:
+        """Best-effort cancel Execution Plane work for active EP-capable nodes."""
+        active_node_ids = [node_id for node_id in node_ids if node_id in self._active_ep_nodes]
+        if not active_node_ids:
+            return
+
+        try:
+            cleanup_activity_id = uuid5(
+                UUID(self.execution_id),
+                f"cancel-execution-plane:{','.join(sorted(active_node_ids))}",
+            )
+            await asyncio.shield(
+                workflow.execute_activity(
+                    cancel_execution_plane_work_activity,
+                    args=[self.execution_id, active_node_ids, reason],
+                    activity_id=f"__internal__cancel_ep_{cleanup_activity_id}",
+                    start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
+                    retry_policy=RetryPolicy(maximum_attempts=1),
+                )
+            )
+        except Exception:  # noqa: BLE001
+            workflow.logger.warning(
+                "Failed to cancel Execution Plane work (best-effort)",
+                extra={"node_ids": active_node_ids, "reason": reason},
+            )
+        finally:
+            for node_id in active_node_ids:
+                self._active_ep_nodes.discard(node_id)
 
     def _cleanup_timeout_tasks(self) -> None:
         """Cancel any remaining converge timeout background tasks."""
@@ -978,7 +1010,6 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             NodeType.CONDITION,
             NodeType.LOOP,
             NodeType.APPROVAL,
-            NodeType.FORM_PROMPT,
             NodeType.SWITCH,
         ):
             workflow.logger.warning(
@@ -987,12 +1018,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             )
 
         # Handle branch skipping for control-flow nodes
-        if from_port and completed_node.type in (
-            NodeType.CONDITION,
-            NodeType.APPROVAL,
-            NodeType.FORM_PROMPT,
-            NodeType.SWITCH,
-        ):
+        if from_port and completed_node.type in (NodeType.CONDITION, NodeType.APPROVAL, NodeType.SWITCH):
             self._skip_non_taken_branches(completed_node_id, from_port, graph)
 
         # Stop after nodes: return after branch-skipping but before scheduling successors
@@ -1024,6 +1050,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             workflow.logger.info(f"Scheduling node: {successor.id} (type: {successor.type})")
             task = asyncio.create_task(self._execute_node(node=successor, graph=graph))
             pending_tasks[successor.id] = task
+            if successor.type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
+                self._active_ep_nodes.add(successor.id)
             self._handle_converge_timeout(successor.id, graph, pending_tasks)
 
         # Check if a loop body just completed and needs re-iteration
@@ -1485,7 +1513,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     # so Temporal's start_to_close_timeout must include the margin.
     _EXECUTOR_TIMEOUT_MARGIN_TYPES: ClassVar[frozenset[str]] = frozenset(
         {
-            NodeType.SCRIPT,
+            NodeType.SCRIPT_PYTHON,
+            NodeType.SCRIPT_BASH,
             NodeType.HTTP_REQUEST,
             NodeType.INTERNAL_ACTIVITY,
             NodeType.AAP_JOB_TEMPLATE,
@@ -1501,7 +1530,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         NodeType.AAP_WORKFLOW_JOB_TEMPLATE: ActivityName.AAP_WORKFLOW_JOB_TEMPLATE,
         NodeType.HTTP_REQUEST: ActivityName.HTTP_REQUEST,
         NodeType.INTERNAL_ACTIVITY: ActivityName.INTERNAL_ACTIVITY,
-        NodeType.SCRIPT: ActivityName.SCRIPT,
+        NodeType.SCRIPT_PYTHON: ActivityName.SCRIPT_PYTHON,
+        NodeType.SCRIPT_BASH: ActivityName.SCRIPT_BASH,
         NodeType.CONDITION: ActivityName.CONDITION,
         NodeType.SWITCH: ActivityName.SWITCH,
         NodeType.AGENTIC: ActivityName.AGENTIC,
@@ -1519,7 +1549,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """Execute an executor node via the activity map."""
         activity_name = self._EXECUTOR_ACTIVITY_MAP.get(node_type)
         if not activity_name:
-            return {"output": {"status": "skipped", "reason": f"Unknown executor type: {node_type}"}}
+            message = f"Unknown executor type: {node_type}"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
         args: list[Any] = [resolved_parameters, outputs]
         if extra_args:
             args.extend(extra_args)
@@ -2334,11 +2365,17 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         await self._resolve_and_inject_integration(node, resolved_parameters)
 
         try:
+            if (
+                workflow.patched(AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH)
+                and node.type == NodeType.AGENTIC
+                and "prompt" in resolved_parameters
+            ):
+                resolved_parameters["prompt"] = self._scrub_data({"prompt": resolved_parameters["prompt"]})["prompt"]
             return await self._dispatch_node_to_executor(node, resolved_parameters, graph, timeout_seconds)
         finally:
             self._scrub_activity_credentials(resolved_parameters)
 
-    async def _dispatch_node_to_executor(  # noqa: PLR0911
+    async def _dispatch_node_to_executor(
         self,
         node: ActivityNode,
         resolved_parameters: dict[str, Any],
@@ -2351,14 +2388,16 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         if node_type in self._EXECUTOR_ACTIVITY_MAP:
             extra_args: list[Any] | None = None
-            if node_type in self._AAP_NODE_TYPES:
+            if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
+                extra_args = [self.execution_id, node_id]
+            elif node_type in self._AAP_NODE_TYPES:
                 extra_args = [self.execution_id, self._created_by_user_id]
             elif node_type == NodeType.AGENTIC:
                 extra_args = [self.execution_id, self.request_id, self._project_id, self._created_by_user_id]
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
-            if node_type == NodeType.SCRIPT:
+            if node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES:
                 parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
                     node, self._runtime_settings
                 )
@@ -2377,8 +2416,6 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             )
         if node_type == NodeType.APPROVAL:
             return await self._execute_approval_node(node, graph, resolved_parameters)
-        if node_type == NodeType.FORM_PROMPT:
-            return await self._execute_form_prompt_node(node, graph, resolved_parameters)
         if node_type == NodeType.WAIT:
             return await self._execute_wait_node(node_id, resolved_parameters, node.outputs)
         if node_type == NodeType.CONVERGE:
@@ -2390,7 +2427,42 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 node_id, node, resolved_parameters, timeout_seconds=timeout_seconds, graph=graph
             )
 
-        return {"output": {"status": "skipped", "reason": f"Unsupported node type: {node_type}"}}
+        message = f"Unknown executor type: {node_type}"
+        raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+    def _validate_workflow_definition(self, workflow_definition: dict[str, Any]) -> None:
+        """Validate node types and schema version before graph execution."""
+        schema_version = workflow_definition.get("schema_version")
+        if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
+            message = (
+                f"Unsupported schema_version: {schema_version}. "
+                "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
+            )
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+        for node in workflow_definition.get("nodes", []):
+            node_type = node.get("type")
+            if node_type == "script":
+                message = (
+                    f"Unsupported node type '{node_type}' in workflow definition. "
+                    "Use 'script_python' or 'script_bash' instead."
+                )
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
+            if schema_version == "2.0.0" and node_type in _SPLIT_SCRIPT_NODE_TYPE_NAMES:
+                message = f"Node type '{node_type}' requires schema_version=2.1.0; current schema_version=2.0.0."
+                raise ApplicationError(message, type="ConfigError", non_retryable=True)
+
+        if not _use_full_workflow_definition_validation():
+            return
+        try:
+            WorkflowDefinition.model_validate(workflow_definition)
+        except ValidationError as error:
+            details = []
+            for issue in error.errors():
+                location = ".".join(str(part) for part in issue["loc"]) or "definition"
+                details.append(f"{location}: {issue['msg']}")
+            message = "Invalid workflow definition: " + "; ".join(details)
+            raise ApplicationError(message, type="ConfigError", non_retryable=True) from None
 
     def _process_supplied_result(self, node: ActivityNode, result: dict[str, Any]) -> dict[str, Any]:
         """Bypass dispatch for a supplied result; normal completion publishes it.

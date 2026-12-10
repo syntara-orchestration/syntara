@@ -1,4 +1,3 @@
-import { ActivityTypeEnum } from '@syntara/contracts'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,12 +6,6 @@ import { axe } from 'vitest-axe'
 import { executionsClient } from '../../client'
 
 import { ExecutionDetailsPanel, type WorkflowDefShape } from './ExecutionDetailsPanel'
-
-vi.mock('../executions/StepExecutionDetailsPanel', () => ({
-  StepExecutionDetailsPanel: ({ formFieldOrder }: { formFieldOrder?: readonly string[] }) => (
-    <div data-testid="selected-form-field-order">{formFieldOrder?.join(',') ?? 'none'}</div>
-  ),
-}))
 
 /** v1 workflow definition: names live under workflow.activities */
 const WORKFLOW_DEF: WorkflowDefShape = {
@@ -179,33 +172,6 @@ describe('ExecutionDetailsPanel', () => {
       expect(labels[0]).toHaveTextContent('completed')
       expect(labels[1]).toHaveTextContent('running')
     })
-  })
-
-  it('passes the configured form field order for the selected execution activity', async () => {
-    const user = userEvent.setup()
-    const workflowDefinition: WorkflowDefShape = {
-      nodes: [
-        {
-          id: 'task-1',
-          name: 'Intake form',
-          type: ActivityTypeEnum.FORM_PROMPT,
-          parameters: {
-            form_definition: {
-              fields: [{ value_name: 'deployment_name' }, { value_name: 'environment' }, { value_name: 'id' }],
-            },
-          },
-        },
-        { id: 'task-2', name: 'Send notification', type: 'script' },
-      ],
-    }
-
-    renderPanel(workflowDefinition)
-
-    await user.click(screen.getByRole('link', { name: 'Details' }))
-    const activityList = screen.getByRole('list', { name: 'Activity list' })
-    await user.click(within(activityList).getByRole('listitem', { name: /Intake form/ }))
-
-    expect(screen.getByTestId('selected-form-field-order')).toHaveTextContent('deployment_name,environment,id')
   })
 
   describe('activity table columns', () => {
@@ -474,6 +440,19 @@ describe('ExecutionDetailsPanel', () => {
 
       expect(getViewModeControl('Overview')).toHaveAttribute('aria-current', 'page')
       expect(screen.getByText('Process data')).toBeInTheDocument()
+    })
+
+    it('renders the shared header wrapper in Overview and Details modes', async () => {
+      const user = userEvent.setup()
+      renderPanel(WORKFLOW_DEF)
+
+      const overviewHeader = screen.getByTestId('execution-details-panel-header')
+      expect(within(overviewHeader).getByText('Current run details')).toBeInTheDocument()
+
+      await selectViewMode(user, 'Details')
+
+      const detailsHeader = screen.getByTestId('execution-details-panel-header')
+      expect(within(detailsHeader).getByText('Current run details')).toBeInTheDocument()
     })
   })
 

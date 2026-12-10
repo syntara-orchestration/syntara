@@ -174,6 +174,8 @@ export async function openWorkflowKebab(page: Page, menuItemPattern: string | Re
 // syntara-mock-api/src/resources/workflows.ts), never from its position in that list —
 // so these stay correct even after `devel` merges in new example fixtures.
 const MOCK_WORKFLOW_ID = 'basic-conditional-demo'
+/** Node id from mock API `examples/basic/conditional-demo.yaml` (`Check Temperature` step). */
+const MOCK_BUILDER_STEP_NODE_ID = 'check_temperature'
 const MOCK_CONDITION_WORKFLOW_ID = 'condition-basic-condition-then-else'
 const MOCK_LOOP_WORKFLOW_ID = 'basic-loop-demo'
 const MOCK_AGENTIC_WORKFLOW_ID = 'agentic-simple-research'
@@ -343,6 +345,21 @@ export const oidcProviderWizardPages: PageEntry[] = [
 export const builderInteractivePages: CanvasPageEntry[] = [
   {
     section: 'workflows',
+    name: 'builder-edit-step-deep-link',
+    perceptual: true,
+    maskCanvas: false,
+    path: AppRoute.WorkflowBuilder.Step.replace(':workflowId', MOCK_WORKFLOW_ID).replace(
+      ':stepId',
+      MOCK_BUILDER_STEP_NODE_ID
+    ),
+    waitFor: async (page) => {
+      await expect(page.locator('.react-flow')).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Run step', exact: true })).toBeVisible()
+    },
+  },
+  {
+    section: 'workflows',
     name: 'builder-edit-add-step-panel',
     perceptual: true,
     path: AppRoute.WorkflowBuilder.Edit.replace(':workflowId', MOCK_WORKFLOW_ID),
@@ -465,7 +482,7 @@ export const builderInteractivePages: CanvasPageEntry[] = [
     maskCanvas: false,
     path: AppRoute.WorkflowBuilder.New,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible({
+      await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible({
         timeout: 30_000,
       })
     },
@@ -488,7 +505,7 @@ export const builderInteractivePages: CanvasPageEntry[] = [
     maskCanvas: false,
     path: AppRoute.WorkflowBuilder.New,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible({
+      await expect(page.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible({
         timeout: 30_000,
       })
     },
@@ -947,57 +964,8 @@ export const integrationDialogPages: PageEntry[] = [
  */
 async function waitForApprovalPanel(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByRole('heading', { name: 'Review approval' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: 'Review Approval' })).toBeVisible({ timeout: 15_000 })
 }
-
-const MOCK_FORM_PROMPT_EXECUTION_ID = 'exec-form-prompt-textarea-layout'
-const MOCK_FORM_PROMPT_TEXTAREA_LAYOUT_ID = 'fp-exec-form-prompt-textarea-layout'
-
-async function waitForFormPromptRespondPanel(page: Page) {
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByRole('heading', { name: 'Respond to prompt' })).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('Summary and details fields for respond-panel layout.')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Summary' })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Details' })).toBeVisible()
-}
-
-export const formPromptInteractivePages: PageEntry[] = [
-  {
-    section: 'executions',
-    name: 'form-prompt-side-panel-textarea',
-    path: `${AppRoute.Executions.Execution.replace(':executionId', MOCK_FORM_PROMPT_EXECUTION_ID)}?form_prompt=${MOCK_FORM_PROMPT_TEXTAREA_LAYOUT_ID}&history=closed`,
-    perceptual: true,
-    waitFor: waitForFormPromptRespondPanel,
-  },
-  {
-    section: 'executions',
-    name: 'form-prompt-side-panel-textarea-widened',
-    path: `${AppRoute.Executions.Execution.replace(':executionId', MOCK_FORM_PROMPT_EXECUTION_ID)}?form_prompt=${MOCK_FORM_PROMPT_TEXTAREA_LAYOUT_ID}&history=closed`,
-    perceptual: true,
-    waitFor: waitForFormPromptRespondPanel,
-    setup: async (page) => {
-      await page.getByRole('textbox', { name: 'Details' }).evaluate((textarea) => {
-        const control = textarea.parentElement
-        if (!control) {
-          throw new Error('Expected textarea form-control wrapper')
-        }
-        control.style.width = '500px'
-      })
-    },
-  },
-  {
-    section: 'executions',
-    name: 'form-prompt-side-panel-textarea-validation',
-    path: `${AppRoute.Executions.Execution.replace(':executionId', MOCK_FORM_PROMPT_EXECUTION_ID)}?form_prompt=${MOCK_FORM_PROMPT_TEXTAREA_LAYOUT_ID}&history=closed`,
-    perceptual: true,
-    waitFor: waitForFormPromptRespondPanel,
-    setup: async (page) => {
-      await expect(page.getByRole('button', { name: 'Submit response' })).toBeEnabled({ timeout: 10_000 })
-      await page.getByRole('button', { name: 'Submit response' }).click()
-      await expect(page.getByText('This field is required')).toBeVisible()
-    },
-  },
-]
 
 export const approvalInteractivePages: PageEntry[] = [
   {
@@ -1159,8 +1127,7 @@ export const statusVariantPages: PageEntry[] = [
     name: 'approvals-expanded-row',
     path: AppRoute.Approvals.Root,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
-      await expect(page.getByRole('tabpanel', { name: 'Approvals' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
       await expect(page.locator('table tbody tr').first()).toBeVisible()
     },
     setup: async (page) => {

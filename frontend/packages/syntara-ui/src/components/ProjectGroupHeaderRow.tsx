@@ -1,4 +1,4 @@
-import { Button, Flex, FlexItem } from '@patternfly/react-core'
+import { Flex, FlexItem } from '@patternfly/react-core'
 import { RhUiCaretDownIcon, RhUiCaretRightIcon } from '@patternfly/react-icons'
 import { Td, Tr } from '@patternfly/react-table'
 
@@ -19,19 +19,15 @@ export function ProjectGroupHeaderRow({
   colSpan,
   onToggle,
 }: Readonly<ProjectGroupHeaderRowProps>) {
-  const projectLabel = projectName ?? (projectId === 'unknown' ? 'No project' : projectId)
-
   return (
-    <Tr className={`${groupedTableStyles.groupHeader} ${groupedTableStyles.groupHeaderButtonToggle}`}>
+    <Tr className={groupedTableStyles.groupHeader} onClick={onToggle}>
       <Td colSpan={colSpan}>
-        <Button variant="plain" onClick={onToggle} aria-expanded={!isCollapsed} aria-label={projectLabel}>
-          <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }}>
-            <FlexItem>{isCollapsed ? <RhUiCaretRightIcon /> : <RhUiCaretDownIcon />}</FlexItem>
-            <FlexItem>
-              <strong>{projectLabel}</strong>
-            </FlexItem>
-          </Flex>
-        </Button>
+        <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }}>
+          <FlexItem>{isCollapsed ? <RhUiCaretRightIcon /> : <RhUiCaretDownIcon />}</FlexItem>
+          <FlexItem>
+            <strong>{projectName ?? (projectId === 'unknown' ? 'No project' : projectId)}</strong>
+          </FlexItem>
+        </Flex>
       </Td>
     </Tr>
   )

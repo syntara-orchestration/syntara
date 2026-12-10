@@ -130,13 +130,7 @@ describe('FlatApprovalsTableBody', () => {
         <Table aria-label="Approvals" isExpandable>
           <FlatApprovalsTableBody
             {...defaultProps}
-            approvals={[
-              makeApproval({
-                workflowId: undefined,
-                workflowName: undefined,
-                decision_notes: 'No workflow linked',
-              }),
-            ]}
+            approvals={[makeApproval({ workflowId: undefined, workflowName: undefined })]}
           />
         </Table>
       </Wrapper>

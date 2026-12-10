@@ -79,10 +79,9 @@ const SMOKE_PAGES: SmokePage[] = [
     },
   },
   {
-    path: `${AppRoute.Tasks.Root}/approvals`,
+    path: AppRoute.Approvals.Root,
     waitFor: async (page) => {
-      await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible()
-      await expect(page.getByRole('tabpanel', { name: 'Approvals' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
     },
   },
   {

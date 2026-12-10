@@ -1,28 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { ExecutionStatusBadge } from './ExecutionStatusBadge'
-import styles from './ExecutionStatusBadge.module.css'
-
-const badgeStylesheet = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), 'ExecutionStatusBadge.module.css'),
-  'utf8'
-)
-
-function sourceModuleRuleStyle(localClassName: string, property: string): string {
-  const blockPattern = new RegExp(`\\.${localClassName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 's')
-  const match = blockPattern.exec(badgeStylesheet)
-  if (!match) return ''
-
-  const propertyPattern = new RegExp(`${property.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*:\\s*([^;]+)`, 'i')
-  const propertyMatch = propertyPattern.exec(match[1])
-  return propertyMatch?.[1].trim() ?? ''
-}
 
 describe('ExecutionStatusBadge', () => {
   it('renders pending status with neutral border', () => {
@@ -94,14 +74,6 @@ describe('ExecutionStatusBadge', () => {
     expect(style).toContain('border-style: solid')
   })
 
-  it('renders waiting status as waiting for input for form prompt nodes', () => {
-    render(<ExecutionStatusBadge status="waiting" nodeType="form_prompt" />)
-
-    const badge = screen.getByLabelText('Waiting for input')
-    const style = badge.getAttribute('style') ?? ''
-    expect(style).toContain('border-color: var(--pf-t--global--color--status--warning--default)')
-  })
-
   it('renders waiting status as running for wait nodes', () => {
     render(<ExecutionStatusBadge status="waiting" nodeType="wait" />)
 
@@ -121,38 +93,21 @@ describe('ExecutionStatusBadge', () => {
   it('positions badge in bottom-right corner', () => {
     render(<ExecutionStatusBadge status="running" />)
 
-    const anchor = screen.getByTestId('execution-status-badge-anchor')
-    expect(anchor).toHaveClass(styles.badgeAnchor)
-    expect(screen.getByLabelText('Running')).toHaveClass(styles.badgeCircle)
-
-    expect(sourceModuleRuleStyle('badgeAnchor', 'position')).toBe('absolute')
-    expect(sourceModuleRuleStyle('badgeAnchor', 'bottom')).toBe('-20px')
-    expect(sourceModuleRuleStyle('badgeAnchor', 'right')).toBe('-20px')
-    // happy-dom does not apply module rules to getComputedStyle; circle border is inline at runtime.
-    expect(getComputedStyle(screen.getByLabelText('Running')).borderStyle).toBe('solid')
+    const badge = screen.getByLabelText('Running')
+    const style = badge.getAttribute('style') ?? ''
+    expect(style).toContain('position: absolute')
+    expect(style).toContain('bottom: -20px')
+    expect(style).toContain('right: -20px')
   })
 
   it('renders with correct size', () => {
     render(<ExecutionStatusBadge status="pending" />)
 
     const badge = screen.getByLabelText('Pending')
-    expect(badge).toHaveClass(styles.badgeCircle)
-    expect(screen.getByTestId('execution-status-badge-anchor')).toHaveClass(styles.badgeAnchor)
-    expect(sourceModuleRuleStyle('badgeAnchor', 'width')).toBe('48px')
-    expect(sourceModuleRuleStyle('badgeAnchor', 'height')).toBe('48px')
-    expect(sourceModuleRuleStyle('badgeCircle', 'border-radius')).toBe('50%')
-  })
-
-  it('shows elapsed time under the badge for waiting form prompt nodes', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-10-01T12:00:00.000Z'))
-
-    render(<ExecutionStatusBadge status="waiting" nodeType="form_prompt" startedAt="2026-10-01T11:59:30.000Z" />)
-
-    expect(screen.getByText('30s')).toBeInTheDocument()
-    expect(screen.getByLabelText('Waiting for input, elapsed 30s')).toBeInTheDocument()
-
-    vi.useRealTimers()
+    const style = badge.getAttribute('style') ?? ''
+    expect(style).toContain('width: 48px')
+    expect(style).toContain('height: 48px')
+    expect(style).toContain('border-radius: 50%')
   })
 
   it('has no accessibility violations', async () => {

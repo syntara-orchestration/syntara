@@ -17,12 +17,12 @@ export default function registerApprovalStep() {
     id: RegistryStepId.APPROVAL,
     label: 'Approval',
     icon: RhUiUserCheckIcon,
-    category: 'human_tasks',
+    category: 'logic',
     description: 'Wait for approval or human input before continuing',
     keywords: ['approve', 'approval', 'review', 'manual', 'gate', 'checkpoint'],
     order: 50,
     formComponent: ApprovalStepForm,
-    enabled: false,
+    enabled: true,
     onSubmit: (data, onSuccess, onError) => {
       try {
         // Create approval activity with workflow store helper

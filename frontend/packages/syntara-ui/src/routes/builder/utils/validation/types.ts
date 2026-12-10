@@ -25,8 +25,6 @@ export type ValidationError = {
   edgeId?: string
   /** Name of the validation rule that triggered this error */
   rule: string
-  /** Backend-style path for inline/banner field label lookup */
-  fieldPath?: string
   /** Optional suggestion for how to fix the issue */
   suggestion?: string
 }
@@ -49,8 +47,6 @@ export type ValidationResult = {
 export type ValidationContext = {
   /** Trigger nodes — their parameters.input_schema defines valid ${trigger.*} references */
   triggers?: Activity[]
-  /** Admin workflow_engine.continue_on_failure default (for form prompt timeout validation). */
-  systemContinueOnFailure?: boolean
 }
 
 /**

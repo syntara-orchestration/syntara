@@ -1,10 +1,12 @@
+import { ExecutorTypeEnum } from '@syntara/contracts'
+
 import { RegistryStepId } from '../../../constants/registryStepIds'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { generateUUID } from '../../../utils/generateUUID'
 
 function getExistingStepNames(): string[] {
   const workflow = useWorkflowStore.getState().currentWorkflow
-  const activities = workflow?.workflow?.activities ?? []
+  const activities = workflow?.workflow.activities ?? []
   const triggers = workflow?.triggers ?? []
 
   const activityNames = activities
@@ -22,7 +24,7 @@ function generateRandomSuffix(): string {
   return generateUUID().replace(/-/g, '').slice(0, 8)
 }
 
-export function makeUniqueName(baseName: string, existingNames: string[]): string {
+function makeUniqueName(baseName: string, existingNames: string[]): string {
   const normalizedBaseName = baseName.trim()
   if (!normalizedBaseName) {
     return `Step-${generateRandomSuffix()}`
@@ -93,8 +95,9 @@ export function getDefaultStepBaseName({
 
   if (stepTypeId === RegistryStepId.ACTION) {
     const executor = initialData?.executor as string | undefined
-    if (executor === 'http_request') return 'REST API'
-    if (executor === 'script') return 'Script'
+    if (executor === ExecutorTypeEnum.HTTP_REQUEST) return 'REST API'
+    if (executor === ExecutorTypeEnum.SCRIPT_BASH) return 'Bash Script'
+    if (executor === ExecutorTypeEnum.SCRIPT_PYTHON) return 'Python Script'
   }
 
   if (stepSubtypeId) {
