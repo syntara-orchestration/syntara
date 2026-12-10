@@ -17,22 +17,39 @@ covering:
 
 from __future__ import annotations
 
+import asyncio
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 from sqlmodel import select
+from temporalio import activity
+from temporalio.api.enums.v1 import EventType
 from temporalio.exceptions import ApplicationError
+from temporalio.worker import Worker
 
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
+from syntara.workflows.utils.workflow_metadata import build_workflow_metadata
+from syntara.workflows.workflow_engine.activities.converge import converge
+from syntara.workflows.workflow_engine.activities.manual_trigger import manual_trigger
+from syntara.workflows.workflow_engine.activities.runtime_settings_activity import fetch_workflow_runtime_settings
+from syntara.workflows.workflow_engine.activities.script_activity import execute_script_activity
 from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+    _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
 )
+from syntara.workflows.workflow_engine.activities.subworkflow_trigger import subworkflow_trigger
+from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName
+from syntara.workflows.workflow_engine.services.temporal_execution_service import TemporalExecutionService
 from tests.integration.helpers.subworkflow import seed_parent_execution
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sqlalchemy.ext.asyncio import async_sessionmaker
     from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -102,6 +119,158 @@ async def _create_child_workflow(
         workflow.published_version_id = version_ids[publish]
     await session.commit()
     return workflow_id, version_ids
+
+
+async def _create_child_workflow_with_output_contract(
+    session: AsyncSession,
+    *,
+    created_by: UUID,
+    project_id: UUID,
+) -> tuple[UUID, dict[int, UUID]]:
+    """Create two published versions; v1 declares an output used in the retry assertion."""
+    workflow_id, version_ids = await _create_child_workflow(
+        session,
+        created_by=created_by,
+        project_id=project_id,
+        versions=[(1, "printf version-v1"), (2, "printf version-v2")],
+        publish=1,
+    )
+    version_one = await session.get(WorkflowVersion, version_ids[1])
+    assert version_one is not None
+    version_one.workflow_definition = _child_def("printf version-v1")
+    version_one.workflow_definition["triggers"][0]["parameters"] = {
+        "output_schema": {
+            "type": "object",
+            "properties": {"version": {"type": "string"}},
+            "required": ["version"],
+        },
+        "output_mapping": {"version": "${child_script.stdout}"},
+    }
+    await session.commit()
+    return workflow_id, version_ids
+
+
+def _make_retrying_setup_activity(
+    setup: SubWorkflowSetupActivity,
+    session_factory: async_sessionmaker[AsyncSession],
+    child_workflow_id: UUID,
+    republished_version_id: UUID,
+    preparation_attempts: list[int],
+    pinned_versions: list[int],
+) -> Callable[..., Any]:
+    """Inject one retry after setup commits the deterministic child row."""
+
+    @activity.defn(name=ActivityName.SUB_WORKFLOW)
+    async def setup_then_fail_once(
+        parameters: dict[str, Any],
+        parent_id: str,
+        node_id: str,
+        created_by_user_id: str,
+        current_depth: int,
+        invocation_node_id: str | None = None,
+    ) -> dict[str, Any]:
+        prepared = await setup.run(
+            parameters,
+            parent_id,
+            node_id,
+            created_by_user_id,
+            current_depth,
+            invocation_node_id,
+        )
+        attempt = activity.info().attempt
+        preparation_attempts.append(attempt)
+        pinned_versions.append(prepared["child_workflow_version"])
+        if attempt == 1:
+            async with session_factory() as session:
+                child_workflow = await session.get(Workflow, child_workflow_id)
+                assert child_workflow is not None
+                child_workflow.published_version_id = republished_version_id
+                await session.commit()
+            error_message = "Simulated transient failure after child execution commit"
+            raise ApplicationError(error_message, type="InjectedSetupRetry", non_retryable=False)
+        return prepared
+
+    return setup_then_fail_once
+
+
+def _parent_workflow_for_child(child_workflow_id: UUID) -> dict[str, Any]:
+    """Build a minimal parent that consumes the child's declared version output."""
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [{"id": "parent_trigger", "type": "manual_trigger", "parameters": {}}],
+        "nodes": [
+            {
+                "id": "invoke_child",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": str(child_workflow_id),
+                    "trigger_node_id": "child_trigger",
+                    "input_mapping": {},
+                },
+            }
+        ],
+        "edges": [{"from": "parent_trigger", "to": "invoke_child"}],
+    }
+
+
+async def _run_parent_with_setup_activity_retry(
+    temporal_env: object,
+    *,
+    workflow: Workflow,
+    execution: Execution,
+    workflow_definition: dict[str, Any],
+    setup_activity: Callable[..., Any],
+    project_id: UUID,
+) -> tuple[dict[str, Any], list[Any]]:
+    """Run one parent in Temporal and return its result and persisted history."""
+    from temporalio.testing import WorkflowEnvironment
+
+    assert isinstance(temporal_env, WorkflowEnvironment)
+    execution_id = str(execution.id)
+    metadata = build_workflow_metadata(
+        workflow_name=workflow.name,
+        workflow_id=workflow.id,
+        workflow_version=1,
+        workflow_published=True,
+        workflow_author=str(execution.created_by),
+        project_id=project_id,
+        execution_id=execution_id,
+        execution_mode="manual",
+        created_by=str(execution.created_by),
+        created_by_user_id=str(execution.created_by),
+        created_at=datetime.now(UTC).isoformat(),
+        workflow_version_id=execution.workflow_version_id,
+    )
+    activities: list[Callable[..., Any]] = [
+        manual_trigger,
+        subworkflow_trigger,
+        execute_script_activity,
+        fetch_workflow_runtime_settings,
+        converge,
+        setup_activity,
+    ]
+    async with Worker(
+        temporal_env.client,
+        task_queue=_TASK_QUEUE,
+        workflows=[OrchestratorWorkflow],
+        activities=activities,
+    ):
+        start = await TemporalExecutionService(
+            temporal_client=temporal_env.client,
+            task_queue=_TASK_QUEUE,
+        ).start_workflow(
+            workflow_def=workflow_definition,
+            workflow_name=workflow.name,
+            workflow_id=str(workflow.id),
+            trigger_node_id="parent_trigger",
+            include_node_results=True,
+            execution_id=execution_id,
+            workflow_metadata=metadata,
+        )
+        handle = temporal_env.client.get_workflow_handle(start.temporal_workflow_id)
+        result: dict[str, Any] = await asyncio.wait_for(handle.result(), timeout=30)
+        history = [event async for event in handle.fetch_history_events()]
+    return result, history
 
 
 @pytest.mark.integration
@@ -408,3 +577,76 @@ async def test_new_invocation_after_republish_pins_new_version(
         child = await session.get(Execution, UUID(second["execution_id"]))
     assert child is not None
     assert child.workflow_version_id == version_ids[2]
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_temporal_setup_retry_after_commit_reuses_pinned_child(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+    temporal_env: object,
+) -> None:
+    """A setup activity retry after DB commit reuses one child and its resolved version."""
+    child_workflow_id, version_ids = await _create_child_workflow_with_output_contract(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+    )
+    parent_execution_id = await seed_parent_execution(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+    )
+    parent_execution = await test_db_session.get(Execution, parent_execution_id)
+    assert parent_execution is not None
+    parent_workflow = await test_db_session.get(Workflow, parent_execution.workflow_id)
+    assert parent_workflow is not None
+    setup = SubWorkflowSetupActivity(session_factory=test_db_session_factory, task_queue=_TASK_QUEUE)
+    preparation_attempts: list[int] = []
+    pinned_versions: list[int] = []
+    setup_activity = _make_retrying_setup_activity(
+        setup,
+        test_db_session_factory,
+        child_workflow_id,
+        version_ids[2],
+        preparation_attempts,
+        pinned_versions,
+    )
+    result, parent_history = await _run_parent_with_setup_activity_retry(
+        temporal_env,
+        workflow=parent_workflow,
+        execution=parent_execution,
+        workflow_definition=_parent_workflow_for_child(child_workflow_id),
+        setup_activity=setup_activity,
+        project_id=test_project_id,
+    )
+
+    expected_child_id = uuid5(_SUB_WORKFLOW_NAMESPACE, f"{parent_execution_id}:invoke_child")
+    async with test_db_session_factory() as session:
+        child_executions = (
+            await session.exec(select(Execution).where(Execution.workflow_id == child_workflow_id))
+        ).all()
+        child_workflow = await session.get(Workflow, child_workflow_id)
+
+    child_start_events = [
+        event
+        for event in parent_history
+        if event.event_type == EventType.EVENT_TYPE_START_CHILD_WORKFLOW_EXECUTION_INITIATED
+    ]
+    child_output = result["activity_outputs"]["invoke_child"]["outputs"]["version"]
+
+    assert result["status"] == "completed", result.get("failed_activities")
+    assert preparation_attempts == [1, 2]
+    assert pinned_versions == [1, 1]
+    assert child_output == "version-v1"
+    assert child_workflow is not None
+    assert child_workflow.published_version_id == version_ids[2]
+    assert len(child_executions) == 1
+    assert child_executions[0].id == expected_child_id
+    assert child_executions[0].workflow_version_id == version_ids[1]
+    assert child_executions[0].execution_metadata is not None
+    assert child_executions[0].execution_metadata["parent_execution_id"] == str(parent_execution_id)
+    assert child_executions[0].execution_metadata["parent_node_id"] == "invoke_child"
+    assert len(child_start_events) == 1
