@@ -1516,6 +1516,20 @@ class TestBuildResultStatus:
         assert result["cancelled_activities"] == {"node_b": "Sub-workflow cancelled"}
         assert "node_b" not in result["failed_activities"]
 
+    def test_detached_nodes_are_included_in_patched_completion_result(self) -> None:
+        """The completion payload retains detached nodes for startup recovery."""
+        wf = _make_workflow()
+        wf._detached_nodes = {"slow_branch", "other_branch"}
+        wf.resolver.set_namespace("trigger", {})
+
+        with patch(
+            "syntara.workflows.workflow_engine.dynamic_workflow.workflow.patched",
+            return_value=True,
+        ):
+            result = wf._build_result("exec-1", include_node_results=False)
+
+        assert result["detached_nodes"] == ["other_branch", "slow_branch"]
+
 
 class TestBuildDeclaredSubWorkflowOutputs:
     """A child result exposes mapped public fields, never its internal namespaces."""

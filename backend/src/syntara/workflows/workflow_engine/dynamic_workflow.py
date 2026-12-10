@@ -72,6 +72,7 @@ _SUBWORKFLOW_ITERATION_IDS_PATCH = "subworkflow-iteration-unique-ids"
 _SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH = "subworkflow-completed-with-errors-success"
 _PENDING_NODE_CANCELLATION_PATCH = "workflow-cancel-pending-node-tasks"
 _SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH = "subworkflow-node-execution-timeout"
+_DETACHED_NODES_RESULT_PATCH = "workflow-result-detached-nodes"
 
 # Trigger types allowed for dynamic dispatch via Temporal activities.
 # Each entry must have a corresponding @activity.defn with a matching name.
@@ -701,6 +702,8 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             "failed_activities": self.get_failed_nodes(),
             "cancelled_activities": self.get_cancelled_step_nodes(),
         }
+        if workflow.patched(_DETACHED_NODES_RESULT_PATCH):
+            result["detached_nodes"] = sorted(self.get_detached_nodes())
         if declared_outputs is not None:
             result["declared_outputs"] = declared_outputs
         return result

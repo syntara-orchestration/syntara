@@ -57,30 +57,36 @@ def _resolve_finalized_completed_at(
     activity: ActivityExecution,
     base_name: str,
     child_completed_at: dict[str, datetime] | None,
-    now: datetime,
+    fallback_completed_at: datetime,
 ) -> datetime:
-    """Choose the completed_at for a non-terminal activity being finalized.
+    """Choose a recorded activity/child end time or a bounded recovery fallback.
 
     A sub-workflow node's work ends when its child workflow terminates, not when
     the parent execution finalizes (which also spans any downstream parent
     steps). When the child's completion time is known, use it so the node's
     duration reflects the true invocation lifecycle; for a ``for_each`` node the
-    latest child completion is used. Fall back to ``now`` when no child time is
-    available, or when the candidate falls outside ``[started_at, now]``, so the
-    value stays monotonic and is never fabricated. Non-sub-workflow activities
-    always use ``now`` (unchanged behaviour).
+    latest child completion is used. Otherwise, preserve a previously recorded
+    activity end time. The parent close time is the fallback and an upper bound,
+    so startup recovery cannot make a step appear to have run after its workflow
+    had already finished.
     """
-    if not child_completed_at or activity.node_type != NodeType.SUB_WORKFLOW:
-        return now
-    candidate = child_completed_at.get(base_name)
+    fallback = ensure_timezone_aware(fallback_completed_at)
+    candidate = (
+        child_completed_at.get(base_name)
+        if activity.node_type == NodeType.SUB_WORKFLOW and child_completed_at
+        else None
+    )
     if candidate is None:
-        return now
+        recorded_completed_at = activity.completed_at
+        candidate = recorded_completed_at if isinstance(recorded_completed_at, datetime) else None
+    if candidate is None:
+        return fallback
     candidate = ensure_timezone_aware(candidate)
     started = ensure_timezone_aware(activity.started_at) if activity.started_at else None
     if started is not None and candidate < started:
-        return now
-    if candidate > now:
-        return now
+        return fallback
+    if candidate > fallback:
+        return fallback
     return candidate
 
 
@@ -312,6 +318,24 @@ class ActivityExecutionStateMixin:
         return {}
 
     @staticmethod
+    def _extract_detached_nodes_from_event(event: HistoryEvent) -> set[str]:
+        """Extract Converge-detached nodes from a workflow completion result."""
+        if event.event_type != EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED:
+            return set()
+        completed_attrs = event.workflow_execution_completed_event_attributes
+        if not completed_attrs or not completed_attrs.result or not completed_attrs.result.payloads:
+            return set()
+        try:
+            result_data = json.loads(completed_attrs.result.payloads[0].data)
+            if isinstance(result_data, dict):
+                detached = result_data.get("detached_nodes", [])
+                if isinstance(detached, list):
+                    return {node_id for node_id in detached if isinstance(node_id, str)}
+        except Exception:  # noqa: BLE001
+            logger.debug("Could not parse detached_nodes from workflow result", exc_info=True)
+        return set()
+
+    @staticmethod
     def _extract_completed_nodes_from_event(event: HistoryEvent) -> set[str]:
         """Extract successfully-completed node IDs from a workflow completion event.
 
@@ -348,6 +372,8 @@ class ActivityExecutionStateMixin:
         completed_node_ids: set[str] | None = None,
         child_completed_at: dict[str, datetime] | None = None,
         cancelled_node_map: dict[str, str] | None = None,
+        detached_node_ids: set[str] | None = None,
+        fallback_completed_at: datetime | None = None,
     ) -> None:
         """Mark any non-terminal activities as skipped when a workflow completes.
 
@@ -366,13 +392,13 @@ class ActivityExecutionStateMixin:
 
         When ``completed_node_ids`` is provided, activities whose base node ID
         appears in that set are marked COMPLETED instead of SKIPPED, with
-        precedence FAILED > CANCELLED > COMPLETED > SKIPPED. Cancelled node IDs
-        from a completion payload retain their cancellation reason when recovery
-        finalizes stale activity rows. This fixes sub-workflow nodes, whose work
-        runs under an internal setup activity plus a child workflow and therefore
-        never emits an ACTIVITY_TASK_COMPLETED event.
+        precedence FAILED > CANCELLED > COMPLETED > SKIPPED. Detached Converge
+        branches and canceled Sub-workflow steps retain their CANCELLED status;
+        cancellation payloads also preserve their reason. The fallback completion
+        time defaults to now for callers without a parent close timestamp.
         """
         now = datetime.now(UTC)
+        fallback = ensure_timezone_aware(fallback_completed_at) if fallback_completed_at else now
         finalized_count = 0
         for activity in execution.activities or []:
             if activity.status not in TERMINAL_ACTIVITY_STATUSES:
@@ -382,6 +408,8 @@ class ActivityExecutionStateMixin:
                 if error_msg is not None:
                     activity.status = ActivityStatus.FAILED
                     activity.error_details = error_msg
+                elif detached_node_ids and base_name in detached_node_ids:
+                    activity.status = ActivityStatus.CANCELLED
                 elif cancellation_msg is not None:
                     activity.status = ActivityStatus.CANCELLED
                     activity.error_details = cancellation_msg
@@ -389,7 +417,9 @@ class ActivityExecutionStateMixin:
                     activity.status = ActivityStatus.COMPLETED
                 else:
                     activity.status = ActivityStatus.SKIPPED
-                activity.completed_at = _resolve_finalized_completed_at(activity, base_name, child_completed_at, now)
+                activity.completed_at = _resolve_finalized_completed_at(
+                    activity, base_name, child_completed_at, fallback
+                )
                 activity.updated_at = now
                 finalized_count += 1
         if finalized_count:
@@ -551,7 +581,13 @@ class ActivityExecutionStateMixin:
                 # if those earlier syncs missed it (e.g. query failure, race).
                 child_completed_at = await self._child_completion_times(session, execution)
                 self._finalize_non_terminal_activities(
-                    execution, metadata.execution_id, failed_node_map, completed_node_ids, child_completed_at
+                    execution,
+                    metadata.execution_id,
+                    failed_node_map,
+                    completed_node_ids,
+                    child_completed_at,
+                    detached_node_ids=self._extract_detached_nodes_from_event(event),
+                    fallback_completed_at=completed_at,
                 )
 
                 await session.commit()
