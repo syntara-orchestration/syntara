@@ -87,13 +87,13 @@ from syntara.tool_manager.models.tool import Tool, ToolParameter, ToolParameterT
 logger = structlog.stdlib.get_logger(__name__)
 
 # Credential-type name seeded by syntara.credentials.lib.preseed.
-_HTTP_BEARER_TOKEN_CREDENTIAL_TYPE = "HTTP Bearer Token"
+_HTTP_BEARER_CREDENTIAL_TYPE = "HTTP Bearer Token"
 
 ALLOWED_CREDENTIAL_TYPES: dict[IntegrationType, frozenset[str]] = {
-    IntegrationType.MCP_SERVER: frozenset({_HTTP_BEARER_TOKEN_CREDENTIAL_TYPE}),
+    IntegrationType.MCP_SERVER: frozenset({_HTTP_BEARER_CREDENTIAL_TYPE}),
     IntegrationType.LLM_PROVIDER: frozenset({"LLM Provider"}),
     IntegrationType.ANSIBLE_AUTOMATION_PLATFORM: frozenset({"Ansible Automation Platform"}),
-    IntegrationType.OPENSHIFT: frozenset({_HTTP_BEARER_TOKEN_CREDENTIAL_TYPE}),
+    IntegrationType.OPENSHIFT: frozenset({_HTTP_BEARER_CREDENTIAL_TYPE}),
 }
 
 CREDENTIAL_REQUIRED_TYPES: frozenset[IntegrationType] = frozenset(
