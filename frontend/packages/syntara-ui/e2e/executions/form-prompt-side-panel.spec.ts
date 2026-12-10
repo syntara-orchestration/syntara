@@ -23,6 +23,7 @@ import {
 import { isRealBackendE2e } from '../helpers/formPromptRbac'
 import {
   createPendingFormPromptLight,
+  createPendingFormStepWorkflow,
   isMockFormPromptSidePanelSeedAvailable,
   loadSidePanelScenario,
   MOCK_FORM_RESPONSE_SEED,
@@ -328,7 +329,23 @@ test.describe('Execution detail — Form step submit resumes workflow', () => {
   })
 
   test('submitting a pending form step from the panel completes the execution', async ({ app }) => {
-    const created = await createPendingFormPromptLight(app, 'e2e-panel-submit-resume')
+    const created = await createPendingFormStepWorkflow(app, {
+      namePrefix: 'e2e-panel-submit-resume',
+      parameters: {
+        message: 'E2E form response list test',
+        submit_label: MOCK_FORM_RESPONSE_SEED.customSubmitLabel,
+        success_message: MOCK_FORM_RESPONSE_SEED.customSuccessMessage,
+      },
+      trailingNodes: [
+        {
+          id: 'wait_1',
+          type: 'wait',
+          name: 'Submitted branch',
+          parameters: { duration: 1 },
+        },
+      ],
+      trailingEdges: [{ from: 'form_prompt_1', to: 'wait_1', from_port: 'submitted' }],
+    })
 
     try {
       await openExecutionFormPromptDeepLink(app, created.executionId, created.formPromptId)

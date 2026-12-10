@@ -14,7 +14,7 @@ import {
   disposeFormPromptWorkflow,
   executionIdFromPageUrl,
 } from '../helpers/formResponses'
-import { clickWhenEnabled } from '../helpers/patternfly'
+import { clickWhenEnabled, pfWidget } from '../helpers/patternfly'
 import { runPublishedWorkflowFromList } from '../helpers/workflow-run'
 import { apiRequest } from '../utils/api'
 
@@ -73,7 +73,7 @@ test.describe('Form step — SynDynamicForm rendering', { tag: '@pr-check' }, ()
       await app.getByRole('textbox', { name: 'Summary' }).fill('Customization probe')
       await app.getByRole('button', { name: CUSTOM_SUBMIT_LABEL }).click()
 
-      const successAlert = app.getByRole('alert').filter({ hasText: 'Form submitted' })
+      const successAlert = pfWidget(app, 'Alert').filter({ hasText: 'Form submitted' })
       await expect(successAlert).toBeVisible({ timeout: 15_000 })
       await expect(successAlert).toContainText(CUSTOM_SUCCESS_MESSAGE)
     } finally {
