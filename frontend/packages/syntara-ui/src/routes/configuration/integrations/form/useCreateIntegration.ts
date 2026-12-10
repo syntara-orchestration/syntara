@@ -8,9 +8,14 @@ import { integrationsClient } from '../../../../client'
 import type { useFormMutationErrorHandler } from '../../../../hooks/useFormMutationErrorHandler'
 import { useAlerts } from '../../../../providers/alerts/AlertContext'
 import { detachPromise } from '../../../../utils/detachPromise'
+import { EXECUTION_PLANE_SINGLETON_HELP } from '../integrationFieldHelpText'
 import { useProjectAssignmentSync } from '../useProjectAssignmentSync'
 
 import type { IntegrationFormData } from './integrationFormSchema'
+import {
+  fetchOpenShiftIntegrationExists,
+  OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY,
+} from './useOpenShiftIntegrationExists'
 
 type UseCreateIntegrationOptions = {
   handleError: ReturnType<typeof useFormMutationErrorHandler>
@@ -46,12 +51,45 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
       detachPromise(
         (async () => {
           try {
+            if (formData.integration_type === IntegrationTypeEnum.OPENSHIFT) {
+              let openShiftExists: boolean
+              try {
+                openShiftExists = await queryClient.fetchQuery({
+                  queryKey: OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY,
+                  queryFn: fetchOpenShiftIntegrationExists,
+                })
+              } catch {
+                showAlert({
+                  title: 'Unable to create integration',
+                  description:
+                    'Could not verify whether an Execution plane infrastructure integration already exists. Try again.',
+                  variant: 'danger',
+                  autoDismiss: true,
+                })
+                return
+              }
+              if (openShiftExists) {
+                showAlert({
+                  title: 'Unable to create integration',
+                  description: EXECUTION_PLANE_SINGLETON_HELP,
+                  variant: 'danger',
+                  autoDismiss: true,
+                })
+                return
+              }
+            }
+
+            const configuration =
+              formData.integration_type === IntegrationTypeEnum.OPENSHIFT
+                ? { ...formData.configuration, ca_certificate: formData.configuration.ca_certificate ?? '' }
+                : formData.configuration
+
             const created = await createIntegration({
               body: {
                 name: formData.name,
                 description: formData.description ?? undefined,
                 integration_type: formData.integration_type,
-                configuration: formData.configuration,
+                configuration,
                 management_credential_id: formData.management_credential_id ?? undefined,
                 scope: formData.scope,
                 discovered_tools:
@@ -59,6 +97,8 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
                 discovered_models: discoveredModels ?? null,
               },
             })
+
+            await queryClient.invalidateQueries({ queryKey: OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY })
 
             if (formData.scope === 'project' && formData.project_ids.length > 0 && created.id) {
               const result = await syncAssignments(created.id, [], formData.project_ids)
