@@ -65,7 +65,7 @@ async def test_contextual_verify_reports_child_contract_errors_without_creating_
             created_by=test_user.id,
             project_id=project_id,
             current_version=1,
-            is_enabled=published,
+            is_enabled=False,
         )
         test_db_session.add(workflow)
         await test_db_session.flush()
@@ -80,6 +80,7 @@ async def test_contextual_verify_reports_child_contract_errors_without_creating_
         await test_db_session.flush()
         if published:
             workflow.published_version_id = version.id
+            workflow.is_enabled = True
             await test_db_session.flush()
         return workflow
 
