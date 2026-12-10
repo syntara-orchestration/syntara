@@ -119,8 +119,9 @@ async def test_upload_convert_execute_happy_path(
     statuses = await _statuses_by_filename(auth_client_with_mocked_llm, file_ids)
     assert statuses == {"sample.txt": FileStatus.CONVERTED.value}
 
-    # Agent received converted file content in the LLM prompt
-    mock_openrouter_llm.bind_tools.assert_called()
+    # With no tools available, invoke the model directly without binding tools.
+    mock_openrouter_llm.bind_tools.assert_not_called()
+    mock_openrouter_llm.ainvoke.assert_awaited()
     prompt_text = _llm_human_prompt(mock_openrouter_llm)
     assert "Summarize the uploaded file." in prompt_text
     assert "--- CONTEXT ---" in prompt_text
