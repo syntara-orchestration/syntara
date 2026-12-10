@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', 'fix/week-of-*']
   merge_group:
-    branches: [devel, early-access, 'fix/week-of-*']
+    branches: [devel, early-access]
   push:
     branches: [devel, early-access, 'fix/week-of-*']
 

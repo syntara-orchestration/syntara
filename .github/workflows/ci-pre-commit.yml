@@ -4,7 +4,7 @@ name: CI Pre-commit
 on:
   pull_request:
   merge_group:
-    branches: [devel, early-access, 'fix/week-of-*']
+    branches: [devel, early-access]
   push:
     branches: [devel, early-access, 'fix/week-of-*']
 
