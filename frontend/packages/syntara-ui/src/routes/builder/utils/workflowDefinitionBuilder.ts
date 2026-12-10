@@ -267,7 +267,7 @@ export function buildWorkflowDefinition(params: {
   }
 
   return {
-    schema_version: '2.0.0' as const,
+    schema_version: '2.1.0' as const,
     name: sanitizedName,
     description: sanitizedDescription,
     triggers: triggers.map((t) => {
