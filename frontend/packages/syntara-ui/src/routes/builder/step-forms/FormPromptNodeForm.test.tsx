@@ -10,7 +10,10 @@ import { FORM_PREVIEW_INCOMPLETE_TOOLTIP } from '../../../forms/isFormDefinition
 
 import { FormPromptNodeForm } from './FormPromptNodeForm'
 import { FORM_PROMPT_FALLBACK_ENABLE_LINK, FORM_PROMPT_FALLBACK_ENABLED_HELPER } from './shared/stepFieldHelpText'
-import { axeOptionsPatternFlyTabs } from './test-utils/axePatternFlyTabs'
+/** PatternFly 6 Tabs: `aria-controls` panel ids are not resolvable in happy-dom (see TriggerStepForm.test.tsx). */
+const axeOptionsPatternFlyTabs = {
+  rules: { 'aria-valid-attr-value': { enabled: false } },
+} as const
 import { renderWithHeader } from './test-utils/renderWithHeader'
 
 const FORM_PROMPT_FORM_ID = 'form-prompt-step-form'

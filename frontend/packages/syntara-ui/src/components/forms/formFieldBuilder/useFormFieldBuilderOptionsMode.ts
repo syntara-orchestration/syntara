@@ -1,7 +1,7 @@
-import { useContext } from 'react'
+import { use } from 'react'
 
 import { FormFieldBuilderOptionsModeContext } from './formFieldBuilderOptionsModeContext'
 
 export function useFormFieldBuilderOptionsMode() {
-  return useContext(FormFieldBuilderOptionsModeContext)
+  return use(FormFieldBuilderOptionsModeContext)
 }
