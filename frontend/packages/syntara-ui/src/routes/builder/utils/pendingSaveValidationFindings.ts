@@ -4,7 +4,11 @@ const STORAGE_KEY_PREFIX = 'builder:pending-save-validation:'
 
 export function stashPendingSaveValidationFindings(workflowId: string, errors: ValidationError[]): void {
   if (errors.length === 0) return
-  sessionStorage.setItem(`${STORAGE_KEY_PREFIX}${workflowId}`, JSON.stringify(errors))
+  try {
+    sessionStorage.setItem(`${STORAGE_KEY_PREFIX}${workflowId}`, JSON.stringify(errors))
+  } catch {
+    // Best-effort only: save/navigation must succeed even when storage is unavailable.
+  }
 }
 
 export function takePendingSaveValidationFindings(workflowId: string): ValidationError[] | null {

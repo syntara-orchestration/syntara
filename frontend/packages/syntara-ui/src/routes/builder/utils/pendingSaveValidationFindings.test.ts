@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ValidationError } from '../builderReducer'
 
@@ -16,6 +16,7 @@ const sampleErrors: ValidationError[] = [
 describe('pendingSaveValidationFindings', () => {
   afterEach(() => {
     sessionStorage.clear()
+    vi.restoreAllMocks()
   })
 
   it('round-trips validation errors for a workflow id', () => {
@@ -27,5 +28,15 @@ describe('pendingSaveValidationFindings', () => {
 
   it('returns null when nothing was stashed', () => {
     expect(takePendingSaveValidationFindings('missing')).toBeNull()
+  })
+
+  it('does not throw when sessionStorage.setItem fails', () => {
+    sessionStorage.clear()
+    vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
+      throw new Error('storage unavailable')
+    })
+
+    expect(() => stashPendingSaveValidationFindings('wf-1', sampleErrors)).not.toThrow()
+    expect(takePendingSaveValidationFindings('wf-1')).toBeNull()
   })
 })
