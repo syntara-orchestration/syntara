@@ -99,7 +99,7 @@ def _plugin_manifest(*, require_environment: bool = False) -> dict[str, object]:
 
 
 @pytest.fixture(autouse=True)
-def mock_activity_context() -> Generator[MagicMock, None, None]:
+def mock_activity_context(monkeypatch: pytest.MonkeyPatch) -> Generator[MagicMock, None, None]:
     """Provide stable Temporal metadata without an activity worker."""
     info = MagicMock()
     info.attempt = 1
@@ -131,9 +131,9 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
             AsyncMock(return_value={"project_id": "test-project", "workflow_id": "test-workflow"}),
         ),
     ):
-        _FakeEPClient.responses = []
-        _FakeEPClient.submissions = []
-        _FakeEPClient.work_items = []
+        monkeypatch.setattr(_FakeEPClient, "responses", [])
+        monkeypatch.setattr(_FakeEPClient, "submissions", [])
+        monkeypatch.setattr(_FakeEPClient, "work_items", [])
         yield activity_info
 
 
@@ -235,10 +235,12 @@ class TestScriptActivityDispatch:
     @pytest.mark.parametrize("activity_name", ["execute_bash_script_activity", "execute_python_script_activity"])
     @pytest.mark.parametrize("duplicate", [False, True])
     async def test_acceptance_waits_for_callback_without_reading_work(
-        self, activity_name: str, mock_async_completion: MagicMock, *, duplicate: bool
+        self, activity_name: str, mock_async_completion: MagicMock, monkeypatch: pytest.MonkeyPatch, *, duplicate: bool
     ) -> None:
         if duplicate:
-            _FakeEPClient.responses = [ExecutionPlaneRejectedError("already exists", status_code=409)]
+            monkeypatch.setattr(
+                _FakeEPClient, "responses", [ExecutionPlaneRejectedError("already exists", status_code=409)]
+            )
 
         with pytest.raises(CompletionDeferred):
             await getattr(activity_module, activity_name)({"code": "echo ok"}, None, EXECUTION_ID, NODE_ID)
@@ -442,25 +444,25 @@ class TestScriptActivityDispatch:
         ]
 
     @pytest.mark.asyncio
-    async def test_rejected_request_is_non_retryable(self) -> None:
-        _FakeEPClient.responses = [ExecutionPlaneRejectedError("request rejected")]
+    async def test_rejected_request_is_non_retryable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(_FakeEPClient, "responses", [ExecutionPlaneRejectedError("request rejected")])
         with pytest.raises(ApplicationError) as exc_info:
             await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ExecutionPlaneRejected"
         assert exc_info.value.non_retryable is True
 
     @pytest.mark.asyncio
-    async def test_invalid_response_is_non_retryable(self) -> None:
-        _FakeEPClient.responses = [ExecutionPlaneInvalidResponseError("invalid receipt")]
+    async def test_invalid_response_is_non_retryable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(_FakeEPClient, "responses", [ExecutionPlaneInvalidResponseError("invalid receipt")])
         with pytest.raises(ApplicationError) as exc_info:
             await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ExecutionPlaneInvalidResponse"
         assert exc_info.value.non_retryable is True
 
     @pytest.mark.asyncio
-    async def test_service_unavailability_retries_same_work_item_id(self) -> None:
+    async def test_service_unavailability_retries_same_work_item_id(self, monkeypatch: pytest.MonkeyPatch) -> None:
         unavailable = ExecutionPlaneUnavailableError()
-        _FakeEPClient.responses = [unavailable]
+        monkeypatch.setattr(_FakeEPClient, "responses", [unavailable])
 
         with patch.object(asyncio, "sleep", new_callable=AsyncMock) as sleep:
             with pytest.raises(CompletionDeferred):
@@ -471,8 +473,8 @@ class TestScriptActivityDispatch:
         assert _FakeEPClient.submissions[1] == _FakeEPClient.submissions[0]
 
     @pytest.mark.asyncio
-    async def test_service_unavailability_is_bounded(self) -> None:
-        _FakeEPClient.responses = [ExecutionPlaneUnavailableError() for _ in range(5)]
+    async def test_service_unavailability_is_bounded(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(_FakeEPClient, "responses", [ExecutionPlaneUnavailableError() for _ in range(5)])
         loop = asyncio.get_running_loop()
         elapsed_time = 0.0
 
@@ -496,10 +498,10 @@ class TestScriptActivityDispatch:
 
 
 @pytest.mark.asyncio
-async def test_conflict_recovers_existing_work_instead_of_failing_activity():
+async def test_conflict_recovers_existing_work_instead_of_failing_activity(monkeypatch: pytest.MonkeyPatch):
     conflict = ExecutionPlaneRejectedError("already exists")
     conflict.status_code = 409
-    _FakeEPClient.responses = [conflict]
+    monkeypatch.setattr(_FakeEPClient, "responses", [conflict])
     with pytest.raises(CompletionDeferred):
         await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
     assert len(_FakeEPClient.submissions) == 1
@@ -523,13 +525,15 @@ async def test_integration_context_cannot_replace_execution_context() -> None:
 
 
 @pytest.mark.asyncio
-async def test_http_submission_recovery_reuses_the_same_command() -> None:
+async def test_http_submission_recovery_reuses_the_same_command(monkeypatch: pytest.MonkeyPatch) -> None:
     from syntara.execution_plane.registry.seeder import _load_manifest
     from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
 
     expected = {"output": {"status_code": 200, "body": "ok", "headers": {}, "elapsed": 0.1}}
-    _FakeEPClient.responses = [ExecutionPlaneUnavailableError()]
-    _FakeEPClient.work_items = [{"id": str(WORK_ITEM_ID), "status": "completed", "result": expected}]
+    monkeypatch.setattr(_FakeEPClient, "responses", [ExecutionPlaneUnavailableError()])
+    monkeypatch.setattr(
+        _FakeEPClient, "work_items", [{"id": str(WORK_ITEM_ID), "status": "completed", "result": expected}]
+    )
     plugin = SimpleNamespace(
         name="http-request",
         node_type=NodeType.HTTP_REQUEST,
