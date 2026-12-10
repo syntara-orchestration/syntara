@@ -88,7 +88,7 @@ def _secret_url_from_credential(config: APIExecutorParameters, extra_vars: dict[
             "Remove the URL from node parameters or use a different credential type."
         )
         raise ActivityExecutionError(msg)
-    secret_url = extra_vars.get("secret_url", "")
+    secret_url: str = extra_vars.get("secret_url", "")
     if not secret_url:
         msg = "Secret URL credential resolved but URL is empty. Re-save the credential with a valid URL."
         raise ActivityExecutionError(msg)

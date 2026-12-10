@@ -1514,11 +1514,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if not self.resolver.has_namespace(node_id):
             return  # Skip nodes that didn't execute (e.g., skipped by condition)
         node_result = self.resolver.get_namespace(node_id)
-        if not isinstance(node_result, dict):
-            return
-        for field_name, field_value in node_result.items():
-            namespaced_key = f"{node_id}.{field_name}"
-            loop_results.setdefault(namespaced_key, []).append(field_value)
+        if isinstance(node_result, dict):
+            for field_name, field_value in node_result.items():
+                namespaced_key = f"{node_id}.{field_name}"
+                loop_results.setdefault(namespaced_key, []).append(field_value)
 
     def _clear_loop_body(self, loop_id: str) -> None:
         """Clear loop body nodes from tracking to allow re-execution.
