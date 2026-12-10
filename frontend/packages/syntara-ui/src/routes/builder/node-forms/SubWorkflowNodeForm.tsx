@@ -5,6 +5,7 @@ import { Controller, FormProvider, useForm, useWatch, type UseFormReturn } from 
 import { z } from 'zod'
 
 import { useCanI } from '../../../hooks/useCanI'
+import { useProjectStore } from '../../../stores/useProjectStore'
 import { detachPromise } from '../../../utils/detachPromise'
 import { NodeEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/useNodeEditorAutoSubmit'
 import type { BaseNodeFormProps } from '../registry/NodeRegistry'
@@ -74,12 +75,14 @@ function normalizeWorkflowId(workflowId: string): string | null {
 function ChildExecutionPermissionPreview({
   workflowId,
   projectId,
+  projectName,
   isVersionView,
   selectedSchemaError,
   hasEligibleTrigger,
 }: Readonly<{
   workflowId: string
   projectId: string | undefined
+  projectName: string | null
   isVersionView: boolean
   selectedSchemaError: unknown
   hasEligibleTrigger: boolean | undefined
@@ -120,9 +123,17 @@ function ChildExecutionPermissionPreview({
 
   return (
     <StackItem>
-      <Alert variant="info" isInline title="You would not be able to execute this workflow">
-        This advisory checks your execution permission for the selected child workflow's project. The user or service
-        account that runs the parent workflow may have different permissions; configuration and saving remain available.
+      <Alert
+        variant="info"
+        isInline
+        title={
+          projectName
+            ? `You do not have permission to run workflows in the “${projectName}” project`
+            : 'You do not have permission to run workflows in this project'
+        }
+      >
+        You can still configure this step and save the parent workflow. The user or service account that runs the parent
+        may have different permissions.
       </Alert>
     </StackItem>
   )
@@ -411,6 +422,9 @@ export function SubWorkflowNodeForm({
   const workflowId = useWatch({ control, name: 'workflow_id' })
   const triggerNodeId = useWatch({ control, name: 'trigger_node_id' })
   const freeformJson = useWatch({ control, name: 'input_mapping_json' })
+  const projectName = useProjectStore((state) =>
+    state.selectedProjectId === projectId ? state.selectedProjectName : null
+  )
   const invocation = useChildWorkflowSelector({
     projectId: normalizeProjectId(projectId),
     selectedWorkflowId: normalizeWorkflowId(workflowId),
@@ -480,6 +494,7 @@ export function SubWorkflowNodeForm({
       <ChildExecutionPermissionPreview
         workflowId={workflowId}
         projectId={projectId}
+        projectName={projectName}
         isVersionView={isVersionView}
         selectedSchemaError={invocation.selectedSchemaError}
         hasEligibleTrigger={
