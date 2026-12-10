@@ -6,7 +6,7 @@
 # the EP source for deploy-ao (aap-konflux-pipelines#4719), and
 # ao-operator-revision pins the operator source used with aap-dev's
 # execution-plane setup. aap-dev-revision includes the pull-secret setup for
-# workload Jobs in the separate execution-target namespace.
+# workload Jobs and the httpbin DNS alias in the separate execution-target namespace.
 # Use operator PR #1833's head: it contains the latest 2523 sync, EP routing,
 # and AO Task Agent image propagation. When these changes land on their
 # mainlines, the source pins can be removed.
