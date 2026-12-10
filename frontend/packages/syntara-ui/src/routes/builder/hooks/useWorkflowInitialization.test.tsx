@@ -16,8 +16,8 @@ function measuredTaskNode(id: string, measured: { width: number; height: number 
     data: {
       id,
       name: id,
-      type: ActivityTypeEnum.SCRIPT,
-      parameters: { language: 'python', code: 'print("test")' },
+      type: ActivityTypeEnum.SCRIPT_PYTHON,
+      parameters: { code: 'print("test")' },
     },
     measured,
   } satisfies TaskNode

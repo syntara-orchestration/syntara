@@ -13,16 +13,24 @@ const builderEditSearch = z
   })
   .catch({})
 
+const builderEditRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/workflow-builder/$workflowId',
+  validateSearch: builderEditSearch,
+  component: makeRouteComponent(<BuilderEdit />),
+})
+
+const builderStepRoute = createRoute({
+  getParentRoute: () => builderEditRoute,
+  path: 'steps/$stepId',
+  validateSearch: builderEditSearch,
+})
+
 export const builderRoutes = [
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/workflow-builder/new',
     component: makeRouteComponent(<BuilderNew />),
   }),
-  createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/workflow-builder/$workflowId',
-    validateSearch: builderEditSearch,
-    component: makeRouteComponent(<BuilderEdit />),
-  }),
+  builderEditRoute.addChildren([builderStepRoute]),
 ]

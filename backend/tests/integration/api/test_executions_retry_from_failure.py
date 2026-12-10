@@ -27,9 +27,9 @@ from tests.integration.helpers.error_data import assert_error_data
 
 GRAPH_NODES: list[dict[str, Any]] = [
     {"id": "trigger_manual", "name": "Manual trigger", "type": "manual_trigger", "parameters": {}},
-    {"id": "step_1", "name": "step-1", "type": "script", "parameters": {"code": "echo hi"}},
-    {"id": "step_2", "name": "step-2", "type": "script", "parameters": {"code": "exit 1"}},
-    {"id": "step_3", "name": "step-3", "type": "script", "parameters": {"code": "echo done"}},
+    {"id": "step_1", "name": "step-1", "type": "script_bash", "parameters": {"code": "echo hi"}},
+    {"id": "step_2", "name": "step-2", "type": "script_bash", "parameters": {"code": "exit 1"}},
+    {"id": "step_3", "name": "step-3", "type": "script_bash", "parameters": {"code": "echo done"}},
 ]
 GRAPH_EDGES = [
     {"from": "trigger_manual", "to": "step_1"},
@@ -134,7 +134,7 @@ async def _add_failed_activity(session: AsyncSession, execution: Execution, node
         ActivityExecution(
             execution_id=execution.id,
             activity_name=node_id,
-            node_type=NodeType.SCRIPT,
+            node_type=NodeType.SCRIPT_BASH,
             temporal_activity_id=f"temporal-activity-{uuid.uuid4()}",
             status=ActivityStatus.FAILED,
             error_details="boom",
@@ -148,7 +148,7 @@ async def _add_completed_activity(
     execution: Execution,
     node_id: str,
     output: dict[str, Any] | None = None,
-    node_type: NodeType = NodeType.SCRIPT,
+    node_type: NodeType = NodeType.SCRIPT_BASH,
 ) -> None:
     """Record a completed activity with stored output for a node."""
     session.add(
@@ -165,10 +165,10 @@ async def _add_completed_activity(
 
 
 CONVERGE_NODES = [
-    {"id": "step_a", "name": "branch-a", "type": "script", "parameters": {"code": "exit 1"}},
-    {"id": "step_b", "name": "branch-b", "type": "script", "parameters": {"code": "echo ok"}},
+    {"id": "step_a", "name": "branch-a", "type": "script_bash", "parameters": {"code": "exit 1"}},
+    {"id": "step_b", "name": "branch-b", "type": "script_bash", "parameters": {"code": "echo ok"}},
     {"id": "conv_1", "name": "join", "type": "converge", "parameters": {}},
-    {"id": "step_3", "name": "after", "type": "script", "parameters": {"code": "echo done"}},
+    {"id": "step_3", "name": "after", "type": "script_bash", "parameters": {"code": "echo done"}},
 ]
 CONVERGE_EDGES = [
     {"from": "trigger_manual", "to": "step_a"},
@@ -338,11 +338,11 @@ class TestPreviewRetryFromFailure:
         self, auth_client: AsyncClient, test_db_session: AsyncSession, test_user: User, test_workflow: Workflow
     ) -> None:
         nodes = [
-            {"id": "branch_a", "name": "Branch A", "type": "script", "parameters": {}},
-            {"id": "branch_b", "name": "Branch B", "type": "script", "parameters": {}},
-            {"id": "shared", "name": "Shared", "type": "script", "parameters": {}},
-            {"id": "tail", "name": "Tail", "type": "script", "parameters": {}},
-            {"id": "retained", "name": "Retained", "type": "script", "parameters": {}},
+            {"id": "branch_a", "name": "Branch A", "type": "script_bash", "parameters": {}},
+            {"id": "branch_b", "name": "Branch B", "type": "script_bash", "parameters": {}},
+            {"id": "shared", "name": "Shared", "type": "script_bash", "parameters": {}},
+            {"id": "tail", "name": "Tail", "type": "script_bash", "parameters": {}},
+            {"id": "retained", "name": "Retained", "type": "script_bash", "parameters": {}},
         ]
         edges = [
             {"from": "trigger_manual", "to": "branch_a"},
@@ -393,7 +393,7 @@ class TestPreviewRetryFromFailure:
         execution = await _eligible_execution(test_db_session, test_workflow, test_user)
         # Save a NEW version with an upstream change and an inserted node; the execution
         # snapshot stays on the old one, so this must have zero effect on eligibility.
-        gate = {"id": "step_1b", "name": "gate", "type": "script", "parameters": {"code": "echo gate"}}
+        gate = {"id": "step_1b", "name": "gate", "type": "script_bash", "parameters": {"code": "echo gate"}}
         gate_edges = [
             {"from": "trigger_manual", "to": "step_1"},
             {"from": "step_1", "to": "step_1b"},
