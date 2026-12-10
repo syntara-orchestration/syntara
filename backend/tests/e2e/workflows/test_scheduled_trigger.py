@@ -64,7 +64,7 @@ def scheduled_workflow(
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [trigger],
                     "nodes": [node],
                     "edges": [{"from": trigger["id"], "to": node["id"]}],
@@ -136,8 +136,8 @@ class TestScheduledTrigger:
             {
                 "id": "nightly_task",
                 "name": "Nightly Task",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo 'nightly run'"},
+                "type": "script_bash",
+                "parameters": {"code": "echo 'nightly run'"},
             },
         )
         assert workflow.id is not None
@@ -175,8 +175,8 @@ class TestScheduledTrigger:
             {
                 "id": "hourly_task",
                 "name": "Hourly Task",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo 'hourly run'"},
+                "type": "script_bash",
+                "parameters": {"code": "echo 'hourly run'"},
             },
         )
         assert workflow.id is not None

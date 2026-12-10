@@ -240,7 +240,7 @@ from syntara.api.auth import get_current_user
 from syntara.core.database.session import get_db
 from syntara.core.models import User
 from syntara.workflows.models import WorkflowListParams
-from syntara.workflows.services.workflow_service import WorkflowService
+from syntara.workflows.services import WorkflowService
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 ```

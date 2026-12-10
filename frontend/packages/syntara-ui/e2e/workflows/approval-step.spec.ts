@@ -15,8 +15,9 @@
  */
 
 import { type Page, test, expect } from '../fixtures'
-import { openAddStepPanel, selectHumanTaskStep } from '../helpers/v2-steps'
+import { openAddStepPanel } from '../helpers/v2-steps'
 import {
+  addStepPanel,
   buildUniqueName,
   closeStepEditorPanel,
   deleteWorkflow,
@@ -33,7 +34,11 @@ import {
  */
 async function openApprovalStepForm(page: Page) {
   await openAddStepPanel(page)
-  await selectHumanTaskStep(page, 'Approval')
+
+  const panel = addStepPanel(page)
+  const approvalBtn = panel.getByRole('button', { name: 'Approval', exact: true })
+  await expect(approvalBtn).toBeVisible()
+  await approvalBtn.click()
 
   // Wait for the form to load
   const nameInput = page.getByRole('textbox', { name: 'Name', exact: true })

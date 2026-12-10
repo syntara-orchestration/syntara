@@ -1,8 +1,9 @@
+import type { Approval } from '@syntara/contracts'
 import { useCallback, useMemo } from 'react'
 
-type UseApprovalNavigationResult<T> = {
-  /** The current item in the navigable list. */
-  current: T | null
+type UseApprovalNavigationResult = {
+  /** The current approval. */
+  current: Approval | null
   /** The current index (0-based). */
   currentIndex: number
   /** Total number of approvals. */
@@ -21,11 +22,11 @@ type UseApprovalNavigationResult<T> = {
  * Encapsulates approval navigation logic with bounds checking.
  * Provides prev/next handlers and flags for button disabled states.
  */
-export function useApprovalNavigation<T>(
+export function useApprovalNavigation(
   currentIndex: number,
   onNavigate: (index: number) => void,
-  approvals: readonly T[] = []
-): UseApprovalNavigationResult<T> {
+  approvals: Approval[] = []
+): UseApprovalNavigationResult {
   const total = approvals.length
   const current = approvals[currentIndex] ?? null
   const hasPrev = currentIndex > 0

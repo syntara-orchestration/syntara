@@ -488,12 +488,7 @@ class TestSyncWebhookTriggers:
                 },
                 {
                     "id": "trigger-2",
-                    "type": "scheduled_trigger",
-                    "parameters": {},
-                },
-                {
-                    "id": "trigger-3",
-                    "type": "form_trigger",
+                    "type": "schedule_trigger",
                     "parameters": {},
                 },
             ]

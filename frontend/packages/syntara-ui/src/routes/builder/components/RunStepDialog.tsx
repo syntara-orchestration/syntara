@@ -35,12 +35,7 @@ type PredecessorNode = Readonly<{
   isTrigger?: boolean
 }>
 
-const CONTROL_FLOW_TYPES = new Set<string>([
-  FlowNodeType.CONDITION,
-  FlowNodeType.LOOP,
-  FlowNodeType.APPROVAL,
-  FlowNodeType.FORM_PROMPT,
-])
+const CONTROL_FLOW_TYPES = new Set<string>([FlowNodeType.CONDITION, FlowNodeType.LOOP, FlowNodeType.APPROVAL])
 
 export type RunStepDialogData = {
   nodeId: string

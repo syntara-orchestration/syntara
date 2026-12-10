@@ -9,10 +9,9 @@
       "template": "*"
     },
     {
-      "kind": "redirect",
+      "kind": "page",
       "parameters": [],
-      "redirectTo": "/tasks/approvals",
-      "sources": ["appRoute", "router"],
+      "sources": ["appRoute", "navigation", "router"],
       "template": "/approvals"
     },
     {
@@ -100,6 +99,30 @@
       "parameters": [],
       "sources": ["appRoute", "navigation", "router"],
       "template": "/configuration/integrations/configure"
+    },
+    {
+      "kind": "page",
+      "parameters": [],
+      "sources": ["appRoute", "navigation", "router"],
+      "template": "/execution-plane"
+    },
+    {
+      "kind": "page",
+      "parameters": ["executionTargetId"],
+      "sources": ["appRoute", "navigation", "router"],
+      "template": "/execution-plane/$executionTargetId"
+    },
+    {
+      "kind": "page",
+      "parameters": ["executionTargetId"],
+      "sources": ["appRoute", "navigation", "router"],
+      "template": "/execution-plane/$executionTargetId/edit"
+    },
+    {
+      "kind": "page",
+      "parameters": [],
+      "sources": ["appRoute", "navigation", "router"],
+      "template": "/execution-plane/create"
     },
     {
       "kind": "page",
@@ -439,23 +462,16 @@
       "template": "/system-administration/settings/$category"
     },
     {
-      "kind": "redirect",
-      "parameters": [],
-      "redirectTo": "/tasks/approvals",
-      "sources": ["appRoute", "router"],
-      "template": "/tasks"
-    },
-    {
-      "kind": "page",
-      "parameters": ["tab"],
-      "sources": ["appRoute", "router"],
-      "template": "/tasks/$tab"
-    },
-    {
       "kind": "page",
       "parameters": ["workflowId"],
       "sources": ["appRoute", "navigation", "router"],
       "template": "/workflow-builder/$workflowId"
+    },
+    {
+      "kind": "page",
+      "parameters": ["workflowId", "stepId"],
+      "sources": ["appRoute", "router"],
+      "template": "/workflow-builder/$workflowId/steps/$stepId"
     },
     {
       "kind": "page",

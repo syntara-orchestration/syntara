@@ -23,10 +23,6 @@ type ApprovalNavigationHeaderProps = Readonly<{
   onClose: () => void
   /** Accessible label for the close button. Defaults to `"Close"`. */
   closeAriaLabel?: string
-  /** Accessible label for the previous navigation button. Defaults to `"Previous approval"`. */
-  navigatePrevAriaLabel?: string
-  /** Accessible label for the next navigation button. Defaults to `"Next approval"`. */
-  navigateNextAriaLabel?: string
   /** Optional icon rendered before the title. */
   icon?: ReactNode
 }>
@@ -47,8 +43,6 @@ export function ApprovalNavigationHeader({
   onNavigateNext,
   onClose,
   closeAriaLabel = 'Close',
-  navigatePrevAriaLabel = 'Previous approval',
-  navigateNextAriaLabel = 'Next approval',
   icon,
 }: ApprovalNavigationHeaderProps) {
   const showNavigation = totalCount !== undefined && totalCount > 1 && onNavigatePrev && onNavigateNext
@@ -98,7 +92,7 @@ export function ApprovalNavigationHeader({
               <FlexItem>
                 <Button
                   variant="plain"
-                  aria-label={navigatePrevAriaLabel}
+                  aria-label="Previous approval"
                   isAriaDisabled={!hasPrev}
                   onClick={hasPrev ? onNavigatePrev : undefined}
                 >
@@ -110,7 +104,7 @@ export function ApprovalNavigationHeader({
               <FlexItem>
                 <Button
                   variant="plain"
-                  aria-label={navigateNextAriaLabel}
+                  aria-label="Next approval"
                   isAriaDisabled={!hasNext}
                   onClick={hasNext ? onNavigateNext : undefined}
                 >

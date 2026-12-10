@@ -21,7 +21,6 @@ from syntara.workflow_runtime.engines.temporal.constants import (
 )
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
     approval_temporal_activity_id,
-    form_prompt_temporal_activity_id,
     loop_body_temporal_activity_id,
     loop_control_activity_id,
     loop_index_chain,
@@ -40,11 +39,12 @@ from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
 #: here is one whose routing a restored output cannot stand in for, so the retry
 #: runs it again instead of replaying a decision against a half-rebuilt namespace.
 #:
-#: WAIT, APPROVAL, and FORM_PROMPT are deliberately absent. Re-running a wait is
-#: wrong because its duration is measured against the clock, and re-running an
-#: approval or form prompt asks a human to repeat a decision or response already
-#: given. They are restored instead; waits follow their single successor, while
-#: approvals and form prompts route on the source run's recorded port.
+#: WAIT and APPROVAL are deliberately absent. Re-running either is wrong: a wait's
+#: duration is measured against the clock, so re-running restarts a wait the
+#: source run already sat through, and an approval re-prompts a human for a
+#: decision that was already made. Both are restored instead and route on what the
+#: source run recorded — a wait has a single successor, and an approval routes on
+#: its recorded decision.
 #: The same set the replay activity filters its query by, as plain strings so it
 #: can be tested against ``_retry_source_statuses`` without an enum conversion per
 #: node. One definition: the workflow and the query must agree on what a retry can
@@ -416,8 +416,6 @@ class WorkflowRetryMixin:
         node_control_data = getattr(self, "node_control_data", {})
         if node.type == NodeType.APPROVAL:
             return approval_temporal_activity_id(node.id, loop_body_map, node_control_data)
-        if node.type == NodeType.FORM_PROMPT:
-            return form_prompt_temporal_activity_id(node.id, loop_body_map, node_control_data)
         return loop_body_temporal_activity_id(node.id, loop_body_map, node_control_data)
 
     def _converge_predecessor_temporal_activity_id(self, node: ActivityNode) -> str:
@@ -1150,36 +1148,13 @@ class WorkflowRetryMixin:
         if source_status != ActivityStatus.COMPLETED.value:
             return self._restored_terminal_result(node, source_status, output, error_details)
 
-        # Completed approvals and form prompts still need their recorded route.
+        # A completed approval is the one restored node that must still route.
         # Everything else that is completed publishes a plain completion, leaving
         # the scheduler to follow the node's ordinary successors.
         if node.type == NodeType.APPROVAL:
             return {"output": output, "control": self._restored_approval_control(output)}
-        if node.type == NodeType.FORM_PROMPT:
-            control_data = (record or {}).get("control_data")
-            return {"output": output, "control": self._restored_form_prompt_control(control_data)}
 
         return {"output": output, "control": None}
-
-    @staticmethod
-    def _restored_form_prompt_control(
-        control_data: dict[str, Any] | None,
-    ) -> dict[str, str]:
-        """Route a restored form prompt through the port its source run selected.
-
-        A missing or unknown route must stop the retry; returning no port would
-        schedule both branches.
-
-        Raises:
-            SafeValueError: If the source record has no usable route.
-
-        """
-        recorded_port = control_data.get("next_port") if isinstance(control_data, dict) else None
-        if recorded_port in ("submitted", "fallback"):
-            return {"next_port": str(recorded_port)}
-
-        msg = f"restored form prompt has no usable port to route on: {recorded_port!r}"
-        raise SafeValueError(msg)
 
     @staticmethod
     def _restored_approval_control(output: dict[str, Any]) -> dict[str, str] | None:

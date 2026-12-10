@@ -1,7 +1,6 @@
 import { MissedSchedulePolicyEnum, ScheduleTypeEnum, TriggerTypeEnum, WEBHOOK_TRIGGER_TYPES } from '@syntara/contracts'
 import { z } from 'zod'
 
-import { formDefinitionBuilderFormFieldSchema } from '../../../forms/formDefinitionSchema'
 import { safeJSONReviver } from '../../../utils/jsonSafeParse'
 import { parseRepeatingInterval } from '../../../utils/triggerFormatting'
 import { isValidWebhookPath } from '../../../utils/webhookPath'
@@ -33,10 +32,6 @@ const triggerFormSchemaBase = z.object({
   inputSchema: z.string().optional(),
   webhookPath: z.string().optional(),
   authorizedServiceAccountIds: z.array(z.string().uuid()).optional(),
-  form_definition: formDefinitionBuilderFormFieldSchema.optional(),
-  message: z.string().max(2000).optional(),
-  submit_label: z.string().max(64).optional(),
-  success_message: z.string().max(500).optional(),
 })
 
 function validateInputSchemaJson(schemaText: string | undefined, ctx: z.RefinementCtx) {
@@ -118,12 +113,12 @@ function validateCronFormat(cron: string | undefined, ctx: z.RefinementCtx) {
 
 export const AUTHORIZED_SERVICE_ACCOUNT_REQUIRED_MESSAGE = 'At least one authorized service account is required'
 
-type TriggerFormSchemaInput = z.infer<typeof triggerFormSchemaBase>
+export const triggerFormSchema = triggerFormSchemaBase.superRefine((data, ctx) => {
+  if (data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER || WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) {
+    validateInputSchemaJson(data.inputSchema, ctx)
+  }
 
-function refineScheduledTriggerForm(data: TriggerFormSchemaInput, ctx: z.RefinementCtx) {
-  if (data.triggerType !== TriggerTypeEnum.SCHEDULED) return
-
-  if (data.scheduleType === ScheduleTypeEnum.INTERVAL) {
+  if (data.triggerType === TriggerTypeEnum.SCHEDULED && data.scheduleType === ScheduleTypeEnum.INTERVAL) {
     if (!data.interval?.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -133,10 +128,9 @@ function refineScheduledTriggerForm(data: TriggerFormSchemaInput, ctx: z.Refinem
     } else {
       validateScheduleInterval(data, ctx)
     }
-    return
   }
 
-  if (data.scheduleType === ScheduleTypeEnum.CRON) {
+  if (data.triggerType === TriggerTypeEnum.SCHEDULED && data.scheduleType === ScheduleTypeEnum.CRON) {
     if (!data.cron?.trim()) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -147,33 +141,13 @@ function refineScheduledTriggerForm(data: TriggerFormSchemaInput, ctx: z.Refinem
       validateCronFormat(data.cron, ctx)
     }
   }
-}
 
-function refineWebhookStyleTriggerForm(data: TriggerFormSchemaInput, ctx: z.RefinementCtx) {
-  if (!WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) return
-
-  validateWebhookPathFormat(data.webhookPath, ctx)
-  if (!data.authorizedServiceAccountIds?.length) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: AUTHORIZED_SERVICE_ACCOUNT_REQUIRED_MESSAGE,
-      path: ['authorizedServiceAccountIds'],
-    })
+  if (WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) {
+    validateWebhookPathFormat(data.webhookPath, ctx)
   }
-}
+})
 
-function refineTriggerFormSchema(data: TriggerFormSchemaInput, ctx: z.RefinementCtx) {
-  if (data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER || WEBHOOK_TRIGGER_TYPES.has(data.triggerType)) {
-    validateInputSchemaJson(data.inputSchema, ctx)
-  }
-
-  refineScheduledTriggerForm(data, ctx)
-  refineWebhookStyleTriggerForm(data, ctx)
-}
-
-export const triggerFormSchema = triggerFormSchemaBase.superRefine(refineTriggerFormSchema)
-
-export type TriggerFormData = z.infer<typeof triggerFormSchema>
+export type TriggerFormData = z.infer<typeof triggerFormSchemaBase>
 
 // Re-export webhook path utilities from their canonical location
 export { normalizeWebhookPath, isValidWebhookPath } from '../../../utils/webhookPath'

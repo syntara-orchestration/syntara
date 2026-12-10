@@ -17,8 +17,8 @@ import { test, expect } from './fixtures'
 import { WCAG_TAGS } from './fixtures/accessibility'
 import { triggerVerifyWorkflow, VALIDATE_ROUTE } from './helpers/workflow-verify'
 import {
-  addScriptStep,
-  addScriptStepUnconnected,
+  addPythonScriptStep,
+  addPythonScriptStepUnconnected,
   buildUniqueName,
   clickSaveAndWait,
   createBasicWorkflowViaApi,
@@ -339,28 +339,17 @@ test.describe('Variable reference validation', () => {
     const workflowId = getWorkflowIdFromUrl(app)
 
     try {
-      await addScriptStep(app, 'Ref step', 'echo ${nonexistent_node.result}')
+      await addPythonScriptStep(app, 'Ref step', 'echo ${nonexistent_node.result}')
 
       await clickSaveAndWait(app)
 
-      // Variable-reference errors are computed in the browser; pin the validate API so a
-      // slow or empty backend response cannot race the banner (same pattern as the trigger-field test).
-      await mockValidateEndpoint(app, { valid: true })
+      await triggerVerifyWorkflow(app)
 
-      // triggerVerifyWorkflow can spend up to 30s on a single attempt; keep retry budget above that.
-      await expect(async () => {
-        await triggerVerifyWorkflow(app)
-        await expect(
-          app
-            .getByRole('heading', { name: /Verification failed/i })
-            .or(app.getByRole('heading', { name: /Saved with \d+ issue/i }))
-        ).toBeVisible({ timeout: 5_000 })
-      }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] })
+      await expect(app.getByText(/Verification failed/)).toBeVisible({ timeout: VERIFY_BANNER_TIMEOUT })
 
       await app.getByRole('button', { name: /alert details/i }).click()
       await expect(app.getByText(/does not exist in this workflow/i)).toBeVisible({ timeout: VERIFY_BANNER_TIMEOUT })
     } finally {
-      await app.unroute(VALIDATE_ROUTE)
       await deleteWorkflowViaApi(app, workflowId)
     }
   })
@@ -373,14 +362,14 @@ test.describe('Variable reference validation', () => {
     const workflowId = getWorkflowIdFromUrl(app)
 
     try {
-      await addScriptStep(app, 'Upstream step', 'echo hello')
+      await addPythonScriptStep(app, 'Upstream step', 'echo hello')
 
       const upstreamNode = app
         .locator('[role="group"][aria-roledescription="node"]')
         .filter({ hasText: 'Upstream step' })
       const upstreamNodeId = await upstreamNode.getAttribute('data-id')
 
-      await addScriptStepUnconnected(app, 'Isolated step', `echo \${${upstreamNodeId}.result}`)
+      await addPythonScriptStepUnconnected(app, 'Isolated step', `echo \${${upstreamNodeId}.result}`)
 
       await clickSaveAndWait(app)
 
@@ -403,7 +392,7 @@ test.describe('Variable reference validation', () => {
     const workflowId = getWorkflowIdFromUrl(app)
 
     try {
-      await addScriptStep(app, 'Field ref step', 'echo ${trigger.missing_field}')
+      await addPythonScriptStep(app, 'Field ref step', 'echo ${trigger.missing_field}')
 
       await clickSaveAndWait(app)
 

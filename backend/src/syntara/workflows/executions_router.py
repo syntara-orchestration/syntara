@@ -33,7 +33,7 @@ from syntara.workflows.models.execution import (
 )
 from syntara.workflows.models.query_params import ActivityListParams, ExecutionIncludeParams
 from syntara.workflows.models.workflow import Workflow
-from syntara.workflows.services.execution_service import ExecutionService
+from syntara.workflows.services import ExecutionService
 
 logger = structlog.stdlib.get_logger(__name__)
 

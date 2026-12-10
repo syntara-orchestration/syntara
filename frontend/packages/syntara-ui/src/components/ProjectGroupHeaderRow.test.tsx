@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { axe } from 'vitest-axe'
 
 import { ProjectGroupHeaderRow } from './ProjectGroupHeaderRow'
 
@@ -71,7 +70,7 @@ describe('ProjectGroupHeaderRow', () => {
     expect(screen.getByText('proj-orphan')).toBeInTheDocument()
   })
 
-  it('calls onToggle when the group header button is activated', async () => {
+  it('calls onToggle when header row is clicked', async () => {
     const user = userEvent.setup()
     const onToggle = vi.fn()
 
@@ -85,65 +84,7 @@ describe('ProjectGroupHeaderRow', () => {
       />
     )
 
-    await user.click(screen.getByRole('button', { name: /Project Alpha/i }))
+    await user.click(screen.getByText('Project Alpha'))
     expect(onToggle).toHaveBeenCalledTimes(1)
-  })
-
-  it('uses the project title as the toggle accessible name', () => {
-    renderInTable(
-      <ProjectGroupHeaderRow
-        projectId="proj-1"
-        projectName="Project Alpha"
-        isCollapsed={false}
-        colSpan={5}
-        onToggle={vi.fn()}
-      />
-    )
-
-    expect(screen.getByRole('button', { name: 'Project Alpha' })).toBeInTheDocument()
-  })
-
-  it('sets aria-expanded from collapsed state', () => {
-    const { rerender } = renderInTable(
-      <ProjectGroupHeaderRow
-        projectId="proj-1"
-        projectName="Project Alpha"
-        isCollapsed={false}
-        colSpan={5}
-        onToggle={vi.fn()}
-      />
-    )
-
-    expect(screen.getByRole('button', { name: /Project Alpha/i })).toHaveAttribute('aria-expanded', 'true')
-
-    rerender(
-      <table>
-        <tbody>
-          <ProjectGroupHeaderRow
-            projectId="proj-1"
-            projectName="Project Alpha"
-            isCollapsed={true}
-            colSpan={5}
-            onToggle={vi.fn()}
-          />
-        </tbody>
-      </table>
-    )
-
-    expect(screen.getByRole('button', { name: /Project Alpha/i })).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('has no accessibility violations', async () => {
-    const { container } = renderInTable(
-      <ProjectGroupHeaderRow
-        projectId="proj-1"
-        projectName="Project Alpha"
-        isCollapsed={false}
-        colSpan={5}
-        onToggle={vi.fn()}
-      />
-    )
-
-    expect(await axe(container)).toHaveNoViolations()
   })
 })

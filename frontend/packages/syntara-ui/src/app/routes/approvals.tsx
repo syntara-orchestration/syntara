@@ -1,5 +1,7 @@
-import { createRoute, redirect } from '@tanstack/react-router'
+import { createRoute } from '@tanstack/react-router'
 
+import { Approvals } from '../lazyRoutes'
+import { makeRouteComponent } from '../makeRouteComponent'
 import { listSearchParams } from '../routeSearchParams'
 
 import { rootRoute } from './__root'
@@ -11,6 +13,6 @@ export const approvalsRoutes = [
     getParentRoute: () => rootRoute,
     path: '/approvals',
     validateSearch: approvalsSearch,
-    beforeLoad: () => redirect({ to: '/tasks/approvals', replace: true }),
+    component: makeRouteComponent(<Approvals />),
   }),
 ]

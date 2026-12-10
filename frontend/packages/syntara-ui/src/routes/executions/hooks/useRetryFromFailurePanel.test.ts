@@ -6,7 +6,7 @@ import { useRetryFromFailurePanel } from './useRetryFromFailurePanel'
 describe('useRetryFromFailurePanel', () => {
   it('opens the panel and restores focus to its trigger on close', async () => {
     const navigate = vi.fn() as unknown as ReturnType<typeof useNavigate>
-    const closeOtherPanels = vi.fn()
+    const closeApprovalPanel = vi.fn()
     const trigger = document.createElement('button')
     document.body.append(trigger)
     const { result } = renderHook(() =>
@@ -14,14 +14,14 @@ describe('useRetryFromFailurePanel', () => {
         navigate,
         executionId: 'exec-123',
         historyCardOpen: false,
-        closeOtherPanels,
+        closeApprovalPanel,
       })
     )
 
     act(() => result.current.open(trigger))
 
     expect(result.current.isOpen).toBe(true)
-    expect(closeOtherPanels).toHaveBeenCalledOnce()
+    expect(closeApprovalPanel).toHaveBeenCalledOnce()
     const otherControl = document.createElement('button')
     document.body.append(otherControl)
     otherControl.focus()
@@ -41,7 +41,7 @@ describe('useRetryFromFailurePanel', () => {
         navigate,
         executionId: 'exec-123',
         historyCardOpen: true,
-        closeOtherPanels: vi.fn(),
+        closeApprovalPanel: vi.fn(),
       })
     )
 
@@ -65,7 +65,7 @@ describe('useRetryFromFailurePanel', () => {
         navigate,
         executionId: 'exec-123',
         historyCardOpen: false,
-        closeOtherPanels: vi.fn(),
+        closeApprovalPanel: vi.fn(),
       })
     )
 

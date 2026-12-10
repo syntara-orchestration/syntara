@@ -25,7 +25,7 @@ class TestModuleLevelCoverage:
 def _base_definition(**overrides: object) -> dict[str, Any]:
     """Build a minimal valid workflow definition with overridable fields."""
     defn: dict[str, Any] = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
         "nodes": [],
@@ -36,9 +36,9 @@ def _base_definition(**overrides: object) -> dict[str, Any]:
 
 
 def _script_node(node_id: str, **extra_params: object) -> dict[str, Any]:
-    params: dict[str, Any] = {"language": "python", "code": "print(1)"}
+    params: dict[str, Any] = {"code": "print(1)"}
     params.update(extra_params)
-    return {"id": node_id, "type": "script", "parameters": params}
+    return {"id": node_id, "type": "script_python", "parameters": params}
 
 
 def _http_node(node_id: str, **extra_params: object) -> dict[str, Any]:
@@ -568,74 +568,6 @@ class TestExtractElementExpressions:
 # ---------------------------------------------------------------------------
 class TestTriggerExpressions:
     """Expressions in triggers are validated alongside nodes."""
-
-    @pytest.mark.parametrize(
-        ("parameters", "expected_path"),
-        [
-            (
-                {
-                    "form_definition": {"fields": [{"type": "text", "value_name": "reason", "label": "Reason"}]},
-                    "message": "${upstream.value}",
-                },
-                "parameters.message",
-            ),
-            (
-                {
-                    "form_definition": {
-                        "fields": [{"type": "text", "value_name": "reason", "label": "${upstream.label}"}]
-                    }
-                },
-                "parameters.form_definition.fields[0].label",
-            ),
-            (
-                {
-                    "form_definition": {
-                        "fields": [
-                            {
-                                "type": "text",
-                                "value_name": "reason",
-                                "label": "Reason",
-                                "default": "${upstream.default}",
-                            }
-                        ]
-                    }
-                },
-                "parameters.form_definition.fields[0].default",
-            ),
-            (
-                {
-                    "form_definition": {
-                        "fields": [
-                            {
-                                "type": "dropdown",
-                                "value_name": "region",
-                                "label": "Region",
-                                "options": {
-                                    "source": "static",
-                                    "values": [{"display_label": "${upstream.label}", "value": "east"}],
-                                },
-                            }
-                        ]
-                    }
-                },
-                "parameters.form_definition.fields[0].options.values[0].display_label",
-            ),
-        ],
-    )
-    def test_form_trigger_template_expressions_are_rejected_with_paths(
-        self, parameters: dict[str, Any], expected_path: str
-    ) -> None:
-        definition = _base_definition(
-            triggers=[{"id": "form", "type": "form_trigger", "parameters": parameters}],
-        )
-
-        findings = check_template_expressions(definition, {"form"})
-
-        assert len(findings) == 1
-        assert findings[0].category == ValidationCategory.schema_violation
-        assert findings[0].node_id == "form"
-        assert findings[0].field_path == expected_path
-        assert "no upstream node" in findings[0].message
 
     def test_invalid_expression_in_trigger(self) -> None:
         defn = _base_definition(

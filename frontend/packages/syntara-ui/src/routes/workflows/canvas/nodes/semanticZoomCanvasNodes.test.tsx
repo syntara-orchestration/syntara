@@ -4,7 +4,6 @@ import {
   ExecutorTypeEnum,
   TriggerTypeEnum,
   type ApprovalActivity,
-  type FormPromptActivity,
   type ConditionActivity,
   type ConvergeActivity,
   type LoopActivity,
@@ -65,7 +64,6 @@ vi.mock('../../stores/useExecutionStore', () => ({
 import { ApprovalStepComponent, type ApprovalNode } from './ApprovalNode'
 import { ConditionStepComponent, type ConditionNode } from './ConditionNode'
 import { ConvergeStepComponent, type ConvergeNode } from './ConvergeNode'
-import { FormPromptNodeComponent, type FormPromptNode } from './FormPromptNode'
 import { GenericStepComponent, type GenericNode } from './GenericNode'
 import { LoopStepComponent, type LoopNode } from './LoopNode'
 import { SwitchStepComponent, type SwitchNode } from './SwitchNode'
@@ -124,9 +122,9 @@ describe('canvas nodes at semantic zoom', () => {
   it('renders script task node with semantic zoom tooltip labels', () => {
     const data = {
       id: 'task-1',
-      type: ExecutorTypeEnum.SCRIPT,
+      type: ExecutorTypeEnum.SCRIPT_PYTHON,
       name: 'Run backup',
-      parameters: { language: 'python', code: 'print(1)' },
+      parameters: { code: 'print(1)' },
     } as TaskActivity
 
     render(
@@ -136,15 +134,15 @@ describe('canvas nodes at semantic zoom', () => {
     )
 
     expect(screen.queryByText('Run backup')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Run backup, Script' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run backup, Python Script' })).toBeInTheDocument()
   })
 
   it('renders generic placeholder node at semantic zoom', () => {
     const data = {
-      type: 'script',
+      type: 'script_python',
       id: 'generic-1',
       name: 'Placeholder',
-      parameters: { language: 'python', code: '' },
+      parameters: { code: '' },
     } as TaskActivity
 
     render(
@@ -213,27 +211,6 @@ describe('canvas nodes at semantic zoom', () => {
     expect(screen.getByRole('button', { name: 'Sign off, Approval' })).toBeInTheDocument()
   })
 
-  it('renders form step node at semantic zoom', () => {
-    const data: FormPromptActivity = {
-      type: 'form_prompt',
-      id: 'form-prompt-1',
-      name: 'Collect feedback',
-      parameters: {
-        form_definition: {
-          fields: [{ type: 'text', value_name: 'q1', label: 'Question' }],
-        },
-      },
-    }
-
-    render(
-      <ReactFlowProvider>
-        <FormPromptNodeComponent {...castNodeProps<FormPromptNode>(canvasNodeProps(data, 'form_prompt', data.id))} />
-      </ReactFlowProvider>
-    )
-
-    expect(screen.getByRole('button', { name: 'Collect feedback, Form' })).toBeInTheDocument()
-  })
-
   it('renders wait node at semantic zoom', () => {
     const data = {
       type: 'wait',
@@ -269,30 +246,12 @@ describe('canvas nodes at semantic zoom', () => {
     expect(screen.getByRole('button', { name: 'Incoming hook, Webhook trigger' })).toBeInTheDocument()
   })
 
-  it('renders form trigger node at semantic zoom', () => {
-    const data = {
-      name: 'Start from form',
-      details: null,
-      triggerType: TriggerTypeEnum.FORM_TRIGGER,
-    }
-
-    render(
-      <ReactFlowProvider>
-        <TriggerStepComponent
-          {...castNodeProps<TriggerNode>(canvasNodeProps(data, FlowNodeType.TRIGGER, 'trigger-0'))}
-        />
-      </ReactFlowProvider>
-    )
-
-    expect(screen.getByRole('button', { name: 'Start from form, Form trigger' })).toBeInTheDocument()
-  })
-
   it('renders reversed task node at semantic zoom', () => {
     const data = {
       id: 'task-rev-1',
-      type: ExecutorTypeEnum.SCRIPT,
+      type: ExecutorTypeEnum.SCRIPT_PYTHON,
       name: 'Loop body',
-      parameters: { language: 'python', code: 'x' },
+      parameters: { code: 'x' },
     } as TaskActivity
 
     render(
@@ -303,7 +262,7 @@ describe('canvas nodes at semantic zoom', () => {
       </ReactFlowProvider>
     )
 
-    expect(screen.getByRole('button', { name: 'Loop body, Script' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Loop body, Python Script' })).toBeInTheDocument()
   })
 
   it('renders converge node at semantic zoom', () => {
