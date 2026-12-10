@@ -7,11 +7,14 @@ from uuid import UUID
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from syntara.core.config.base import get_settings
 from syntara.execution_plane.http_results import project_http_error, project_http_result
 from syntara.execution_plane.registry.constants import HTTP_BEARER_RECIPE, HTTP_CREDENTIAL_RECIPE
 from syntara.workflow_core.models import APIExecutorParameters, ExecutionTargetProfile
 from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import _dispatch_to_ep
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_TIMEOUT_SECONDS_KEY
+
+_HTTP_ALLOWED_HOSTS_CONTEXT_KEY = "workflowHttpRequestAllowedHosts"
 
 
 def _http_input_mapping(values: object, field: str) -> dict[str, object]:
@@ -133,6 +136,12 @@ async def dispatch_http_to_ep(
 
     workload_inputs = _bound_http_inputs(inputs, config)
     runtime_context: dict[str, object] = {}
+    # This is trusted operator configuration, not workflow input. Carry it with
+    # the EP work item so the HTTP Action enforces the same host policy as the
+    # in-process activity.
+    allowed_hosts = get_settings().workflow_http_request_allowed_hosts
+    if allowed_hosts:
+        runtime_context[_HTTP_ALLOWED_HOSTS_CONTEXT_KEY] = list(allowed_hosts)
     if inputs.get("_http_request_retries_v1") is True:
         runtime_context["httpRequestRetries"] = True
     try:
