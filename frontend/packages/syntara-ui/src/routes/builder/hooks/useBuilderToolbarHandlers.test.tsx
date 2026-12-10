@@ -1,5 +1,5 @@
 import { ActivityTypeEnum, TriggerTypeEnum, type Activity } from '@syntara/contracts'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, type MockedFunction } from 'vitest'
 
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
@@ -145,7 +145,7 @@ describe('useBuilderToolbarHandlers', () => {
     expect(handleSaveWorkflow).toHaveBeenCalled()
     // Then validation error shown
     expect(showError).toHaveBeenCalledWith({
-      title: 'Cannot run workflow',
+      title: 'Run not started',
       description: expectStringContaining('at least one trigger'),
     })
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CONFIRM_DIALOG', payload: false })
@@ -187,7 +187,7 @@ describe('useBuilderToolbarHandlers', () => {
     expect(handleSaveWorkflow).toHaveBeenCalled()
     // Then validation error shown
     expect(showError).toHaveBeenCalledWith({
-      title: 'Cannot run workflow',
+      title: 'Run not started',
       description: expectStringContaining('at least one step'),
     })
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CONFIRM_DIALOG', payload: false })
@@ -219,7 +219,7 @@ describe('useBuilderToolbarHandlers', () => {
     expect(handleSaveWorkflow).toHaveBeenCalled()
     // Then validation error shown
     expect(showError).toHaveBeenCalledWith({
-      title: 'Cannot run workflow',
+      title: 'Run not started',
       description: expectStringContaining('at least one connection'),
     })
     const validationDispatch = dispatch.mock.calls
@@ -279,7 +279,7 @@ describe('useBuilderToolbarHandlers', () => {
   })
 
   it('handleRunWorkflow passes blockOnWarnings: true to handleSaveWorkflow', async () => {
-    const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
+    const handleSaveWorkflow = vi.fn<UseBuilderToolbarHandlersOptions['handleSaveWorkflow']>().mockResolvedValue(true)
     const executeWorkflow = vi.fn((...args: Parameters<ExecuteWorkflow>) => {
       args[1]?.onSuccess?.({ id: 'exec-1' })
     }) as MockedFunction<ExecuteWorkflow>
@@ -291,7 +291,71 @@ describe('useBuilderToolbarHandlers', () => {
 
     await result.current.handleRunWorkflow()
 
-    expect(handleSaveWorkflow).toHaveBeenCalledWith({ blockOnWarnings: true })
+    expect(handleSaveWorkflow).toHaveBeenCalledOnce()
+    const options = handleSaveWorkflow.mock.calls[0]?.[0]
+    expect(options?.blockOnWarnings).toBe(true)
+    expect(typeof options?.onOutputContractReviewRequired).toBe('function')
+  })
+
+  it('starts exactly one run with the original trigger and inputs after output-contract save confirmation', async () => {
+    const executeWorkflow = vi.fn((...args: Parameters<ExecuteWorkflow>) => {
+      args[1]?.onSuccess?.({ id: 'exec-after-contract-save' })
+    }) as MockedFunction<ExecuteWorkflow>
+    const handleSaveWorkflow = vi.fn<UseBuilderToolbarHandlersOptions['handleSaveWorkflow']>((options) => {
+      options?.onOutputContractReviewRequired?.()
+      return Promise.resolve(false)
+    })
+    const showError = vi.fn()
+    const inputData = { release_tag: '2026.12-demo' }
+    const triggerNodeId = 'release_request'
+    const { result } = renderHook(() =>
+      useBuilderToolbarHandlers(buildOptions({ executeWorkflow, handleSaveWorkflow, showError }))
+    )
+
+    await result.current.handleRunWorkflow(inputData, triggerNodeId)
+
+    expect(executeWorkflow).not.toHaveBeenCalled()
+    const options = handleSaveWorkflow.mock.calls[0]?.[0]
+    expect(options?.onOutputContractReviewRequired).toEqual(expect.any(Function))
+    expect(showError).not.toHaveBeenCalled()
+
+    act(() => options?.onOutputContractReviewResolved?.(true))
+
+    await waitFor(() => expect(executeWorkflow).toHaveBeenCalledOnce())
+    expect(executeWorkflow.mock.calls[0][0]).toEqual({
+      body: {
+        workflow_id: 'wf-1',
+        input_data: inputData,
+        trigger_node_id: triggerNodeId,
+      },
+    })
+  })
+
+  it('does not run after output-contract confirmation when save validation blocks the run', async () => {
+    const executeWorkflow = vi.fn()
+    const showError = vi.fn()
+    const handleSaveWorkflow = vi.fn<UseBuilderToolbarHandlersOptions['handleSaveWorkflow']>((options) => {
+      options?.onOutputContractReviewRequired?.()
+      return Promise.resolve(false)
+    })
+    const { result } = renderHook(() =>
+      useBuilderToolbarHandlers(buildOptions({ executeWorkflow, handleSaveWorkflow, showError }))
+    )
+
+    await result.current.handleRunWorkflow()
+    const options = handleSaveWorkflow.mock.calls[0]?.[0]
+    vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      validationErrorCount: 2,
+      edges: [{ id: 'trigger-1-task-1', source: 'trigger-1', target: 'task-1' }],
+    } as ReturnType<typeof useWorkflowStore.getState>)
+
+    act(() => options?.onOutputContractReviewResolved?.(false))
+
+    expect(executeWorkflow).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith({
+      title: 'Run not started',
+      description: expectStringContaining('validation found issues'),
+    })
   })
 
   it('handleRunWorkflow saves workflow first when isDirty', async () => {
@@ -327,6 +391,7 @@ describe('useBuilderToolbarHandlers', () => {
   it('handleRunWorkflow does not execute when save fails and isDirty', async () => {
     const handleSaveWorkflow = vi.fn().mockResolvedValue(false)
     const executeWorkflow = vi.fn()
+    const showError = vi.fn()
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       isDirty: true,
       edges: [
@@ -341,13 +406,39 @@ describe('useBuilderToolbarHandlers', () => {
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
     const { result } = renderHook(() =>
-      useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow }))
+      useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow, showError }))
     )
 
     await result.current.handleRunWorkflow()
 
     expect(handleSaveWorkflow).toHaveBeenCalledTimes(1)
     expect(executeWorkflow).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith({
+      title: 'Run not started',
+      description: expectStringContaining('could not be saved'),
+    })
+  })
+
+  it('explains that validation blocked the run after saving the draft', async () => {
+    const handleSaveWorkflow = vi.fn<UseBuilderToolbarHandlersOptions['handleSaveWorkflow']>().mockResolvedValue(false)
+    const executeWorkflow = vi.fn()
+    const showError = vi.fn()
+    vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      validationErrorCount: 1,
+      edges: [{ id: 'trigger-1-task-1', source: 'trigger-1', target: 'task-1' }],
+    } as ReturnType<typeof useWorkflowStore.getState>)
+
+    const { result } = renderHook(() =>
+      useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow, showError }))
+    )
+
+    await result.current.handleRunWorkflow()
+
+    expect(executeWorkflow).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith({
+      title: 'Run not started',
+      description: expectStringContaining('validation found issues'),
+    })
   })
 
   it('handleRunWorkflow always saves before executing (even when not isDirty)', async () => {
@@ -579,8 +670,8 @@ describe('useBuilderToolbarHandlers', () => {
     await result.current.handleRunWorkflow()
 
     expect(showError).toHaveBeenCalledWith({
-      title: 'Cannot run workflow',
-      description: 'No workflow data available',
+      title: 'Run not started',
+      description: 'No workflow data is available to run.',
     })
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CONFIRM_DIALOG', payload: false })
     expect(executeWorkflow).not.toHaveBeenCalled()
@@ -611,7 +702,7 @@ describe('useBuilderToolbarHandlers', () => {
     await result.current.handleRunWorkflow()
 
     expect(showError).toHaveBeenCalledWith({
-      title: 'Cannot run workflow',
+      title: 'Run not started',
       description: expectStringContaining('Untitled'),
     })
     expect(executeWorkflow).not.toHaveBeenCalled()
@@ -647,7 +738,7 @@ describe('useBuilderToolbarHandlers', () => {
     await result.current.handleRunWorkflow()
 
     expect(showError).toHaveBeenCalledWith({
-      title: 'Cannot run workflow',
+      title: 'Run not started',
       description: expectStringContaining('exceeds maximum allowed'),
     })
     expect(executeWorkflow).not.toHaveBeenCalled()

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.authz.models.project import Project
@@ -1163,6 +1164,113 @@ async def test_missing_required_child_inputs_are_errors_on_save_and_block_publis
         "parameters.input_mapping.target_host",
         "parameters.input_mapping.region",
     ]
+
+
+@pytest.mark.asyncio
+async def test_builder_validation_reports_child_contract_errors_without_saving_a_version(
+    test_db_session: AsyncSession,
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Verify returns the same contract blockers as save/publish without writing a version."""
+    published_child = await _create_child_workflow(
+        test_db_session,
+        test_user,
+        test_project_id,
+        input_schema={
+            "type": "object",
+            "properties": {"release_tag": {"type": "string"}},
+            "required": ["release_tag"],
+        },
+        output_schema={"type": "object", "properties": {"release_url": {"type": "string"}}},
+    )
+    unpublished_child = await _create_child_workflow(
+        test_db_session,
+        test_user,
+        test_project_id,
+        published=False,
+    )
+    parent = Workflow(
+        name=f"parent-{uuid4().hex[:8]}",
+        created_by=test_user.id,
+        project_id=test_project_id,
+        current_version=1,
+        is_enabled=False,
+    )
+    test_db_session.add(parent)
+    await test_db_session.flush()
+    versions_before = await test_db_session.exec(
+        select(WorkflowVersion.id).where(WorkflowVersion.workflow_id == parent.id)
+    )
+    assert versions_before.all() == []
+
+    definition = {
+        "schema_version": "2.0.0",
+        "name": parent.name,
+        "triggers": [{"id": "manual", "type": "manual_trigger", "parameters": {}}],
+        "nodes": [
+            {
+                "id": "call_missing_input",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": str(published_child.id),
+                    "trigger_node_id": "child_entry",
+                    "input_mapping": {},
+                },
+            },
+            {
+                "id": "call_unpublished",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": str(unpublished_child.id),
+                    "trigger_node_id": "child_entry",
+                    "input_mapping": {},
+                },
+            },
+            {
+                "id": "call_stale_output",
+                "type": "sub_workflow",
+                "parameters": {
+                    "workflow_id": str(published_child.id),
+                    "trigger_node_id": "child_entry",
+                    "input_mapping": {"release_tag": "2026.12-demo"},
+                },
+            },
+            {
+                "id": "deploy",
+                "name": "Deploy",
+                "type": "script",
+                "parameters": {"language": "python", "code": 'print("${call_stale_output.outputs.removed_url}")'},
+            },
+        ],
+        "edges": [
+            {"from": "manual", "to": "call_missing_input"},
+            {"from": "manual", "to": "call_unpublished"},
+            {"from": "manual", "to": "call_stale_output"},
+            {"from": "call_stale_output", "to": "deploy"},
+        ],
+    }
+    service = WorkflowService(test_db_session, test_user)
+
+    with patch(
+        "syntara.workflows.services.workflow_service.get_system_continue_on_failure",
+        new_callable=AsyncMock,
+        return_value=False,
+    ):
+        validation_result = await service.validate_workflow_for_builder(parent.id, definition)
+
+    assert validation_result.error_count == 3
+    assert validation_result.warning_count == 0
+    assert {(finding.node_id, finding.field_path) for finding in validation_result.findings} == {
+        ("call_missing_input", "parameters.input_mapping.release_tag"),
+        ("call_unpublished", "parameters.workflow_id"),
+        ("call_stale_output", "outputs.removed_url"),
+    }
+    versions_after = await test_db_session.exec(
+        select(WorkflowVersion.id).where(WorkflowVersion.workflow_id == parent.id)
+    )
+    assert versions_after.all() == []
+    assert parent.current_version == 1
     assert parent.published_version_id is None
 
 
