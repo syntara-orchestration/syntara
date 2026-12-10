@@ -10,6 +10,7 @@ import {
   listCredentialsByName,
 } from '../utils/api'
 
+import { pickFromPortaledMenu } from './portaled-menu'
 import { buildUniqueName, selectFirstProject } from './workflows'
 
 /** PatternFly SelectOption descriptions are included in the option accessible name. */
@@ -43,7 +44,6 @@ export function credentialTypeOptionName(typeName: string): RegExp {
  * healthy menu.
  */
 const CREDENTIAL_TYPE_PICK_TIMEOUT_MS = 10_000
-const CREDENTIAL_TYPE_MAX_ATTEMPTS = 3
 
 export async function selectCredentialType(container: Locator, typeName: string): Promise<void> {
   const page = container.page()
@@ -54,40 +54,11 @@ export async function selectCredentialType(container: Locator, typeName: string)
   await expect(typeToggle).toBeEnabled({ timeout: 15_000 })
   await expect(typeToggle).not.toContainText('Loading types', { timeout: 15_000 })
 
-  for (let attempt = 1; ; attempt++) {
-    await expect(typeToggle).toHaveAttribute('aria-expanded', 'false')
-    await typeToggle.click()
-    await expect(typeToggle).toHaveAttribute('aria-expanded', 'true')
-
-    const option = page.getByRole('option', { name: credentialTypeOptionName(typeName) })
-    try {
-      await option.click({ timeout: CREDENTIAL_TYPE_PICK_TIMEOUT_MS })
-      return
-    } catch (error) {
-      if (attempt >= CREDENTIAL_TYPE_MAX_ATTEMPTS) {
-        const bodyMenus = await page.evaluate(() =>
-          Array.from(document.body.children)
-            .filter((c) => (c.className || '').toString().includes('pf-v6-c-menu'))
-            .map((c) => ({
-              ariaHidden: c.getAttribute('aria-hidden'),
-              popperPlacement: c.getAttribute('data-popper-placement'),
-            }))
-        )
-        throw new Error(
-          `selectCredentialType('${typeName}') failed after ${CREDENTIAL_TYPE_MAX_ATTEMPTS} attempts. ` +
-            `Body-level popper menus after the last failure: ${JSON.stringify(bodyMenus)}`,
-          { cause: error }
-        )
-      }
-      // Race 2 recovery: whatever state the modal re-render left the menu
-      // in, close it and reopen — a fresh open rebuilds a healthy menu.
-      await page.keyboard.press('Escape')
-      if ((await typeToggle.getAttribute('aria-expanded')) === 'true') {
-        await typeToggle.click()
-      }
-      await expect(typeToggle).toHaveAttribute('aria-expanded', 'false', { timeout: 5_000 })
-    }
-  }
+  await pickFromPortaledMenu(page, typeToggle, (menuPage) =>
+    menuPage
+      .getByRole('option', { name: credentialTypeOptionName(typeName) })
+      .click({ timeout: CREDENTIAL_TYPE_PICK_TIMEOUT_MS })
+  )
 }
 
 /** Secret fields use `aria-label` on the input (password role is not always `textbox`). */
@@ -129,8 +100,9 @@ export async function ensureInlineCredentialProjectSelected(modal: Locator, page
   await expect(projectToggle).not.toContainText('Loading projects', { timeout: 20_000 })
 
   if (projectName) {
-    await projectToggle.click()
-    await page.getByRole('option', { name: projectName, exact: true }).click()
+    await pickFromPortaledMenu(page, projectToggle, (menuPage) =>
+      menuPage.getByRole('option', { name: projectName, exact: true }).click({ timeout: 10_000 })
+    )
     await expect(projectToggle).toContainText(projectName, { timeout: 15_000 })
     return
   }
@@ -138,17 +110,16 @@ export async function ensureInlineCredentialProjectSelected(modal: Locator, page
   const label = (await projectToggle.textContent()) ?? ''
   if (!label.includes('Select a project')) return
 
-  await projectToggle.click()
-
-  const preferred = page.getByRole('option', { name: /^default(\s|$)/ })
-  if ((await preferred.count()) > 0) {
-    await preferred.click()
-    return
-  }
-
-  const realOptions = page.getByRole('option').filter({ hasNotText: /Create project|View more/i })
-  await realOptions.first().waitFor({ state: 'visible', timeout: 15_000 })
-  await realOptions.first().click()
+  await pickFromPortaledMenu(page, projectToggle, async (menuPage) => {
+    const preferred = menuPage.getByRole('option', { name: /^default(\s|$)/ })
+    if ((await preferred.count()) > 0) {
+      await preferred.click({ timeout: 10_000 })
+      return
+    }
+    const realOptions = menuPage.getByRole('option').filter({ hasNotText: /Create project|View more/i })
+    await realOptions.first().waitFor({ state: 'visible', timeout: 15_000 })
+    await realOptions.first().click({ timeout: 10_000 })
+  })
 
   await expect(projectToggle).not.toContainText('Select a project', { timeout: 15_000 })
 }
