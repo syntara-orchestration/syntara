@@ -92,8 +92,9 @@ class TestInvalidDefaults:
         DateField validates its own default, so a bad one fails at model
         construction rather than reaching validate_form_definition.
         """
+        field = _field("date", "start", default={"date": default})
         with pytest.raises(ValidationError):
-            _form(_field("date", "start", default={"date": default}))
+            _form(field)
 
     def test_message_names_the_field_type(self) -> None:
         """The author-facing message says which field type rejected the value."""

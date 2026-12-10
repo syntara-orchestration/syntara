@@ -97,13 +97,15 @@ class TestValidatePromptSubmissionState:
 
     def test_cancelled_status_rejects_prompt(self) -> None:
         """A cancelled prompt cannot accept a response."""
+        prompt = _prompt(FormPromptStatus.CANCELLED)
         with pytest.raises(FormPromptCancelledError):
-            validate_prompt_submission_state(_prompt(FormPromptStatus.CANCELLED))
+            validate_prompt_submission_state(prompt)
 
     def test_submitted_status_rejects_prompt(self) -> None:
         """A submitted prompt cannot accept another response."""
+        prompt = _prompt(FormPromptStatus.SUBMITTED)
         with pytest.raises(FormPromptAlreadyRespondedError):
-            validate_prompt_submission_state(_prompt(FormPromptStatus.SUBMITTED))
+            validate_prompt_submission_state(prompt)
 
     def test_pending_prompt_past_timeout_is_expired(self) -> None:
         """A pending prompt past its response deadline is expired."""

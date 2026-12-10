@@ -75,9 +75,10 @@ def test_dynamic_options_require_non_empty_keys_at_workflow_validation(
 ) -> None:
     """The form-prompt executor schema rejects absent and empty object keys."""
     validator = _parameter_validator(form_prompt_schema)
+    payload = _parameters(options)
 
     with pytest.raises(jsonschema.ValidationError):
-        validator.validate(_parameters(options))
+        validator.validate(payload)
 
 
 def test_dynamic_options_accept_explicit_keys_at_workflow_validation(

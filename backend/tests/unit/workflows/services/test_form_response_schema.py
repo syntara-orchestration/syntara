@@ -146,9 +146,10 @@ def test_generated_schema_passes_security_validation() -> None:
 
 def test_generated_schema_is_checked_against_draft_2020_12() -> None:
     schema_error = SchemaError("invalid generated schema")
+    form_definition = _form_definition()
     with patch.object(Draft202012Validator, "check_schema", side_effect=schema_error):
         with pytest.raises(ValueError, match="Invalid JSON Schema: invalid generated schema"):
-            generate_form_response_schema(_form_definition())
+            generate_form_response_schema(form_definition)
 
 
 @pytest.mark.parametrize(

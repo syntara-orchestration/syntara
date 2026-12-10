@@ -166,6 +166,33 @@ def _validation_summary(error: ValidationError, form_definition: dict[str, Any])
     return f"Resolved form definition is invalid: {message}"
 
 
+def _materialize_field_options(field: dict[str, Any], index: int) -> None:
+    """Resolve dynamic options for one form field in place."""
+    options = field["options"]
+    field_name = field.get("value_name")
+    if not isinstance(field_name, str):
+        field_name = f"<unnamed at index {index}>"
+    label_key = options.get("label_key")
+    value_key = options.get("value_key")
+    if not isinstance(label_key, str) or not label_key:
+        message = f"Dynamic options for field '{field_name}' require a non-empty 'label_key'"
+        raise SafeValueError(message)
+    if not isinstance(value_key, str) or not value_key:
+        message = f"Dynamic options for field '{field_name}' require a non-empty 'value_key'"
+        raise SafeValueError(message)
+    try:
+        resolved = resolve_dynamic_option_values(
+            options.get("expression"),
+            field_name,
+            label_key=label_key,
+            value_key=value_key,
+        )
+    except (TypeError, ValueError) as error:
+        raise SafeValueError(str(error)) from error
+
+    field["options"] = resolved.model_dump(mode="json")
+
+
 def resolve_dynamic_options(form_definition: dict[str, Any]) -> dict[str, Any]:
     """Replace dynamic options with a runtime-resolved list, without mutating input.
 
@@ -186,28 +213,7 @@ def resolve_dynamic_options(form_definition: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(options, dict) or options.get("source") != "dynamic":
             continue
 
-        field_name = field.get("value_name")
-        if not isinstance(field_name, str):
-            field_name = f"<unnamed at index {index}>"
-        label_key = options.get("label_key")
-        value_key = options.get("value_key")
-        if not isinstance(label_key, str) or not label_key:
-            message = f"Dynamic options for field '{field_name}' require a non-empty 'label_key'"
-            raise SafeValueError(message)
-        if not isinstance(value_key, str) or not value_key:
-            message = f"Dynamic options for field '{field_name}' require a non-empty 'value_key'"
-            raise SafeValueError(message)
-        try:
-            resolved = resolve_dynamic_option_values(
-                options.get("expression"),
-                field_name,
-                label_key=label_key,
-                value_key=value_key,
-            )
-        except (TypeError, ValueError) as error:
-            raise SafeValueError(str(error)) from error
-
-        field["options"] = resolved.model_dump(mode="json")
+        _materialize_field_options(field, index)
 
     try:
         FormDefinition.model_validate(materialized)

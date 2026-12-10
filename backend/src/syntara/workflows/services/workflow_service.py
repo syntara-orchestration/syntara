@@ -93,6 +93,25 @@ _pending_schedule_delete_tasks: set[asyncio.Task[None]] = set()
 _SCHEDULE_DELETE_TASK_PREFIX = "delete-scheduled-triggers-"
 
 
+def _findings_with_empty_workflow_error(
+    result: ValidationResult,
+    definition: dict[str, Any],
+) -> ValidationResult:
+    """Include the missing-node finding when a workflow has no nodes."""
+    if len(definition.get("nodes", [])) == 0:
+        return ValidationResult.from_findings(
+            [
+                *result.findings,
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.missing_field,
+                    message="Workflow must have at least one step",
+                ),
+            ]
+        )
+    return result
+
+
 def _on_schedule_delete_done(task: asyncio.Task[None]) -> None:
     """Drop the strong ref and log failures the coroutine did not swallow."""
     _pending_schedule_delete_tasks.discard(task)
@@ -1429,17 +1448,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             definition,
             system_continue_on_failure=system_cof,
         )
-        if len(definition.get("nodes", [])) == 0:
-            result = ValidationResult.from_findings(
-                [
-                    *result.findings,
-                    ValidationFinding(
-                        severity=ValidationSeverity.error,
-                        category=ValidationCategory.missing_field,
-                        message="Workflow must have at least one step",
-                    ),
-                ]
-            )
+        result = _findings_with_empty_workflow_error(result, definition)
         if (result.error_count + result.warning_count) > 0:
             raise WorkflowPublishValidationError(result)
 
