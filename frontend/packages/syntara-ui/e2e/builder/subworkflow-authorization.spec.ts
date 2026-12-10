@@ -9,7 +9,7 @@ import { test, expect, toAppUrl } from '../fixtures'
 import { clickAddConnectedStep } from '../helpers/add-connected-step'
 import { selectCategoryAndType } from '../helpers/v2-nodes'
 import { buildUniqueName, clickNode, closeNodeEditorPanel, saveWorkflow } from '../helpers/workflows'
-import { createWorkflowViaApi, deleteWorkflowViaApi, publishWorkflowViaApi } from '../utils/api'
+import { createWorkflowViaApi, deleteWorkflowViaApi, ensureProject, publishWorkflowViaApi } from '../utils/api'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -22,6 +22,9 @@ test('shows the execution-permission preview when the editor can read but cannot
   let parentWorkflowId: string | undefined
 
   try {
+    const project = await ensureProject(app)
+    if (!project) throw new Error('Default project is required for the authorization preview test')
+
     const child = await createWorkflowViaApi({
       app,
       name: childName,
@@ -87,7 +90,12 @@ test('shows the execution-permission preview when the editor can read but cannot
 
     await expect.poll(() => deniedExecutionCheckObserved).toBe(true)
     await expect.poll(() => childSchemaReadObserved).toBe(true)
-    await expect(app.getByRole('heading', { name: 'You would not be able to execute this workflow' })).toBeVisible()
+    await expect(
+      app.getByRole('heading', {
+        name: `You do not have permission to run workflows in the “${project.name}” project`,
+      })
+    ).toBeVisible()
+    await expect(app.getByText(/You can still configure this step and save the parent workflow/)).toBeVisible()
 
     await app.getByRole('button', { name: 'Create', exact: true }).click()
     await closeNodeEditorPanel(app)
