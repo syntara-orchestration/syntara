@@ -69,7 +69,7 @@ spec:
     - name: ep-revision
       value: feature/anstrat-2523
     - name: aap-dev-revision
-      value: fix/ep-target-quay-pull-secret
+      value: main
     - name: step-types-git-url
       value: https://github.com/syntara-orchestration/syntara-step-types.git
     - name: step-types-revision
