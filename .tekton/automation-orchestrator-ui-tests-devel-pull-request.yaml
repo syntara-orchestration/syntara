@@ -45,7 +45,7 @@ spec:
     - name: ep-git-url
       value: https://github.com/syntara-orchestration/syntara-execution-plane.git
     - name: ep-revision
-      value: 731c57d68df726fb102a576812069b004c5a10e7
+      value: feature/anstrat-2523
     - name: aap-dev-revision
       value: main
     - name: step-types-git-url
