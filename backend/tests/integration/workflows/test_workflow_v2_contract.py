@@ -747,7 +747,7 @@ class TestNodeSettingsValidation:
     def test_form_prompt_node_parameters_round_trip(self) -> None:
         """Form prompt node with full parameters persists and validates correctly."""
         defn = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -781,8 +781,8 @@ class TestNodeSettingsValidation:
                     },
                     "settings": {"continue_on_failure": True, "disabled": False},
                 },
-                {"id": "s1", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
-                {"id": "s2", "type": "script", "parameters": {"language": "bash", "code": "echo fallback"}},
+                {"id": "s1", "type": "script_bash", "parameters": {"code": "echo ok"}},
+                {"id": "s2", "type": "script_bash", "parameters": {"code": "echo fallback"}},
             ],
             "edges": [
                 {"from": "t1", "to": "form_1"},
