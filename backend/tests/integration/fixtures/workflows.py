@@ -108,7 +108,7 @@ async def test_workflow(
 async def form_trigger_workflow_definition() -> dict[str, Any]:
     """Create a workflow definition with Form and Manual Triggers for execution tests."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "form-trigger-test-workflow",
         "description": "Workflow for Form Trigger submission validation tests",
         "triggers": [
@@ -158,14 +158,14 @@ async def form_trigger_workflow_definition() -> dict[str, Any]:
             {
                 "id": "form_target",
                 "name": "Form Target",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo form"},
+                "type": "script_bash",
+                "parameters": {"code": "echo form"},
             },
             {
                 "id": "manual_target",
                 "name": "Manual Target",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo manual"},
+                "type": "script_bash",
+                "parameters": {"code": "echo manual"},
             },
         ],
         "edges": [
@@ -199,7 +199,7 @@ async def form_trigger_workflow(
     version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=form_trigger_workflow_definition,
         created_by=test_user.id,
     )
