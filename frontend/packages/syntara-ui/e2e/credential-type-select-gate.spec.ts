@@ -8,7 +8,7 @@ import { goToCredentialsList, selectCredentialType } from './helpers/credentials
  *
  * Before the helper's readiness gate, this shape opened the menu against an
  * absent list and raced the load/remount — the CI flake window whose a11y
- * consequence is patternfly/patternfly-react#12751 (see the helper's doc
+ * consequence is https://github.com/patternfly/patternfly-react/issues/12751 (see the helper's doc
  * block).
  */
 test('selectCredentialType waits for the option list load before opening the menu', async ({ app }) => {

@@ -14,7 +14,7 @@ import { expect, type Page } from '../fixtures'
  *    arrival can re-render the open form (e.g. an auto-select of the first
  *    entry).
  * 2. A modal re-render landing in the menu's creation frame can latch the
- *    menu out of the accessibility tree (patternfly/patternfly-react#12751):
+ *    menu out of the accessibility tree (https://github.com/patternfly/patternfly-react/issues/12751):
  *    the menu stays painted but role+name lookups never resolve again. A
  *    fresh open rebuilds a healthy menu, so recovery is close→reopen.
  *
@@ -61,7 +61,7 @@ export async function pickFromPortaledMenu(
 
 /**
  * Body-level popper menu state — the evidence that identifies the
- * patternfly/patternfly-react#12751 latch (menu painted + aria-hidden) as
+ * https://github.com/patternfly/patternfly-react/issues/12751 latch (menu painted + aria-hidden) as
  * opposed to an ordinary locator problem.
  */
 export async function dumpPopperMenus(page: Page) {

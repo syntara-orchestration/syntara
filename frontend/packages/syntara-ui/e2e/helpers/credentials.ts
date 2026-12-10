@@ -34,7 +34,7 @@ export function credentialTypeOptionName(typeName: string): RegExp {
  *    remounts when the data lands, concurrently selecting `types[0]` and
  *    re-rendering the open form.
  * 2. A modal re-render while the menu is open can corrupt the portaled
- *    menu's accessibility state (patternfly/patternfly-react#12751): the
+ *    menu's accessibility state (https://github.com/patternfly/patternfly-react/issues/12751): the
  *    menu stays painted but role+name lookups never resolve again, so an
  *    unbounded click starves the whole test budget.
  *
