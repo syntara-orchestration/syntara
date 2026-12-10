@@ -201,6 +201,21 @@ describe('IdentityActionsKebab', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Disconnect identity' }))
 
       expect(onDisconnect).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('button', { name: 'Identity actions' })).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('disables Disconnect while a detach is in progress', async () => {
+      const user = userEvent.setup()
+      const onDisconnect = vi.fn()
+      renderKebab({ ...defaultConnectedProps, isDetaching: true, onDisconnect })
+
+      await user.click(screen.getByRole('button', { name: 'Identity actions' }))
+
+      const disconnectItem = screen.getByRole('menuitem', { name: 'Disconnect identity' })
+      expect(disconnectItem).toHaveAttribute('aria-disabled', 'true')
+
+      await user.click(disconnectItem)
+      expect(onDisconnect).not.toHaveBeenCalled()
     })
 
     it('shows disabled Disconnect with tooltip when last identity', async () => {
@@ -211,6 +226,9 @@ describe('IdentityActionsKebab', () => {
 
       const disconnectItem = screen.getByRole('menuitem', { name: 'Disconnect identity' })
       expect(disconnectItem).toHaveAttribute('aria-disabled', 'true')
+
+      await user.hover(disconnectItem)
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Cannot disconnect the only sign-in method')
     })
 
     it('shows the permission explanation when Disconnect is not allowed', async () => {
