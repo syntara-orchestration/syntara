@@ -36,10 +36,7 @@ import {
   getIntegrationStatusFilterDefinition,
   getIntegrationTypeFilterDefinition,
 } from './integrationFilters'
-import {
-  buildIntegrationRowActions,
-  type IntegrationRowActionsContext,
-} from './integrationRowActions'
+import { buildIntegrationRowActions, type IntegrationRowActionsContext } from './integrationRowActions'
 import { integrationDefaultSort, integrationTableColumns } from './integrationTableColumns'
 import { getBaseUrl, getEnabledResourceCount, isExecutionPlaneInfrastructure } from './integrationUtils'
 import { StatusLabel } from './StatusLabel'
