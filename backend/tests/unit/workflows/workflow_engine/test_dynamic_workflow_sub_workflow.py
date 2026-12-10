@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -35,10 +34,7 @@ from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity im
     _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
 )
-from syntara.workflows.workflow_engine.dynamic_workflow import (
-    _SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH,
-    OrchestratorWorkflow,
-)
+from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
 from syntara.workflows.workflow_engine.graph import _NODE_SETTINGS_CLASS, ActivityNode
 from syntara.workflows.workflow_engine.models.workflow_definition import (
     NODE_OUTPUT_MODELS,
@@ -608,12 +604,11 @@ class TestSubWorkflowDispatch:
             assert child_call[1]["task_queue"] == setup_result["task_queue"]
             assert child_call[1]["parent_close_policy"] == ParentClosePolicy.REQUEST_CANCEL
 
-    async def test_subworkflow_timeout_is_applied_to_child_execution(self) -> None:
+    async def test_subworkflow_timeout_is_not_applied_to_child_execution(self) -> None:
         wf = _make_workflow_with_depth(0)
         setup_result = _make_setup_result()
 
         with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
-            mock_wf.patched = MagicMock(return_value=True)
             mock_wf.execute_activity = AsyncMock(return_value=setup_result)
             mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})
 
@@ -623,22 +618,7 @@ class TestSubWorkflowDispatch:
                 parameters={},
                 settings=NodeSettingsNoRetry(timeout=7),
             )
-            await wf._execute_sub_workflow_node(node, {}, timeout_seconds=7)
-
-        mock_wf.patched.assert_any_call(_SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH)
-        assert mock_wf.execute_child_workflow.call_args.kwargs["execution_timeout"] == timedelta(seconds=7)
-
-    async def test_subworkflow_timeout_patch_preserves_existing_child_command(self) -> None:
-        wf = _make_workflow_with_depth(0)
-        setup_result = _make_setup_result()
-
-        with patch("syntara.workflows.workflow_engine.dynamic_workflow.workflow") as mock_wf:
-            mock_wf.patched = MagicMock(return_value=False)
-            mock_wf.execute_activity = AsyncMock(return_value=setup_result)
-            mock_wf.execute_child_workflow = AsyncMock(return_value={"status": "completed"})
-
-            node = ActivityNode(node_id="sub_wf_1", node_type=NodeType.SUB_WORKFLOW, parameters={})
-            await wf._execute_sub_workflow_node(node, {}, timeout_seconds=7)
+            await wf._execute_sub_workflow_node(node, {})
 
         assert "execution_timeout" not in mock_wf.execute_child_workflow.call_args.kwargs
 
