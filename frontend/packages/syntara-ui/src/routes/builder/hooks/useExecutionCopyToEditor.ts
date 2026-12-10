@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from
 
 import { useStepTypesQuery } from '../../../hooks/useStepTypesQuery'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
+import { areStepTypeDenialsProjectScoped } from '../../../utils/nodeKindDenials'
 import type { BuilderAction } from '../builderReducer'
 import { blockedStepTypesIn, withoutStepTypes, type CanvasDefinition } from '../stepTypeCanvasGuards'
 import { STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP } from '../stepTypePaletteGating'
@@ -34,7 +35,7 @@ type UseExecutionCopyToEditorOptions = {
  * may not write. `losesAllTriggers` is true when the run has triggers and every
  * one of them is of a blocked type, so the partial copy would have none.
  */
-export type BlockedRunCopy = { labels: string[]; losesAllTriggers: boolean }
+export type BlockedRunCopy = { labels: string[]; losesAllTriggers: boolean; isProjectScoped?: boolean }
 
 /** The steps a partial copy left out, for the success toast. */
 type RunCopyOmission = BlockedRunCopy
@@ -186,6 +187,7 @@ export function useExecutionCopyToEditor({
     return {
       labels: blocked.map((stepType) => stepType.label),
       losesAllTriggers: losesAllTriggers(parsed.workflowDef, blockedKinds),
+      isProjectScoped: areStepTypeDenialsProjectScoped(blocked),
     }
   }, [parsed, blocked])
 

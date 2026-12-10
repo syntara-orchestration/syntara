@@ -11,6 +11,8 @@ import { getStepTypePermissionMessage, useStepTypePermissions } from './useStepT
 
 const STEP_TYPE_DENIAL_MESSAGE =
   "This workflow contains step types that your assigned policies don't allow you to edit."
+const SCOPED_DENIAL_MESSAGE =
+  "This workflow contains step types that your assigned policies don't allow you to edit in this project."
 
 vi.mock('../access/accessClient', () => ({
   accessFetchClient: { POST: vi.fn() },
@@ -42,7 +44,7 @@ describe('useStepTypePermissions', () => {
     await waitFor(() => expect(result.current.isChecking).toBe(false))
 
     expect(result.current.canAuthor).toBe(false)
-    expect(result.current.blockedStepTypes).toEqual([expect.objectContaining({ kind: 'script', label: 'Script' })])
+    expect(result.current.blockedStepTypes).toEqual([{ kind: 'script', label: 'Script', is_project_scoped: false }])
     expect(accessFetchClient.POST).toHaveBeenCalledTimes(2)
     expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
       body: {
@@ -112,6 +114,13 @@ describe('useStepTypePermissions', () => {
       denied_scope: 'project',
       denied_project: 'payments',
     },
+    {
+      denial_reason: 'policy_deny',
+      denied: true,
+      denied_by: 'no-scripts',
+      denied_scope: 'project',
+      is_project_scoped: true,
+    },
     { denial_reason: 'policy_deny', denied: true, denied_by: 'no-scripts', denied_scope: 'any' },
     { denied: false, denied_by: '', denial_reason: 'no_matching_allow', denied_project: 'payments' },
   ])('explains a blocked decision without policy details: %j', async (decision) => {
@@ -120,7 +129,24 @@ describe('useStepTypePermissions', () => {
     })
     const { result } = renderHook(() => useStepTypePermissions(['script'], 'project-1'), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.isChecking).toBe(false))
-    expect(result.current.blockedStepTypes).toEqual([{ kind: 'script', label: 'Script' }])
+    expect(result.current.blockedStepTypes).toEqual([
+      { kind: 'script', label: 'Script', is_project_scoped: decision.is_project_scoped === true },
+    ])
+    expect(getStepTypePermissionMessage(result.current)).toBe(
+      decision.is_project_scoped === true ? SCOPED_DENIAL_MESSAGE : STEP_TYPE_DENIAL_MESSAGE
+    )
+  })
+
+  it('uses generic copy when the workflow has project-scoped and system-wide denials', async () => {
+    vi.mocked(accessFetchClient.POST)
+      .mockResolvedValueOnce({ data: { allowed: false, is_project_scoped: true } })
+      .mockResolvedValueOnce({ data: { allowed: false, is_project_scoped: false } })
+    const { result } = renderHook(() => useStepTypePermissions(['script', 'wait'], 'project-1'), {
+      wrapper: createWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.isChecking).toBe(false))
+    expect(result.current.blockedStepTypes).toHaveLength(2)
     expect(getStepTypePermissionMessage(result.current)).toBe(STEP_TYPE_DENIAL_MESSAGE)
   })
 

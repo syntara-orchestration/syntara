@@ -62,11 +62,9 @@ def node_kind_write_denied_handler(request: Request, exc: "NodeKindWriteDeniedEr
         detail=str(exc)[: FieldLimits.DESCRIPTION_MAX_LENGTH],
         instance=str(request.url),
         blocked_step_types=exc.blocked_step_types,
+        is_project_scoped=exc.is_project_scoped,
     )
-    content = problem.model_dump()
-    if exc.is_project_scoped is not None:
-        content["is_project_scoped"] = exc.is_project_scoped
-    return JSONResponse(status_code=403, content=content, media_type=_PROBLEM_JSON_MEDIA_TYPE)
+    return JSONResponse(status_code=403, content=problem.model_dump(), media_type=_PROBLEM_JSON_MEDIA_TYPE)
 
 
 def build_validation_problem_response(

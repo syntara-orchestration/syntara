@@ -142,7 +142,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
         .click()
       const restore = app.getByRole('button', { name: 'Restore version' })
       const back = app.getByRole('button', { name: 'Back to editor' })
-      const reason = 'You can’t restore this version because you don’t have permission to edit Wait steps.'
+      const reason = 'You can’t restore this version because you don’t have permission to edit one or more steps.'
       await expect(restore).toBeVisible()
       await expect(restore).toHaveAttribute('aria-disabled', 'true')
       await back.focus()

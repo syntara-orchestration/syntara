@@ -9,6 +9,7 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { formatDateTime } from '../../../utils/dateUtils'
 import { detachPromise } from '../../../utils/detachPromise'
+import { getStepTypeWriteDenialAlert } from '../../../utils/stepTypeWriteDenialAlert'
 import type { BuilderAction } from '../builderReducer'
 import { DEFAULT_MAX_WAIT_SECONDS, fetchMaxWaitDuration } from '../step-forms/useMaxWaitDuration'
 import type { EdgeConnection } from '../types/edge'
@@ -338,10 +339,13 @@ export function useBuilderToolbarHandlers({
           setLocation('/workflows')
         },
         onError: (error) => {
-          showError({
-            title: 'Failed to delete workflow',
-            description: `Failed to delete workflow "${workflowName}": ${getErrorMessage(error)}`,
-          })
+          const title = 'Failed to delete workflow'
+          showError(
+            getStepTypeWriteDenialAlert(error, title, { workflowName }) ?? {
+              title,
+              description: `Failed to delete workflow "${workflowName}": ${getErrorMessage(error)}`,
+            }
+          )
           dispatch({ type: 'SET_DELETE_DIALOG', payload: false })
         },
       }

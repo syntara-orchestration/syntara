@@ -358,7 +358,11 @@ describe('useExecutionCopyToEditor', () => {
       const opts = buildOptions({ executionCopy: buildExecutionCopy() })
       const { result } = renderHook(() => useExecutionCopyToEditor(opts))
 
-      expect(result.current.blockedRunCopy).toEqual({ labels: ['Script', 'Manual trigger'], losesAllTriggers: true })
+      expect(result.current.blockedRunCopy).toEqual({
+        labels: ['Script', 'Manual trigger'],
+        losesAllTriggers: true,
+        isProjectScoped: false,
+      })
       expect(replaceSpy).not.toHaveBeenCalled()
       expect(opts.dispatch).not.toHaveBeenCalled()
       expect(opts.showSuccess).not.toHaveBeenCalled()
@@ -399,7 +403,11 @@ describe('useExecutionCopyToEditor', () => {
       const opts = buildOptions({ executionCopy: buildExecutionCopy() })
       const { result } = renderHook(() => useExecutionCopyToEditor(opts))
 
-      expect(result.current.blockedRunCopy).toEqual({ labels: ['Script'], losesAllTriggers: false })
+      expect(result.current.blockedRunCopy).toEqual({
+        labels: ['Script'],
+        losesAllTriggers: false,
+        isProjectScoped: false,
+      })
 
       act(() => result.current.confirmBlockedRunCopy())
 
@@ -421,7 +429,11 @@ describe('useExecutionCopyToEditor', () => {
       })
       const { result } = renderHook(() => useExecutionCopyToEditor(opts))
 
-      expect(result.current.blockedRunCopy).toEqual({ labels: ['Script'], losesAllTriggers: false })
+      expect(result.current.blockedRunCopy).toEqual({
+        labels: ['Script'],
+        losesAllTriggers: false,
+        isProjectScoped: false,
+      })
 
       act(() => result.current.confirmBlockedRunCopy())
 

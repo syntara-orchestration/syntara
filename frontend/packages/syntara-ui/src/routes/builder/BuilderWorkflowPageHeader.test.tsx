@@ -491,7 +491,7 @@ describe('BuilderWorkflowPageHeader', () => {
   it('keeps blocked Restore version focusable and prevents activation', async () => {
     const user = userEvent.setup()
     const onRestoreVersion = vi.fn()
-    const reason = 'You can’t restore this version because you don’t have permission to edit Wait steps.'
+    const reason = 'You can’t restore this version because you don’t have permission to edit one or more steps.'
     render(
       <BuilderWorkflowPageHeader
         {...baseProps}

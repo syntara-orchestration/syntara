@@ -511,6 +511,7 @@ export function BuilderWorkflowPageHeader({
         permissionCheckError={builderPermissions.stepTypePermissionError}
         permissionCheckLoading={builderPermissions.stepTypePermissionLoading}
         blockedStepTypes={builderPermissions.blockedStepTypes}
+        isProjectScoped={builderPermissions.isProjectScoped}
         onRetryPermissionCheck={retryStepTypePermissions ? () => detachPromise(retryStepTypePermissions()) : undefined}
         onPublish={(publishName, description) => {
           onPublish(publishName, description, publishDialog.close)

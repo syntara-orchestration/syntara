@@ -22,7 +22,7 @@ class NodeKindWriteDeniedError(WorkflowError):
     """A workflow write requires a step type the caller cannot author."""
 
     def __init__(
-        self, operation: str, blocked_step_types: list[BlockedStepType], *, is_project_scoped: bool | None = None
+        self, operation: str, blocked_step_types: list[BlockedStepType], *, is_project_scoped: bool = False
     ) -> None:
         """Build a user-safe message without exposing policy names or scopes."""
         self.blocked_step_types = blocked_step_types
@@ -31,7 +31,8 @@ class NodeKindWriteDeniedError(WorkflowError):
             f"{item.label} ({'no matching write grant' if item.reason == 'no_matching_allow' else 'write denied'})"
             for item in blocked_step_types
         )
-        super().__init__(f"You can't {operation}: {blocked}.")
+        qualifier = " because of step-type permissions in this project" if is_project_scoped else ""
+        super().__init__(f"You can't {operation}{qualifier}: {blocked}.")
 
 
 @fastapi_exception(handler="syntara.workflows.error_handlers.validation_error_handler")

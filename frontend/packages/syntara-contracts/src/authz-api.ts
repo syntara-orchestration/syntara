@@ -202,6 +202,11 @@ export interface components {
        * @default
        */
       denied_project?: string
+      /**
+       * Is Project Scoped
+       * @description Whether every matching step-type write deny is scoped to the evaluated project.
+       */
+      is_project_scoped?: boolean | null
     }
     /**
      * WhoCanRequest
