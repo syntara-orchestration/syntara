@@ -8,7 +8,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { credentialsClient, integrationsClient } from '../../../client'
-import { AlertProvider } from '../../../providers/alerts'
+import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { formatDateTime } from '../../../utils/dateUtils'
 
 import { IntegrationDetail } from './IntegrationDetail'
@@ -38,6 +38,8 @@ vi.mock('./useItemSelection', () => ({
 }))
 
 const mockUseIntegrationModelsState = vi.fn()
+
+const OPENSHIFT_CA_CERTIFICATE = '-----BEGIN CERTIFICATE-----\n...'
 
 vi.mock('./useIntegrationModelsState', () => ({
   useIntegrationModelsState: (...args: unknown[]) =>
@@ -490,25 +492,89 @@ describe('IntegrationDetail', () => {
       expect(screen.getByText('Disabled')).toBeInTheDocument()
     })
 
-    it('shows Edit integration as a primary button in toolbar', () => {
+    it('shows Edit integration as a primary link to the edit route', () => {
       render(<IntegrationDetail />, { wrapper })
 
-      expect(screen.getByRole('button', { name: 'Edit integration' })).toBeInTheDocument()
-    })
-
-    it('navigates to edit page when Edit integration is clicked', async () => {
-      const user = userEvent.setup()
-      render(<IntegrationDetail />, { wrapper })
-
-      await user.click(screen.getByRole('button', { name: 'Edit integration' }))
-
-      expect(mockNavigate).toHaveBeenCalledWith({ to: '/configuration/integrations/int-1/edit' })
+      const editLink = screen.getByRole('link', { name: 'Edit integration' })
+      expect(editLink).toHaveClass('pf-m-primary')
+      expect(editLink).toHaveAttribute('href', '/configuration/integrations/int-1/edit')
     })
 
     it('shows kebab menu', () => {
       render(<IntegrationDetail />, { wrapper })
 
       expect(screen.getByRole('button', { name: 'Integration actions' })).toBeInTheDocument()
+    })
+
+    it('hides the enable switch for OpenShift integrations', () => {
+      setupDefaultMocks({
+        integration: {
+          name: 'OpenShift Cluster',
+          integration_type: 'openshift',
+          configuration: {
+            integration_type: 'openshift',
+            base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+          },
+        },
+      })
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Execution plane State field', () => {
+    it('shows enabled state for OpenShift integrations with the same label and tooltip', async () => {
+      setupDefaultMocks({
+        integration: {
+          name: 'OpenShift Cluster',
+          integration_type: 'openshift',
+          enabled: true,
+          configuration: {
+            integration_type: 'openshift',
+            base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+          },
+        },
+      })
+      const user = userEvent.setup()
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.getByText('State')).toBeInTheDocument()
+      expect(screen.getByText('Enabled')).toBeInTheDocument()
+
+      await user.hover(screen.getByText('Enabled'))
+      expect(
+        await screen.findByText(
+          /Execution plane infrastructure must stay enabled so execution targets can use the cluster/
+        )
+      ).toBeInTheDocument()
+    })
+
+    it('shows Disabled when the OpenShift integration is disabled', () => {
+      setupDefaultMocks({
+        integration: {
+          name: 'OpenShift Cluster',
+          integration_type: 'openshift',
+          enabled: false,
+          configuration: {
+            integration_type: 'openshift',
+            base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+          },
+        },
+      })
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.getByText('State')).toBeInTheDocument()
+      expect(screen.getByText('Disabled')).toBeInTheDocument()
+    })
+
+    it('does not show State for non-OpenShift integrations', () => {
+      render(<IntegrationDetail />, { wrapper })
+
+      expect(screen.queryByText('State')).not.toBeInTheDocument()
     })
   })
 
@@ -523,6 +589,61 @@ describe('IntegrationDetail', () => {
     })
 
     it('shows Delete integration menu item', async () => {
+      const user = userEvent.setup()
+      render(<IntegrationDetail />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Integration actions' }))
+
+      expect(await screen.findByRole('menuitem', { name: /delete integration/i })).toBeInTheDocument()
+    })
+
+    it('hides Delete for execution plane infrastructure integrations', async () => {
+      setupDefaultMocks({
+        integration: {
+          name: 'OpenShift Cluster',
+          integration_type: 'openshift',
+          configuration: {
+            integration_type: 'openshift',
+            base_url: 'https://api.openshift.example.com',
+            ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+          },
+        },
+      })
+      const user = userEvent.setup()
+      render(<IntegrationDetail />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Integration actions' }))
+
+      expect(await screen.findByRole('menuitem', { name: /validate integration/i })).toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: /delete integration/i })).not.toBeInTheDocument()
+    })
+
+    it.each([
+      {
+        name: 'LLM Provider',
+        integration_type: 'llm_provider' as const,
+        configuration: {
+          integration_type: 'llm_provider' as const,
+          provider_hint: 'openai' as const,
+          base_url: 'https://api.openai.com/v1',
+        },
+      },
+      {
+        name: 'Ansible Automation Platform',
+        integration_type: 'ansible_automation_platform' as const,
+        configuration: {
+          integration_type: 'ansible_automation_platform' as const,
+          base_url: 'https://gateway.example.com',
+        },
+      },
+    ])('shows Delete for $name integrations', async ({ name, integration_type, configuration }) => {
+      setupDefaultMocks({
+        integration: {
+          name,
+          integration_type,
+          configuration,
+        },
+      })
       const user = userEvent.setup()
       render(<IntegrationDetail />, { wrapper })
 
@@ -1114,12 +1235,12 @@ describe('IntegrationDetail', () => {
   })
 
   describe('Permission gating', () => {
-    it('disables Edit button when canUpdate is false', () => {
+    it('disables Edit link when canUpdate is false', () => {
       mockPermissions.canUpdate = false
       render(<IntegrationDetail />, { wrapper })
 
-      const editButton = screen.getByRole('button', { name: 'Edit integration' })
-      expect(editButton).toHaveAttribute('aria-disabled', 'true')
+      const editLink = screen.getByRole('link', { name: 'Edit integration' })
+      expect(editLink).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('disables toggle switch with correct label when canUpdate is false', () => {

@@ -14,6 +14,7 @@
  */
 
 import { type Page, test, expect, toAppUrl } from './fixtures'
+import { clickOpensNewTab } from './helpers/modified-click-new-tab'
 
 const MY_PROFILE_URL = '/my-profile'
 
@@ -100,5 +101,24 @@ test.describe('My Profile — user menu navigation', () => {
 
     await expect(app).toHaveURL(toAppUrl(MY_PROFILE_URL))
     await expect(app.getByRole('heading', { level: 1, name: 'My Profile' })).toBeVisible()
+  })
+
+  test('user menu "My Profile" link opens in a new tab on modified click', async ({ app }) => {
+    await app.goto(toAppUrl('/workflows'))
+    await expect(app.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
+
+    await app.getByRole('button', { name: 'User menu' }).click()
+    const profileLink = app.getByRole('menuitem', { name: 'My Profile', exact: true })
+    await expect(profileLink).toHaveAttribute('href', MY_PROFILE_URL)
+
+    const profilePage = await clickOpensNewTab(app, profileLink)
+
+    try {
+      await expect(profilePage).toHaveURL(toAppUrl(MY_PROFILE_URL))
+      await expect(profilePage.getByRole('heading', { level: 1, name: 'My Profile' })).toBeVisible()
+      await expect(app).toHaveURL(toAppUrl('/workflows'))
+    } finally {
+      await profilePage.close()
+    }
   })
 })

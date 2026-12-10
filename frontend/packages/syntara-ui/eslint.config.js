@@ -78,6 +78,7 @@ export default tseslint.config(
   {
     ignores: [
       'dist',
+      '.remember/**',
       'storybook-static/**',
       'coverage/**',
       'playwright.config.ts',
@@ -85,6 +86,9 @@ export default tseslint.config(
       'playwright-report/**',
       'scripts/**',
       'eslint-plugin-syntara/**',
+      // Flat config itself — pre-commit matches *.js under packages/; linting this file
+      // alongside other packages trips typescript-eslint's multi-tsconfigRootDir check.
+      'eslint.config.js',
     ],
   },
   {
@@ -354,6 +358,7 @@ export default tseslint.config(
           allowedFiles: ['**/useFileUploadWithProgress.ts', '**/useFileStorageStatus.ts', '**/e2e/global-setup.ts'],
         },
       ],
+      'syntara/no-route-navigation-callbacks': 'error',
       'syntara/prefer-pf-list-components': 'error',
       'syntara/prefer-pf-text-components': 'error',
       'syntara/use-design-tokens-not-hardcoded': 'error',
@@ -432,11 +437,10 @@ export default tseslint.config(
     // tree-shaking, circular deps) actually apply. Test-only helper directories (e.g. e2e/) are
     // out of scope, since code there never ships to users and grouped re-exports can be a
     // reasonable convenience. See https://tkdodo.eu/blog/please-stop-using-barrel-files
-    // `warn` (not `error`) so existing barrel files are not a hard build break; new ones in src/
-    // are blocked by the Zero New Warnings Policy in review.
+    // Barrel files in production code fail lint so new ones cannot be added.
     files: ['src/**/*.{ts,tsx}'],
     rules: {
-      'barrel-files/avoid-barrel-files': 'warn',
+      'barrel-files/avoid-barrel-files': 'error',
     },
   },
   {
@@ -713,6 +717,9 @@ export default tseslint.config(
       '**/routes/**/ExecutionDetail.tsx',
       '**/routes/**/Integrations.tsx',
       '**/routes/**/IntegrationTools.tsx',
+      '**/routes/**/ExecutionPlane.tsx',
+      '**/routes/**/ExecutionTargetDetail.tsx',
+      '**/routes/**/Glossary.tsx',
       '**/routes/**/Settings.tsx',
       '**/routes/**/Approvals.tsx',
       '**/routes/**/Authentication.tsx',

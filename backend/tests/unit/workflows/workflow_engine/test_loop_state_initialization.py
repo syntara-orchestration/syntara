@@ -52,6 +52,11 @@ def _make_workflow(
     wf.stop_after_nodes = set()
     wf.execution_id = "test-exec-id"
     wf.request_id = None
+    # Retry-from-failure state. Set in __init__ for a real run; defaulted here so
+    # a workflow built for a non-retry test behaves as one.
+    wf.retry_context = {}
+    wf._retry_restorable_cache = None
+    wf._retry_replay_candidates = set()
     return wf
 
 
@@ -163,7 +168,7 @@ class TestPreResolvedLoopStateInit:
     @pytest.mark.asyncio
     async def test_non_loop_pre_resolved_does_not_init_loop_state(self) -> None:
         """Pre-resolved non-loop nodes should not touch loop state."""
-        node = ActivityNode(node_id="script_1", node_type="script", parameters={})
+        node = ActivityNode(node_id="script_1", node_type="script_python", parameters={})
         wf = _make_workflow(pre_resolved_outputs={"script_1": {"output": {"result": "ok"}}})
         await wf._execute_node(node, MagicMock())
         assert "script_1" not in wf.loop_state

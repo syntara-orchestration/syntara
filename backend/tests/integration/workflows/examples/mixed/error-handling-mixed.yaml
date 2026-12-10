@@ -1,5 +1,5 @@
 ---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: error-handling-mixed
 description: Error handling across different executor types
 
@@ -9,16 +9,14 @@ triggers:
 
 nodes:
   - id: bash_success
-    type: script
+    type: script_bash
     parameters:
-      language: bash
       code: |
         echo "Bash executed successfully"
 
   - id: python_fail
-    type: script
+    type: script_python
     parameters:
-      language: python
       code: |
         raise Exception("Python intentional error")
     retry_policy:

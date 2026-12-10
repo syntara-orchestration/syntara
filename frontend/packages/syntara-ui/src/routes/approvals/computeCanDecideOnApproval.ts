@@ -17,6 +17,25 @@
 
 import type { ApprovalWithDetails } from './Approvals'
 
+type ApproverFields = Pick<ApprovalWithDetails, 'approver_users' | 'approver_groups'>
+
+/**
+ * Whether the UI must load the current user's group memberships before deciding
+ * selectability for this approval (mirrors useCanDecideApproval).
+ */
+export function approvalRequiresUserGroupsQuery(
+  approval: ApproverFields,
+  currentUsername: string | null,
+  currentUserId: string | null
+): boolean {
+  const approverUsers = approval.approver_users
+  const approverGroups = approval.approver_groups
+  const hasApprovers = (approverUsers?.length ?? 0) > 0 || (approverGroups?.length ?? 0) > 0
+  const isDirectMatch = Boolean(currentUsername && approverUsers?.some((user) => user.username === currentUsername))
+
+  return Boolean(hasApprovers && !isDirectMatch && approverGroups && approverGroups.length > 0 && currentUserId)
+}
+
 export function computeCanDecideOnApproval(
   approval: ApprovalWithDetails,
   currentUsername: string | null,

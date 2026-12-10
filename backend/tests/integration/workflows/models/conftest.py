@@ -60,7 +60,7 @@ async def test_workflow_version_minimal(
         id=uuid4(),
         workflow_id=test_workflow_minimal.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name="test-workflow"),
         created_by=test_user.id,
     )

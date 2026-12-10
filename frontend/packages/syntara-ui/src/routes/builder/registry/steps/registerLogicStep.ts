@@ -8,7 +8,7 @@ import {
 } from '@patternfly/react-icons'
 import { ActivityTypeEnum } from '@syntara/contracts'
 
-import { RegistryStepId } from '../../../../constants'
+import { RegistryStepId } from '../../../../constants/registryStepIds'
 import { LogicStepForm, type LogicFormData } from '../../step-forms/LogicStepForm'
 import { createCustomStep } from '../helpers/stepTemplates'
 import { StepRegistry } from '../StepRegistry'
@@ -87,7 +87,7 @@ export default function registerLogicStep() {
           'timer',
         ],
         order: 50,
-        selectionTitle: 'Select a logic step',
+        selectionTitle: 'Select a logic step type',
         formComponent: LogicStepForm,
         subtypes: [
           {

@@ -21,7 +21,7 @@ import { ensureProject } from './utils/api'
 async function navigateToApiActionForm(app: Page) {
   const project = await ensureProject(app)
   await app.goto(toAppUrl('/workflow-builder/new'))
-  await expect(app.getByRole('heading', { name: 'Select a trigger step' })).toBeVisible()
+  await expect(app.getByRole('heading', { name: 'Select a trigger step type' })).toBeVisible()
 
   await selectProjectIfRequired(app, project?.name)
 
@@ -174,7 +174,7 @@ test.describe('Inline Credential Creation', () => {
     await app.getByRole('option', { name: /Create new credential/ }).click()
 
     // Assert - Modal opens with title
-    const modal = app.getByRole('dialog')
+    const modal = app.getByRole('dialog', { name: 'Create credential' })
     await expect(modal).toBeVisible()
     await expect(modal.getByRole('heading', { name: 'Create credential' })).toBeVisible()
   })
@@ -187,7 +187,7 @@ test.describe('Inline Credential Creation', () => {
 
     // Assert - REST API has two compatible types (HTTP Bearer Token, HTTP Basic Auth),
     // so the credential type dropdown remains enabled for selection
-    const modal = app.getByRole('dialog')
+    const modal = app.getByRole('dialog', { name: 'Create credential' })
     await expect(modal.getByRole('button', { name: 'Credential type', exact: true })).toBeEnabled()
   })
 
@@ -201,7 +201,7 @@ test.describe('Inline Credential Creation', () => {
       await app.getByRole('option', { name: /Create new credential/ }).click()
 
       // Act - Fill and submit the inline creation form
-      const modal = app.getByRole('dialog')
+      const modal = app.getByRole('dialog', { name: 'Create credential' })
       await modal.getByRole('textbox', { name: 'Credential name' }).fill(credName)
       // The pre-selected type is HTTP Bearer Token (first compatible type for API action)
       await expect(modal.getByRole('textbox', { name: 'Token' })).toBeVisible()
@@ -229,12 +229,12 @@ test.describe('Inline Credential Creation', () => {
     await app.getByRole('option', { name: /Create new credential/ }).click()
 
     // Act - Click Cancel
-    const modal = app.getByRole('dialog')
+    const modal = app.getByRole('dialog', { name: 'Create credential' })
     await expect(modal).toBeVisible()
     await modal.getByRole('button', { name: 'Cancel' }).click()
 
     // Assert - Modal closed, no credential selected (shows placeholder text)
-    await expect(modal).not.toBeVisible()
+    await expect(modal).toBeHidden()
     await expect(app.getByRole('button', { name: 'Authentication credential', exact: true })).toContainText(
       'Select credential'
     )

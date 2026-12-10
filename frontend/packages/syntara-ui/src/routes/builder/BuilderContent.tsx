@@ -16,7 +16,7 @@ import { SynStepExpandedAllContext } from '../../components/steps/SynStepExpande
 import { useSearchParams } from '../../hooks/routing/useSearchParams'
 import { useCursorPagination } from '../../hooks/useCursorPagination'
 import { useProjectSelector } from '../../hooks/useProjectSelector'
-import { useAlerts } from '../../providers/alerts'
+import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useFeatureFlag } from '../../providers/use-feature-flag'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { getErrorMessage } from '../../utils/apiErrors'
@@ -43,6 +43,7 @@ import { useBuilderDialogProps } from './hooks/useBuilderDialogProps'
 import { useBuilderFlowInteractionHandlers } from './hooks/useBuilderFlowInteractionHandlers'
 import { useBuilderLiveRunPanel } from './hooks/useBuilderLiveRunPanel'
 import { useBuilderSaveWorkflow } from './hooks/useBuilderSaveWorkflow'
+import { useBuilderStepRoute } from './hooks/useBuilderStepRoute'
 import { useBuilderToolbarHandlers } from './hooks/useBuilderToolbarHandlers'
 import { useBuilderValidation } from './hooks/useBuilderValidation'
 import { useBuilderVersionPanel } from './hooks/useBuilderVersionPanel'
@@ -60,6 +61,7 @@ import { SaveBeforeViewDialog } from './SaveBeforeViewDialog'
 import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import { useBuilderPermissions } from './useBuilderPermissions'
+import { builderStepNotFoundAlert } from './utils/builderStepRouteMessages'
 import { createAddStepHandler } from './utils/panelActions'
 import { buildWorkflowDefinition, transformStepParameters } from './utils/workflowDefinitionBuilder'
 import { ValidationBanner } from './ValidationBanner'
@@ -70,7 +72,16 @@ type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 /* eslint-disable max-lines */
 // eslint-disable-next-line max-lines-per-function, complexity
 export function BuilderContent(props: BuilderContentProps) {
-  const { workflow, isNew, workflowId, executionCopy, initialViewVersion } = props
+  const {
+    workflow,
+    isNew,
+    workflowId,
+    executionCopy,
+    pendingCopyNavigation,
+    copyNavigationExecutionId,
+    initialViewVersion,
+    routeStepId,
+  } = props
   const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
   const navigate = useNavigate()
   const setLocation = useCallback(
@@ -171,7 +182,7 @@ export function BuilderContent(props: BuilderContentProps) {
     mostRecentRunPanelOpen,
   })
 
-  useBuilderWorkflowLifecycle({
+  const { isWorkflowInitialized } = useBuilderWorkflowLifecycle({
     workflowId,
     isNew,
     workflow,
@@ -185,8 +196,34 @@ export function BuilderContent(props: BuilderContentProps) {
     setWorkflow,
     setStoredEdges,
     loadWorkflowWithEdges,
+    pendingExecutionCopy: !!executionCopy || !!pendingCopyNavigation,
   })
-  useExecutionCopyToEditor({ executionCopy, dispatch, markDirty, showSuccess })
+  useEffect(() => {
+    if (!pendingCopyNavigation || !copyNavigationExecutionId) return
+    if (!isWorkflowInitialized) return
+    if (mostRecentExecutionId === copyNavigationExecutionId && mostRecentRunPanelOpen) return
+    dispatch({
+      type: 'SET_MOST_RECENT_EXECUTION',
+      payload: { executionId: copyNavigationExecutionId },
+    })
+  }, [
+    pendingCopyNavigation,
+    copyNavigationExecutionId,
+    isWorkflowInitialized,
+    mostRecentExecutionId,
+    mostRecentRunPanelOpen,
+    dispatch,
+  ])
+
+  useExecutionCopyToEditor({
+    executionCopy,
+    isWorkflowInitialized,
+    mostRecentExecutionId,
+    mostRecentRunPanelOpen,
+    dispatch,
+    markDirty,
+    showSuccess,
+  })
 
   const initialViewVersionRef = useRef(initialViewVersion)
   useEffect(() => {
@@ -293,6 +330,8 @@ export function BuilderContent(props: BuilderContentProps) {
     handleMostRecentResize,
     handleMostRecentNodeSelect,
     handleCloseMostRecentRunPanel,
+    isPanelExpanded: isMostRecentRunPanelExpanded,
+    panelExpandControl: mostRecentPanelExpandControl,
   } = useBuilderLiveRunPanel({
     mostRecentExecutionId,
     mostRecentRunPanelOpen,
@@ -559,6 +598,33 @@ export function BuilderContent(props: BuilderContentProps) {
   const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
   const builderPermissions = useBuilderPermissions(isNew, currentWorkflow?.is_builtin === true, builderProjectId)
   const triggers = currentWorkflow?.triggers ?? []
+  const { missingRouteStepId, closeStepEditorWithRoute, dismissMissingStep } = useBuilderStepRoute({
+    workflowId,
+    isNew,
+    routeStepId,
+    selectedNode,
+    stepEditorMode,
+    isStepEditorOpen,
+    addStepPanelOpen,
+    nodesInitialized,
+    triggers,
+    reactFlowInstance,
+    dispatch,
+    onCloseStepEditor: handleCloseStepEditor,
+  })
+  const missingRouteStepNotifiedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!missingRouteStepId) {
+      missingRouteStepNotifiedRef.current = null
+      return
+    }
+    if (missingRouteStepNotifiedRef.current === missingRouteStepId) {
+      return
+    }
+    missingRouteStepNotifiedRef.current = missingRouteStepId
+    showWarning(builderStepNotFoundAlert(missingRouteStepId))
+    dismissMissingStep()
+  }, [dismissMissingStep, missingRouteStepId, showWarning])
   const nodeExpandedAllContextValue = useMemo(
     () => ({ expandAllEvent, collapseAllEvent }),
     [expandAllEvent, collapseAllEvent]
@@ -669,36 +735,38 @@ export function BuilderContent(props: BuilderContentProps) {
                     style={{ pointerEvents: isStepEditorOpen && !versionPanel.isViewingVersion ? 'none' : 'auto' }}
                   >
                     <SynPanelStack>
-                      <SynPanelStackItem isFilled>
-                        <SynPanel hasNoPadding isFullHeight className={styles.canvasPanel}>
-                          <VersionInfoCard
-                            title={versionPanel.viewedVersionName}
-                            date={versionPanel.viewedVersionDate}
-                            description={versionPanel.viewedVersionDescription}
-                            publishedAt={versionPanel.viewedVersionPublishedAt}
-                            unpublishedAt={versionPanel.viewedVersionUnpublishedAt}
-                          />
-                          <BuilderFlow
-                            workflowId={workflowId}
-                            readOnly={versionPanel.isViewingVersion}
-                            canEdit={builderPermissions.canEdit}
-                            panelOpen={isAddStepPanelOpen || !!selectedNode}
-                            activeEdgeButtonNodeId={isAddStepPanelOpen ? sourceNodeId : null}
-                            activeEdgeButtonHandle={isAddStepPanelOpen ? sourceHandle : null}
-                            activeEdgeId={isAddStepPanelOpen ? edgeIdToReplace : null}
-                            executionStatus={canvasExecutionStatus}
-                            copiedRunActivityIds={copiedRunActivityIds}
-                            disableDeleteKey={isStepEditorOpen}
-                            disableSpacePanning={isStepEditorOpen || confirmDialogOpen}
-                            onNodeClick={wrappedHandleNodeClick}
-                            onAddNodeFromEdge={handleAddNodeFromEdge}
-                            onNodesDeleted={handleNodesDeleted}
-                            newNodeDesiredPosition={state.newNodeDesiredPosition}
-                            onClearDesiredPosition={handleClearDesiredPosition}
-                            validationErrors={state.validationErrors}
-                          />
-                        </SynPanel>
-                      </SynPanelStackItem>
+                      {!(showMostRecentRunPanelInEditor && isMostRecentRunPanelExpanded) && (
+                        <SynPanelStackItem isFilled>
+                          <SynPanel hasNoPadding isFullHeight className={styles.canvasPanel}>
+                            <VersionInfoCard
+                              title={versionPanel.viewedVersionName}
+                              date={versionPanel.viewedVersionDate}
+                              description={versionPanel.viewedVersionDescription}
+                              publishedAt={versionPanel.viewedVersionPublishedAt}
+                              unpublishedAt={versionPanel.viewedVersionUnpublishedAt}
+                            />
+                            <BuilderFlow
+                              workflowId={workflowId}
+                              readOnly={versionPanel.isViewingVersion}
+                              canEdit={builderPermissions.canEdit}
+                              panelOpen={isAddStepPanelOpen || !!selectedNode}
+                              activeEdgeButtonNodeId={isAddStepPanelOpen ? sourceNodeId : null}
+                              activeEdgeButtonHandle={isAddStepPanelOpen ? sourceHandle : null}
+                              activeEdgeId={isAddStepPanelOpen ? edgeIdToReplace : null}
+                              executionStatus={canvasExecutionStatus}
+                              copiedRunActivityIds={copiedRunActivityIds}
+                              disableDeleteKey={isStepEditorOpen}
+                              disableSpacePanning={isStepEditorOpen || confirmDialogOpen}
+                              onNodeClick={wrappedHandleNodeClick}
+                              onAddNodeFromEdge={handleAddNodeFromEdge}
+                              onNodesDeleted={handleNodesDeleted}
+                              newNodeDesiredPosition={state.newNodeDesiredPosition}
+                              onClearDesiredPosition={handleClearDesiredPosition}
+                              validationErrors={state.validationErrors}
+                            />
+                          </SynPanel>
+                        </SynPanelStackItem>
+                      )}
                       {showMostRecentRunPanelInEditor && mostRecentExecutionId && (
                         <ExecutionDetailsPanelWrapper
                           executionId={mostRecentExecutionId}
@@ -710,6 +778,8 @@ export function BuilderContent(props: BuilderContentProps) {
                           onResize={handleMostRecentResize}
                           isTerminalStatus={isTerminalStatus}
                           onClosePanel={handleCloseMostRecentRunPanel}
+                          isPanelExpanded={isMostRecentRunPanelExpanded}
+                          panelExpandControl={mostRecentPanelExpandControl}
                         />
                       )}
                     </SynPanelStack>
@@ -769,12 +839,13 @@ export function BuilderContent(props: BuilderContentProps) {
                       executionId={mostRecentExecutionId}
                       workflowId={workflowId}
                       onConnect={handleConnectFromPanel}
-                      onClose={handleCloseStepEditor}
+                      onClose={closeStepEditorWithRoute}
                       onNavigateToStep={handleNavigateToStep}
                       onAddStep={handleAddStepFromPanel}
                       projectId={builderProjectId}
                       workflowMetadata={workflowMetadata}
                       onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
+                      canEdit={builderPermissions.canEdit}
                     />
                   </StepEditorAutoSubmitContext.Provider>
                 </Flex>

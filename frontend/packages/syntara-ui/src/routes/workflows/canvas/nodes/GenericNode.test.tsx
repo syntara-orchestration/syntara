@@ -2,7 +2,7 @@ import type { TaskActivity } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { FlowNodeType } from '../../../../constants'
+import { FlowNodeType } from '../../../../constants/nodeTypes'
 
 import { GenericStepComponent } from './GenericNode'
 
@@ -26,11 +26,10 @@ vi.mock('@xyflow/react', () => ({
 
 describe('GenericStepComponent', () => {
   const baseGenericNode = {
-    type: 'script',
+    type: 'script_python',
     id: 'generic-1',
     name: 'Placeholder',
     parameters: {
-      language: 'python',
       code: '',
     },
   } as TaskActivity

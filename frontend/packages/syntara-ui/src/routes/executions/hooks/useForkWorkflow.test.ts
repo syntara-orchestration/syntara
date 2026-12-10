@@ -5,7 +5,7 @@ import { useForkWorkflow } from './useForkWorkflow'
 
 const mockShowError = vi.fn()
 
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showError: mockShowError }),
 }))
 
@@ -24,7 +24,7 @@ vi.mock('../../../client', () => ({
 }))
 
 const MOCK_DEFINITION: Record<string, unknown> = {
-  schema_version: '2.0.0',
+  schema_version: '2.1.0',
   name: 'Test Workflow',
   nodes: [],
   edges: [],
