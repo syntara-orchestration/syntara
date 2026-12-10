@@ -232,7 +232,9 @@ test.describe('Schedule Trigger — UI-19', () => {
         await app.getByRole('button', { name: 'Save workflow' }).click()
         await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/)
 
-        await expect(app.getByText('Continuous Trigger')).toBeVisible({ timeout: 10_000 })
+        await expect(app.locator('.react-flow').getByRole('button', { name: /^Continuous Trigger(,|$)/ })).toBeVisible({
+          timeout: 10_000,
+        })
       } finally {
         await deleteWorkflow(app, wfName)
       }
