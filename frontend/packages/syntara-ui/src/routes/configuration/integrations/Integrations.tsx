@@ -36,13 +36,13 @@ import {
   getIntegrationStatusFilterDefinition,
   getIntegrationTypeFilterDefinition,
 } from './integrationFilters'
-import { integrationDefaultSort, integrationTableColumns } from './integrationTableColumns'
-import { getBaseUrl, getEnabledResourceCount, isExecutionPlaneInfrastructure } from './integrationUtils'
-import { StatusLabel } from './StatusLabel'
 import {
   buildIntegrationRowActions,
   type IntegrationRowActionsContext,
 } from './integrationRowActions'
+import { integrationDefaultSort, integrationTableColumns } from './integrationTableColumns'
+import { getBaseUrl, getEnabledResourceCount, isExecutionPlaneInfrastructure } from './integrationUtils'
+import { StatusLabel } from './StatusLabel'
 import { useIntegrationActions } from './useIntegrationActions'
 import { useIntegrationPermissions } from './useIntegrationPermissions'
 

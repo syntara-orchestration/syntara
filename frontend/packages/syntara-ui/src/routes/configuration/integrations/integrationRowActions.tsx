@@ -5,8 +5,8 @@ import { AppRoute } from '../../../app/AppRoute'
 import { IconLabel } from '../../../components/IconLabel'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 
-import type { useIntegrationPermissions } from './useIntegrationPermissions'
 import { isExecutionPlaneInfrastructure } from './integrationUtils'
+import type { useIntegrationPermissions } from './useIntegrationPermissions'
 
 type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
