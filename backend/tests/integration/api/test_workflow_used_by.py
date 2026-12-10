@@ -104,6 +104,7 @@ async def test_used_by_returns_referencing_parent(
     assert resp.status_code == 200
     body = resp.json()
     assert body["referencing_parent_count"] == 1
+    assert body["visible_parent_count"] == 1  # admin sees every project, so the pagination total matches
     assert str(parent) in [r["id"] for r in body["resources"]]
 
 
@@ -208,6 +209,7 @@ async def test_used_by_rbac_counts_all_but_lists_only_visible(
     assert resp.status_code == 200
     body = resp.json()
     assert body["referencing_parent_count"] == 2  # both referencing parents counted
+    assert body["visible_parent_count"] == 1  # pagination total is the one parent the caller can view
     ids = {r["id"] for r in body["resources"]}
     assert ids == {str(visible)}  # only the parent in a project the caller can view
     assert str(hidden) not in ids

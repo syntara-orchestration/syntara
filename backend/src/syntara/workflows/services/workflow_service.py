@@ -68,6 +68,7 @@ from syntara.workflows.models import (
     WorkflowUsedByCount,
     WorkflowUsedByCountsResponse,
     WorkflowUsedByResponse,
+    WorkflowUsedByRow,
     WorkflowVersion,
 )
 from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution
@@ -1096,6 +1097,30 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         return (await self.session.scalar(select(func.count()).select_from(Workflow).where(predicate))) or 0
 
+    async def count_visible_referencing_published_parents(
+        self,
+        child_workflow_id: UUID,
+        *,
+        trigger_node_ids: list[str] | None = None,
+        allowed_projects: AllowedProjectsResult | None = None,
+    ) -> int:
+        """Count referencing published parents the caller may view (visibility-filtered).
+
+        Same containment match as ``count_referencing_published_parents``, restricted to the caller's
+        allowed projects so it equals the total of the RBAC-filtered ``resources`` page. This is the
+        pagination total the Used-By table renders ("1-N of <count>"); the unfiltered
+        ``referencing_parent_count`` remains the cross-project lifecycle-impact total. The project
+        filter mirrors the one ``list_resources`` applies to the page (see ``core.services.base``).
+        """
+        predicate = (
+            self._references_any_trigger(child_workflow_id, trigger_node_ids)
+            if trigger_node_ids
+            else self._references_published_child(child_workflow_id)
+        )
+        return await self._get_total_count(
+            [], Workflow, allowed_projects=allowed_projects, extra_predicates=[predicate]
+        )
+
     async def list_published_parents(
         self,
         child_workflow_id: UUID,
@@ -1120,6 +1145,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             else self._references_published_child(child_workflow_id)
         )
         referencing_parent_count = await self.count_referencing_published_parents(child_workflow_id, trigger_node_ids)
+        visible_parent_count = await self.count_visible_referencing_published_parents(
+            child_workflow_id, trigger_node_ids=trigger_node_ids, allowed_projects=allowed_projects
+        )
 
         page = await self.list_resources(
             model=Workflow,
@@ -1130,10 +1158,14 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             allowed_projects=allowed_projects,
             extra_predicates=[references_child],
         )
-        await self.populate_published_version_numbers(page.resources)
+        rows = [WorkflowUsedByRow.model_validate(r.model_dump()) for r in page.resources]
+        await self.populate_published_version_numbers(rows)
+        await self._populate_published_version_names(rows)
+        await self._populate_published_version_timestamps(rows)
         return WorkflowUsedByResponse(
             referencing_parent_count=referencing_parent_count,
-            resources=page.resources,
+            visible_parent_count=visible_parent_count,
+            resources=rows,
             next=page.next,
             prev=page.prev,
         )
@@ -1318,8 +1350,16 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         await self.resolve_user_references([read])
         return read
 
-    async def populate_published_version_numbers(self, workflows: list[WorkflowRead]) -> None:
-        """Batch-populate published_version_number on WorkflowRead objects."""
+    async def populate_published_version_numbers(self, workflows: Sequence[WorkflowRead]) -> None:
+        """Batch-populate the published version number on a page of workflows (no N+1).
+
+        Shared by the main workflow-list endpoints (``/workflows``, ``/projects/{id}/workflows``) and
+        the Used-By table. Only ``published_version_number`` is set here because it is the single
+        published-version field on the shared ``WorkflowRead`` contract. The Used-By-only
+        ``published_version_name`` and ``published_version_published_at`` are populated separately on
+        ``WorkflowUsedByRow`` (see ``_populate_published_version_names`` and
+        ``_populate_published_version_timestamps``), so the main list is unchanged.
+        """
         version_ids = [w.published_version_id for w in workflows if w.published_version_id is not None]
         if not version_ids:
             return
@@ -1330,8 +1370,54 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         id_to_number = {row[0]: row[1] for row in rows}
         for w in workflows:
-            if w.published_version_id is not None:
-                w.published_version_number = id_to_number.get(w.published_version_id)
+            if w.published_version_id is None:
+                continue
+            number = id_to_number.get(w.published_version_id)
+            if number is not None:
+                w.published_version_number = number
+
+    async def _populate_published_version_names(self, workflows: list[WorkflowUsedByRow]) -> None:
+        """Populate ``published_version_name`` from ``workflow_versions`` (no N+1).
+
+        Scoped to the Used-By table's "Published version" column, where the saved version label is
+        the primary text (the publication timestamp is its fallback, see
+        ``_populate_published_version_timestamps``). Kept off ``populate_published_version_numbers``
+        so the shared main-list path neither selects nor sets a field it does not expose.
+        """
+        version_ids = [w.published_version_id for w in workflows if w.published_version_id is not None]
+        if not version_ids:
+            return
+        rows = await self.session.exec(
+            select(WorkflowVersion.id, WorkflowVersion.name).where(
+                WorkflowVersion.id.in_(version_ids)  # type: ignore[attr-defined]
+            )
+        )
+        id_to_name = {row[0]: row[1] for row in rows}
+        for w in workflows:
+            if w.published_version_id is None:
+                continue
+            name = id_to_name.get(w.published_version_id)
+            if name is not None:
+                w.published_version_name = name
+
+    async def _populate_published_version_timestamps(self, workflows: list[WorkflowUsedByRow]) -> None:
+        """Populate ``published_version_published_at`` from ``workflow_publish_events`` (no N+1).
+
+        Scoped to the Used-By table, where the publication timestamp is the fallback label when a
+        published version has no saved name. Reuses ``get_publish_context`` (one grouped query over
+        the page's published version ids); not folded into ``populate_published_version_numbers`` so
+        the shared main-list path pays no extra query.
+        """
+        version_ids = [w.published_version_id for w in workflows if w.published_version_id is not None]
+        if not version_ids:
+            return
+        _, publish_ts = await self.get_publish_context(version_ids)
+        for w in workflows:
+            if w.published_version_id is None:
+                continue
+            ts = publish_ts.get(w.published_version_id)
+            if ts is not None:
+                w.published_version_published_at = ts.published_at
 
     async def _get_workflow_for_update(self, workflow_id: UUID) -> Workflow:
         """Get a workflow by ID with SELECT FOR UPDATE to prevent concurrent modifications."""

@@ -129,6 +129,29 @@ describe('Used-By: published-dependency discovery', () => {
     expect(await batchCount(child)).toBe(1)
   })
 
+  it('returns visible_parent_count and published-version metadata on the rows', async () => {
+    const child = await createWorkflow(plainDef())
+    const parent = await createWorkflow(parentDef(child))
+    await publishOk(parent, 1)
+
+    const res = await fetch(`${baseUrl}/api/v1/workflows/${child}/used_by`)
+    expect(res.status).toBe(200)
+    const body: unknown = await res.json()
+    if (!isRecord(body) || !Array.isArray(body.resources)) throw new Error('used_by response missing resources')
+
+    // The mock applies no project filtering, so the visible total equals the global total.
+    expect(body.visible_parent_count).toBe(body.referencing_parent_count)
+    expect(body.visible_parent_count).toBe(1)
+
+    const row = body.resources[0]
+    if (!isRecord(row)) throw new Error('missing parent row')
+    expect(row.id).toBe(parent)
+    expect(row.published_version_number).toBe(1)
+    // Rows carry the published-version label source (name falls back to the publish timestamp).
+    expect('published_version_name' in row).toBe(true)
+    expect(typeof row.published_version_published_at).toBe('string')
+  })
+
   it('does not count a draft-only (unpublished) parent', async () => {
     const child = await createWorkflow(plainDef())
     await createWorkflow(parentDef(child)) // created but never published

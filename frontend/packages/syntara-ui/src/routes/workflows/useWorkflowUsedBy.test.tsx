@@ -12,16 +12,25 @@ vi.mock('../../client', () => ({
 const mockedUseQuery = vi.mocked(workflowClient.useQuery)
 
 describe('useWorkflowUsedBy', () => {
-  it('derives total count and referencing parents from the response', () => {
+  it('derives total count, visible count and referencing parents from the response', () => {
     mockedUseQuery.mockReturnValue({
-      data: { referencing_parent_count: 3, resources: [{ id: 'p1', name: 'Parent 1' }], next: null, prev: null },
+      data: {
+        referencing_parent_count: 3,
+        visible_parent_count: 2,
+        resources: [{ id: 'p1', name: 'Parent 1' }],
+        next: null,
+        prev: null,
+      },
       isLoading: false,
+      isFetching: false,
       error: null,
     })
 
     const { result } = renderHook(() => useWorkflowUsedBy('wf-1'))
 
     expect(result.current.totalCount).toBe(3)
+    expect(result.current.visibleCount).toBe(2)
+    expect(result.current.isFetching).toBe(false)
     expect(result.current.referencingParents).toHaveLength(1)
     expect(result.current.isError).toBe(false)
   })

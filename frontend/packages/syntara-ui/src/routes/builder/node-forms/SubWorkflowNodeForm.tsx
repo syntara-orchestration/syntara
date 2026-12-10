@@ -301,7 +301,7 @@ function WorkflowSelectionFields({
       {workflowId && isTriggerUnavailable && (
         <StackItem>
           <Alert variant="warning" isInline title="The configured Sub-workflow Trigger is unavailable.">
-            The child’s current published version no longer exposes trigger “{triggerNodeId}”.{' '}
+            The child’s current published version no longer exposes the saved Sub-workflow Trigger.{' '}
             {isVersionView
               ? 'This saved version still references that trigger.'
               : 'Select an available trigger to update this step; the saved reference will not change automatically.'}

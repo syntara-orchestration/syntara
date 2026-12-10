@@ -12,10 +12,12 @@ import { PublishWorkflowDialog } from './PublishWorkflowDialog'
 vi.mock('../workflows/useWorkflowUsedBy', () => ({
   useWorkflowUsedBy: vi.fn(() => ({
     totalCount: 0,
+    visibleCount: 0,
     referencingParents: [],
     next: null,
     prev: null,
     isLoading: false,
+    isFetching: false,
     isError: false,
   })),
 }))
@@ -37,10 +39,12 @@ describe('PublishWorkflowDialog', () => {
   beforeEach(() => {
     vi.mocked(useWorkflowUsedBy).mockReturnValue({
       totalCount: 0,
+      visibleCount: 0,
       referencingParents: [],
       next: null,
       prev: null,
       isLoading: false,
+      isFetching: false,
       isError: false,
     })
   })
@@ -194,10 +198,12 @@ describe('PublishWorkflowDialog', () => {
     const onConfirmContractChanges = vi.fn()
     vi.mocked(useWorkflowUsedBy).mockImplementation((_workflowId, options) => ({
       totalCount: options?.triggerNodeIds?.length ? 2 : 5,
+      visibleCount: options?.triggerNodeIds?.length ? 2 : 5,
       referencingParents: [],
       next: null,
       prev: null,
       isLoading: false,
+      isFetching: false,
       isError: false,
     }))
 
@@ -325,10 +331,12 @@ describe('PublishWorkflowDialog', () => {
   it('shows the combined "N of M" impact when a trigger is removed', () => {
     vi.mocked(useWorkflowUsedBy).mockImplementation((_id, options) => ({
       totalCount: options?.triggerNodeIds?.length ? 13 : 25,
+      visibleCount: options?.triggerNodeIds?.length ? 13 : 25,
       referencingParents: [],
       next: null,
       prev: null,
       isLoading: false,
+      isFetching: false,
       isError: false,
     }))
 
@@ -347,10 +355,12 @@ describe('PublishWorkflowDialog', () => {
   it('shows the total and future-runs note when no trigger is removed', () => {
     vi.mocked(useWorkflowUsedBy).mockReturnValue({
       totalCount: 25,
+      visibleCount: 25,
       referencingParents: [],
       next: null,
       prev: null,
       isLoading: false,
+      isFetching: false,
       isError: false,
     })
 

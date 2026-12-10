@@ -287,6 +287,19 @@ class WorkflowListResponse(ResourcesResponse[WorkflowRead]):
     """Paginated list response for workflows."""
 
 
+class WorkflowUsedByRow(WorkflowRead):
+    """A referencing published parent row for the Used-By table.
+
+    Extends the shared ``WorkflowRead`` with the published version's saved name and publication
+    timestamp. These are only meaningful for the Used-By "Published version" column, so they are
+    kept off the shared ``WorkflowRead`` contract (GET / publish / restore) and defined on this
+    dedicated row model, mirroring ``WorkflowInvocationSchemaRead``.
+    """
+
+    published_version_name: str | None = None
+    published_version_published_at: datetime | None = None
+
+
 class WorkflowUsedByResponse(SQLModel):
     """Used-By response: the published parents that reference a given workflow.
 
@@ -299,7 +312,7 @@ class WorkflowUsedByResponse(SQLModel):
     cross-project domain value above.
     """
 
-    resources: list[WorkflowRead] = Field(
+    resources: list[WorkflowUsedByRow] = Field(
         description="Page of referencing published parents the caller may view.",
         max_length=FieldLimits.MAX_ITEMS_PER_PAGE,
     )
@@ -312,11 +325,19 @@ class WorkflowUsedByResponse(SQLModel):
             "projects regardless of the requester's visibility. A domain value, not a pagination total."
         ),
     )
+    visible_parent_count: int = Field(
+        ge=0,
+        description=(
+            "Distinct referencing published parents the requester may view, i.e. "
+            "referencing_parent_count restricted to the caller's visible projects. This is the "
+            "pagination total shown to the user; it is at most referencing_parent_count."
+        ),
+    )
 
     model_config: ClassVar[ConfigDict] = ConfigDict(  # type: ignore[assignment]
         json_schema_extra={
             "examples": [
-                {"resources": [], "next": None, "prev": None, "referencing_parent_count": 3},
+                {"resources": [], "next": None, "prev": None, "referencing_parent_count": 3, "visible_parent_count": 2},
             ]
         },
     )

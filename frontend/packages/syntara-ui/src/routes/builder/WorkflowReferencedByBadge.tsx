@@ -40,7 +40,11 @@ export function WorkflowReferencedByBadge({ workflowId }: WorkflowReferencedByBa
       >
         <SynLabel color="grey">Used by {totalCount}</SynLabel>
       </Button>
-      {isModalOpen && <WorkflowUsedByModal isOpen onClose={() => setIsModalOpen(false)} workflowId={workflowId} />}
+      {/* Keyed by workflow: the modal keeps its cursor/page in local state, which must not carry over when the
+          builder switches to another workflow while the modal is open. */}
+      {isModalOpen && (
+        <WorkflowUsedByModal key={workflowId} isOpen onClose={() => setIsModalOpen(false)} workflowId={workflowId} />
+      )}
     </>
   )
 }

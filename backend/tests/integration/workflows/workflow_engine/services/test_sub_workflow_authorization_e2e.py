@@ -111,21 +111,22 @@ async def _create_published_child(session: AsyncSession, *, created_by: UUID, pr
     return workflow_id
 
 
-def _parent_def(child_wf_id: UUID) -> dict[str, Any]:
+def _parent_def(child_wf_id: UUID, *, continue_on_failure: bool | None = None) -> dict[str, Any]:
+    node: dict[str, Any] = {
+        "id": _NODE_ID,
+        "type": "sub_workflow",
+        "parameters": {
+            "workflow_id": str(child_wf_id),
+            "trigger_node_id": "child_trigger",
+            "input_mapping": {},
+        },
+    }
+    if continue_on_failure is not None:
+        node["settings"] = {"continue_on_failure": continue_on_failure}
     return {
         "schema_version": "2.0.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
-        "nodes": [
-            {
-                "id": _NODE_ID,
-                "type": "sub_workflow",
-                "parameters": {
-                    "workflow_id": str(child_wf_id),
-                    "trigger_node_id": "child_trigger",
-                    "input_mapping": {},
-                },
-            },
-        ],
+        "nodes": [node],
         "edges": [{"from": "trigger", "to": _NODE_ID}],
     }
 
@@ -173,6 +174,7 @@ async def _run_parent(
     user_id: str,
     project_id: UUID,
     workflow_name: str,
+    continue_on_failure: bool | None = None,
 ) -> dict[str, Any]:
     """Run the full parent orchestrator against the real DB and return its raw result."""
     setup = SubWorkflowSetupActivity(
@@ -195,7 +197,7 @@ async def _run_parent(
     ):
         svc = TemporalExecutionService(temporal_client=temporal_env.client, task_queue=_TASK_QUEUE)
         start = await svc.start_workflow(
-            workflow_def=_parent_def(child_wf_id),
+            workflow_def=_parent_def(child_wf_id, continue_on_failure=continue_on_failure),
             workflow_name=workflow_name,
             trigger_node_id="trigger",
             include_node_results=True,
@@ -367,5 +369,41 @@ async def test_unauthorized_invocation_fails_parent_and_creates_no_child_e2e(
     assert _NODE_ID not in result["completed_nodes"]
 
     # Persisted application-level state: authorization denial creates NO child Execution row.
+    async with test_db_session_factory() as session:
+        assert await session.get(Execution, _child_execution_id(parent_exec)) is None
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_denial_continue_on_failure_true_does_not_fail_parent_e2e(
+    temporal_env: WorkflowEnvironment,
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Authorization denial with ``continue_on_failure=True``: the step fails but the run is not failed.
+
+    The non-retryable authz failure is absorbed by ``continue_on_failure``, so the parent run does not end
+    ``failed``; the node is still recorded as a failed activity and no child Execution is created.
+    """
+    child_wf_id = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
+    parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
+
+    result = await _run_parent(
+        temporal_env,
+        session_factory=test_db_session_factory,
+        evaluator=_StubEvaluator(allow=False),
+        child_wf_id=child_wf_id,
+        parent_exec=parent_exec,
+        user_id=str(test_user.id),
+        project_id=test_project_id,
+        workflow_name="sub-wf-authz-e2e-deny-cof-true",
+        continue_on_failure=True,
+    )
+
+    # continue_on_failure absorbs the denial: the run is not failed, but the node still failed and no child exists.
+    assert result["status"] != "failed"
+    assert _NODE_ID in result["failed_activities"]
     async with test_db_session_factory() as session:
         assert await session.get(Execution, _child_execution_id(parent_exec)) is None

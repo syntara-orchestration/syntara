@@ -69,6 +69,7 @@ from .workflow import (
     WorkflowUsedByCount,
     WorkflowUsedByCountsResponse,
     WorkflowUsedByResponse,
+    WorkflowUsedByRow,
 )
 from .workflow_definition import WorkflowDefinition
 from .workflow_invocation_schema import WorkflowInvocationSchemaRead, WorkflowInvocationTriggerSchema
@@ -134,6 +135,7 @@ __all__ = [
     "WorkflowUsedByCountsResponse",
     "WorkflowUsedByListParams",
     "WorkflowUsedByResponse",
+    "WorkflowUsedByRow",
     "WorkflowValidateRequest",
     "WorkflowVersion",
     "WorkflowVersionListParams",
