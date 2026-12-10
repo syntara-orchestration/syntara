@@ -15,7 +15,7 @@ on:
   # queue (the diff was already checked on the PR) and GitHub treats a skipped
   # required check as satisfied.
   merge_group:
-    branches: [devel, early-access]
+    branches: [devel, early-access, 'fix/week-of-*']
 
 permissions:
   contents: read
