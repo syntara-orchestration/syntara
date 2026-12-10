@@ -179,7 +179,9 @@ class CredentialResolveWorkloadCommandHandler:
             credential, credential_type = await fetch_credential_with_type(session, credential_ref)
         except IntegrationCredentialNotFoundError as error:
             raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_UNAVAILABLE) from error
-        if credential.project_id != project_id or not credential.enabled:
+        if not credential.enabled:
+            raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_UNAVAILABLE)
+        if credential.project_id != project_id:
             raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_INVALID)
         if await is_infrastructure_credential(session, credential_ref):
             raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_INFRASTRUCTURE)

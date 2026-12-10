@@ -28,7 +28,7 @@ from syntara.execution_plane.commands.activity_resolution import (
     CredentialRuntimeContextResolutionStrategy,
 )
 from syntara.execution_plane.commands.context import AOCommandContext
-from syntara.execution_plane.commands.errors import CommandResourceStateError
+from syntara.execution_plane.commands.errors import CommandResourceStateError, CommandResourceStateReason
 from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
@@ -471,8 +471,9 @@ async def test_credential_document_resolver_rejects_missing_credentials(
 
     monkeypatch.setattr(command_credentials, "fetch_credential_with_type", fetch_credential_with_type)
 
-    with pytest.raises(CommandResourceStateError):
+    with pytest.raises(CommandResourceStateError) as exc_info:
         await handler._resolve_credential_document(session, credential_ref, project_id)
+    assert exc_info.value.detail == CommandResourceStateReason.PROJECT_CREDENTIAL_UNAVAILABLE
 
 
 @pytest.mark.asyncio
@@ -501,8 +502,12 @@ async def test_credential_document_resolver_rejects_out_of_scope_or_disabled_cre
 
     monkeypatch.setattr(command_credentials, "fetch_credential_with_type", fetch_credential_with_type)
 
-    with pytest.raises(CommandResourceStateError):
+    with pytest.raises(CommandResourceStateError) as exc_info:
         await handler._resolve_credential_document(session, credential_ref, project_id)
+    if case == "disabled":
+        assert exc_info.value.detail == CommandResourceStateReason.PROJECT_CREDENTIAL_UNAVAILABLE
+    else:
+        assert exc_info.value.detail == CommandResourceStateReason.PROJECT_CREDENTIAL_INVALID
 
 
 @pytest.mark.asyncio
