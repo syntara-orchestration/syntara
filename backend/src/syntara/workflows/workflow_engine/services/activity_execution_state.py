@@ -374,6 +374,7 @@ class ActivityExecutionStateMixin:
         cancelled_node_map: dict[str, str] | None = None,
         detached_node_ids: set[str] | None = None,
         fallback_completed_at: datetime | None = None,
+        deferred_node_ids: set[str] | None = None,
     ) -> None:
         """Mark any non-terminal activities as skipped when a workflow completes.
 
@@ -395,7 +396,10 @@ class ActivityExecutionStateMixin:
         precedence FAILED > CANCELLED > COMPLETED > SKIPPED. Detached Converge
         branches and canceled Sub-workflow steps retain their CANCELLED status;
         cancellation payloads also preserve their reason. The fallback completion
-        time defaults to now for callers without a parent close timestamp.
+        time defaults to now for callers without a parent close timestamp. Nodes in
+        ``deferred_node_ids`` are left non-terminal when recovery lacks evidence to
+        distinguish a completed child from an unstarted invocation; a later recovery
+        pass can retry those nodes.
         """
         now = datetime.now(UTC)
         fallback = ensure_timezone_aware(fallback_completed_at) if fallback_completed_at else now
@@ -403,6 +407,8 @@ class ActivityExecutionStateMixin:
         for activity in execution.activities or []:
             if activity.status not in TERMINAL_ACTIVITY_STATUSES:
                 base_name = activity.activity_name.split(_COMPOSITE_ITER_SEP)[0]
+                if deferred_node_ids and base_name in deferred_node_ids:
+                    continue
                 error_msg = failed_node_map.get(base_name) if failed_node_map else None
                 cancellation_msg = cancelled_node_map.get(base_name) if cancelled_node_map else None
                 if error_msg is not None:

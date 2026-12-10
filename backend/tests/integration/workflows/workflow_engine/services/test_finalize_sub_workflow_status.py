@@ -17,7 +17,7 @@ the base-node status to each of them.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock, patch
@@ -428,3 +428,97 @@ async def test_startup_recovery_terminalizes_unscheduled_root_without_temporal_h
     assert execution.status == ExecutionStatus.FAILED
     assert execution.error_details is not None
     assert "outcome could not be confirmed" in execution.error_details
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_startup_recovery_retries_terminal_parent_with_retrying_subworkflow_row(
+    test_db_session: AsyncSession,
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+    test_user: User,
+    test_project_id: UUID,
+) -> None:
+    """Retrying rows stay recoverable until persisted child state resolves them."""
+    parent_id = await _create_execution_with_activities(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        activities=[("invoke_child", NodeType.SUB_WORKFLOW, ActivityStatus.RETRYING)],
+    )
+    child_id = await _create_execution_with_activities(
+        test_db_session,
+        created_by=test_user.id,
+        project_id=test_project_id,
+        activities=[],
+    )
+    created_at = datetime.now(UTC)
+    child_completed_at = created_at + timedelta(seconds=5)
+    parent_completed_at = created_at + timedelta(seconds=10)
+    async with test_db_session_factory() as session:
+        parent = await session.get(Execution, parent_id)
+        child = await session.get(Execution, child_id)
+        assert parent is not None
+        assert child is not None
+        parent.status = ExecutionStatus.FAILED
+        parent.completed_at = parent_completed_at
+        child.status = ExecutionStatus.RUNNING
+        child.execution_metadata = {
+            "parent_execution_id": str(parent_id),
+            "parent_node_id": "invoke_child",
+            "sub_workflow_depth": 1,
+        }
+        parent_activity = (
+            await session.exec(select(ActivityExecution).where(ActivityExecution.execution_id == parent_id))
+        ).one()
+        parent_activity.runtime_metadata = {"child_execution_id": str(child_id)}
+        parent_activity.started_at = created_at
+        await session.commit()
+
+    close_event = Mock()
+    close_event.event_type = EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED
+    close_event.event_time = parent_completed_at
+    close_event.workflow_execution_failed_event_attributes = Mock(failure=Mock(message="Parent failed"))
+    parent_handle = AsyncMock()
+    parent_handle.describe.return_value = SimpleNamespace(status=SimpleNamespace(name="FAILED"))
+    parent_handle.fetch_history.return_value = Mock(events=[close_event])
+    parent_handle.fetch_history_events = Mock(side_effect=RuntimeError("Temporal history temporarily unavailable"))
+    child_handle = AsyncMock()
+    child_handle.describe.return_value = SimpleNamespace(status=SimpleNamespace(name="RUNNING"))
+    temporal_client = Mock()
+    temporal_client.get_workflow_handle.side_effect = lambda workflow_id: (
+        child_handle if workflow_id == f"tmp-{child_id.hex[:8]}" else parent_handle
+    )
+    service = ActivitySyncService(temporal_client, test_db_session_factory)
+
+    with (
+        patch.object(service, "_publish_snapshot", new_callable=AsyncMock),
+        patch.object(service, "_dispatch_subworkflow_invocation_telemetry", new_callable=AsyncMock),
+    ):
+        await service.reconcile_stale_executions()
+
+    async with test_db_session_factory() as session:
+        parent_activity = (
+            await session.exec(select(ActivityExecution).where(ActivityExecution.execution_id == parent_id))
+        ).one()
+        child = await session.get(Execution, child_id)
+        assert child is not None
+        assert parent_activity.status == ActivityStatus.RETRYING
+        assert parent_activity.completed_at is None
+
+        child.status = ExecutionStatus.COMPLETED
+        child.completed_at = child_completed_at
+        await session.commit()
+
+    with (
+        patch.object(service, "_publish_snapshot", new_callable=AsyncMock),
+        patch.object(service, "_dispatch_subworkflow_invocation_telemetry", new_callable=AsyncMock),
+    ):
+        await service.reconcile_stale_executions()
+
+    async with test_db_session_factory() as session:
+        parent_activity = (
+            await session.exec(select(ActivityExecution).where(ActivityExecution.execution_id == parent_id))
+        ).one()
+
+    assert parent_activity.status == ActivityStatus.COMPLETED
+    assert parent_activity.completed_at == child_completed_at
