@@ -383,6 +383,19 @@ def test_read_admin_password_plain_rejects_symlink_outside_mount(tmp_path) -> No
         assert _read_admin_password_plain() is None
 
 
+def test_read_admin_password_plain_returns_none_when_read_fails(tmp_path) -> None:
+    password_file = tmp_path / "admin-password"
+    password_file.write_text(_TEST_PASSWORD, encoding="utf-8")
+
+    mock_settings = MagicMock()
+    mock_settings.admin_password_path = str(password_file)
+    with (
+        patch("syntara.authz.seed.get_settings", return_value=mock_settings),
+        patch("pathlib.Path.read_text", side_effect=OSError("stale mount")),
+    ):
+        assert _read_admin_password_plain() is None
+
+
 def test_read_admin_password_plain_reads_regular_file(tmp_path) -> None:
     password_file = tmp_path / "admin-password"
     password_file.write_text(_TEST_PASSWORD, encoding="utf-8")

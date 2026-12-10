@@ -33,9 +33,15 @@ _NEW_SECRET = "BootstrapNewSec1!"  # noqa: S105
 
 @pytest.fixture(autouse=True)
 def _register_password_reset_handler() -> Generator[None, None, None]:
+    """Ensure PasswordResetHandler is registered without clearing other handlers."""
+    snapshot = {event_type: list(handlers) for event_type, handlers in AuditEventDispatcher._registry.items()}
     AuditEventDispatcher.register({PasswordResetEvent: PasswordResetHandler()})
-    yield
-    AuditEventDispatcher._reset()
+    try:
+        yield
+    finally:
+        AuditEventDispatcher._registry.clear()
+        for event_type, handlers in snapshot.items():
+            AuditEventDispatcher._registry[event_type] = list(handlers)
 
 
 @pytest.fixture(autouse=True)
