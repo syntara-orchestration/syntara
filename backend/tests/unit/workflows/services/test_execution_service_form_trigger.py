@@ -107,11 +107,11 @@ def _service_for_execution(trigger_node: dict[str, Any]) -> tuple[ExecutionServi
     workflow_version = Mock(spec=WorkflowVersion)
     workflow_version.id = uuid4()
     workflow_version.version = 1
-    workflow_version.schema_version = "2.0.0"
+    workflow_version.schema_version = "2.1.0"
     workflow_version.workflow_definition = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [trigger_node],
-        "nodes": [{"id": "target", "type": "script"}],
+        "nodes": [{"id": "target", "type": "script_python"}],
         "edges": [],
     }
 

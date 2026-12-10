@@ -52,7 +52,7 @@ print(json.dumps({
 }))
 """
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": name,
         "description": "Form Trigger import/export E2E workflow",
         "triggers": [
@@ -110,10 +110,9 @@ print(json.dumps({
         "nodes": [
             {
                 "id": "consume",
-                "type": "script",
+                "type": "script_python",
                 "name": "Consume Form Values",
                 "parameters": {
-                    "language": "python",
                     "code": consumer_code,
                     "environment": {
                         "REASON": f"${{{trigger_id}.response_data.reason}}",

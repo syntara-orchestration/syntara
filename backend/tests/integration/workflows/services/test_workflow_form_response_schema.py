@@ -112,7 +112,7 @@ def _large_static_form_definition() -> dict[str, Any]:
 
 def _large_static_option_workflow_definition() -> dict[str, Any]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "large-form-schema-workflow",
         "description": "Workflow with large static option values",
         "triggers": [
@@ -125,8 +125,8 @@ def _large_static_option_workflow_definition() -> dict[str, Any]:
         "nodes": [
             {
                 "id": "finish",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo done"},
+                "type": "script_bash",
+                "parameters": {"code": "echo done"},
             }
         ],
         "edges": [{"from": "form_trigger", "to": "finish"}],
@@ -135,7 +135,7 @@ def _large_static_option_workflow_definition() -> dict[str, Any]:
 
 def _workflow_definition() -> dict[str, Any]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "form-schema-workflow",
         "description": "Workflow with both form node types",
         "triggers": [
@@ -153,8 +153,8 @@ def _workflow_definition() -> dict[str, Any]:
             },
             {
                 "id": "finish",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo done"},
+                "type": "script_bash",
+                "parameters": {"code": "echo done"},
             },
         ],
         "edges": [
@@ -293,7 +293,7 @@ class TestWorkflowFormResponseSchemaPersistence:
         version = WorkflowVersion(
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=definition,
             created_by=test_user.id,
             change_description="Legacy initial version",
@@ -363,7 +363,7 @@ class TestWorkflowFormResponseSchemaPersistence:
             project_id=test_project_id,
         )
         malformed_definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "form-schema-workflow",
             "description": "Workflow with malformed node",
             "triggers": [],

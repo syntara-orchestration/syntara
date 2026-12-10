@@ -26,12 +26,12 @@ def _workflow_with_form_prompt(
         parameters.update(extra_parameters)
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "form-prompt-paths",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {"id": "form", "type": "form_prompt", "parameters": parameters},
-            {"id": "consumer", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+            {"id": "consumer", "type": "script_bash", "parameters": {"code": "echo done"}},
         ],
         "edges": [
             {"from": "trigger", "to": "form"},
@@ -46,7 +46,7 @@ class TestFormPromptPlacementMatrix:
     def test_immediately_after_trigger(self) -> None:
         """Form node immediately after the trigger."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -55,7 +55,7 @@ class TestFormPromptPlacementMatrix:
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "done", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+                {"id": "done", "type": "script_bash", "parameters": {"code": "echo done"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "form"},
@@ -68,17 +68,17 @@ class TestFormPromptPlacementMatrix:
     def test_mid_chain_between_script_nodes(self) -> None:
         """Form node between two script nodes."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "script1", "type": "script", "parameters": {"language": "bash", "code": "echo 1"}},
+                {"id": "script1", "type": "script_bash", "parameters": {"code": "echo 1"}},
                 {
                     "id": "form",
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "script2", "type": "script", "parameters": {"language": "bash", "code": "echo 2"}},
+                {"id": "script2", "type": "script_bash", "parameters": {"code": "echo 2"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "script1"},
@@ -92,17 +92,17 @@ class TestFormPromptPlacementMatrix:
     def test_as_last_node(self) -> None:
         """Form node as the last node in a workflow."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "setup", "type": "script", "parameters": {"language": "bash", "code": "echo setup"}},
+                {"id": "setup", "type": "script_bash", "parameters": {"code": "echo setup"}},
                 {
                     "id": "form",
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "done", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+                {"id": "done", "type": "script_bash", "parameters": {"code": "echo done"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "setup"},
@@ -116,7 +116,7 @@ class TestFormPromptPlacementMatrix:
     def test_inside_loop_body(self) -> None:
         """Form node inside a for_each loop body."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -139,7 +139,7 @@ class TestFormPromptPlacementMatrix:
     def test_on_condition_true_branch(self) -> None:
         """Form node on the 'true' branch of a condition."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -149,7 +149,7 @@ class TestFormPromptPlacementMatrix:
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "done", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+                {"id": "done", "type": "script_bash", "parameters": {"code": "echo done"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "cond"},
@@ -163,7 +163,7 @@ class TestFormPromptPlacementMatrix:
     def test_two_forms_in_sequence(self) -> None:
         """Two form nodes in sequence (multi-step form pattern)."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -177,7 +177,7 @@ class TestFormPromptPlacementMatrix:
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "done", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+                {"id": "done", "type": "script_bash", "parameters": {"code": "echo done"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "form1"},
@@ -191,7 +191,7 @@ class TestFormPromptPlacementMatrix:
     def test_feeding_converge(self) -> None:
         """Form node feeding a converge node."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -200,7 +200,7 @@ class TestFormPromptPlacementMatrix:
                     "type": "form_prompt",
                     "parameters": {"form_definition": _VALID_FORM_DEFINITION},
                 },
-                {"id": "script", "type": "script", "parameters": {"language": "bash", "code": "echo 1"}},
+                {"id": "script", "type": "script_bash", "parameters": {"code": "echo 1"}},
                 {"id": "converge", "type": "converge", "parameters": {}},
             ],
             "edges": [
@@ -220,7 +220,7 @@ class TestFormPromptPlacementNegative:
     def test_form_prompt_as_trigger_rejected(self) -> None:
         """form_prompt in triggers[] produces a schema violation."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [
                 {
@@ -243,7 +243,7 @@ class TestFormPromptPortRules:
     def test_missing_submitted_port(self) -> None:
         """Error: no successor on 'submitted' port."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -266,11 +266,11 @@ class TestFormPromptPortRules:
     def test_cof_enabled_without_fallback_port(self) -> None:
         """Allowed: COF enabled without a fallback port (will use submitted port on timeout)."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "ok", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
+                {"id": "ok", "type": "script_bash", "parameters": {"code": "echo ok"}},
                 {
                     "id": "form",
                     "type": "form_prompt",
@@ -290,12 +290,12 @@ class TestFormPromptPortRules:
     def test_fallback_port_exists_but_cof_disabled(self) -> None:
         """Error: fallback port connected but COF disabled (unreachable branch)."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "ok", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
-                {"id": "fail_handler", "type": "script", "parameters": {"language": "bash", "code": "echo fail"}},
+                {"id": "ok", "type": "script_bash", "parameters": {"code": "echo ok"}},
+                {"id": "fail_handler", "type": "script_bash", "parameters": {"code": "echo fail"}},
                 {
                     "id": "form",
                     "type": "form_prompt",
@@ -327,12 +327,12 @@ class TestFormPromptNoFalsePositives:
     def test_approval_only_workflow(self) -> None:
         """Workflow with only approval nodes yields no form_prompt_configuration findings."""
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {"id": "approve", "type": "approval", "parameters": {}},
-                {"id": "ok", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}},
+                {"id": "ok", "type": "script_bash", "parameters": {"code": "echo ok"}},
             ],
             "edges": [
                 {"from": "trigger", "to": "approve"},
@@ -352,7 +352,7 @@ class TestFormPromptValidationErrorPath:
         from syntara.core.exceptions import SafeValueError
 
         workflow_def = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -556,7 +556,7 @@ def test_collect_findings_reports_form_prompt_field_type_errors(
 ) -> None:
     """Unknown or missing field types become safe, node-attributed findings."""
     workflow_def = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "invalid-form-field-type",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
@@ -568,7 +568,7 @@ def test_collect_findings_reports_form_prompt_field_type_errors(
                     "response_window": 30,
                 },
             },
-            {"id": "consumer", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+            {"id": "consumer", "type": "script_bash", "parameters": {"code": "echo done"}},
         ],
         "edges": [
             {"from": "trigger", "to": "form_prompt"},

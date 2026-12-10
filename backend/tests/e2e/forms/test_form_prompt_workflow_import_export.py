@@ -76,7 +76,7 @@ def _handcrafted_workflow_definition(
     consumer_code = 'import os\nprint(os.environ["FORM_PROMPT_RESULT"])'
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": name,
         "description": "Form prompt import/export E2E workflow",
         "triggers": [
@@ -91,9 +91,9 @@ def _handcrafted_workflow_definition(
         "nodes": [
             {
                 "id": "producer",
-                "type": "script",
+                "type": "script_python",
                 "name": "Option Producer",
-                "parameters": {"language": "python", "code": producer_code},
+                "parameters": {"code": producer_code},
                 "position": {"x": 320, "y": 180},
             },
             {
@@ -158,10 +158,9 @@ def _handcrafted_workflow_definition(
             },
             {
                 "id": "consumer",
-                "type": "script",
+                "type": "script_python",
                 "name": "Use Submitted Values",
                 "parameters": {
-                    "language": "python",
                     "code": consumer_code,
                     "environment": {"FORM_PROMPT_RESULT": f"${{{prompt_node_id}}}"},
                 },
@@ -169,9 +168,9 @@ def _handcrafted_workflow_definition(
             },
             {
                 "id": "fallback_handler",
-                "type": "script",
+                "type": "script_bash",
                 "name": "Use Defaults",
-                "parameters": {"language": "bash", "code": 'echo "default path executed"'},
+                "parameters": {"code": 'echo "default path executed"'},
                 "position": {"x": 800, "y": 280},
             },
         ],
@@ -596,7 +595,7 @@ def test_import_handcrafted_form_prompt_workflow_executes(
 
     persisted_definition = get_workflow_definition(syntara_api, UUID(str(workflow.id)))
     assert persisted_definition == expected_definition
-    assert {node["type"] for node in persisted_definition["nodes"]} == {"script", "form_prompt"}
+    assert {node["type"] for node in persisted_definition["nodes"]} == {"script_python", "script_bash", "form_prompt"}
     prompt_parameters = _node_by_id(persisted_definition, "form_prompt")["parameters"]
     assert prompt_parameters["response_window"] == 30
     assert prompt_parameters["fallback_decision"] == "submit"

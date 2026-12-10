@@ -301,15 +301,15 @@ export async function ensureTimeoutFallbackScenario(app: Page): Promise<TimeoutF
     trailingNodes: [
       {
         id: 'script_submitted',
-        type: 'script',
+        type: 'script_python',
         name: 'Submitted branch placeholder',
-        parameters: { language: 'python', code: 'print("submitted")' },
+        parameters: { code: 'print("submitted")' },
       },
       {
         id: 'continue_with_defaults',
-        type: 'script',
+        type: 'script_python',
         name: fallbackNodeName,
-        parameters: { language: 'python', code: 'print("fallback")' },
+        parameters: { code: 'print("fallback")' },
       },
     ],
     trailingEdges: [

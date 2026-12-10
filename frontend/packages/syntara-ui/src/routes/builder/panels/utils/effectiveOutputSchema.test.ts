@@ -418,15 +418,19 @@ describe('getEffectiveOutputSchema', () => {
 
   describe('non-form nodes', () => {
     it('returns the generated schema for an activity without adding children', () => {
-      const fields = getEffectiveOutputSchema({ id: 'script-1', type: 'script', parameters: { form_definition: {} } })
+      const fields = getEffectiveOutputSchema({
+        id: 'script-1',
+        type: 'script_python',
+        parameters: { form_definition: {} },
+      })
 
-      expect(fields).toStrictEqual(getNodeOutputSchema('script'))
+      expect(fields).toStrictEqual(getNodeOutputSchema('script_python'))
       expect(fields?.some((field) => field.children)).toBe(false)
     })
 
     it('returns a copy so callers cannot mutate the generated schema', () => {
-      const fields = getEffectiveOutputSchema({ id: 'script-1', type: 'script' })
-      const shared = getNodeOutputSchema('script')
+      const fields = getEffectiveOutputSchema({ id: 'script-1', type: 'script_python' })
+      const shared = getNodeOutputSchema('script_python')
 
       expect(fields).not.toBe(shared)
       expect(fields?.[0]).not.toBe(shared?.[0])

@@ -46,6 +46,8 @@ export function useExecutionDetailPageModel() {
   const navigate = useNavigate()
   const searchParams = useRouterState({ select: (s) => s.location.searchStr.replace(/^\?/, '') })
 
+  const isStreamStale = useExecutionStore((state) => state.isStale)
+
   const executionQuery = executionsClient.useQuery(
     'get',
     '/executions/{execution_id}',
@@ -58,10 +60,11 @@ export function useExecutionDetailPageModel() {
       },
       enabled: !!executionId,
     },
-    { refetchInterval: executionRefetchInterval }
+    { refetchInterval: (query) => executionRefetchInterval(query, isStreamStale) }
   )
 
-  const execution = useExecutionWithLiveStatus(executionQuery.data)
+  const executionWithLiveStatus = useExecutionWithLiveStatus(executionQuery.data)
+  const execution = isStreamStale ? executionQuery.data : executionWithLiveStatus
 
   useExecutionStreaming(executionId, execution)
 

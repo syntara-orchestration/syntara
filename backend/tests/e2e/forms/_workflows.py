@@ -106,7 +106,7 @@ def producer_prompt_consumer_workflow(
     the form prompt. ``consumer_code`` can inspect the prompt response.
     """
     payload = json.dumps(producer_output)
-    consumer_parameters: dict[str, Any] = {"language": "python", "code": consumer_code}
+    consumer_parameters: dict[str, Any] = {"code": consumer_code}
     if capture_form_prompt_result:
         consumer_parameters["code"] = _FORM_PROMPT_RESULT_CAPTURE_CODE
         consumer_parameters["environment"] = {
@@ -133,8 +133,8 @@ def producer_prompt_consumer_workflow(
         {
             "id": "producer",
             "name": "Producer Node",
-            "type": "script",
-            "parameters": {"language": "python", "code": f"print({payload!r})"},
+            "type": "script_python",
+            "parameters": {"code": f"print({payload!r})"},
         },
         {
             "id": "prompt",
@@ -146,7 +146,7 @@ def producer_prompt_consumer_workflow(
         {
             "id": "consumer",
             "name": "Consumer Node",
-            "type": "script",
+            "type": "script_python",
             "parameters": consumer_parameters,
         },
     ]
@@ -157,13 +157,13 @@ def producer_prompt_consumer_workflow(
     ]
 
     if continue_on_failure:
+        fallback_handler_type = "script_bash"
         fallback_handler_parameters: dict[str, Any] = {
-            "language": "bash",
             "code": 'echo "fallback path executed"',
         }
         if capture_form_prompt_result:
+            fallback_handler_type = "script_python"
             fallback_handler_parameters = {
-                "language": "python",
                 "code": _FORM_PROMPT_RESULT_CAPTURE_CODE,
                 "environment": {"FORM_PROMPT_RESULT": "${prompt}"},
             }
@@ -171,7 +171,7 @@ def producer_prompt_consumer_workflow(
             {
                 "id": "fallback_handler",
                 "name": "Fallback Handler",
-                "type": "script",
+                "type": fallback_handler_type,
                 "parameters": fallback_handler_parameters,
             }
         )
@@ -180,7 +180,7 @@ def producer_prompt_consumer_workflow(
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": nodes,
             "edges": edges,
@@ -196,14 +196,14 @@ def form_trigger_consumer_workflow(
     consumer_environment: Mapping[str, str] | None = None,
 ) -> WorkflowDefinition:
     """Build a Form Trigger workflow that exposes submitted values to a script consumer."""
-    consumer_parameters: dict[str, Any] = {"language": "python", "code": consumer_code}
+    consumer_parameters: dict[str, Any] = {"code": consumer_code}
     if consumer_environment is not None:
         consumer_parameters["environment"] = dict(consumer_environment)
 
     return WorkflowDefinition.from_dict(
         {
             "name": name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [
                 {
                     "id": "form",
@@ -218,7 +218,7 @@ def form_trigger_consumer_workflow(
                 {
                     "id": "consumer",
                     "name": "Consumer Node",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": consumer_parameters,
                 }
             ],

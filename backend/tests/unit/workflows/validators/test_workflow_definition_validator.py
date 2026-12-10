@@ -24,10 +24,20 @@ def validator() -> WorkflowValidator:
 
 def _valid_definition() -> dict[str, Any]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test-workflow",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-        "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+        "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "print(1)"}}],
+        "edges": [{"from": "t1", "to": "n1"}],
+    }
+
+
+def _definition(schema_version: str, node_type: str) -> dict[str, Any]:
+    return {
+        "schema_version": schema_version,
+        "name": "test-workflow",
+        "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+        "nodes": [{"id": "n1", "type": node_type, "parameters": {"code": "print(1)"}}],
         "edges": [{"from": "t1", "to": "n1"}],
     }
 
@@ -38,9 +48,62 @@ class TestValidWorkflowDefinition:
     def test_valid_definition_passes(self, validator: WorkflowValidator) -> None:
         validator.validate_workflow_definition(_valid_definition())
 
+    def test_v2_0_workflow_without_script_nodes_passes(self, validator: WorkflowValidator) -> None:
+        validator.validate_workflow_definition(
+            {
+                **_definition("2.0.0", "wait"),
+                "nodes": [{"id": "n1", "type": "wait", "parameters": {"duration": 1}}],
+            }
+        )
+
+    def test_v2_1_split_script_nodes_pass(self, validator: WorkflowValidator) -> None:
+        validator.validate_workflow_definition(_definition("2.1.0", "script_python"))
+        validator.validate_workflow_definition(_definition("2.1.0", "script_bash"))
+
+    @pytest.mark.parametrize("node_type", ["script", "script_python", "script_bash"])
+    def test_v2_0_script_nodes_fail(self, validator: WorkflowValidator, node_type: str) -> None:
+        with pytest.raises(SafeValueError, match=r"schema_version|schema validation failed"):
+            validator.validate_workflow_definition(_definition("2.0.0", node_type))
+
+    def test_http_request_credential_bindings_pass(self, validator: WorkflowValidator) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = "http_request"
+        definition["nodes"][0]["parameters"] = {
+            "method": "GET",
+            "url": "https://example.com",
+            "credential_bindings": [
+                {
+                    "credential_recipe_id": "acme.echo.api-token",
+                    "credential_ref": "00000000-0000-0000-0000-000000000001",
+                }
+            ],
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert result.error_count == 0
+
+    def test_http_request_template_credential_recipe_id_passes(self, validator: WorkflowValidator) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = "http_request"
+        definition["nodes"][0]["parameters"] = {
+            "method": "GET",
+            "url": "https://example.com",
+            "credential_bindings": [
+                {
+                    "credential_recipe_id": "${trigger.recipeId}",
+                    "credential_ref": "00000000-0000-0000-0000-000000000001",
+                }
+            ],
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert result.error_count == 0
+
     def test_minimal_valid_definition(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "minimal",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
@@ -68,21 +131,77 @@ class TestMissingSchemaVersion:
             validator.validate_workflow_definition(definition)
 
 
+class TestCredentialBindings:
+    """Credential bindings are validated by executor schemas."""
+
+    @pytest.mark.parametrize(
+        ("node_type", "parameters"),
+        [
+            ("http_request", {"method": "GET", "url": "https://example.com"}),
+            ("agentic", {"prompt": "Say hello"}),
+            ("approval", {}),
+            ("aap_job_template", {"job_template_id": 1}),
+            ("aap_workflow_job_template", {"workflow_job_template_id": 1}),
+        ],
+    )
+    def test_credential_bindings_pass(
+        self, validator: WorkflowValidator, node_type: str, parameters: dict[str, Any]
+    ) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = node_type
+        definition["nodes"][0]["parameters"] = {
+            **parameters,
+            "credential_bindings": [
+                {
+                    "credential_recipe_id": "acme.echo.api-token",
+                    "credential_ref": "00000000-0000-0000-0000-000000000001",
+                }
+            ],
+        }
+        if node_type == "approval":
+            definition["nodes"].append({"id": "n2", "type": "script_python", "parameters": {"code": "pass"}})
+            definition["edges"] = [
+                {"from": "t1", "to": "n1"},
+                {"from": "n1", "to": "n2", "from_port": "approved"},
+            ]
+
+        result = validator.collect_findings(definition)
+
+        assert result.error_count == 0
+
+    def test_non_object_binding_is_rejected(self, validator: WorkflowValidator) -> None:
+        definition = _valid_definition()
+        definition["nodes"][0]["type"] = "http_request"
+        definition["nodes"][0]["parameters"] = {
+            "method": "GET",
+            "url": "https://example.com",
+            "credential_bindings": [None],
+        }
+
+        result = validator.collect_findings(definition)
+
+        assert result.error_count > 0
+        schema_violations = [
+            finding for finding in result.findings if finding.category == ValidationCategory.schema_violation
+        ]
+        assert any(finding.field_path == "parameters.credential_bindings.0" for finding in schema_violations)
+
+
 class TestMissingRequiredFields:
     """Missing triggers, nodes, or edges fields."""
 
     def test_missing_triggers_raises(self, validator: WorkflowValidator) -> None:
-        definition = {"schema_version": "2.0.0", "nodes": [], "edges": []}
+        definition = {"schema_version": "2.1.0", "nodes": [], "edges": []}
         with pytest.raises(SafeValueError, match="triggers"):
             validator.validate_workflow_definition(definition)
 
     def test_missing_nodes_raises(self, validator: WorkflowValidator) -> None:
-        definition = {"schema_version": "2.0.0", "triggers": [], "edges": []}
+        definition = {"schema_version": "2.1.0", "triggers": [], "edges": []}
         with pytest.raises(SafeValueError, match="nodes"):
             validator.validate_workflow_definition(definition)
 
     def test_missing_edges_raises(self, validator: WorkflowValidator) -> None:
-        definition = {"schema_version": "2.0.0", "triggers": [], "nodes": []}
+        definition = {"schema_version": "2.1.0", "triggers": [], "nodes": []}
         with pytest.raises(SafeValueError, match="edges"):
             validator.validate_workflow_definition(definition)
 
@@ -124,7 +243,7 @@ class TestExtraTopLevelFields:
 
     def test_extra_top_level_fields_rejected(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
@@ -136,7 +255,7 @@ class TestExtraTopLevelFields:
 
     def test_description_field_accepted(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
@@ -148,7 +267,7 @@ class TestExtraTopLevelFields:
     def test_null_description_accepted(self, validator: WorkflowValidator) -> None:
         """Null description is valid — minLength only applies to strings in Draft 2020-12."""
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
@@ -163,7 +282,7 @@ class TestSchemaValidation:
 
     def test_fabricated_node_type_rejected(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": "totally_fake_type", "parameters": {}}],
@@ -174,10 +293,10 @@ class TestSchemaValidation:
 
     def test_node_missing_config_rejected(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script"}],
+            "nodes": [{"id": "n1", "type": "script_python"}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         with pytest.raises(SafeValueError, match="schema validation failed"):
@@ -185,11 +304,11 @@ class TestSchemaValidation:
 
     def test_invalid_node_id_pattern_rejected(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "123-bad!", "type": "script", "parameters": {"language": "python", "code": "x"}},
+                {"id": "123-bad!", "type": "script_python", "parameters": {"code": "x"}},
             ],
             "edges": [{"from": "t1", "to": "n1"}],
         }
@@ -198,10 +317,10 @@ class TestSchemaValidation:
 
     def test_extra_edge_properties_rejected(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "x"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "x"}}],
             "edges": [{"from": "t1", "to": "n1", "color": "red", "weight": 5}],
         }
         with pytest.raises(SafeValueError, match="schema validation failed"):
@@ -209,7 +328,7 @@ class TestSchemaValidation:
 
     def test_empty_triggers_rejected(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [],
             "nodes": [],
@@ -224,10 +343,10 @@ class TestEdgeReferences:
 
     def test_edge_from_references_nonexistent_node_rejected(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "bad-from",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "1"}}],
             "edges": [{"from": "ghost", "to": "n1"}],
         }
         with pytest.raises(SafeValueError, match="non-existent node 'ghost'"):
@@ -235,10 +354,10 @@ class TestEdgeReferences:
 
     def test_edge_to_references_nonexistent_node_rejected(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "bad-to",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "1"}}],
             "edges": [{"from": "t1", "to": "missing"}],
         }
         with pytest.raises(SafeValueError, match="non-existent node 'missing'"):
@@ -250,13 +369,13 @@ class TestCycleDetection:
 
     def test_simple_cycle_rejected(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "cycle-test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "1"}},
-                {"id": "b", "type": "script", "parameters": {"language": "python", "code": "2"}},
-                {"id": "c", "type": "script", "parameters": {"language": "python", "code": "3"}},
+                {"id": "a", "type": "script_python", "parameters": {"code": "1"}},
+                {"id": "b", "type": "script_python", "parameters": {"code": "2"}},
+                {"id": "c", "type": "script_python", "parameters": {"code": "3"}},
             ],
             "edges": [
                 {"from": "t1", "to": "a"},
@@ -270,11 +389,11 @@ class TestCycleDetection:
 
     def test_self_loop_rejected(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "self-loop",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "1"}},
+                {"id": "a", "type": "script_python", "parameters": {"code": "1"}},
             ],
             "edges": [
                 {"from": "t1", "to": "a"},
@@ -286,13 +405,13 @@ class TestCycleDetection:
 
     def test_valid_dag_passes(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "dag",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "1"}},
-                {"id": "b", "type": "script", "parameters": {"language": "python", "code": "2"}},
-                {"id": "c", "type": "script", "parameters": {"language": "python", "code": "3"}},
+                {"id": "a", "type": "script_python", "parameters": {"code": "1"}},
+                {"id": "b", "type": "script_python", "parameters": {"code": "2"}},
+                {"id": "c", "type": "script_python", "parameters": {"code": "3"}},
             ],
             "edges": [
                 {"from": "t1", "to": "a"},
@@ -305,7 +424,7 @@ class TestCycleDetection:
     def test_loop_feedback_edge_allowed(self, validator: WorkflowValidator) -> None:
         """Edges with to_port='iterate' are intentional loop-back edges and must not trigger cycle detection."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "loop-workflow",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -314,7 +433,7 @@ class TestCycleDetection:
                     "type": "loop",
                     "parameters": {"type": "for_each", "items": "${t1.result.items}"},
                 },
-                {"id": "body", "type": "script", "parameters": {"language": "python", "code": "1"}},
+                {"id": "body", "type": "script_python", "parameters": {"code": "1"}},
             ],
             "edges": [
                 {"from": "t1", "to": "loop_node"},
@@ -349,15 +468,14 @@ class TestTemplateExpressionValidation:
 
     def test_collect_findings_includes_unresolved_reference_error(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "n1",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": {
-                        "language": "python",
                         "code": "print(1)",
                         "environment": {"X": "${ghost.output}"},
                     },
@@ -373,15 +491,14 @@ class TestTemplateExpressionValidation:
 
     def test_validate_raises_on_loop_variable_outside_loop(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "n1",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": {
-                        "language": "python",
                         "code": "print(1)",
                         "environment": {"X": "${loop.item}"},
                     },
@@ -394,15 +511,14 @@ class TestTemplateExpressionValidation:
 
     def test_collect_findings_includes_loop_scope_error(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "n1",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": {
-                        "language": "python",
                         "code": "print(1)",
                         "environment": {"X": "${loop.item}"},
                     },
@@ -427,12 +543,12 @@ class TestCollectFindings:
 
     def test_orphaned_node_finding(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "orphan",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}},
-                {"id": "orphan", "type": "script", "parameters": {"language": "python", "code": "2"}},
+                {"id": "n1", "type": "script_python", "parameters": {"code": "1"}},
+                {"id": "orphan", "type": "script_python", "parameters": {"code": "2"}},
             ],
             "edges": [{"from": "t1", "to": "n1"}],
         }
@@ -452,7 +568,7 @@ class TestCollectFindings:
         a hard 422 WORKFLOW_DEFINITION_INVALID response.
         """
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "after-replace",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -464,15 +580,15 @@ class TestCollectFindings:
                 },
                 {
                     "id": "script1",
-                    "type": "script",
+                    "type": "script_python",
                     "name": "Script1",
-                    "parameters": {"language": "python", "code": "print(1)"},
+                    "parameters": {"code": "print(1)"},
                 },
                 {
                     "id": "script3",
-                    "type": "script",
+                    "type": "script_python",
                     "name": "Script3",
-                    "parameters": {"language": "python", "code": "print(3)"},
+                    "parameters": {"code": "print(3)"},
                 },
             ],
             "edges": [
@@ -490,10 +606,10 @@ class TestCollectFindings:
 
     def test_multiple_schema_findings_per_node(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "123_bad_id", "type": "script", "name": "Bad ID", "config": {}}],
+            "nodes": [{"id": "123_bad_id", "type": "script_python", "name": "Bad ID", "config": {}}],
             "edges": [{"from": "t1", "to": "123_bad_id"}],
         }
         result = validator.collect_findings(definition)
@@ -505,16 +621,15 @@ class TestCollectFindings:
     def test_missing_parameters_includes_nested_required_fields(self, validator: WorkflowValidator) -> None:
         """When parameters is missing, supplementary errors show what it should contain."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "config": {}}],
+            "nodes": [{"id": "n1", "type": "script_python", "config": {}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         result = validator.collect_findings(definition)
         messages = [f.message for f in result.findings if f.node_id == "n1"]
         assert "'parameters' is a required property" in messages
-        assert "'language' is a required property" in messages
         assert "'code' is a required property" in messages
 
     @staticmethod
@@ -530,13 +645,7 @@ class TestCollectFindings:
         ("node_type", "expected"),
         [
             ("agentic", [("'prompt' is a required property", "parameters")]),
-            (
-                "script",
-                [
-                    ("'language' is a required property", "parameters"),
-                    ("'code' is a required property", "parameters"),
-                ],
-            ),
+            ("script_python", [("'code' is a required property", "parameters")]),
             (
                 "http_request",
                 [
@@ -560,7 +669,7 @@ class TestCollectFindings:
         that no other executor's requirements leak onto the node.
         """
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [{"id": "n1", "type": node_type, "parameters": {}}],
@@ -575,8 +684,8 @@ class TestCollectFindings:
         ("node_type", "valid_parameters", "expected"),
         [
             (
-                "script",
-                {"language": "python", "code": "pass"},
+                "script_python",
+                {"code": "pass"},
                 [("Additional properties are not allowed ('bogus', 'prompt' were unexpected)", "parameters")],
             ),
             (
@@ -608,7 +717,7 @@ class TestCollectFindings:
         agentic/approval leftover must not be validated as an agentic node.
         """
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -647,7 +756,7 @@ class TestCollectFindings:
         assert result.findings[0].category == ValidationCategory.schema_version
 
     def test_missing_field_findings(self, validator: WorkflowValidator) -> None:
-        definition: dict[str, Any] = {"schema_version": "2.0.0"}
+        definition: dict[str, Any] = {"schema_version": "2.1.0"}
         result = validator.collect_findings(definition)
         assert result.is_valid is False
         categories = [f.category for f in result.findings]
@@ -656,10 +765,10 @@ class TestCollectFindings:
 
     def test_edge_reference_finding(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "1"}}],
             "edges": [{"from": "t1", "to": "ghost"}],
         }
         result = validator.collect_findings(definition)
@@ -670,12 +779,12 @@ class TestCollectFindings:
 
     def test_cycle_finding(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "cycle",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "1"}},
-                {"id": "b", "type": "script", "parameters": {"language": "python", "code": "2"}},
+                {"id": "a", "type": "script_python", "parameters": {"code": "1"}},
+                {"id": "b", "type": "script_python", "parameters": {"code": "2"}},
             ],
             "edges": [
                 {"from": "t1", "to": "a"},
@@ -691,13 +800,13 @@ class TestCollectFindings:
     def test_schema_errors_do_not_hide_structural_issues(self, validator: WorkflowValidator) -> None:
         """Schema errors and structural issues (orphan, cycle) accumulate in one pass."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "mixed-errors",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}},
-                {"id": "n2", "type": "script", "config": {}},
-                {"id": "orphan", "type": "script", "parameters": {"language": "python", "code": "3"}},
+                {"id": "n1", "type": "script_python", "parameters": {"code": "1"}},
+                {"id": "n2", "type": "script_python", "config": {}},
+                {"id": "orphan", "type": "script_python", "parameters": {"code": "3"}},
             ],
             "edges": [
                 {"from": "t1", "to": "n1"},
@@ -715,7 +824,7 @@ class TestCollectFindings:
     def test_empty_nodes_allowed_for_save(self, validator: WorkflowValidator) -> None:
         """Empty nodes are allowed by the validator (canvas-first save). Publish blocks separately."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "empty-nodes",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
@@ -726,26 +835,28 @@ class TestCollectFindings:
         assert len(empty_findings) == 0
 
     def test_unrecognized_node_type_produces_finding(self, validator: WorkflowValidator) -> None:
-        """Unknown node type falls back to the top-level oneOf message."""
+        """The removed generic script type is rejected by the node schema."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "totally_fake_type", "parameters": {}}],
+            "nodes": [
+                {"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}},
+            ],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         result = validator.collect_findings(definition)
         assert result.is_valid is False
         schema_findings = [f for f in result.findings if f.category == ValidationCategory.schema_violation]
-        assert any("not valid under any of the given schemas" in f.message for f in schema_findings)
+        assert schema_findings
 
     def test_empty_string_field_includes_field_path(self, validator: WorkflowValidator) -> None:
         """Empty-string schema violations carry field_path (AAP-82550 regression)."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"code": "", "language": "python"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": ""}}],
             "edges": [{"from": "t1", "to": "n1"}],
         }
         result = validator.collect_findings(definition)
@@ -756,10 +867,10 @@ class TestCollectFindings:
 
     def test_json_serialization_shape(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "1"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "1"}}],
             "edges": [{"from": "t1", "to": "ghost"}],
         }
         result = validator.collect_findings(definition)
@@ -781,7 +892,7 @@ def _converge_definition(
         predecessor_ids = ["branch_a", "branch_b"]
 
     nodes: list[dict[str, Any]] = [
-        {"id": pid, "name": f"Branch {pid}", "type": "script", "parameters": {"language": "python", "code": "pass"}}
+        {"id": pid, "name": f"Branch {pid}", "type": "script_python", "parameters": {"code": "pass"}}
         for pid in predecessor_ids
     ]
     converge_node: dict[str, Any] = {
@@ -799,7 +910,7 @@ def _converge_definition(
         edges.append({"from": pid, "to": "converge_1"})
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "converge-test",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
         "nodes": nodes,
@@ -890,7 +1001,7 @@ class TestConvergeNodeValidation:
     def test_converge_duplicate_edges_deduplicated(self, validator: WorkflowValidator) -> None:
         """Two edges from the same source (different ports) count as 1 unique predecessor."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "duplicate-edge-test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -927,12 +1038,12 @@ class TestConvergeNodeValidation:
     def test_multiple_converge_nodes_independent(self, validator: WorkflowValidator) -> None:
         """Only the misconfigured converge gets findings."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "multi-converge",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
-                {"id": "a", "type": "script", "parameters": {"language": "python", "code": "pass"}},
-                {"id": "b", "type": "script", "parameters": {"language": "python", "code": "pass"}},
+                {"id": "a", "type": "script_python", "parameters": {"code": "pass"}},
+                {"id": "b", "type": "script_python", "parameters": {"code": "pass"}},
                 {"id": "good_converge", "type": "converge", "parameters": {}},
                 {"id": "bad_converge", "type": "converge", "parameters": {}},
             ],
@@ -968,7 +1079,7 @@ def _approval_definition(
     if settings is not None:
         node["settings"] = settings
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "approval-test",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
@@ -976,8 +1087,8 @@ def _approval_definition(
             {
                 "id": "after_approve",
                 "name": "After Approve",
-                "type": "script",
-                "parameters": {"language": "python", "code": "pass"},
+                "type": "script_python",
+                "parameters": {"code": "pass"},
             },
         ],
         "edges": [
@@ -1109,12 +1220,12 @@ class TestApprovalPortValidation:
     def _portless_approval_definition(self) -> dict[str, Any]:
         """The intuitive-but-broken shape: a plain edge out of the approval node."""
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "repro-approval-no-port",
             "triggers": [{"id": "t_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {"id": "ap1", "name": "Review", "type": "approval", "parameters": {"prompt": "approve?"}},
-                {"id": "s1", "type": "script", "parameters": {"language": "bash", "code": "echo next"}},
+                {"id": "s1", "type": "script_bash", "parameters": {"code": "echo next"}},
             ],
             "edges": [
                 {"from": "t_manual", "to": "ap1"},
@@ -1152,9 +1263,7 @@ class TestApprovalPortValidation:
     def test_rejected_only_still_errors(self, validator: WorkflowValidator) -> None:
         """A rejected-only successor does not satisfy the mandatory 'approved' port."""
         definition = self._portless_approval_definition()
-        definition["nodes"].append(
-            {"id": "s2", "type": "script", "parameters": {"language": "bash", "code": "echo rejected"}}
-        )
+        definition["nodes"].append({"id": "s2", "type": "script_bash", "parameters": {"code": "echo rejected"}})
         definition["edges"] = [
             {"from": "t_manual", "to": "ap1"},
             {"from": "ap1", "to": "s2", "from_port": "rejected"},
@@ -1170,9 +1279,7 @@ class TestApprovalPortValidation:
 
     def test_both_ports_present_no_error(self, validator: WorkflowValidator) -> None:
         definition = self._portless_approval_definition()
-        definition["nodes"].append(
-            {"id": "s2", "type": "script", "parameters": {"language": "bash", "code": "echo rejected"}}
-        )
+        definition["nodes"].append({"id": "s2", "type": "script_bash", "parameters": {"code": "echo rejected"}})
         definition["edges"] = [
             {"from": "t_manual", "to": "ap1"},
             {"from": "ap1", "to": "s1", "from_port": "approved"},
@@ -1189,13 +1296,13 @@ class TestApprovalPortValidation:
     def test_only_offending_approval_node_flagged(self, validator: WorkflowValidator) -> None:
         """With two approval nodes, only the portless one is flagged."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "multi-approval",
             "triggers": [{"id": "t_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
                 {"id": "ap_good", "type": "approval", "parameters": {"prompt": "a?"}},
                 {"id": "ap_bad", "type": "approval", "parameters": {"prompt": "b?"}},
-                {"id": "s1", "type": "script", "parameters": {"language": "bash", "code": "echo 1"}},
+                {"id": "s1", "type": "script_bash", "parameters": {"code": "echo 1"}},
             ],
             "edges": [
                 {"from": "t_manual", "to": "ap_good"},
@@ -1221,16 +1328,16 @@ class TestScheduledTriggerConfigFindings:
         if timezone is not None:
             params["timezone"] = timezone
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "scheduled-wf",
             "triggers": [{"id": "sched_1", "type": "scheduled_trigger", "parameters": params}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "sched_1", "to": "n1"}],
         }
 
     def _interval_definition(self, *, interval: str) -> dict[str, Any]:
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "interval-wf",
             "triggers": [
                 {
@@ -1239,7 +1346,7 @@ class TestScheduledTriggerConfigFindings:
                     "parameters": {"schedule_type": "interval", "interval": interval},
                 }
             ],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "sched_1", "to": "n1"}],
         }
 
@@ -1272,7 +1379,7 @@ class TestScheduledTriggerConfigFindings:
 
     def test_multiple_invalid_triggers_accumulate_findings(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "multi-scheduled-wf",
             "triggers": [
                 {
@@ -1286,7 +1393,7 @@ class TestScheduledTriggerConfigFindings:
                     "parameters": {"schedule_type": "cron", "cron": "0 10 * * *", "timezone": "Fake/B"},
                 },
             ],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
             "edges": [{"from": "sched_a", "to": "n1"}, {"from": "sched_b", "to": "n1"}],
         }
         result = validator.collect_findings(definition)
@@ -1303,10 +1410,10 @@ class TestBestBranchMessages:
     def test_no_context_returns_parent_message_and_path(self) -> None:
         """Error with no oneOf context returns the error's own message and path."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test",
             "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-            "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "x"}}],
+            "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "x"}}],
             "edges": [{"from": "t1", "to": "n1", "color": "red"}],
         }
         from syntara.workflows.validators.workflow_definition import _get_validator
@@ -1327,7 +1434,7 @@ class TestWebhookServiceAccountSchemaFindings:
 
     def test_webhook_empty_service_accounts_is_invalid(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "webhook-empty-sa",
             "triggers": [
                 {
@@ -1342,8 +1449,8 @@ class TestWebhookServiceAccountSchemaFindings:
             "nodes": [
                 {
                     "id": "log_payload",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print(1)"},
+                    "type": "script_python",
+                    "parameters": {"code": "print(1)"},
                 }
             ],
             "edges": [{"from": "snow_trigger", "to": "log_payload"}],
@@ -1356,7 +1463,7 @@ class TestWebhookServiceAccountSchemaFindings:
 
     def test_eda_empty_service_accounts_is_invalid(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "eda-empty-sa",
             "triggers": [
                 {
@@ -1371,8 +1478,8 @@ class TestWebhookServiceAccountSchemaFindings:
             "nodes": [
                 {
                     "id": "log_payload",
-                    "type": "script",
-                    "parameters": {"language": "python", "code": "print(1)"},
+                    "type": "script_python",
+                    "parameters": {"code": "print(1)"},
                 }
             ],
             "edges": [{"from": "eda_trigger_1", "to": "log_payload"}],

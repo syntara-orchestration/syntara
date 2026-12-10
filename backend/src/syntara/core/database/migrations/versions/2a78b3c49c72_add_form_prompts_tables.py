@@ -1,7 +1,7 @@
 """add form-prompt tables and activity node type
 
 Revision ID: 2a78b3c49c72
-Revises: e7f4a1b2c3d4
+Revises: a3d4f6b8c9e0
 Create Date: 2026-09-09 15:11:45.356937
 
 """
@@ -16,7 +16,7 @@ from syntara.core.constants import FieldLimits
 
 # revision identifiers, used by Alembic.
 revision: str = "2a78b3c49c72"
-down_revision: str | Sequence[str] | None = "e7f4a1b2c3d4"
+down_revision: str | Sequence[str] | None = "a3d4f6b8c9e0"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -23,16 +23,16 @@ const DEFAULT_FORM_TRIGGER_PARAMETERS: FormTriggerNodeParameters = {
 
 const DEFAULT_CONSUMER_NODE = {
   id: 'script_1',
-  type: 'script',
+  type: 'script_python',
   name: 'Consumer',
-  parameters: { language: 'python', code: 'print("form-trigger-run")' },
+  parameters: { code: 'print("form-trigger-run")' },
 } as const
 
 const STALE_POPUP_CONSUMER_NODE = {
   id: 'consumer',
-  type: 'script',
+  type: 'script_python',
   name: 'Consumer',
-  parameters: { language: 'python', code: 'print("ok")' },
+  parameters: { code: 'print("ok")' },
 } as const
 
 const STALE_POPUP_FORM_DEFINITION = {
@@ -221,15 +221,15 @@ export async function republishWorkflowWithoutFormTrigger(
   const patchResp = await apiRequest(app, 'patch', `/workflows/${workflowId}`, {
     data: {
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: workflowName,
         triggers: [{ id: 'manual', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
         nodes: [
           {
             id: 'consumer',
-            type: 'script',
+            type: 'script_python',
             name: 'Consumer',
-            parameters: { language: 'python', code: 'print("ok")' },
+            parameters: { code: 'print("ok")' },
           },
         ],
         edges: [{ from: 'manual', to: 'consumer' }],

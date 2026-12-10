@@ -14,7 +14,7 @@ vi.mock('@syntara/contracts', async (importOriginal) => {
   return {
     ...actual,
     getNodeOutputSchema: vi.fn((type: string) => {
-      if (type === 'script') {
+      if (type === 'script_python' || type === 'script_bash') {
         return [
           { name: 'stdout', type: 'string', description: 'Standard output' },
           { name: 'return_code', type: 'number', description: 'Exit code' },
@@ -86,7 +86,7 @@ vi.mock('./utils/triggerSchemaUtils', () => ({
 const mockUpstreamNode: UpstreamStepInfo = {
   id: 'upstream-1',
   name: 'Previous Step',
-  type: 'script',
+  type: 'script_python',
 }
 
 const mockTriggerNode: UpstreamStepInfo = {

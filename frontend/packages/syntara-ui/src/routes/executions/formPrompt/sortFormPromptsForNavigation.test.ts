@@ -8,7 +8,7 @@ describe('sortFormPromptsForNavigation', () => {
     nodes: [
       { id: 'intake_a', type: 'form_prompt' },
       { id: 'intake_b', type: 'form_prompt' },
-      { id: 'done', type: 'script' },
+      { id: 'done', type: 'script_python' },
     ],
     edges: [
       { from: 'trigger_1', to: 'intake_a' },

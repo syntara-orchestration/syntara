@@ -68,10 +68,10 @@ class TestValidateLabelsDict:
 
 def _minimal_workflow_definition() -> dict[str, Any]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test",
         "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
-        "nodes": [{"id": "n1", "type": "script", "parameters": {"language": "python", "code": "pass"}}],
+        "nodes": [{"id": "n1", "type": "script_python", "parameters": {"code": "pass"}}],
         "edges": [{"from": "t1", "to": "n1"}],
     }
 
@@ -113,7 +113,8 @@ class TestValidateWorkflowDefinitionJson:
     def test_rejects_too_many_nodes(self) -> None:
         defn = _minimal_workflow_definition()
         defn["nodes"] = [
-            {"id": f"n{i}", "type": "script", "parameters": {}} for i in range(JsonbLimits.MAX_WORKFLOW_NODES + 1)
+            {"id": f"n{i}", "type": "script_python", "parameters": {}}
+            for i in range(JsonbLimits.MAX_WORKFLOW_NODES + 1)
         ]
         with pytest.raises(SafeValueError, match="too many nodes"):
             validate_workflow_definition_json(defn)
@@ -121,7 +122,7 @@ class TestValidateWorkflowDefinitionJson:
     def test_accepts_node_count_at_limit(self) -> None:
         defn = _minimal_workflow_definition()
         defn["nodes"] = [
-            {"id": f"n{i}", "type": "script", "parameters": {}} for i in range(JsonbLimits.MAX_WORKFLOW_NODES)
+            {"id": f"n{i}", "type": "script_python", "parameters": {}} for i in range(JsonbLimits.MAX_WORKFLOW_NODES)
         ]
         result = validate_workflow_definition_json(defn)
         assert result is defn
@@ -155,7 +156,7 @@ def test_workflow_create_rejects_oversized_definition() -> None:
 def test_workflow_create_rejects_too_many_nodes() -> None:
     """WorkflowCreate.workflow_definition enforces node count cap at the model layer."""
     defn = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test",
         "triggers": [],
         "nodes": [{"id": f"n{i}"} for i in range(JsonbLimits.MAX_WORKFLOW_NODES + 1)],
@@ -168,7 +169,7 @@ def test_workflow_create_rejects_too_many_nodes() -> None:
 def test_workflow_create_rejects_too_many_edges() -> None:
     """WorkflowCreate.workflow_definition enforces edge count cap at the model layer."""
     defn = {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "test",
         "triggers": [],
         "nodes": [],

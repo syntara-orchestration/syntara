@@ -115,7 +115,7 @@ class TestSecretFieldMasking:
 def _http_request_workflow(name: str, url: str, credential_id: str, method: str = "GET") -> dict[str, Any]:
     """Build a workflow definition with an http_request node and credential."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": name,
         "description": f"E2E credential test: {name}",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
@@ -239,7 +239,7 @@ class TestWorkflowWithValidCredential:
         workflow_name = "e2e-cred-none-test"
 
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": workflow_name,
             "description": "E2E: no credential against protected endpoint",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
@@ -407,7 +407,7 @@ class TestCredentialScrubbing:
         workflow_name = unique_name("e2e-scrub-http-test")
 
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": workflow_name,
             "description": "AAP-79021: verify value-based credential scrubbing via http_request",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
