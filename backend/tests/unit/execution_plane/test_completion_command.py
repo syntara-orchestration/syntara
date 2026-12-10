@@ -1203,6 +1203,8 @@ async def test_completion_schema_validation_error_omits_payload_values(invalid_v
     logger.debug.assert_called_once()
     logged_error = logger.debug.call_args.kwargs["validation_error"]
     assert "secret-value" in str(logged_error)
+
+
 @pytest.mark.parametrize("outcome", [CompletionStatus.COMPLETED, CompletionStatus.FAILED, CompletionStatus.CANCELLED])
 @pytest.mark.parametrize(
     ("outputs", "expected"), [(None, None), ({}, {}), ({"code": "${result.status_code}"}, {"code": 200})]

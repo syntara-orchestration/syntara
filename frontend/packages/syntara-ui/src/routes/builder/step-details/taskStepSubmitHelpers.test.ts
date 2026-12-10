@@ -331,6 +331,30 @@ describe('taskStepSubmitHelpers', () => {
       expect(activity.parameters).not.toHaveProperty('credential_id')
     })
 
+    it('clears existing credential bindings when the selection is explicitly cleared', () => {
+      const httpTask: TaskActivity = {
+        id: 'http-1',
+        name: 'API',
+        type: ExecutorTypeEnum.HTTP_REQUEST,
+        parameters: {
+          method: 'GET',
+          url: 'https://api.example.com',
+          credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'credential-1' }],
+        },
+      }
+      const data: ActionFormData = {
+        name: 'Updated API',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        method: 'GET',
+        url: 'https://api.example.com',
+        credential_bindings: [],
+      }
+
+      const activity = buildRegistryActivityUpdate(httpTask, data)
+
+      expect(activity.parameters).not.toHaveProperty('credential_bindings')
+    })
+
     it('clears legacy credentialId when no credential is selected', () => {
       const httpTask: TaskActivity = {
         id: 'http-1',
@@ -355,7 +379,7 @@ describe('taskStepSubmitHelpers', () => {
       expect(activity.parameters).not.toHaveProperty('credentialId')
     })
 
-    it('migrates legacy credentialId to credential_id when a credential is selected', () => {
+    it('migrates legacy credentialId to a credential binding when a credential is selected', () => {
       const httpTask: TaskActivity = {
         id: 'http-1',
         name: 'API',
@@ -370,7 +394,10 @@ describe('taskStepSubmitHelpers', () => {
         credential_id: 'cred-new',
       }
       const activity = buildRegistryActivityUpdate(httpTask, data)
-      expect(activity.parameters).toMatchObject({ credential_id: 'cred-new' })
+      expect(activity.parameters).toMatchObject({
+        credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'cred-new' }],
+      })
+      expect(activity.parameters).not.toHaveProperty('credential_id')
       expect(activity.parameters).not.toHaveProperty('credentialId')
     })
 

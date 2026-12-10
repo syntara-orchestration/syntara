@@ -93,10 +93,7 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
               discovered_models: discoveredModels ?? null,
             }
             const { integration_type } = formData
-            const created =
-              integration_type === IntegrationTypeEnum.HTTP
-                ? await createHttpIntegration({ body: { ...fields, integration_type, configuration } })
-                : await createIntegration({ body: { ...fields, integration_type, configuration } })
+            const created = await createIntegration({ body: { ...fields, integration_type, configuration } })
 
             await queryClient.invalidateQueries({ queryKey: OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY })
 

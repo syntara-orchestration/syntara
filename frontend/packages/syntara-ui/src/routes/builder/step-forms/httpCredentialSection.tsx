@@ -122,9 +122,7 @@ export function HttpCredentialSection({ isVersionView, projectId }: HttpCredenti
               value={selectedCredentialId}
               onChange={(newId) => {
                 setValue('credential_id', undefined, { shouldDirty: true, shouldValidate: true })
-                field.onChange(
-                  newId ? [{ credential_recipe_id: HTTP_CREDENTIAL_RECIPE, credential_ref: newId }] : undefined
-                )
+                field.onChange(newId ? [{ credential_recipe_id: HTTP_CREDENTIAL_RECIPE, credential_ref: newId }] : [])
                 // Clear URL when switching to a Secret URL credential so the locked
                 // placeholder shows correctly instead of any previously typed value.
                 const cred = credsData?.resources?.find((c) => c.id === newId)

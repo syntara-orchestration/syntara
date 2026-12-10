@@ -336,7 +336,6 @@ async def _dispatch_to_ep(
     plugin_name: str,
     *,
     runtime_context_additions: dict[str, object] | None = None,
-    *,
     read_work_state: bool = True,
 ) -> dict[str, Any] | None:
     """Submit a stable work command and recover existing work after an ambiguous retry.

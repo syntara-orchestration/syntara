@@ -12,7 +12,6 @@ import syntara.integrations.adapters.llm_provider  # register LLM provider adapt
 import syntara.integrations.adapters.mcp_server
 import syntara.integrations.adapters.openshift  # noqa: F401 — register OpenShift adapter
 from syntara.api.responses import UPSTREAM_PROVIDER_ERROR_RESPONSES
-import syntara.integrations.models.integration_resources as resources
 from syntara.audit.decorators import audit
 from syntara.audit.models.audit_event import EventCategory
 from syntara.auth import get_current_user

@@ -8,6 +8,33 @@ import { buildScriptExecutionProfile, parseScriptExecutionFormFields } from '../
 
 export { safeJSONReviver }
 
+type CredentialBinding = NonNullable<RegistryActionFormData['credential_bindings']>[number]
+
+function isCredentialBinding(value: unknown): value is CredentialBinding {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'credential_recipe_id' in value &&
+    typeof value.credential_recipe_id === 'string' &&
+    'credential_ref' in value &&
+    typeof value.credential_ref === 'string'
+  )
+}
+
+function getHttpCredentialBindings(
+  data: RegistryActionFormData,
+  existingHttpConfig: Record<string, unknown> | undefined
+): CredentialBinding[] | undefined {
+  if (data.credential_bindings) return data.credential_bindings
+  if (data.credential_id) {
+    return [{ credential_recipe_id: 'syntara.http.credential', credential_ref: data.credential_id }]
+  }
+  if (Array.isArray(existingHttpConfig?.credential_bindings)) {
+    return existingHttpConfig.credential_bindings.filter(isCredentialBinding)
+  }
+  return undefined
+}
+
 /**
  * Convert key-value entries from the form into a flat headers object.
  * Skips entries with empty keys and prototype pollution keys.
@@ -123,10 +150,7 @@ export function buildRegistryActivityUpdate(taskData: TaskActivity, data: Regist
   const isBashScript = data.executor === ExecutorTypeEnum.SCRIPT_BASH
   const isScript = isPythonScript || isBashScript
   const scriptEnv = isScript ? parseJsonEnvironment(data.parameters) : undefined
-  let credentialBindings = data.credential_bindings
-  if (!credentialBindings && data.credential_id) {
-    credentialBindings = [{ credential_recipe_id: 'syntara.http.credential', credential_ref: data.credential_id }]
-  }
+  const credentialBindings = getHttpCredentialBindings(data, existingHttpConfig)
   const existingScriptConfig =
     taskData.type === ExecutorTypeEnum.SCRIPT_PYTHON || taskData.type === ExecutorTypeEnum.SCRIPT_BASH
       ? taskData.parameters

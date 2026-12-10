@@ -37,6 +37,7 @@ class _FakeEPClient:
 
     responses: ClassVar[list[TransportReceipt | Exception]] = []
     submissions: ClassVar[list[MessageEnvelope]] = []
+    work_items: ClassVar[list[dict[str, object]]] = []
 
     def __init__(self, *, timeout: float | None = None) -> None:
         self.timeout = timeout
@@ -63,6 +64,8 @@ class _FakeEPClient:
 
     async def get_work_item(self, *, work_item_id: UUID) -> dict[str, object]:
         del work_item_id
+        if self.work_items:
+            return self.work_items.pop(0)
         raise AssertionError
 
 
@@ -130,6 +133,7 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
     ):
         _FakeEPClient.responses = []
         _FakeEPClient.submissions = []
+        _FakeEPClient.work_items = []
         yield activity_info
 
 
@@ -524,10 +528,8 @@ async def test_http_submission_recovery_reuses_the_same_command() -> None:
     from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
 
     expected = {"output": {"status_code": 200, "body": "ok", "headers": {}, "elapsed": 0.1}}
-    _FakeEPClient.responses = [
-        ExecutionPlaneUnavailableError(),
-        {"id": str(WORK_ITEM_ID), "status": "completed", "result": expected},
-    ]
+    _FakeEPClient.responses = [ExecutionPlaneUnavailableError()]
+    _FakeEPClient.work_items = [{"id": str(WORK_ITEM_ID), "status": "completed", "result": expected}]
     plugin = SimpleNamespace(
         name="http-request",
         node_type=NodeType.HTTP_REQUEST,
@@ -556,14 +558,13 @@ async def test_http_submission_recovery_reuses_the_same_command() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("activity_name", ["execute_python_script_activity", "execute_bash_script_activity"])
 async def test_script_activity_accepts_existing_three_argument_history(activity_name: str) -> None:
-    expected = {"output": {"return_code": 0, "stdout": "ok\n"}}
-    _FakeEPClient.responses = [{"status": "completed", "result": expected}]
     execute = getattr(activity_module, activity_name)
-    result = await execute({"code": "print('ok')"}, None, EXECUTION_ID)
-    assert result == expected
+    with pytest.raises(CompletionDeferred):
+        await execute({"code": "print('ok')"}, None, EXECUTION_ID)
     context_builder = activity_module._work_runtime_context
     assert isinstance(context_builder, AsyncMock)
     context_builder.assert_awaited_once_with(UUID(EXECUTION_ID), None, "unit-activity")
+    assert len(_FakeEPClient.submissions) == 1
 
 
 @pytest.mark.asyncio
