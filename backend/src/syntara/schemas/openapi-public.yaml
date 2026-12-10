@@ -28659,6 +28659,12 @@ components:
           title: Denied Project
           description: Project of the denying statement or missing grant
           default: ''
+        is_project_scoped:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Is Project Scoped
+          description: Whether every matching step-type write deny is scoped to the evaluated project.
     WhoCanRequest:
       type: object
       title: WhoCanRequest
@@ -32282,6 +32288,10 @@ components:
               type: array
             - type: 'null'
           title: Blocked Step Types
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
       type: object
       required:
         - type
@@ -35011,7 +35021,7 @@ components:
         - code
         - retryable
       title: WorkflowCreateForbiddenProblemDetail
-      description: Forbidden response with scope information for step-type import denials.
+      description: Forbidden response for workflow creation and import.
       examples:
         - code: RATE_LIMIT_EXCEEDED
           detail: OpenRouter API rate limit exceeded. Please try again in a few moments.

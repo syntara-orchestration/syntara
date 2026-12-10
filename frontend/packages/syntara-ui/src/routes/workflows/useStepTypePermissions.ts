@@ -1,6 +1,8 @@
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
+import type { BlockedStepType } from '../../hooks/useStepTypesQuery'
+import { areStepTypeDenialsProjectScoped, workflowStepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
 import { accessFetchClient } from '../access/accessClient'
 
 const STEP_TYPE_LABELS: Record<string, string> = {
@@ -21,23 +23,29 @@ const STEP_TYPE_LABELS: Record<string, string> = {
   script: 'Script',
 }
 
-export type BlockedStepType = { kind: string; label: string }
+/**
+ * A blocked step type as the hook reports it: the step type's own name, never
+ * the policy that denies it, plus whether that deny is scoped to the
+ * evaluated project.
+ */
+export type { BlockedStepType }
 
 export type StepTypePermissions = {
   canAuthor: boolean
   blockedStepTypes: BlockedStepType[]
+  isProjectScoped?: boolean
   isChecking: boolean
   isError: boolean
   retry: () => Promise<void>
 }
 
 export function getStepTypePermissionMessage(
-  permissions: Pick<StepTypePermissions, 'blockedStepTypes' | 'isChecking' | 'isError'>
+  permissions: Pick<StepTypePermissions, 'blockedStepTypes' | 'isChecking' | 'isError' | 'isProjectScoped'>
 ): string {
   if (permissions.isError) return 'Unable to check step-type permissions. Retry the check.'
   if (permissions.isChecking) return 'Checking step-type permissions.'
   return permissions.blockedStepTypes.length
-    ? "This workflow contains step types that your assigned policies don't allow you to edit."
+    ? workflowStepTypeWriteDeniedMessage(permissions.isProjectScoped)
     : 'Step-type permission is required.'
 }
 
@@ -99,9 +107,12 @@ export function useStepTypePermissions(
     !query.isError && query.data?.error === undefined && typeof query.data?.data?.allowed === 'boolean'
   const isError = enabled && (!canCheck || (!isChecking && queries.some((query) => !hasDecision(query))))
   const blockedStepTypes = enabled
-    ? kinds.flatMap((kind, index) =>
-        queries[index].data?.data?.allowed === false ? [{ kind, label: getStepTypeDisplayName(kind) }] : []
-      )
+    ? kinds.flatMap((kind, index) => {
+        const decision = queries[index].data?.data
+        return decision?.allowed === false
+          ? [{ kind, label: getStepTypeDisplayName(kind), is_project_scoped: decision.is_project_scoped === true }]
+          : []
+      })
     : []
   const retry = async () => {
     if (!hasContext || !resourceProject) {
@@ -114,6 +125,7 @@ export function useStepTypePermissions(
   return {
     canAuthor: !enabled || (canCheck && !isChecking && !isError && blockedStepTypes.length === 0),
     blockedStepTypes,
+    isProjectScoped: !isChecking && !isError && areStepTypeDenialsProjectScoped(blockedStepTypes),
     isChecking,
     isError,
     retry,

@@ -12,6 +12,7 @@ export type BuilderPermissions = {
   stepTypePermissionError?: boolean
   stepTypePermissionLoading?: boolean
   blockedStepTypes?: string[]
+  isProjectScoped?: boolean
   retryStepTypePermissions?: () => Promise<void>
   tooltips: {
     edit: string

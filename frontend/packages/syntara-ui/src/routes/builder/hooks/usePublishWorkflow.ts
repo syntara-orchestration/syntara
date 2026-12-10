@@ -7,6 +7,7 @@ import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
+import { getStepTypeWriteDenialAlert } from '../../../utils/stepTypeWriteDenialAlert'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
 import type { ConflictInfo } from '../VersionConflictDialog'
 
@@ -103,7 +104,8 @@ export function usePublishWorkflow({
               onConflict(extractVersionConflictInfo(error))
               return
             }
-            showError({ title: 'Failed to publish workflow', description: getErrorMessage(error) })
+            const title = 'Failed to publish workflow'
+            showError(getStepTypeWriteDenialAlert(error, title) ?? { title, description: getErrorMessage(error) })
           },
           onSettled,
         }
@@ -150,7 +152,8 @@ export function useUnpublishWorkflow(workflowId: string | null) {
           detachPromise(queryClient.invalidateQueries({ predicate: isWorkflowQuery }))
         },
         onError: (error: unknown) => {
-          showError({ title: 'Failed to unpublish workflow', description: getErrorMessage(error) })
+          const title = 'Failed to unpublish workflow'
+          showError(getStepTypeWriteDenialAlert(error, title) ?? { title, description: getErrorMessage(error) })
         },
       }
     )

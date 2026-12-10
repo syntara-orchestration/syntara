@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -23,6 +23,8 @@ class CanIResponse:
         denied_by (str): Name of the deny policy (empty if allowed)
         denied_scope (str | Unset): Scope of the denying policy statement Default: ''.
         denied_project (str | Unset): Project of the denying statement or missing grant Default: ''.
+        is_project_scoped (bool | None | Unset): Whether every matching step-type write deny is scoped to the evaluated
+            project.
     """
 
     allowed: bool
@@ -32,6 +34,7 @@ class CanIResponse:
     denied_by: str
     denied_scope: str | Unset = ""
     denied_project: str | Unset = ""
+    is_project_scoped: bool | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -49,6 +52,12 @@ class CanIResponse:
 
         denied_project = self.denied_project
 
+        is_project_scoped: bool | None | Unset
+        if isinstance(self.is_project_scoped, Unset):
+            is_project_scoped = UNSET
+        else:
+            is_project_scoped = self.is_project_scoped
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -64,6 +73,8 @@ class CanIResponse:
             field_dict["denied_scope"] = denied_scope
         if denied_project is not UNSET:
             field_dict["denied_project"] = denied_project
+        if is_project_scoped is not UNSET:
+            field_dict["is_project_scoped"] = is_project_scoped
 
         return field_dict
 
@@ -84,6 +95,15 @@ class CanIResponse:
 
         denied_project = d.pop("denied_project", UNSET)
 
+        def _parse_is_project_scoped(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
+
+        is_project_scoped = _parse_is_project_scoped(d.pop("is_project_scoped", UNSET))
+
         can_i_response = cls(
             allowed=allowed,
             denied=denied,
@@ -92,6 +112,7 @@ class CanIResponse:
             denied_by=denied_by,
             denied_scope=denied_scope,
             denied_project=denied_project,
+            is_project_scoped=is_project_scoped,
         )
 
         can_i_response.additional_properties = d

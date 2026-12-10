@@ -67,6 +67,7 @@ function useEditorPermissions({
       stepTypePermissionError: stepTypePermissions.isError,
       stepTypePermissionLoading: stepTypePermissions.isChecking,
       blockedStepTypes: stepTypePermissions.blockedStepTypes.map((stepType) => stepType.label),
+      isProjectScoped: stepTypePermissions.isProjectScoped,
       retryStepTypePermissions: stepTypePermissions.retry,
       tooltips: builderTooltips,
     }),
