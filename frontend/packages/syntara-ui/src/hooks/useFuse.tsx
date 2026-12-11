@@ -1,7 +1,9 @@
 import Fuse, { type FuseOptionKey } from 'fuse.js'
 import { useMemo, useState } from 'react'
 
-const FUSE_THRESHOLD = 0.7
+// 0 = exact match only; 1 = match anything. ~0.4 tolerates minor typos without
+// returning near-arbitrary results for unrelated queries.
+const FUSE_THRESHOLD = 0.4
 
 export function useFuse<T>(sourceItems: T[], keys: FuseOptionKey<T>[]) {
   const [search, setSearch] = useState('')
@@ -11,7 +13,8 @@ export function useFuse<T>(sourceItems: T[], keys: FuseOptionKey<T>[]) {
       new Fuse(sourceItems, {
         keys,
         threshold: FUSE_THRESHOLD,
-        useTokenSearch: true,
+        // Match labels regardless of where the query appears in the string.
+        ignoreLocation: true,
       }),
     [sourceItems, keys]
   )

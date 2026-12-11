@@ -664,6 +664,7 @@ This section is the “how it really works” view of the builder. It’s here s
   - Or call `StepRegistry.register(...)` directly for simple registrations without helper wrappers.
 - **Categories**:
   - Categories are type-safe and provide UI metadata (ordering/grouping/search). See `routes/builder/registry/categories.ts`.
+- **Fuzzy search**: The Add step panel uses PatternFly `SearchInput` + `useFuse` over displayed labels from `buildAddStepSearchItems` (types and subtypes). Nested matches show hierarchy breadcrumbs (e.g. `Action › Python Script`). The query is local panel state only — it is not written to the URL.
 
 **Step registration system (code examples):**
 
