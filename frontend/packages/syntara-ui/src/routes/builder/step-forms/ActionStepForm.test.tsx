@@ -143,6 +143,14 @@ describe('ActionStepForm', () => {
     expect(screen.queryByLabelText(/Script code editor/i)).not.toBeInTheDocument()
   })
 
+  it('shows a single Authentication credential label on the HTTP executor credential field', () => {
+    renderWithHeader(<ActionStepForm onSubmit={mockOnSubmit} initialData={{ executor: 'http_request' }} />)
+
+    expect(screen.getAllByText('Authentication credential', { exact: true })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Authentication credential' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More info for Authentication credential' })).toBeInTheDocument()
+  })
+
   it('populates form with initial data for script executor', () => {
     renderWithHeader(
       <ActionStepForm
