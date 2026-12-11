@@ -69,7 +69,7 @@ export type ExecutionDetailHeaderToolbarProps = Readonly<{
   isCancellable: boolean
   executionId: string
   execution: Execution | undefined
-  onRetryFromFailureClick?: (trigger: HTMLElement) => void
+  onRetryFromFailureClick?: (trigger: HTMLElement | null) => void
   isRetryMode?: boolean
 }>
 
