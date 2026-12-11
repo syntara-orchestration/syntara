@@ -25,15 +25,10 @@ vi.mock('../../../client', () => ({
   authMiddleware: { onRequest: vi.fn() },
 }))
 
-vi.mock('../../access/accessClient', () => ({
-  accessClient: {
-    useQuery: vi.fn(),
-    useMutation: vi.fn(),
-  },
-  accessFetchClient: {
-    POST: vi.fn(),
-  },
-}))
+vi.mock('../../access/accessClient', () => {
+  const client = { useQuery: vi.fn(), useMutation: vi.fn() }
+  return { accessClient: client, accessFetchClient: { POST: vi.fn() } }
+})
 
 vi.mock('./useServiceAccountPermissions')
 
@@ -138,6 +133,8 @@ describe('ServiceAccountDetail', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: true,
+      canEnable: true,
+      canDisable: true,
       canDelete: true,
       canRotateSecret: true,
       isLoading: false,
@@ -339,13 +336,24 @@ describe('ServiceAccountDetail', () => {
     expect(link).toHaveAttribute('href', '/system-administration/access-management/projects/proj-1')
   })
 
-  it('renders owning project as plain text when project_name is null', () => {
+  it('renders owning project as truncated project ID when project_name is null', () => {
     vi.mocked(accessClient.useQuery).mockReturnValue(buildQueryResult({ ...mockServiceAccount, project_name: null }))
 
     render(<ServiceAccountDetail />, { wrapper })
 
     expect(screen.getByText('proj-1')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'proj-1' })).not.toBeInTheDocument()
+  })
+
+  it('renders Global for a service account without a project', () => {
+    vi.mocked(accessClient.useQuery).mockReturnValue(
+      buildQueryResult({ ...mockServiceAccount, project_id: null, project_name: null })
+    )
+
+    render(<ServiceAccountDetail />, { wrapper })
+
+    expect(screen.getByText('Global')).toBeInTheDocument()
+    expect(screen.queryByText('proj-1')).not.toBeInTheDocument()
   })
 
   it('shows Never for last authenticated when never used', () => {
@@ -425,6 +433,8 @@ describe('ServiceAccountDetail', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: false,
+      canEnable: false,
+      canDisable: false,
       canDelete: true,
       canRotateSecret: true,
       isLoading: false,
@@ -442,6 +452,8 @@ describe('ServiceAccountDetail', () => {
     vi.mocked(useServiceAccountPermissions).mockReturnValue({
       canCreate: true,
       canUpdate: true,
+      canEnable: true,
+      canDisable: true,
       canDelete: false,
       canRotateSecret: true,
       isLoading: false,

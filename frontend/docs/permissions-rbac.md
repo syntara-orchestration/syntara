@@ -59,7 +59,7 @@ Each page area has a dedicated `use*Permissions` hook that aggregates multiple `
 | `useUserPermissions`             | `routes/access-management/useUserPermissions.ts`                            | `user:create`, `user:update`, `user:delete`, `admin:revocation:execute`                                                                                                                                                               |
 | `useGroupPermissions`            | `routes/access-management/useGroupPermissions.ts`                           | `group:create`, `group:update`, `group:delete`, `group:manage-members`                                                                                                                                                                |
 | `useProjectPermissions`          | `routes/access-management/useProjectPermissions.ts`                         | `project:create` (hub); update/delete require concrete `resourceProject` per row                                                                                                                                                      |
-| `useServiceAccountPermissions`   | `routes/access-management/service-accounts/useServiceAccountPermissions.ts` | create via `check_any_project` on hub; update/delete/rotate require concrete `resourceProject`                                                                                                                                        |
+| `useServiceAccountPermissions`   | `routes/access-management/service-accounts/useServiceAccountPermissions.ts` | create via `check_any_project` on hub; account actions use the owning project UUID or an explicit null for system scope                                                                                                               |
 | `useRolePermissions`             | `routes/access/useRolePermissions.ts`                                       | `role:create`, `role:update`, `role:delete`                                                                                                                                                                                           |
 | `useAssignmentPermissions`       | `routes/access/useAssignmentPermissions.ts`                                 | `role-assignment:assign`, `role-assignment:revoke`                                                                                                                                                                                    |
 | `useIdentityProviderPermissions` | `routes/access-management/authentication/useIdentityProviderPermissions.ts` | `identity-provider:create/update/delete/test`, `admin:revocation:execute`                                                                                                                                                             |
@@ -196,6 +196,12 @@ When `canEdit` is false, the builder:
 - Run and Delete buttons are gated independently via `canRun` and `canDelete`
 
 This is the correct pattern for editor-style pages where many controls are affected by a single permission. Use inline `DisabledWithTooltip` for pages with a small number of independent actions.
+
+### Service accounts in Webhook and EDA triggers
+
+With a workflow project selected, the picker lists readable accounts owned by that project and readable global accounts. **Create new service account** requires `service_account:create` for the selected project and creates an account owned by that project.
+
+With no project selected, **Create new service account** requires system-scoped `service_account:create` and creates a global account. Access Management also supports global creation.
 
 ## Cache Behavior
 
