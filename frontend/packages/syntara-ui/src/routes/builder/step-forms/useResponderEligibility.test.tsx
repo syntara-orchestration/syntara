@@ -38,9 +38,12 @@ function createWrapper() {
 describe('useResponderEligibility', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    fetchSubmitUsers.mockResolvedValue([{ id: 'submit-user', username: 'eligible-user' }])
-    fetchKnownUsers.mockResolvedValue([{ id: 'known-user', username: 'known-user' }])
-    fetchKnownGroups.mockResolvedValue([{ id: 'known-group', name: 'responders' }])
+    fetchSubmitUsers.mockResolvedValue({
+      items: [{ id: 'submit-user', username: 'eligible-user' }],
+      isComplete: true,
+    })
+    fetchKnownUsers.mockResolvedValue({ items: [{ id: 'known-user', username: 'known-user' }], isComplete: true })
+    fetchKnownGroups.mockResolvedValue({ items: [{ id: 'known-group', name: 'responders' }], isComplete: true })
   })
 
   it('returns eligibility sets when all queries resolve', async () => {

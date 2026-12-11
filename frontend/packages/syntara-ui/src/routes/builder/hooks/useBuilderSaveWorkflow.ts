@@ -1,6 +1,6 @@
 import type { WorkflowAPI } from '@syntara/contracts'
 import type { Query, QueryClient } from '@tanstack/react-query'
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, type MutableRefObject } from 'react'
 
 import type { AlertMessage } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
@@ -8,7 +8,10 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import type { ValidationError } from '../builderReducer'
 import type { ResponderEligibility } from '../step-forms/formPromptResponderStatus'
-import { resolveResponderEligibilityForActivities } from '../step-forms/responderEligibilityQueries'
+import {
+  resolveResponderEligibilityForActivities,
+  type ResponderEligibilitySnapshot,
+} from '../step-forms/responderEligibilityQueries'
 import { extractValidationErrors, extractValidationErrorsFromUnknown } from '../useWorkflowVerification'
 import { collectStoredWorkflowSaveCanvasFindings } from '../utils/validation/collectStoredWorkflowCanvasValidation'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
@@ -163,6 +166,7 @@ export type UseBuilderSaveWorkflowParams = {
   workflowId: string | null
   isNew: boolean
   projectId?: string | null
+  responderEligibilitySnapshotRef?: MutableRefObject<ResponderEligibilitySnapshot | null>
   /** When creating a workflow, scopes the resource to this project (access control). */
   selectedProject: { id: string } | null
   workflowsListResources: { name: string }[] | undefined
@@ -350,6 +354,7 @@ export function useBuilderSaveWorkflow(
     workflowId,
     isNew,
     projectId,
+    responderEligibilitySnapshotRef,
     selectedProject,
     workflowsListResources,
     queryClient,
@@ -414,6 +419,11 @@ export function useBuilderSaveWorkflow(
         projectId,
         currentWorkflow
       )
+      if (responderEligibilitySnapshotRef) {
+        responderEligibilitySnapshotRef.current = responderEligibilityRef.current
+          ? { eligibility: responderEligibilityRef.current }
+          : null
+      }
 
       const nameToSave =
         isNew && workflowName === DEFAULT_WORKFLOW_NAME && workflowsListResources
@@ -466,6 +476,7 @@ export function useBuilderSaveWorkflow(
       workflowId,
       isNew,
       projectId,
+      responderEligibilitySnapshotRef,
       selectedProject,
       workflowsListResources,
       updateWorkflow,

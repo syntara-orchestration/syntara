@@ -2,7 +2,11 @@ import type { Activity, AuthzAPI, UsersAPI } from '@syntara/contracts'
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 
 import { usersFetchClient } from '../../../client'
-import { fetchAllPages, MAX_PAGE_SIZE } from '../../../utils/fetchAllPages'
+import {
+  fetchAllPagesWithCompleteness,
+  MAX_PAGE_SIZE,
+  type FetchAllPagesResult,
+} from '../../../utils/fetchAllPages'
 import { accessFetchClient } from '../../access/accessClient'
 
 import { hasLiteralFormPromptResponders, type ResponderEligibility } from './formPromptResponderStatus'
@@ -10,6 +14,10 @@ import { hasLiteralFormPromptResponders, type ResponderEligibility } from './for
 type WhoCanUser = AuthzAPI.components['schemas']['WhoCanUser']
 type UserDirectoryEntry = UsersAPI.components['schemas']['UserDirectoryEntry']
 type GroupDirectoryEntry = UsersAPI.components['schemas']['GroupDirectoryEntry']
+
+export type ResponderEligibilitySnapshot = Readonly<{
+  eligibility: ResponderEligibility
+}>
 
 export class PermissionDeniedError extends Error {
   constructor() {
@@ -29,10 +37,10 @@ async function fetchAllAuthorizedUsers({
   projectId,
   action,
   resourceType,
-}: Omit<WhoCanQueryParams, 'queryKeyPrefix'>): Promise<WhoCanUser[]> {
-  if (!projectId) return []
+}: Omit<WhoCanQueryParams, 'queryKeyPrefix'>): Promise<FetchAllPagesResult<WhoCanUser>> {
+  if (!projectId) return { items: [], isComplete: true }
 
-  return fetchAllPages<WhoCanUser>((cursor) =>
+  return fetchAllPagesWithCompleteness<WhoCanUser>((cursor) =>
     accessFetchClient
       .POST('/authz/who_can', {
         body: {
@@ -78,16 +86,16 @@ export function formPromptSubmitUsersQueryOptions(projectId?: string | null) {
   })
 }
 
-async function fetchAllUserDirectory(): Promise<UserDirectoryEntry[]> {
-  return fetchAllPages<UserDirectoryEntry>((cursor) =>
+async function fetchAllUserDirectory() {
+  return fetchAllPagesWithCompleteness<UserDirectoryEntry>((cursor) =>
     usersFetchClient.GET('/users/directory', {
       params: { query: { sort: 'username', limit: MAX_PAGE_SIZE, cursor } },
     })
   )
 }
 
-async function fetchAllGroupDirectory(): Promise<GroupDirectoryEntry[]> {
-  return fetchAllPages<GroupDirectoryEntry>((cursor) =>
+async function fetchAllGroupDirectory() {
+  return fetchAllPagesWithCompleteness<GroupDirectoryEntry>((cursor) =>
     usersFetchClient.GET('/groups/directory', {
       params: { query: { sort: 'name', limit: MAX_PAGE_SIZE, cursor } },
     })
@@ -133,11 +141,18 @@ export async function resolveResponderEligibility(
       queryClient.fetchQuery(groupDirectoryQueryOptions()),
     ])
 
-    return {
-      eligibleUsernames: new Set(eligibleUsers.map((user) => user.username)),
-      knownUsernames: new Set(knownUsers.map((user) => user.username)),
-      knownGroupNames: new Set(knownGroups.map((group) => group.name)),
+    const eligibility = {
+      eligibleUsernames: new Set(eligibleUsers.items.map((user) => user.username)),
+      knownUsernames: new Set(knownUsers.items.map((user) => user.username)),
+      knownGroupNames: new Set(knownGroups.items.map((group) => group.name)),
     }
+    const completeness = {
+      eligibleUsernames: eligibleUsers.isComplete,
+      knownUsernames: knownUsers.isComplete,
+      knownGroupNames: knownGroups.isComplete,
+    }
+
+    return Object.values(completeness).every(Boolean) ? eligibility : { ...eligibility, completeness }
   } catch {
     return undefined
   }
@@ -150,4 +165,15 @@ export function resolveResponderEligibilityForActivities(
 ): Promise<ResponderEligibility | undefined> | undefined {
   if (!projectId || !hasLiteralFormPromptResponders(activities)) return undefined
   return resolveResponderEligibility(queryClient, projectId)
+}
+
+export function resolveResponderEligibilityForRun(
+  queryClient: QueryClient,
+  projectId: string | null | undefined,
+  activities: readonly Activity[],
+  snapshot?: ResponderEligibilitySnapshot | null
+): Promise<ResponderEligibility | undefined> {
+  if (snapshot) return Promise.resolve(snapshot.eligibility)
+  const resolution = resolveResponderEligibilityForActivities(queryClient, projectId, activities)
+  return resolution ?? Promise.resolve(undefined)
 }

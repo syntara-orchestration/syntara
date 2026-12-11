@@ -58,6 +58,7 @@ import { useStepPanelNavigation } from './hooks/useStepPanelNavigation'
 import { useUndoRedoKeyboard } from './hooks/useUndoRedoKeyboard'
 import { useWorkflowMetadata } from './hooks/useWorkflowMetadata'
 import { SaveBeforeViewDialog } from './SaveBeforeViewDialog'
+import type { ResponderEligibilitySnapshot } from './step-forms/responderEligibilityQueries'
 import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import { useBuilderPermissions } from './useBuilderPermissions'
@@ -106,6 +107,7 @@ export function BuilderContent(props: BuilderContentProps) {
   // UUID only — StepDetailsPanel / CredentialSelector / integrations filter by project_id.
   // can_i also accepts UUID (backend resolves to project name).
   const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
+  const responderEligibilitySnapshotRef = useRef<ResponderEligibilitySnapshot | null>(null)
 
   const queryClient = useQueryClient()
   const reactFlowInstance = useReactFlow()
@@ -281,6 +283,7 @@ export function BuilderContent(props: BuilderContentProps) {
     workflowId,
     isNew,
     projectId: builderProjectId,
+    responderEligibilitySnapshotRef,
     selectedProject: stableProjectId ? { id: stableProjectId } : null,
     workflowsListResources: workflowsListQuery.data?.resources,
     queryClient,
@@ -393,6 +396,7 @@ export function BuilderContent(props: BuilderContentProps) {
     handleSaveWorkflow: guardedSaveWorkflow,
     currentWorkflow,
     projectId: builderProjectId,
+    responderEligibilitySnapshotRef,
     loadedVersion,
     loadedVersionName: workflow?.version?.name ?? null,
     loadedVersionCreatedAt: workflow?.version?.created_at ?? null,

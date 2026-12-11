@@ -1,6 +1,6 @@
 import type { WorkflowAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { workflowFetchClient } from '../../client'
 import { useAlerts } from '../../providers/alerts/AlertContext'
@@ -170,93 +170,100 @@ export function useWorkflowVerification({ dispatch, projectId, beforeVerify }: U
   const { showError, showSuccess } = useAlerts()
   const { defaults } = useWorkflowEngineDefaults()
   const [isVerifying, setIsVerifying] = useState(false)
+  const verificationInProgressRef = useRef(false)
   const validationErrorCount = useWorkflowStore((state) => state.validationErrorCount)
 
   const handleVerify = useCallback(
     (onValid?: () => void, options?: { silent?: boolean }) => {
       const silent = options?.silent ?? false
+      if (verificationInProgressRef.current) return
+
+      verificationInProgressRef.current = true
+      setIsVerifying(true)
 
       const run = async () => {
-        if (beforeVerify) {
-          const ready = await beforeVerify()
-          if (!ready) {
+        try {
+          if (beforeVerify) {
+            const ready = await beforeVerify()
+            if (!ready) {
+              dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
+              return
+            }
+          }
+
+          const { currentWorkflow, edges, nodePositions, projectId: storeProjectId } = useWorkflowStore.getState()
+          if (!currentWorkflow) {
             dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
             return
           }
-        }
 
-        const { currentWorkflow, edges, nodePositions, projectId: storeProjectId } = useWorkflowStore.getState()
-        if (!currentWorkflow) {
           dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
-          return
-        }
 
-        dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
-
-        const { activities } = currentWorkflow.workflow
-        const triggers = currentWorkflow.triggers ?? []
-        const responderEligibilityProjectId = projectId ?? storeProjectId
-        const responderEligibilityPromise = resolveResponderEligibilityForActivities(
-          queryClient,
-          responderEligibilityProjectId,
-          activities
-        )
-        const responderEligibility = responderEligibilityPromise ? await responderEligibilityPromise : undefined
-        const name = currentWorkflow.name ?? 'workflow'
-        const description = currentWorkflow.description ?? ''
-
-        let definition: ReturnType<typeof buildWorkflowDefinition>
-        try {
-          definition = buildWorkflowDefinition({
-            workflowName: name,
-            workflowDescription: description,
-            activities: activities,
-            triggers: triggers,
-            edges,
-            nodePositions,
-          })
-        } catch (err: unknown) {
-          dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-          useWorkflowStore.getState().setValidationErrorCount(0)
-          if (!silent) {
-            showError({ title: 'Verification failed', description: getErrorMessage(err) })
-          }
-          return
-        }
-
-        dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-
-        const frontendResult = validateWorkflow(activities, edges, {
-          triggers,
-          systemContinueOnFailure: defaults?.continueOnFailure ?? false,
-          responderEligibility,
-        })
-        const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
-        const frontendUtilsErrors: UtilsValidationError[] = [...frontendResult.errors, ...minimumErrors]
-
-        setIsVerifying(true)
-        try {
-          const resp = await workflowFetchClient.POST('/workflows/validate', {
-            body: {
-              workflow_definition: definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition'],
-            },
-          })
-          processValidateResponse(resp, dispatch, {
-            frontendUtilsErrors,
-            onValid,
-            silent,
-            showSuccess,
-            showError,
-          })
-        } catch (err: unknown) {
-          applyValidationState(
-            dispatch,
-            mapUtilsValidationErrorsToBanner(frontendUtilsErrors, { activityIdFallback: true })
+          const { activities } = currentWorkflow.workflow
+          const triggers = currentWorkflow.triggers ?? []
+          const responderEligibilityProjectId = projectId ?? storeProjectId
+          const responderEligibilityPromise = resolveResponderEligibilityForActivities(
+            queryClient,
+            responderEligibilityProjectId,
+            activities
           )
-          if (!silent) {
-            showError({ title: 'Verification failed', description: getErrorMessage(err) })
+          const responderEligibility = responderEligibilityPromise ? await responderEligibilityPromise : undefined
+          const name = currentWorkflow.name ?? 'workflow'
+          const description = currentWorkflow.description ?? ''
+
+          let definition: ReturnType<typeof buildWorkflowDefinition>
+          try {
+            definition = buildWorkflowDefinition({
+              workflowName: name,
+              workflowDescription: description,
+              activities: activities,
+              triggers: triggers,
+              edges,
+              nodePositions,
+            })
+          } catch (err: unknown) {
+            dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
+            useWorkflowStore.getState().setValidationErrorCount(0)
+            if (!silent) {
+              showError({ title: 'Verification failed', description: getErrorMessage(err) })
+            }
+            return
+          }
+
+          dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
+
+          const frontendResult = validateWorkflow(activities, edges, {
+            triggers,
+            systemContinueOnFailure: defaults?.continueOnFailure ?? false,
+            responderEligibility,
+          })
+          const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
+          const frontendUtilsErrors: UtilsValidationError[] = [...frontendResult.errors, ...minimumErrors]
+
+          try {
+            const resp = await workflowFetchClient.POST('/workflows/validate', {
+              body: {
+                workflow_definition: definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition'],
+              },
+            })
+            processValidateResponse(resp, dispatch, {
+              frontendUtilsErrors,
+              onValid,
+              silent,
+              showSuccess,
+              showError,
+            })
+          } catch (err: unknown) {
+            applyValidationState(
+              dispatch,
+              mapUtilsValidationErrorsToBanner(frontendUtilsErrors, { activityIdFallback: true })
+            )
+            if (!silent) {
+              showError({ title: 'Verification failed', description: getErrorMessage(err) })
+            }
           }
         } finally {
+          verificationInProgressRef.current = false
           setIsVerifying(false)
         }
       }

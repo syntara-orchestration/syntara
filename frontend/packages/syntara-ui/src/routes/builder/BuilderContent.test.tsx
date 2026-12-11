@@ -6,7 +6,8 @@ import { ReactFlowProvider } from '@xyflow/react'
 import type { ComponentProps, ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
-import { approvalsClient, executionsClient, workflowClient, workflowFetchClient } from '../../client'
+import { approvalsClient, executionsClient, usersFetchClient, workflowClient, workflowFetchClient } from '../../client'
+import { createEmptyFormDefinition } from '../../components/forms/formFieldBuilder/createDefaultField'
 import * as useCursorPaginationModule from '../../hooks/useCursorPagination'
 import { AlertProvider } from '../../providers/alerts/AlertProvider'
 import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
@@ -14,6 +15,7 @@ import { ColorSchemeProvider } from '../../providers/theme/ColorSchemeProvider'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { routerTestState } from '../../test/setup'
 import { toFeatureFlagKey } from '../../utils/feature-flags'
+import { accessFetchClient } from '../access/accessClient'
 import { transformExecutionStatusFilter } from '../executions/executionFilters'
 
 type WorkflowWithVersion = WorkflowAPI.components['schemas']['WorkflowReadWithVersion']
@@ -32,6 +34,9 @@ vi.mock('../../client', () => ({
   workflowFetchClient: {
     GET: vi.fn().mockResolvedValue({ data: { current_version: 1, version: { version: 1 } }, error: null }),
     POST: vi.fn().mockResolvedValue({ data: { id: 'new-workflow-id' }, error: null }),
+  },
+  usersFetchClient: {
+    GET: vi.fn(),
   },
   executionsClient: {
     useQuery: vi.fn(),
@@ -228,6 +233,43 @@ describe('BuilderContent', () => {
               to: 'task-1',
             },
           ],
+        },
+      },
+    }) as unknown as WorkflowWithVersion
+
+  const createWorkflowWithFormPrompt = (projectId?: string): WorkflowWithVersion =>
+    ({
+      ...mockWorkflow,
+      project_id: projectId,
+      version: {
+        workflow_definition: {
+          schema_version: '2.1.0' as const,
+          name: 'Test Workflow',
+          description: 'Test Description',
+          triggers: [{ id: 'manual_trigger', type: 'manual_trigger', parameters: {} }],
+          nodes: [
+            {
+              type: 'form_prompt' as const,
+              id: 'form-1',
+              name: 'Survey',
+              parameters: {
+                form_definition: createEmptyFormDefinition(),
+                responder_users: ['inactive-user'],
+                responder_groups: [],
+              },
+            },
+            {
+              type: 'script_python' as const,
+              id: 'task-1',
+              name: 'After form',
+              parameters: { code: 'pass' },
+            },
+          ],
+          edges: [
+            { from: 'manual_trigger', to: 'form-1' },
+            { from: 'form-1', to: 'task-1', from_port: 'submitted' },
+          ],
+          $defs: {},
         },
       },
     }) as unknown as WorkflowWithVersion
@@ -823,6 +865,61 @@ describe('BuilderContent', () => {
         expect(mockExecuteMutate).toHaveBeenCalled()
         expect(routerTestState.navigate).toHaveBeenCalledWith({ to: '/executions/exec-123?history=closed' })
       })
+    })
+
+    it.each([
+      { projectSource: 'selected project', workflowProjectId: undefined, expectedProjectId: 'project-1' },
+      { projectSource: 'saved workflow', workflowProjectId: 'stored-project', expectedProjectId: 'stored-project' },
+    ])('scopes Run responder validation to the $projectSource', async ({ workflowProjectId, expectedProjectId }) => {
+      const user = userEvent.setup()
+      const accessPost = vi.spyOn(accessFetchClient, 'POST')
+      accessPost
+        .mockResolvedValueOnce({ data: undefined, error: { code: 'AUTHORIZATION_DENIED' } } as never)
+        .mockResolvedValue({ data: { resources: [], next: null }, error: undefined } as never)
+      vi.mocked(usersFetchClient.GET).mockImplementation((path) =>
+        Promise.resolve(
+          path === '/users/directory'
+            ? {
+                data: { resources: [{ id: 'user-1', username: 'inactive-user' }], next: null },
+                error: undefined,
+                response: new Response(),
+              }
+            : { data: { resources: [], next: null }, error: undefined, response: new Response() }
+        ) as never
+      )
+
+      const mockExecuteMutate = vi.fn()
+      mockWorkflowPatchSuccess()
+      vi.mocked(executionsClient.useMutation).mockImplementation((method, path) => {
+        if (method === 'post' && path === '/executions') {
+          return createMockMutation(mockExecuteMutate)
+        }
+        return createMockMutation()
+      })
+
+      await renderBuilder({
+        workflow: createWorkflowWithFormPrompt(workflowProjectId),
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Run' }))
+      await screen.findByRole('heading', { name: 'Run workflow?' })
+      await user.click(screen.getByRole('button', { name: 'Run now' }))
+
+      await waitFor(() => expect(accessPost).toHaveBeenCalledTimes(2))
+      expect(accessPost).toHaveBeenLastCalledWith(
+        '/authz/who_can',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            action: 'submit',
+            resource_type: 'form_prompt',
+            resource_project: expectedProjectId,
+          }),
+        })
+      )
+      expect(await screen.findByText(/None of the assigned responders can respond/)).toBeInTheDocument()
+      expect(mockExecuteMutate).not.toHaveBeenCalled()
     })
 
     it('shows error when execution fails', async () => {

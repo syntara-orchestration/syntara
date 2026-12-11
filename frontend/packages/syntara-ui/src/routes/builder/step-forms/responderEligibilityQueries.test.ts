@@ -90,7 +90,10 @@ describe('responderEligibilityQueries', () => {
   })
 
   it('waits for fresh results instead of returning cached eligibility', async () => {
-    mockDirectories()
+    mockDirectories(
+      [{ id: 'user-new', username: 'fresh-directory-user' }],
+      [{ id: 'group-new', name: 'fresh-group' }]
+    )
     let finishWhoCan: ((result: unknown) => void) | undefined
     mockPOST.mockReturnValue(
       new Promise((resolve) => {
@@ -99,11 +102,18 @@ describe('responderEligibilityQueries', () => {
     )
 
     const queryClient = createQueryClient()
-    queryClient.setQueryData(formPromptSubmitUsersQueryOptions('project-1').queryKey, [
-      { id: 'user-old', username: 'old-user' },
-    ])
-    queryClient.setQueryData(userDirectoryQueryOptions().queryKey, [{ id: 'user-1', username: 'directory-user' }])
-    queryClient.setQueryData(groupDirectoryQueryOptions().queryKey, [{ id: 'group-1', name: 'responders' }])
+    queryClient.setQueryData(formPromptSubmitUsersQueryOptions('project-1').queryKey, {
+      items: [{ id: 'user-old', username: 'old-user' }],
+      isComplete: true,
+    })
+    queryClient.setQueryData(userDirectoryQueryOptions().queryKey, {
+      items: [{ id: 'user-old', username: 'old-directory-user' }],
+      isComplete: true,
+    })
+    queryClient.setQueryData(groupDirectoryQueryOptions().queryKey, {
+      items: [{ id: 'group-old', name: 'stale-group' }],
+      isComplete: true,
+    })
 
     let completed = false
     const resolution = resolveResponderEligibility(queryClient, 'project-1').then((eligibility) => {
@@ -115,7 +125,11 @@ describe('responderEligibilityQueries', () => {
     expect(completed).toBe(false)
     finishWhoCan?.({ data: { resources: [{ id: 'user-new', username: 'fresh-user' }], next: null }, error: undefined })
 
-    await expect(resolution).resolves.toMatchObject({ eligibleUsernames: new Set(['fresh-user']) })
+    await expect(resolution).resolves.toEqual({
+      eligibleUsernames: new Set(['fresh-user']),
+      knownUsernames: new Set(['fresh-directory-user']),
+      knownGroupNames: new Set(['fresh-group']),
+    })
     expect(mockGET).toHaveBeenCalledTimes(2)
   })
 })

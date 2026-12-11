@@ -22,12 +22,13 @@ export function useWhoCanProjectUsers({
   queryKeyPrefix,
 }: UseWhoCanProjectUsersParams) {
   const {
-    data: users = [],
+    data,
     isPending,
     isFetching,
     error,
     refetch,
   } = useQuery(whoCanProjectUsersQueryOptions({ projectId, action, resourceType, queryKeyPrefix }))
+  const users = data?.items ?? []
 
   const isPermissionDenied = error instanceof PermissionDeniedError
 

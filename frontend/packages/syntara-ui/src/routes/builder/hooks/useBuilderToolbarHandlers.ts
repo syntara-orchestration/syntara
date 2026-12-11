@@ -1,7 +1,7 @@
 import { ActivityTypeEnum } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReactFlowInstance } from '@xyflow/react'
-import { useCallback, type Dispatch } from 'react'
+import { useCallback, type Dispatch, type MutableRefObject } from 'react'
 
 import { workflowFetchClient } from '../../../client'
 import type { AlertMessage } from '../../../providers/alerts/AlertContext'
@@ -11,7 +11,10 @@ import { getErrorMessage } from '../../../utils/apiErrors'
 import { formatDateTime } from '../../../utils/dateUtils'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction } from '../builderReducer'
-import { resolveResponderEligibilityForActivities } from '../step-forms/responderEligibilityQueries'
+import {
+  resolveResponderEligibilityForRun,
+  type ResponderEligibilitySnapshot,
+} from '../step-forms/responderEligibilityQueries'
 import { DEFAULT_MAX_WAIT_SECONDS, fetchMaxWaitDuration } from '../step-forms/useMaxWaitDuration'
 import {
   countBlockingValidationErrors,
@@ -99,6 +102,7 @@ export type UseBuilderToolbarHandlersOptions = {
   handleSaveWorkflow: (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean>
   currentWorkflow: WorkflowDefinition | null
   projectId?: string | null
+  responderEligibilitySnapshotRef?: MutableRefObject<ResponderEligibilitySnapshot | null>
   loadedVersion: number | null
   loadedVersionName?: string | null
   loadedVersionCreatedAt?: string | null
@@ -124,6 +128,7 @@ export function useBuilderToolbarHandlers({
   handleSaveWorkflow,
   currentWorkflow,
   projectId,
+  responderEligibilitySnapshotRef,
   loadedVersion,
   loadedVersionName,
   loadedVersionCreatedAt,
@@ -191,10 +196,11 @@ export function useBuilderToolbarHandlers({
 
       // Check all other validation rules (dangling nodes, invalid connections, etc.)
       const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
-      const responderEligibility = await resolveResponderEligibilityForActivities(
+      const responderEligibility = await resolveResponderEligibilityForRun(
         queryClient,
         responderEligibilityProjectId,
-        activities
+        activities,
+        responderEligibilitySnapshotRef?.current
       )
       const validationResult = validateWorkflow(activities, edges, {
         triggers,
@@ -250,6 +256,7 @@ export function useBuilderToolbarHandlers({
       dispatch,
       currentWorkflow,
       projectId,
+      responderEligibilitySnapshotRef,
       queryClient,
       setLocation,
       loadedVersion,

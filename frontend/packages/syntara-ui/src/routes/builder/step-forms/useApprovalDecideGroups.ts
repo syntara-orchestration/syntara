@@ -11,7 +11,8 @@ import { groupDirectoryQueryOptions } from './responderEligibilityQueries'
  * validates group membership at decision time.
  */
 export function useApprovalDecideGroups() {
-  const { data: groups = [], isPending, error, refetch } = useQuery(groupDirectoryQueryOptions())
+  const { data, isPending, error, refetch } = useQuery(groupDirectoryQueryOptions())
+  const groups = data?.items ?? []
 
   return {
     groups,

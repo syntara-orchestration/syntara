@@ -6,6 +6,12 @@ export type ResponderEligibility = Readonly<{
   eligibleUsernames: ReadonlySet<string>
   knownUsernames: ReadonlySet<string>
   knownGroupNames: ReadonlySet<string>
+  /** A false flag means the corresponding source stopped at a pagination safety cap. */
+  completeness?: Readonly<{
+    eligibleUsernames: boolean
+    knownUsernames: boolean
+    knownGroupNames: boolean
+  }>
 }>
 
 export type ResponderIssueCounts = Readonly<{
@@ -34,22 +40,22 @@ export function hasLiteralFormPromptResponders(activities: readonly Activity[]):
 
     const users = readStringArray(activity.parameters.responder_users)
     const groups = readStringArray(activity.parameters.responder_groups)
-    return (
-      users.length + groups.length > 0 &&
-      !hasResponderTemplateExpression(users) &&
-      !hasResponderTemplateExpression(groups)
-    )
+    return [...users, ...groups].some((name) => name.length > 0 && !TEMPLATE_EXPRESSION_PATTERN.test(name))
   })
 }
 
 export function classifyResponderUser(name: string, eligibility: ResponderEligibility): ResponderIssue | undefined {
   if (TEMPLATE_EXPRESSION_PATTERN.test(name) || eligibility.eligibleUsernames.has(name)) return undefined
-  return eligibility.knownUsernames.has(name) ? 'cannot-respond' : 'removed'
+  if (eligibility.completeness?.knownUsernames !== false && !eligibility.knownUsernames.has(name)) return 'removed'
+  if (eligibility.completeness?.eligibleUsernames !== false && eligibility.knownUsernames.has(name)) {
+    return 'cannot-respond'
+  }
+  return undefined
 }
 
 export function classifyResponderGroup(name: string, eligibility: ResponderEligibility): ResponderIssue | undefined {
   if (TEMPLATE_EXPRESSION_PATTERN.test(name) || eligibility.knownGroupNames.has(name)) return undefined
-  return 'removed'
+  return eligibility.completeness?.knownGroupNames === false ? undefined : 'removed'
 }
 
 export function summarizeResponderIssues(
@@ -72,8 +78,15 @@ export function hasAnyEligibleResponder(
   eligibility: ResponderEligibility
 ): boolean {
   if (hasResponderTemplateExpression(users) || hasResponderTemplateExpression(groups)) return true
-  return (
-    users.some((user) => eligibility.eligibleUsernames.has(user)) ||
-    groups.some((group) => eligibility.knownGroupNames.has(group))
+  const hasEligibleOrPossiblyEligibleUser = users.some(
+    (user) =>
+      eligibility.eligibleUsernames.has(user) ||
+      (eligibility.completeness?.eligibleUsernames === false &&
+        (eligibility.knownUsernames.has(user) || eligibility.completeness.knownUsernames === false))
   )
+  const hasEligibleOrPossiblyEligibleGroup = groups.some(
+    (group) => eligibility.knownGroupNames.has(group) || eligibility.completeness?.knownGroupNames === false
+  )
+
+  return hasEligibleOrPossiblyEligibleUser || hasEligibleOrPossiblyEligibleGroup
 }

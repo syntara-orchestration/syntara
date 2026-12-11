@@ -1,4 +1,4 @@
-import { ActivityTypeEnum, TriggerTypeEnum, type Activity } from '@syntara/contracts'
+import { ActivityTypeEnum, EdgeHandleEnum, TriggerTypeEnum, type Activity } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook as baseRenderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
@@ -10,6 +10,7 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { expectStringContaining } from '../../../test/test-helpers'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction } from '../builderReducer'
+import type { ResponderEligibilitySnapshot } from '../step-forms/responderEligibilityQueries'
 
 import type { UseBuilderSaveWorkflowParams } from './useBuilderSaveWorkflow'
 import { useBuilderSaveWorkflow } from './useBuilderSaveWorkflow'
@@ -37,9 +38,8 @@ vi.mock('../step-forms/useMaxWaitDuration', () => ({
   fetchMaxWaitDuration: () => Promise.resolve(2_592_000),
 }))
 
-vi.mock('../step-forms/responderEligibilityQueries', () => ({
-  resolveResponderEligibility: (...args: unknown[]) => mockResolveResponderEligibility(...args),
-  resolveResponderEligibilityForActivities: (...args: unknown[]) => {
+vi.mock('../step-forms/responderEligibilityQueries', () => {
+  const resolveForActivities = (...args: unknown[]) => {
     const activities = args[2]
     const hasResponders =
       Array.isArray(activities) &&
@@ -66,8 +66,20 @@ vi.mock('../step-forms/responderEligibilityQueries', () => ({
         )
       })
     return args[1] && hasResponders ? mockResolveResponderEligibility(...args) : undefined
-  },
-}))
+  }
+
+  return {
+    resolveResponderEligibility: (...args: unknown[]) => mockResolveResponderEligibility(...args),
+    resolveResponderEligibilityForActivities: resolveForActivities,
+    resolveResponderEligibilityForRun: (...args: unknown[]) => {
+      const snapshot = args[3]
+      if (typeof snapshot === 'object' && snapshot !== null && 'eligibility' in snapshot) {
+        return Promise.resolve(snapshot.eligibility)
+      }
+      return resolveForActivities(...args.slice(0, 3))
+    },
+  }
+})
 
 vi.mock('./useWorkflowEngineDefaults', () => ({
   useWorkflowEngineDefaults: () => ({ defaults: { continueOnFailure: false }, isLoading: false }),
@@ -887,6 +899,7 @@ describe('useBuilderToolbarHandlers', () => {
                 responder_groups: [],
               },
             },
+            { type: ActivityTypeEnum.SCRIPT_PYTHON, id: 'task-1', name: 'After form', parameters: { code: 'pass' } },
           ] as Activity[],
         },
         triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER, id: 'trigger-1', parameters: {} }],
@@ -948,11 +961,21 @@ describe('useBuilderToolbarHandlers', () => {
                 responder_groups: [],
               },
             },
+            { type: ActivityTypeEnum.SCRIPT_PYTHON, id: 'task-1', name: 'After form', parameters: { code: 'pass' } },
           ] as Activity[],
         },
         triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER, id: 'trigger-1', parameters: {} }],
       })
-      const edges = [{ ...triggerToTaskEdge, source: 'trigger-0', target: 'form-1', id: 'trigger-0-form-1' }]
+      const edges = [
+        { ...triggerToTaskEdge, source: 'trigger-0', target: 'form-1', id: 'trigger-0-form-1' },
+        {
+          id: 'form-1-task-1',
+          source: 'form-1',
+          target: 'task-1',
+          sourceHandle: EdgeHandleEnum.SUBMITTED,
+          targetHandle: 'target',
+        },
+      ]
       vi.mocked(useWorkflowStore.getState).mockReturnValue({
         isDirty: true,
         projectId: 'project-1',
@@ -968,12 +991,14 @@ describe('useBuilderToolbarHandlers', () => {
         const onSuccessResult = args[1]?.onSuccess?.({} as UpdateResponse)
         if (onSuccessResult instanceof Promise) detachPromise(onSuccessResult)
       }) as MockedFunction<UpdateWorkflow>
+      const eligibilitySnapshotRef: { current: ResponderEligibilitySnapshot | null } = { current: null }
       const saveParams: UseBuilderSaveWorkflowParams = {
         currentWorkflow,
         workflowName: 'Survey workflow',
         workflowDescription: 'Collect a survey response',
         workflowId: 'wf-1',
         isNew: false,
+        responderEligibilitySnapshotRef: eligibilitySnapshotRef,
         selectedProject: { id: 'project-1' },
         workflowsListResources: [],
         queryClient: { invalidateQueries: vi.fn().mockResolvedValue(undefined) } as unknown as QueryClient,
@@ -1011,6 +1036,7 @@ describe('useBuilderToolbarHandlers', () => {
             executeWorkflow,
             dispatch,
             currentWorkflow,
+            responderEligibilitySnapshotRef: eligibilitySnapshotRef,
             handleSaveWorkflow,
           })
         )
@@ -1039,6 +1065,100 @@ describe('useBuilderToolbarHandlers', () => {
         ])
       )
       expect(executeWorkflow).not.toHaveBeenCalled()
+    })
+
+    it('reuses the eligibility snapshot from automatic Save for Run validation', async () => {
+      const executeWorkflow = vi.fn()
+      const eligibility = {
+        eligibleUsernames: new Set(['allowed-user']),
+        knownUsernames: new Set(['allowed-user']),
+        knownGroupNames: new Set<string>(),
+      }
+      mockResolveResponderEligibility.mockResolvedValue(eligibility)
+
+      const currentWorkflow = minimalWorkflow({
+        workflow: {
+          activities: [
+            {
+              type: ActivityTypeEnum.FORM_PROMPT,
+              id: 'form-1',
+              name: 'Survey',
+              parameters: {
+                form_definition: createEmptyFormDefinition(),
+                responder_users: ['allowed-user'],
+                responder_groups: [],
+              },
+            },
+            { type: ActivityTypeEnum.SCRIPT_PYTHON, id: 'task-1', name: 'After form', parameters: { code: 'pass' } },
+          ] as Activity[],
+        },
+        triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER, id: 'trigger-1', parameters: {} }],
+      })
+      const edges = [
+        { ...triggerToTaskEdge, source: 'trigger-0', target: 'form-1', id: 'trigger-0-form-1' },
+        {
+          id: 'form-1-task-1',
+          source: 'form-1',
+          target: 'task-1',
+          sourceHandle: EdgeHandleEnum.SUBMITTED,
+          targetHandle: 'target',
+        },
+      ]
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        isDirty: false,
+        projectId: 'project-1',
+        edges,
+        nodePositions: {},
+        currentWorkflow,
+        setValidationErrorCount: vi.fn(),
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
+
+      type UpdateWorkflow = UseBuilderSaveWorkflowParams['updateWorkflow']
+      type UpdateResponse = Parameters<NonNullable<NonNullable<Parameters<UpdateWorkflow>[1]>['onSuccess']>>[0]
+      const updateWorkflow = vi.fn((...args: Parameters<UpdateWorkflow>) => {
+        const onSuccessResult = args[1]?.onSuccess?.({} as UpdateResponse)
+        if (onSuccessResult instanceof Promise) detachPromise(onSuccessResult)
+      }) as MockedFunction<UpdateWorkflow>
+      const eligibilitySnapshotRef: { current: ResponderEligibilitySnapshot | null } = { current: null }
+      const saveParams: UseBuilderSaveWorkflowParams = {
+        currentWorkflow,
+        workflowName: 'Survey workflow',
+        workflowDescription: 'Collect a survey response',
+        workflowId: 'wf-1',
+        isNew: false,
+        projectId: 'project-1',
+        responderEligibilitySnapshotRef: eligibilitySnapshotRef,
+        selectedProject: { id: 'project-1' },
+        workflowsListResources: [],
+        queryClient: { invalidateQueries: vi.fn().mockResolvedValue(undefined) } as unknown as QueryClient,
+        setLocation: vi.fn(),
+        showSuccess: vi.fn(),
+        showWarning: vi.fn(),
+        showError: vi.fn(),
+        markClean: vi.fn(),
+        expectedVersion: null,
+        createWorkflow: vi.fn(),
+        updateWorkflow,
+      }
+
+      const { result } = renderHook(() => {
+        const save = useBuilderSaveWorkflow(saveParams)
+        return useBuilderToolbarHandlers(
+          buildOptions({
+            executeWorkflow,
+            currentWorkflow,
+            projectId: 'project-1',
+            responderEligibilitySnapshotRef: eligibilitySnapshotRef,
+            handleSaveWorkflow: save,
+          })
+        )
+      })
+
+      await result.current.handleRunWorkflow(undefined, 'trigger-0')
+
+      expect(updateWorkflow).toHaveBeenCalledOnce()
+      expect(mockResolveResponderEligibility).toHaveBeenCalledOnce()
+      expect(executeWorkflow).toHaveBeenCalledOnce()
     })
 
     it('does not execute when pre-run save is blocked by validation warnings', async () => {

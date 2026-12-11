@@ -34,11 +34,18 @@ export function useResponderEligibility(projectId?: string | null): UseResponder
 
   const eligibility = useMemo<ResponderEligibility | undefined>(() => {
     if (status !== 'ready') return undefined
-    return {
-      eligibleUsernames: new Set((submitUsersQuery.data ?? []).map((user) => user.username)),
-      knownUsernames: new Set((knownUsersQuery.data ?? []).map((user) => user.username)),
-      knownGroupNames: new Set((knownGroupsQuery.data ?? []).map((group) => group.name)),
+    const eligibility = {
+      eligibleUsernames: new Set((submitUsersQuery.data?.items ?? []).map((user) => user.username)),
+      knownUsernames: new Set((knownUsersQuery.data?.items ?? []).map((user) => user.username)),
+      knownGroupNames: new Set((knownGroupsQuery.data?.items ?? []).map((group) => group.name)),
     }
+    const completeness = {
+      eligibleUsernames: submitUsersQuery.data?.isComplete ?? true,
+      knownUsernames: knownUsersQuery.data?.isComplete ?? true,
+      knownGroupNames: knownGroupsQuery.data?.isComplete ?? true,
+    }
+
+    return Object.values(completeness).every(Boolean) ? eligibility : { ...eligibility, completeness }
   }, [status, submitUsersQuery.data, knownUsersQuery.data, knownGroupsQuery.data])
 
   return { status, eligibility }
