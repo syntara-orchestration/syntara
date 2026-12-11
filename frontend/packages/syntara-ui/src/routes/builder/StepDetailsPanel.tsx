@@ -136,6 +136,7 @@ function renderEditModeContent(params: {
   onClose: () => void
   onHeaderContentChange: (content: ReactNode | null) => void
   projectId?: string
+  projectName?: string | null
   validationErrors?: ValidationError[]
   onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
 }): ReactNode {
@@ -145,6 +146,7 @@ function renderEditModeContent(params: {
     onClose,
     onHeaderContentChange,
     projectId,
+    projectName,
     validationErrors,
     onFormDefinitionCommitted,
   } = params
@@ -174,6 +176,7 @@ function renderEditModeContent(params: {
         onClose={onClose}
         onHeaderContentChange={onHeaderContentChange}
         projectId={projectId}
+        projectName={projectName}
       />
     )
   }
@@ -275,6 +278,7 @@ type StepDetailsPanelProps = {
   onConnect?: (sourceId: string, targetId: string) => void
   onClose: () => void
   projectId?: string
+  projectName?: string | null
   onNavigateToStep?: (nodeId: string) => void
   onAddStep?: (sourceNodeId: string, sourceHandle?: string) => void
   docLink?: string
@@ -326,6 +330,7 @@ type RenderStepDetailsPanelContentParams = Pick<
   | 'executionId'
   | 'workflowId'
   | 'projectId'
+  | 'projectName'
   | 'onConnect'
   | 'onClose'
   | 'onStepAdded'
@@ -346,6 +351,7 @@ function renderStepDetailsPanelContent(params: RenderStepDetailsPanelContentPara
       sourceNodeId: params.sourceNodeId,
       replacementNodeId: params.replacementNodeId,
       projectId: params.projectId,
+      projectName: params.projectName,
       onConnect: params.onConnect,
       onClose: params.onClose,
       onStepAdded: params.onStepAdded,
@@ -364,6 +370,7 @@ function renderStepDetailsPanelContent(params: RenderStepDetailsPanelContentPara
         onClose: params.onClose,
         onHeaderContentChange: params.onHeaderContentChange,
         projectId: params.projectId,
+        projectName: params.projectName,
         validationErrors: params.validationErrors,
         onFormDefinitionCommitted: params.onFormDefinitionCommitted,
       })}
@@ -392,6 +399,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
     onConnect,
     onClose,
     projectId,
+    projectName,
     onNavigateToStep,
     onAddStep,
     onRunStep,
@@ -441,6 +449,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
     executionId,
     workflowId,
     projectId,
+    projectName,
     onConnect,
     onClose,
     onStepAdded,

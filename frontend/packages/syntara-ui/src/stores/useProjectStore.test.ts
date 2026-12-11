@@ -4,7 +4,7 @@ import { useProjectStore } from './useProjectStore'
 
 describe('useProjectStore', () => {
   afterEach(() => {
-    useProjectStore.setState({ selectedProjectId: null, favoriteProjectIds: [] })
+    useProjectStore.setState({ selectedProjectId: null, selectedProjectName: null, favoriteProjectIds: [] })
   })
 
   it('starts with null selectedProjectId', () => {
@@ -16,10 +16,18 @@ describe('useProjectStore', () => {
     expect(useProjectStore.getState().selectedProjectId).toBe('project-1')
   })
 
-  it('clears selectedProjectId when set to null', () => {
+  it('preserves the saved project name when the selected ID is set again without a name', () => {
+    useProjectStore.getState().setSelectedProjectId('project-1', 'Deployments')
     useProjectStore.getState().setSelectedProjectId('project-1')
+
+    expect(useProjectStore.getState().selectedProjectName).toBe('Deployments')
+  })
+
+  it('clears selectedProjectId when set to null', () => {
+    useProjectStore.getState().setSelectedProjectId('project-1', 'Deployments')
     useProjectStore.getState().setSelectedProjectId(null)
     expect(useProjectStore.getState().selectedProjectId).toBeNull()
+    expect(useProjectStore.getState().selectedProjectName).toBeNull()
   })
 
   it('replaces selectedProjectId when set to a new value', () => {

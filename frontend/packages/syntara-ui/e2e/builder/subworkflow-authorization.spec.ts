@@ -47,9 +47,9 @@ test('shows the execution-permission preview when the editor can read but cannot
       nodes: [
         {
           id: 'prepare_data',
-          type: 'script',
+          type: 'script_python',
           name: 'Prepare data',
-          parameters: { language: 'python', code: 'print(1)' },
+          parameters: { code: 'print(1)' },
         },
       ],
       edges: [{ from: 'parent_entry', to: 'prepare_data' }],
@@ -69,6 +69,7 @@ test('shows the execution-permission preview when the editor can read but cannot
         })
         return
       }
+      // Only the child execution-permission preview is denied; other authz checks stay allowed.
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -80,7 +81,12 @@ test('shows the execution-permission preview when the editor can read but cannot
       await route.continue()
     })
 
+    const projectsLoaded = app.waitForResponse((response) => {
+      const pathname = new URL(response.url()).pathname
+      return response.request().method() === 'GET' && pathname.endsWith('/projects') && response.ok()
+    })
     await app.goto(toAppUrl(`/workflow-builder/${parent.id}`))
+    await projectsLoaded
     await expect(app.getByText('Prepare data')).toBeVisible()
     await clickAddConnectedStep(app)
     await selectCategoryAndType(app, 'Action', 'Sub-workflow')
@@ -139,7 +145,7 @@ test('denied child read shows a config warning and hides nested outputs but keep
         },
       ],
       nodes: [
-        { id: 'produce', type: 'script', name: 'Produce version', parameters: { language: 'bash', code: 'echo 1' } },
+        { id: 'produce', type: 'script_bash', name: 'Produce version', parameters: { code: 'echo 1' } },
       ],
       edges: [{ from: 'child_entry', to: 'produce' }],
     })
@@ -159,9 +165,9 @@ test('denied child read shows a config warning and hides nested outputs but keep
         },
         {
           id: 'consume_child',
-          type: 'script',
+          type: 'script_python',
           name: 'Consume child outputs',
-          parameters: { language: 'python', code: 'print("consume")' },
+          parameters: { code: 'print("consume")' },
         },
       ],
       edges: [

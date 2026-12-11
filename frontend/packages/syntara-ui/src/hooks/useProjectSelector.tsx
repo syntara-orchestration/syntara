@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { accessClient } from '../routes/access/accessClient'
 import type { ProjectRead } from '../routes/access/types'
 import { useProjectStore } from '../stores/useProjectStore'
 
@@ -58,6 +59,32 @@ function resolveDisplayName(
   return selectedName ?? (projectId ? (storedName ?? undefined) : undefined)
 }
 
+function shouldLoadInitialProject(projectId: string | null | undefined, project: ProjectRead | null): boolean {
+  return Boolean(projectId && !project)
+}
+
+function resolveSelectedProjectDisplayName(params: {
+  initialProjectId: string | null | undefined
+  initialProject: ProjectRead | null
+  initialProjectName: string | undefined
+  selectedProject: ProjectRead | null
+  selectedProjectId: string | null
+  storedProjectName: string | null
+}): string | undefined {
+  const {
+    initialProjectId,
+    initialProject,
+    initialProjectName,
+    selectedProject,
+    selectedProjectId,
+    storedProjectName,
+  } = params
+  if (!initialProjectId) return resolveDisplayName(selectedProject?.name, selectedProjectId, storedProjectName)
+
+  const storedInitialProjectName = selectedProjectId === initialProjectId ? storedProjectName : null
+  return resolveDisplayName(initialProject?.name ?? initialProjectName, initialProjectId, storedInitialProjectName)
+}
+
 /**
  * Handles the favorite-star action on a project row. Extracted to module scope to keep
  * `useProjectSelector` under the cyclomatic-complexity limit.
@@ -96,6 +123,7 @@ type UseProjectSelectorOptions = {
 
 type UseProjectSelectorResult = {
   selectedProject: ProjectRead | null
+  selectedProjectDisplayName: string | null
   /**
    * The raw Zustand-persisted project ID. Unlike `selectedProject`, this never
    * becomes null just because the project is absent from the current typeahead
@@ -192,8 +220,10 @@ function useProjectSelectorSyncEffects({
   }, [initialProjectId, selectedProjectId, projects, setSelectedProjectId, isInitialPage, projectsQueryIsFetching])
 
   useEffect(() => {
-    if (selectedProject?.name) syncName(selectedProject.name)
-  }, [selectedProject, syncName])
+    if (selectedProject?.name && (!initialProjectId || selectedProject.id === initialProjectId)) {
+      syncName(selectedProject.name)
+    }
+  }, [initialProjectId, selectedProject, syncName])
 }
 /* eslint-enable reactYouMightNotNeedAnEffect/no-event-handler, reactYouMightNotNeedAnEffect/no-pass-data-to-parent */
 
@@ -242,6 +272,16 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     () => (selectedProjectId ? (projects.find((p) => p.id === selectedProjectId) ?? null) : null),
     [selectedProjectId, projects]
   )
+  const initialProject = useMemo(
+    () => (initialProjectId ? (projects.find((project) => project.id === initialProjectId) ?? null) : null),
+    [initialProjectId, projects]
+  )
+  const initialProjectQuery = accessClient.useQuery(
+    'get',
+    '/projects/{project_id}',
+    { params: { path: { project_id: initialProjectId ?? '' } } },
+    { enabled: shouldLoadInitialProject(initialProjectId, initialProject), retry: false }
+  )
 
   useProjectSelectorSyncEffects({
     initialProjectId,
@@ -255,7 +295,14 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     syncName,
   })
 
-  const name = resolveDisplayName(selectedProject?.name, selectedProjectId, storedProjectName)
+  const name = resolveSelectedProjectDisplayName({
+    initialProjectId,
+    initialProject,
+    initialProjectName: initialProjectQuery.data?.name,
+    selectedProject,
+    selectedProjectId,
+    storedProjectName,
+  })
   const toggleLabel = resolveToggleLabel(name, requireProject)
   const isFilterFetching = !!debouncedFilter && projectsQuery.isFetching
   const noResults = projects.length === 0 && !!debouncedFilter && !projectsQuery.isPending
@@ -345,6 +392,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
 
   return {
     selectedProject,
+    selectedProjectDisplayName: name ?? null,
     selectedProjectId,
     stableProjectId,
     isAllProjects,
