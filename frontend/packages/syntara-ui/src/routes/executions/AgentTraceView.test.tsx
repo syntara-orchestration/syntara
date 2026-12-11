@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { loadShikiService } from '../../components/details/shiki-service-loader'
+
 import type { AgentTrace } from './agentTraceTypes'
 import { extractAgentTrace } from './agentTraceTypes'
 import { AgentTraceView } from './AgentTraceView'
@@ -185,13 +187,12 @@ describe('AgentTraceView', () => {
       },
     })
 
+    // Preload Shiki so the code block renders synchronously while axe scans it.
+    const shikiService = await loadShikiService()
+    await shikiService.preloadShiki('json')
+
     const { container } = render(<AgentTraceView agentTrace={trace} />)
-    await waitFor(() => {
-      const code = screen.getByRole('code')
-      expect(code).toHaveTextContent('"incident_id": "INC-4520"')
-      // Wait for lazy Shiki highlighting before axe runs and the component unmounts.
-      expect(code.querySelector('mark[style*="color"]')).toBeInTheDocument()
-    })
+    await waitFor(() => expect(screen.getByRole('code')).toHaveTextContent('"incident_id": "INC-4520"'))
     const results = await axe(container)
     expect(results).toHaveNoViolations()
   })
