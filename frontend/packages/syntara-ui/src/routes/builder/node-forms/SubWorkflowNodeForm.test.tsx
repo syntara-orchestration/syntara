@@ -485,6 +485,7 @@ describe('SubWorkflowNodeForm', () => {
     const { container } = renderForm({
       initialData: { name: 'Call child', workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' },
       onSubmit,
+      projectName: 'Deployments',
     })
 
     expect(await screen.findByText(projectPermissionAlertTitle)).toBeInTheDocument()
@@ -535,7 +536,10 @@ describe('SubWorkflowNodeForm', () => {
   it('uses generic project wording when the selected project display name is unavailable', async () => {
     mocks.useCanI.mockReturnValue({ allowed: false, isChecking: false, isError: false })
     useProjectStore.setState({ selectedProjectId: 'another-project', selectedProjectName: 'Another project' })
-    renderForm({ initialData: { workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' } })
+    renderForm({
+      initialData: { workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' },
+      projectName: null,
+    })
 
     expect(await screen.findByText(genericProjectPermissionAlertTitle)).toBeInTheDocument()
   })

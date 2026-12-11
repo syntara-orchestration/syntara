@@ -69,6 +69,7 @@ test('shows the execution-permission preview when the editor can read but cannot
         })
         return
       }
+      // Only the child execution-permission preview is denied; other authz checks stay allowed.
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -80,7 +81,12 @@ test('shows the execution-permission preview when the editor can read but cannot
       await route.continue()
     })
 
+    const projectsLoaded = app.waitForResponse((response) => {
+      const pathname = new URL(response.url()).pathname
+      return response.request().method() === 'GET' && pathname.endsWith('/projects') && response.ok()
+    })
     await app.goto(toAppUrl(`/workflow-builder/${parent.id}`))
+    await projectsLoaded
     await expect(app.getByText('Prepare data')).toBeVisible()
     await clickAddConnectedStep(app)
     await selectCategoryAndType(app, 'Action', 'Sub-workflow')

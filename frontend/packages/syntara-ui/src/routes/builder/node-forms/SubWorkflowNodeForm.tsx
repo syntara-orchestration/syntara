@@ -5,7 +5,6 @@ import { Controller, FormProvider, useForm, useWatch, type UseFormReturn } from 
 import { z } from 'zod'
 
 import { useCanI } from '../../../hooks/useCanI'
-import { useProjectStore } from '../../../stores/useProjectStore'
 import { detachPromise } from '../../../utils/detachPromise'
 import { NodeEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/useNodeEditorAutoSubmit'
 import type { BaseNodeFormProps } from '../registry/NodeRegistry'
@@ -404,6 +403,7 @@ export function SubWorkflowNodeForm({
   initialData,
   onHeaderContentChange,
   projectId,
+  projectName,
 }: BaseNodeFormProps<SubWorkflowFormData>) {
   const isVersionView = useIsVersionView()
   const methods = useForm<SubWorkflowFormValues>({
@@ -422,9 +422,6 @@ export function SubWorkflowNodeForm({
   const workflowId = useWatch({ control, name: 'workflow_id' })
   const triggerNodeId = useWatch({ control, name: 'trigger_node_id' })
   const freeformJson = useWatch({ control, name: 'input_mapping_json' })
-  const projectName = useProjectStore((state) =>
-    state.selectedProjectId === projectId ? state.selectedProjectName : null
-  )
   const invocation = useChildWorkflowSelector({
     projectId: normalizeProjectId(projectId),
     selectedWorkflowId: normalizeWorkflowId(workflowId),
@@ -494,7 +491,7 @@ export function SubWorkflowNodeForm({
       <ChildExecutionPermissionPreview
         workflowId={workflowId}
         projectId={projectId}
-        projectName={projectName}
+        projectName={projectName ?? null}
         isVersionView={isVersionView}
         selectedSchemaError={invocation.selectedSchemaError}
         hasEligibleTrigger={

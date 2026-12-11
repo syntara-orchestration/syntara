@@ -88,7 +88,7 @@ export function BuilderContent(props: BuilderContentProps) {
     review: OutputContractReview
     options?: SaveOptions
   } | null>(null)
-  const { selectedProject, stableProjectId, ProjectSelector } = useProjectSelector({
+  const { selectedProject, selectedProjectDisplayName, stableProjectId, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
     initialProjectId: isNew ? undefined : (workflow?.project_id ?? undefined),
     hasValidationError: saveAttemptedWithoutProject,
@@ -825,6 +825,7 @@ export function BuilderContent(props: BuilderContentProps) {
                       onNavigateToNode={handleNavigateToNode}
                       onAddStep={handleAddStepFromPanel}
                       projectId={builderProjectId}
+                      projectName={selectedProjectDisplayName}
                       workflowMetadata={workflowMetadata}
                       onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
                     />

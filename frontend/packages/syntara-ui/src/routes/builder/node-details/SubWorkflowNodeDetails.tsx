@@ -13,6 +13,7 @@ type SubWorkflowNodeDetailsProps = {
   onClose: () => void
   onHeaderContentChange: (content: ReactNode | null) => void
   projectId?: string
+  projectName?: string | null
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -38,6 +39,7 @@ export function SubWorkflowNodeDetails({
   onClose,
   onHeaderContentChange,
   projectId,
+  projectName,
 }: Readonly<SubWorkflowNodeDetailsProps>) {
   const { showError } = useAlerts()
   const { updateActivity } = useWorkflowStoreActions()
@@ -71,6 +73,7 @@ export function SubWorkflowNodeDetails({
       initialData={buildInitialData(taskData)}
       onHeaderContentChange={onHeaderContentChange}
       projectId={projectId}
+      projectName={projectName}
     />
   )
 }
