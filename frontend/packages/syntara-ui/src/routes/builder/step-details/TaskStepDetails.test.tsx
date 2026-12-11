@@ -545,7 +545,7 @@ describe('TaskStepDetails Component', () => {
 
     renderTaskStepDetails(taskData, 'task-aap')
 
-    await user.click(screen.getByTestId('aap-submit-disable-input-vars-button'))
+    await user.click(screen.getByRole('button', { name: 'Disable input variables after re-enabling picker mode' }))
 
     expect(mockShowError).not.toHaveBeenCalled()
     expect(mockUpdateActivity).toHaveBeenCalledWith('task-aap', expect.objectContaining({ name: 'Updated AAP Task' }))
@@ -564,7 +564,7 @@ describe('TaskStepDetails Component', () => {
 
     renderTaskStepDetails(taskData, 'task-aap')
 
-    await user.click(screen.getByTestId('aap-submit-missing-template-button'))
+    await user.click(screen.getByRole('button', { name: 'Submit without job template id or name' }))
 
     expect(mockUpdateActivity).not.toHaveBeenCalled()
     expect(mockShowError).toHaveBeenCalledWith({

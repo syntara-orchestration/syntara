@@ -240,6 +240,49 @@ describe('useAAPBrowser', () => {
     expect(result.current.loadingTemplateDetail).toBe(false) // isPending=false from mock
   })
 
+  it('selects job template by name when template id is not provided', async () => {
+    mockUseQuery.mockImplementation((_method: string, path: string) => {
+      if (path === '/proxies/aap/job_templates') {
+        return {
+          data: { results: [{ id: 10, name: 'Deploy App', organization_name: 'Default' }] },
+          isPending: false,
+          isError: false,
+          error: null,
+          refetch: mockRefetch,
+        }
+      }
+
+      if (path === '/proxies/aap/job_templates/{job_template_id}') {
+        return {
+          data: { id: 10, name: 'Deploy App', ask_variables_on_launch: true },
+          isPending: false,
+          isError: false,
+          error: null,
+          refetch: mockRefetch,
+        }
+      }
+
+      return {
+        data: undefined,
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: mockRefetch,
+      }
+    })
+
+    const { result } = renderHook(() =>
+      useAAPBrowser('test-credential-id', {
+        organization: 'Default',
+        jobTemplateName: 'Deploy App',
+      })
+    )
+
+    await waitFor(() => {
+      expect(result.current.templateDetail?.id).toBe(10)
+    })
+  })
+
   it('loadingTemplateDetail is false when no template is selected', () => {
     mockUseQuery.mockReturnValue({
       data: undefined,

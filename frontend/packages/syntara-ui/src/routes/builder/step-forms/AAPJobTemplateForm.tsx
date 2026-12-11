@@ -60,6 +60,7 @@ function AAPFormFields({
     {
       organization: initialData?.organization_name,
       jobTemplateId: initialData?.job_template_id,
+      jobTemplateName: initialData?.job_template_id == null ? initialData?.job_template_name : undefined,
     },
     undefined,
     selectedIntegrationId

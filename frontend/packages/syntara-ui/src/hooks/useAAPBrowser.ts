@@ -1,5 +1,5 @@
 import type { AAPAPI } from '@syntara/contracts'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { aapClient } from '../client'
 import { detachPromise } from '../utils/detachPromise'
@@ -49,6 +49,9 @@ export type AAPBrowserInitialState = {
   readonly templateId?: number
   /** @deprecated Use templateId instead */
   readonly jobTemplateId?: number
+  readonly templateName?: string
+  /** @deprecated Use templateName instead */
+  readonly jobTemplateName?: string
 }
 
 /** AAP Controller defaults to page_size=25; request more to populate full dropdowns */
@@ -356,6 +359,45 @@ export function useAAPBrowser(
 
   const queries = useAAPQueries({ state, isActive, credentialId, templateType, integrationId })
   const actions = useAAPActions(setState)
+  const results = useAAPBrowserResults(queries, isActive, state.selectedTemplateId, templateType)
+
+  const templateNameToResolve = initialState?.templateName ?? initialState?.jobTemplateName
+  const resolvedTemplateByNameRef = useRef(state.selectedTemplateId != null)
+
+  useEffect(() => {
+    if (resolvedTemplateByNameRef.current || state.selectedTemplateId != null) {
+      resolvedTemplateByNameRef.current = true
+      return
+    }
+    if (!templateNameToResolve || !isActive || results.loadingTemplates) {
+      return
+    }
+
+    const templates = templateType === 'job' ? results.jobTemplates : results.workflowTemplates
+    const organization = state.selectedOrg || initialState?.organization
+    const match =
+      templates.find(
+        (template) =>
+          template.name === templateNameToResolve &&
+          (!organization || !('organization_name' in template) || template.organization_name === organization)
+      ) ?? templates.find((template) => template.name === templateNameToResolve)
+
+    if (match) {
+      resolvedTemplateByNameRef.current = true
+      actions.selectTemplate(match.id)
+    }
+  }, [
+    actions,
+    initialState?.organization,
+    isActive,
+    results.jobTemplates,
+    results.loadingTemplates,
+    results.workflowTemplates,
+    state.selectedOrg,
+    state.selectedTemplateId,
+    templateNameToResolve,
+    templateType,
+  ])
 
   const retryAll = useCallback(() => {
     const allQueries = [
@@ -384,7 +426,7 @@ export function useAAPBrowser(
   ])
 
   return {
-    ...useAAPBrowserResults(queries, isActive, state.selectedTemplateId, templateType),
+    ...results,
     selectedOrg: state.selectedOrg,
     ...actions,
     retryAll,
