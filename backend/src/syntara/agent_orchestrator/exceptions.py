@@ -76,6 +76,15 @@ class CredentialResolutionError(AgentOrchestratorError):
     """
 
 
+class LLMResponseTooLargeError(AgentOrchestratorError):
+    """Raised when a streamed model response exceeds the configured byte limit."""
+
+    def __init__(self, max_bytes: int) -> None:
+        """Initialize the error with the configured response-size limit."""
+        self.max_bytes = max_bytes
+        super().__init__(f"LLM response too large: exceeded the configured response size limit of {max_bytes} bytes")
+
+
 class EmptyLLMResponseError(AgentOrchestratorError, RetryableError):
     """Raised when the LLM returns an empty response with no tool calls.
 
