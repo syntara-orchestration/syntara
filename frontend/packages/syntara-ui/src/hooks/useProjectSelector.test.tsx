@@ -510,6 +510,24 @@ describe('useProjectSelector', () => {
       expect(screen.getByText(projectSelectorUx.togglePrefixLabel)).toBeInTheDocument()
     })
 
+    it('omits the in-toggle Project: prefix when hideTogglePrefixLabel is set', () => {
+      renderSelector({ hideTogglePrefixLabel: true })
+      expect(screen.queryByText(projectSelectorUx.togglePrefixLabel)).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Project' })).toBeInTheDocument()
+    })
+
+    it('does not focus or open when the selector is disabled', async () => {
+      const user = userEvent.setup()
+      renderSelector({ isDisabled: true })
+
+      const input = screen.getByRole('textbox', { name: 'Project' })
+      expect(input).toBeDisabled()
+
+      await user.click(input)
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(input).not.toHaveFocus()
+    })
+
     it('shows "All projects" in toggle when no project selected', () => {
       renderSelector()
 
@@ -542,6 +560,19 @@ describe('useProjectSelector', () => {
       expect(screen.getByRole('option', { name: /Beta/i })).toBeInTheDocument()
       expect(screen.getByText('Second project')).toBeInTheDocument()
       expect(screen.getByRole('option', { name: 'Create project' })).toBeInTheDocument()
+    })
+
+    it('opens from the focused typeahead with Enter and moves into options with ArrowDown', async () => {
+      const user = userEvent.setup()
+      renderSelector()
+
+      const input = screen.getByRole('textbox', { name: 'Project' })
+      input.focus()
+      await user.keyboard('{Enter}')
+      expect(screen.getByRole('option', { name: /All projects/i })).toBeInTheDocument()
+
+      await user.keyboard('{ArrowDown}')
+      expect(screen.getByRole('option', { name: /All projects/i })).toHaveFocus()
     })
 
     it('hides "All projects" option when requireProject is true', async () => {

@@ -79,3 +79,24 @@ export function handleTypeaheadChange({
   updateFilter(val)
   if (!isOpen) setIsOpen(true)
 }
+
+/**
+ * Moves focus from the typeahead input into the open PatternFly Select menu so
+ * ArrowUp/ArrowDown can walk options (PF skips this for `variant="typeahead"`).
+ */
+export function focusOpenTypeaheadMenuOption(key: 'ArrowDown' | 'ArrowUp'): void {
+  const menus = Array.from(document.querySelectorAll<HTMLElement>('[role="listbox"]'))
+  const menu =
+    menus.find((el) => {
+      const style = window.getComputedStyle(el)
+      return style.display !== 'none' && style.visibility !== 'hidden'
+    }) ?? menus.at(-1)
+  if (!menu) return
+
+  const focusableElements = Array.from(menu.querySelectorAll<HTMLElement>('li'))
+    .map((li) => li.querySelector<HTMLElement>('button:not(:disabled), a:not([aria-disabled="true"])'))
+    .filter((el): el is HTMLElement => el !== null)
+
+  const target = key === 'ArrowDown' ? focusableElements[0] : focusableElements.at(-1)
+  target?.focus()
+}
