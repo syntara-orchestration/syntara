@@ -12,6 +12,7 @@ failure/cancellation. The parent execution must exist: an unknown parent is a
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -64,6 +65,7 @@ async def _create_execution(
     wf_id: UUID,
     ver_id: UUID,
     status: ExecutionStatus = ExecutionStatus.COMPLETED,
+    completed_at: datetime | None = None,
     parent_execution_id: str | None = None,
     parent_node_id: str | None = None,
 ) -> UUID:
@@ -88,6 +90,7 @@ async def _create_execution(
             project_id=project_id,
             temporal_workflow_id=f"tmp-{exec_id.hex[:8]}",
             status=status,
+            completed_at=completed_at,
             created_by=created_by,
             updated_by=created_by,
             execution_metadata=metadata,
@@ -211,7 +214,8 @@ async def test_children_returned_regardless_of_status(
     parent_id = await _create_execution(
         test_db_session, created_by=test_user.id, project_id=test_project_id, wf_id=wf_id, ver_id=ver_id
     )
-    for status in (ExecutionStatus.RUNNING, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED):
+    statuses = (ExecutionStatus.RUNNING, ExecutionStatus.COMPLETED, ExecutionStatus.FAILED, ExecutionStatus.CANCELLED)
+    for status in statuses:
         await _create_execution(
             test_db_session,
             created_by=test_user.id,
@@ -219,6 +223,7 @@ async def test_children_returned_regardless_of_status(
             wf_id=wf_id,
             ver_id=ver_id,
             status=status,
+            completed_at=None if status == ExecutionStatus.RUNNING else datetime.now(UTC) + timedelta(seconds=5),
             parent_execution_id=str(parent_id),
             parent_node_id="sub_wf_node",
         )
@@ -228,9 +233,18 @@ async def test_children_returned_regardless_of_status(
 
     assert {e.status for e in result.resources} == {
         ExecutionStatus.RUNNING,
+        ExecutionStatus.COMPLETED,
         ExecutionStatus.FAILED,
         ExecutionStatus.CANCELLED,
     }
+    assert all(execution.created_at is not None for execution in result.resources)
+    for execution in result.resources:
+        assert execution.execution_metadata == {
+            "trigger_type": "subworkflow_trigger",
+            "parent_execution_id": str(parent_id),
+            "parent_node_id": "sub_wf_node",
+        }
+        assert (execution.completed_at is None) == (execution.status == ExecutionStatus.RUNNING)
 
 
 @pytest.mark.integration
