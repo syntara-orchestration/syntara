@@ -19,8 +19,10 @@ Reference Mode coverage map:
   real-database setup-resolution tests in ``test_sub_workflow_version_resolution.py``.
 - Child failure, continue-on-failure, cancellation, and no Sub-workflow retry:
   ``TestSubWorkflowChildFailure`` and ``TestSubWorkflowCancellation``.
-- Unbounded synchronous waiting beyond the default activity timeout and child
-  activity timeout behavior: ``TestSubWorkflowTimeouts``.
+- Unbounded synchronous waiting beyond the default activity timeout:
+  ``TestSubWorkflowTimeouts.test_parent_waits_for_child_past_default_activity_timeout``.
+- Child activity timeout propagation: ``TestSubWorkflowTimeouts``; specifically
+  ``test_child_activity_timeout_is_reported_through_parent``.
 - Retryable child activities retry within one child execution:
   ``test_child_activity_retry_does_not_retry_subworkflow_invocation``.
 - Parent/child history lookup and status/lineage visibility:
@@ -1582,7 +1584,7 @@ class TestSubWorkflowLifecycle:
         ):
             parent_handle = await _start_parent_workflow(
                 temporal_env,
-                _parent_workflow_def_child_failure_with_downstream(),
+                _parent_workflow_with_child_and_downstream(continue_on_failure=False),
                 workflow_name="sub-wf-parent-waits-for-child",
                 execution_id=parent_execution_id,
                 workflow_metadata=_parent_workflow_metadata(parent_execution_id),
@@ -2935,6 +2937,8 @@ class TestSubWorkflowTimeouts:
         )
         activities = [*activities, _test_wait_activity, _test_complete_wait]
         parent_definition = _parent_workflow_with_child_and_downstream(continue_on_failure=False)
+        sub_workflow_node = next(node for node in parent_definition["nodes"] if node["id"] == "sub_wf_node")
+        sub_workflow_node["settings"]["timeout"] = 1
         downstream = next(node for node in parent_definition["nodes"] if node["id"] == "downstream_script")
         downstream["parameters"]["code"] = "echo downstream-ran"
         async with Worker(
