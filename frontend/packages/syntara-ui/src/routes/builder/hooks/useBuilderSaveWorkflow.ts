@@ -33,6 +33,14 @@ function getStoredWorkflowResponderEligibilityPromise(
   return resolveResponderEligibilityForActivities(queryClient, effectiveProjectId, activities)
 }
 
+function updateResponderEligibilitySnapshot(
+  snapshotRef: MutableRefObject<ResponderEligibilitySnapshot | null> | undefined,
+  eligibility: ResponderEligibility | undefined
+): void {
+  if (!snapshotRef) return
+  snapshotRef.current = eligibility ? { eligibility } : null
+}
+
 function getCleanedNodes(data: SaveResponseData | undefined): CleanedNode[] | undefined {
   if (!data || !('version' in data) || !data.version?.workflow_definition) return undefined
   const nodes = data.version.workflow_definition.nodes as CleanedNode[] | undefined
@@ -419,11 +427,7 @@ export function useBuilderSaveWorkflow(
         projectId,
         currentWorkflow
       )
-      if (responderEligibilitySnapshotRef) {
-        responderEligibilitySnapshotRef.current = responderEligibilityRef.current
-          ? { eligibility: responderEligibilityRef.current }
-          : null
-      }
+      updateResponderEligibilitySnapshot(responderEligibilitySnapshotRef, responderEligibilityRef.current)
 
       const nameToSave =
         isNew && workflowName === DEFAULT_WORKFLOW_NAME && workflowsListResources

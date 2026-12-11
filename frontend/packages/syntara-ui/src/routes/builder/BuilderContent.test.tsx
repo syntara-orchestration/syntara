@@ -874,8 +874,8 @@ describe('BuilderContent', () => {
       const user = userEvent.setup()
       const accessPost = vi.spyOn(accessFetchClient, 'POST')
       accessPost
-        .mockResolvedValueOnce({ data: undefined, error: { code: 'AUTHORIZATION_DENIED' } } as never)
-        .mockResolvedValue({ data: { resources: [], next: null }, error: undefined } as never)
+        .mockResolvedValueOnce({ data: undefined, error: { code: 'AUTHORIZATION_DENIED' } })
+        .mockResolvedValue({ data: { resources: [], next: null }, error: undefined })
       vi.mocked(usersFetchClient.GET).mockImplementation((path) =>
         Promise.resolve(
           path === '/users/directory'
@@ -885,7 +885,7 @@ describe('BuilderContent', () => {
                 response: new Response(),
               }
             : { data: { resources: [], next: null }, error: undefined, response: new Response() }
-        ) as never
+        )
       )
 
       const mockExecuteMutate = vi.fn()
@@ -908,16 +908,13 @@ describe('BuilderContent', () => {
       await user.click(screen.getByRole('button', { name: 'Run now' }))
 
       await waitFor(() => expect(accessPost).toHaveBeenCalledTimes(2))
-      expect(accessPost).toHaveBeenLastCalledWith(
-        '/authz/who_can',
-        expect.objectContaining({
-          body: expect.objectContaining({
-            action: 'submit',
-            resource_type: 'form_prompt',
-            resource_project: expectedProjectId,
-          }),
-        })
-      )
+      const [endpoint, request] = accessPost.mock.calls[1] ?? []
+      expect(endpoint).toBe('/authz/who_can')
+      expect(request?.body).toMatchObject({
+        action: 'submit',
+        resource_type: 'form_prompt',
+        resource_project: expectedProjectId,
+      })
       expect(await screen.findByText(/None of the assigned responders can respond/)).toBeInTheDocument()
       expect(mockExecuteMutate).not.toHaveBeenCalled()
     })
