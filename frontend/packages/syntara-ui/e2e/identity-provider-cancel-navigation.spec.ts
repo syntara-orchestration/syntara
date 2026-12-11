@@ -1,5 +1,6 @@
 import { test, expect, type Page, toAppUrl } from './fixtures'
 import { gotoAddOidcProviderWizard } from './helpers/identity-providers'
+import { clickOpensNewTab } from './helpers/modified-click-new-tab'
 import { buildUniqueName } from './helpers/workflows'
 
 const AUTHENTICATION_URL = '/system-administration/authentication'
@@ -35,9 +36,7 @@ test.describe('Add OIDC provider Cancel navigation', () => {
     const cancelLink = app.getByRole('link', { name: 'Cancel', exact: true })
     await expect(cancelLink).toHaveAttribute('href', AUTHENTICATION_URL)
 
-    const openedPagePromise = app.context().waitForEvent('page')
-    await cancelLink.click({ modifiers: ['ControlOrMeta'] })
-    const authenticationPage = await openedPagePromise
+    const authenticationPage = await clickOpensNewTab(app, cancelLink)
 
     await expect(authenticationPage).toHaveURL(toAppUrl(AUTHENTICATION_URL))
     await expect(authenticationPage.getByRole('heading', { level: 1, name: 'Identity Providers' })).toBeVisible()

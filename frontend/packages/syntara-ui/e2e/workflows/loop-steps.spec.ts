@@ -11,7 +11,7 @@
  */
 
 import { EXPRESSION_MODE_LABELS } from '../../src/components/expressions/expressionBuilderLabels'
-import { test, expect } from '../fixtures'
+import { test, expect, type Page } from '../fixtures'
 import { openAddStepPanel, selectCategoryAndStepType } from '../helpers/v2-steps'
 import {
   addChildScriptToLoopStep,
@@ -34,6 +34,15 @@ import {
 } from '../helpers/workflows'
 
 test.describe('Loop Step Configuration [UI-16]', () => {
+  async function expectLoopEdgesRendered(app: Page) {
+    await expect
+      .poll(async () => app.locator('svg g.react-flow__edge path').count(), {
+        timeout: 15_000,
+        intervals: [250, 500, 1_000],
+      })
+      .toBeGreaterThanOrEqual(2)
+  }
+
   test('adds Loop (While) step with condition', async ({ app }) => {
     const workflowName = buildUniqueName('e2e-loop-while')
 
@@ -265,8 +274,7 @@ test.describe('Loop Step Configuration [UI-16]', () => {
       await waitForUIReady(app)
       await triggerLayout(app)
 
-      const edgePathCountBeforeSave = await app.locator('svg g.react-flow__edge path').count()
-      expect(edgePathCountBeforeSave).toBeGreaterThanOrEqual(2)
+      await expectLoopEdgesRendered(app)
 
       await saveWorkflow(app, workflowName)
       const workflowId = app.url().match(/workflow-builder\/([^/?]+)/)?.[1]
@@ -276,6 +284,8 @@ test.describe('Loop Step Configuration [UI-16]', () => {
       await verifyStepVisible(app, 'Loop header')
       await verifyStepVisible(app, 'Loop body')
       await triggerLayout(app)
+
+      await expectLoopEdgesRendered(app)
 
       const edgePaths = await app.evaluate(() =>
         [...document.querySelectorAll('svg g.react-flow__edge path')]
