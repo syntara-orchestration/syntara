@@ -14,8 +14,8 @@ import { hasNonEmptyInputSchema } from '../builder/utils/triggerReferenceCheck'
 import { ImportWorkflowDialog } from './ImportWorkflowDialog'
 import { resolveWorkflowRunTrigger, type WorkflowRunTrigger } from './resolveWorkflowRunTrigger'
 import { WorkflowDeleteDialog } from './WorkflowDeleteDialog'
-import { getWorkflowRunTriggerDetailsErrorMessage } from './workflowRunTriggerDetailsError'
 import { WorkflowPublishDialog } from './WorkflowPublishDialog'
+import { getWorkflowRunTriggerDetailsErrorMessage } from './workflowRunTriggerDetailsError'
 
 type Workflow = WorkflowAPI.components['schemas']['WorkflowRead']
 

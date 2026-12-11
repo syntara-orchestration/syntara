@@ -10,7 +10,7 @@ describe('getStepOutputChoices', () => {
         {
           id: 'deploy',
           name: 'Deploy',
-          type: ActivityTypeEnum.SCRIPT,
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
           output_schema: [
             {
               name: 'release',
@@ -23,7 +23,7 @@ describe('getStepOutputChoices', () => {
         {
           id: 'other-branch',
           name: 'Other branch',
-          type: ActivityTypeEnum.SCRIPT,
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
           output_schema: [{ name: 'ignored', type: 'string', description: 'Not reachable' }],
         },
       ],
@@ -45,8 +45,8 @@ describe('getStepOutputChoices', () => {
   it('uses a trigger-index fallback and the node output schema when no declared fields are usable', () => {
     const choices = getStepOutputChoices(
       [
-        { id: 'script-step', type: ActivityTypeEnum.SCRIPT, output_schema: [{ name: 3 }] },
-        { id: 'unnamed-step', type: ActivityTypeEnum.SCRIPT, name: '', output_schema: [] },
+        { id: 'script-step', type: ActivityTypeEnum.SCRIPT_PYTHON, output_schema: [{ name: 3 }] },
+        { id: 'unnamed-step', type: ActivityTypeEnum.SCRIPT_PYTHON, name: '', output_schema: [] },
       ],
       [
         { source: 'trigger-4', target: 'script-step' },

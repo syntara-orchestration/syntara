@@ -44,7 +44,7 @@ export function TriggerStepComponent(props: NodeProps<TriggerNode>) {
     metadata = stepMetadata.edaTrigger
     iconId = 'trigger-eda'
   } else if (isSubworkflow) {
-    metadata = nodeMetadata.subWorkflowTrigger
+    metadata = stepMetadata.subWorkflowTrigger
     iconId = 'trigger-subworkflow'
   }
   const iconColor = getStepTypeColor(FlowNodeType.TRIGGER)

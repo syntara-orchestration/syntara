@@ -54,7 +54,21 @@ function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): V
     executedVersionNumbers: new Map(),
     onEditVersion: vi.fn(),
     onDuplicateVersion: vi.fn(),
-    publishDialog: { isOpen: false, onClose: vi.fn(), onPublish: vi.fn() },
+    publishDialog: {
+      isOpen: false,
+      isPublishing: false,
+      isCheckingContractChanges: false,
+      isPublishDisabled: false,
+      hasContractReviewError: false,
+      onRetryContractReview: vi.fn(),
+      breakingChanges: [],
+      contractChanges: [],
+      parentWorkflows: [],
+      onConfirmContractChanges: vi.fn(),
+      onCancelBreakingChanges: vi.fn(),
+      onClose: vi.fn(),
+      onPublish: vi.fn(),
+    },
     saveBeforeViewDialog: {
       isOpen: false,
       onSave: vi.fn().mockResolvedValue(true),
@@ -120,7 +134,21 @@ describe('VersionHistorySidePanel', () => {
 
   it('renders PublishWorkflowDialog when publishDialog is open', () => {
     const sidePanel = createSidePanelState({
-      publishDialog: { isOpen: true, onClose: vi.fn(), onPublish: vi.fn() },
+      publishDialog: {
+        isOpen: true,
+        isPublishing: false,
+        isCheckingContractChanges: false,
+        isPublishDisabled: false,
+        hasContractReviewError: false,
+        onRetryContractReview: vi.fn(),
+        breakingChanges: [],
+        contractChanges: [],
+        parentWorkflows: [],
+        onConfirmContractChanges: vi.fn(),
+        onCancelBreakingChanges: vi.fn(),
+        onClose: vi.fn(),
+        onPublish: vi.fn(),
+      },
     })
     render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 

@@ -8,12 +8,12 @@ import { ChildWorkflowSchemaFetchError } from '../childWorkflowSchemaApi'
 
 import { useChildWorkflowSchema } from './hooks/useChildWorkflowSchema'
 import type { ChildWorkflowStepSchema } from './hooks/useChildWorkflowSchema'
-import type { UpstreamNodeInfo } from './hooks/useUpstreamNodes'
-import { InputNodeContent } from './InputNodeContent'
+import type { UpstreamStepInfo } from './hooks/useUpstreamSteps'
+import { InputStepContent as InputNodeContent } from './InputStepContent'
 
 vi.mock('./hooks/useChildWorkflowSchema', () => ({ useChildWorkflowSchema: vi.fn() }))
 
-const upstreamNode: UpstreamNodeInfo = {
+const upstreamNode: UpstreamStepInfo = {
   id: 'invoke_child',
   name: 'Call child',
   type: ActivityTypeEnum.SUB_WORKFLOW,

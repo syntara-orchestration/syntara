@@ -4,7 +4,7 @@ import {
   createBasicWorkflowViaApi,
   openWorkflowInBuilder,
   publishWorkflowViaApi,
-  verifyNodeVisible,
+  verifyStepVisible,
 } from './helpers/workflows'
 import { createWorkflowViaApi, deleteWorkflowViaApi } from './utils/api'
 
@@ -111,9 +111,9 @@ test.describe('Embed published workflow', () => {
 
       // The copied steps are visible immediately — BEFORE any Reset layout. A layout reset would
       // separate the cards and hide the placement regression this assertion is here to catch.
-      await verifyNodeVisible(app, 'Source prep')
-      await verifyNodeVisible(app, 'Call child')
-      await verifyNodeVisible(app, 'Target step')
+      await verifyStepVisible(app, 'Source prep')
+      await verifyStepVisible(app, 'Call child')
+      await verifyStepVisible(app, 'Target step')
 
       // The two copied cards must not land on top of each other (the stacking bug).
       const node = (name: string) =>

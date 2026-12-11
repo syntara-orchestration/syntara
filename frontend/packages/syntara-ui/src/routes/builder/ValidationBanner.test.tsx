@@ -250,7 +250,7 @@ describe('ValidationBanner', () => {
   })
 
   it('renders a self-reference finding with the offending step as a navigable link', async () => {
-    const onNavigateToNode = vi.fn()
+    const onNavigateToStep = vi.fn()
     const errors: ValidationError[] = [
       {
         message:
@@ -262,14 +262,14 @@ describe('ValidationBanner', () => {
     ]
 
     render(
-      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToStep={onNavigateToStep} />
     )
     const user = await expandAlert()
 
     const stepLink = screen.getByRole('button', { name: 'Call myself' })
     expect(stepLink).toBeInTheDocument()
     await user.click(stepLink)
-    expect(onNavigateToNode).toHaveBeenCalledWith('call_self')
+    expect(onNavigateToStep).toHaveBeenCalledWith('call_self')
   })
 
   it('links unprefixed webhook errors to nodeId when nodeName is missing', async () => {

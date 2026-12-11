@@ -9,8 +9,8 @@ export interface OutputFieldDef {
   name: string
   type: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'unknown'
   description: string
+  additionalProperties?: unknown
   children?: OutputFieldDef[]
-  additionalProperties?: OutputFieldDef[]
 }
 
 export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
@@ -68,7 +68,7 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
     { name: 'status', type: 'string', description: 'Execution succeeded' },
     { name: 'status_code', type: 'number', description: 'HTTP status code' },
     { name: 'body', type: 'unknown', description: 'Response body (parsed JSON or raw string)' },
-    { name: 'headers', type: 'object', description: 'Response headers', additionalProperties: [] },
+    { name: 'headers', type: 'object', description: 'Response headers' },
     { name: 'elapsed', type: 'number', description: 'Request duration in seconds' },
   ],
   agentic: [
@@ -85,18 +85,10 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       name: 'structured_output_metadata',
       type: 'object',
       description: 'Metadata about structured output generation when response_schema is defined',
-      children: [
-        {
-          name: 'fallback_strategy_used',
-          type: 'string',
-          description:
-            "Which strategy was used for structured output generation. 'native': LLM provider's native structured output. 'pydantic': Pydantic validation/coercion fallback. 'structured_parser': output parsed with structured parser fallback. 'none': response_schema was not defined.",
-        },
-      ],
     },
     {
       name: 'integration_ids',
-      type: 'array',
+      type: 'unknown',
       description: 'UUIDs of integrations used during execution (captured at runtime from integration_connections)',
     },
   ],
@@ -118,28 +110,27 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
   sub_workflow: [
     {
       name: 'child_execution_id',
-      type: 'string',
+      type: 'unknown',
       description: 'UUID of the child workflow execution instance (null if invocation failed)',
     },
-    { name: 'child_workflow_id', type: 'string', description: 'UUID of the invoked child workflow definition' },
-    { name: 'child_workflow_name', type: 'string', description: 'Human-readable name of the child workflow' },
+    { name: 'child_workflow_id', type: 'unknown', description: 'UUID of the invoked child workflow definition' },
+    { name: 'child_workflow_name', type: 'unknown', description: 'Human-readable name of the child workflow' },
     {
       name: 'child_workflow_version',
-      type: 'number',
+      type: 'unknown',
       description: 'Version number of the child workflow that was invoked',
     },
     {
       name: 'child_status',
-      type: 'string',
+      type: 'unknown',
       description:
         'Terminal execution status of the child workflow (reference mode: parent blocks until child completes, so only terminal statuses are returned)',
     },
     {
       name: 'outputs',
-      type: 'object',
+      type: 'unknown',
       description:
         "Values mapped to the selected SubWorkflow Trigger's declared public output contract. Internal child step names are not exposed.",
-      additionalProperties: [],
     },
   ],
   internal_activity: [{ name: 'status', type: 'string', description: 'Operation result status' }],
@@ -155,7 +146,6 @@ export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {
       type: 'object',
       description:
         'Aggregated variables from loop body iterations. Key = variable name with namespace (node_id.output_field), Value = list of values from each iteration.',
-      additionalProperties: [],
     },
   ],
   converge: [

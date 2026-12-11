@@ -1,7 +1,7 @@
 import type { Activity } from '@syntara/contracts'
 import type { ReactNode } from 'react'
 
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStoreActions } from '../../../stores/useWorkflowStore'
 import { createSubWorkflowActivity } from '../../../stores/workflowFactories'
 import type { SubWorkflowFormData } from '../step-forms/SubWorkflowNodeForm'

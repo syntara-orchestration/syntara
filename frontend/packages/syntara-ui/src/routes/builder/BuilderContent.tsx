@@ -308,14 +308,6 @@ export function BuilderContent(props: BuilderContentProps) {
     createWorkflow: createWorkflow,
     updateWorkflow,
   })
-  const guardedSaveWorkflow = useGuardedSaveWorkflow({
-    handleSaveWorkflow,
-    isStepEditorOpen,
-    stepEditorMode,
-    autoSubmitRef,
-    dispatch,
-  })
-
   const {
     publish: onPublish,
     isPublishing,
@@ -366,8 +358,8 @@ export function BuilderContent(props: BuilderContentProps) {
   }, [reviewOutputContractForPublish])
   const guardedSaveWorkflow = useGuardedSaveWorkflow({
     handleSaveWorkflow: handleSaveWithOutputContractReview,
-    isNodeEditorOpen,
-    nodeEditorMode,
+    isStepEditorOpen,
+    stepEditorMode,
     autoSubmitRef,
     dispatch,
   })

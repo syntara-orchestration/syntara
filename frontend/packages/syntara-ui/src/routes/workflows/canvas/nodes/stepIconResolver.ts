@@ -9,6 +9,16 @@ import { detectTaskExecutorType, DetectedExecutorType } from './common/detectTas
 import type { NodeType } from './NodeType'
 import { executorMetadata, stepMetadata } from './stepMetadata'
 
+const TRIGGER_ICON_MAP: Record<string, IconDescriptor> = {
+  [TriggerTypeEnum.SCHEDULED]: { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED },
+  [TriggerTypeEnum.WEBHOOK_TRIGGER]: { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK },
+  [TriggerTypeEnum.EDA_TRIGGER]: { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA },
+  [TriggerTypeEnum.SUBWORKFLOW_TRIGGER]: {
+    icon: stepMetadata.subWorkflowTrigger.icon,
+    id: RegistryStepId.TRIGGER_SUBWORKFLOW,
+  },
+}
+
 export type IconDescriptor = {
   icon?: ComponentType<{ className?: string }>
   id?: string
@@ -48,19 +58,7 @@ export function getCanvasStepIconDescriptor(
     const triggerIndex = parseTriggerIndex(node.id) ?? 0
     const triggerType =
       currentWorkflow?.triggers?.[triggerIndex]?.type ?? (node.data as { triggerType?: string }).triggerType
-    if (triggerType === TriggerTypeEnum.SCHEDULED) {
-      return { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED }
-    }
-    if (triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER) {
-      return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
-    }
-    if (triggerType === TriggerTypeEnum.EDA_TRIGGER) {
-      return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
-    }
-    if (triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER) {
-      return { icon: stepMetadata.subWorkflowTrigger.icon, id: RegistryStepId.TRIGGER_SUBWORKFLOW }
-    }
-    return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
+    return (triggerType ? TRIGGER_ICON_MAP[triggerType] : undefined) ?? { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
   }
 
   if (node.type === 'condition') {

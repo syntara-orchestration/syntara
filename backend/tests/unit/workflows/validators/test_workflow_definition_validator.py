@@ -1377,7 +1377,7 @@ class TestSubWorkflowOutputMappingValidation:
     def test_valid_output_mapping(self, validator: WorkflowValidator) -> None:
         """Valid output_mapping references existing step."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-subworkflow",
             "triggers": [
                 {
@@ -1396,16 +1396,14 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [
-                {"id": "deploy", "type": "script", "parameters": {"language": "python", "code": "print('deploy')"}}
-            ],
+            "nodes": [{"id": "deploy", "type": "script_python", "parameters": {"code": "print('deploy')"}}],
             "edges": [{"from": "subworkflow_trigger", "to": "deploy"}],
         }
         validator.validate_workflow_definition(definition)
 
     def test_output_mapping_rejects_step_unreachable_from_selected_trigger(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "trigger-scoped-output-mapping",
             "triggers": [
                 {
@@ -1419,8 +1417,8 @@ class TestSubWorkflowOutputMappingValidation:
                 {"id": "audit_trigger", "type": "subworkflow_trigger", "parameters": {}},
             ],
             "nodes": [
-                {"id": "deploy", "type": "script", "parameters": {"language": "python", "code": "print(1)"}},
-                {"id": "audit", "type": "script", "parameters": {"language": "python", "code": "print(2)"}},
+                {"id": "deploy", "type": "script_python", "parameters": {"code": "print(1)"}},
+                {"id": "audit", "type": "script_python", "parameters": {"code": "print(2)"}},
             ],
             "edges": [
                 {"from": "deploy_trigger", "to": "audit"},
@@ -1433,7 +1431,7 @@ class TestSubWorkflowOutputMappingValidation:
 
     def test_output_mapping_rejects_overlapping_parent_and_child_paths(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "overlapping-output-mapping",
             "triggers": [
                 {
@@ -1456,7 +1454,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [{"id": "deploy", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "deploy", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "child_trigger", "to": "deploy"}],
         }
 
@@ -1465,7 +1463,7 @@ class TestSubWorkflowOutputMappingValidation:
 
     def test_output_schema_rejects_property_names_containing_dots(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "dotted-output-property",
             "triggers": [
                 {
@@ -1480,7 +1478,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [{"id": "deploy", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "deploy", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "child_trigger", "to": "deploy"}],
         }
 
@@ -1490,7 +1488,7 @@ class TestSubWorkflowOutputMappingValidation:
     def test_output_mapping_references_unknown_step(self, validator: WorkflowValidator) -> None:
         """output_mapping referencing unknown step raises error."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-subworkflow",
             "triggers": [
                 {
@@ -1509,9 +1507,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [
-                {"id": "deploy", "type": "script", "parameters": {"language": "python", "code": "print('deploy')"}}
-            ],
+            "nodes": [{"id": "deploy", "type": "script_python", "parameters": {"code": "print('deploy')"}}],
             "edges": [{"from": "subworkflow_trigger", "to": "deploy"}],
         }
         # Template expression validator catches this first
@@ -1520,7 +1516,7 @@ class TestSubWorkflowOutputMappingValidation:
 
     def test_required_output_must_have_mapping(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "required-output",
             "triggers": [
                 {
@@ -1535,7 +1531,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [{"id": "build", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "build", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "child_trigger", "to": "build"}],
         }
 
@@ -1544,7 +1540,7 @@ class TestSubWorkflowOutputMappingValidation:
 
     def test_mapping_key_must_be_declared(self, validator: WorkflowValidator) -> None:
         definition = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "unknown-output",
             "triggers": [
                 {
@@ -1556,7 +1552,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [{"id": "build", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "build", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "child_trigger", "to": "build"}],
         }
 
@@ -1566,7 +1562,7 @@ class TestSubWorkflowOutputMappingValidation:
     def test_output_mapping_multiple_fields_one_invalid(self, validator: WorkflowValidator) -> None:
         """output_mapping with one invalid reference raises error."""
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-subworkflow",
             "triggers": [
                 {
@@ -1587,9 +1583,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [
-                {"id": "deploy", "type": "script", "parameters": {"language": "python", "code": "print('deploy')"}}
-            ],
+            "nodes": [{"id": "deploy", "type": "script_python", "parameters": {"code": "print('deploy')"}}],
             "edges": [{"from": "subworkflow_trigger", "to": "deploy"}],
         }
         # Template expression validator catches this first
@@ -1598,7 +1592,7 @@ class TestSubWorkflowOutputMappingValidation:
 
     def test_output_mapping_rejects_removed_step_output(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "missing-source-output",
             "triggers": [
                 {
@@ -1610,7 +1604,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [{"id": "build", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "build", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "child_trigger", "to": "build"}],
         }
 
@@ -1619,7 +1613,7 @@ class TestSubWorkflowOutputMappingValidation:
 
     def test_output_mapping_rejects_incompatible_static_types(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "incompatible-source-type",
             "triggers": [
                 {
@@ -1631,7 +1625,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [{"id": "build", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "build", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "child_trigger", "to": "build"}],
         }
 
@@ -1640,7 +1634,7 @@ class TestSubWorkflowOutputMappingValidation:
 
     def test_output_mapping_allows_dynamic_step_output_fields(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "dynamic-source-output",
             "triggers": [
                 {
@@ -1652,7 +1646,7 @@ class TestSubWorkflowOutputMappingValidation:
                     },
                 }
             ],
-            "nodes": [{"id": "build", "type": "script", "parameters": {"language": "python", "code": "print(1)"}}],
+            "nodes": [{"id": "build", "type": "script_python", "parameters": {"code": "print(1)"}}],
             "edges": [{"from": "child_trigger", "to": "build"}],
         }
 

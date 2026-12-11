@@ -17,8 +17,8 @@ import {
 import type { ComponentType } from 'react'
 
 import AnsibleIcon from '../../../../assets/ansible-automation-platform.svg?react'
-import { WorkflowBuilderIcon } from '../../../../components/WorkflowBuilderIcon'
 import EdaIcon from '../../../../assets/eda.svg?react'
+import { WorkflowBuilderIcon } from '../../../../components/WorkflowBuilderIcon'
 
 export type StepMetadata = {
   icon?: ComponentType<{ className?: string }>

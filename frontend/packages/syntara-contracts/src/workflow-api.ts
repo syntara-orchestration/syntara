@@ -3435,8 +3435,6 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
-      502: components['responses']['BadGatewayError']
-      503: components['responses']['ServiceUnavailableError']
     }
   }
   update_workflow: {
@@ -3501,6 +3499,8 @@ export interface operations {
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
+      502: components['responses']['BadGatewayError']
+      503: components['responses']['ServiceUnavailableError']
     }
   }
   test_workflow_node: {

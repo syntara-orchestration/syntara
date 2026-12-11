@@ -19,8 +19,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4, uuid5
 
 import pytest
-from syntara.workflow_core.graph import _NODE_SETTINGS_CLASS, ActivityNode
-from syntara.workflow_runtime.utils.workflow_metadata import build_workflow_metadata
 from temporalio.exceptions import (
     ApplicationError,
     ChildWorkflowError,
@@ -30,6 +28,7 @@ from temporalio.exceptions import CancelledError as TemporalCancelledError
 from temporalio.exceptions import TimeoutError as TemporalTimeoutError
 from temporalio.workflow import ParentClosePolicy
 
+from syntara.workflow_core.graph import _NODE_SETTINGS_CLASS, ActivityNode
 from syntara.workflow_core.models import (
     NODE_OUTPUT_MODELS,
     ActivityName,
@@ -43,6 +42,7 @@ from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_act
     SubWorkflowSetupActivity,
 )
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.utils.workflow_metadata import build_workflow_metadata
 from tests.unit.workflows.workflow_engine.conftest import init_workflow_runtime
 
 if TYPE_CHECKING:

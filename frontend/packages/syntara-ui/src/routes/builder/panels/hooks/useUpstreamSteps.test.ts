@@ -76,7 +76,7 @@ describe('useUpstreamSteps', () => {
       edges: [edge],
     })
 
-    const { result } = renderHook(() => useUpstreamNodes(target.id))
+    const { result } = renderHook(() => useUpstreamSteps(target.id))
 
     expect(result.current).toEqual([
       {

@@ -35,7 +35,7 @@ import { useRef, useState } from 'react'
 
 import { workflowFetchClient } from '../../../client'
 import { SynSelect } from '../../../components/SynSelect'
-import { useAlerts } from '../../../providers/alerts'
+import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { useEmbeddableWorkflows } from '../useEmbeddableWorkflows'
 import { useEmbedWorkflow } from '../useEmbedWorkflow'

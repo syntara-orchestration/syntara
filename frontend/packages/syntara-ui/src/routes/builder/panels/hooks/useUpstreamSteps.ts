@@ -22,7 +22,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function toUpstreamNodeInfo(activity: UpstreamActivity): UpstreamNodeInfo {
+export function toUpstreamStepInfo(activity: UpstreamActivity): UpstreamStepInfo {
   const parameters =
     activity.type === ActivityTypeEnum.SUB_WORKFLOW && isRecord(activity.parameters) ? activity.parameters : undefined
   return {
@@ -57,7 +57,7 @@ export function useUpstreamSteps(nodeId: string): UpstreamStepInfo[] {
 
     if (activities) {
       for (const activity of activities) {
-        nodeMap.set(activity.id, toUpstreamNodeInfo(activity))
+        nodeMap.set(activity.id, toUpstreamStepInfo(activity))
       }
     }
 

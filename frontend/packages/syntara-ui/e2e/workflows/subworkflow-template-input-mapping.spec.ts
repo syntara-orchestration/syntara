@@ -10,8 +10,8 @@ import { ActivityTypeEnum, TriggerTypeEnum } from '@syntara/contracts'
 import { test, expect, toAppUrl } from '../fixtures'
 import { clickAddConnectedStep } from '../helpers/add-connected-step'
 import { expectSavedSubWorkflowInputMapping } from '../helpers/subworkflow'
-import { selectCategoryAndType } from '../helpers/v2-nodes'
-import { buildUniqueName, closeNodeEditorPanel, saveWorkflow } from '../helpers/workflows'
+import { selectCategoryAndStepType } from '../helpers/v2-steps'
+import { buildUniqueName, closeStepEditorPanel, saveWorkflow } from '../helpers/workflows'
 import { createWorkflowViaApi, deleteWorkflowViaApi, publishWorkflowViaApi } from '../utils/api'
 
 test('designer maps a child input to a parent expression and saves it', async ({ app }) => {
@@ -42,7 +42,7 @@ test('designer maps a child input to a parent expression and saves it', async ({
       nodes: [
         {
           id: 'child_script',
-          type: ActivityTypeEnum.SCRIPT,
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
           name: 'Use input',
           parameters: { language: 'python', code: 'print("child")' },
         },
@@ -59,7 +59,7 @@ test('designer maps a child input to a parent expression and saves it', async ({
       nodes: [
         {
           id: 'parent_script',
-          type: ActivityTypeEnum.SCRIPT,
+          type: ActivityTypeEnum.SCRIPT_PYTHON,
           name: 'Prepare host',
           parameters: { language: 'python', code: 'print("parent-host.example")' },
         },
@@ -71,7 +71,7 @@ test('designer maps a child input to a parent expression and saves it', async ({
     await app.goto(toAppUrl(`/workflow-builder/${parent.id}`))
     await expect(app.getByText('Prepare host')).toBeVisible()
     await clickAddConnectedStep(app)
-    await selectCategoryAndType(app, 'Action', 'Sub-workflow')
+    await selectCategoryAndStepType(app, 'Action', 'Sub-workflow')
 
     await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Invoke child with expression')
     await app.getByPlaceholder('Search for a published workflow...').click()
@@ -80,7 +80,7 @@ test('designer maps a child input to a parent expression and saves it', async ({
     await hostInput.fill(inputExpression)
     await expect(hostInput).toHaveValue(inputExpression)
     await app.getByRole('button', { name: 'Create', exact: true }).click()
-    await closeNodeEditorPanel(app)
+    await closeStepEditorPanel(app)
 
     await saveWorkflow(app, parentName)
 

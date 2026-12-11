@@ -1335,7 +1335,7 @@ describe('TriggerStepDetails Component', () => {
         },
       }
 
-      render(<TriggerNodeDetails trigger={trigger} triggerIndex={1} onClose={mockOnClose} />)
+      render(<TriggerStepDetails trigger={trigger} triggerIndex={1} onClose={mockOnClose} />)
 
       const initialData = JSON.parse(screen.getByTestId('initial-data').textContent ?? '{}') as Record<string, unknown>
       expect(initialData).toMatchObject({
@@ -1358,7 +1358,7 @@ describe('TriggerStepDetails Component', () => {
 
     it('saves the public output contract on submit', async () => {
       const user = userEvent.setup()
-      const formSpy = vi.spyOn(TriggerNodeFormModule, 'TriggerNodeForm')
+      const formSpy = vi.spyOn(TriggerStepFormModule, 'TriggerStepForm')
       formSpy.mockImplementation(({ onSubmit }) => (
         <button
           data-testid="submit-subworkflow-trigger"
@@ -1383,7 +1383,7 @@ describe('TriggerStepDetails Component', () => {
         parameters: {},
       }
 
-      render(<TriggerNodeDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
+      render(<TriggerStepDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} />)
       await user.click(screen.getByTestId('submit-subworkflow-trigger'))
 
       expect(mockUpdateTrigger).toHaveBeenCalledWith(0, {

@@ -148,6 +148,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/executions/{execution_id}/children': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List child executions
+     * @description Retrieve child (sub-workflow) executions spawned by a parent execution.
+     */
+    get: operations['list_child_executions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/executions/{execution_id}/activities/{activity_id}/signal': {
     parameters: {
       query?: never
@@ -264,7 +284,7 @@ export interface components {
       retried_from_execution_id?: string | null
       /**
        * Trigger Type
-       * @description Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger)
+       * @description Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, subworkflow_trigger)
        */
       trigger_type?: string | null
       /**
@@ -340,6 +360,13 @@ export interface components {
         [key: string]: unknown
       } | null
       /**
+       * Runtime Metadata
+       * @description Intermediate, UI-relevant execution metadata available before the final output
+       */
+      runtime_metadata?: {
+        [key: string]: unknown
+      } | null
+      /**
        * Error Details
        * @description Error information if failed
        */
@@ -373,6 +400,10 @@ export interface components {
       output_data?: {
         [key: string]: unknown
       } | null
+      /** Runtime Metadata */
+      runtime_metadata?: {
+        [key: string]: unknown
+      } | null
       /** Started At */
       started_at?: string | null
       /** Completed At */
@@ -394,6 +425,7 @@ export interface components {
       | 'scheduled_trigger'
       | 'webhook_trigger'
       | 'eda_trigger'
+      | 'subworkflow_trigger'
       | 'condition'
       | 'converge'
       | 'loop'
@@ -407,6 +439,7 @@ export interface components {
       | 'internal_activity'
       | 'script_python'
       | 'script_bash'
+      | 'sub_workflow'
     /**
      * CurrentActivity
      * @description Currently executing activity information.
@@ -1749,6 +1782,87 @@ export interface components {
       [key: string]: unknown
     }
     /**
+     * SubWorkflowExecutorParameters
+     * @description Parameters for Sub-workflow executor.
+     *
+     *     Defines the design-time configuration for invoking a child workflow from
+     *     a parent workflow. Each new invocation resolves the latest published child
+     *     version. The child execution record pins that version for the run so retries
+     *     keep using the same workflow definition.
+     *
+     *     When a workflow has multiple Subworkflow Triggers, the calling step must
+     *     select a specific trigger to invoke via the trigger_node_id field.
+     *
+     *     Attributes:
+     *         workflow_id: UUID of the selected child workflow to invoke.
+     *         trigger_node_id: Graph node ID of the Subworkflow Trigger to invoke.
+     *         input_mapping: Mapping of child workflow input field names to values.
+     *             Values can be static (string, int, bool, dict, list) or template
+     *             expressions (${step_id.field.path}).
+     */
+    SubWorkflowExecutorParameters: {
+      /**
+       * Workflow Id
+       * Format: uuid
+       * @description UUID of the selected child workflow in the same Project (latest published version per run).
+       */
+      workflow_id: string
+      /**
+       * Trigger Node Id
+       * @description Graph node ID of the Subworkflow Trigger to invoke in the child workflow
+       */
+      trigger_node_id: string
+      /**
+       * Input Mapping
+       * @description Mapping of child workflow input field names to static values or template expressions. Keys are child workflow input field names; values can be static types (string, int, bool, dict, list) or template expression strings (${step_id.field.path}). Max 100 entries.
+       */
+      input_mapping?: {
+        [key: string]: unknown
+      }
+    }
+    /**
+     * SubWorkflowNode
+     * @description Sub-workflow executor node.
+     *
+     *     Invokes another published workflow in reference mode and waits for its completion.
+     *     The parent workflow can access child workflow outputs via template expressions.
+     */
+    SubWorkflowNode: {
+      /**
+       * Id
+       * @description Unique identifier for the node within the workflow
+       */
+      id: string
+      /**
+       * Name
+       * @description Human-readable name for the node
+       */
+      name?: string | null
+      /**
+       * Description
+       * @description Human-readable description of the node purpose
+       */
+      description?: string | null
+      /**
+       * Outputs
+       * @description Output extraction mapping
+       */
+      outputs?: {
+        [key: string]: string
+      } | null
+      /** @description Optional UI position hint */
+      position?: components['schemas']['NodePosition'] | null
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'sub_workflow'
+      parameters: components['schemas']['SubWorkflowExecutorParameters']
+      settings?: components['schemas']['NodeSettingsNoRetry'] | null
+    } & {
+      [key: string]: unknown
+    }
+    /**
      * SwitchCase
      * @description A single case in a switch node.
      */
@@ -1932,6 +2046,7 @@ export interface components {
         | components['schemas']['PythonScriptNode']
         | components['schemas']['BashScriptNode']
         | components['schemas']['ApprovalNode']
+        | components['schemas']['SubWorkflowNode']
         | components['schemas']['ConditionNode']
         | components['schemas']['SwitchNode']
         | components['schemas']['LoopNode']
@@ -2490,6 +2605,47 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ActivityExecutionListResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  list_child_executions: {
+    parameters: {
+      query?: {
+        /** @description Maximum number of results per page */
+        limit?: components['parameters']['limitParam']
+        /** @description Pagination cursor from previous response */
+        cursor?: components['parameters']['cursorParam']
+        /** @description Sort parameter (e.g., 'name', '-created_at') */
+        sort?: components['parameters']['sortParam']
+        /** @description Include total count in response (expensive) */
+        include_total?: components['parameters']['includeTotalParam']
+        /** @description Filter by parent sub-workflow node ID. */
+        node_id?: string | null
+      }
+      header?: never
+      path: {
+        execution_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ExecutionListResponse']
         }
       }
       400: components['responses']['BadRequestError']

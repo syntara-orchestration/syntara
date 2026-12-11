@@ -74,7 +74,7 @@ function extractFields(completedResult) {
 /** Resolve a local JSON Schema reference used by executor resultSchema definitions. */
 function resolveLocalRef(ref, fromSchemaPath, schemasRoot) {
   const [filePath, pointer = ''] = ref.split('#')
-  const targetPath = realpathSync(resolve(dirname(fromSchemaPath), filePath))
+  const targetPath = filePath ? realpathSync(resolve(dirname(fromSchemaPath), filePath)) : fromSchemaPath
   const normalizedRoot = schemasRoot.endsWith('/') ? schemasRoot : `${schemasRoot}/`
   if (!targetPath.startsWith(normalizedRoot)) {
     throw new Error(`Schema reference escapes schemas directory: ${ref}`)

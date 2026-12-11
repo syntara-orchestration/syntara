@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 import syntara.workflows.validators.template_expressions
+from syntara.workflow_core.models import SubWorkflowOutput
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 from syntara.workflows.validators.template_expressions import (
     _extract_expressions,
@@ -13,7 +14,6 @@ from syntara.workflows.validators.template_expressions import (
     check_template_expressions,
     extract_element_expressions,
 )
-from syntara.workflow_core.models import SubWorkflowOutput
 
 
 class TestModuleLevelCoverage:

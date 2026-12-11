@@ -129,7 +129,9 @@ def extract_element_expressions(
         return []
     results: list[tuple[str, str]] = []
     for key, val in params.items():
-        if key in skip_fields and not (include_script_code and node_type == "script" and key == "code"):
+        if key in skip_fields and not (
+            include_script_code and node_type in _SKIP_FIELDS_BY_NODE_TYPE and key == "code"
+        ):
             continue
         results.extend(_extract_expressions(val, f"parameters.{key}"))
     return results
@@ -140,7 +142,7 @@ def _script_subworkflow_expressions(
     subworkflow_node_ids: set[str],
 ) -> list[tuple[str, str]]:
     """Extract Script-code templates scoped to known Sub-workflow nodes only."""
-    if node.get("type") != "script":
+    if node.get("type") not in _SKIP_FIELDS_BY_NODE_TYPE:
         return []
 
     return [

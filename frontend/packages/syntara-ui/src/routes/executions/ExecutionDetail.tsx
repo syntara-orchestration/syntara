@@ -24,7 +24,6 @@ import { ExecutionDetailErrorStates } from './components/ExecutionDetailErrorSta
 import { CopyToEditorDialog } from './CopyToEditorDialog'
 import { isExecutionCancellable } from './executionCancellable'
 import { ExecutionDetailContent } from './ExecutionDetailContent'
-import styles from './ExecutionDetail.module.css'
 import {
   ExecutionDetailHeaderToolbar,
   ExecutionDetailParentRunLink,

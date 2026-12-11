@@ -1,9 +1,4 @@
-import {
-  RhUiFileCodeIcon,
-  RhUiElectricityFillIcon,
-  RhUiNetworkIcon,
-  RhUiPlugFillIcon,
-} from '@patternfly/react-icons'
+import { RhUiFileCodeIcon, RhUiElectricityFillIcon, RhUiNetworkIcon, RhUiPlugFillIcon } from '@patternfly/react-icons'
 import { ExecutorTypeEnum } from '@syntara/contracts'
 import type React from 'react'
 

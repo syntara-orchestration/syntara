@@ -24,7 +24,7 @@ import { parseTriggerIndex } from '../../../utils/triggerNodeIds'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { useIsVersionView } from '../VersionViewContext'
 
-import { useUpstreamSteps, type UpstreamStepInfo } from './hooks/useUpstreamSteps'
+import { toUpstreamStepInfo, useUpstreamSteps, type UpstreamStepInfo } from './hooks/useUpstreamSteps'
 import { InputEmptyState } from './InputEmptyState'
 import { InputStepContent, InputPanelStepSection } from './InputStepContent'
 import { MockDataEditor } from './MockDataEditor'
@@ -58,7 +58,7 @@ function computeEffectiveUpstream(params: {
 
   const activity = activities?.find((a) => a.id === sourceNodeId)
   if (activity) {
-    return [toUpstreamNodeInfo(activity), ...sourceAncestors]
+    return [toUpstreamStepInfo(activity), ...sourceAncestors]
   }
 
   const trigger = triggers?.find((t) => t.id === sourceNodeId)
