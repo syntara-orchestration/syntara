@@ -90,13 +90,17 @@ vi.mock('./useBuilderVersionHistory', () => ({
 }))
 
 let mockBlockedStepTypes: { kind: string; label: string }[] = []
+let mockIsProjectScoped = false
+let mockIsChecking = false
+let mockIsError = false
 vi.mock('../../workflows/useStepTypePermissions', () => ({
   getStepTypesFromDefinition: () => [],
   useStepTypePermissions: () => ({
     canAuthor: mockBlockedStepTypes.length === 0,
     blockedStepTypes: mockBlockedStepTypes,
-    isChecking: false,
-    isError: false,
+    isProjectScoped: mockIsProjectScoped,
+    isChecking: mockIsChecking,
+    isError: mockIsError,
     retry: vi.fn().mockResolvedValue(undefined),
   }),
 }))
@@ -129,6 +133,9 @@ function createParams(overrides: Record<string, unknown> = {}) {
 describe('useBuilderVersionPanel', () => {
   beforeEach(() => {
     mockBlockedStepTypes = []
+    mockIsProjectScoped = false
+    mockIsChecking = false
+    mockIsError = false
     vi.clearAllMocks()
     mockIsDirty = false
     mockIsViewingVersion = false
@@ -335,6 +342,54 @@ describe('useBuilderVersionPanel', () => {
     expect(result.current.versionSidePanel.publishDialog.isOpen).toBe(true)
   })
 
+  it.each([true, false])('uses a concise publish tooltip with project scope %s', (isProjectScoped) => {
+    mockBlockedStepTypes = [
+      { kind: 'script', label: 'Script' },
+      { kind: 'http_request', label: 'HTTP Request' },
+    ]
+    mockIsProjectScoped = isProjectScoped
+    const { result } = renderHook(() => useBuilderVersionPanel(createParams()))
+
+    act(() => result.current.versionSidePanel.onPublishVersion(2))
+
+    const qualifier = isProjectScoped ? ' in this project' : ''
+    expect(result.current.versionSidePanel.publishDialog.editTooltip).toBe(
+      `Your assigned policies don't allow you to edit one or more steps${qualifier}.`
+    )
+  })
+
+  it.each([
+    {
+      status: 'checking',
+      isChecking: true,
+      isError: false,
+      tooltip: 'Checking the selected version step types.',
+    },
+    {
+      status: 'error',
+      isChecking: false,
+      isError: true,
+      tooltip: 'Unable to check the selected version step types. Retry the permission check.',
+    },
+  ])('keeps the permission-check $status tooltip', ({ isChecking, isError, tooltip }) => {
+    mockBlockedStepTypes = [{ kind: 'script', label: 'Script' }]
+    mockIsChecking = isChecking
+    mockIsError = isError
+    const { result } = renderHook(() => useBuilderVersionPanel(createParams()))
+
+    act(() => result.current.versionSidePanel.onPublishVersion(2))
+
+    expect(result.current.versionSidePanel.publishDialog.editTooltip).toBe(tooltip)
+  })
+
+  it('keeps the workflow-level publish permission tooltip', () => {
+    const { result } = renderHook(() => useBuilderVersionPanel(createParams({ canEdit: false })))
+
+    expect(result.current.versionSidePanel.publishDialog.editTooltip).toBe(
+      'You do not have permission to publish this workflow.'
+    )
+  })
+
   it('onEditVersion opens edit dialog with version data', () => {
     const { result } = renderHook(() => useBuilderVersionPanel(createParams()))
     const mockVersion = {
@@ -365,6 +420,21 @@ describe('useBuilderVersionPanel', () => {
     })
 
     expect(onDuplicateVersion).toHaveBeenCalledWith(mockVersion)
+  })
+
+  it.each([true, false])('explains why version details cannot be saved with project scope %s', (isProjectScoped) => {
+    mockBlockedStepTypes = [{ kind: 'script', label: 'Script' }]
+    mockIsProjectScoped = isProjectScoped
+    const { result } = renderHook(() => useBuilderVersionPanel(createParams()))
+
+    act(() => result.current.versionSidePanel.onEditVersion(rowVersion))
+
+    const edit = result.current.versionSidePanel.editDialog
+    expect(edit.canEdit).toBe(false)
+    const qualifier = isProjectScoped ? ' in this project' : ''
+    expect(edit.editTooltip).toBe(
+      `You can’t save this version’s name or description because you don’t have permission to edit one or more steps${qualifier}.`
+    )
   })
 
   it('onClose dispatches SET_VERSION_HISTORY_OPEN false', () => {
@@ -609,14 +679,18 @@ describe('useBuilderVersionPanel', () => {
     expect(typeof result.current.openRestoreDialogForCurrentVersion).toBe('function')
   })
 
-  it('explains the historical denial and guards opening the restore dialog', () => {
+  it.each([true, false])('explains the restore denial with project scope %s', (isProjectScoped) => {
     mockIsViewingVersion = true
     mockViewedVersionDate = '2026-05-19T14:30:00.000Z'
     mockBlockedStepTypes = [{ kind: 'wait', label: 'Wait' }]
+    mockIsProjectScoped = isProjectScoped
     const { result } = renderHook(() => useBuilderVersionPanel(createParams({ viewingVersion: 2 })))
 
     expect(result.current.canRestoreSelectedVersion).toBe(false)
-    expect(result.current.restoreTooltip).toContain('permission to edit Wait steps')
+    const qualifier = isProjectScoped ? ' in this project' : ''
+    expect(result.current.restoreTooltip).toBe(
+      `You can’t restore this version because you don’t have permission to edit one or more steps${qualifier}.`
+    )
     act(() => result.current.openRestoreDialogForCurrentVersion?.())
     expect(mockRestoreDialogOpen).not.toHaveBeenCalled()
   })

@@ -610,6 +610,7 @@ describe('StepEditorLayout', () => {
       canEdit: false,
       isBuiltin: false,
       hasBlockedStepTypes: true,
+      isProjectScoped: true,
       editTooltip: "This workflow contains step types that your assigned policies don't allow you to edit.",
     })
     const { container } = render(
@@ -627,10 +628,9 @@ describe('StepEditorLayout', () => {
         (_, element) =>
           element?.tagName === 'H4' &&
           element.textContent ===
-            'Info alert:This step is read-only because your permissions restrict editing some step types in this workflow. Check your permissions.'
+            "Info alert:This step is read-only. This workflow contains step types that your assigned policies don't allow you to edit in this project. Check your permissions."
       )
     ).toBeInTheDocument()
-    expect(screen.queryByText(/assigned policies/)).not.toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
   })
 })

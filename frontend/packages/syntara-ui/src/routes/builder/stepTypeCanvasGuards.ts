@@ -77,7 +77,11 @@ export function blockedStepTypesIn(
   for (const step of [...workflowDef.workflow.activities, ...(workflowDef.triggers ?? [])]) {
     const verdict = step.type ? nodeKindByKind.get(step.type) : undefined
     if (!verdict || verdict.can_write || blocked.has(verdict.kind)) continue
-    blocked.set(verdict.kind, { kind: verdict.kind, label: verdict.blocked_by?.label ?? verdict.kind })
+    blocked.set(verdict.kind, {
+      kind: verdict.kind,
+      label: verdict.blocked_by?.label ?? verdict.kind,
+      is_project_scoped: verdict.blocked_by?.is_project_scoped === true,
+    })
   }
   return [...blocked.values()]
 }

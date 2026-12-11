@@ -3,15 +3,15 @@ import type { NodeKind } from '../../hooks/useStepTypesQuery'
 /** A raw run definition as stored on the execution and sent to `POST /workflows`. */
 export type RawWorkflowDefinition = Record<string, unknown>
 
-/** One step type the caller may not write, named by its own label (never the policy). */
-export type BlockedForkStepType = { kind: string; label: string }
+/** One step type the caller may not write. */
+type BlockedForkStepType = { kind: string; is_project_scoped: boolean }
 
 /**
  * A fork waiting for the user to accept leaving out the step types they may not
  * write. `losesAllTriggers` is true when the run has triggers and every one of
  * them is of a blocked type, so the fork would have none.
  */
-export type BlockedFork = { labels: string[]; losesAllTriggers: boolean }
+export type BlockedFork = { losesAllTriggers: boolean; isProjectScoped?: boolean }
 
 type RawStep = Record<string, unknown>
 
@@ -39,7 +39,10 @@ export function blockedForkStepTypes(
     const type = stepType(step)
     const verdict = type ? nodeKindByKind.get(type) : undefined
     if (!verdict || verdict.can_write || blocked.has(verdict.kind)) continue
-    blocked.set(verdict.kind, { kind: verdict.kind, label: verdict.blocked_by?.label ?? verdict.kind })
+    blocked.set(verdict.kind, {
+      kind: verdict.kind,
+      is_project_scoped: verdict.blocked_by?.is_project_scoped === true,
+    })
   }
   return [...blocked.values()]
 }

@@ -27,6 +27,7 @@ class WorkflowWriteForbiddenProblemDetail:
         retryable (bool): Whether this error can be retried by creating a new invocation
         instance (None | str | Unset): Optional URI reference identifying the specific occurrence
         blocked_step_types (list[BlockedStepType] | None | Unset):
+        is_project_scoped (bool | Unset):  Default: False.
     """
 
     type_: str
@@ -36,6 +37,7 @@ class WorkflowWriteForbiddenProblemDetail:
     retryable: bool
     instance: None | str | Unset = UNSET
     blocked_step_types: list[BlockedStepType] | None | Unset = UNSET
+    is_project_scoped: bool | Unset = False
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -67,6 +69,8 @@ class WorkflowWriteForbiddenProblemDetail:
         else:
             blocked_step_types = self.blocked_step_types
 
+        is_project_scoped = self.is_project_scoped
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -82,6 +86,8 @@ class WorkflowWriteForbiddenProblemDetail:
             field_dict["instance"] = instance
         if blocked_step_types is not UNSET:
             field_dict["blocked_step_types"] = blocked_step_types
+        if is_project_scoped is not UNSET:
+            field_dict["is_project_scoped"] = is_project_scoped
 
         return field_dict
 
@@ -131,6 +137,8 @@ class WorkflowWriteForbiddenProblemDetail:
 
         blocked_step_types = _parse_blocked_step_types(d.pop("blocked_step_types", UNSET))
 
+        is_project_scoped = d.pop("is_project_scoped", UNSET)
+
         workflow_write_forbidden_problem_detail = cls(
             type_=type_,
             title=title,
@@ -139,6 +147,7 @@ class WorkflowWriteForbiddenProblemDetail:
             retryable=retryable,
             instance=instance,
             blocked_step_types=blocked_step_types,
+            is_project_scoped=is_project_scoped,
         )
 
         workflow_write_forbidden_problem_detail.additional_properties = d

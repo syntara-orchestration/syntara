@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import type { useAlerts } from '../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
-import { getNodeKindWriteDeniedMessage } from '../../utils/nodeKindDenials'
+import { getStepTypeWriteDenialAlert } from '../../utils/stepTypeWriteDenialAlert'
 import { accessClient } from '../access/accessClient'
 import type { ProjectRead } from '../access/types'
 
@@ -38,18 +38,12 @@ export function useProjectActions({ showSuccess, showError, onRefetch, onDeleteS
             onRefetch()
           },
           onError: (error: unknown) => {
-            const denialMessage = getNodeKindWriteDeniedMessage(error, true)
-            if (denialMessage) {
-              showError({
-                title: `Cannot delete project "${project.name}"`,
-                description: getErrorMessage(denialMessage),
-              })
-            } else {
-              showError({
+            showError(
+              getStepTypeWriteDenialAlert(error, `Cannot delete project "${project.name}"`, 'project') ?? {
                 title: 'Delete failed',
                 description: `Failed to delete project "${project.name}": ${getErrorMessage(error)}`,
-              })
-            }
+              }
+            )
           },
           onSettled: () => {
             onDeleteSettled?.()

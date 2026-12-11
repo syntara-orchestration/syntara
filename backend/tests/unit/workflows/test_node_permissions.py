@@ -26,7 +26,7 @@ def _result(*, allowed=False, denied=False, identifier="", policies=None) -> Aut
 def test_forbidden_schema_preserves_required_error_fields():
     schema = WorkflowWriteForbiddenProblemDetail.model_json_schema()
     assert set(schema["required"]) == {"type", "title", "detail", "code", "retryable"}
-    assert "blocked_step_types" in schema["properties"]
+    assert {"blocked_step_types", "is_project_scoped"} <= schema["properties"].keys()
 
 
 def test_long_step_type_denial_still_returns_a_problem_response():
@@ -70,8 +70,9 @@ def test_missing_allow_has_no_policy_attribution():
     ("second_scope", "second_project", "is_project_scoped"),
     [("project", "payments", True), ("any", None, False), ("project", None, False), (None, None, False)],
 )
-async def test_import_denial_qualifies_only_when_every_denied_type_is_project_scoped(
-    second_scope: str | None, second_project: str | None, *, is_project_scoped: bool
+@pytest.mark.parametrize("operation", ["import workflow", "save workflow", "delete project"])
+async def test_write_denial_qualifies_only_when_every_denied_type_is_project_scoped(
+    operation: str, second_scope: str | None, second_project: str | None, *, is_project_scoped: bool
 ) -> None:
     db = AsyncMock()
     db.scalar.return_value = "payments"
@@ -99,12 +100,13 @@ async def test_import_denial_qualifies_only_when_every_denied_type_is_project_sc
             user,
             [{"nodes": [{"type": "script"}, {"type": "wait"}]}],
             project_id=uuid4(),
-            operation="import workflow",
-            is_import=True,
+            operation=operation,
         )
     request = Request({"type": "http", "scheme": "https", "server": ("test", 443), "path": "/workflows", "headers": []})
     response = node_kind_write_denied_handler(request, raised.value)
-    assert json.loads(bytes(response.body))["is_project_scoped"] is is_project_scoped
+    body = json.loads(response.body)
+    assert body["is_project_scoped"] is is_project_scoped
+    assert ("in this project" in body["detail"]) is is_project_scoped
 
 
 @pytest.mark.parametrize("kind", sorted(NODE_KINDS))

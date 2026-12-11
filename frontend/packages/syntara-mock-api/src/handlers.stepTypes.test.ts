@@ -31,6 +31,7 @@ type StepTypePermission = {
   blocked_by: {
     kind: string
     label: string
+    is_project_scoped: boolean
   } | null
 }
 
@@ -69,7 +70,7 @@ describe('GET /api/v1/step_types', () => {
         const entries = (await response.json()) as StepTypePermission[]
         const script = entries.find((entry) => entry.kind === 'script')
         expect(script?.can_write).toBe(false)
-        expect(script?.blocked_by).toEqual({ kind: 'script', label: 'Script' })
+        expect(script?.blocked_by).toEqual({ kind: 'script', label: 'Script', is_project_scoped: false })
       }
     } finally {
       writeDeniedStepTypes.length = 0
@@ -84,6 +85,7 @@ describe('GET /api/v1/step_types', () => {
       expect(blocked.find((entry) => entry.kind === 'script')?.blocked_by).toEqual({
         kind: 'script',
         label: 'Script',
+        is_project_scoped: true,
       })
 
       const elsewhere = (await (await listStepTypes(`project_id=${SECOND_PROJECT_ID}`)).json()) as StepTypePermission[]
@@ -92,4 +94,35 @@ describe('GET /api/v1/step_types', () => {
       delete projectWriteDeniedStepTypes['default']
     }
   })
+})
+
+describe('POST /api/v1/authz/can_i', () => {
+  it.each([false, true])(
+    'reports the same step-type scope as the palette when a system deny overlaps: %s',
+    async (systemDeny) => {
+      projectWriteDeniedStepTypes['default'] = ['script']
+      if (systemDeny) writeDeniedStepTypes.push('script')
+      try {
+        const response = await fetch(`${baseUrl}/api/v1/authz/can_i`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'write',
+            resource_type: 'step_type',
+            resource_project: FIRST_PROJECT_ID,
+            resource_labels: { kind: 'script' },
+          }),
+        })
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({
+          allowed: false,
+          denied: true,
+          is_project_scoped: !systemDeny,
+        })
+      } finally {
+        delete projectWriteDeniedStepTypes['default']
+        writeDeniedStepTypes.length = 0
+      }
+    }
+  )
 })

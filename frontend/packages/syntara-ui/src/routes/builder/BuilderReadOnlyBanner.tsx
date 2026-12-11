@@ -3,12 +3,14 @@ import { useState, type ReactNode } from 'react'
 
 import { MY_PROFILE_PERMISSIONS_PATH } from '../../app/AppRoute'
 import { SynLink } from '../../components/SynLink'
+import { stepTypesReadOnlyAnnouncement, workflowStepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
 
 type BuilderReadOnlyBannerProps = Readonly<{
   canEdit: boolean
   isLoading: boolean
   isBuiltin: boolean
   hasBlockedStepTypes?: boolean
+  isProjectScoped?: boolean
   permissionCheckError?: boolean
   onRetryPermissionCheck?: () => void
   runUsesSavedVersion?: boolean
@@ -17,10 +19,18 @@ type BuilderReadOnlyBannerProps = Readonly<{
 }>
 
 /** The step editor's read-only notice when blocked step types lock the workflow. */
-export function StepTypesReadOnlyReason() {
+export function StepTypesReadOnlyReason({ isProjectScoped }: Readonly<{ isProjectScoped?: boolean }>) {
   return (
     <>
-      This step is read-only because your permissions restrict editing some step types in this workflow. Check your{' '}
+      This step is read-only. <StepTypeRestrictionDescription isProjectScoped={isProjectScoped} />
+    </>
+  )
+}
+
+function StepTypeRestrictionDescription({ isProjectScoped }: Readonly<{ isProjectScoped?: boolean }>) {
+  return (
+    <>
+      {workflowStepTypeWriteDeniedMessage(isProjectScoped)} Check your{' '}
       <SynLink to={MY_PROFILE_PERMISSIONS_PATH}>permissions</SynLink>.
     </>
   )
@@ -28,22 +38,29 @@ export function StepTypesReadOnlyReason() {
 
 type PermissionStatus = 'checking' | 'error' | 'read-only' | 'editable'
 
-function usePermissionAnnouncement(status: PermissionStatus) {
+/**
+ * Announces permission changes through the status region without stealing focus. The read-only
+ * announcement is passed in so blocked step types can explain themselves, scoped, like the
+ * visible alert. It re-announces when the read-only message itself changes — the blocked
+ * step-type checks can settle after the workflow permission check flips the banner read-only.
+ */
+function usePermissionAnnouncement(status: PermissionStatus, readOnlyMessage: string) {
   const [previous, setPrevious] = useState({
     status,
+    readOnlyMessage,
     message: '',
     needsRecovery: status !== 'editable' && status !== 'checking',
   })
-  if (previous.status !== status) {
+  if (previous.status !== status || (status === 'read-only' && previous.readOnlyMessage !== readOnlyMessage)) {
     const messages = {
       checking: '',
       error: 'Unable to check step-type permissions.',
-      'read-only': 'Editing is unavailable. This workflow is read-only.',
+      'read-only': readOnlyMessage,
       editable: 'Editing access restored.',
     }
     const message = status === 'editable' && !previous.needsRecovery ? '' : messages[status]
     const needsRecovery = status === 'checking' ? previous.needsRecovery : status !== 'editable'
-    setPrevious({ status, message, needsRecovery })
+    setPrevious({ status, readOnlyMessage, message, needsRecovery })
     return message
   }
   return previous.message
@@ -66,6 +83,7 @@ export function BuilderReadOnlyBanner({
   isLoading,
   isBuiltin,
   hasBlockedStepTypes = false,
+  isProjectScoped,
   permissionCheckError = false,
   onRetryPermissionCheck,
   runUsesSavedVersion = false,
@@ -81,18 +99,18 @@ export function BuilderReadOnlyBanner({
     title = 'This is a built-in workflow.'
     description = 'Built-in workflows cannot be modified.'
   } else if (hasBlockedStepTypes) {
-    description = (
-      <>
-        This workflow contains step types that your assigned policies don&apos;t allow you to edit. Check your{' '}
-        <SynLink to={MY_PROFILE_PERMISSIONS_PATH}>permissions</SynLink>.
-      </>
-    )
+    description = <StepTypeRestrictionDescription isProjectScoped={isProjectScoped} />
   }
 
   let status: PermissionStatus = canEdit ? 'editable' : 'read-only'
   if (isLoading) status = 'checking'
   if (permissionCheckError) status = 'error'
-  const announcement = usePermissionAnnouncement(status)
+  // Built-in workflows lead with the built-in explanation, like the visible alert does.
+  const readOnlyAnnouncement =
+    hasBlockedStepTypes && !isBuiltin
+      ? stepTypesReadOnlyAnnouncement(isProjectScoped)
+      : 'Editing is unavailable. This workflow is read-only.'
+  const announcement = usePermissionAnnouncement(status, readOnlyAnnouncement)
   const showAlert = shouldShowAlert({ status, isBuiltin, isStepEditorOpen, runUsesSavedVersion })
   if (runUsesSavedVersion && status === 'checking') {
     title = 'Checking editing permissions.'

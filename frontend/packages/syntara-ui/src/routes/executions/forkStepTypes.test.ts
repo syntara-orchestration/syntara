@@ -34,10 +34,10 @@ const DEFINITION: Record<string, unknown> = {
 }
 
 describe('blockedForkStepTypes', () => {
-  it('lists each blocked step type once with its label, nodes before triggers', () => {
+  it('lists each blocked step type once, nodes before triggers', () => {
     expect(blockedForkStepTypes(DEFINITION, VERDICTS)).toEqual([
-      { kind: 'script', label: 'Script' },
-      { kind: 'webhook', label: 'Webhook' },
+      { kind: 'script', is_project_scoped: false },
+      { kind: 'webhook', is_project_scoped: false },
     ])
   })
 
