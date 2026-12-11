@@ -133,7 +133,7 @@ export function BuilderQolFloatingToolbar({
   return (
     <div
       ref={toolbarRef}
-      className={`${styles.toolbarRow}${isStacked ? ` ${styles.toolbarRowStacked}` : ''}`}
+      className={isStacked ? `${styles.toolbarRow} ${styles.toolbarRowStacked}` : styles.toolbarRow}
       data-testid="builder-qol-floating-toolbar"
       role="toolbar"
       aria-label="Workflow builder"
