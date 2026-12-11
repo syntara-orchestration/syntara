@@ -21,7 +21,6 @@ import { useMemo, useState, type ReactNode } from 'react'
 
 import { FilterBar } from '../../components/filters/FilterBar'
 import { IconLabel } from '../../components/IconLabel'
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { SynEmptyStateFilter } from '../../components/states/SynEmptyStateFilter'
@@ -196,7 +195,6 @@ export function ExecutionHistoryRow({ execution, onSelect, isSelected }: Executi
         </Stack>
         <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }} flexWrap={{ default: 'wrap' }}>
           {execution.status && <StatusLabel status={execution.status} />}
-          <ApprovalPendingBadge approvalPending={execution.approval_pending} />
           {isTestRun && <SynLabel color="purple">Test run</SynLabel>}
         </Flex>
       </Stack>

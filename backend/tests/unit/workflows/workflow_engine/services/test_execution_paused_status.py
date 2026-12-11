@@ -8,14 +8,20 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 
 
-def _make_activity(status: ActivityStatus, started_at: datetime | None = None) -> Mock:
+def _make_activity(
+    status: ActivityStatus,
+    started_at: datetime | None = None,
+    node_type: NodeType = NodeType.APPROVAL,
+) -> Mock:
     a = Mock(spec=ActivityExecution)
     a.status = status
+    a.node_type = node_type
     a.started_at = started_at if started_at is not None else datetime.now(UTC)
     return a
 
@@ -175,3 +181,55 @@ class TestNoTransition:
 
         assert execution.status == ExecutionStatus.PAUSED
         assert result is None
+
+
+class TestWaitNodeDoesNotPause:
+    """Wait nodes report WAITING but need no user input, so they never pause the execution."""
+
+    @pytest.mark.asyncio
+    async def test_only_wait_node_waiting_stays_running(self) -> None:
+        execution = _make_execution(ExecutionStatus.RUNNING)
+        activities = [_make_activity(ActivityStatus.WAITING, node_type=NodeType.WAIT)]
+        service = _make_service()
+
+        result = service._maybe_update_execution_paused_status(execution, activities)
+
+        assert execution.status == ExecutionStatus.RUNNING
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_wait_node_alongside_approval_stays_running(self) -> None:
+        """A running wait timer keeps the execution active even while an approval waits."""
+        execution = _make_execution(ExecutionStatus.RUNNING)
+        activities = [
+            _make_activity(ActivityStatus.WAITING, node_type=NodeType.WAIT),
+            _make_activity(ActivityStatus.WAITING, node_type=NodeType.APPROVAL),
+        ]
+        service = _make_service()
+
+        result = service._maybe_update_execution_paused_status(execution, activities)
+
+        assert execution.status == ExecutionStatus.RUNNING
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_paused_resumes_when_only_wait_node_remains(self) -> None:
+        execution = _make_execution(ExecutionStatus.PAUSED)
+        activities = [_make_activity(ActivityStatus.WAITING, node_type=NodeType.WAIT)]
+        service = _make_service()
+
+        result = service._maybe_update_execution_paused_status(execution, activities)
+
+        assert execution.status == ExecutionStatus.RUNNING
+        assert result == ExecutionStatus.RUNNING
+
+    @pytest.mark.asyncio
+    async def test_form_prompt_waiting_pauses(self) -> None:
+        execution = _make_execution(ExecutionStatus.RUNNING)
+        activities = [_make_activity(ActivityStatus.WAITING, node_type=NodeType.FORM_PROMPT)]
+        service = _make_service()
+
+        result = service._maybe_update_execution_paused_status(execution, activities)
+
+        assert execution.status == ExecutionStatus.PAUSED
+        assert result == ExecutionStatus.PAUSED

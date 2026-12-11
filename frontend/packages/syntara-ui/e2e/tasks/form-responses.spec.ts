@@ -336,9 +336,6 @@ test.describe('Tasks — Form responses (API-created)', { tag: '@pr-check' }, ()
       const resp = await apiRequest(app, 'get', `/executions/${executionId}`, { token })
       const execution = (await resp.json()) as { approval_pending?: boolean }
       expect(execution.approval_pending).toBeFalsy()
-
-      await app.goto(toAppUrl(`/executions/${executionId}`))
-      await expect(app.getByTestId('page-header').getByText('Pending approval')).not.toBeVisible()
     } finally {
       if (workflowId && executionId) {
         await disposeFormPromptWorkflow(app, workflowId, executionId)

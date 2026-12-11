@@ -167,8 +167,8 @@ describe('ExecutionsTableBody - Run ID column', () => {
   })
 })
 
-describe('ExecutionsTableBody - Pending Approval Badge', () => {
-  it('shows "Pending approval" badge when approval_pending is true', () => {
+describe('ExecutionsTableBody - Paused status', () => {
+  it('shows "Waiting for input" and no pending approval badge for a paused execution', () => {
     renderTable([
       {
         id: 'exec-1',
@@ -180,39 +180,11 @@ describe('ExecutionsTableBody - Pending Approval Badge', () => {
       },
     ])
 
-    expect(screen.getByText('Pending approval')).toBeInTheDocument()
-  })
-
-  it('does not show "Pending approval" badge when approval_pending is false', () => {
-    renderTable([
-      {
-        id: 'exec-2',
-        workflow_id: 'wf-1',
-        status: 'paused',
-        approval_pending: false,
-        completed_at: null,
-        project_id: 'project-1',
-      },
-    ])
-
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
     expect(screen.queryByText('Pending approval')).not.toBeInTheDocument()
   })
 
-  it('does not show "Pending approval" badge when approval_pending is undefined', () => {
-    renderTable([
-      {
-        id: 'exec-3',
-        workflow_id: 'wf-1',
-        status: 'running',
-        completed_at: null,
-        project_id: 'project-1',
-      },
-    ])
-
-    expect(screen.queryByText('Pending approval')).not.toBeInTheDocument()
-  })
-
-  it('shows badge alongside Running status for parallel branch case', () => {
+  it('shows only Running when a parallel branch has a pending approval', () => {
     renderTable([
       {
         id: 'exec-4',
@@ -225,7 +197,7 @@ describe('ExecutionsTableBody - Pending Approval Badge', () => {
     ])
 
     expect(screen.getByText('Running')).toBeInTheDocument()
-    expect(screen.getByText('Pending approval')).toBeInTheDocument()
+    expect(screen.queryByText('Pending approval')).not.toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {

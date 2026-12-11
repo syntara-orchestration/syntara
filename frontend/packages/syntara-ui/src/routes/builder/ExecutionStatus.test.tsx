@@ -12,7 +12,7 @@ describe('StatusLabel', () => {
   it.each([
     ['pending', 'Pending'],
     ['running', 'Running'],
-    ['paused', 'Paused'],
+    ['paused', 'Waiting for input'],
     ['completed', 'Completed'],
     ['completed_with_errors', 'Completed with errors'],
     ['failed', 'Failed'],

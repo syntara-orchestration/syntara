@@ -178,7 +178,7 @@ describe('executionFilters', () => {
       expect(statusLabels).toEqual([
         'Pending',
         'Running',
-        'Paused',
+        'Waiting for input',
         'Completed',
         'Completed with errors',
         'Failed',

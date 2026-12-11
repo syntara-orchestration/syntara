@@ -8,7 +8,7 @@ type ExecutionStatus = ExecutionsAPI.components['schemas']['ExecutionStatus']
 export const executionStatusDisplayLabels: Record<ExecutionStatus, string> = {
   pending: 'Pending',
   running: 'Running',
-  paused: 'Paused',
+  paused: 'Waiting for input',
   completed: 'Completed',
   completed_with_errors: 'Completed with errors',
   failed: 'Failed',
