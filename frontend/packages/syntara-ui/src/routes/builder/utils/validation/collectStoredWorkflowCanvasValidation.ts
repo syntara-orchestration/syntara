@@ -1,14 +1,12 @@
 import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import type { ValidationError } from '../../builderReducer'
-import type { ResponderEligibility } from '../../step-forms/formPromptResponderStatus'
 
-import { FORM_SAVE_CANVAS_VALIDATION_RULES } from './formDefinitionValidationFindings'
+import { FORM_DEFINITION_CANVAS_VALIDATION_RULES } from './formDefinitionValidationFindings'
 import { mapUtilsValidationErrorsToBanner } from './mapFrontendValidationErrorsToBanner'
 import { validateWorkflow } from './validateWorkflow'
 
 type CollectStoredWorkflowCanvasValidationOptions = Readonly<{
   systemContinueOnFailure?: boolean
-  responderEligibility?: ResponderEligibility
 }>
 
 /** Canvas-level findings for the workflow currently in the builder store (matches verify/run rules). */
@@ -22,7 +20,6 @@ function collectStoredWorkflowCanvasValidationFindings(
   const result = validateWorkflow(activities, edges, {
     triggers,
     systemContinueOnFailure: options?.systemContinueOnFailure ?? false,
-    responderEligibility: options?.responderEligibility,
   })
 
   return mapUtilsValidationErrorsToBanner(result.errors, { activityIdFallback: true })
@@ -32,10 +29,10 @@ function collectStoredWorkflowCanvasValidationFindings(
  * Form-definition rules for when the save API accepts the draft but canvas validation still
  * fails (stale worker, mock API, etc.). Mirrors verify/run copy.
  */
-export function collectStoredWorkflowSaveCanvasFindings(
+export function collectStoredWorkflowFormDefinitionCanvasFindings(
   options?: CollectStoredWorkflowCanvasValidationOptions
 ): ValidationError[] {
   return collectStoredWorkflowCanvasValidationFindings(options).filter(
-    (finding) => finding.rule != null && FORM_SAVE_CANVAS_VALIDATION_RULES.has(finding.rule)
+    (finding) => finding.rule != null && FORM_DEFINITION_CANVAS_VALIDATION_RULES.has(finding.rule)
   )
 }

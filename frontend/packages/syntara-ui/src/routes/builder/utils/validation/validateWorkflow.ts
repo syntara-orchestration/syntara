@@ -8,7 +8,6 @@ import { validateConvergeInputs } from './rules/validateConvergeInputs'
 import { validateFormPromptConnections } from './rules/validateFormPromptConnections'
 import { validateFormPromptFallbackBehavior } from './rules/validateFormPromptFallbackBehavior'
 import { validateFormPromptFormDefinition } from './rules/validateFormPromptFormDefinition'
-import { validateFormPromptResponderEligibility } from './rules/validateFormPromptResponderEligibility'
 import { validateFormTriggerFormDefinition } from './rules/validateFormTriggerFormDefinition'
 import { validateLoopNodes } from './rules/validateLoopNodes'
 import { validateNoDanglingNodes } from './rules/validateNoDanglingNodes'
@@ -25,7 +24,6 @@ const ERROR_RULES: ValidationRule[] = [
   validateFormPromptConnections,
   validateFormPromptFallbackBehavior,
   validateFormPromptFormDefinition,
-  validateFormPromptResponderEligibility,
   validateFormTriggerFormDefinition,
   validateConvergeInputs,
   validateLoopNodes,

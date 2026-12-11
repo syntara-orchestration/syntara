@@ -1,19 +1,14 @@
 import type { WorkflowAPI } from '@syntara/contracts'
 import type { Query, QueryClient } from '@tanstack/react-query'
-import { useCallback, useRef, type MutableRefObject } from 'react'
+import { useCallback } from 'react'
 
 import type { AlertMessage } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import type { ValidationError } from '../builderReducer'
-import type { ResponderEligibility } from '../step-forms/formPromptResponderStatus'
-import {
-  resolveResponderEligibilityForActivities,
-  type ResponderEligibilitySnapshot,
-} from '../step-forms/responderEligibilityQueries'
 import { extractValidationErrors, extractValidationErrorsFromUnknown } from '../useWorkflowVerification'
-import { collectStoredWorkflowSaveCanvasFindings } from '../utils/validation/collectStoredWorkflowCanvasValidation'
+import { collectStoredWorkflowFormDefinitionCanvasFindings } from '../utils/validation/collectStoredWorkflowCanvasValidation'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
 import { DEFAULT_WORKFLOW_NAME, getNextDefaultWorkflowName } from '../utils/workflowNaming'
 import type { ConflictInfo } from '../VersionConflictDialog'
@@ -21,26 +16,6 @@ import type { ConflictInfo } from '../VersionConflictDialog'
 import { useWorkflowEngineDefaults } from './useWorkflowEngineDefaults'
 
 type CleanedNode = { id: string; parameters?: Record<string, unknown> }
-type SaveWorkflowOptions = { expectedVersionOverride?: number; blockOnWarnings?: boolean }
-
-function getStoredWorkflowResponderEligibilityPromise(
-  queryClient: QueryClient,
-  projectId: string | null | undefined,
-  fallbackWorkflow: WorkflowDefinition
-) {
-  const store = useWorkflowStore.getState()
-  const effectiveProjectId = projectId ?? store.projectId
-  const activities = store.currentWorkflow?.workflow.activities ?? fallbackWorkflow.workflow.activities
-  return resolveResponderEligibilityForActivities(queryClient, effectiveProjectId, activities)
-}
-
-function updateResponderEligibilitySnapshot(
-  snapshotRef: MutableRefObject<ResponderEligibilitySnapshot | null> | undefined,
-  eligibility: ResponderEligibility | undefined
-): void {
-  if (!snapshotRef) return
-  snapshotRef.current = eligibility ? { eligibility } : null
-}
 
 function getCleanedNodes(data: SaveResponseData | undefined): CleanedNode[] | undefined {
   if (!data || !('version' in data) || !data.version?.workflow_definition) return undefined
@@ -174,9 +149,6 @@ export type UseBuilderSaveWorkflowParams = {
   workflowDescription: string
   workflowId: string | null
   isNew: boolean
-  projectId?: string | null
-  responderEligibilitySnapshotRef?: MutableRefObject<ResponderEligibilitySnapshot | null>
-  onSavePendingChange?: (isPending: boolean) => void
   /** When creating a workflow, scopes the resource to this project (access control). */
   selectedProject: { id: string } | null
   workflowsListResources: { name: string }[] | undefined
@@ -275,7 +247,7 @@ type ProcessSaveResultContext = {
   onVersionUpdated?: (newVersion: number) => void
   onSaveWithValidationIssues?: () => void
   onValidationFindings?: (errors: ValidationError[]) => void
-  shouldBlockOnWarnings?: () => boolean
+  blockOnWarnings?: boolean
   collectFrontendFindings?: () => ValidationError[]
 }
 
@@ -323,7 +295,7 @@ async function finalizeSuccessfulSave(
   const newVersion = data?.current_version
   if (ctx.willPatchExisting && newVersion != null) ctx.onVersionUpdated?.(newVersion)
   if (!hasIssues) ctx.onValidationFindings?.([])
-  if (hasIssues && ctx.shouldBlockOnWarnings?.()) return false
+  if (hasIssues && ctx.blockOnWarnings) return false
   return true
 }
 
@@ -356,16 +328,13 @@ async function processSaveResult(
 
 export function useBuilderSaveWorkflow(
   params: UseBuilderSaveWorkflowParams
-): (options?: SaveWorkflowOptions) => Promise<boolean> {
+): (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean> {
   const {
     currentWorkflow,
     workflowName,
     workflowDescription,
     workflowId,
     isNew,
-    projectId,
-    responderEligibilitySnapshotRef,
-    onSavePendingChange,
     selectedProject,
     workflowsListResources,
     queryClient,
@@ -385,14 +354,11 @@ export function useBuilderSaveWorkflow(
   } = params
 
   const { defaults } = useWorkflowEngineDefaults()
-  const responderEligibilityRef = useRef<ResponderEligibility | undefined>(undefined)
-  const inFlightSaveRef = useRef<{ promise: Promise<boolean>; options: SaveWorkflowOptions } | null>(null)
 
   const collectFrontendFindings = useCallback(
     () =>
-      collectStoredWorkflowSaveCanvasFindings({
+      collectStoredWorkflowFormDefinitionCanvasFindings({
         systemContinueOnFailure: defaults?.continueOnFailure ?? false,
-        responderEligibility: responderEligibilityRef.current,
       }),
     [defaults?.continueOnFailure]
   )
@@ -412,8 +378,8 @@ export function useBuilderSaveWorkflow(
     })
   }, [workflowName, workflowDescription])
 
-  const saveWorkflow = useCallback(
-    async (options: SaveWorkflowOptions): Promise<boolean> => {
+  return useCallback(
+    async (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }): Promise<boolean> => {
       const effectiveExpectedVersion = options?.expectedVersionOverride ?? expectedVersion
       const willPatchExisting = Boolean(workflowId && !isNew)
       if (!currentWorkflow) {
@@ -425,13 +391,6 @@ export function useBuilderSaveWorkflow(
         if (onMissingProjectForCreate) onMissingProjectForCreate()
         return false
       }
-
-      responderEligibilityRef.current = await getStoredWorkflowResponderEligibilityPromise(
-        queryClient,
-        projectId,
-        currentWorkflow
-      )
-      updateResponderEligibilitySnapshot(responderEligibilitySnapshotRef, responderEligibilityRef.current)
 
       const nameToSave =
         isNew && workflowName === DEFAULT_WORKFLOW_NAME && workflowsListResources
@@ -472,7 +431,7 @@ export function useBuilderSaveWorkflow(
         onVersionUpdated,
         onSaveWithValidationIssues,
         onValidationFindings,
-        shouldBlockOnWarnings: () => options.blockOnWarnings === true,
+        blockOnWarnings: options?.blockOnWarnings,
         collectFrontendFindings,
       })
     },
@@ -483,8 +442,6 @@ export function useBuilderSaveWorkflow(
       getWorkflowDefinition,
       workflowId,
       isNew,
-      projectId,
-      responderEligibilitySnapshotRef,
       selectedProject,
       workflowsListResources,
       updateWorkflow,
@@ -503,24 +460,5 @@ export function useBuilderSaveWorkflow(
       markClean,
       collectFrontendFindings,
     ]
-  )
-
-  return useCallback(
-    (options?: SaveWorkflowOptions): Promise<boolean> => {
-      if (inFlightSaveRef.current) {
-        if (options?.blockOnWarnings) inFlightSaveRef.current.options.blockOnWarnings = true
-        return inFlightSaveRef.current.promise
-      }
-
-      onSavePendingChange?.(true)
-      const activeOptions: SaveWorkflowOptions = { ...options }
-      const savePromise = saveWorkflow(activeOptions).finally(() => {
-        inFlightSaveRef.current = null
-        onSavePendingChange?.(false)
-      })
-      inFlightSaveRef.current = { promise: savePromise, options: activeOptions }
-      return savePromise
-    },
-    [onSavePendingChange, saveWorkflow]
   )
 }

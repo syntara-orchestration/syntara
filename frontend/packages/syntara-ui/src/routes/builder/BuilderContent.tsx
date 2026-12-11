@@ -58,7 +58,6 @@ import { useStepPanelNavigation } from './hooks/useStepPanelNavigation'
 import { useUndoRedoKeyboard } from './hooks/useUndoRedoKeyboard'
 import { useWorkflowMetadata } from './hooks/useWorkflowMetadata'
 import { SaveBeforeViewDialog } from './SaveBeforeViewDialog'
-import type { ResponderEligibilitySnapshot } from './step-forms/responderEligibilityQueries'
 import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import { useBuilderPermissions } from './useBuilderPermissions'
@@ -95,7 +94,6 @@ export function BuilderContent(props: BuilderContentProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { showAlert, showSuccess, showWarning, showError } = useAlerts()
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
-  const [isSaveInProgress, setIsSaveInProgress] = useState(false)
   const [pendingDuplicateNavigation, setPendingDuplicateNavigation] = useState<string | null>(null)
   const { selectedProject, stableProjectId, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
@@ -105,10 +103,6 @@ export function BuilderContent(props: BuilderContentProps) {
     isDisabled: !isNew,
     clearSelectionOnMount: isNew,
   })
-  // UUID only — StepDetailsPanel / CredentialSelector / integrations filter by project_id.
-  // can_i also accepts UUID (backend resolves to project name).
-  const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
-  const responderEligibilitySnapshotRef = useRef<ResponderEligibilitySnapshot | null>(null)
 
   const queryClient = useQueryClient()
   const reactFlowInstance = useReactFlow()
@@ -247,7 +241,6 @@ export function BuilderContent(props: BuilderContentProps) {
   }, [initialViewVersion, dispatch, clearExecutionFilters])
   const { handleVerifySilent } = useBuilderValidation({
     dispatch,
-    projectId: builderProjectId,
   })
   const { mutate: createWorkflow, isPending: isCreating } = workflowClient.useMutation('post', '/workflows')
   const { mutate: updateWorkflow, isPending: isUpdating } = workflowClient.useMutation(
@@ -283,9 +276,6 @@ export function BuilderContent(props: BuilderContentProps) {
     workflowDescription,
     workflowId,
     isNew,
-    projectId: builderProjectId,
-    responderEligibilitySnapshotRef,
-    onSavePendingChange: setIsSaveInProgress,
     selectedProject: stableProjectId ? { id: stableProjectId } : null,
     workflowsListResources: workflowsListQuery.data?.resources,
     queryClient,
@@ -397,8 +387,6 @@ export function BuilderContent(props: BuilderContentProps) {
     setLocation,
     handleSaveWorkflow: guardedSaveWorkflow,
     currentWorkflow,
-    projectId: builderProjectId,
-    responderEligibilitySnapshotRef,
     loadedVersion,
     loadedVersionName: workflow?.version?.name ?? null,
     loadedVersionCreatedAt: workflow?.version?.created_at ?? null,
@@ -624,6 +612,9 @@ export function BuilderContent(props: BuilderContentProps) {
     handleNodeClick,
     isLiveRunActive,
   })
+  // UUID only — StepDetailsPanel / CredentialSelector / integrations filter by project_id.
+  // can_i also accepts UUID (backend resolves to project name).
+  const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
   const builderPermissions = useBuilderPermissions(isNew, currentWorkflow?.is_builtin === true, builderProjectId)
   const triggers = currentWorkflow?.triggers ?? []
   const { missingRouteStepId, closeStepEditorWithRoute, dismissMissingStep } = useBuilderStepRoute({
@@ -689,7 +680,7 @@ export function BuilderContent(props: BuilderContentProps) {
                   workflowDescription={workflowDescription}
                   isNew={isNew}
                   workflow={workflow?.id ? { id: workflow.id } : undefined}
-                  isPending={isCreating || isUpdating || isSaveInProgress}
+                  isPending={isCreating || isUpdating}
                   isDirty={isDirty}
                   lastSavedAt={workflow?.updated_at}
                   isKebabOpen={isKebabOpen}

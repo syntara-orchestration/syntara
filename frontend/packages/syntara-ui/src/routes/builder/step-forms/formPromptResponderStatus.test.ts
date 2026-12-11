@@ -1,11 +1,9 @@
-import { ActivityTypeEnum } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
 import {
   classifyResponderGroup,
   classifyResponderUser,
   hasAnyEligibleResponder,
-  hasLiteralFormPromptResponders,
   hasResponderTemplateExpression,
   summarizeResponderIssues,
 } from './formPromptResponderStatus'
@@ -49,28 +47,5 @@ describe('form prompt responder status', () => {
     expect(hasAnyEligibleResponder(['deleted-user', '${workflow_context.owner}'], [], eligibility)).toBe(true)
     expect(hasAnyEligibleResponder(['deleted-user'], ['responders'], eligibility)).toBe(true)
     expect(hasAnyEligibleResponder(['deleted-user'], ['deleted-group'], eligibility)).toBe(false)
-  })
-
-  it('requests directory data only for literal configured Form Prompt responders', () => {
-    expect(
-      hasLiteralFormPromptResponders([
-        { id: 'script-1', type: ActivityTypeEnum.SCRIPT_PYTHON, parameters: {} },
-        {
-          id: 'form-empty',
-          type: ActivityTypeEnum.FORM_PROMPT,
-          parameters: { responder_users: [], responder_groups: [] },
-        },
-      ])
-    ).toBe(false)
-    expect(
-      hasLiteralFormPromptResponders([
-        { id: 'form-dynamic', type: ActivityTypeEnum.FORM_PROMPT, parameters: { responder_users: ['${owner}'] } },
-      ])
-    ).toBe(false)
-    expect(
-      hasLiteralFormPromptResponders([
-        { id: 'form-literal', type: ActivityTypeEnum.FORM_PROMPT, parameters: { responder_users: ['alice'] } },
-      ])
-    ).toBe(true)
   })
 })

@@ -1,6 +1,5 @@
 import type { Activity } from '@syntara/contracts'
 
-import type { ResponderEligibility } from '../../step-forms/formPromptResponderStatus'
 import type { EdgeConnection } from '../../types/edge'
 
 /**
@@ -52,8 +51,6 @@ export type ValidationContext = {
   triggers?: Activity[]
   /** Admin workflow_engine.continue_on_failure default (for form prompt timeout validation). */
   systemContinueOnFailure?: boolean
-  /** Current responder directory and permission data, when it could be resolved. */
-  responderEligibility?: ResponderEligibility
 }
 
 /**

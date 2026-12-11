@@ -1,5 +1,3 @@
-import { ActivityTypeEnum, type Activity } from '@syntara/contracts'
-
 export type ResponderIssue = 'removed' | 'cannot-respond'
 
 export type ResponderEligibility = Readonly<{
@@ -23,25 +21,6 @@ const TEMPLATE_EXPRESSION_PATTERN = /\$\{[^}]+\}/
 
 export function hasResponderTemplateExpression(names: readonly string[]): boolean {
   return names.some((name) => TEMPLATE_EXPRESSION_PATTERN.test(name))
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function readStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-}
-
-/** Whether a workflow needs directory data to evaluate any literal Form Prompt responders. */
-export function hasLiteralFormPromptResponders(activities: readonly Activity[]): boolean {
-  return activities.some((activity) => {
-    if (activity.type !== ActivityTypeEnum.FORM_PROMPT || !isRecord(activity.parameters)) return false
-
-    const users = readStringArray(activity.parameters.responder_users)
-    const groups = readStringArray(activity.parameters.responder_groups)
-    return [...users, ...groups].some((name) => name.length > 0 && !TEMPLATE_EXPRESSION_PATTERN.test(name))
-  })
 }
 
 export function classifyResponderUser(name: string, eligibility: ResponderEligibility): ResponderIssue | undefined {

@@ -37,21 +37,10 @@ import {
   RESPONDER_USERS_LABEL,
   RESPONDER_USERS_LOADING,
   RESPONDER_USERS_PLACEHOLDER,
-  RESPONDER_ALERT_TITLE,
-  getResponderAlertBody,
-  getResponderGroupsSummary,
-  getResponderUsersSummary,
 } from './formPromptResponderConstants'
-import {
-  classifyResponderGroup,
-  classifyResponderUser,
-  hasAnyEligibleResponder,
-  summarizeResponderIssues,
-  type ResponderEligibility,
-  type ResponderIssue,
-  type ResponderIssueCounts,
-} from './formPromptResponderStatus'
+import type { ResponderIssue } from './formPromptResponderStatus'
 import { FormPromptTimeoutSection } from './FormPromptTimeoutSection'
+import { getResponderPanelStatus, ResponderEligibilityPanelAlerts } from './ResponderEligibilityPanelAlerts'
 import { ActivityNameField } from './shared/ActivityNameField'
 import {
   FormFieldBuilderCommitRefContext,
@@ -95,7 +84,6 @@ type FormPromptNodeFormProps = {
 type ResponderUser = Readonly<{ id: string; username: string }>
 type ResponderGroup = Readonly<{ id: string; name: string }>
 const EMPTY_RESPONDER_NAMES: readonly string[] = []
-const EMPTY_RESPONDER_ISSUES: ResponderIssueCounts = { removed: 0, cannotRespond: 0 }
 
 function ResponderUsersSelect({
   value,
@@ -203,61 +191,6 @@ function ResponderGroupsSelect({
   )
 }
 
-type ResponderPanelStatus = Readonly<{
-  userIssueCounts: ResponderIssueCounts
-  groupIssueCounts: ResponderIssueCounts
-  getUserValueIssue?: (name: string) => ResponderIssue | undefined
-  getGroupValueIssue?: (name: string) => ResponderIssue | undefined
-  userStatusHelperText?: string
-  groupStatusHelperText?: string
-  alertBody?: string
-}>
-
-function getResponderPanelStatus(
-  status: 'ready' | 'loading' | 'unavailable',
-  eligibility: ResponderEligibility | undefined,
-  users: readonly string[],
-  groups: readonly string[]
-): ResponderPanelStatus {
-  if (status !== 'ready' || !eligibility) {
-    return { userIssueCounts: EMPTY_RESPONDER_ISSUES, groupIssueCounts: EMPTY_RESPONDER_ISSUES }
-  }
-
-  const getUserValueIssue = (name: string) => classifyResponderUser(name, eligibility)
-  const getGroupValueIssue = (name: string) => classifyResponderGroup(name, eligibility)
-  const userIssueCounts = summarizeResponderIssues(users, getUserValueIssue)
-  const groupIssueCounts = summarizeResponderIssues(groups, getGroupValueIssue)
-  const hasConfiguredResponders = users.length + groups.length > 0
-  const alertBody =
-    hasConfiguredResponders && !hasAnyEligibleResponder(users, groups, eligibility)
-      ? getResponderAlertBody({
-          removed: userIssueCounts.removed + groupIssueCounts.removed,
-          cannotRespond: userIssueCounts.cannotRespond + groupIssueCounts.cannotRespond,
-        })
-      : undefined
-
-  return {
-    userIssueCounts,
-    groupIssueCounts,
-    getUserValueIssue,
-    getGroupValueIssue,
-    userStatusHelperText: getResponderUsersSummary(userIssueCounts),
-    groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts.removed),
-    alertBody,
-  }
-}
-
-function ResponderEligibilityAlert({ body }: Readonly<{ body?: string }>) {
-  if (!body) return null
-  return (
-    <StackItem>
-      <Alert variant="warning" isInline title={RESPONDER_ALERT_TITLE} className={stepFormStyles.compactAlert}>
-        <Content component="p">{body}</Content>
-      </Alert>
-    </StackItem>
-  )
-}
-
 function FormPromptFormFields({
   onHeaderContentChange,
   projectId,
@@ -341,7 +274,7 @@ function FormPromptFormFields({
           </Button>
         </DisabledWithTooltip>
       </StackItem>
-      <ResponderEligibilityAlert body={responderPanelStatus.alertBody} />
+      <ResponderEligibilityPanelAlerts status={responderPanelStatus} />
       <StackItem>
         <FormGroup
           label={RESPONDER_USERS_LABEL}

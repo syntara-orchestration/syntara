@@ -86,15 +86,6 @@ describe('RunWorkflowSection', () => {
       expect(await screen.findByText('Save workflow before running')).toBeInTheDocument()
     })
 
-    it('shows a save-pending tooltip while a save is in flight', async () => {
-      const user = userEvent.setup()
-      render(<RunWorkflowSection {...defaultProps} isSavePending />)
-
-      await user.hover(screen.getByRole('button', { name: /^Run$/i }))
-
-      expect(await screen.findByText('Wait for saving to finish before running')).toBeInTheDocument()
-    })
-
     it('shows no-triggers tooltip when saved but no triggers', async () => {
       const user = userEvent.setup()
       render(<RunWorkflowSection {...defaultProps} triggers={undefined} />)
@@ -184,12 +175,6 @@ describe('RunWorkflowSection', () => {
 
     it('is disabled when not saved', () => {
       render(<RunWorkflowSection {...defaultProps} isSaved={false} />)
-
-      expect(screen.getByRole('button', { name: /^Run$/i })).toHaveAttribute('aria-disabled', 'true')
-    })
-
-    it('is disabled while a save is pending', () => {
-      render(<RunWorkflowSection {...defaultProps} isSavePending />)
 
       expect(screen.getByRole('button', { name: /^Run$/i })).toHaveAttribute('aria-disabled', 'true')
     })

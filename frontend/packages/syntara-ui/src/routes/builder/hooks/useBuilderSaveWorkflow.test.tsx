@@ -2,7 +2,6 @@ import { ActivityTypeEnum } from '@syntara/contracts'
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, type MockedFunction } from 'vitest'
 
-import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
 import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
@@ -11,40 +10,6 @@ import { detachPromise } from '../../../utils/detachPromise'
 
 import type { UseBuilderSaveWorkflowParams } from './useBuilderSaveWorkflow'
 import { useBuilderSaveWorkflow } from './useBuilderSaveWorkflow'
-
-const mockResolveResponderEligibility = vi.fn<(...args: unknown[]) => Promise<unknown>>()
-
-vi.mock('../step-forms/responderEligibilityQueries', () => ({
-  resolveResponderEligibility: (...args: unknown[]) => mockResolveResponderEligibility(...args),
-  resolveResponderEligibilityForActivities: (...args: unknown[]) => {
-    const activities = args[2]
-    const hasResponders =
-      Array.isArray(activities) &&
-      activities.some((activity: unknown) => {
-        if (
-          typeof activity !== 'object' ||
-          activity === null ||
-          Array.isArray(activity) ||
-          !('parameters' in activity)
-        ) {
-          return false
-        }
-        const parameters = activity.parameters
-        return (
-          typeof parameters === 'object' &&
-          parameters !== null &&
-          !Array.isArray(parameters) &&
-          (('responder_users' in parameters &&
-            Array.isArray(parameters.responder_users) &&
-            parameters.responder_users.length > 0) ||
-            ('responder_groups' in parameters &&
-              Array.isArray(parameters.responder_groups) &&
-              parameters.responder_groups.length > 0))
-        )
-      })
-    return args[1] && hasResponders ? mockResolveResponderEligibility(...args) : undefined
-  },
-}))
 
 vi.mock('./useWorkflowEngineDefaults', () => ({
   useWorkflowEngineDefaults: () => ({ defaults: { continueOnFailure: false }, isLoading: false }),
@@ -126,7 +91,6 @@ function buildParams(overrides: Partial<UseBuilderSaveWorkflowParams> = {}): Use
 describe('useBuilderSaveWorkflow', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockResolveResponderEligibility.mockResolvedValue(undefined)
     useWorkflowStore.setState({
       currentWorkflow: minimalWorkflow({
         workflow: {
@@ -1005,64 +969,5 @@ describe('tool selection sync from backend', () => {
     expect(activity?.parameters?.code).toBe('print(1)')
     expect(activity?.parameters).not.toHaveProperty('language')
     expect(activity?.parameters?.tool_selections).toBeUndefined()
-  })
-
-  it('includes permission-only responder findings when Save succeeds without backend validation issues', async () => {
-    const eligibility = {
-      eligibleUsernames: new Set<string>(),
-      knownUsernames: new Set(['existing-user']),
-      knownGroupNames: new Set<string>(),
-    }
-    mockResolveResponderEligibility.mockResolvedValue(eligibility)
-    const currentWorkflow = minimalWorkflow({
-      triggers: [{ type: 'manual', id: 'trigger-1', parameters: {} }],
-      workflow: {
-        activities: [
-          {
-            type: ActivityTypeEnum.FORM_PROMPT,
-            id: 'form-1',
-            name: 'Survey',
-            parameters: {
-              form_definition: createEmptyFormDefinition(),
-              responder_users: ['existing-user'],
-              responder_groups: [],
-            },
-          },
-        ],
-      },
-    })
-    useWorkflowStore.setState({ currentWorkflow, edges: [] })
-
-    const createWorkflow = vi.fn((...args: Parameters<CreateWorkflow>) => {
-      detachPromise(args[1]?.onSuccess?.(createResponse()))
-    }) as MockedFunction<CreateWorkflow>
-    const onValidationFindings = vi.fn()
-    const { result } = renderHook(() =>
-      useBuilderSaveWorkflow(
-        buildParams({
-          currentWorkflow,
-          projectId: 'project-1',
-          createWorkflow,
-          onValidationFindings,
-        })
-      )
-    )
-
-    await expect(result.current()).resolves.toBe(true)
-
-    expect(mockResolveResponderEligibility).toHaveBeenCalledWith(
-      expect.any(Object),
-      'project-1',
-      expect.arrayContaining([expect.objectContaining({ id: 'form-1' })])
-    )
-    expect(onValidationFindings).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        expect.objectContaining({
-          rule: 'form-prompt-responder-eligibility',
-          nodeId: 'form-1',
-          fieldPath: 'parameters.responder_users',
-        }),
-      ])
-    )
   })
 })

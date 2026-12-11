@@ -24,7 +24,6 @@ type UseWorkflowImportExportOptions = Readonly<{
   dispatch: (action: BuilderAction) => void
   markDirty: () => void
   isNew: boolean
-  projectId?: string | null
   workflowName: string
   workflowDescription: string
   onPendingImport: (data: PendingImportData) => void
@@ -62,7 +61,6 @@ export function useWorkflowImportExport({
   dispatch,
   markDirty,
   isNew,
-  projectId,
   workflowName,
   workflowDescription,
   onPendingImport,
@@ -70,7 +68,7 @@ export function useWorkflowImportExport({
 }: UseWorkflowImportExportOptions) {
   const importFileRef = useRef<HTMLInputElement>(null)
   const { showError } = useAlerts()
-  const verification = useWorkflowVerification({ dispatch, projectId, beforeVerify })
+  const verification = useWorkflowVerification({ dispatch, beforeVerify })
 
   const handleImportFile = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {

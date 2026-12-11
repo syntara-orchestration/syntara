@@ -22,11 +22,14 @@ const RESPONDER_CANNOT_RESPOND_SUFFIX = "(can't respond)"
 const RESPONDER_REMOVED_TOOLTIP = 'This responder is no longer in the directory.'
 const RESPONDER_CANNOT_RESPOND_TOOLTIP = 'This responder can no longer respond to this form.'
 export const RESPONDER_ALERT_TITLE = 'No eligible responders'
+export const RESPONDER_STATUS_UNVERIFIED_TITLE = 'Responder status not fully verified'
+export const RESPONDER_STATUS_UNVERIFIED_BODY = "We couldn't verify all configured responders."
 const RESPONDER_ALERT_ALL_REMOVED = 'All configured responders were removed. Add an existing user or group.'
 const RESPONDER_ALERT_CANNOT_RESPOND =
   'None of the assigned users can respond. Choose another user or add an existing group.'
 const RESPONDER_ALERT_MIXED =
   'Some configured responders were removed or can no longer respond. Add at least one eligible responder.'
+const RESPONDER_ALERT_UNKNOWN = "We couldn't confirm that any configured responder can respond to this form."
 
 export function getResponderIssueSuffix(issue: ResponderIssue): string {
   return issue === 'removed' ? RESPONDER_REMOVED_SUFFIX : RESPONDER_CANNOT_RESPOND_SUFFIX
@@ -61,7 +64,8 @@ export function getResponderGroupsSummary(removed: number): string | undefined {
 export function getResponderAlertBody(counts: ResponderIssueCounts): string {
   if (counts.removed > 0 && counts.cannotRespond > 0) return RESPONDER_ALERT_MIXED
   if (counts.cannotRespond > 0) return RESPONDER_ALERT_CANNOT_RESPOND
-  return RESPONDER_ALERT_ALL_REMOVED
+  if (counts.removed > 0) return RESPONDER_ALERT_ALL_REMOVED
+  return RESPONDER_ALERT_UNKNOWN
 }
 
 export function getResponderRemoveAriaLabel(name: string): string {

@@ -1,5 +1,5 @@
-import type { Activity, AuthzAPI, UsersAPI } from '@syntara/contracts'
-import { queryOptions, type QueryClient } from '@tanstack/react-query'
+import type { AuthzAPI, UsersAPI } from '@syntara/contracts'
+import { queryOptions } from '@tanstack/react-query'
 
 import { usersFetchClient } from '../../../client'
 import {
@@ -9,7 +9,7 @@ import {
 } from '../../../utils/fetchAllPages'
 import { accessFetchClient } from '../../access/accessClient'
 
-import { hasLiteralFormPromptResponders, type ResponderEligibility } from './formPromptResponderStatus'
+import type { ResponderEligibility } from './formPromptResponderStatus'
 
 type WhoCanUser = AuthzAPI.components['schemas']['WhoCanUser']
 type UserDirectoryEntry = UsersAPI.components['schemas']['UserDirectoryEntry']
@@ -33,10 +33,6 @@ export function projectResponderEligibility(
 
   return Object.values(completeness).every(Boolean) ? eligibility : { ...eligibility, completeness }
 }
-
-export type ResponderEligibilitySnapshot = Readonly<{
-  eligibility: ResponderEligibility
-}>
 
 export class PermissionDeniedError extends Error {
   constructor() {
@@ -86,7 +82,6 @@ export function whoCanProjectUsersQueryOptions({ projectId, action, resourceType
     queryKey: [queryKeyPrefix, projectId, action, resourceType],
     queryFn: () => fetchAllAuthorizedUsers({ projectId, action, resourceType }),
     enabled: Boolean(projectId),
-    staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     retry: (failureCount: number, error: Error) => {
@@ -126,7 +121,6 @@ export function userDirectoryQueryOptions(enabled = true) {
     queryKey: ['user-directory'],
     queryFn: fetchAllUserDirectory,
     enabled,
-    staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     retry: 3,
@@ -138,50 +132,9 @@ export function groupDirectoryQueryOptions(enabled = true) {
     queryKey: ['approval-decide-groups'],
     queryFn: fetchAllGroupDirectory,
     enabled,
-    staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     retry: 3,
   })
 }
 
-/** Fetch fresh eligibility for validation gates, even when older data is already cached. */
-export async function resolveResponderEligibility(
-  queryClient: QueryClient,
-  projectId?: string | null
-): Promise<ResponderEligibility | undefined> {
-  if (!projectId) return undefined
-
-  try {
-    // fetchQuery awaits a fresh result; ensureQueryData may return stale cached data immediately.
-    const [eligibleUsers, knownUsers, knownGroups] = await Promise.all([
-      queryClient.fetchQuery(formPromptSubmitUsersQueryOptions(projectId)),
-      queryClient.fetchQuery(userDirectoryQueryOptions()),
-      queryClient.fetchQuery(groupDirectoryQueryOptions()),
-    ])
-
-    return projectResponderEligibility(eligibleUsers, knownUsers, knownGroups)
-  } catch {
-    return undefined
-  }
-}
-
-export function resolveResponderEligibilityForActivities(
-  queryClient: QueryClient,
-  projectId: string | null | undefined,
-  activities: readonly Activity[]
-): Promise<ResponderEligibility | undefined> | undefined {
-  if (!projectId || !hasLiteralFormPromptResponders(activities)) return undefined
-  return resolveResponderEligibility(queryClient, projectId)
-}
-
-export function resolveResponderEligibilityForRun(
-  queryClient: QueryClient,
-  projectId: string | null | undefined,
-  activities: readonly Activity[],
-  snapshot?: ResponderEligibilitySnapshot | null
-): Promise<ResponderEligibility | undefined> {
-  if (snapshot) return Promise.resolve(snapshot.eligibility)
-  const resolution = resolveResponderEligibilityForActivities(queryClient, projectId, activities)
-  return resolution ?? Promise.resolve(undefined)
-}

@@ -57,12 +57,10 @@ export type RunWorkflowSectionProps = Readonly<{
   dispatch: Dispatch<BuilderAction>
   builderPermissions: BuilderPermissions
   isStepEditorOpen?: boolean
-  isSavePending?: boolean
 }>
 
 const NO_TRIGGERS_TOOLTIP = 'At least one trigger step needs to be placed on the canvas for this workflow to run'
 const SAVE_FIRST_TOOLTIP = 'Save workflow before running'
-const SAVE_PENDING_TOOLTIP = 'Wait for saving to finish before running'
 const NODE_EDITOR_TOOLTIP = 'Finish editing the current step before running'
 
 function wrapRunControlWithDisabledTooltip(
@@ -94,46 +92,6 @@ function wrapMenuToggleWithTooltip(isRunDisabled: boolean, tooltipContent: strin
   )
 }
 
-type RunDisabledStateParams = Readonly<{
-  builderPermissions: BuilderPermissions
-  isStepEditorOpen?: boolean
-  isSavePending: boolean
-  hasTriggers: boolean
-  isSaved: boolean
-  hasValidationErrors: boolean
-  effectiveValidationErrorCount: number
-}>
-
-function getRunDisabledState({
-  builderPermissions,
-  isStepEditorOpen,
-  isSavePending,
-  hasTriggers,
-  isSaved,
-  hasValidationErrors,
-  effectiveValidationErrorCount,
-}: RunDisabledStateParams): { isRunDisabled: boolean; tooltipContent: string } {
-  const isRunDisabled =
-    !builderPermissions.canRun || !!isStepEditorOpen || isSavePending || !hasTriggers || !isSaved || hasValidationErrors
-
-  let tooltipContent = ''
-  if (!builderPermissions.canRun) {
-    tooltipContent = builderPermissions.tooltips.run
-  } else if (isSavePending) {
-    tooltipContent = SAVE_PENDING_TOOLTIP
-  } else if (isStepEditorOpen) {
-    tooltipContent = NODE_EDITOR_TOOLTIP
-  } else if (!isSaved) {
-    tooltipContent = SAVE_FIRST_TOOLTIP
-  } else if (!hasTriggers) {
-    tooltipContent = NO_TRIGGERS_TOOLTIP
-  } else if (hasValidationErrors) {
-    tooltipContent = workflowVerificationBlockedTooltip('running', effectiveValidationErrorCount)
-  }
-
-  return { isRunDisabled, tooltipContent }
-}
-
 export function RunWorkflowSection({
   triggers,
   isSaved,
@@ -142,22 +100,28 @@ export function RunWorkflowSection({
   dispatch,
   builderPermissions,
   isStepEditorOpen,
-  isSavePending = false,
 }: RunWorkflowSectionProps) {
   const [isRunDropdownOpen, setIsRunDropdownOpen] = useState(false)
   const hasTriggers = (triggers?.length ?? 0) > 0
   const hasMultipleTriggers = (triggers?.length ?? 0) > 1
   const effectiveValidationErrorCount = Math.max(validationErrorCount, bannerBlockingValidationErrorCount)
   const hasValidationErrors = effectiveValidationErrorCount > 0
-  const { isRunDisabled, tooltipContent: runTooltipContent } = getRunDisabledState({
-    builderPermissions,
-    isStepEditorOpen,
-    isSavePending,
-    hasTriggers,
-    isSaved,
-    hasValidationErrors,
-    effectiveValidationErrorCount,
-  })
+
+  const isRunDisabled =
+    !builderPermissions.canRun || !!isStepEditorOpen || !hasTriggers || !isSaved || hasValidationErrors
+
+  let runTooltipContent = ''
+  if (!builderPermissions.canRun) {
+    runTooltipContent = builderPermissions.tooltips.run
+  } else if (isStepEditorOpen) {
+    runTooltipContent = NODE_EDITOR_TOOLTIP
+  } else if (!isSaved) {
+    runTooltipContent = SAVE_FIRST_TOOLTIP
+  } else if (!hasTriggers) {
+    runTooltipContent = NO_TRIGGERS_TOOLTIP
+  } else if (hasValidationErrors) {
+    runTooltipContent = workflowVerificationBlockedTooltip('running', effectiveValidationErrorCount)
+  }
 
   const renderRunToggle = useCallback(
     (toggleRef: Ref<MenuToggleElement>) => {

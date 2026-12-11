@@ -121,7 +121,6 @@ function WorkflowKebabMenu({
 type BuilderEditorToolbarProps = Readonly<{
   isBuiltin: boolean
   isNew: boolean
-  projectId?: string
   workflow: { id: string } | undefined
   isPending: boolean
   isDirty: boolean
@@ -151,7 +150,6 @@ type BuilderEditorToolbarProps = Readonly<{
 export function BuilderEditorToolbar({
   isBuiltin,
   isNew,
-  projectId,
   workflow,
   isPending,
   isDirty,
@@ -182,7 +180,6 @@ export function BuilderEditorToolbar({
       dispatch,
       markDirty,
       isNew,
-      projectId,
       workflowName,
       workflowDescription,
       onPendingImport,
@@ -256,7 +253,6 @@ export function BuilderEditorToolbar({
       <RunWorkflowSection
         triggers={triggers}
         isSaved={!!workflow?.id}
-        isSavePending={isPending}
         validationErrorCount={validationErrorCount}
         dispatch={dispatch}
         builderPermissions={builderPermissions}
