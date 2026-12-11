@@ -5,11 +5,18 @@ import { flexCenteredBothAxes } from '../../app/flexCenteredBothAxes'
 
 import styles from './SynPage.module.css'
 
+type SynPageProps = Readonly<{
+  children: React.ReactNode
+  /** Default on; set false for QoL builder so only explicit page-body inset defines spacing. */
+  hasGutter?: boolean
+  className?: string
+}>
+
 /** Fills `CompassContent` (last child gets `flex-grow` in Compass CSS) so the page column + `SynPanel` heights resolve. */
-export function SynPage(props: { children: React.ReactNode }) {
+export function SynPage({ children, hasGutter = true, className }: SynPageProps) {
   return (
-    <Stack hasGutter style={{ flex: 1, minHeight: 0 }}>
-      {props.children}
+    <Stack hasGutter={hasGutter} className={className} style={{ flex: 1, minHeight: 0 }}>
+      {children}
     </Stack>
   )
 }

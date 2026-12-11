@@ -20,12 +20,14 @@ type RunMenuToggleProps = Readonly<{
   isExpanded: boolean
   isDisabled: boolean
   onClick: (() => void) | undefined
+  controlSize?: 'sm'
 }>
 
-function RunMenuToggle({ toggleRef, isExpanded, isDisabled, onClick }: RunMenuToggleProps) {
+function RunMenuToggle({ toggleRef, isExpanded, isDisabled, onClick, controlSize }: RunMenuToggleProps) {
   return (
     <MenuToggle
       ref={toggleRef}
+      size={controlSize}
       variant="plain"
       onClick={onClick}
       isExpanded={isExpanded}
@@ -47,6 +49,7 @@ export type RunWorkflowSectionProps = Readonly<{
   dispatch: Dispatch<BuilderAction>
   builderPermissions: BuilderPermissions
   isStepEditorOpen?: boolean
+  controlSize?: 'sm'
 }>
 
 const NO_TRIGGERS_TOOLTIP = 'At least one trigger step needs to be placed on the canvas for this workflow to run'
@@ -60,6 +63,7 @@ export function RunWorkflowSection({
   dispatch,
   builderPermissions,
   isStepEditorOpen,
+  controlSize,
 }: RunWorkflowSectionProps) {
   const [isRunDropdownOpen, setIsRunDropdownOpen] = useState(false)
   const hasTriggers = (triggers?.length ?? 0) > 0
@@ -90,9 +94,10 @@ export function RunWorkflowSection({
         isExpanded={isRunDropdownOpen}
         isDisabled={isRunDisabled}
         onClick={!isRunDisabled ? () => setIsRunDropdownOpen((prev) => !prev) : undefined}
+        controlSize={controlSize}
       />
     ),
-    [isRunDropdownOpen, isRunDisabled]
+    [controlSize, isRunDropdownOpen, isRunDisabled]
   )
 
   if (hasMultipleTriggers) {
@@ -126,6 +131,7 @@ export function RunWorkflowSection({
   return (
     <DisabledWithTooltip isDisabled={isRunDisabled} content={runTooltipContent} position="bottom">
       <Button
+        size={controlSize}
         variant="plain"
         isAriaDisabled={isRunDisabled}
         onClick={!isRunDisabled ? () => dispatch({ type: 'SET_CONFIRM_DIALOG', payload: true }) : undefined}

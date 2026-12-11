@@ -1,0 +1,245 @@
+.toolbarRow {
+  position: absolute;
+  inset-block-start: var(--pf-t--global--spacer--sm);
+  inset-inline: var(--pf-t--global--spacer--sm);
+  z-index: 2;
+  display: flex;
+  /* Prefer one row; `.toolbarRowStacked` when both natural pill widths no longer fit. */
+  flex-wrap: nowrap;
+  /* Match pill heights on one row; width stays fit-content (no horizontal shrink). */
+  align-items: stretch;
+  align-content: flex-start;
+  justify-content: space-between;
+  gap: var(--pf-t--global--spacer--md);
+  box-sizing: border-box;
+  min-width: 0;
+  /* width comes from inset-inline start + end; avoid width: 100% or the bar extends past the canvas. */
+  pointer-events: none;
+}
+
+.toolbarRowStacked {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+.toolbarGroup {
+  pointer-events: auto;
+  /*
+   * max-content (not fit-content): fit-content can shrink under flex pressure, which
+   * hides overflow from the stack check and clips the right pill. Stack instead.
+   */
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbarGroupLeft,
+.toolbarGroupRight {
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: none;
+  min-width: max-content;
+  overflow: visible;
+}
+
+/* Fill stretched pill height so left and right SynPanels match visually. */
+.toolbarGroup:global(.pf-v6-c-panel) :global(.pf-v6-c-panel__main),
+.toolbarGroup:global(.pf-v6-c-panel) :global(.pf-v6-c-panel__main-body) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/*
+ * Match the right pill toolbar row (sm buttons + plain kebab toggle): xs pill inset plus default control block padding and one line.
+ */
+/* Shared pill chrome — same min size / padding whether blank canvas or existing workflow. */
+.toolbarGroupBody {
+  display: flex;
+  flex: 1;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--pf-t--global--spacer--md);
+  box-sizing: border-box;
+  padding-block: var(--pf-t--global--spacer--xs);
+  padding-inline-start: var(--pf-t--global--spacer--md);
+  padding-inline-end: var(--pf-t--global--spacer--md);
+  min-block-size: calc(
+    var(--pf-t--global--spacer--xs) * 2 + var(--pf-t--global--spacer--control--vertical--default) * 2 + 1lh
+  );
+}
+
+.toolbarGroupBodyLeft {
+  /*
+   * Same inline inset on both sides so the gap before the workflow name matches
+   * the gap after the project chevron.
+   */
+  width: max-content;
+  max-width: none;
+  min-width: max-content;
+  overflow: visible;
+  padding-inline-start: var(--pf-t--global--spacer--md);
+  padding-inline-end: var(--pf-t--global--spacer--md);
+}
+
+/*
+ * Typeahead already has padding:0 on the toggle; the chevron lives in
+ * `.pf-v6-c-menu-toggle__button:has(> .controls:only-child)`, which still applies
+ * `--toggle-icon--PaddingInlineEnd` after the caret. Zero that so only the pill
+ * inset remains (matches space before the workflow name).
+ */
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle.pf-m-typeahead .pf-v6-c-menu-toggle__button) {
+  --pf-v6-c-menu-toggle__button--toggle-icon--PaddingInlineEnd: 0;
+  --pf-v6-c-menu-toggle__button--PaddingInlineEnd: 0;
+  padding-inline-end: 0;
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle__controls) {
+  margin-inline-end: 0;
+  padding-inline-end: 0;
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle__toggle-icon) {
+  margin-inline-end: 0;
+  padding-inline-end: 0;
+}
+
+.toolbarGroupBodyRight {
+  /*
+   * Same inline inset as `.toolbarGroupBody` on both sides so the gap before
+   * "Add step" matches the gap after the kebab. Keep actions on one row.
+   */
+  width: max-content;
+  max-width: none;
+  min-width: max-content;
+  flex-wrap: nowrap;
+  gap: 0;
+  column-gap: var(--pf-t--global--spacer--sm);
+  row-gap: var(--pf-t--global--spacer--xs);
+  padding-inline-start: var(--pf-t--global--spacer--md);
+  padding-inline-end: var(--pf-t--global--spacer--md);
+}
+
+.toolbarGroupBodyRight > :global(*) {
+  margin-inline: 0;
+}
+
+.versionTitle {
+  font-weight: var(--pf-t--global--font--weight--heading--default);
+}
+
+/**
+ * Inset controls sit flush on the pill surface: same opaque fill, no field chrome.
+ * PF form controls draw borders on ::before/::after — zero those variables explicitly.
+ */
+.toolbarGroupLeft :global(.pf-v6-c-form-control) {
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--floating--default);
+  --pf-v6-c-form-control--BorderWidth: 0;
+  --pf-v6-c-form-control--BorderColor: transparent;
+  --pf-v6-c-form-control--before--BorderWidth: 0;
+  --pf-v6-c-form-control--before--BorderStyle: none;
+  --pf-v6-c-form-control--after--BorderWidth: 0;
+  --pf-v6-c-form-control--after--BorderStyle: none;
+  --pf-v6-c-form-control--OutlineOffset: 0;
+  box-shadow: none;
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-form-control:focus),
+.toolbarGroupLeft :global(.pf-v6-c-form-control:focus-visible) {
+  --pf-v6-c-form-control--before--BorderWidth: 0;
+  --pf-v6-c-form-control--after--BorderWidth: 0;
+  --pf-v6-c-form-control--before--BorderStyle: none;
+  --pf-v6-c-form-control--after--BorderStyle: none;
+  box-shadow: none;
+}
+
+/*
+ * Flush the project typeahead into the pill (avoid a nested floating fill), but keep
+ * PatternFly disabled chrome: muted text/icon, no hover, not clickable — same as devel.
+ */
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle) {
+  --pf-v6-c-menu-toggle--BackgroundColor: transparent;
+  --pf-v6-c-menu-toggle--hover--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+  --pf-v6-c-menu-toggle--expanded--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
+  --pf-v6-c-menu-toggle--Color: var(--pf-t--global--text--color--regular);
+  --pf-v6-c-menu-toggle--BorderColor: transparent;
+  --pf-v6-c-menu-toggle--BorderWidth: 0;
+  --pf-v6-c-menu-toggle--expanded--BorderWidth: 0;
+  box-shadow: none;
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle:focus-visible) {
+  --pf-v6-c-menu-toggle--BorderWidth: 0;
+  box-shadow: none;
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle:not(:disabled):not(.pf-m-disabled) .pf-v6-c-menu-toggle__toggle-icon) {
+  color: var(--pf-t--global--icon--color--regular);
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle:disabled),
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle.pf-m-disabled),
+.toolbarGroupLeft :global([data-project-selector-disabled] .pf-v6-c-menu-toggle) {
+  --pf-v6-c-menu-toggle--BackgroundColor: transparent;
+  --pf-v6-c-menu-toggle--hover--BackgroundColor: transparent;
+  --pf-v6-c-menu-toggle--expanded--BackgroundColor: transparent;
+  --pf-v6-c-menu-toggle--Color: var(--pf-t--global--text--color--disabled);
+  --pf-v6-c-menu-toggle--disabled--Color: var(--pf-t--global--text--color--disabled);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Keep chevron visible but muted when locked; block input interaction. */
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle:disabled .pf-v6-c-text-input-group),
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle.pf-m-disabled .pf-v6-c-text-input-group),
+.toolbarGroupLeft :global([data-project-selector-disabled] .pf-v6-c-text-input-group),
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle:disabled .pf-v6-c-text-input-group__text-input),
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle.pf-m-disabled .pf-v6-c-text-input-group__text-input),
+.toolbarGroupLeft :global([data-project-selector-disabled] .pf-v6-c-text-input-group__text-input) {
+  pointer-events: none;
+  cursor: not-allowed;
+  color: var(--pf-t--global--text--color--disabled);
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle:disabled .pf-v6-c-menu-toggle__toggle-icon),
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle.pf-m-disabled .pf-v6-c-menu-toggle__toggle-icon),
+.toolbarGroupLeft :global([data-project-selector-disabled] .pf-v6-c-menu-toggle__toggle-icon) {
+  color: var(--pf-t--global--icon--color--disabled);
+  opacity: 1;
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-text-input-group) {
+  --pf-v6-c-text-input-group--BackgroundColor: transparent;
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-text-input-group__main),
+.toolbarGroupLeft :global(.pf-v6-c-text-input-group__text-input) {
+  background-color: transparent;
+  border-width: 0;
+  box-shadow: none;
+}
+
+.toolbarGroupLeft
+  :global(.pf-v6-c-menu-toggle:not(:disabled):not(.pf-m-disabled) .pf-v6-c-text-input-group__text-input) {
+  color: var(--pf-t--global--text--color--regular);
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle:disabled .pf-v6-c-text-input-group__text-input),
+.toolbarGroupLeft :global(.pf-v6-c-menu-toggle.pf-m-disabled .pf-v6-c-text-input-group__text-input),
+.toolbarGroupLeft :global(.pf-v6-c-text-input-group__text-input:disabled) {
+  color: var(--pf-t--global--text--color--disabled);
+  cursor: not-allowed;
+}
+
+.toolbarGroupLeft :global(.pf-v6-c-input-group__item) {
+  --pf-v6-c-input-group__item--BorderWidth--base: 0;
+  border-inline-start-width: 0;
+}
+
+.toolbarGroupRight :global(.pf-v6-c-divider.pf-m-vertical) {
+  display: none;
+}

@@ -1,7 +1,8 @@
+import { Title } from '@patternfly/react-core'
 import { useParams, useRouterState } from '@tanstack/react-router'
 import { ReactFlowProvider } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { useMemo } from 'react'
+import { type ReactNode, useMemo } from 'react'
 
 import { executionsClient, workflowClient } from '../../client'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
@@ -10,9 +11,37 @@ import { SynPanel } from '../../components/layout/SynPanel'
 import { SynErrorState } from '../../components/states/SynErrorState'
 import { SynLoadingState } from '../../components/states/SynLoadingState'
 import { SynPageTitle } from '../../components/SynPageTitle'
+import { useFeatureFlag } from '../../providers/use-feature-flag'
 
 import { BuilderContent } from './BuilderContent'
+import styles from './BuilderContent.module.css'
 import type { ExecutionCopyData } from './hooks/useExecutionCopyToEditor'
+import { useWorkflowBuilderQolCompassChrome } from './useWorkflowBuilderQolCompassChrome'
+
+/**
+ * Loading/error shell for the edit route. When QoL is on, skip SynPageHeader so the
+ * classic title bar does not flash before BuilderContent mounts the floating toolbar.
+ */
+function BuilderEditStatusPage({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
+  const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
+  useWorkflowBuilderQolCompassChrome(isWorkflowBuilderQolEnabled)
+
+  return (
+    <SynPage hasGutter={!isWorkflowBuilderQolEnabled}>
+      <SynPageTitle segments={[title, 'Workflows']} />
+      {isWorkflowBuilderQolEnabled ? (
+        <Title headingLevel="h1" className="pf-v6-u-screen-reader">
+          {title}
+        </Title>
+      ) : (
+        <SynPageHeader title={title} />
+      )}
+      <SynPageBody className={isWorkflowBuilderQolEnabled ? styles.qolPageBody : undefined}>
+        <SynPanel isFullHeight>{children}</SynPanel>
+      </SynPageBody>
+    </SynPage>
+  )
+}
 
 export default function BuilderEdit() {
   const { workflowId: workflowIdParam, stepId: routeStepId }: { workflowId: string; stepId?: string } = useParams({
@@ -80,15 +109,9 @@ export default function BuilderEdit() {
 
   if (error) {
     return (
-      <SynPage>
-        <SynPageTitle segments={['Error loading workflow', 'Workflows']} />
-        <SynPageHeader title="Error loading workflow" />
-        <SynPageBody>
-          <SynPanel isFullHeight>
-            <SynErrorState title="Error loading workflow" message={error} />
-          </SynPanel>
-        </SynPageBody>
-      </SynPage>
+      <BuilderEditStatusPage title="Error loading workflow">
+        <SynErrorState title="Error loading workflow" message={error} />
+      </BuilderEditStatusPage>
     )
   }
 
@@ -96,15 +119,9 @@ export default function BuilderEdit() {
   // isLoading = true only on first fetch, isPending = true on both initial and refetch
   if (isLoading) {
     return (
-      <SynPage>
-        <SynPageTitle segments={['Loading workflow', 'Workflows']} />
-        <SynPageHeader title="Loading workflow" />
-        <SynPageBody>
-          <SynPanel isFullHeight>
-            <SynLoadingState />
-          </SynPanel>
-        </SynPageBody>
-      </SynPage>
+      <BuilderEditStatusPage title="Loading workflow">
+        <SynLoadingState />
+      </BuilderEditStatusPage>
     )
   }
 

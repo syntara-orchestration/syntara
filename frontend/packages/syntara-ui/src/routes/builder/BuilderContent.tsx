@@ -1,4 +1,4 @@
-import { AlertActionLink, Flex, FlexItem, StackItem } from '@patternfly/react-core'
+import { AlertActionLink } from '@patternfly/react-core'
 import type { WorkflowAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -7,11 +7,6 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 
 import { useUnsavedChanges } from '../../app/useUnsavedChanges'
 import { executionsClient, workflowClient } from '../../client'
-import { SynLabel } from '../../components/labels/SynLabel'
-import { SynPage } from '../../components/layout/SynPage'
-import { SynPanel } from '../../components/layout/SynPanel'
-import { SynPanelStack, SynPanelStackItem } from '../../components/layout/SynPanelStack'
-import { SynReactFlowViewportGuard } from '../../components/layout/SynReactFlowViewportGuard'
 import { SynStepExpandedAllContext } from '../../components/steps/SynStepExpandedAllContext'
 import { useSearchParams } from '../../hooks/routing/useSearchParams'
 import { useCursorPagination } from '../../hooks/useCursorPagination'
@@ -21,20 +16,10 @@ import { useFeatureFlag } from '../../providers/use-feature-flag'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { getErrorMessage } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
-import { ApprovalSidePanel } from '../executions/ApprovalSidePanel'
 import { transformExecutionStatusFilter } from '../executions/executionFilters'
 
-import styles from './BuilderContent.module.css'
-import { BuilderFlow } from './BuilderFlow'
-import { BuilderReadOnlyBanner } from './BuilderReadOnlyBanner'
 import { builderReducer, getInitialBuilderState } from './builderReducer'
-import { BuilderWorkflowPageHeader } from './BuilderWorkflowPageHeader'
-import { BuilderDialogs } from './components/BuilderDialogs'
-import { BuilderSidePanels } from './components/BuilderSidePanels'
-import { ExecutionDetailsPanelWrapper } from './components/ExecutionDetailsPanelWrapper'
-import { StepEditorOverlay } from './components/StepEditorOverlay'
-import { UnsavedStepEditorDialog } from './components/UnsavedStepEditorDialog'
-import { VersionHistorySidePanel } from './components/VersionHistorySidePanel'
+import { BuilderContentSynPage } from './components/BuilderContentSynPage'
 import { useBuilderApproval } from './hooks/useBuilderApproval'
 import { useBuilderConflict } from './hooks/useBuilderConflict'
 import { useBuilderContentQueries } from './hooks/useBuilderContentQueries'
@@ -53,19 +38,18 @@ import { useExecutionCopyToEditor } from './hooks/useExecutionCopyToEditor'
 import { useGuardedSaveWorkflow } from './hooks/useGuardedSaveWorkflow'
 import { usePublishWorkflow, useUnpublishWorkflow } from './hooks/usePublishWorkflow'
 import { useRunStepDialog } from './hooks/useRunStepDialog'
-import { StepEditorAutoSubmitContext, useStepEditorAutoSubmitRef } from './hooks/useStepEditorAutoSubmit'
+import { useStepEditorAutoSubmitRef } from './hooks/useStepEditorAutoSubmit'
 import { useStepPanelNavigation } from './hooks/useStepPanelNavigation'
 import { useUndoRedoKeyboard } from './hooks/useUndoRedoKeyboard'
 import { useWorkflowMetadata } from './hooks/useWorkflowMetadata'
-import { SaveBeforeViewDialog } from './SaveBeforeViewDialog'
 import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import { useBuilderPermissions } from './useBuilderPermissions'
+import { useBuilderPublishWorkflowDialog } from './useBuilderPublishWorkflowDialog'
+import { useWorkflowBuilderQolCompassChrome } from './useWorkflowBuilderQolCompassChrome'
 import { builderStepNotFoundAlert } from './utils/builderStepRouteMessages'
 import { createAddStepHandler } from './utils/panelActions'
 import { buildWorkflowDefinition, transformStepParameters } from './utils/workflowDefinitionBuilder'
-import { ValidationBanner } from './ValidationBanner'
-import { VersionInfoCard } from './VersionInfoCard'
 import { VersionViewProvider } from './VersionViewProvider'
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
@@ -83,6 +67,7 @@ export function BuilderContent(props: BuilderContentProps) {
     routeStepId,
   } = props
   const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
+  useWorkflowBuilderQolCompassChrome(isWorkflowBuilderQolEnabled)
   const navigate = useNavigate()
   const setLocation = useCallback(
     (to: string) => {
@@ -94,12 +79,14 @@ export function BuilderContent(props: BuilderContentProps) {
   const { showAlert, showSuccess, showWarning, showError } = useAlerts()
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
   const [pendingDuplicateNavigation, setPendingDuplicateNavigation] = useState<string | null>(null)
-  const { selectedProject, stableProjectId, ProjectSelector } = useProjectSelector({
+  const { selectedProject, stableProjectId, selectedProjectDisplayName, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
     initialProjectId: isNew ? undefined : (workflow?.project_id ?? undefined),
     hasValidationError: saveAttemptedWithoutProject,
     onProjectSelect: () => setSaveAttemptedWithoutProject(false),
     isDisabled: !isNew,
+    // QoL toolbar renders "Project:" as an external label beside the typeahead (new workflows).
+    hideTogglePrefixLabel: isWorkflowBuilderQolEnabled,
     clearSelectionOnMount: isNew,
   })
 
@@ -629,6 +616,63 @@ export function BuilderContent(props: BuilderContentProps) {
     () => ({ expandAllEvent, collapseAllEvent }),
     [expandAllEvent, collapseAllEvent]
   )
+  const publishWorkflowDialog = useBuilderPublishWorkflowDialog({ isPublishing, onPublish })
+  const publishDialogControls = {
+    openPublishDialog: publishWorkflowDialog.openPublishDialog,
+    publishWorkflowDialog: publishWorkflowDialog.publishWorkflowDialog,
+  }
+
+  const builderPageHeaderProps = {
+    workflowName,
+    workflowDescription,
+    isNew,
+    workflow: workflow?.id ? { id: workflow.id } : undefined,
+    isPending: isCreating || isUpdating,
+    isDirty,
+    lastSavedAt: workflow?.updated_at,
+    isKebabOpen,
+    publishedVersionId: workflow?.published_version_id ?? null,
+    currentVersionId: workflow?.version?.id,
+    isPublishing,
+    ProjectSelector,
+    projectDisplayName: selectedProjectDisplayName ?? selectedProject?.name ?? null,
+    dispatch,
+    markDirty,
+    handleToggleHistory,
+    handleToggleVersionHistory: versionPanel.handleToggleVersionHistory,
+    handleToggleDetails,
+    handleSaveWorkflow: guardedSaveWorkflow,
+    onPublish,
+    onUnpublish,
+    onDuplicate: handleDuplicateWorkflow,
+    onPendingImport: setPendingImport,
+    isLiveRunActive,
+    executionId: mostRecentExecutionId,
+    executionStatus: mostRecentExecution?.status,
+    projectId: builderProjectId,
+    onBackToEditor: isLiveRunActive ? handleCloseMostRecentRunPanel : undefined,
+    hasApprovalPending: !!pendingApproval,
+    isApprovalLoading,
+    isApprovalPanelOpen: approvalViewOpen,
+    onReviewApproval: openApprovalView,
+    triggers,
+    isAddStepPanelOpen,
+    hasNoWorkflowSteps,
+    isBuiltin: currentWorkflow?.is_builtin === true,
+    builderPermissions,
+    isViewingVersion: versionPanel.isViewingVersion,
+    versionHistoryOpen,
+    viewedVersionDate: versionPanel.viewedVersionDate,
+    viewedVersionStatus: versionPanel.viewedVersionStatus,
+    onExitVersionView: versionPanel.handleExitVersionView,
+    onRestoreVersion: versionPanel.openRestoreDialogForCurrentVersion,
+    isStepEditorOpen,
+    // QoL uses the floating pill toolbar in the editor; restore the compact Compass
+    // header for version view and live-run so those modes keep the existing chrome.
+    showCompassPageHeader: !isWorkflowBuilderQolEnabled || versionPanel.isViewingVersion || isLiveRunActive,
+    publishDialogControls,
+  } as const
+
   const dialogProps = useBuilderDialogProps({
     workflowName,
     workflowId,
@@ -649,224 +693,91 @@ export function BuilderContent(props: BuilderContentProps) {
     setLocation,
     pinnedMockDataForDialog,
   })
+
   return (
     <StepActionsContext.Provider value={stepActionsValue}>
       <SynStepExpandedAllContext.Provider value={nodeExpandedAllContextValue}>
         <VersionViewProvider value={versionPanel.isViewingVersion}>
-          <SynPage>
-            <SynReactFlowViewportGuard>
-              <StackItem>
-                <BuilderWorkflowPageHeader
-                  workflowName={workflowName}
-                  workflowDescription={workflowDescription}
-                  isNew={isNew}
-                  workflow={workflow?.id ? { id: workflow.id } : undefined}
-                  isPending={isCreating || isUpdating}
-                  isDirty={isDirty}
-                  lastSavedAt={workflow?.updated_at}
-                  isKebabOpen={isKebabOpen}
-                  publishedVersionId={workflow?.published_version_id ?? null}
-                  currentVersionId={workflow?.version?.id}
-                  isPublishing={isPublishing}
-                  ProjectSelector={ProjectSelector}
-                  dispatch={dispatch}
-                  markDirty={markDirty}
-                  handleToggleHistory={handleToggleHistory}
-                  handleToggleVersionHistory={versionPanel.handleToggleVersionHistory}
-                  handleToggleDetails={handleToggleDetails}
-                  handleSaveWorkflow={guardedSaveWorkflow}
-                  onPublish={onPublish}
-                  onUnpublish={onUnpublish}
-                  onDuplicate={handleDuplicateWorkflow}
-                  onPendingImport={setPendingImport}
-                  isLiveRunActive={isLiveRunActive}
-                  executionId={mostRecentExecutionId}
-                  executionStatus={mostRecentExecution?.status}
-                  projectId={builderProjectId}
-                  onBackToEditor={isLiveRunActive ? handleCloseMostRecentRunPanel : undefined}
-                  hasApprovalPending={!!pendingApproval}
-                  isApprovalLoading={isApprovalLoading}
-                  isApprovalPanelOpen={approvalViewOpen}
-                  onReviewApproval={openApprovalView}
-                  triggers={triggers}
-                  isAddStepPanelOpen={isAddStepPanelOpen}
-                  hasNoWorkflowSteps={hasNoWorkflowSteps}
-                  isBuiltin={currentWorkflow?.is_builtin === true}
-                  builderPermissions={builderPermissions}
-                  isViewingVersion={versionPanel.isViewingVersion}
-                  versionHistoryOpen={versionHistoryOpen}
-                  viewedVersionDate={versionPanel.viewedVersionDate}
-                  viewedVersionStatus={versionPanel.viewedVersionStatus}
-                  onExitVersionView={versionPanel.handleExitVersionView}
-                  onRestoreVersion={versionPanel.openRestoreDialogForCurrentVersion}
-                  isStepEditorOpen={isStepEditorOpen}
-                />
-              </StackItem>
-              {/*
-                Temporary proof of concept. Remove this marker and flag once
-                workflow-builder improvements ship and no code depends on it.
-              */}
-              {isWorkflowBuilderQolEnabled && (
-                <StackItem>
-                  <SynLabel status="info">workflow_builder_qol is enabled (test proof of concept)</SynLabel>
-                </StackItem>
-              )}
-              <BuilderReadOnlyBanner
-                canEdit={builderPermissions.canEdit}
-                isLoading={builderPermissions.isLoading}
-                isBuiltin={currentWorkflow?.is_builtin === true}
-              />
-              <ValidationBanner
-                errors={state.validationErrors}
-                dismissed={state.validationBannerDismissed}
-                source={state.validationSource ?? 'verify'}
-                dispatch={dispatch}
-                onNavigateToStep={handleNavigateToStep}
-              />
-              <StackItem isFilled className={styles.filledMinHeight}>
-                <Flex
-                  alignItems={{ default: 'alignItemsStretch' }}
-                  flexWrap={{ default: 'nowrap' }}
-                  gap={{ default: 'gapSm' }}
-                  className={styles.canvasFlex}
-                >
-                  <FlexItem
-                    className={styles.canvasFlexItem}
-                    style={{ pointerEvents: isStepEditorOpen && !versionPanel.isViewingVersion ? 'none' : 'auto' }}
-                  >
-                    <SynPanelStack>
-                      {!(showMostRecentRunPanelInEditor && isMostRecentRunPanelExpanded) && (
-                        <SynPanelStackItem isFilled>
-                          <SynPanel hasNoPadding isFullHeight className={styles.canvasPanel}>
-                            <VersionInfoCard
-                              title={versionPanel.viewedVersionName}
-                              date={versionPanel.viewedVersionDate}
-                              description={versionPanel.viewedVersionDescription}
-                              publishedAt={versionPanel.viewedVersionPublishedAt}
-                              unpublishedAt={versionPanel.viewedVersionUnpublishedAt}
-                            />
-                            <BuilderFlow
-                              workflowId={workflowId}
-                              readOnly={versionPanel.isViewingVersion}
-                              canEdit={builderPermissions.canEdit}
-                              panelOpen={isAddStepPanelOpen || !!selectedNode}
-                              activeEdgeButtonNodeId={isAddStepPanelOpen ? sourceNodeId : null}
-                              activeEdgeButtonHandle={isAddStepPanelOpen ? sourceHandle : null}
-                              activeEdgeId={isAddStepPanelOpen ? edgeIdToReplace : null}
-                              executionStatus={canvasExecutionStatus}
-                              copiedRunActivityIds={copiedRunActivityIds}
-                              disableDeleteKey={isStepEditorOpen}
-                              disableSpacePanning={isStepEditorOpen || confirmDialogOpen}
-                              onNodeClick={wrappedHandleNodeClick}
-                              onAddNodeFromEdge={handleAddNodeFromEdge}
-                              onNodesDeleted={handleNodesDeleted}
-                              newNodeDesiredPosition={state.newNodeDesiredPosition}
-                              onClearDesiredPosition={handleClearDesiredPosition}
-                              validationErrors={state.validationErrors}
-                            />
-                          </SynPanel>
-                        </SynPanelStackItem>
-                      )}
-                      {showMostRecentRunPanelInEditor && mostRecentExecutionId && (
-                        <ExecutionDetailsPanelWrapper
-                          executionId={mostRecentExecutionId}
-                          workflowDefinition={workflow?.version?.workflow_definition}
-                          selectedNodeId={mostRecentSelectedNodeId}
-                          selectedNodeName={mostRecentSelectedNodeName}
-                          onNodeSelect={handleMostRecentNodeSelect}
-                          panelHeight={mostRecentPanelHeight}
-                          onResize={handleMostRecentResize}
-                          isTerminalStatus={isTerminalStatus}
-                          onClosePanel={handleCloseMostRecentRunPanel}
-                          isPanelExpanded={isMostRecentRunPanelExpanded}
-                          panelExpandControl={mostRecentPanelExpandControl}
-                        />
-                      )}
-                    </SynPanelStack>
-                  </FlexItem>
-                  <BuilderSidePanels
-                    isAddStepPanelOpen={isAddStepPanelOpen}
-                    isStepEditorOpen={isStepEditorOpen}
-                    canEdit={builderPermissions.canEdit}
-                    sourceNodeId={sourceNodeId}
-                    replacementNodeId={replacementNodeId}
-                    hasNoWorkflowSteps={hasNoWorkflowSteps}
-                    dispatch={dispatch}
-                    historyCardOpen={historyCardOpen}
-                    isNew={isNew}
-                    executions={executionsQuery.data?.resources ?? []}
-                    onExecutionNavigate={handleExecutionNavigate}
-                    executionFilters={executionFilters}
-                    onFilterChange={handleExecutionFilterChange}
-                    executionPaginationFooterProps={executionPaginationFooterProps}
-                    detailsOpen={detailsOpen}
-                    workflow={workflow}
-                    workflowName={workflowName}
-                    workflowDescription={workflowDescription}
-                    markDirty={markDirty}
-                  />
-
-                  {!isStepEditorOpen && approvalViewOpen && pendingApproval && (
-                    <FlexItem className={styles.approvalPanelSlot}>
-                      <ApprovalSidePanel
-                        approval={pendingApproval}
-                        message={approvalMessage}
-                        onClose={handleApprovalClose}
-                        onDecisionSubmitted={handleApprovalDismiss}
-                        onNavigate={setLocation}
-                      />
-                    </FlexItem>
-                  )}
-
-                  <VersionHistorySidePanel
-                    sidePanel={versionPanel.versionSidePanel}
-                    isStepEditorOpen={isStepEditorOpen}
-                    editPermission={{
-                      canEdit: builderPermissions.canEdit,
-                      tooltip: builderPermissions.tooltips.edit,
-                    }}
-                  />
-
-                  <StepEditorAutoSubmitContext.Provider value={autoSubmitRef}>
-                    <StepEditorOverlay
-                      isOpen={isStepEditorOpen}
-                      mode={stepEditorMode}
-                      selectedNode={selectedNode}
-                      stepTypeId={stepEditorStepTypeId}
-                      stepSubtypeId={stepEditorStepSubtypeId}
-                      sourceNodeId={sourceNodeId}
-                      replacementNodeId={replacementNodeId}
-                      executionId={mostRecentExecutionId}
-                      workflowId={workflowId}
-                      onConnect={handleConnectFromPanel}
-                      onClose={closeStepEditorWithRoute}
-                      onNavigateToStep={handleNavigateToStep}
-                      onAddStep={handleAddStepFromPanel}
-                      projectId={builderProjectId}
-                      workflowMetadata={workflowMetadata}
-                      onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
-                      canEdit={builderPermissions.canEdit}
-                    />
-                  </StepEditorAutoSubmitContext.Provider>
-                </Flex>
-              </StackItem>
-            </SynReactFlowViewportGuard>
-
-            <BuilderDialogs {...dialogProps} conflictDialogProps={conflictDialogProps} />
-            <UnsavedStepEditorDialog
-              isOpen={unsavedStepEditorDialogOpen}
-              onClose={() => dispatch({ type: 'SET_UNSAVED_STEP_EDITOR_DIALOG', payload: false })}
-            />
-            <SaveBeforeViewDialog
-              isOpen={pendingDuplicateNavigation !== null}
-              onSave={handleSaveBeforeDuplicateNavigation}
-              onViewWithoutSaving={handleNavigateWithoutSaving}
-              onCancel={handleCancelDuplicateNavigation}
-              title="Save changes before opening the duplicated workflow?"
-              bodyText="Opening the duplicated workflow will exit the editor view and will permanently delete all recent unsaved progress on your current workflow. Please save your work before leaving."
-              buttonLabel="Open without saving"
-            />
-          </SynPage>
+          <BuilderContentSynPage
+            isWorkflowBuilderQolEnabled={isWorkflowBuilderQolEnabled}
+            builderPageHeaderProps={builderPageHeaderProps}
+            openPublishDialog={publishWorkflowDialog.openPublishDialog}
+            builderPermissions={builderPermissions}
+            isBuiltin={currentWorkflow?.is_builtin === true}
+            canvasState={{
+              validationErrors: state.validationErrors,
+              validationBannerDismissed: state.validationBannerDismissed,
+              validationSource: state.validationSource,
+              newNodeDesiredPosition: state.newNodeDesiredPosition,
+            }}
+            stepEditorState={{
+              stepEditorMode,
+              stepEditorStepTypeId,
+              stepEditorStepSubtypeId,
+            }}
+            dispatch={dispatch}
+            handleNavigateToStep={handleNavigateToStep}
+            versionPanel={versionPanel}
+            workflowId={workflowId}
+            isAddStepPanelOpen={isAddStepPanelOpen}
+            selectedNode={selectedNode}
+            sourceNodeId={sourceNodeId}
+            sourceHandle={sourceHandle}
+            edgeIdToReplace={edgeIdToReplace}
+            canvasExecutionStatus={canvasExecutionStatus}
+            copiedRunActivityIds={copiedRunActivityIds}
+            isStepEditorOpen={isStepEditorOpen}
+            confirmDialogOpen={confirmDialogOpen}
+            wrappedHandleNodeClick={wrappedHandleNodeClick}
+            handleAddNodeFromEdge={handleAddNodeFromEdge}
+            handleNodesDeleted={handleNodesDeleted}
+            handleClearDesiredPosition={handleClearDesiredPosition}
+            showMostRecentRunPanelInEditor={showMostRecentRunPanelInEditor}
+            isMostRecentRunPanelExpanded={isMostRecentRunPanelExpanded}
+            mostRecentExecutionId={mostRecentExecutionId}
+            workflow={workflow}
+            mostRecentSelectedNodeId={mostRecentSelectedNodeId}
+            mostRecentSelectedNodeName={mostRecentSelectedNodeName}
+            handleMostRecentNodeSelect={handleMostRecentNodeSelect}
+            mostRecentPanelHeight={mostRecentPanelHeight}
+            handleMostRecentResize={handleMostRecentResize}
+            isTerminalStatus={isTerminalStatus}
+            handleCloseMostRecentRunPanel={handleCloseMostRecentRunPanel}
+            mostRecentPanelExpandControl={mostRecentPanelExpandControl}
+            hasNoWorkflowSteps={hasNoWorkflowSteps}
+            replacementNodeId={replacementNodeId}
+            historyCardOpen={historyCardOpen}
+            isNew={isNew}
+            executions={executionsQuery.data?.resources ?? []}
+            handleExecutionNavigate={handleExecutionNavigate}
+            executionFilters={executionFilters}
+            handleExecutionFilterChange={handleExecutionFilterChange}
+            executionPaginationFooterProps={executionPaginationFooterProps}
+            detailsOpen={detailsOpen}
+            workflowName={workflowName}
+            workflowDescription={workflowDescription}
+            markDirty={markDirty}
+            approvalViewOpen={approvalViewOpen}
+            pendingApproval={pendingApproval}
+            approvalMessage={approvalMessage}
+            handleApprovalClose={handleApprovalClose}
+            handleApprovalDismiss={handleApprovalDismiss}
+            setLocation={setLocation}
+            autoSubmitRef={autoSubmitRef}
+            handleConnectFromPanel={handleConnectFromPanel}
+            handleCloseStepEditor={closeStepEditorWithRoute}
+            handleAddStepFromPanel={handleAddStepFromPanel}
+            builderProjectId={builderProjectId}
+            workflowMetadata={workflowMetadata}
+            handleRunStep={handleRunStep}
+            dialogProps={dialogProps}
+            conflictDialogProps={conflictDialogProps}
+            unsavedStepEditorDialogOpen={unsavedStepEditorDialogOpen}
+            pendingDuplicateNavigation={pendingDuplicateNavigation}
+            handleSaveBeforeDuplicateNavigation={handleSaveBeforeDuplicateNavigation}
+            handleNavigateWithoutSaving={handleNavigateWithoutSaving}
+            handleCancelDuplicateNavigation={handleCancelDuplicateNavigation}
+          />
         </VersionViewProvider>
       </SynStepExpandedAllContext.Provider>
     </StepActionsContext.Provider>

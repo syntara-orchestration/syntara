@@ -6,6 +6,7 @@ import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 
 import type { BuilderAction } from './builderReducer'
+import type { BuilderToolbarControlSize } from './BuilderWorkflowPageHeader'
 import { KebabMenuViewsGroup, KebabMenuActionsGroup } from './kebabMenuItems'
 import { PublishWorkflowButton } from './PublishWorkflowButton'
 import { RunWorkflowSection } from './RunWorkflowSection'
@@ -17,13 +18,15 @@ type WorkflowKebabToggleProps = Readonly<{
   toggleRef: Ref<MenuToggleElement>
   isKebabOpen: boolean
   dispatch: Dispatch<BuilderAction>
+  controlSize?: BuilderToolbarControlSize
 }>
 
-function WorkflowKebabToggle({ toggleRef, isKebabOpen, dispatch }: WorkflowKebabToggleProps) {
+function WorkflowKebabToggle({ toggleRef, isKebabOpen, dispatch, controlSize }: WorkflowKebabToggleProps) {
   return (
     <MenuToggle
       ref={toggleRef}
       variant="plain"
+      size={controlSize}
       onClick={() => dispatch({ type: 'SET_KEBAB_OPEN', payload: !isKebabOpen })}
       isExpanded={isKebabOpen}
       aria-label="Workflow actions"
@@ -50,6 +53,7 @@ type WorkflowKebabMenuProps = Readonly<{
   handleExport: () => void
   handleVerify: (onValid?: () => void) => void
   handleDuplicate: () => void
+  controlSize?: BuilderToolbarControlSize
 }>
 
 function WorkflowKebabMenu({
@@ -69,12 +73,18 @@ function WorkflowKebabMenu({
   handleExport,
   handleVerify,
   handleDuplicate,
+  controlSize,
 }: WorkflowKebabMenuProps) {
   const renderKebabMenuToggle = useCallback(
     (toggleRef: Ref<MenuToggleElement>) => (
-      <WorkflowKebabToggle toggleRef={toggleRef} isKebabOpen={isKebabOpen} dispatch={dispatch} />
+      <WorkflowKebabToggle
+        toggleRef={toggleRef}
+        isKebabOpen={isKebabOpen}
+        dispatch={dispatch}
+        controlSize={controlSize}
+      />
     ),
-    [dispatch, isKebabOpen]
+    [controlSize, dispatch, isKebabOpen]
   )
   const showExistingWorkflowItems = !isNew && !!workflow?.id
   const closeKebab = () => dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
@@ -145,6 +155,7 @@ type BuilderEditorToolbarProps = Readonly<{
   triggers?: { id: string; name?: string }[]
   builderPermissions: BuilderPermissions
   isStepEditorOpen?: boolean
+  toolbarControlSize?: BuilderToolbarControlSize
 }>
 
 export function BuilderEditorToolbar({
@@ -174,7 +185,9 @@ export function BuilderEditorToolbar({
   triggers,
   builderPermissions,
   isStepEditorOpen,
+  toolbarControlSize,
 }: BuilderEditorToolbarProps) {
+  const controlSize = toolbarControlSize ?? undefined
   const { importFileRef, handleImportFile, handleExport, handleVerify, isVerifying, validationErrorCount } =
     useWorkflowImportExport({
       dispatch,
@@ -190,6 +203,7 @@ export function BuilderEditorToolbar({
 
   const showAddStep = !hasNoWorkflowSteps
   const showWorkflowActions = !isNew && !!workflow?.id
+  const showToolbarDividers = toolbarControlSize !== 'sm'
 
   if (!builderPermissions.canEdit && hasNoWorkflowSteps && isNew) {
     return null
@@ -214,15 +228,17 @@ export function BuilderEditorToolbar({
         handleExport={handleExport}
         handleVerify={handleVerify}
         handleDuplicate={onDuplicate}
+        controlSize={controlSize}
       />
     )
   }
 
-  return (
+  const toolbarItems = (
     <>
       {showAddStep && (
         <DisabledWithTooltip isDisabled={!builderPermissions.canEdit} content={builderPermissions.tooltips.edit}>
           <Button
+            size={controlSize}
             variant="plain"
             isClicked={isAddStepPanelOpen}
             aria-pressed={isAddStepPanelOpen}
@@ -249,7 +265,7 @@ export function BuilderEditorToolbar({
         </DisabledWithTooltip>
       )}
 
-      {showAddStep && <Divider orientation={{ default: 'vertical' }} />}
+      {showToolbarDividers && showAddStep && <Divider orientation={{ default: 'vertical' }} />}
       <RunWorkflowSection
         triggers={triggers}
         isSaved={!!workflow?.id}
@@ -257,9 +273,10 @@ export function BuilderEditorToolbar({
         dispatch={dispatch}
         builderPermissions={builderPermissions}
         isStepEditorOpen={isStepEditorOpen}
+        controlSize={controlSize}
       />
 
-      <Divider orientation={{ default: 'vertical' }} />
+      {showToolbarDividers && <Divider orientation={{ default: 'vertical' }} />}
 
       <SaveWorkflowButton
         isPending={isPending}
@@ -270,11 +287,12 @@ export function BuilderEditorToolbar({
         canEdit={builderPermissions.canEdit}
         editTooltip={builderPermissions.tooltips.save}
         isStepEditorOpen={isStepEditorOpen}
+        controlSize={controlSize}
       />
 
       {showWorkflowActions && (
         <>
-          <Divider orientation={{ default: 'vertical' }} />
+          {showToolbarDividers && <Divider orientation={{ default: 'vertical' }} />}
           <PublishWorkflowButton
             canEdit={builderPermissions.canEdit}
             hasNoSteps={hasNoSteps}
@@ -285,11 +303,12 @@ export function BuilderEditorToolbar({
             handleVerify={handleVerify}
             onPublishClick={onPublishClick}
             isStepEditorOpen={isStepEditorOpen}
+            controlSize={controlSize}
           />
         </>
       )}
 
-      <Divider orientation={{ default: 'vertical' }} />
+      {showToolbarDividers && <Divider orientation={{ default: 'vertical' }} />}
       <WorkflowKebabMenu
         isBuiltin={isBuiltin}
         isNew={isNew}
@@ -307,7 +326,11 @@ export function BuilderEditorToolbar({
         handleExport={handleExport}
         handleVerify={handleVerify}
         handleDuplicate={onDuplicate}
+        controlSize={controlSize}
       />
     </>
   )
+
+  // QoL floating pill supplies Flex gap/wrap; classic header uses dividers between items.
+  return toolbarItems
 }
