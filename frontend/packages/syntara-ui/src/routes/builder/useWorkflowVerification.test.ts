@@ -88,27 +88,78 @@ describe('useWorkflowVerification', () => {
     expect(mockPost).not.toHaveBeenCalled()
   })
 
-  it('clears stale validation errors before starting verification', async () => {
+  it('keeps the current validation state while the verify request is in flight', async () => {
     mockGetState.mockReturnValue(workflowState)
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
-    mockPost.mockResolvedValue({
-      data: { is_valid: true, findings: [] },
-      error: undefined,
-      response: { ok: true },
-    })
+    let resolveResponse!: (value: unknown) => void
+    mockPost.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveResponse = resolve
+        })
+    )
 
     const { result } = renderVerificationHook()
 
     act(() => result.current.handleVerify())
 
-    const clearCall = mockDispatch.mock.calls.find(
-      (call) => (call[0] as { type: string }).type === 'CLEAR_VALIDATION_ERRORS'
+    // The banner must stay mounted until the verdict arrives: eagerly
+    // clearing here would unmount and re-mount its interactive elements.
+    const validationCalls = mockDispatch.mock.calls.filter((call) =>
+      (call[0] as { type: string }).type.includes('VALIDATION')
     )
-    expect(clearCall).toBeDefined()
+    expect(validationCalls).toHaveLength(0)
+
+    act(() => {
+      resolveResponse({ data: { is_valid: true, findings: [] }, error: undefined, response: { ok: true } })
+    })
+
+    await waitFor(() => {
+      expect(mockDispatch).toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+      expect(mockSetValidationErrorCount).toHaveBeenCalledWith(0)
+      expect(mockShowSuccess).toHaveBeenCalledWith({ title: 'Workflow verified' })
+    })
+  })
+
+  it('drops responses from superseded verifications', async () => {
+    mockGetState.mockReturnValue(workflowState)
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    const resolvers: Array<(value: unknown) => void> = []
+    mockPost.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve)
+        })
+    )
+
+    const { result } = renderVerificationHook()
+
+    act(() => result.current.handleVerify())
+    act(() => result.current.handleVerify())
+    expect(resolvers).toHaveLength(2)
+
+    // First request resolves after the second one started: its verdict must
+    // be dropped so it cannot clobber the newer verification's state.
+    act(() => {
+      resolvers[0]({
+        data: { is_valid: false, findings: [{ message: 'Stale finding', node_id: null }] },
+        error: undefined,
+        response: { ok: true },
+      })
+    })
+    expect(mockShowSuccess).not.toHaveBeenCalled()
+
+    act(() => {
+      resolvers[1]({ data: { is_valid: true, findings: [] }, error: undefined, response: { ok: true } })
+    })
 
     await waitFor(() => {
       expect(mockShowSuccess).toHaveBeenCalledWith({ title: 'Workflow verified' })
     })
+    const setCalls = mockDispatch.mock.calls.filter(
+      (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+    )
+    expect(setCalls).toHaveLength(0)
   })
 
   it('clears validation errors and shows success alert when workflow is valid', async () => {
@@ -221,7 +272,7 @@ describe('useWorkflowVerification', () => {
     })
   })
 
-  it('shows error when build definition throws', () => {
+  it('shows error and keeps validation state when build definition throws', () => {
     mockGetState.mockReturnValue(workflowState)
     mockBuildDefinition.mockImplementation(() => {
       throw new Error('Name is required')
@@ -236,9 +287,12 @@ describe('useWorkflowVerification', () => {
       description: 'Name is required',
     })
     expect(mockPost).not.toHaveBeenCalled()
+    // No verdict was produced, so the previous banner must stay untouched.
+    expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+    expect(mockSetValidationErrorCount).not.toHaveBeenCalled()
   })
 
-  it('shows error when fetch rejects', async () => {
+  it('keeps current validation state and shows error when fetch rejects', async () => {
     mockGetState.mockReturnValue(workflowState)
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
     mockPost.mockRejectedValue(new Error('Network error'))
@@ -253,6 +307,10 @@ describe('useWorkflowVerification', () => {
         description: 'Network error',
       })
     })
+    // Nothing replaces the banner when the request fails without local
+    // findings, so the previous validation state must stay untouched.
+    expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+    expect(mockSetValidationErrorCount).not.toHaveBeenCalled()
   })
 
   it('uses fallback defaults when workflow has no triggers, name, or description', async () => {
@@ -649,7 +707,7 @@ describe('useWorkflowVerification', () => {
       expect(mockShowSuccess).not.toHaveBeenCalled()
     })
 
-    it('zeros validationErrorCount on backend error without validation_result and no frontend errors', async () => {
+    it('keeps current validation state when backend error has no validation_result and no frontend errors', async () => {
       mockGetState.mockReturnValue(workflowState)
       mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
       mockPost.mockResolvedValue({
@@ -663,9 +721,15 @@ describe('useWorkflowVerification', () => {
       act(() => result.current.handleVerify())
 
       await waitFor(() => {
-        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(0)
-        expect(mockDispatch).toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+        expect(mockShowError).toHaveBeenCalledWith({
+          title: 'Verification failed',
+          description: 'Unknown error',
+        })
       })
+      // The failed verification produced no findings, so the previous banner
+      // and its error count must survive instead of being cleared.
+      expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+      expect(mockSetValidationErrorCount).not.toHaveBeenCalled()
     })
 
     it('returns validationErrorCount from the store', () => {

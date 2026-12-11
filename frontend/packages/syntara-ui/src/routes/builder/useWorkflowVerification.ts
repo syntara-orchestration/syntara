@@ -58,6 +58,13 @@ function applyValidationState(dispatch: (action: BuilderAction) => void, errors:
   }
 }
 
+// Monotonic id of the most recently started verification. The builder mounts
+// several `useWorkflowVerification` instances (toolbar kebab, save flow), so an
+// instance-local ref cannot coordinate them; a module-scoped counter lets every
+// response ask "am I the latest request?" and drop itself when it is not. This
+// keeps a slow earlier verification from clobbering the verdict of a newer one.
+let latestVerificationId = 0
+
 export function extractValidationErrors(err: Record<string, unknown> | undefined): ValidationError[] | null {
   if (!err) return null
 
@@ -126,7 +133,13 @@ function processValidateResponse(
     if (extracted) {
       backendErrors = extracted
     } else {
-      applyValidationState(dispatch, callbacks.frontendErrors)
+      // A failed verification with no structured findings has nothing to
+      // replace the current banner with. Keep the existing errors (and the
+      // error count in the store) instead of unmounting the banner, and let
+      // the toast report the failure.
+      if (callbacks.frontendErrors.length > 0) {
+        applyValidationState(dispatch, callbacks.frontendErrors)
+      }
       if (!callbacks.silent) {
         callbacks.showError({ title: 'Verification failed', description: getErrorMessage(err) })
       }
@@ -184,15 +197,16 @@ export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOpt
           nodePositions,
         })
       } catch (err: unknown) {
-        dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-        useWorkflowStore.getState().setValidationErrorCount(0)
+        // This attempt supersedes any in-flight request, whose verdict would
+        // describe an older graph. No verdict was produced here, so keep the
+        // existing banner rather than discarding the last real findings; the
+        // toast reports the failure.
+        ++latestVerificationId
         if (!silent) {
           showError({ title: 'Verification failed', description: getErrorMessage(err) })
         }
         return
       }
-
-      dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
 
       const frontendResult = validateWorkflow(activities, edges, { triggers })
       const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
@@ -203,6 +217,13 @@ export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOpt
         severity: (e.severity ?? 'error') as ValidationSeverity,
       }))
 
+      // Validation state is applied exactly once, when the response arrives.
+      // Clearing eagerly before the request would unmount the banner (empty
+      // errors render as null) and re-mount it on the verdict, detaching its
+      // interactive elements mid-click whenever verifications overlap — the
+      // save flow's silent verify and a user-triggered verify run concurrently.
+      const verificationId = ++latestVerificationId
+
       setIsVerifying(true)
       workflowFetchClient
         .POST('/workflows/validate', {
@@ -211,6 +232,7 @@ export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOpt
           },
         })
         .then((resp) => {
+          if (verificationId !== latestVerificationId) return
           processValidateResponse(resp, dispatch, {
             frontendErrors: allFrontendErrors,
             onValid,
@@ -220,7 +242,13 @@ export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOpt
           })
         })
         .catch((err: unknown) => {
-          applyValidationState(dispatch, allFrontendErrors)
+          if (verificationId !== latestVerificationId) return
+          // Same policy as an error response without findings: only replace
+          // the banner when there are local findings to show, otherwise keep
+          // the current one and report the failure through the toast.
+          if (allFrontendErrors.length > 0) {
+            applyValidationState(dispatch, allFrontendErrors)
+          }
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }
