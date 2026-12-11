@@ -50,15 +50,7 @@ import { StepRawDataView } from './StepRawDataView'
 import type { WorkflowMetadata } from './types/workflowMetadata'
 import { buildPanelMenuActions } from './utils/panelMenuActions'
 import { resolveIconForStep, resolveIconForType } from './utils/stepIcons'
-import { getDefaultStepBaseName, getStepDisplayName } from './utils/stepNaming'
-
-function resolveEditPanelHeadingText(node: Node<NodeType['data']> | undefined): string | undefined {
-  if (!node) {
-    return undefined
-  }
-  const rawName = typeof node.data.name === 'string' ? node.data.name : node.id
-  return getStepDisplayName(rawName)
-}
+import { getDefaultStepBaseName, getStepDisplayName, getStepDisplayNameForNode } from './utils/stepNaming'
 
 /**
  * IMPORTANT: When adding a new step type, ensure the corresponding StepDetails component
@@ -555,7 +547,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
         Run step
       </Button>
     ) : undefined
-  const panelHeadingText = mode === 'edit' ? resolveEditPanelHeadingText(node) : undefined
+  const panelHeadingText = mode === 'edit' ? getStepDisplayNameForNode(node?.id, node?.data.name) : undefined
 
   return (
     <StepEditorLayout
