@@ -2885,8 +2885,9 @@ class TestSubWorkflowCancellation:
             await asyncio.wait_for(script_started.wait(), timeout=10)
             child_handle = temporal_env.client.get_workflow_handle(_child_temporal_workflow_id(parent_execution_id))
             await parent_handle.cancel()
+            parent_result = asyncio.wait_for(parent_handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
             with pytest.raises(WorkflowFailureError) as parent_failure:
-                await asyncio.wait_for(parent_handle.result(), timeout=_WORKFLOW_RESULT_TIMEOUT)
+                await parent_result
             child_description = await child_handle.describe()
 
         assert isinstance(parent_failure.value.cause, TemporalCancelledError)

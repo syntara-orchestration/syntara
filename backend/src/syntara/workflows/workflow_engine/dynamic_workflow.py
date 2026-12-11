@@ -1824,6 +1824,40 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
         Calls the setup activity to resolve and prepare the child execution,
         then starts the child OrchestratorWorkflow via execute_child_workflow.
         """
+        setup_result = await self._prepare_sub_workflow_setup(node, resolved_parameters)
+        child_workflow_options = self._build_sub_workflow_child_options(setup_result, timeout_seconds)
+
+        try:
+            child_result: object = await workflow.execute_child_workflow(
+                "orchestrator_workflow",
+                args=[
+                    setup_result["workflow_definition"],
+                    setup_result["execution_id"],
+                    setup_result["trigger_node_id"],
+                    setup_result["input_data"],
+                    False,
+                    None,
+                    None,
+                    None,
+                    setup_result["workflow_metadata"],
+                ],
+                **child_workflow_options,
+            )
+        except ChildWorkflowError as exc:
+            raise self._child_start_error(setup_result, exc) from exc
+
+        child_status = self._get_child_workflow_status(child_result)
+        declared_outputs = child_result.get("declared_outputs") if isinstance(child_result, dict) else None
+        output = self._build_sub_workflow_output(setup_result, child_status, declared_outputs)
+        if not self._child_workflow_succeeded(child_status):
+            raise self._child_result_error(child_result, child_status, output)
+        return {"output": output}
+
+    async def _prepare_sub_workflow_setup(
+        self,
+        node: ActivityNode,
+        resolved_parameters: dict[str, Any],
+    ) -> dict[str, Any]:
         # Iteration-aware invocation identity: the canvas node id plus one
         # _iter_{n} suffix per enclosing loop, so a sub_workflow node inside a
         # for_each derives a distinct child per iteration; outside a loop it is
@@ -1863,7 +1897,10 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
                 retry_policy=RetryPolicy(maximum_attempts=3),
             ),
         )
+        return setup_result
 
+    @staticmethod
+    def _build_sub_workflow_child_options(setup_result: dict[str, Any], timeout_seconds: int | None) -> dict[str, Any]:
         child_workflow_options: dict[str, Any] = {
             "id": setup_result["temporal_workflow_id"],
             "task_queue": setup_result["task_queue"],
@@ -1877,65 +1914,58 @@ class OrchestratorWorkflow(WorkflowConvergeMixin, WorkflowApprovalMixin):
             timeout_removal_enabled = workflow.patched(_SUBWORKFLOW_EXECUTION_TIMEOUT_REMOVED_PATCH)
             if legacy_timeout_enabled and not timeout_removal_enabled:
                 child_workflow_options["execution_timeout"] = timedelta(seconds=timeout_seconds)
+        return child_workflow_options
 
-        try:
-            child_result = await workflow.execute_child_workflow(
-                "orchestrator_workflow",
-                args=[
-                    setup_result["workflow_definition"],
-                    setup_result["execution_id"],
-                    setup_result["trigger_node_id"],
-                    setup_result["input_data"],
-                    False,
-                    None,
-                    None,
-                    None,
-                    setup_result["workflow_metadata"],
-                ],
-                **child_workflow_options,
-            )
-        except ChildWorkflowError as exc:
-            err_status, reason = self._classify_child_workflow_failure(exc)
-            output = self._build_sub_workflow_output(setup_result, err_status)
-            msg = f"Sub-workflow {reason}"
-            # A cancelled child is a cancelled *step* (shown cancelled, not retried,
-            # continue_on_failure still applies) that must not cancel the whole parent
-            # run; _handle_node_failure routes SubWorkflowCancelledError accordingly.
-            error_type = "SubWorkflowCancelledError" if err_status == "cancelled" else "SubWorkflowFailedError"
-            raise ApplicationError(msg, {"output": output}, type=error_type, non_retryable=True) from exc
-
+    @staticmethod
+    def _get_child_workflow_status(child_result: object) -> str | None:
+        if not isinstance(child_result, dict):
+            return None
         valid_child_statuses = {"completed", "completed_with_errors", "failed", "cancelled"}
-        raw_status = child_result.get("status") if isinstance(child_result, dict) else None
-        child_status: str | None = raw_status if raw_status in valid_child_statuses else None
+        raw_status = child_result.get("status")
+        return raw_status if isinstance(raw_status, str) and raw_status in valid_child_statuses else None
+
+    @staticmethod
+    def _child_workflow_succeeded(child_status: str | None) -> bool:
         # A ``completed_with_errors`` child has finished (its own continue_on_failure
         # nodes absorbed their failures), so the parent step succeeds. Gated behind a
         # Temporal patch so in-flight executions keep the pre-patch raise on replay.
         if workflow.patched(_SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH):
-            is_success = child_status in {"completed", "completed_with_errors"}
-        else:
-            is_success = child_status == "completed"
+            return child_status in {"completed", "completed_with_errors"}
+        return child_status == "completed"
+
+    @staticmethod
+    def _child_start_error(setup_result: dict[str, Any], exc: ChildWorkflowError) -> ApplicationError:
+        err_status, reason = OrchestratorWorkflow._classify_child_workflow_failure(exc)
+        output = OrchestratorWorkflow._build_sub_workflow_output(setup_result, err_status)
+        msg = f"Sub-workflow {reason}"
+        # A cancelled child is a cancelled *step* (shown cancelled, not retried,
+        # continue_on_failure still applies) that must not cancel the whole parent
+        # run; _handle_node_failure routes SubWorkflowCancelledError accordingly.
+        error_type = "SubWorkflowCancelledError" if err_status == "cancelled" else "SubWorkflowFailedError"
+        return ApplicationError(msg, {"output": output}, type=error_type, non_retryable=True)
+
+    @staticmethod
+    def _child_result_error(
+        child_result: object,
+        child_status: str | None,
+        output: dict[str, Any],
+    ) -> ApplicationError:
         status_detail = child_status or "returned unexpected status"
-        declared_outputs = child_result.get("declared_outputs") if isinstance(child_result, dict) else None
-        output = self._build_sub_workflow_output(setup_result, child_status, declared_outputs)
-
-        if not is_success:
-            msg = f"Sub-workflow {status_detail}"
-            if child_status == "failed" and isinstance(child_result, dict):
-                # Surface one failing child step + message. ``failed_activities`` is a
-                # dict keyed by node id; its order is not guaranteed to be chronological,
-                # so this reports "a" failing step, not "the first" one.
-                failed = child_result.get("failed_activities") or {}
-                if failed:
-                    step_id = next(iter(failed))
-                    detail = f"child step '{step_id}' failed: {failed[step_id]}"
-                    msg = f"{msg} — {detail}"
-            # A child that returns status "cancelled" is a cancelled *step*, same as a
-            # Temporal-cancelled child (see the ChildWorkflowError path); surface it as
-            # cancelled, not failed, so it is not stored FAILED.
-            error_type = "SubWorkflowCancelledError" if child_status == "cancelled" else "SubWorkflowFailedError"
-            raise ApplicationError(msg, {"output": output}, type=error_type, non_retryable=True)
-
-        return {"output": output}
+        msg = f"Sub-workflow {status_detail}"
+        if child_status == "failed" and isinstance(child_result, dict):
+            # Surface one failing child step + message. ``failed_activities`` is a
+            # dict keyed by node id; its order is not guaranteed to be chronological,
+            # so this reports "a" failing step, not "the first" one.
+            failed_activities = child_result.get("failed_activities")
+            if isinstance(failed_activities, dict) and failed_activities:
+                step_id, step_error = next(iter(failed_activities.items()))
+                detail = f"child step '{step_id}' failed: {step_error}"
+                msg = f"{msg} — {detail}"
+        # A child that returns status "cancelled" is a cancelled *step*, same as a
+        # Temporal-cancelled child (see the ChildWorkflowError path); surface it as
+        # cancelled, not failed, so it is not stored FAILED.
+        error_type = "SubWorkflowCancelledError" if child_status == "cancelled" else "SubWorkflowFailedError"
+        return ApplicationError(msg, {"output": output}, type=error_type, non_retryable=True)
 
     @staticmethod
     def _classify_child_workflow_failure(exc: ChildWorkflowError) -> tuple[str, str]:
