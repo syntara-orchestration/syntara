@@ -13,31 +13,16 @@ vi.mock('../../../utils/docs/useDocLink', () => ({
   useDocLink: (key: DocKey) => useDocLinkMock(key),
 }))
 
-vi.mock('../StepDetailsPanel', async () => {
-  const { useIsVersionView } = await import('../VersionViewContext')
-  return {
-    StepDetailsPanel: ({
-      mode,
-      docLink,
-      readOnly,
-      readOnlyReason,
-    }: {
-      mode: string
-      docLink?: string
-      readOnly?: boolean
-      readOnlyReason?: string
-    }) => (
-      <div data-testid="step-details-panel">
-        {mode}
-        {readOnly ? <span data-testid="read-only">read-only</span> : null}
-        {readOnlyReason ? <span data-testid="read-only-reason">{readOnlyReason}</span> : null}
-        {docLink ? <span data-testid="doc-link">{docLink}</span> : null}
-        <span data-testid="fields-disabled">{String(useIsVersionView())}</span>
-        <button type="button">Close step editor</button>
-      </div>
-    ),
-  }
-})
+vi.mock('../StepDetailsPanel', () => ({
+  StepDetailsPanel: ({ mode, docLink, readOnly }: { mode: string; docLink?: string; readOnly?: boolean }) => (
+    <div data-testid="step-details-panel">
+      {mode}
+      {readOnly ? <span>Read-only step</span> : null}
+      {docLink ? <span data-testid="doc-link">{docLink}</span> : null}
+      <button type="button">Close step editor</button>
+    </div>
+  ),
+}))
 
 describe('StepEditorOverlay', () => {
   const baseProps = {
@@ -120,16 +105,14 @@ describe('StepEditorOverlay', () => {
     expect(screen.getByTestId('doc-link')).toHaveTextContent('https://docs.example/wait')
   })
 
-  it('opens the step panel read-only when canEdit is false', () => {
-    render(<StepEditorOverlay {...baseProps} canEdit={false} />)
-    expect(screen.getByTestId('read-only')).toBeInTheDocument()
-    expect(screen.getByTestId('read-only-reason')).toHaveTextContent('permission')
-    expect(screen.getByTestId('fields-disabled')).toHaveTextContent('true')
+  it('opens the step panel read-only when the workflow is read-only', () => {
+    render(<StepEditorOverlay {...baseProps} readOnly />)
+    expect(screen.getByText('Read-only step')).toBeInTheDocument()
   })
 
-  it('keeps step form fields editable when canEdit is true', () => {
-    render(<StepEditorOverlay {...baseProps} canEdit />)
-    expect(screen.getByTestId('fields-disabled')).toHaveTextContent('false')
+  it('keeps the step panel editable by default', () => {
+    render(<StepEditorOverlay {...baseProps} />)
+    expect(screen.queryByText('Read-only step')).not.toBeInTheDocument()
   })
 
   it('falls back to builder docLink when step type is unknown', () => {
