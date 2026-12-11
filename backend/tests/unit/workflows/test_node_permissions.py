@@ -1,6 +1,7 @@
 """Step-type denial provenance, distinct-kind evaluation and public error safety."""
 
 import json
+from contextlib import AbstractContextManager
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -21,6 +22,22 @@ from syntara.workflows.node_permissions import check_node_kind_write_permission,
 
 def _result(*, allowed=False, denied=False, identifier="", policies=None) -> AuthzResult:
     return AuthzResult(allowed, denied, "", "", identifier, policies or [])
+
+
+def _patch_resolution(
+    effective=None, groups=None
+) -> tuple[AbstractContextManager[AsyncMock], AbstractContextManager[AsyncMock]]:
+    """Patch the policy and group resolvers used before per-kind evaluation."""
+    return (
+        patch(
+            "syntara.workflows.node_permissions.resolve_effective_policies",
+            AsyncMock(return_value=effective if effective is not None else []),
+        ),
+        patch(
+            "syntara.workflows.node_permissions.resolve_user_groups",
+            AsyncMock(return_value=groups if groups is not None else []),
+        ),
+    )
 
 
 def test_forbidden_schema_preserves_required_error_fields():
@@ -122,8 +139,11 @@ async def test_every_kind_is_checked_once_and_audited_without_public_policy_deta
             {"name": "secret-policy/1", "policy_name": "secret-policy", "scope": "project", "project": "payments"}
         ],
     )
+    resolve_policies, resolve_groups = _patch_resolution()
     with (
-        patch("syntara.workflows.node_permissions.authorize", AsyncMock(return_value=result)) as authorize,
+        resolve_policies,
+        resolve_groups,
+        patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock(return_value=result)) as authorize,
         patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
         pytest.raises(NodeKindWriteDeniedError) as raised,
     ):
@@ -131,7 +151,7 @@ async def test_every_kind_is_checked_once_and_audited_without_public_policy_deta
             db, MagicMock(), user, [definition, definition], project_id=uuid4(), operation="save workflow"
         )
     authorize.assert_awaited_once()
-    assert authorize.call_args.args[2].resource_labels == {"kind": kind}
+    assert authorize.call_args.args[1].resource_labels == {"kind": kind}
     event = dispatch.call_args.args[0]
     audit = AuthorizationDeniedHandler().handle(event)
     assert audit.structured_data.denied_by == "secret-policy"
@@ -155,8 +175,11 @@ async def test_evaluator_unavailable_fails_closed(evaluator):
     db = AsyncMock()
     db.scalar.return_value = "payments"
     user = User(id=uuid4(), username="author")
+    resolve_policies, resolve_groups = _patch_resolution()
     with (
-        patch("syntara.workflows.node_permissions.authorize", AsyncMock(side_effect=RuntimeError("offline"))),
+        resolve_policies,
+        resolve_groups,
+        patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock(side_effect=RuntimeError("offline"))),
         patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
         pytest.raises(AuthorizationDeniedError, match="unavailable"),
     ):
@@ -164,3 +187,61 @@ async def test_evaluator_unavailable_fails_closed(evaluator):
             db, evaluator, user, [{"nodes": [{"type": "script"}]}], project_id=uuid4(), operation="save workflow"
         )
     assert dispatch.call_args.args[0].context["reason"] == "evaluation_unavailable"
+
+
+async def test_policies_are_resolved_once_per_write_for_every_step_type():
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    kinds = sorted(NODE_KINDS)
+    definition = {"nodes": [{"type": kind} for kind in kinds]}
+    effective = [{"name": "deny-all/0", "policy_name": "deny-all", "scope": "any"}]
+    groups = [{"name": "authenticated", "id": str(uuid4()), "labels": {}}]
+    result = _result(denied=True, identifier="deny-all/0", policies=effective)
+    resolve_policies, resolve_groups = _patch_resolution(effective, groups)
+    with (
+        resolve_policies as policies_mock,
+        resolve_groups as groups_mock,
+        patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock(return_value=result)) as authorize,
+        patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
+        pytest.raises(NodeKindWriteDeniedError) as raised,
+    ):
+        await check_node_kind_write_permission(
+            db, MagicMock(), user, [definition], project_id=uuid4(), operation="save workflow"
+        )
+    policies_mock.assert_awaited_once_with(db, user.id, action_filter="step_type:write")
+    groups_mock.assert_awaited_once_with(db, user.id)
+    assert authorize.await_count == len(kinds)
+    assert [call.args[1].resource_labels["kind"] for call in authorize.call_args_list] == kinds
+    for call in authorize.call_args_list:
+        assert call.kwargs["effective_policies"] is effective
+        assert call.kwargs["groups"] is groups
+    assert dispatch.call_count == len(kinds)
+    assert [blocked.kind for blocked in raised.value.blocked_step_types] == kinds
+
+
+async def test_resolution_failure_fails_closed_and_audits_the_first_kind():
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    definition = {"nodes": [{"type": "script"}, {"type": "condition"}]}
+    with (
+        patch(
+            "syntara.workflows.node_permissions.resolve_effective_policies",
+            AsyncMock(side_effect=RuntimeError("offline")),
+        ),
+        patch("syntara.workflows.node_permissions.authorize_resolved", AsyncMock()) as authorize,
+        patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch") as dispatch,
+        pytest.raises(AuthorizationDeniedError, match="unavailable"),
+    ):
+        await check_node_kind_write_permission(
+            db, MagicMock(), user, [definition], project_id=uuid4(), operation="save workflow"
+        )
+    authorize.assert_not_awaited()
+    dispatch.assert_called_once()
+    assert dispatch.call_args.args[0].context == {
+        "kind": "condition",
+        "reason": "evaluation_unavailable",
+        "scope": None,
+        "project": "payments",
+    }
