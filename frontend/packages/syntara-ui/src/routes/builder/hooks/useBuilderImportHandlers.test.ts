@@ -1,3 +1,5 @@
+/** Reproduces missing error feedback when importing a workflow with an overlong step name. */
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { renderHook, act } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
@@ -29,6 +31,18 @@ const mockPendingImport = {
   name: 'Imported Workflow',
   description: 'A test workflow',
 } satisfies PendingImportData
+
+function createImportWithStepName(name: string): PendingImportData {
+  return {
+    ...mockPendingImport,
+    workflowDef: {
+      ...mockPendingImport.workflowDef,
+      workflow: {
+        activities: [{ id: 'step-1', type: ActivityTypeEnum.SCRIPT_PYTHON, name, parameters: { code: 'print(1)' } }],
+      },
+    },
+  }
+}
 
 function createParams(overrides: Partial<UseBuilderImportHandlersParams> = {}): UseBuilderImportHandlersParams {
   return {
@@ -74,6 +88,60 @@ describe('useBuilderImportHandlers', () => {
   })
 
   describe('handleImportNew', () => {
+    it('shows a step-name validation error without throwing when the imported name exceeds 255 characters', () => {
+      const params = createParams()
+      const setPendingImport = vi.fn()
+      const pendingImport = createImportWithStepName('s'.repeat(256))
+      const { result } = renderHook(() => useBuilderImportHandlers(params, pendingImport, setPendingImport))
+
+      expect.soft(() => act(() => result.current.handleImportNew())).not.toThrow()
+
+      expect(params.createWorkflow).not.toHaveBeenCalled()
+      expect(params.setLocation).not.toHaveBeenCalled()
+      expect(params.dispatch).not.toHaveBeenCalled()
+      expect(params.markDirty).not.toHaveBeenCalled()
+      expect(mockReplaceWorkflowContent).not.toHaveBeenCalled()
+      expect(setPendingImport).not.toHaveBeenCalled()
+      expect(params.showSuccess).not.toHaveBeenCalled()
+      expect(params.showAlert).not.toHaveBeenCalled()
+      expect(params.showInfo).not.toHaveBeenCalled()
+      expect(params.showError).toHaveBeenCalledOnce()
+      const errorAlert = vi.mocked(params.showError).mock.calls[0][0]
+      expect(errorAlert.title).toBeTypeOf('string')
+      expect(errorAlert.description).toMatch(/step name.*exceeds 255 characters/i)
+    })
+
+    it('imports a step name at the 255-character limit unchanged', () => {
+      const params = createParams()
+      const setPendingImport = vi.fn()
+      const stepName = 's'.repeat(255)
+      const pendingImport = createImportWithStepName(stepName)
+      const { result } = renderHook(() => useBuilderImportHandlers(params, pendingImport, setPendingImport))
+
+      act(() => result.current.handleImportNew())
+
+      expect(params.createWorkflow).toHaveBeenCalledOnce()
+      expect(vi.mocked(params.createWorkflow).mock.calls[0][0].body).toEqual({
+        name: 'Imported Workflow',
+        description: 'A test workflow',
+        project_id: 'proj-1',
+        is_import: true,
+        workflow_definition: {
+          schema_version: '2.1.0',
+          name: 'Imported Workflow',
+          description: 'A test workflow',
+          triggers: [],
+          nodes: [
+            { id: 'step-1', type: ActivityTypeEnum.SCRIPT_PYTHON, name: stepName, parameters: { code: 'print(1)' } },
+          ],
+          edges: [],
+        },
+      })
+      expect(params.showError).not.toHaveBeenCalled()
+      expect(setPendingImport).not.toHaveBeenCalled()
+      expect(params.setLocation).not.toHaveBeenCalled()
+    })
+
     it('does nothing when pendingImport is null', () => {
       const params = createParams()
       const { result } = renderHook(() => useBuilderImportHandlers(params, null, vi.fn()))
