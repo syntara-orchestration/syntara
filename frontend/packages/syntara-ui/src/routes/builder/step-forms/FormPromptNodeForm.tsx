@@ -89,6 +89,7 @@ function ResponderUsersSelect({
   validationError,
   isPermissionDenied,
   hasProjectContext,
+  eligibleUsernames,
 }: Readonly<{
   value: readonly string[]
   onChange: (value: string[]) => void
@@ -97,6 +98,8 @@ function ResponderUsersSelect({
   validationError?: Readonly<{ message?: string }>
   isPermissionDenied?: boolean
   hasProjectContext?: boolean
+  /** Usernames allowed to submit; selections outside this set render grey. Null skips the check. */
+  eligibleUsernames?: ReadonlySet<string> | null
 }>) {
   const showFallback = !hasProjectContext || isPermissionDenied
 
@@ -124,6 +127,7 @@ function ResponderUsersSelect({
           loadingText={RESPONDER_USERS_LOADING}
           helperText={RESPONDER_USERS_HELPER_TEXT}
           allowCustomValue={showFallback}
+          isValueIneligible={eligibleUsernames ? (username) => !eligibleUsernames.has(username) : undefined}
         />
       </StackItem>
       {!hasProjectContext && (
@@ -197,7 +201,13 @@ function FormPromptFormFields({
     users,
     isLoading: isLoadingUsers,
     isPermissionDenied: usersPermissionDenied,
+    error: usersError,
   } = useFormPromptSubmitUsers(effectiveProjectId)
+  const canCheckEligibility = Boolean(effectiveProjectId) && !isLoadingUsers && !usersPermissionDenied && !usersError
+  const eligibleUsernames = useMemo(
+    () => (canCheckEligibility ? new Set(users.map((user) => user.username)) : null),
+    [canCheckEligibility, users]
+  )
   const { groups, isLoading: isLoadingGroups } = useApprovalDecideGroups()
 
   const nameField = useMemo(
@@ -264,6 +274,7 @@ function FormPromptFormFields({
                   validationError={fieldState.error}
                   isPermissionDenied={usersPermissionDenied}
                   hasProjectContext={Boolean(effectiveProjectId)}
+                  eligibleUsernames={eligibleUsernames}
                 />
               )}
             />

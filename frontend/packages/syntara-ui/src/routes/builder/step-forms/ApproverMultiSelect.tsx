@@ -41,6 +41,8 @@ type ApproverMultiSelectProps<T extends SelectableItem> = Readonly<{
   loadingText: string
   helperText: string
   allowCustomValue?: boolean
+  /** When provided, selected values for which this returns true render as grey chips. */
+  isValueIneligible?: (value: string) => boolean
 }>
 
 export function ApproverMultiSelect<T extends SelectableItem>({
@@ -57,6 +59,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
   loadingText,
   helperText,
   allowCustomValue,
+  isValueIneligible,
 }: ApproverMultiSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false)
   const [filterValue, setFilterValue] = useState('')
@@ -164,13 +167,14 @@ export function ApproverMultiSelect<T extends SelectableItem>({
                 {selectedChips.map((chip) => (
                   <Label
                     key={chip.key}
-                    color="blue"
+                    color={isValueIneligible?.(chip.value) ? 'grey' : 'blue'}
                     onClose={(e) => {
                       e.stopPropagation()
                       handleRemoveSelection(chip.value)
                     }}
                   >
                     {chip.label}
+                    {isValueIneligible?.(chip.value) && ' (ineligible user)'}
                   </Label>
                 ))}
               </LabelGroup>
@@ -204,6 +208,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
       handleKeyDown,
       selectedChips,
       handleRemoveSelection,
+      isValueIneligible,
     ]
   )
 
