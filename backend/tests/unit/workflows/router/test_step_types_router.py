@@ -160,14 +160,14 @@ class TestListStepTypes:
         blocked = {entry.kind: entry for entry in response}["script_bash"].blocked_by
         assert blocked is not None
         assert blocked.kind == "script_bash"
-        assert blocked.label == "Bash script"
+        assert blocked.label == "Bash Script"
         assert set(blocked.model_dump()) == {"kind", "label", "is_project_scoped"}
 
     async def test_missing_allow_also_blocks(self) -> None:
         response = await self._call({"script_bash": _result(allowed=False)})
         blocked = {entry.kind: entry for entry in response}["script_bash"].blocked_by
         assert blocked is not None
-        assert blocked.label == "Bash script"
+        assert blocked.label == "Bash Script"
 
     async def test_unknown_project_is_rejected(self) -> None:
         with patch.object(module, "_project_name", AsyncMock(side_effect=ProjectNotFoundError("nope"))):

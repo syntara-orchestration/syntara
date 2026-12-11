@@ -22,8 +22,8 @@ const LABELS: Record<string, string> = {
   agentic: 'Task Agent',
   approval: 'Approval',
   http_request: 'REST API',
-  script_python: 'Python script',
-  script_bash: 'Bash script',
+  script_python: 'Python Script',
+  script_bash: 'Bash Script',
 }
 
 /** Every grantable step type with its category, in backend `NodeType` order. */

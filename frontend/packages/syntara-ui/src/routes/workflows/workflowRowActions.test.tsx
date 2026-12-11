@@ -162,7 +162,7 @@ describe('buildWorkflowRowActions', () => {
         canAuthor: false,
         blockedStepTypes: [
           {
-            kind: 'script',
+            kind: 'script_bash',
             label: 'Script',
           },
         ],

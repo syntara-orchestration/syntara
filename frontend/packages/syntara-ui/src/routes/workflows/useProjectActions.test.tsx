@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AlertMessage } from '../../providers/alerts/AlertContext'
+import { useProjectStore } from '../../stores/useProjectStore'
 import { createTestRouter } from '../../test/createTestRouter'
 import { accessClient } from '../access/accessClient'
 import type { ProjectRead } from '../access/types'
@@ -193,7 +194,7 @@ describe('useProjectActions', () => {
         title: 'Step types not allowed',
         detail: "You can't delete project because of step-type permissions in this project: Script (write denied).",
         is_project_scoped: true,
-        blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
+        blocked_step_types: [{ kind: 'script_bash', label: 'Script', reason: 'explicit_deny' }],
       },
       title: 'Cannot delete project "Test Project"',
       description:
@@ -207,7 +208,7 @@ describe('useProjectActions', () => {
             title: 'Step types not allowed',
             detail: "You can't delete project: Script (no matching write grant); Wait (write denied).",
             blocked_step_types: [
-              { kind: 'script', label: 'Script', reason: 'no_matching_allow' },
+              { kind: 'script_bash', label: 'Script', reason: 'no_matching_allow' },
               { kind: 'wait', label: 'Wait', reason: 'explicit_deny' },
             ],
           },

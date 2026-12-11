@@ -109,6 +109,7 @@ async def test_can_i_reports_exact_effective_statement(
                 "denied_by": "a-mixed-policy",
                 "denied_scope": "project" if project_scoped else "any",
                 "denied_project": target.name if project_scoped else "",
+                "is_project_scoped": project_scoped,
             }
     for kind, context in (("http_request", "payments"), ("script_bash", "unassigned-project")):
         response = await auth_client.post(
@@ -163,7 +164,7 @@ async def test_global_and_project_assignment_of_same_policy_are_distinct(
 async def test_project_scoped_deny_on_global_assignment_fails_closed(
     auth_client: AsyncClient, test_db_session: AsyncSession, test_user: User, *, builtin: bool
 ) -> None:
-    """A project-scoped deny assigned globally applies in every project (AAP-101796).
+    """A project-scoped deny assigned globally applies in every project.
 
     The statement is expanded without a project stamp, so it is evaluated like
     an ``any`` deny: it blocks the step type in every project and is reported
@@ -174,14 +175,14 @@ async def test_project_scoped_deny_on_global_assignment_fails_closed(
     await db.commit()
     await _assign_policy(db, test_user, "allow-all-step-types", [_statement("allow")])
     if builtin:
-        deny_name = "step_type:write:project:deny:script"
+        deny_name = "step_type:write:project:deny:script_bash"
         db.add(Role(name="no-scripts-role", policy_names=[deny_name], labels={}))
         await db.flush()
         db.add(RoleAssignment(principal_id=test_user.id, role_name="no-scripts-role"))
         await db.commit()
     else:
         deny_name = "no-scripts"
-        await _assign_policy(db, test_user, deny_name, [{**_statement("deny", kind="script"), "scope": "project"}])
+        await _assign_policy(db, test_user, deny_name, [{**_statement("deny", kind="script_bash"), "scope": "project"}])
 
     for resource_project in ("payments", "unassigned-project"):
         response = await auth_client.post(
@@ -189,7 +190,7 @@ async def test_project_scoped_deny_on_global_assignment_fails_closed(
             json={
                 "action": "write",
                 "resource_type": "step_type",
-                "resource_labels": {"kind": "script"},
+                "resource_labels": {"kind": "script_bash"},
                 "resource_project": resource_project,
             },
         )
@@ -202,6 +203,7 @@ async def test_project_scoped_deny_on_global_assignment_fails_closed(
             "denied_by": deny_name,
             "denied_scope": "project",
             "denied_project": "",
+            "is_project_scoped": False,
         }
 
     # The deny keeps its kind selector: other step types stay authorable.
