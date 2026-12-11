@@ -246,5 +246,5 @@ def test_failed_result_without_job_id_still_emits_failure() -> None:
                 None,
                 1,
             )
-    assert error.value.type == "AAPJobExecutionError"
-    emit_failed.assert_called_once()
+    assert error.value.type == "ExecutionPlaneProtocolError"
+    emit_failed.assert_not_called()

@@ -58,7 +58,7 @@ _CREDENTIAL_ID_FIELD = "credential_id"
 
 
 class ExecutionPlaneWorkTerminalError(ApplicationError):
-    """A work item reached a terminal failed/cancelled state synchronously.
+    """A work item reached a terminal failure or unknown outcome synchronously.
 
     Raised by ``_result_for_work_state`` when the first work-item read (or a
     read during submission retry) already reports a terminal state, so the
@@ -261,6 +261,17 @@ def _result_for_work_state(state: str, response: dict[str, Any]) -> dict[str, An
     if state == "completed":
         result = response.get("result")
         return result if isinstance(result, dict) else {}
+
+    if state == WorkItemStatus.RECONCILIATION_REQUIRED.value:
+        result = response.get("result") or {}
+        result = result if isinstance(result, dict) else {}
+        error_message = str(result.get("error", "Execution Plane could not determine the work outcome"))
+        raise ExecutionPlaneWorkTerminalError(
+            state,
+            result,
+            error_message,
+            "ExecutionPlaneReconciliationRequired",
+        )
 
     if state in {"failed", "cancelled"}:
         result = response.get("result") or {}

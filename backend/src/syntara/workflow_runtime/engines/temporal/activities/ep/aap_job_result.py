@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import ValidationError
 from temporalio.exceptions import ApplicationError
 
+from syntara.workflow_core.constants import AAP_JOB_TERMINAL_STATUSES
 from syntara.workflow_core.models import AAPJobTemplateOutput
 from syntara.workflow_runtime.engines.temporal.activities.output_mapping import dump_output
 from syntara.workflows.audit.aap_job_execution import emit_completed, emit_failed, emit_launched, is_failure_status
@@ -50,6 +51,23 @@ def project_aap_job_result(
         )
         return AAPJobProjection(output=None, result_payload={}, error=error)
 
+    if output.job_id is None:
+        error = ApplicationError(
+            "Execution Plane returned an AAP job result without a job ID",
+            type="ExecutionPlaneProtocolError",
+            non_retryable=True,
+        )
+        return AAPJobProjection(output=output, result_payload={}, error=error)
+
+    status = output.job_status.lower() if output.job_status else None
+    if status is None or status not in AAP_JOB_TERMINAL_STATUSES:
+        error = ApplicationError(
+            "Execution Plane returned an AAP job result without a recognized terminal status",
+            type="ExecutionPlaneProtocolError",
+            non_retryable=True,
+        )
+        return AAPJobProjection(output=output, result_payload={}, error=error)
+
     if output.job_id is not None and output.job_url:
         emit_launched(
             execution_uuid,
@@ -62,11 +80,11 @@ def project_aap_job_result(
             actor_id=actor_id,
         )
 
-    if is_failure_status(output.job_status):
+    if is_failure_status(status):
         emit_failed(
             execution_uuid,
             template_id,
-            job_status=output.job_status or "error",
+            job_status=status,
             duration_ms=duration_ms,
             node_type=NODE_TYPE,
             job_id=output.job_id,
@@ -74,20 +92,20 @@ def project_aap_job_result(
             actor_id=actor_id,
         )
         error = ApplicationError(
-            f"AAP job {output.job_id} failed with status: {output.job_status}",
+            f"AAP job {output.job_id} failed with status: {status}",
             {"output": dump_output(output, output_config)},
             type="AAPJobExecutionError",
             non_retryable=True,
         )
         return AAPJobProjection(output=output, result_payload={}, error=error)
 
-    if output.job_id is not None and output.job_url and output.job_status:
+    if output.job_url:
         emit_completed(
             execution_uuid,
             template_id,
             job_id=output.job_id,
             job_url=output.job_url,
-            final_status=output.job_status,
+            final_status=status,
             duration_ms=duration_ms,
             artifacts=output.artifacts,
             node_type=NODE_TYPE,
