@@ -64,7 +64,27 @@ describe('useSelectableApprovalIds', () => {
     expect(result.current.size).toBe(0)
   })
 
-  it('returns empty set when loading user groups', () => {
+  it('returns empty set when loading user groups for group-gated approvals', () => {
+    vi.mocked(useAuthStore).mockImplementation((selector) => {
+      const state = { username: 'alice', userId: 'user-1' }
+      return selector(state as never)
+    })
+    vi.mocked(usersClient.useQuery).mockReturnValue({
+      data: undefined,
+      isLoading: true,
+    })
+
+    const approvals = [mockApproval('1', 'pending', undefined, [{ id: 'group-1', name: 'Admins' }])]
+    const approvalPermissions = new Map([['1', true]])
+
+    const { result } = renderHook(() => useSelectableApprovalIds(approvals, approvalPermissions, false), {
+      wrapper: TestWrapper,
+    })
+
+    expect(result.current.size).toBe(0)
+  })
+
+  it('does not wait on user groups when no approval needs group membership', () => {
     vi.mocked(useAuthStore).mockImplementation((selector) => {
       const state = { username: 'alice', userId: 'user-1' }
       return selector(state as never)
@@ -81,7 +101,7 @@ describe('useSelectableApprovalIds', () => {
       wrapper: TestWrapper,
     })
 
-    expect(result.current.size).toBe(0)
+    expect(result.current.has('1')).toBe(true)
   })
 
   it('includes approval when user has RBAC permission and no approvers configured', () => {
@@ -302,7 +322,7 @@ describe('useSelectableApprovalIds', () => {
     })
     vi.mocked(usersClient.useQuery).mockImplementation(mockUseQuery as never)
 
-    const approvals = [mockApproval('1', 'pending')]
+    const approvals = [mockApproval('1', 'pending', undefined, [{ id: 'group-1', name: 'Admins' }])]
     const approvalPermissions = new Map([['1', true]])
 
     renderHook(() => useSelectableApprovalIds(approvals, approvalPermissions, false), {
@@ -311,6 +331,31 @@ describe('useSelectableApprovalIds', () => {
 
     expect(mockUseQuery).toHaveBeenCalledWith('get', '/users/{user_id}/groups', {
       params: { path: { user_id: '' } },
+      enabled: false,
+    })
+  })
+
+  it('skips query when no visible approval requires group membership', () => {
+    vi.mocked(useAuthStore).mockImplementation((selector) => {
+      const state = { username: 'alice', userId: 'user-1' }
+      return selector(state as never)
+    })
+
+    const mockUseQuery = vi.fn().mockReturnValue({
+      data: undefined,
+      isLoading: false,
+    })
+    vi.mocked(usersClient.useQuery).mockImplementation(mockUseQuery as never)
+
+    const approvals = [mockApproval('1', 'pending')]
+    const approvalPermissions = new Map([['1', true]])
+
+    renderHook(() => useSelectableApprovalIds(approvals, approvalPermissions, false), {
+      wrapper: TestWrapper,
+    })
+
+    expect(mockUseQuery).toHaveBeenCalledWith('get', '/users/{user_id}/groups', {
+      params: { path: { user_id: 'user-1' } },
       enabled: false,
     })
   })

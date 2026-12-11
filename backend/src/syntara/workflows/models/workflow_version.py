@@ -39,7 +39,7 @@ class WorkflowVersion(UserOwnedResource, table=True):
         updated_by: UUID of user who last updated this version (from UserOwnedResource)
         workflow_id: Foreign key to parent Workflow
         version: Version number (auto-incremented per workflow)
-        schema_version: Workflow schema version (e.g., "2.0.0")
+        schema_version: Workflow schema version (e.g., "2.1.0")
         workflow_definition: Complete workflow definition as dict (JSONB)
         change_description: Optional description of changes in this version
         name: Optional user-provided label for this version
