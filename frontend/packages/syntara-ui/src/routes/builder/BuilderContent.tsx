@@ -43,6 +43,7 @@ import { useBuilderDialogProps } from './hooks/useBuilderDialogProps'
 import { useBuilderFlowInteractionHandlers } from './hooks/useBuilderFlowInteractionHandlers'
 import { useBuilderLiveRunPanel } from './hooks/useBuilderLiveRunPanel'
 import { useBuilderSaveWorkflow } from './hooks/useBuilderSaveWorkflow'
+import { useBuilderStepRoute } from './hooks/useBuilderStepRoute'
 import { useBuilderToolbarHandlers } from './hooks/useBuilderToolbarHandlers'
 import { useBuilderValidation } from './hooks/useBuilderValidation'
 import { useBuilderVersionPanel } from './hooks/useBuilderVersionPanel'
@@ -61,6 +62,7 @@ import { StepActionsContext } from './StepActionsContext'
 import type { BuilderContentProps } from './types/builderContent'
 import { useBuilderPermissions } from './useBuilderPermissions'
 import { clearNodeValidationErrorsIfFormDefinitionValid } from './utils/clearNodeValidationErrors'
+import { builderStepNotFoundAlert } from './utils/builderStepRouteMessages'
 import { createAddStepHandler } from './utils/panelActions'
 import { buildWorkflowDefinition, transformStepParameters } from './utils/workflowDefinitionBuilder'
 import { ValidationBanner } from './ValidationBanner'
@@ -79,6 +81,7 @@ export function BuilderContent(props: BuilderContentProps) {
     pendingCopyNavigation,
     copyNavigationExecutionId,
     initialViewVersion,
+    routeStepId,
   } = props
   const isWorkflowBuilderQolEnabled = useFeatureFlag('workflow_builder_qol')
   const navigate = useNavigate()
@@ -614,6 +617,33 @@ export function BuilderContent(props: BuilderContentProps) {
   const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
   const builderPermissions = useBuilderPermissions(isNew, currentWorkflow?.is_builtin === true, builderProjectId)
   const triggers = currentWorkflow?.triggers ?? []
+  const { missingRouteStepId, closeStepEditorWithRoute, dismissMissingStep } = useBuilderStepRoute({
+    workflowId,
+    isNew,
+    routeStepId,
+    selectedNode,
+    stepEditorMode,
+    isStepEditorOpen,
+    addStepPanelOpen,
+    nodesInitialized,
+    triggers,
+    reactFlowInstance,
+    dispatch,
+    onCloseStepEditor: handleCloseStepEditor,
+  })
+  const missingRouteStepNotifiedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!missingRouteStepId) {
+      missingRouteStepNotifiedRef.current = null
+      return
+    }
+    if (missingRouteStepNotifiedRef.current === missingRouteStepId) {
+      return
+    }
+    missingRouteStepNotifiedRef.current = missingRouteStepId
+    showWarning(builderStepNotFoundAlert(missingRouteStepId))
+    dismissMissingStep()
+  }, [dismissMissingStep, missingRouteStepId, showWarning])
   const nodeExpandedAllContextValue = useMemo(
     () => ({ expandAllEvent, collapseAllEvent }),
     [expandAllEvent, collapseAllEvent]
@@ -828,7 +858,7 @@ export function BuilderContent(props: BuilderContentProps) {
                       executionId={mostRecentExecutionId}
                       workflowId={workflowId}
                       onConnect={handleConnectFromPanel}
-                      onClose={handleCloseStepEditor}
+                      onClose={closeStepEditorWithRoute}
                       onNavigateToStep={handleNavigateToStep}
                       onAddStep={handleAddStepFromPanel}
                       projectId={builderProjectId}
@@ -836,6 +866,7 @@ export function BuilderContent(props: BuilderContentProps) {
                       onRunStep={selectedNode ? () => detachPromise(handleRunStep(selectedNode.id)) : undefined}
                       validationErrors={state.validationErrors}
                       onFormDefinitionCommitted={handleFormDefinitionCommitted}
+                      canEdit={builderPermissions.canEdit}
                     />
                   </StepEditorAutoSubmitContext.Provider>
                 </Flex>
