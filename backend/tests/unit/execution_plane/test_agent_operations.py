@@ -176,7 +176,6 @@ async def test_handler_correlates_agent_operation_to_loop_iteration(monkeypatch:
     work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id)
     activity = _activity_row(iteration=2)
     session = _session(invocation, [activity])
-    monkeypatch.setattr(operations, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
     monkeypatch.setattr(
         operations,
         "get_execution_plane_plugin",
