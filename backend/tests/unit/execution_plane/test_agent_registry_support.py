@@ -159,7 +159,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     session.commit.assert_awaited_once()
 
 
-def test_registry_skips_missing_optional_callback_unless_runtime_is_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_registry_fails_when_callback_command_is_unsupported(monkeypatch: pytest.MonkeyPatch) -> None:
     module: Any = command_registry
     original_catalog = module.CommandCatalog
 
@@ -173,14 +173,5 @@ def test_registry_skips_missing_optional_callback_unless_runtime_is_enabled(monk
             return self._catalog.definition(name, revision)
 
     monkeypatch.setattr(module, "CommandCatalog", CatalogWithoutAgentOperation)
-    monkeypatch.setattr(
-        command_registry,
-        "get_settings",
-        lambda: SimpleNamespace(agent_runtime_enabled=False),
-    )
-    registry = command_registry.build_ao_registry()
-    assert registry is not None
-
-    monkeypatch.setattr(command_registry, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
     with pytest.raises(RuntimeError, match=r"does not support agent\.operation"):
         command_registry.build_ao_registry()

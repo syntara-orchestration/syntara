@@ -89,7 +89,6 @@ async def test_handler_dispatches_authorized_operation(monkeypatch: pytest.Monke
     activity = SimpleNamespace(status="running", node_type=NodeType.AGENTIC)
     session = SimpleNamespace(get=AsyncMock(side_effect=[invocation, activity]))
     plugin = SimpleNamespace(node_type=NodeType.AGENTIC)
-    monkeypatch.setattr(operations, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=True))
     monkeypatch.setattr(operations, "get_execution_plane_plugin", AsyncMock(return_value=plugin))
     monkeypatch.setattr(operations, "execution_plane_plugin_supports_revision", lambda *_: True)
     resolve = AsyncMock(return_value={"content": "ok"})
@@ -111,15 +110,14 @@ async def test_handler_dispatches_authorized_operation(monkeypatch: pytest.Monke
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("payload", "invocation", "activity", "enabled", "plugin", "revision_ok", "error"),
+    ("payload", "invocation", "activity", "plugin", "revision_ok", "error"),
     [
-        (object(), None, None, True, None, True, ProtocolConflict),
-        ("valid", None, None, True, None, True, CommandResourceNotFoundError),
-        ("valid", "running", "completed", True, None, True, CommandResourceStateError),
-        ("valid", "completed", "running", True, None, True, CommandResourceStateError),
-        ("valid", "running", "running", False, None, True, CommandResourceStateError),
-        ("valid", "running", "running", True, None, True, CommandResourceStateError),
-        ("valid", "running", "running", True, "agentic", False, CommandResourceStateError),
+        (object(), None, None, None, True, ProtocolConflict),
+        ("valid", None, None, None, True, CommandResourceNotFoundError),
+        ("valid", "running", "completed", None, True, CommandResourceStateError),
+        ("valid", "completed", "running", None, True, CommandResourceStateError),
+        ("valid", "running", "running", None, True, CommandResourceStateError),
+        ("valid", "running", "running", "agentic", False, CommandResourceStateError),
     ],
 )
 async def test_handler_rejects_ineligible_requests(
@@ -127,7 +125,6 @@ async def test_handler_rejects_ineligible_requests(
     payload: object,
     invocation: object,
     activity: object,
-    enabled: object,
     plugin: object,
     revision_ok: object,
     error: type[Exception],
@@ -157,7 +154,6 @@ async def test_handler_rejects_ineligible_requests(
     )
     session = SimpleNamespace(get=AsyncMock(side_effect=[inv, act]))
     plugin_value = SimpleNamespace(node_type=NodeType.AGENTIC) if plugin == "agentic" else plugin
-    monkeypatch.setattr(operations, "get_settings", lambda: SimpleNamespace(agent_runtime_enabled=bool(enabled)))
     monkeypatch.setattr(operations, "get_execution_plane_plugin", AsyncMock(return_value=plugin_value))
     monkeypatch.setattr(operations, "execution_plane_plugin_supports_revision", lambda *_: bool(revision_ok))
 

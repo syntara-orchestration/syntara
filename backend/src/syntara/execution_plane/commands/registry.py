@@ -4,7 +4,6 @@ from execution_plane_client.catalog import CommandCatalog
 from execution_plane_client.errors import UnsupportedCommand
 from execution_plane_client.registry import CommandRegistry
 
-from syntara.core.config.base import get_settings
 from syntara.execution_plane.commands.completion import CompletionCommandHandler
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.credentials import (
@@ -25,9 +24,8 @@ def build_ao_registry() -> CommandRegistry[AOCommandContext]:
     try:
         agent_operation = catalog.definition("agent.operation", 1)
     except UnsupportedCommand:
-        if get_settings().agent_runtime_enabled:
-            message = "AO Task Agent is enabled, but execution-plane-client does not support agent.operation"
-            raise RuntimeError(message) from None
+        message = "execution-plane-client does not support agent.operation required by AO Task Agent"
+        raise RuntimeError(message) from None
     else:
         from syntara.execution_plane.commands.agent_operations import (  # noqa: PLC0415 -- older client versions lack the command contract.
             AgentOperationCommandHandler,

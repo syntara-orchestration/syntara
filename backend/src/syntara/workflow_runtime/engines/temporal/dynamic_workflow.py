@@ -46,7 +46,6 @@ with workflow.unsafe.imports_passed_through():
         is_converge_timeout_reason,
     )
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
-        aap_workflow_ep_dispatch_enabled,
         resolve_continue_on_failure,
         resolve_max_iterations,
         resolve_max_output_bytes,
@@ -107,34 +106,33 @@ _EXECUTION_PLANE_SUPPORTED_NODE_TYPES = execution_plane_supported_node_types()
 # in-process activity, so every dispatch decision for that node type is
 # gated on the patch ID below.
 AAP_WORKFLOW_EP_DISPATCH_PATCH = "aap-workflow-ep-dispatch"
-_EP_ALWAYS_SUPPORTED_NODE_TYPES = _EXECUTION_PLANE_SUPPORTED_NODE_TYPES - {NodeType.AAP_WORKFLOW_JOB_TEMPLATE}
 _SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
 _SPLIT_SCRIPT_NODE_TYPE_NAMES = frozenset({"script_python", "script_bash"})
 _SCRIPT_NODE_TYPES = frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH})
 _FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH = "full-workflow-definition-validation"
 
 
-def _use_aap_workflow_ep_dispatch(runtime_settings: dict[str, Any]) -> bool:
-    """Return whether this execution may dispatch AAP workflow nodes to the Execution Plane.
+def _use_aap_workflow_ep_dispatch() -> bool:
+    """Return whether this execution dispatches AAP workflow nodes to the Execution Plane.
 
-    Combines the replay patch marker with the operator opt-in setting:
-    pre-patch histories keep the legacy in-process activity regardless of
-    the setting (replay determinism), and new histories dispatch to the
-    Execution Plane only when the catalog flag is enabled — the change is
-    inert until an operator opts in. The setting comes from the
-    runtime-settings activity, whose result is recorded in history, so a
-    mid-execution flip cannot change an in-flight execution's dispatch.
+    The Execution Plane is the only supported executor for AAP workflow
+    nodes: every new history dispatches to it. Pre-patch histories keep the
+    legacy in-process activity so the scheduled Activity type matches the
+    existing history (replay determinism). The patch marker is recorded in
+    each new history by ``workflow.patched``, so a code rollback replays
+    patched histories deterministically as well.
     """
     if not workflow.in_workflow():
-        return aap_workflow_ep_dispatch_enabled(runtime_settings)
-    return workflow.patched(AAP_WORKFLOW_EP_DISPATCH_PATCH) and aap_workflow_ep_dispatch_enabled(runtime_settings)
-
-
-def _ep_supported_node_type(node_type: str, runtime_settings: dict[str, Any]) -> bool:
-    """Return whether a node type is dispatched to the Execution Plane now."""
-    if node_type in _EP_ALWAYS_SUPPORTED_NODE_TYPES:
         return True
-    return node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch(runtime_settings)
+    return workflow.patched(AAP_WORKFLOW_EP_DISPATCH_PATCH)
+
+
+def _ep_supported_node_type(node_type: str) -> bool:
+    """Return whether a node type is dispatched to the Execution Plane now."""
+    if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
+        # The only gated type: pre-patch histories keep the in-process activity.
+        return _use_aap_workflow_ep_dispatch()
+    return node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES
 
 
 def _use_full_workflow_definition_validation() -> bool:
@@ -1019,10 +1017,11 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
     def _runs_on_execution_plane(self, node: ActivityNode) -> bool:
         """Return whether this node is dispatched to the Execution Plane.
 
-        AAP workflow nodes are dispatched only on the post-patch path with
-        their catalog flag enabled; AAP job-template nodes always use EP.
+        Both AAP node types always use EP for new executions; pre-patch
+        histories keep the legacy in-process activity for AAP workflow
+        nodes during replay.
         """
-        return _ep_supported_node_type(node.type, self._runtime_settings)
+        return _ep_supported_node_type(node.type)
 
     async def _schedule_successors(
         self,
@@ -2423,7 +2422,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         Pre-patch replays keep the map's legacy in-process activity so the
         scheduled Activity type matches the existing history.
         """
-        if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch(self._runtime_settings):
+        if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE and _use_aap_workflow_ep_dispatch():
             return ActivityName.AAP_WORKFLOW_JOB_TEMPLATE_EP
         return None
 
@@ -2432,7 +2431,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if node_type == NodeType.AAP_JOB_TEMPLATE:
             # Keep the prior argument layout so scheduled and replayed AAP activities remain compatible.
             return [self.execution_id, self._created_by_user_id]
-        if _ep_supported_node_type(node_type, self._runtime_settings):
+        if _ep_supported_node_type(node_type):
             extra_args: list[Any] = [self.execution_id, node_id]
             if node_type == NodeType.AAP_WORKFLOW_JOB_TEMPLATE:
                 # The AAP workflow activity also attributes audit events
@@ -2465,7 +2464,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             # Inject the operational timeout BEFORE adding the Temporal margin so
             # activities use the operator-configured deadline, not the Temporal ceiling.
             parameters_with_timeout = {**resolved_parameters, ENGINE_TIMEOUT_SECONDS_KEY: timeout_seconds}
-            if _ep_supported_node_type(node_type, self._runtime_settings):
+            if _ep_supported_node_type(node_type):
                 parameters_with_timeout[ENGINE_MAX_OUTPUT_BYTES_KEY] = resolve_max_output_bytes(
                     node, self._runtime_settings
                 )
