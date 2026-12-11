@@ -325,7 +325,6 @@ type StepDetailsPanelProps = {
   readOnly?: boolean
   readOnlyReason?: 'version' | 'permission'
   onStepAdded?: () => void
-  onNodeAdded?: () => void
   validationErrors?: ValidationError[]
   onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
 }
