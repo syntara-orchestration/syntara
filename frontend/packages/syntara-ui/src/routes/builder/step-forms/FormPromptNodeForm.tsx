@@ -40,7 +40,8 @@ import {
 } from './formPromptResponderConstants'
 import type { ResponderIssue } from './formPromptResponderStatus'
 import { FormPromptTimeoutSection } from './FormPromptTimeoutSection'
-import { getResponderPanelStatus, ResponderEligibilityPanelAlerts } from './ResponderEligibilityPanelAlerts'
+import { ResponderEligibilityPanelAlerts } from './ResponderEligibilityPanelAlerts'
+import { getResponderPanelStatus } from './ResponderEligibilityPanelStatus'
 import { ActivityNameField } from './shared/ActivityNameField'
 import {
   FormFieldBuilderCommitRefContext,
