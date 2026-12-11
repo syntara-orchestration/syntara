@@ -26,6 +26,14 @@ function getRestoreTooltip(permissions: VersionDefinitionPermissions) {
   return `You can’t restore this version because you don’t have permission to edit one or more steps${qualifier}.`
 }
 
+function publishDialogTooltip(canEdit: boolean, permissions: VersionDefinitionPermissions) {
+  if (!canEdit) return 'You do not have permission to publish this workflow.'
+  if (permissions.isChecking || permissions.isError || !permissions.blockedStepTypes.length) {
+    return permissions.permissionMessage
+  }
+  return `Your assigned policies don't allow you to edit one or more steps${stepTypeProjectQualifier(permissions.isProjectScoped)}.`
+}
+
 function buildPublishDialogProps(options: {
   canEdit: boolean
   canPublish: boolean
@@ -42,9 +50,7 @@ function buildPublishDialogProps(options: {
     permissionCheckLoading: publishPermissions.isChecking,
     blockedStepTypes: publishPermissions.blockedStepTypes.map((type) => type.label),
     isProjectScoped: publishPermissions.isProjectScoped,
-    editTooltip: canEdit
-      ? publishPermissions.permissionMessage
-      : 'You do not have permission to publish this workflow.',
+    editTooltip: publishDialogTooltip(canEdit, publishPermissions),
     onRetryPermissionCheck: publishPermissions.retry,
     onPublish: (publishName?: string, description?: string) => {
       if (canPublish && versionPublishDialog.item != null) {

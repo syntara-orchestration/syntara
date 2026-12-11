@@ -100,7 +100,7 @@ describe('PublishWorkflowDialog', () => {
         {...defaultProps}
         onPublish={onPublish}
         canPublish={false}
-        editTooltip="Blocked step types in this project: Script."
+        editTooltip="Your assigned policies don't allow you to edit one or more steps in this project."
         blockedStepTypes={['Script']}
         isProjectScoped
       />
@@ -119,7 +119,9 @@ describe('PublishWorkflowDialog', () => {
 
     expect(publish).toHaveFocus()
     expect(publish).toHaveAttribute('aria-disabled', 'true')
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Blocked step types in this project: Script.')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      "Your assigned policies don't allow you to edit one or more steps in this project."
+    )
     await user.keyboard('{Enter} ')
     await user.click(publish)
     expect(onPublish).not.toHaveBeenCalled()
