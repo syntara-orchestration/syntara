@@ -9,6 +9,7 @@ import pytest
 
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.audit.events.function_execution import FunctionExecutionEvent, FunctionExecutionHandler
+from syntara.auth.audit.login_attempt import LoginAttemptEvent, LoginErrorReason, LoginMethod
 from syntara.auth.dependencies import get_refresh_token
 from syntara.auth.exceptions import (
     AuthenticationRequiredError,
@@ -32,6 +33,7 @@ from syntara.auth.schemas import CsrfTokenResponse, LoginRequest
 from syntara.auth.services.oidc_service import OIDCError
 from syntara.auth.services.token_service import TokenPayload
 from syntara.auth.session.session_store import SessionInfo
+from syntara.core.constants import FieldLimits
 from syntara.core.models import User
 from syntara.identity_providers.models.identity_provider_configuration import OIDCConfiguration
 
@@ -267,6 +269,88 @@ class TestLoginEndpoint:
         compiled = stmt.compile(compile_kwargs={"literal_binds": True})
         assert "testuser" in str(compiled).lower()
         assert "TestUser" not in str(compiled)
+
+    @pytest.mark.asyncio
+    async def test_login_normalizes_padded_and_invisible_username(self) -> None:
+        """Login must trim padding and drop invisible characters before lookup.
+
+        A padded or zero-width username must resolve to the plain stored
+        name, never to a lookalike row, and never authenticate against one.
+        """
+        user = _make_user()
+        request = _make_request()
+        response = _make_response()
+        body = LoginRequest(username=" test" + "\u200b" + "user ", password="correct-password")  # noqa: S106
+
+        db = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.one_or_none.return_value = user
+        db.exec.return_value = mock_result
+
+        mock_token_service = MagicMock()
+        mock_token_service.create_access_token.return_value = "access-token-123"
+        mock_token_service.create_refresh_token.return_value = ("refresh-jwt", "jti-1", datetime.now(UTC))
+
+        mock_settings = MagicMock()
+        mock_settings.jwt_refresh_token_lifetime_hours = 8
+        mock_settings.jwt_access_token_lifetime_minutes = 15
+
+        with (
+            patch("syntara.auth.router._get_token_service", return_value=mock_token_service),
+            patch("syntara.auth.router.verify_password", return_value=True),
+            patch("syntara.auth.router.create_session_store", _patch_session_store(AsyncMock())),
+            patch("syntara.auth.router.get_settings", return_value=mock_settings),
+            patch("syntara.auth.router.set_refresh_cookie"),
+            patch("syntara.auth.router.set_csrf_cookie"),
+            patch("syntara.auth.router.get_runtime_settings", _mock_runtime_settings()),
+        ):
+            result = await login(body, request, response, db)
+
+        assert result.access_token == "access-token-123"  # noqa: S105
+
+        # The lookup must use the trimmed, zero-width-free username as the
+        # bind value: neither the padded nor the zero-width form may appear
+        stmt = db.exec.call_args_list[0][0][0]
+        compiled = stmt.compile(compile_kwargs={"literal_binds": True})
+        assert "testuser" in str(compiled).lower()
+        assert "\u200b" not in str(compiled)
+        assert " test" not in str(compiled)
+        assert "user " not in str(compiled)
+
+    @pytest.mark.asyncio
+    async def test_login_rejects_oversized_username_before_lookup(self) -> None:
+        """An oversized username is rejected before the per-character normalizer runs.
+
+        The login body has no length limit of its own, so the handler must
+        bound the input itself: usernames cannot exceed the field limit, and
+        an unbounded value would give an unauthenticated caller a cheap way
+        to occupy the event loop.
+        """
+        request = _make_request()
+        response = _make_response()
+        body = LoginRequest(username="a" * 300, password="whatever-password")  # noqa: S106
+
+        db = AsyncMock()
+
+        with (
+            patch("syntara.auth.router.get_runtime_settings", _mock_runtime_settings()),
+            patch("syntara.auth.router.AuditEventDispatcher.dispatch") as mock_dispatch,
+            pytest.raises(AuthenticationRequiredError),
+        ):
+            await login(body, request, response, db)
+
+        db.exec.assert_not_called()
+
+        # Like the other failed sign-in branches, the attempt is audited as an
+        # unknown user, with the username truncated to the field limit
+        login_events = [
+            call.args[0] for call in mock_dispatch.call_args_list if isinstance(call.args[0], LoginAttemptEvent)
+        ]
+        assert len(login_events) == 1
+        event = login_events[0]
+        assert event.error_type == LoginErrorReason.UNKNOWN_USER
+        assert event.method == LoginMethod.PASSWORD
+        assert event.username == "a" * FieldLimits.NAME_MAX_LENGTH
 
     @pytest.mark.asyncio
     async def test_login_rejects_wrong_password(self) -> None:

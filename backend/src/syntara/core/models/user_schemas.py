@@ -14,10 +14,33 @@ from sqlmodel import Field, SQLModel
 
 from syntara.auth.passwords import validate_password_complexity
 from syntara.core.constants import FieldLimits
+from syntara.core.exceptions import SafeValueError
+from syntara.core.lib.sanitization import normalize_username
 from syntara.core.models.base.query_params import BaseListParams
 from syntara.core.models.group import MembershipSource
 from syntara.core.models.pagination import ResourcesResponse
 from syntara.core.models.user import AuthType
+
+
+def normalize_username_or_raise(value: str) -> str:
+    """Return the stored form of a username, or raise if it cannot be stored.
+
+    Normalizes with ``normalize_username`` (NFKC, drops invisible
+    characters, lowercases, trims) so a username cannot be a lookalike copy
+    of an existing name (e.g. ``"admin "``, ``"admin<zero-width space>"`` or
+    fullwidth ``admin``). Raises SafeValueError when nothing visible remains,
+    or when the stored value is longer than the field limit. The length is
+    checked on the final value because NFKC and lowercasing can make a name
+    longer.
+    """
+    normalized = normalize_username(value)
+    if not normalized:
+        msg = "Username must contain at least one visible character"
+        raise SafeValueError(msg)
+    if len(normalized) > FieldLimits.NAME_MAX_LENGTH:
+        msg = f"Username must be at most {FieldLimits.NAME_MAX_LENGTH} characters after normalization"
+        raise SafeValueError(msg)
+    return normalized
 
 
 class UserCreate(SQLModel):
@@ -26,7 +49,16 @@ class UserCreate(SQLModel):
     Excludes auto-generated fields: id, created_at, updated_at, last_login, preferences.
     """
 
-    username: str = Field(..., min_length=1, max_length=FieldLimits.NAME_MAX_LENGTH, description="Unique username")
+    username: str = Field(
+        ...,
+        min_length=1,
+        max_length=FieldLimits.NAME_MAX_LENGTH,
+        description=(
+            "Unique username. Stored in normalized form: Unicode NFKC, invisible characters removed, "
+            "lowercased, surrounding whitespace trimmed and inner whitespace collapsed. "
+            "The 255-character limit also applies to the normalized value."
+        ),
+    )
     email: EmailStr | None = Field(default=None, max_length=FieldLimits.NAME_MAX_LENGTH, description="Email address")
     first_name: str | None = Field(
         default=None, max_length=FieldLimits.NAME_MAX_LENGTH, description="User's first name"
@@ -50,6 +82,12 @@ class UserCreate(SQLModel):
         validate_password_complexity(v.get_secret_value())
         return v
 
+    @field_validator("username")
+    @classmethod
+    def check_username_normalized(cls, v: str) -> str:
+        """Trim and drop invisible characters so usernames cannot spoof each other."""
+        return normalize_username_or_raise(v)
+
 
 class UserUpdate(SQLModel):
     """Schema for updating a user (PATCH /users/{id}).
@@ -58,7 +96,14 @@ class UserUpdate(SQLModel):
     """
 
     username: str | None = Field(
-        None, min_length=1, max_length=FieldLimits.NAME_MAX_LENGTH, description="Update username"
+        None,
+        min_length=1,
+        max_length=FieldLimits.NAME_MAX_LENGTH,
+        description=(
+            "Update username. Stored in normalized form: Unicode NFKC, invisible characters removed, "
+            "lowercased, surrounding whitespace trimmed and inner whitespace collapsed. "
+            "The 255-character limit also applies to the normalized value."
+        ),
     )
     first_name: str | None = Field(
         None, min_length=1, max_length=FieldLimits.NAME_MAX_LENGTH, description="Update first name"
@@ -77,6 +122,14 @@ class UserUpdate(SQLModel):
         if v is not None:
             validate_password_complexity(v.get_secret_value())
         return v
+
+    @field_validator("username")
+    @classmethod
+    def check_username_normalized(cls, v: str | None) -> str | None:
+        """Trim and drop invisible characters so usernames cannot spoof each other."""
+        if v is None:
+            return None
+        return normalize_username_or_raise(v)
 
 
 class UserRead(SQLModel):

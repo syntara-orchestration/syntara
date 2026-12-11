@@ -18,7 +18,9 @@ class UserCreate:
     Excludes auto-generated fields: id, created_at, updated_at, last_login, preferences.
 
         Attributes:
-            username (str): Unique username
+            username (str): Unique username. Stored in normalized form: Unicode NFKC, invisible characters removed,
+                lowercased, surrounding whitespace trimmed and inner whitespace collapsed. The 255-character limit also applies
+                to the normalized value.
             password (str): Plaintext password (will be hashed)
             email (None | str | Unset): Email address
             first_name (None | str | Unset): User's first name
