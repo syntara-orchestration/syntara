@@ -1,7 +1,7 @@
 """Unit tests for the same-project isolation gate on sub-workflow setup.
 
-Scope: project isolation ONLY (ANSTRAT-2347 same-project v1). Execute-permission
-(RBAC, AC-3) is intentionally out of scope here and tracked under AAP-91266.
+Scope: project isolation ONLY (same-project v1). Execute-permission
+(RBAC) is intentionally out of scope here.
 
 These exercise ``SubWorkflowSetupActivity._assert_child_in_parent_project`` directly
 against a fake session, so they need no database and run in the unit suite. End-to-end
@@ -118,11 +118,9 @@ async def test_invalid_parent_id_rejected_before_db_lookup() -> None:
     assert session.get_calls == []  # fail-closed, no lookup attempted
 
 
-# ---------------------------------------------------------------------------
 # Wiring tests: drive the two real code paths with a mocked session to prove the
 # gate runs BEFORE the insert (new path) and on the idempotent resume path. Still
 # no database. Full end-to-end coverage lives in the integration suite.
-# ---------------------------------------------------------------------------
 
 
 @dataclass

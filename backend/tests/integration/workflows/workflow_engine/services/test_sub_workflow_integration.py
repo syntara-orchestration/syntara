@@ -459,7 +459,7 @@ class _MockExecResult:
         return [self._value]
 
 
-# AAP-95035: records every object the setup activity would persist, so a test
+# Records every object the setup activity would persist, so a test
 # can assert the child Execution's created_by (DB-persisted initiator identity).
 _CAPTURED_ADDS: list[Any] = []
 
@@ -1181,7 +1181,7 @@ class TestSubWorkflowLifecycle:
     async def test_child_execution_persists_parent_identity(self, temporal_env: object) -> None:
         """Child Execution is owned by the top-level initiator, not the child's author.
 
-        AAP-95035: asserts the actual persisted Execution object (created_by /
+        Asserts the actual persisted Execution object (created_by /
         updated_by / lineage), not a mocked helper call.
         """
         _CAPTURED_ADDS.clear()

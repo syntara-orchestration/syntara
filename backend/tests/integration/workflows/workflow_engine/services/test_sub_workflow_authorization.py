@@ -1,4 +1,4 @@
-"""Execute-permission enforcement for sub-workflow invocation (DB-backed, AAP-95036).
+"""Execute-permission enforcement for sub-workflow invocation (DB-backed).
 
 Exercises ``SubWorkflowSetupActivity.run`` with an injected authorization evaluator
 against the real alembic-built schema and verifies the actual database state: an
@@ -312,7 +312,7 @@ async def test_authorized_actor_links_child_to_parent(
     test_user: User,
     test_project_id: UUID,
 ) -> None:
-    """An allowed actor's child Execution carries parent lineage metadata (AC: authorized invocation links child)."""
+    """An authorized child execution carries parent lineage metadata."""
     child_wf_id = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
     parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
     setup = SubWorkflowSetupActivity(

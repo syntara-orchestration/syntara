@@ -1443,7 +1443,7 @@ async def test_direct_self_reference_is_saved_as_draft_but_blocks_publish(
 ) -> None:
     """A direct self-reference saves as a draft (permissive save) but is rejected at publish.
 
-    Mirrors the Verify/Publish split surfaced in PR #1417 review: save stays permissive
+    Mirrors the Verify/Publish split: save stays permissive
     (``create_workflow_version`` does not raise and persists the version), while
     ``validate_self_referencing_subworkflows`` blocks the publish and names the offending step.
     """
