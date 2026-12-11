@@ -75,6 +75,7 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
     const fieldPath = f.field_path ?? null
     const outputPath = fieldPath?.startsWith('outputs.') ? fieldPath.slice('outputs.'.length) : null
     const consumers = nodeId && outputPath ? findOutputConsumers(nodeId, outputPath) : []
+    const sourceName = nodeName ?? nodeId ?? 'child workflow'
     const findingForNode: ValidationError = {
       message: formatValidationFindingMessage(f.message, nodeId, nodeName),
       nodeId,
@@ -83,7 +84,7 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
       fieldPath,
     }
     const consumerFindings = consumers.map(({ id, name }): ValidationError => ({
-      message: `Step "${name}" uses child output "${outputPath}", which is not declared by the selected Subworkflow Trigger.`,
+      message: `Step "${name}" uses child output "${outputPath}" from "${sourceName}", which is not declared by the selected Subworkflow Trigger.`,
       nodeId: id,
       nodeName: name,
       severity,

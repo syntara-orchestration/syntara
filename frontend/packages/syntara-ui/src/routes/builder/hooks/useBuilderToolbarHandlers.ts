@@ -241,19 +241,22 @@ export function useBuilderToolbarHandlers({
           setLocation,
         })
 
+      let outputContractReviewConflict = false
+      let outputContractReviewBlockedByValidation = false
       const onOutputContractReviewResolved = (saved: boolean) => {
         if (saved) {
           detachPromise(runAfterSave())
           return
         }
-        const hasValidationIssues = useWorkflowStore.getState().validationErrorCount > 0
+        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+        if (outputContractReviewConflict) return
+
         showError({
           title: 'Run not started',
-          description: hasValidationIssues
-            ? 'The workflow was saved, but validation found issues. Fix the issues shown in the validation banner before running.'
+          description: outputContractReviewBlockedByValidation
+            ? 'Workflow saved with issues. No run started. Fix the issues shown in the validation banner before running.'
             : 'The workflow changes could not be saved, so no execution was started. Review the save error or version conflict and try again.',
         })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
       }
 
       // Always save before running to ensure node positions are persisted.
@@ -263,6 +266,12 @@ export function useBuilderToolbarHandlers({
       try {
         const saved = await handleSaveWorkflow({
           blockOnWarnings: true,
+          onSaveConflict: () => {
+            outputContractReviewConflict = true
+          },
+          onSaveBlockedByValidation: () => {
+            outputContractReviewBlockedByValidation = true
+          },
           onOutputContractReviewRequired: () => {
             outputContractReviewPending = true
           },

@@ -137,6 +137,10 @@ type PatchWorkflowBody =
 export type SaveWorkflowOptions = {
   expectedVersionOverride?: number
   blockOnWarnings?: boolean
+  /** Notify a caller that the save was blocked by a workflow version conflict. */
+  onSaveConflict?: () => void
+  /** Notify a caller that the draft saved but validation prevented the requested action. */
+  onSaveBlockedByValidation?: () => void
   /** Notify a deferred Save and run request when the output-contract save finishes. */
   onOutputContractReviewResolved?: (saved: boolean) => void
   /** Mark that Save and run is waiting for the output-contract confirmation dialog. */
@@ -248,6 +252,17 @@ async function completeSave(
   }
 }
 
+function notifyOnSaveConflict(
+  error: unknown,
+  onConflict: UseBuilderSaveWorkflowParams['onConflict'],
+  options?: SaveWorkflowOptions
+): boolean {
+  if (!isWorkflowVersionConflictError(error) || !onConflict) return false
+  options?.onSaveConflict?.()
+  onConflict(extractVersionConflictInfo(error))
+  return true
+}
+
 async function processSaveResult(
   saveResult: { data?: SaveResponseData; error?: unknown },
   ctx: {
@@ -264,6 +279,7 @@ async function processSaveResult(
     onSaveWithValidationIssues?: () => void
     onValidationFindings?: (errors: ValidationError[]) => void
     blockOnWarnings?: boolean
+    onSaveBlockedByValidation?: () => void
   }
 ): Promise<boolean> {
   if (saveResult.error) {
@@ -290,7 +306,10 @@ async function processSaveResult(
   const newVersion = saveResult.data?.current_version
   if (ctx.willPatchExisting && newVersion != null) ctx.onVersionUpdated?.(newVersion)
   if (!hasIssues) ctx.onValidationFindings?.([])
-  if (hasIssues && ctx.blockOnWarnings) return false
+  if (hasIssues && ctx.blockOnWarnings) {
+    ctx.onSaveBlockedByValidation?.()
+    return false
+  }
   return true
 }
 
@@ -370,11 +389,7 @@ export function useBuilderSaveWorkflow(
           await promisifyUpdate(updateWorkflow, workflowId!, patchPayload)
         : await promisifyCreate(createWorkflow, createPayload)
 
-      // Check for version conflict
-      if (saveResult.error && isWorkflowVersionConflictError(saveResult.error) && onConflict) {
-        onConflict(extractVersionConflictInfo(saveResult.error))
-        return false
-      }
+      if (notifyOnSaveConflict(saveResult.error, onConflict, options)) return false
 
       return processSaveResult(saveResult, {
         willPatchExisting,
@@ -390,6 +405,7 @@ export function useBuilderSaveWorkflow(
         onSaveWithValidationIssues,
         onValidationFindings,
         blockOnWarnings: options?.blockOnWarnings,
+        onSaveBlockedByValidation: options?.onSaveBlockedByValidation,
       })
     },
     [

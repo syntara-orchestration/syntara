@@ -323,6 +323,7 @@ describe('useBuilderToolbarHandlers', () => {
 
     await result.current.handleRunWorkflow()
     const options = handleSaveWorkflow.mock.calls[0]?.[0]
+    options?.onSaveBlockedByValidation?.()
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       validationErrorCount: 2,
       edges: [{ id: 'trigger-1-task-1', source: 'trigger-1', target: 'task-1' }],
@@ -333,8 +334,32 @@ describe('useBuilderToolbarHandlers', () => {
     expect(executeWorkflow).not.toHaveBeenCalled()
     expect(showError).toHaveBeenCalledWith({
       title: 'Run not started',
-      description: expectStringContaining('validation found issues'),
+      description: expectStringContaining('Workflow saved with issues. No run started.'),
     })
+  })
+
+  it('leaves a save version conflict to the existing dialog instead of showing a saved-with-issues toast', async () => {
+    const handleSaveWorkflow = vi.fn<UseBuilderToolbarHandlersOptions['handleSaveWorkflow']>((options) => {
+      options?.onSaveConflict?.()
+      return Promise.resolve(false)
+    })
+    const executeWorkflow = vi.fn()
+    const showError = vi.fn()
+    const dispatch = vi.fn()
+    vi.mocked(useWorkflowStore.getState).mockReturnValue({
+      validationErrorCount: 1,
+      edges: [{ id: 'trigger-1-task-1', source: 'trigger-1', target: 'task-1' }],
+    } as ReturnType<typeof useWorkflowStore.getState>)
+
+    const { result } = renderHook(() =>
+      useBuilderToolbarHandlers(buildOptions({ handleSaveWorkflow, executeWorkflow, showError, dispatch }))
+    )
+
+    await result.current.handleRunWorkflow()
+
+    expect(executeWorkflow).not.toHaveBeenCalled()
+    expect(showError).not.toHaveBeenCalled()
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_CONFIRM_DIALOG', payload: false })
   })
 
   it('handleRunWorkflow saves workflow first when isDirty', async () => {
@@ -399,7 +424,10 @@ describe('useBuilderToolbarHandlers', () => {
   })
 
   it('explains that validation blocked the run after saving the draft', async () => {
-    const handleSaveWorkflow = vi.fn<UseBuilderToolbarHandlersOptions['handleSaveWorkflow']>().mockResolvedValue(false)
+    const handleSaveWorkflow = vi.fn<UseBuilderToolbarHandlersOptions['handleSaveWorkflow']>((options) => {
+      options?.onSaveBlockedByValidation?.()
+      return Promise.resolve(false)
+    })
     const executeWorkflow = vi.fn()
     const showError = vi.fn()
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
@@ -416,7 +444,7 @@ describe('useBuilderToolbarHandlers', () => {
     expect(executeWorkflow).not.toHaveBeenCalled()
     expect(showError).toHaveBeenCalledWith({
       title: 'Run not started',
-      description: expectStringContaining('validation found issues'),
+      description: expectStringContaining('Workflow saved with issues. No run started.'),
     })
   })
 

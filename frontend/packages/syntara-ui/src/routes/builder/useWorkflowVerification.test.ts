@@ -185,10 +185,81 @@ describe('useWorkflowVerification', () => {
     expect(findings.map((finding) => finding.nodeName)).toEqual(['Invoke child', 'Deploy', 'Notify'])
     expect(findings[1].message).toContain('Deploy')
     expect(findings[1].message).toContain('release_tag')
+    expect(findings[1].message).toContain('Invoke child')
     expect(findings[2].message).toContain('Notify')
     expect(findings[2].message).toContain('release_tag')
     expect(mockSetValidationErrorCount).toHaveBeenCalledWith(3)
     expect(mockShowSuccess).not.toHaveBeenCalled()
+  })
+
+  it('names the source Sub-workflow call for each consumer of a stale child output', async () => {
+    mockGetState.mockReturnValue({
+      ...workflowState,
+      currentWorkflow: {
+        ...workflowState.currentWorkflow,
+        workflow: {
+          activities: [
+            { id: 'call_staging', name: 'Invoke staging', type: 'sub_workflow', parameters: {} },
+            { id: 'call_production', name: 'Invoke production', type: 'sub_workflow', parameters: {} },
+            {
+              id: 'deploy',
+              name: 'Deploy',
+              type: 'script',
+              parameters: {
+                language: 'python',
+                code: 'print("${call_staging.outputs.release_tag} ${call_production.outputs.release_tag}")',
+              },
+            },
+          ],
+        },
+      },
+    })
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    mockPost.mockResolvedValue({
+      data: undefined,
+      error: {
+        validation_result: {
+          findings: [
+            {
+              message:
+                "Parent references child output 'release_tag' which is not declared by the selected Subworkflow Trigger",
+              node_id: 'call_staging',
+              field_path: 'outputs.release_tag',
+              severity: 'error',
+            },
+            {
+              message:
+                "Parent references child output 'release_tag' which is not declared by the selected Subworkflow Trigger",
+              node_id: 'call_production',
+              field_path: 'outputs.release_tag',
+              severity: 'error',
+            },
+          ],
+        },
+      },
+      response: { ok: false },
+    })
+
+    const { result } = renderHook(() =>
+      useWorkflowVerification({ dispatch: mockDispatch, currentWorkflowId: 'parent' })
+    )
+    act(() => result.current.handleVerify())
+
+    await waitFor(() => {
+      expect(
+        mockDispatch.mock.calls.some((call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS')
+      ).toBe(true)
+    })
+
+    const action = mockDispatch.mock.calls.find(
+      (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
+    )
+    const findings = (action?.[0] as { payload: Array<{ nodeId: string | null; message: string }> }).payload
+    const deployMessages = findings.filter((finding) => finding.nodeId === 'deploy').map((finding) => finding.message)
+    expect(deployMessages).toEqual([
+      'Step "Deploy" uses child output "release_tag" from "Invoke staging", which is not declared by the selected Subworkflow Trigger.',
+      'Step "Deploy" uses child output "release_tag" from "Invoke production", which is not declared by the selected Subworkflow Trigger.',
+    ])
   })
 
   it('leaves only the remaining consumer linked after another step no longer references the output', async () => {
