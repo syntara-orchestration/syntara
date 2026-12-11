@@ -250,9 +250,9 @@ async def sync_idp_groups(
 ) -> bool:
     """Sync Syntara group memberships based on IdP group mapping.
 
-    On **successful resolution**, session-scoped: clears all IdP-managed
-    group memberships from every provider and replaces them with groups
-    from the current login's token (last-login-wins).
+    On **successful resolution**, provider-scoped: replaces this provider's
+    IdP-managed group memberships with groups from the current login's token,
+    while preserving memberships managed by other providers.
 
     On **deny paths** (extraction failure, AAP validation failure,
     soft no-match where extraction succeeds but maps to zero groups,
@@ -333,10 +333,9 @@ async def _clear_provider_idp_groups(
 ) -> None:
     """Clear only this provider's IdP-managed groups (used on deny paths).
 
-    Unlike ``_apply_group_membership_diff`` (session-scoped, replaces groups
-    from *all* providers), this removes only the groups tracked by
-    *provider_id*.  Groups tracked by other providers are left intact so a
-    denied login at IdP B does not wipe IdP A's memberships.
+    This removes only the groups tracked by *provider_id*. Groups tracked by
+    other providers are left intact so a denied login at IdP B does not wipe
+    IdP A's memberships.
 
     A ``user_groups`` row is removed only when no *other* provider still
     tracks that group.  Manually-assigned groups (no tracking row) are
@@ -408,12 +407,11 @@ async def _apply_group_membership_diff(
     *,
     username: str,
 ) -> None:
-    """Diff desired groups against all IdP-managed groups and apply changes.
+    """Replace this provider's IdP-managed groups and preserve other sources.
 
-    Session-scoped: clears IdP-managed memberships from *every* provider,
-    then assigns only the groups resolved from the current login token.
-    Groups that exist only in ``user_groups`` (no ``user_idp_groups`` row)
-    are manually assigned and left untouched.
+    Stale groups are removed from ``user_groups`` only when no other provider
+    still grants the same group. Groups that exist only in ``user_groups`` (no
+    ``user_idp_groups`` row) are manually assigned and left untouched.
 
     Emits ``GroupMembershipEvent`` for each membership added or removed.
     """
@@ -423,11 +421,10 @@ async def _apply_group_membership_diff(
         )
     )
     rows = list(all_idp_rows)
-    all_idp_group_ids: set[UUID] = {row[0] for row in rows}
-    previous_provider_ids: set[UUID] = {row[1] for row in rows}
-
-    to_remove = all_idp_group_ids - desired_group_ids
-    displaced_provider_ids = {row[1] for row in rows if row[0] in to_remove} - {provider_id}
+    current_provider_group_ids = {row[0] for row in rows if row[1] == provider_id}
+    other_provider_group_ids = {row[0] for row in rows if row[1] != provider_id}
+    stale_provider_group_ids = current_provider_group_ids - desired_group_ids
+    to_remove = stale_provider_group_ids - other_provider_group_ids
     new_memberships: set[UUID] = set()
 
     if desired_group_ids:
@@ -456,6 +453,7 @@ async def _apply_group_membership_diff(
     await db.exec(
         sa_delete(user_idp_groups).where(
             user_idp_groups.c.user_id == user_id,
+            user_idp_groups.c.identity_provider_id == provider_id,
         )
     )
     if desired_group_ids:
@@ -466,25 +464,16 @@ async def _apply_group_membership_diff(
             ],
         )
 
-    added = len(desired_group_ids - all_idp_group_ids)
+    added = len(new_memberships)
     removed = len(to_remove)
     if added or removed:
         logger.info(
-            "Session-scoped IdP group sync",
+            "Provider-scoped IdP group sync",
             user_id=str(user_id),
             provider_id=str(provider_id),
             added=added,
             removed=removed,
             removed_group_ids=[str(gid) for gid in to_remove] if to_remove else [],
-            previous_provider_ids=[str(pid) for pid in previous_provider_ids] if previous_provider_ids else [],
-        )
-    if displaced_provider_ids:
-        logger.warning(
-            "Cross-provider group displacement: groups from other providers removed",
-            user_id=str(user_id),
-            authenticating_provider_id=str(provider_id),
-            displaced_provider_ids=[str(pid) for pid in displaced_provider_ids],
-            groups_removed=removed,
         )
 
     await dispatch_membership_diff_events(
