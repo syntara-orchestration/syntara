@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import * as workflowStore from '../../../stores/useWorkflowStore'
 import type { WorkflowStore } from '../../../stores/useWorkflowStore'
+import { AGENTIC_TEST_CREDENTIAL_ID } from '../../../test/agenticTestFixtures'
 
 import { TaskStepDetails } from './TaskStepDetails'
 
@@ -435,6 +436,7 @@ describe('TaskStepDetails Component', () => {
       id: 'task-agent',
       name: 'Task Agent',
       parameters: {
+        credential_id: AGENTIC_TEST_CREDENTIAL_ID,
         model: 'claude-3-sonnet',
         prompt: 'Analyze the data',
         tool_selections: ['calculator', 'web_search'],

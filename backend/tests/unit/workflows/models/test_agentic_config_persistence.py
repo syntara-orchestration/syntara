@@ -14,6 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from syntara.workflow_core.models import AgenticExecutorParameters
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 VALID_UUID = "550e8400-e29b-41d4-a716-446655440000"
 VALID_UUID_2 = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
@@ -26,6 +27,7 @@ class TestToolSelectionStrategyPersistence:
         """SELECTED + tool UUIDs persist through model_validate → model_dump."""
         input_dict = {
             "prompt": "Analyze data",
+            "credential_id": VALID_UUID,
             "tool_selection_strategy": "SELECTED",
             "tool_selections": [VALID_UUID, VALID_UUID_2],
         }
@@ -36,7 +38,7 @@ class TestToolSelectionStrategyPersistence:
         assert output_dict["tool_selections"] == [VALID_UUID, VALID_UUID_2]
 
     def test_all_strategy_round_trip(self) -> None:
-        input_dict = {"prompt": "test", "tool_selection_strategy": "ALL"}
+        input_dict = {"prompt": "test", "credential_id": VALID_UUID, "tool_selection_strategy": "ALL"}
         config = AgenticExecutorParameters.model_validate(input_dict)
         output_dict = config.model_dump()
 
@@ -44,7 +46,7 @@ class TestToolSelectionStrategyPersistence:
         assert output_dict["tool_selections"] == []
 
     def test_none_strategy_round_trip(self) -> None:
-        input_dict = {"prompt": "test", "tool_selection_strategy": "NONE"}
+        input_dict = {"prompt": "test", "credential_id": VALID_UUID, "tool_selection_strategy": "NONE"}
         config = AgenticExecutorParameters.model_validate(input_dict)
         output_dict = config.model_dump()
 
@@ -53,7 +55,7 @@ class TestToolSelectionStrategyPersistence:
 
     def test_no_strategy_defaults_round_trip(self) -> None:
         """Omitting tool_selection_strategy defaults to None."""
-        input_dict = {"prompt": "test"}
+        input_dict = {"prompt": "test", "credential_id": VALID_UUID}
         config = AgenticExecutorParameters.model_validate(input_dict)
         output_dict = config.model_dump()
 
@@ -64,6 +66,7 @@ class TestToolSelectionStrategyPersistence:
         """Simulate JSONB: dict → JSON string → dict → model_validate."""
         original = {
             "prompt": "test",
+            "credential_id": VALID_UUID,
             "tool_selection_strategy": "SELECTED",
             "tool_selections": [VALID_UUID],
         }
@@ -80,7 +83,7 @@ class TestResponseSchemaPersistence:
 
     def test_response_schema_snake_case_round_trip(self) -> None:
         schema = {"type": "object", "properties": {"summary": {"type": "string"}}}
-        input_dict = {"prompt": "test", "response_schema": schema}
+        input_dict = {"prompt": "test", "credential_id": VALID_UUID, "response_schema": schema}
         config = AgenticExecutorParameters.model_validate(input_dict)
         output_dict = config.model_dump()
 
@@ -89,7 +92,7 @@ class TestResponseSchemaPersistence:
     def test_response_schema_camel_case_alias_round_trip(self) -> None:
         """ResponseSchema (camelCase) accepted and persists as response_schema."""
         schema = {"type": "object", "properties": {"score": {"type": "number"}}}
-        input_dict = {"prompt": "test", "responseSchema": schema}
+        input_dict = {"prompt": "test", "credential_id": VALID_UUID, "responseSchema": schema}
         config = AgenticExecutorParameters.model_validate(input_dict)
         output_dict = config.model_dump()
 
@@ -98,7 +101,7 @@ class TestResponseSchemaPersistence:
     def test_response_schema_by_alias_serialization(self) -> None:
         """by_alias=True serializes to responseSchema for API responses."""
         schema = {"type": "string"}
-        config = AgenticExecutorParameters(prompt="test", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="test", responseSchema=schema)
         output_dict = config.model_dump(by_alias=True)
 
         assert "responseSchema" in output_dict
@@ -122,14 +125,16 @@ class TestResponseSchemaPersistence:
             },
             "required": ["servers"],
         }
-        config = AgenticExecutorParameters.model_validate({"prompt": "test", "responseSchema": schema})
+        config = AgenticExecutorParameters.model_validate(
+            {"prompt": "test", "credential_id": VALID_UUID, "responseSchema": schema}
+        )
         output = config.model_dump()
 
         assert output["response_schema"] == schema
         assert output["response_schema"]["properties"]["servers"]["items"]["required"] == ["hostname"]
 
     def test_none_response_schema_round_trip(self) -> None:
-        config = AgenticExecutorParameters.model_validate({"prompt": "test"})
+        config = AgenticExecutorParameters.model_validate({"prompt": "test", "credential_id": VALID_UUID})
         output = config.model_dump()
 
         assert output["response_schema"] is None
@@ -137,7 +142,7 @@ class TestResponseSchemaPersistence:
     def test_response_schema_jsonb_simulation(self) -> None:
         """Simulate full JSONB round-trip including JSON serialization."""
         schema = {"type": "object", "properties": {"result": {"type": "boolean"}}}
-        original = {"prompt": "test", "response_schema": schema}
+        original = {"prompt": "test", "credential_id": VALID_UUID, "response_schema": schema}
 
         json_str = json.dumps(original)
         loaded = json.loads(json_str)
@@ -157,6 +162,7 @@ class TestIntegrationConnectionsPersistence:
         config = AgenticExecutorParameters.model_validate(
             {
                 "prompt": "test",
+                "credential_id": VALID_UUID,
                 "integration_connections": connections,
             }
         )
@@ -174,6 +180,7 @@ class TestIntegrationConnectionsPersistence:
         config = AgenticExecutorParameters.model_validate(
             {
                 "prompt": "test",
+                "credential_id": VALID_UUID,
                 "integration_connections": connections,
             }
         )
@@ -182,14 +189,14 @@ class TestIntegrationConnectionsPersistence:
         assert len(output["integration_connections"]) == 2
 
     def test_none_connections_round_trip(self) -> None:
-        config = AgenticExecutorParameters.model_validate({"prompt": "test"})
+        config = AgenticExecutorParameters.model_validate({"prompt": "test", "credential_id": VALID_UUID})
         output = config.model_dump()
 
         assert output["integration_connections"] is None
 
     def test_connections_jsonb_simulation(self) -> None:
         connections = [{"integration_id": VALID_UUID, "credential_id": VALID_UUID_2}]
-        original = {"prompt": "test", "integration_connections": connections}
+        original = {"prompt": "test", "credential_id": VALID_UUID, "integration_connections": connections}
 
         json_str = json.dumps(original)
         loaded = json.loads(json_str)
@@ -206,9 +213,9 @@ class TestFullConfigPersistence:
         """All fields set — verify nothing is lost."""
         input_dict = {
             "prompt": "Analyze the incident and classify severity",
+            "credential_id": VALID_UUID,
             "agent": "incident-triage",
             "llm_model_id": VALID_UUID_2,
-            "credential_id": VALID_UUID,
             "tool_selection_strategy": "SELECTED",
             "tool_selections": [VALID_UUID_2],
             "responseSchema": {
@@ -243,6 +250,7 @@ class TestFullConfigPersistence:
         """Full config survives JSON serialize → deserialize → validate."""
         input_dict = {
             "prompt": "test",
+            "credential_id": VALID_UUID,
             "tool_selection_strategy": "ALL",
             "tool_selections": [],
             "response_schema": {"type": "string"},
@@ -263,7 +271,7 @@ class TestFullConfigPersistence:
 
     def test_minimal_config_round_trip(self) -> None:
         """Only required fields — optional fields default correctly."""
-        config = AgenticExecutorParameters.model_validate({"prompt": "test"})
+        config = AgenticExecutorParameters.model_validate({"prompt": "test", "credential_id": VALID_UUID})
         output = config.model_dump()
 
         assert output["prompt"] == "test"
@@ -271,13 +279,14 @@ class TestFullConfigPersistence:
         assert output["tool_selections"] == []
         assert output["response_schema"] is None
         assert output["integration_connections"] is None
-        assert output["credential_id"] is None
+        assert output["credential_id"] == VALID_UUID
         assert output["file_ids"] == []
 
     def test_re_validate_after_dump_produces_same_output(self) -> None:
         """model_dump → model_validate → model_dump is idempotent."""
         input_dict = {
             "prompt": "test",
+            "credential_id": VALID_UUID,
             "tool_selection_strategy": "SELECTED",
             "tool_selections": [VALID_UUID],
             "response_schema": {"type": "object", "properties": {"x": {"type": "integer"}}},
@@ -299,6 +308,7 @@ class TestPersistenceEdgeCases:
         config = AgenticExecutorParameters.model_validate(
             {
                 "prompt": "test",
+                "credential_id": VALID_UUID,
                 "tool_selection_strategy": "${input.strategy}",
             }
         )
@@ -309,6 +319,7 @@ class TestPersistenceEdgeCases:
         config = AgenticExecutorParameters.model_validate(
             {
                 "prompt": "test",
+                "credential_id": VALID_UUID,
                 "tool_selection_strategy": "SELECTED",
                 "tool_selections": ["${input.tools}"],
             }
@@ -320,6 +331,7 @@ class TestPersistenceEdgeCases:
         config = AgenticExecutorParameters.model_validate(
             {
                 "prompt": "test",
+                "credential_id": VALID_UUID,
                 "responseSchema": "${input.schema}",
             }
         )
@@ -332,6 +344,7 @@ class TestPersistenceEdgeCases:
             AgenticExecutorParameters.model_validate(
                 {
                     "prompt": "test",
+                    "credential_id": VALID_UUID,
                     "tool_selection_strategy": "SELECTED",
                     "tool_selections": ["not-a-uuid"],
                 }

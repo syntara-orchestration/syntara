@@ -19,6 +19,7 @@ from syntara.workflow_core.models import (
     TEMPLATE_PATTERN,
     AgenticExecutorParameters,
 )
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 
 def generate_valid_uuid() -> str:
@@ -40,28 +41,28 @@ class TestAgenticExecutorParametersFileIds:
 
     def test_file_ids_empty_list_default(self) -> None:
         """Test that file_ids defaults to empty list when not provided."""
-        config = AgenticExecutorParameters(prompt="Test prompt")
+        config = make_agentic_executor_parameters(prompt="Test prompt")
 
         assert config.file_ids == []
 
     def test_file_ids_single_valid_uuid(self) -> None:
         """Test that a single valid UUID is accepted."""
         file_id = generate_valid_uuid()
-        config = AgenticExecutorParameters(prompt="Test prompt", file_ids=[file_id])
+        config = make_agentic_executor_parameters(prompt="Test prompt", file_ids=[file_id])
 
         assert config.file_ids == [file_id]
 
     def test_file_ids_multiple_valid_uuids(self) -> None:
         """Test that multiple valid UUIDs are accepted."""
         file_ids = generate_valid_uuids(5)
-        config = AgenticExecutorParameters(prompt="Test prompt", file_ids=file_ids)
+        config = make_agentic_executor_parameters(prompt="Test prompt", file_ids=file_ids)
 
         assert config.file_ids == file_ids
 
     def test_file_ids_max_length_boundary_10(self) -> None:
         """Test that exactly 10 file_ids (max boundary) is accepted."""
         file_ids = generate_valid_uuids(10)
-        config = AgenticExecutorParameters(prompt="Test prompt", file_ids=file_ids)
+        config = make_agentic_executor_parameters(prompt="Test prompt", file_ids=file_ids)
 
         assert len(config.file_ids) == 10
         assert config.file_ids == file_ids
@@ -75,7 +76,7 @@ class TestAgenticExecutorParametersFileIds:
         # UUID with lowercase
         uuid_lower = "550e8400-e29b-41d4-a716-446655440001"
 
-        config = AgenticExecutorParameters(
+        config = make_agentic_executor_parameters(
             prompt="Test",
             file_ids=[uuid_v4, uuid_upper, uuid_lower],
         )
@@ -89,7 +90,7 @@ class TestAgenticExecutorParametersFileIds:
     def test_file_ids_template_expression_bypass(self) -> None:
         """Test that template expressions bypass UUID validation."""
         template = "${input.document_id}"
-        config = AgenticExecutorParameters(prompt="Test prompt", file_ids=[template])
+        config = make_agentic_executor_parameters(prompt="Test prompt", file_ids=[template])
 
         assert config.file_ids == [template]
 
@@ -100,7 +101,7 @@ class TestAgenticExecutorParametersFileIds:
             "${workflow.vars.document_ids[0]}",
             "${outputs.previous_task.file_id}",
         ]
-        config = AgenticExecutorParameters(prompt="Test", file_ids=templates)
+        config = make_agentic_executor_parameters(prompt="Test", file_ids=templates)
 
         assert config.file_ids == templates
 
@@ -112,7 +113,7 @@ class TestAgenticExecutorParametersFileIds:
             generate_valid_uuid(),
             "${input.file2}",
         ]
-        config = AgenticExecutorParameters(prompt="Test", file_ids=file_ids)
+        config = make_agentic_executor_parameters(prompt="Test", file_ids=file_ids)
 
         assert config.file_ids == file_ids
 
@@ -146,7 +147,7 @@ class TestAgenticExecutorParametersFileIds:
     def test_file_ids_invalid_uuid_format_rejected(self) -> None:
         """Test that invalid UUID format is rejected with clear error message."""
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(prompt="Test", file_ids=["not-a-valid-uuid"])
+            make_agentic_executor_parameters(prompt="Test", file_ids=["not-a-valid-uuid"])
 
         errors = exc_info.value.errors()
         assert len(errors) == 1
@@ -158,7 +159,7 @@ class TestAgenticExecutorParametersFileIds:
         file_ids = generate_valid_uuids(11)
 
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(prompt="Test", file_ids=file_ids)
+            make_agentic_executor_parameters(prompt="Test", file_ids=file_ids)
 
         errors = exc_info.value.errors()
         assert any("at most 10" in str(e).lower() or "too_long" in str(e) for e in errors)
@@ -166,7 +167,7 @@ class TestAgenticExecutorParametersFileIds:
     def test_file_ids_empty_string_rejected(self) -> None:
         """Test that empty string is rejected as invalid UUID."""
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(prompt="Test", file_ids=[""])
+            make_agentic_executor_parameters(prompt="Test", file_ids=[""])
 
         errors = exc_info.value.errors()
         assert "Invalid UUID format for file_ids" in str(errors[0]["msg"])
@@ -176,7 +177,7 @@ class TestAgenticExecutorParametersFileIds:
         partial_uuid = "550e8400-e29b-41d4"  # Missing parts
 
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(prompt="Test", file_ids=[partial_uuid])
+            make_agentic_executor_parameters(prompt="Test", file_ids=[partial_uuid])
 
         errors = exc_info.value.errors()
         assert "Invalid UUID format for file_ids" in str(errors[0]["msg"])
@@ -186,7 +187,7 @@ class TestAgenticExecutorParametersFileIds:
         invalid_uuid = "550e8400-e29b-41d4-a716-44665544000g"  # 'g' is invalid
 
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(prompt="Test", file_ids=[invalid_uuid])
+            make_agentic_executor_parameters(prompt="Test", file_ids=[invalid_uuid])
 
         errors = exc_info.value.errors()
         assert "Invalid UUID format for file_ids" in str(errors[0]["msg"])
@@ -194,7 +195,7 @@ class TestAgenticExecutorParametersFileIds:
     def test_file_ids_whitespace_only_rejected(self) -> None:
         """Test that whitespace-only string is rejected."""
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(prompt="Test", file_ids=["   "])
+            make_agentic_executor_parameters(prompt="Test", file_ids=["   "])
 
         errors = exc_info.value.errors()
         assert "Invalid UUID format for file_ids" in str(errors[0]["msg"])
@@ -208,7 +209,7 @@ class TestAgenticExecutorParametersFileIds:
         ]
 
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(prompt="Test", file_ids=file_ids)
+            make_agentic_executor_parameters(prompt="Test", file_ids=file_ids)
 
         errors = exc_info.value.errors()
         assert "Invalid UUID format for file_ids" in str(errors[0]["msg"])
@@ -226,6 +227,7 @@ class TestAgenticExecutorParametersFileIds:
         config = AgenticExecutorParameters.model_validate(
             {
                 "prompt": "Test",
+                "credential_id": "550e8400-e29b-41d4-a716-446655440000",
                 "file_ids": file_ids,
             }
         )
@@ -235,7 +237,7 @@ class TestAgenticExecutorParametersFileIds:
     def test_file_ids_serializes_as_snake_case(self) -> None:
         """Test that file_ids serializes to snake_case when using by_alias."""
         file_ids = generate_valid_uuids(2)
-        config = AgenticExecutorParameters(prompt="Test", file_ids=file_ids)
+        config = make_agentic_executor_parameters(prompt="Test", file_ids=file_ids)
 
         # Serialize with by_alias=True (for API responses)
         serialized = config.model_dump(mode="json", by_alias=True)
@@ -246,7 +248,7 @@ class TestAgenticExecutorParametersFileIds:
     def test_file_ids_serializes_without_alias(self) -> None:
         """Test that file_ids serializes to file_ids when not using alias."""
         file_ids = generate_valid_uuids(2)
-        config = AgenticExecutorParameters(prompt="Test", file_ids=file_ids)
+        config = make_agentic_executor_parameters(prompt="Test", file_ids=file_ids)
 
         # Serialize without by_alias (Python-style)
         serialized = config.model_dump()
@@ -262,7 +264,7 @@ class TestAgenticExecutorParametersIntegration:
         """Test complete configuration with all fields including file_ids."""
         file_ids = generate_valid_uuids(3)
 
-        config = AgenticExecutorParameters(
+        config = make_agentic_executor_parameters(
             prompt="Analyze the documents and provide a summary",
             agent="document-analyzer",
             file_ids=file_ids,
@@ -276,6 +278,7 @@ class TestAgenticExecutorParametersIntegration:
         """Test config parsing from workflow YAML-like dict."""
         yaml_config = {
             "prompt": "Process these files",
+            "credential_id": "550e8400-e29b-41d4-a716-446655440000",
             "agent": "file-processor",
             "file_ids": [
                 "550e8400-e29b-41d4-a716-446655440000",

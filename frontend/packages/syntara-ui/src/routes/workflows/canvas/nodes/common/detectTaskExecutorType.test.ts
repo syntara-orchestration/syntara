@@ -1,6 +1,8 @@
 import type { TaskActivity } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
+import { AGENTIC_TEST_CREDENTIAL_ID } from '../../../../../test/agenticTestFixtures'
+
 import { DetectedExecutorType, detectTaskExecutorType, type TaskActivityWithMetadata } from './detectTaskExecutorType'
 
 describe('detectTaskExecutorType', () => {
@@ -31,6 +33,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: 'Do something',
           model: 'claude-3-sonnet',
         },
@@ -82,7 +85,7 @@ describe('detectTaskExecutorType', () => {
     it('accepts valid API __executorType from metadata', () => {
       const task = createBaseTask({
         type: 'agentic',
-        parameters: { prompt: 'test' },
+        parameters: { credential_id: AGENTIC_TEST_CREDENTIAL_ID, prompt: 'test' },
       }) as TaskActivityWithMetadata
       task.metadata = { __executorType: 'aap_job_template' }
 
@@ -95,7 +98,7 @@ describe('detectTaskExecutorType', () => {
     it('SECURITY: rejects internal-only aap type from metadata override', () => {
       const task = createBaseTask({
         type: 'agentic',
-        parameters: { prompt: 'test' },
+        parameters: { credential_id: AGENTIC_TEST_CREDENTIAL_ID, prompt: 'test' },
       }) as TaskActivityWithMetadata
       task.metadata = { __executorType: 'aap' }
 
@@ -140,6 +143,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: JSON.stringify(promptPayload),
           model: 'claude-3-sonnet',
         },
@@ -168,6 +172,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt,
           model: 'claude-3-sonnet',
         },
@@ -189,6 +194,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: JSON.stringify(maliciousPayload),
           model: 'claude-3-sonnet',
         },
@@ -212,6 +218,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: JSON.stringify(maliciousPayload),
           model: 'claude-3-sonnet',
         },
@@ -228,6 +235,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: '"just a string"',
           model: 'claude-3-sonnet',
         },
@@ -244,6 +252,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: 'null',
           model: 'claude-3-sonnet',
         },
@@ -266,6 +275,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: JSON.stringify(promptPayload),
           model: 'claude-3-sonnet',
         },
@@ -290,6 +300,7 @@ describe('detectTaskExecutorType', () => {
       const task = createBaseTask({
         type: 'agentic',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: JSON.stringify(promptPayload),
           model: 'claude-3-sonnet',
         },
