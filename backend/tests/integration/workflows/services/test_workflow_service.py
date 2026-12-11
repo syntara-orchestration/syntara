@@ -18,7 +18,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from syntara.authz.exceptions import BuiltinProtectionError
+from syntara.authz.engine import clear_authz_cache
+from syntara.authz.exceptions import AuthorizationDeniedError, BuiltinProtectionError
 from syntara.authz.models.project import Project
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
@@ -26,6 +27,7 @@ from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
 from syntara.integrations.models.integration import Integration, IntegrationType
 from syntara.integrations.models.integration_configuration import AAPConfiguration, OpenShiftConfiguration
+from syntara.service_accounts.models.service_account import ServiceAccount
 from syntara.workflows.exceptions import (
     BuiltinWorkflowDeleteError,
     BuiltinWorkflowModifyError,
@@ -1499,6 +1501,40 @@ class TestWorkflowConvertResourceMixin(TestWorkflowServiceBase):
 
 class TestPublishWorkflowVersion(TestWorkflowServiceBase):
     """Test publish_workflow_version method."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("trigger_type", ["webhook_trigger", "eda_trigger"])
+    async def test_publish_rechecks_new_global_binding(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, trigger_type: str
+    ) -> None:
+        account = ServiceAccount(name="global-bot", project_id=None, created_by=test_user.id)
+        test_db_session.add(account)
+        await test_db_session.flush()
+        evaluator = MagicMock()
+        evaluator.evaluate.return_value = {"allow": True}
+        service = WorkflowService(test_db_session, test_user, opa_client=evaluator)
+        definition = self._create_workflow_definition()
+        definition["triggers"][0].update(
+            type=trigger_type,
+            parameters={"webhook_path": "build-trigger", "authorized_service_account_ids": [str(account.id)]},
+        )
+        with patch("syntara.workflows.services.workflow_service.workflow_validator", _mock_validator_valid()):
+            workflow, _, _ = await service.create_workflow(
+                name="publish-global",
+                project_id=test_project_id,
+                workflow_definition=definition,
+                description=None,
+                labels={},
+            )
+            evaluator.evaluate.return_value = {"allow": False, "deny": True}
+            clear_authz_cache()
+            with pytest.raises(AuthorizationDeniedError):
+                await service.publish_workflow_version(workflow_id=workflow.id, version=1)
+            assert workflow.published_version_id is None
+            evaluator.evaluate.return_value = {"allow": True}
+            clear_authz_cache()
+            _, published, _ = await service.publish_workflow_version(workflow_id=workflow.id, version=1)
+            assert workflow.published_version_id == published.id
 
     @pytest.mark.asyncio
     async def test_publish_version_success(
