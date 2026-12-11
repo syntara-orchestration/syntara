@@ -111,6 +111,25 @@ jobs:
             echo "frontend=false" >> "$GITHUB_OUTPUT"
           fi
 
+  agent-skill-links:
+    name: (Agent Skills) Link Integrity
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: .github/scripts/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+        working-directory: .github/scripts
+      - name: Check Claude skill symlinks
+        run: npm run check:agent-skill-links
+        working-directory: .github/scripts
+
   gen-contracts:
     name: (Frontend) Generate Contracts
     needs: changes
@@ -943,6 +962,7 @@ jobs:
     if: ${{ always() }}
     needs:
       - changes
+      - agent-skill-links
       - gen-contracts
       - checks
       - unit-tests
@@ -965,8 +985,9 @@ jobs:
           fi
 
           ok="success|skipped"
-          for job in gen-contracts checks unit-tests route-baseline coverage-report storybook-build test-build scripts-checks frontend-checks-gate test-compose-e2e konflux-frontend-gate konflux-ui-tests-gate shared-checks-gate; do
+          for job in agent-skill-links gen-contracts checks unit-tests route-baseline coverage-report storybook-build test-build scripts-checks frontend-checks-gate test-compose-e2e konflux-frontend-gate konflux-ui-tests-gate shared-checks-gate; do
             case "$job" in
+              agent-skill-links)      result="${{ needs.agent-skill-links.result }}" ;;
               gen-contracts)           result="${{ needs.gen-contracts.result }}" ;;
               checks)                  result="${{ needs.checks.result }}" ;;
               unit-tests)              result="${{ needs.unit-tests.result }}" ;;

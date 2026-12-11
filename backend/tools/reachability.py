@@ -11,11 +11,11 @@ from pathlib import Path
 # --- Repo-specific configuration ---
 
 # Entry points for reachability analysis.
-ENTRY_POINTS = ["CLAUDE.md"]
+ENTRY_POINTS = ["AGENTS.md"]
 
 # The entry point that enforces max-depth. Must directly or transitively
 # link every content file within the depth limit.
-DIRECT_LINK_ENTRY = "CLAUDE.md"
+DIRECT_LINK_ENTRY = "AGENTS.md"
 
 # Scope: only files matching these criteria are checked for reachability.
 # Use inclusion when only a subset of repo files are documentation.
