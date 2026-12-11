@@ -540,6 +540,74 @@ describe('OutputPanel', () => {
       expect(editor).toHaveDisplayValue(/severity/)
       expect(editor).toHaveDisplayValue(/host/)
     })
+
+    it('explains that trigger output is the event payload', async () => {
+      const user = userEvent.setup()
+      const triggerId = 'alert-trigger-1'
+
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [{ id: triggerId, type: 'alert_trigger', name: 'Alert Trigger', parameters: {} }],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
+
+      renderWithProviders(<OutputPanel nodeId={triggerId} />)
+
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      expect(
+        screen.getByText(/trigger output is the event payload received when the trigger fires/i)
+      ).toBeInTheDocument()
+    })
+
+    it('rejects mock data that does not match the trigger input schema', async () => {
+      const user = userEvent.setup()
+      const triggerId = 'alert-trigger-1'
+
+      const fakeState: Partial<WorkflowStore> = {
+        currentWorkflow: {
+          schema_version: '2.0.0',
+          name: 'Test Workflow',
+          workflow: { activities: [] },
+          triggers: [
+            {
+              id: triggerId,
+              type: 'alert_trigger',
+              name: 'Alert Trigger',
+              parameters: {
+                input_schema: {
+                  type: 'object',
+                  properties: {
+                    event_type: { type: 'string' },
+                  },
+                  required: ['event_type'],
+                },
+              },
+            },
+          ],
+        },
+      }
+      vi.mocked(useWorkflowStore).mockImplementation((selector) => selector(fakeState as WorkflowStore))
+
+      renderWithProviders(<OutputPanel nodeId={triggerId} />)
+
+      await user.click(screen.getByRole('button', { name: /set mock data/i }))
+
+      const editor = screen.getByRole('textbox', { name: /mock data editor/i })
+      await user.clear(editor)
+      await user.paste('{"event_type": 1}')
+
+      await user.click(screen.getByRole('button', { name: /pin data/i }))
+
+      await waitFor(() => {
+        expect(screen.getByText(/field "event_type" should be string/i)).toBeInTheDocument()
+      })
+      expect(mockPinOutputMock).not.toHaveBeenCalled()
+    })
   })
 
   describe('renderView exhaustiveness', () => {
