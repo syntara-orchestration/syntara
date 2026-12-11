@@ -288,9 +288,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch devel branch for OpenAPI comparison
+      - name: Fetch pull-request base branch for OpenAPI comparison
         if: github.event_name != 'merge_group'
-        run: git fetch origin devel
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          base_ref="${GITHUB_BASE_REF:-devel}"
+          git fetch origin "$base_ref"
+          echo "OPENAPI_BASE_REF=$base_ref" >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
@@ -322,7 +328,7 @@ jobs:
         run: ./scripts/openapi/resolve-merge-group-pr-labels.py
         working-directory: backend
 
-      - name: Check OpenAPI breaking changes against devel
+      - name: Check OpenAPI breaking changes against pull-request base
         if: github.event_name != 'merge_group'
         run: make check-openapi-breaking-pre-commit
         working-directory: backend
@@ -566,9 +572,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' && github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       SYNTARA_XFAIL_SOURCE: https://raw.githubusercontent.com/syntara-orchestration/syntara-ci/refs/heads/main/
+      # kind must use podman: the Execution Plane worker is a podman container and
+      # joins the kind network to reach the API server by its node IP. The tool's
+      # own default only picks podman when docker is absent, and runners ship both.
+      KIND_EXPERIMENTAL_PROVIDER: podman
     steps:
       - name: Free disk space
         run: |
@@ -578,6 +588,29 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+
+      # The Execution Plane is a mandatory backend dependency: script nodes always
+      # dispatch to it, so this job runs a real EP with a kind dispatch target.
+      # Both checkouts are needed inside the workspace because the sibling layout
+      # the tools default to is not reachable from an actions/checkout path.
+      - name: Checkout Execution Plane
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          repository: syntara-orchestration/syntara-execution-plane
+          path: syntara-execution-plane
+          persist-credentials: false
+
+      - name: Checkout step types
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          repository: syntara-orchestration/syntara-step-types
+          path: syntara-step-types
+          persist-credentials: false
+
+      - name: Install kind
+        uses: helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa # v1.15.1
+        with:
+          install_only: true
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -609,17 +642,26 @@ jobs:
           print("CgroupVersion=" + str(h.get("cgroupVersion", h.get("cgroupsVersion", "?"))))
           '
 
+      - name: Create kind cluster
+        timeout-minutes: 15
+        run: |
+          kind create cluster --name ep-kind --wait 180s
+          kind_ip="$(kubectl --context kind-ep-kind get nodes \
+            -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')"
+          echo "kind API IP: ${kind_ip}"
+          # AO validates an integration base_url against its SSRF allowlist, and the
+          # dispatch target's Cluster is an AO integration pointed at this address.
+          echo "APP_INTEGRATION_URL_ALLOWED_HOSTS=[\"mcp-server\",\"${kind_ip}\"]" >> "$GITHUB_ENV"
+
       - name: Start services with podman-compose
         timeout-minutes: 20
         env:
-          APP_SCRIPT_NODES_ENABLED: "true"
           APP_SEGMENT_WRITE_KEY: test-e2e-write-key
           APP_SEGMENT_ENDPOINT: http://mock-segment:9999
           APP_COLLECTION_INTERVAL_SECONDS: "10"
           APP_WORKFLOW_HTTP_REQUEST_ALLOWED_HOSTS: '["host.containers.internal"]'
-          # The E2E MCP test server resolves to a private container IP; allowlist it so the
-          # write-time integration SSRF check accepts base_url=http://mcp-server:.../mcp.
-          APP_INTEGRATION_URL_ALLOWED_HOSTS: '["mcp-server"]'
+          # APP_INTEGRATION_URL_ALLOWED_HOSTS comes from the kind step: it has to
+          # include the kind API IP, which is not known before the cluster exists.
         run: |
           ulimit -n 65535
           # --no-deps: start all containers immediately without health dependency ordering.
@@ -661,15 +703,93 @@ jobs:
           done
           echo "All services are healthy"
 
+      - name: Start Execution Plane services
+        timeout-minutes: 20
+        env:
+          EP_BUILD_CONTEXT: ${{ github.workspace }}/syntara-execution-plane
+        run: |
+          ulimit -n 65535
+          # podman-compose ignores a ${VAR:-default} in a port mapping and falls
+          # back to the container port, so EP would land on 8443 instead of 8001.
+          export EP_API_PORT=8001
+          EP_COMPOSE="uvx podman-compose -p syntara-ci --profile execution-plane"
+
+          wait_exited() {
+            local ctr=$1 timeout=${2:-300} elapsed=0 running code
+            echo "Waiting for $ctr to finish (timeout: ${timeout}s)..."
+            while [ $elapsed -lt $timeout ]; do
+              running=$(podman inspect --format '{{.State.Running}}' "$ctr" 2>/dev/null || echo missing)
+              if [ "$running" = "false" ]; then
+                code=$(podman inspect --format '{{.State.ExitCode}}' "$ctr")
+                if [ "$code" = "0" ]; then
+                  echo "  $ctr completed"
+                  return 0
+                fi
+                echo "ERROR: $ctr exited with $code"
+                podman logs "$ctr" 2>&1 | tail -40
+                return 1
+              fi
+              sleep 5
+              elapsed=$((elapsed + 5))
+            done
+            echo "ERROR: $ctr did not finish after ${timeout}s"
+            podman logs "$ctr" 2>&1 | tail -40
+            return 1
+          }
+
+          # One-shot containers first: the API and worker need the database roles
+          # and the schema. --no-deps for the same Podman 5.x reason as the main
+          # stack below.
+          # shellcheck disable=SC2086
+          $EP_COMPOSE up --build -d --no-deps execution-plane-db-init execution-plane-migrate
+          wait_exited syntara-ci_execution-plane-db-init_1 180
+          wait_exited syntara-ci_execution-plane-migrate_1 300
+
+          # shellcheck disable=SC2086
+          $EP_COMPOSE up --build -d --no-deps execution-plane-api execution-plane-worker
+
+      - name: Verify Execution Plane is healthy
+        timeout-minutes: 10
+        run: |
+          wait_healthy() {
+            local ctr=$1 timeout=${2:-180} elapsed=0 status
+            echo "Waiting for $ctr (timeout: ${timeout}s)..."
+            while [ $elapsed -lt $timeout ]; do
+              podman healthcheck run "$ctr" >/dev/null 2>&1 || true
+              status=$(podman inspect --format '{{.State.Health.Status}}' "$ctr" 2>/dev/null || echo "unknown")
+              if [ "$status" = "healthy" ]; then
+                echo "  $ctr is healthy (${elapsed}s)"
+                return 0
+              fi
+              sleep 5
+              elapsed=$((elapsed + 5))
+            done
+            echo "ERROR: $ctr not healthy after ${timeout}s (status: $status)"
+            podman logs "$ctr" 2>&1 | tail -40
+            return 1
+          }
+
+          wait_healthy syntara-ci_execution-plane-api_1 180
+          wait_healthy syntara-ci_execution-plane-worker_1 180
+
+      - name: Register the kind cluster as the dispatch target
+        timeout-minutes: 30
+        env:
+          EP_REPOSITORY: ${{ github.workspace }}/syntara-execution-plane
+          STEP_TYPES_REPOSITORY: ${{ github.workspace }}/syntara-step-types
+          EP_KIND_CLUSTER: ep-kind
+        run: |
+          ulimit -n 65535
+          backend/tools/scripts/ep-e2e-setup.sh
+
       - name: Run E2E tests (excluding global revocation)
         uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
         with:
-          timeout_minutes: 20
+          timeout_minutes: 30
           max_attempts: 3
           retry_wait_seconds: 30
           command: cd backend && make test-e2e
         env:
-          APP_SCRIPT_NODES_ENABLED: "true"
           APP_BASE_URL: https://localhost:8000
           APP_WORKER_BASE_URL: https://host.containers.internal:8000
           APP_OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -691,12 +811,12 @@ jobs:
         if: failure()
         run: |
           echo "=== Compose logs ==="
-          uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile mcp-scenarios logs database temporal syntara temporal-worker temporal-background-worker mcp-server mcp-server-scenarios mock-segment
+          uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile mcp-scenarios --profile execution-plane logs database temporal syntara temporal-worker temporal-background-worker mcp-server mcp-server-scenarios mock-segment execution-plane-api execution-plane-worker execution-plane-migrate execution-plane-db-init
 
       - name: Cleanup
         if: always()
         run: |
-          uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile mcp-scenarios down -v || true
+          uvx podman-compose -p syntara-ci --profile telemetry-e2e --profile mcp-scenarios --profile execution-plane down -v || true
 
 
   combine:
