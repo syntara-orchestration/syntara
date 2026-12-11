@@ -5,11 +5,16 @@ every combination of integration type, resource type, and failure mode.
 """
 
 from typing import Any
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.authz.engine import clear_authz_cache
+from syntara.authz.evaluator import evaluate_policy_input
+from syntara.authz.exceptions import AuthorizationDeniedError
+from syntara.authz.models import Policy, Role, RoleAssignment
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
 from syntara.integrations.models.integration import (
@@ -467,7 +472,7 @@ def _webhook_trigger_definition(
 async def _create_service_account(
     session: AsyncSession,
     user: User,
-    project_id: UUID,
+    project_id: UUID | None,
     *,
     name: str | None = None,
 ) -> ServiceAccount:
@@ -493,12 +498,20 @@ async def _create_service_account(
 class TestWebhookServiceAccountImportWarnings:
     """Missing webhook SA IDs produce warnings on import and are stripped from the definition."""
 
+    @pytest.fixture
+    def reader(self) -> MagicMock:
+        evaluator = MagicMock()
+        evaluator.evaluate.return_value = {"allow": True}
+        return evaluator
+
     async def test_foreign_sa_warns_on_import(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
     ) -> None:
         foreign_id = str(uuid4())
         definition = _webhook_trigger_definition(service_account_ids=[foreign_id])
-        findings = await validate_workflow_references(test_db_session, definition, test_project_id, is_import=True)
+        findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user, evaluator=reader
+        )
         assert len(findings) == 1
         assert findings[0].severity == "warning"
         assert "service account(s)" in findings[0].message
@@ -506,24 +519,57 @@ class TestWebhookServiceAccountImportWarnings:
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []
 
     async def test_valid_project_sa_no_warning_on_import(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
     ) -> None:
         sa = await _create_service_account(test_db_session, test_user, test_project_id)
         definition = _webhook_trigger_definition(service_account_ids=[str(sa.id)])
-        findings = await validate_workflow_references(test_db_session, definition, test_project_id, is_import=True)
+        findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user, evaluator=reader
+        )
         assert findings == []
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(sa.id)]
 
-    async def test_foreign_sa_no_warning_when_not_import(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+    @pytest.mark.parametrize("trigger_type", ["webhook_trigger", "eda_trigger"])
+    async def test_unreadable_project_account_is_removed_on_import(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, trigger_type: str
+    ) -> None:
+        account = await _create_service_account(test_db_session, test_user, test_project_id)
+        test_db_session.add(
+            RoleAssignment(principal_id=test_user.id, role_name="project-user", project_id=test_project_id)
+        )
+        await test_db_session.flush()
+        definition = _webhook_trigger_definition(
+            trigger_type=trigger_type, trigger_id="imported_trigger", service_account_ids=[str(account.id)]
+        )
+        evaluator = MagicMock()
+        evaluator.evaluate.side_effect = evaluate_policy_input
+
+        findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user, evaluator=evaluator
+        )
+
+        assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []
+        assert len(findings) == 1
+        finding = findings[0]
+        assert finding.node_id == "imported_trigger"
+        assert finding.severity == "warning"
+        assert finding.message == (
+            "1 authorized service account(s) were removed during import because "
+            "they are unavailable for this workflow or you do not have permission to read them"
+        )
+
+    async def test_foreign_sa_rejected_on_save(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
     ) -> None:
         foreign_id = str(uuid4())
         definition = _webhook_trigger_definition(service_account_ids=[foreign_id])
-        findings = await validate_workflow_references(test_db_session, definition, test_project_id, is_import=False)
-        assert findings == []
+        with pytest.raises(AuthorizationDeniedError):
+            await validate_workflow_references(
+                test_db_session, definition, test_project_id, user=test_user, evaluator=reader
+            )
 
     async def test_eda_trigger_foreign_sa_warns_on_import(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
     ) -> None:
         foreign_id = str(uuid4())
         definition = _webhook_trigger_definition(
@@ -531,20 +577,146 @@ class TestWebhookServiceAccountImportWarnings:
             trigger_id="eda_trigger_1",
             service_account_ids=[foreign_id],
         )
-        findings = await validate_workflow_references(test_db_session, definition, test_project_id, is_import=True)
+        findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user, evaluator=reader
+        )
         assert len(findings) == 1
         assert findings[0].node_id == "eda_trigger_1"
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []
 
     async def test_mixed_sas_keeps_project_sa_on_import(
-        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
     ) -> None:
         sa = await _create_service_account(test_db_session, test_user, test_project_id)
         foreign_id = str(uuid4())
         definition = _webhook_trigger_definition(service_account_ids=[foreign_id, str(sa.id)])
-        findings = await validate_workflow_references(test_db_session, definition, test_project_id, is_import=True)
+        findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user, evaluator=reader
+        )
         assert len(findings) == 1
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(sa.id)]
+
+    async def test_project_account_binding_requires_read_when_added(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+    ) -> None:
+        account = await _create_service_account(test_db_session, test_user, test_project_id)
+        global_account = await _create_service_account(test_db_session, test_user, None)
+        definition = _webhook_trigger_definition(service_account_ids=[str(account.id)])
+        global_definition = _webhook_trigger_definition(service_account_ids=[str(global_account.id)])
+        reader = MagicMock()
+        reader.evaluate.side_effect = evaluate_policy_input
+        test_db_session.add(
+            RoleAssignment(principal_id=test_user.id, role_name="project-auditor", project_id=test_project_id)
+        )
+        await test_db_session.flush()
+        assert (
+            await validate_workflow_references(
+                test_db_session, definition, test_project_id, user=test_user, evaluator=reader
+            )
+            == []
+        )
+        with pytest.raises(AuthorizationDeniedError):
+            await validate_workflow_references(
+                test_db_session, global_definition, test_project_id, user=test_user, evaluator=reader
+            )
+
+        deny_policy = Policy(
+            name="deny-account-read",
+            statements=[{"effect": "deny", "actions": ["service_account:read"], "scope": "any"}],
+        )
+        deny_role = Role(name="account-read-denied", policy_names=[deny_policy.name])
+        test_db_session.add_all([deny_policy, deny_role])
+        await test_db_session.flush()
+        test_db_session.add_all(
+            [
+                RoleAssignment(principal_id=test_user.id, role_name="auditor"),
+                RoleAssignment(principal_id=test_user.id, role_name=deny_role.name, project_id=test_project_id),
+            ]
+        )
+        await test_db_session.flush()
+        clear_authz_cache()
+        assert (
+            await validate_workflow_references(
+                test_db_session, global_definition, test_project_id, user=test_user, evaluator=reader
+            )
+            == []
+        )
+        with pytest.raises(AuthorizationDeniedError):
+            await validate_workflow_references(
+                test_db_session, definition, test_project_id, user=test_user, evaluator=reader
+            )
+        assert (
+            await validate_workflow_references(
+                test_db_session,
+                definition,
+                test_project_id,
+                user=test_user,
+                evaluator=reader,
+                previous_definition=definition,
+            )
+            == []
+        )
+
+    async def test_malformed_trigger_parameters_do_not_crash(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
+    ) -> None:
+        """Non-dict trigger parameters must not turn schema violations into server errors."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "triggers": [
+                {"id": "bad_params", "type": "webhook_trigger", "parameters": "not-a-dict"},
+                {
+                    "id": "bad_ids",
+                    "type": "webhook_trigger",
+                    "parameters": {"authorized_service_account_ids": "not-a-list"},
+                },
+            ],
+            "nodes": [{"id": "node-1", "type": "task", "parameters": {}}],
+            "edges": [{"from": "bad_params", "to": "node-1"}],
+        }
+        assert await validate_workflow_references(test_db_session, definition, test_project_id, user=test_user) == []
+        import_findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user
+        )
+        assert import_findings == []
+        # Malformed shapes are left untouched; the definition validator reports
+        # them separately as schema violations.
+        assert definition["triggers"][0]["parameters"] == "not-a-dict"
+        assert definition["triggers"][1]["parameters"]["authorized_service_account_ids"] == "not-a-list"
+
+    async def test_global_binding_requires_read_only_when_added(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, reader: MagicMock
+    ) -> None:
+        account = await _create_service_account(test_db_session, test_user, None)
+        definition = _webhook_trigger_definition(service_account_ids=[str(account.id)])
+        assert (
+            await validate_workflow_references(
+                test_db_session, definition, test_project_id, user=test_user, evaluator=reader
+            )
+            == []
+        )
+        reader.evaluate.return_value = {"allow": False, "deny": True}
+        clear_authz_cache()
+        with pytest.raises(AuthorizationDeniedError):
+            await validate_workflow_references(
+                test_db_session, definition, test_project_id, user=test_user, evaluator=reader
+            )
+        assert (
+            await validate_workflow_references(
+                test_db_session,
+                definition,
+                test_project_id,
+                user=test_user,
+                evaluator=reader,
+                previous_definition=definition,
+            )
+            == []
+        )
+        findings = await validate_workflow_references(
+            test_db_session, definition, test_project_id, is_import=True, user=test_user, evaluator=reader
+        )
+        assert findings
+        assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []
 
 
 # ---------------------------------------------------------------------------
