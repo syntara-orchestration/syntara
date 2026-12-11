@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { AlertProvider } from '../../../providers/alerts/AlertProvider'
-import { routerTestState, MockLink } from '../../../test/setup'
+import { routerTestState, MockLink, mockCreateLink } from '../../../test/setup'
 import { accessClient, accessFetchClient } from '../../access/accessClient'
 import { useGroupPermissions } from '../useGroupPermissions'
 
@@ -57,6 +57,7 @@ vi.mock('@tanstack/react-router', async () => {
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     Outlet: GroupDetailTestOutlet,
     useParams: () => mockUseParams(),
     useNavigate: () => routerTestState.navigate,

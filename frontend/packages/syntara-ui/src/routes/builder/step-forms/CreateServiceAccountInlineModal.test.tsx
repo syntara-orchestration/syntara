@@ -8,11 +8,7 @@ import { axe } from 'vitest-axe'
 import { accessClient } from '../../access/accessClient'
 import { useCredentialExpirationDate } from '../../access-management/service-accounts/useCredentialExpirationDate'
 
-import {
-  CreateServiceAccountInlineModal,
-  CredentialRevealBody,
-  ProjectSelectToggle,
-} from './CreateServiceAccountInlineModal'
+import { CreateServiceAccountInlineModal, CredentialRevealBody } from './CreateServiceAccountInlineModal'
 import { useCreateServiceAccountInline } from './useCreateServiceAccountInline'
 
 const PROJECT_UUID = '00000000-0000-0000-0000-000000000001'
@@ -22,15 +18,6 @@ vi.mock('../../access/accessClient', () => ({
     useQuery: vi.fn(),
     useMutation: vi.fn(),
   },
-}))
-
-vi.mock('../../access/useAllProjects', () => ({
-  useSelectableProjects: () => ({
-    projects: [
-      { id: PROJECT_UUID, name: 'Default' },
-      { id: '00000000-0000-0000-0000-000000000002', name: 'Production' },
-    ],
-  }),
 }))
 
 vi.mock('../../../hooks/useFormMutationErrorHandler', () => ({
@@ -88,21 +75,48 @@ describe('CreateServiceAccountInlineModal', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('renders create form with name, description, and project fields', () => {
+  it('renders create form with name and description fields', () => {
     setupMutationMocks()
     render(<CreateServiceAccountInlineModal isOpen onClose={vi.fn()} onCreated={vi.fn()} />, { wrapper })
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Description' })).toBeInTheDocument()
-    expect(screen.getByText('Select a project')).toBeInTheDocument()
   })
 
-  it('pre-selects project when projectId is provided', () => {
-    setupMutationMocks()
-    render(<CreateServiceAccountInlineModal isOpen onClose={vi.fn()} onCreated={vi.fn()} projectId={PROJECT_UUID} />, {
+  it.each([
+    { scope: 'project-owned', projectId: PROJECT_UUID, globalNoticeCount: 0 },
+    { scope: 'global', projectId: undefined, globalNoticeCount: 1 },
+  ])('creates a $scope account without asking for a project', async ({ projectId, globalNoticeCount }) => {
+    const user = userEvent.setup()
+    const mutateAsync = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'new-sa' })
+      .mockResolvedValueOnce({ identifier: 'nx_sa_test', client_secret: 'secret' })
+    vi.mocked(accessClient.useMutation).mockReturnValue({
+      mutateAsync,
+      isPending: false,
+    } as ReturnType<typeof accessClient.useMutation>)
+    const onCreated = vi.fn()
+    render(<CreateServiceAccountInlineModal isOpen onClose={vi.fn()} onCreated={onCreated} projectId={projectId} />, {
       wrapper,
     })
-    expect(screen.getByText('Default')).toBeInTheDocument()
+
+    expect(screen.queryByText('Project', { exact: true })).not.toBeInTheDocument()
+    expect(screen.queryAllByText('This service account will be global.')).toHaveLength(globalNoticeCount)
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'trigger-account')
+    await user.click(screen.getByRole('button', { name: 'Create service account' }))
+
+    expect(await screen.findByText('Client secret')).toBeVisible()
+    expect(mutateAsync).toHaveBeenNthCalledWith(1, {
+      body: { name: 'trigger-account', description: '', project_id: projectId ?? null },
+    })
+    expect(mutateAsync).toHaveBeenNthCalledWith(2, {
+      params: { path: { service_account_id: 'new-sa' } },
+      body: { credential_type: 'client_credentials', expires_at: '2026-12-31T00:00:00Z' },
+    })
+    await user.click(screen.getByRole('checkbox', { name: 'I have saved the credentials' }))
+    await user.click(screen.getByText('Close'))
+    expect(onCreated).toHaveBeenCalledWith('new-sa')
   })
 
   it('allows typing in name field', async () => {
@@ -162,15 +176,6 @@ describe('CreateServiceAccountInlineModal', () => {
     setupMutationMocks()
     render(<CreateServiceAccountInlineModal isOpen onClose={vi.fn()} onCreated={vi.fn()} />, { wrapper })
     expect(screen.getByTestId('expiration-field')).toBeInTheDocument()
-  })
-
-  it('renders project options in dropdown', async () => {
-    setupMutationMocks()
-    const user = userEvent.setup()
-    render(<CreateServiceAccountInlineModal isOpen onClose={vi.fn()} onCreated={vi.fn()} />, { wrapper })
-    await user.click(screen.getByText('Select a project'))
-    expect(screen.getByText('Default')).toBeInTheDocument()
-    expect(screen.getByText('Production')).toBeInTheDocument()
   })
 
   it('disables create button when isPending is true', () => {
@@ -288,23 +293,6 @@ describe('CredentialRevealBody', () => {
       <CredentialRevealBody credentials={{ identifier: 'nx_sa_test', client_secret: 'secret' }} />
     )
     expect(await axe(container)).toHaveNoViolations()
-  })
-})
-
-describe('ProjectSelectToggle', () => {
-  it('renders label text', () => {
-    render(<ProjectSelectToggle toggleRef={null} label="Default" isOpen={false} onToggle={vi.fn()} />)
-
-    expect(screen.getByText('Default')).toBeInTheDocument()
-  })
-
-  it('calls onToggle when clicked', async () => {
-    const onToggle = vi.fn()
-    const user = userEvent.setup()
-    render(<ProjectSelectToggle toggleRef={null} label="Select" isOpen={false} onToggle={onToggle} />)
-
-    await user.click(screen.getByText('Select'))
-    expect(onToggle).toHaveBeenCalled()
   })
 })
 

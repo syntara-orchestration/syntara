@@ -28,7 +28,7 @@ class ServiceAccountRead:
         id (UUID):
         name (str):
         status (ServiceAccountStatus): Operational status of a service account.
-        project_id (UUID):
+        project_id (None | UUID):
         created_at (datetime.datetime):
         updated_at (datetime.datetime):
         description (None | str | Unset):
@@ -42,7 +42,7 @@ class ServiceAccountRead:
     id: UUID
     name: str
     status: ServiceAccountStatus
-    project_id: UUID
+    project_id: None | UUID
     created_at: datetime.datetime
     updated_at: datetime.datetime
     description: None | str | Unset = UNSET
@@ -62,7 +62,11 @@ class ServiceAccountRead:
 
         status = self.status.value
 
-        project_id = str(self.project_id)
+        project_id: None | str
+        if isinstance(self.project_id, UUID):
+            project_id = str(self.project_id)
+        else:
+            project_id = self.project_id
 
         created_at = self.created_at.isoformat()
 
@@ -147,7 +151,20 @@ class ServiceAccountRead:
 
         status = ServiceAccountStatus(d.pop("status"))
 
-        project_id = UUID(d.pop("project_id"))
+        def _parse_project_id(data: object) -> None | UUID:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                project_id_type_0 = UUID(data)
+
+                return project_id_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(None | UUID, data)
+
+        project_id = _parse_project_id(d.pop("project_id"))
 
         created_at = isoparse(d.pop("created_at"))
 
