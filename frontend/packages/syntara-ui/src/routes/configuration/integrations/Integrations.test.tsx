@@ -284,6 +284,25 @@ describe('Integrations Component', () => {
       // Body shows the Error message; scope to the error state container
       expect(within(errorElement).getByText('Failed to load integrations')).toBeInTheDocument()
     })
+
+    it('calls refetch when retry is clicked in the error state', async () => {
+      const user = userEvent.setup()
+      const mockRefetch = vi.fn()
+      const mockError = { status: 500, title: 'Internal Server Error', retryable: true }
+
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: null,
+        isPending: false,
+        isError: true,
+        error: mockError,
+        refetch: mockRefetch,
+      })
+
+      render(<Integrations />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Retry' }))
+      expect(mockRefetch).toHaveBeenCalledOnce()
+    })
   })
 
   describe('Empty State', () => {
@@ -345,6 +364,37 @@ describe('Integrations Component', () => {
       expect(typeCells.length).toBe(3)
     })
 
+    it('renders OpenShift validation status without an Execution Plane column', () => {
+      vi.mocked(integrationsClient.useQuery).mockReturnValueOnce({
+        data: {
+          resources: [
+            {
+              ...mockIntegrations[0],
+              name: 'OpenShift Cluster',
+              integration_type: 'openshift',
+              validation_status: IntegrationStatusEnum.VALIDATING,
+              configuration: {
+                integration_type: 'openshift',
+                base_url: 'https://api.openshift.example.com',
+              },
+            },
+          ],
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<Integrations />, { wrapper })
+
+      expect(screen.queryByRole('columnheader', { name: 'Execution Plane' })).not.toBeInTheDocument()
+      const dataRow = screen.getAllByRole('row')[1]
+      const dataCells = within(dataRow).getAllByRole('cell')
+      expect(dataCells[1]).toHaveTextContent('Validating')
+      expect(dataCells[2]).toHaveTextContent('Execution plane infrastructure')
+    })
+
     it('renders tool count column', () => {
       render(<Integrations />, { wrapper })
 
@@ -396,6 +446,31 @@ describe('Integrations Component', () => {
       expect(kebabButtons.length).toBe(3)
     })
 
+    it('renders Edit integration as a router link in the row kebab', async () => {
+      const user = userEvent.setup()
+      render(<Integrations />, { wrapper })
+
+      const actionButtons = screen.getAllByRole('button', { name: /^Actions for /i })
+      await user.click(actionButtons[0])
+
+      const editOption = await screen.findByRole('menuitem', { name: /edit integration/i })
+      expect(editOption).toHaveAttribute('href', '/configuration/integrations/1/edit')
+      expect(routerTestState.navigate).not.toHaveBeenCalled()
+    })
+
+    it('omits edit href when the user cannot update integrations', async () => {
+      const user = userEvent.setup()
+      mockPermissions.canUpdate = false
+      render(<Integrations />, { wrapper })
+
+      const actionButtons = screen.getAllByRole('button', { name: /^Actions for /i })
+      await user.click(actionButtons[0])
+
+      const editItem = await screen.findByRole('menuitem', { name: /edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
+      expect(editItem).not.toHaveAttribute('href')
+    })
+
     it('opens validate dialog when validate action is clicked', async () => {
       const user = userEvent.setup()
       render(<Integrations />, { wrapper })
@@ -441,6 +516,87 @@ describe('Integrations Component', () => {
           name: 'I understand this integration and the resources shown above will be permanently deleted.',
         })
       ).toBeInTheDocument()
+    })
+
+    it('hides Delete for execution plane infrastructure integrations', async () => {
+      const user = userEvent.setup()
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: {
+          resources: [
+            {
+              ...mockIntegrations[0],
+              id: 'openshift-1',
+              name: 'OpenShift Cluster',
+              integration_type: 'openshift',
+              configuration: {
+                integration_type: 'openshift',
+                base_url: 'https://api.openshift.example.com',
+              },
+            },
+          ],
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<Integrations />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: /Actions for OpenShift Cluster/i }))
+
+      expect(await screen.findByRole('menuitem', { name: /validate integration/i })).toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: /delete integration/i })).not.toBeInTheDocument()
+    })
+
+    it.each([
+      {
+        name: 'MCP Server',
+        integration_type: 'mcp_server',
+        configuration: { integration_type: 'mcp_server', base_url: 'https://mcp.example.com' },
+      },
+      {
+        name: 'LLM Provider',
+        integration_type: 'llm_provider',
+        configuration: {
+          integration_type: 'llm_provider',
+          provider_hint: 'openai',
+          base_url: 'https://api.openai.com/v1',
+        },
+      },
+      {
+        name: 'Ansible Automation Platform',
+        integration_type: 'ansible_automation_platform',
+        configuration: {
+          integration_type: 'ansible_automation_platform',
+          base_url: 'https://gateway.example.com',
+        },
+      },
+    ] as const)('shows Delete for $name integrations', async ({ name, integration_type, configuration }) => {
+      const user = userEvent.setup()
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: {
+          resources: [
+            {
+              ...mockIntegrations[0],
+              id: `${integration_type}-1`,
+              name,
+              integration_type,
+              configuration,
+            },
+          ],
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<Integrations />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: new RegExp(`Actions for ${name}`, 'i') }))
+
+      expect(await screen.findByRole('menuitem', { name: /delete integration/i })).toBeInTheDocument()
     })
   })
 
@@ -1412,6 +1568,77 @@ describe('Integrations Component', () => {
       }
     })
 
+    it('shows a static Enabled label instead of a switch for OpenShift integrations', async () => {
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: {
+          resources: [
+            {
+              ...mockIntegrations[0],
+              id: 'openshift-1',
+              name: 'OpenShift Cluster',
+              integration_type: 'openshift',
+              configuration: {
+                integration_type: 'openshift',
+                base_url: 'https://api.openshift.example.com',
+              },
+            },
+            mockIntegrations[1],
+          ],
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      const user = userEvent.setup()
+      render(<Integrations />, { wrapper })
+
+      expect(screen.getAllByRole('switch')).toHaveLength(1)
+
+      const openShiftRow = screen.getByRole('row', { name: /OpenShift Cluster/i })
+      const enabledLabel = within(openShiftRow).getByText('Enabled')
+      expect(enabledLabel).toBeInTheDocument()
+      expect(within(openShiftRow).queryByRole('switch')).not.toBeInTheDocument()
+
+      await user.hover(enabledLabel)
+      expect(
+        await screen.findByText(
+          /Execution plane infrastructure must stay enabled so execution targets can use the cluster/
+        )
+      ).toBeInTheDocument()
+    })
+
+    it('shows Disabled label for a disabled OpenShift integration', () => {
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: {
+          resources: [
+            {
+              ...mockIntegrations[0],
+              id: 'openshift-1',
+              name: 'OpenShift Cluster',
+              integration_type: 'openshift',
+              enabled: false,
+              configuration: {
+                integration_type: 'openshift',
+                base_url: 'https://api.openshift.example.com',
+              },
+            },
+          ],
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<Integrations />, { wrapper })
+
+      const openShiftRow = screen.getByRole('row', { name: /OpenShift Cluster/i })
+      expect(within(openShiftRow).getByText('Disabled')).toBeInTheDocument()
+      expect(within(openShiftRow).queryByRole('switch')).not.toBeInTheDocument()
+    })
+
     it('opens disable confirmation dialog when toggling an enabled integration off', async () => {
       const user = userEvent.setup()
       render(<Integrations />, { wrapper })
@@ -1592,6 +1819,44 @@ describe('Integrations Component', () => {
         expect(sw).toBeDisabled()
       })
       expect(screen.getAllByText('Enabled').length).toBeGreaterThan(0)
+    })
+
+    it('disables edit kebab action when canUpdate is false', async () => {
+      mockPermissions.canUpdate = false
+      const user = userEvent.setup()
+      render(<Integrations />, { wrapper })
+
+      const kebab = screen.getAllByRole('button', { name: /Actions for/ })[0]
+      await user.click(kebab)
+
+      const editItem = screen.getByRole('menuitem', { name: /Edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('aria-disables edit when integration id is missing', async () => {
+      const user = userEvent.setup()
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: {
+          resources: [
+            {
+              ...mockIntegrations[0],
+              id: undefined,
+            },
+          ],
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<Integrations />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: /Actions for Primary MCP Server/i }))
+
+      const editItem = screen.getByRole('menuitem', { name: /Edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
+      expect(editItem).not.toHaveAttribute('href')
     })
 
     it('disables validate kebab action when canUpdate is false', async () => {

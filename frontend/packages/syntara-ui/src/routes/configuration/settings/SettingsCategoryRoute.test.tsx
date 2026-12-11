@@ -9,7 +9,8 @@ const mockUseParams = vi.hoisted(() => vi.fn())
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  return { ...actual, useParams: mockUseParams }
+  const { mockCreateLink } = await import('../../../test/setup')
+  return { ...actual, createLink: mockCreateLink, useParams: mockUseParams }
 })
 
 const applicationSettings = [
