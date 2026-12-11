@@ -10,7 +10,7 @@ import { stepSettingsSchema } from './shared/stepSettingsSchema'
  * Zod schema for the Action step form.
  * Uses discriminatedUnion on executor: script requires code, api requires url.
  */
-const httpMethodSchema = z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
+const httpMethodSchema = z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
 
 const optionalJsonObjectSchema = z
   .string()
@@ -58,17 +58,16 @@ const apiActionSchema = z.object({
   body: z.string().optional(),
   parameters: z.string().optional(),
   credential_id: z.string().optional(),
+  credential_bindings: z.array(z.object({ credential_recipe_id: z.string(), credential_ref: z.uuid() })).optional(),
+  affinity: z.enum([ScriptAffinityEnum.NONE, ScriptAffinityEnum.REQUIRED_TARGET]).default(ScriptAffinityEnum.NONE),
+  execution_target_id: z.uuid('Select a valid execution target').optional(),
   settings: stepSettingsSchema.optional(),
 })
 
 export const actionFormSchema = z
   .discriminatedUnion('executor', [pythonScriptActionSchema, bashScriptActionSchema, apiActionSchema])
   .superRefine((data, context) => {
-    if (
-      (data.executor === ExecutorTypeEnum.SCRIPT_PYTHON || data.executor === ExecutorTypeEnum.SCRIPT_BASH) &&
-      data.affinity === ScriptAffinityEnum.REQUIRED_TARGET &&
-      !data.execution_target_id?.trim()
-    ) {
+    if (data.affinity === ScriptAffinityEnum.REQUIRED_TARGET && !data.execution_target_id?.trim()) {
       context.addIssue({
         code: 'custom',
         path: ['execution_target_id'],

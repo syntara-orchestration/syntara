@@ -125,13 +125,16 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
         lambda: SimpleNamespace(agent_runtime_image="registry.example/agent@sha256:" + "a" * 64),
     )
     monkeypatch.setenv("RELATED_IMAGE_SCRIPT_PYTHON", "registry.example/python@sha256:" + "b" * 64)
+    monkeypatch.delenv("RELATED_IMAGE_AO_HTTP", raising=False)
+    monkeypatch.delenv("RELATED_IMAGE_HTTP_REQUEST", raising=False)
     session = SimpleNamespace(exec=AsyncMock(), commit=AsyncMock())
 
     await seeder.seed_execution_plane_plugins(cast("AsyncSession", session))
 
-    # The seeder upserts integration types, credential recipes, then plugin Actions.
-    assert len(statements) == 3
-    integration_statement, recipe_statement, plugin_statement = statements
+    # The seeder upserts integration types, credential recipes, and plugin Actions,
+    # then the HTTP Action's IntegrationType and CredentialRecipes.
+    assert len(statements) == 6
+    integration_statement, recipe_statement, plugin_statement = statements[:3]
     assert isinstance(integration_statement.rows, list)
     assert isinstance(recipe_statement.rows, list)
     assert isinstance(plugin_statement.rows, list)
@@ -144,6 +147,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
         "ao-task-agent",
         "aap-wf",
         "aap-job",
+        "http-request",
     }
     by_name = {row["name"]: row for row in plugin_statement.rows}
     assert by_name["script-python"]["image_reference"] == "registry.example/python@sha256:" + "b" * 64
@@ -153,6 +157,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
         "syntara.ao-task-agent.ao-task-agent"
     )
     assert by_name["aap-wf"]["resolved_execution"] is None
+    assert by_name["http-request"]["image_reference"] == ("quay.io/aap/ansible-automation-platform/ao-http-rhel9:devel")
     assert by_name["aap-job"]["image_reference"] == "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel"
     assert plugin_statement.upsert["set_"]["resolved_execution"] == "excluded-resolved-execution"
     assert [call.args[0] for call in session.exec.await_args_list] == statements

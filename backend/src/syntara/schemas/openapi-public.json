@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -53515,6 +53515,28 @@
       },
       "APIExecutorParameters": {
         "properties": {
+          "execution_profile": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExecutionTargetProfile"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "execution_target": "#/components/schemas/ExecutionTargetProfile"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Profile",
+            "description": "Execution Plane placement profile for this workload."
+          },
           "method": {
             "$ref": "#/components/schemas/HTTPMethod",
             "description": "HTTP method"

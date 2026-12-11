@@ -18,7 +18,11 @@ from syntara.execution_plane.exceptions import (
     ExecutionPlaneRejectedError,
     ExecutionPlaneUnavailableError,
 )
+from syntara.workflow_core.models import NodeType
 from syntara.workflow_runtime.engines.temporal.activities.ep import ep_dispatch_activity as activity_module
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
+    _work_runtime_context as build_runtime_context,
+)
 from syntara.workflow_runtime.engines.temporal.constants import ENGINE_MAX_OUTPUT_BYTES_KEY, ENGINE_TIMEOUT_SECONDS_KEY
 
 ACTIVITY_INFO_PATH = "syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity.activity.info"
@@ -33,6 +37,7 @@ class _FakeEPClient:
 
     responses: ClassVar[list[TransportReceipt | Exception]] = []
     submissions: ClassVar[list[MessageEnvelope]] = []
+    work_items: ClassVar[list[dict[str, object]]] = []
 
     def __init__(self, *, timeout: float | None = None) -> None:
         self.timeout = timeout
@@ -59,6 +64,8 @@ class _FakeEPClient:
 
     async def get_work_item(self, *, work_item_id: UUID) -> dict[str, object]:
         del work_item_id
+        if self.work_items:
+            return self.work_items.pop(0)
         raise AssertionError
 
 
@@ -92,7 +99,7 @@ def _plugin_manifest(*, require_environment: bool = False) -> dict[str, object]:
 
 
 @pytest.fixture(autouse=True)
-def mock_activity_context() -> Generator[MagicMock, None, None]:
+def mock_activity_context(monkeypatch: pytest.MonkeyPatch) -> Generator[MagicMock, None, None]:
     """Provide stable Temporal metadata without an activity worker."""
     info = MagicMock()
     info.attempt = 1
@@ -111,6 +118,7 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
             AsyncMock(
                 return_value=SimpleNamespace(
                     name="script-bash",
+                    node_type=NodeType.SCRIPT_BASH,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_plugin_manifest(),
@@ -123,8 +131,9 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
             AsyncMock(return_value={"project_id": "test-project", "workflow_id": "test-workflow"}),
         ),
     ):
-        _FakeEPClient.responses = []
-        _FakeEPClient.submissions = []
+        monkeypatch.setattr(_FakeEPClient, "responses", [])
+        monkeypatch.setattr(_FakeEPClient, "submissions", [])
+        monkeypatch.setattr(_FakeEPClient, "work_items", [])
         yield activity_info
 
 
@@ -175,6 +184,7 @@ class TestScriptActivityValidation:
             AsyncMock(
                 return_value=SimpleNamespace(
                     name="script-bash",
+                    node_type=NodeType.SCRIPT_BASH,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_plugin_manifest(require_environment=True),
@@ -225,10 +235,12 @@ class TestScriptActivityDispatch:
     @pytest.mark.parametrize("activity_name", ["execute_bash_script_activity", "execute_python_script_activity"])
     @pytest.mark.parametrize("duplicate", [False, True])
     async def test_acceptance_waits_for_callback_without_reading_work(
-        self, activity_name: str, mock_async_completion: MagicMock, *, duplicate: bool
+        self, activity_name: str, mock_async_completion: MagicMock, monkeypatch: pytest.MonkeyPatch, *, duplicate: bool
     ) -> None:
         if duplicate:
-            _FakeEPClient.responses = [ExecutionPlaneRejectedError("already exists", status_code=409)]
+            monkeypatch.setattr(
+                _FakeEPClient, "responses", [ExecutionPlaneRejectedError("already exists", status_code=409)]
+            )
 
         with pytest.raises(CompletionDeferred):
             await getattr(activity_module, activity_name)({"code": "echo ok"}, None, EXECUTION_ID, NODE_ID)
@@ -403,6 +415,7 @@ class TestScriptActivityDispatch:
                 AsyncMock(
                     return_value=SimpleNamespace(
                         name="script-bash",
+                        node_type=NodeType.SCRIPT_BASH,
                         image_reference="quay.io/example/script-bash:test",
                         step_identity="syntara.script-bash.script-bash",
                         manifest=_plugin_manifest(),
@@ -431,25 +444,25 @@ class TestScriptActivityDispatch:
         ]
 
     @pytest.mark.asyncio
-    async def test_rejected_request_is_non_retryable(self) -> None:
-        _FakeEPClient.responses = [ExecutionPlaneRejectedError("request rejected")]
+    async def test_rejected_request_is_non_retryable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(_FakeEPClient, "responses", [ExecutionPlaneRejectedError("request rejected")])
         with pytest.raises(ApplicationError) as exc_info:
             await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ExecutionPlaneRejected"
         assert exc_info.value.non_retryable is True
 
     @pytest.mark.asyncio
-    async def test_invalid_response_is_non_retryable(self) -> None:
-        _FakeEPClient.responses = [ExecutionPlaneInvalidResponseError("invalid receipt")]
+    async def test_invalid_response_is_non_retryable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(_FakeEPClient, "responses", [ExecutionPlaneInvalidResponseError("invalid receipt")])
         with pytest.raises(ApplicationError) as exc_info:
             await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
         assert exc_info.value.type == "ExecutionPlaneInvalidResponse"
         assert exc_info.value.non_retryable is True
 
     @pytest.mark.asyncio
-    async def test_service_unavailability_retries_same_work_item_id(self) -> None:
+    async def test_service_unavailability_retries_same_work_item_id(self, monkeypatch: pytest.MonkeyPatch) -> None:
         unavailable = ExecutionPlaneUnavailableError()
-        _FakeEPClient.responses = [unavailable]
+        monkeypatch.setattr(_FakeEPClient, "responses", [unavailable])
 
         with patch.object(asyncio, "sleep", new_callable=AsyncMock) as sleep:
             with pytest.raises(CompletionDeferred):
@@ -460,8 +473,8 @@ class TestScriptActivityDispatch:
         assert _FakeEPClient.submissions[1] == _FakeEPClient.submissions[0]
 
     @pytest.mark.asyncio
-    async def test_service_unavailability_is_bounded(self) -> None:
-        _FakeEPClient.responses = [ExecutionPlaneUnavailableError() for _ in range(5)]
+    async def test_service_unavailability_is_bounded(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(_FakeEPClient, "responses", [ExecutionPlaneUnavailableError() for _ in range(5)])
         loop = asyncio.get_running_loop()
         elapsed_time = 0.0
 
@@ -485,12 +498,94 @@ class TestScriptActivityDispatch:
 
 
 @pytest.mark.asyncio
-async def test_conflict_recovers_existing_work_instead_of_failing_activity():
+async def test_conflict_recovers_existing_work_instead_of_failing_activity(monkeypatch: pytest.MonkeyPatch):
     conflict = ExecutionPlaneRejectedError("already exists")
     conflict.status_code = 409
-    _FakeEPClient.responses = [conflict]
+    monkeypatch.setattr(_FakeEPClient, "responses", [conflict])
     with pytest.raises(CompletionDeferred):
         await activity_module.execute_bash_script_activity({"code": ":"}, None, EXECUTION_ID, NODE_ID)
     assert len(_FakeEPClient.submissions) == 1
     assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
     assert _FakeEPClient.submissions[0].command.command_type == "work.execute"
+
+
+@pytest.mark.asyncio
+async def test_integration_context_cannot_replace_execution_context() -> None:
+    with pytest.raises(ApplicationError, match="cannot replace execution correlation"):
+        await activity_module._dispatch_to_ep(
+            {"code": ":"},
+            None,
+            UUID(EXECUTION_ID),
+            NODE_ID,
+            None,
+            "script-bash",
+            runtime_context_additions={"project_id": "different-project"},
+        )
+    assert _FakeEPClient.submissions == []
+
+
+@pytest.mark.asyncio
+async def test_http_submission_recovery_reuses_the_same_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    from syntara.execution_plane.registry.seeder import _load_manifest
+    from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
+
+    expected = {"output": {"status_code": 200, "body": "ok", "headers": {}, "elapsed": 0.1}}
+    monkeypatch.setattr(_FakeEPClient, "responses", [ExecutionPlaneUnavailableError()])
+    monkeypatch.setattr(
+        _FakeEPClient, "work_items", [{"id": str(WORK_ITEM_ID), "status": "completed", "result": expected}]
+    )
+    plugin = SimpleNamespace(
+        name="http-request",
+        node_type=NodeType.HTTP_REQUEST,
+        image_reference="registry.example/http@sha256:" + "a" * 64,
+        step_identity="syntara.http-request.http-request",
+        manifest=_load_manifest("http-request.yaml", "http-request"),
+    )
+    inputs = {
+        "url": "https://example.com/items",
+        "method": "POST",
+        "body": {"item": "one"},
+        "execution_profile": {"type": "execution_target", "execution_target_id": str(EXECUTION_TARGET_ID)},
+    }
+    with (
+        patch.object(activity_module, "get_execution_plane_plugin", AsyncMock(return_value=plugin)),
+        patch.object(activity_module, "execution_plane_plugin_credential_recipe_ids", AsyncMock(return_value=())),
+        patch.object(asyncio, "sleep", AsyncMock()),
+    ):
+        result = await execute_http_request_activity(inputs, None, EXECUTION_ID, NODE_ID)
+    assert result == expected
+    assert len(_FakeEPClient.submissions) == 2
+    assert _FakeEPClient.submissions[0] == _FakeEPClient.submissions[1]
+    assert UUID(str(_FakeEPClient.submissions[0].command.payload["work_item_id"])) == WORK_ITEM_ID
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("activity_name", ["execute_python_script_activity", "execute_bash_script_activity"])
+async def test_script_activity_accepts_existing_three_argument_history(activity_name: str) -> None:
+    execute = getattr(activity_module, activity_name)
+    with pytest.raises(CompletionDeferred):
+        await execute({"code": "print('ok')"}, None, EXECUTION_ID)
+    context_builder = activity_module._work_runtime_context
+    assert isinstance(context_builder, AsyncMock)
+    context_builder.assert_awaited_once_with(UUID(EXECUTION_ID), None, "unit-activity")
+    assert len(_FakeEPClient.submissions) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("node_id", [None, "canvas-node"])
+async def test_runtime_context_omits_missing_canvas_node(node_id: str | None) -> None:
+    session = AsyncMock()
+    row = MagicMock()
+    row.first.return_value = (UUID(int=1), UUID(int=2))
+    session.exec.return_value = row
+    factory = MagicMock()
+    factory.return_value.__aenter__ = AsyncMock(return_value=session)
+    factory.return_value.__aexit__ = AsyncMock(return_value=None)
+    with patch.object(activity_module, "AsyncSessionLocal", factory):
+        context = await build_runtime_context(UUID(EXECUTION_ID), node_id, "unit-activity")
+    assert context["execution_id"] == EXECUTION_ID
+    assert context["temporal_activity_id"] == "unit-activity"
+    if node_id is None:
+        assert "canvas_node_id" not in context
+    else:
+        assert context["canvas_node_id"] == node_id

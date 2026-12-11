@@ -30,6 +30,7 @@ from syntara.execution_plane.commands.errors import (
     CommandResourceStateError,
     CommandResourceStateReason,
 )
+from syntara.execution_plane.registry.constants import HTTP_BEARER_RECIPE, HTTP_CREDENTIAL_RECIPE
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     get_execution_plane_plugin_by_node_type,
@@ -116,11 +117,20 @@ class CredentialResolveWorkloadCommandHandler:
     def _binding_matches(self, node: WorkflowNode, payload: CredentialResolveWorkload) -> bool:
         """Check whether the requested recipe and reference are bound to the node."""
         bindings: list[CredentialBinding] = getattr(node.parameters, "credential_bindings", [])
-        return any(
+        if any(
             binding.credential_recipe_id == payload.credential_recipe_id
             and binding.credential_ref == payload.credential_ref
             for binding in bindings
-        )
+        ):
+            return True
+        if node.type != "http_request" or payload.credential_recipe_id != HTTP_CREDENTIAL_RECIPE:
+            return False
+        # HTTP dispatch upgrades saved bearer bindings and legacy credential_id
+        # values to the generic recipe without changing the stored workflow node.
+        return any(
+            binding.credential_recipe_id == HTTP_BEARER_RECIPE and binding.credential_ref == payload.credential_ref
+            for binding in bindings
+        ) or str(getattr(node.parameters, "credential_id", "")) == str(payload.credential_ref)
 
     async def _recipe_is_plugin_reachable(self, session: AsyncSession, node: WorkflowNode, recipe_id: str) -> bool:
         """Check whether the node's plugin can request the bound recipe."""
@@ -169,7 +179,9 @@ class CredentialResolveWorkloadCommandHandler:
             credential, credential_type = await fetch_credential_with_type(session, credential_ref)
         except IntegrationCredentialNotFoundError as error:
             raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_UNAVAILABLE) from error
-        if credential.project_id != project_id or not credential.enabled:
+        if not credential.enabled:
+            raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_UNAVAILABLE)
+        if credential.project_id != project_id:
             raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_INVALID)
         if await is_infrastructure_credential(session, credential_ref):
             raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_INFRASTRUCTURE)
@@ -228,6 +240,12 @@ class CredentialResolveWorkloadCommandHandler:
                 service_identity=message.source_id,
             )
         )
+        if payload.credential_recipe_id == HTTP_BEARER_RECIPE:
+            token = credential.get("bearer_token")
+            if not token:
+                raise CommandResourceStateError(CommandResourceStateReason.PROJECT_CREDENTIAL_EMPTY)
+            credential = {"token": token}
+
         return HandlingResult(
             resource=ResourceReference(kind="work_item", resource_id=work_item_id),
             result=CredentialResolveWorkloadCommandResult(credential=credential),

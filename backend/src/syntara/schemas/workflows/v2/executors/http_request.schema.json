@@ -80,6 +80,16 @@
       },
       "credential_bindings": {
         "$ref": "../common-definitions.schema.json#/$defs/credential_bindings"
+      },
+      "execution_profile": {
+        "type": ["object", "null"],
+        "description": "Execution Plane placement. Omit it to use the configured default execution target.",
+        "required": ["type", "execution_target_id"],
+        "properties": {
+          "type": { "const": "execution_target" },
+          "execution_target_id": { "type": "string", "format": "uuid" }
+        },
+        "additionalProperties": false
       }
     },
     "additionalProperties": false

@@ -83,20 +83,17 @@ export function useCreateIntegration({ handleError, onBeforeNavigate }: UseCreat
               formData.integration_type === IntegrationTypeEnum.OPENSHIFT
                 ? { ...formData.configuration, ca_certificate: formData.configuration.ca_certificate ?? '' }
                 : formData.configuration
-
-            const created = await createIntegration({
-              body: {
-                name: formData.name,
-                description: formData.description ?? undefined,
-                integration_type: formData.integration_type,
-                configuration,
-                management_credential_id: formData.management_credential_id ?? undefined,
-                scope: formData.scope,
-                discovered_tools:
-                  formData.integration_type === IntegrationTypeEnum.MCP_SERVER ? (discoveredTools ?? null) : null,
-                discovered_models: discoveredModels ?? null,
-              },
-            })
+            const fields = {
+              name: formData.name,
+              description: formData.description ?? undefined,
+              management_credential_id: formData.management_credential_id ?? undefined,
+              scope: formData.scope,
+              discovered_tools:
+                formData.integration_type === IntegrationTypeEnum.MCP_SERVER ? (discoveredTools ?? null) : null,
+              discovered_models: discoveredModels ?? null,
+            }
+            const { integration_type } = formData
+            const created = await createIntegration({ body: { ...fields, integration_type, configuration } })
 
             await queryClient.invalidateQueries({ queryKey: OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY })
 

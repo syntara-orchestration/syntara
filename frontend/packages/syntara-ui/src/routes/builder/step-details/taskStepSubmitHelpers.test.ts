@@ -331,6 +331,30 @@ describe('taskStepSubmitHelpers', () => {
       expect(activity.parameters).not.toHaveProperty('credential_id')
     })
 
+    it('clears existing credential bindings when the selection is explicitly cleared', () => {
+      const httpTask: TaskActivity = {
+        id: 'http-1',
+        name: 'API',
+        type: ExecutorTypeEnum.HTTP_REQUEST,
+        parameters: {
+          method: 'GET',
+          url: 'https://api.example.com',
+          credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'credential-1' }],
+        },
+      }
+      const data: ActionFormData = {
+        name: 'Updated API',
+        executor: ExecutorTypeEnum.HTTP_REQUEST,
+        method: 'GET',
+        url: 'https://api.example.com',
+        credential_bindings: [],
+      }
+
+      const activity = buildRegistryActivityUpdate(httpTask, data)
+
+      expect(activity.parameters).not.toHaveProperty('credential_bindings')
+    })
+
     it('clears legacy credentialId when no credential is selected', () => {
       const httpTask: TaskActivity = {
         id: 'http-1',
@@ -355,7 +379,7 @@ describe('taskStepSubmitHelpers', () => {
       expect(activity.parameters).not.toHaveProperty('credentialId')
     })
 
-    it('migrates legacy credentialId to credential_id when a credential is selected', () => {
+    it('migrates legacy credentialId to a credential binding when a credential is selected', () => {
       const httpTask: TaskActivity = {
         id: 'http-1',
         name: 'API',
@@ -370,7 +394,10 @@ describe('taskStepSubmitHelpers', () => {
         credential_id: 'cred-new',
       }
       const activity = buildRegistryActivityUpdate(httpTask, data)
-      expect(activity.parameters).toMatchObject({ credential_id: 'cred-new' })
+      expect(activity.parameters).toMatchObject({
+        credential_bindings: [{ credential_recipe_id: 'syntara.http.credential', credential_ref: 'cred-new' }],
+      })
+      expect(activity.parameters).not.toHaveProperty('credential_id')
       expect(activity.parameters).not.toHaveProperty('credentialId')
     })
 
@@ -429,4 +456,45 @@ describe('taskStepSubmitHelpers', () => {
       expect((activity.parameters as { environment?: unknown }).environment).toBeUndefined()
     })
   })
+})
+
+it('preserves EP HTTP configuration and unedited query parameters through save and reopen', () => {
+  const parameters = {
+    method: 'GET' as const,
+    url: 'https://api.example.com/status',
+    execution_profile: {
+      type: 'execution_target' as const,
+      execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
+    },
+    credential_bindings: [
+      { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
+    ],
+    query_params: { page: '1' },
+    headers: { 'X-Old': 'remove' },
+    body: 'remove',
+  }
+  const task: TaskActivity = { id: 'http', name: 'HTTP', type: ExecutorTypeEnum.HTTP_REQUEST, parameters }
+  const initial = buildRegistryActionInitialData(ExecutorTypeEnum.HTTP_REQUEST, parameters, task)
+  const updated = buildRegistryActivityUpdate(task, {
+    ...initial,
+    name: 'Renamed HTTP',
+    executor: ExecutorTypeEnum.HTTP_REQUEST,
+    headers: [],
+    body: '',
+  })
+  expect(updated.parameters).toMatchObject({
+    execution_profile: {
+      type: 'execution_target' as const,
+      execution_target_id: '550e8400-e29b-41d4-a716-446655440000',
+    },
+    credential_bindings: [
+      { credential_recipe_id: 'syntara.http.bearer', credential_ref: '550e8400-e29b-41d4-a716-446655440002' },
+    ],
+    query_params: { page: '1' },
+  })
+  expect(updated.parameters).not.toHaveProperty('headers')
+  expect(updated.parameters).not.toHaveProperty('body')
+  const reopened = buildRegistryActionInitialData(ExecutorTypeEnum.HTTP_REQUEST, updated.parameters, task)
+  expect(reopened.execution_target_id).toBe('550e8400-e29b-41d4-a716-446655440000')
+  expect(reopened.credential_bindings).toEqual(parameters.credential_bindings)
 })

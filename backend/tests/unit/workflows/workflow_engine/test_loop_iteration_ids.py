@@ -2,6 +2,8 @@
 
 from unittest.mock import patch
 
+import pytest
+
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
     approval_temporal_activity_id,
     canonical_loop_iteration_id,
@@ -199,3 +201,20 @@ def test_matches_loop_iteration_id() -> None:
     assert not matches_loop_iteration_id("approval_iter_notanumber", "approval")
     assert not matches_loop_iteration_id("other_iter_1", "approval")
     assert not matches_loop_iteration_id("approval_iter_0", "approval_iter_1")
+
+
+@pytest.mark.parametrize(
+    ("activity_id", "canvas_id", "path"),
+    [
+        ("__internal__http_retry_2::http_iter_1_iter_3", "http", [1, 3]),
+        ("customer__http_retry_2", "customer__http_retry_2", []),
+    ],
+)
+def test_http_request_retry_namespace_preserves_loop_identity(activity_id, canvas_id, path):
+    from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
+        loop_iteration_path,
+        strip_loop_iteration_suffixes,
+    )
+
+    assert strip_loop_iteration_suffixes(activity_id) == canvas_id
+    assert loop_iteration_path(activity_id) == path

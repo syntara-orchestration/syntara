@@ -51,9 +51,7 @@ async function expectAuthenticationCredential(app: Page, credName: string) {
 }
 
 async function openApiStepAfterReload(app: Page, stepName: string) {
-  const credentialsLoaded = app.waitForResponse(isCredentialsResponse)
   await openStepForEditing(app, stepName)
-  await credentialsLoaded
 }
 
 test.describe('Credential Persistence', () => {
@@ -115,14 +113,12 @@ test.describe('Credential Persistence', () => {
 
       await startWorkflowWithTrigger(app)
 
-      const credentialsLoaded = app.waitForResponse(isCredentialsResponse)
       const panel = await clickAddConnectedStep(app)
       await panel.getByRole('button', { name: 'Action', exact: true }).click()
       await panel.getByRole('button', { name: 'REST API', exact: true }).click()
 
       await app.getByRole('textbox', { name: 'Name', exact: true }).fill('Test REST API')
       await app.getByRole('textbox', { name: 'URL', exact: true }).fill('https://api.example.com/data')
-      await credentialsLoaded
 
       await selectCredential(app, 'Authentication credential', credName)
 

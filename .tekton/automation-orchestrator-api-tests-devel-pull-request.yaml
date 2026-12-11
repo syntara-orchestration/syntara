@@ -4,10 +4,12 @@
 # The Execution Plane integration dispatches every script-node activity to the standalone
 # Execution Plane, so the e2e environment must deploy one: ep-revision pins
 # the EP source for deploy-ao (aap-konflux-pipelines#4719), and
-# ao-operator-revision pins the operator source used with the aap-dev main
-# branch. Use operator PR #1833's head: it contains the
-# latest 2523 sync, EP routing, and AO Task Agent image propagation. When these
-# changes land on their mainlines, the source pins can be removed.
+# ao-operator-revision pins the operator source used with aap-dev's
+# execution-plane setup. aap-dev-revision includes the pull-secret setup for
+# workload Jobs and the httpbin DNS alias in the separate execution-target namespace.
+# Use operator PR #1833's head: it contains the latest 2523 sync, EP routing,
+# and AO Task Agent image propagation. When these changes land on their
+# mainlines, the source pins can be removed.
 #
 # step-types-revision makes deploy-ao clone syntara-step-types and build the
 # ao-python-rhel9 / ao-bash-rhel9 workload images from that source
@@ -65,7 +67,7 @@ spec:
     - name: ep-git-url
       value: https://github.com/syntara-orchestration/syntara-execution-plane.git
     - name: ep-revision
-      value: 731c57d68df726fb102a576812069b004c5a10e7
+      value: feature/anstrat-2523
     - name: aap-dev-revision
       value: main
     - name: step-types-git-url
