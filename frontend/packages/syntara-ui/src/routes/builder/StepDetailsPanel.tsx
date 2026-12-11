@@ -21,9 +21,7 @@ import {
   useWorkflowStore,
   useWorkflowStoreActions,
   selectCurrentWorkflow,
-  getActivityMetadata,
   type Activity,
-  type ActivityMetadata,
 } from '../../stores/useWorkflowStore'
 import { parseTriggerIndex } from '../../utils/triggerNodeIds'
 import {
@@ -35,7 +33,6 @@ import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 import { renderStepIcon } from '../workflows/canvas/nodes/renderStepIcon'
 
 import type { ValidationError } from './builderReducer'
-import { StepRegistry } from './registry/StepRegistry'
 import { ApprovalStepDetails } from './step-details/ApprovalStepDetails'
 import { ConditionStepDetails } from './step-details/ConditionStepDetails'
 import { ConvergeStepDetails } from './step-details/ConvergeStepDetails'
@@ -49,26 +46,15 @@ import { StepEditorLayout } from './StepEditorLayout'
 import { StepRawDataView } from './StepRawDataView'
 import type { WorkflowMetadata } from './types/workflowMetadata'
 import { buildPanelMenuActions } from './utils/panelMenuActions'
+import { renderAddStepContent } from './utils/renderAddStepContent'
 import { resolveIconForStep, resolveIconForType } from './utils/stepIcons'
-import { getDefaultStepBaseName, getStepDisplayName, getStepDisplayNameForNode } from './utils/stepNaming'
+import { getStepDisplayNameForNode } from './utils/stepNaming'
 
 /**
  * IMPORTANT: When adding a new step type, ensure the corresponding StepDetails component
  * calls onClose() after successfully updating the step. This ensures the side panel
  * closes automatically after modifications.
  */
-
-/**
- * Remove __isGeneric from already-sanitized metadata.
- * SECURITY: Input MUST be pre-sanitized by getActivityMetadata().
- * This function only removes __isGeneric; it does NOT enforce the allowlist.
- */
-function cleanMetadata(metadata: ActivityMetadata | undefined): ActivityMetadata | undefined {
-  if (!metadata) return undefined
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { __isGeneric: _isGeneric, ...rest } = metadata
-  return Object.keys(rest).length > 0 ? rest : undefined
-}
 
 /** Get formId for add mode based on step type and subtype */
 function getAddModeFormId(
@@ -183,12 +169,6 @@ function getNodeDisabledState(node: Node<NodeType['data']> | undefined): boolean
   if (!node?.data) return false
   const nodeSettings = Reflect.get(node.data, 'settings') as { disabled?: boolean } | undefined
   return nodeSettings?.disabled ?? false
-}
-
-/** Top-level search is correct: the builder store always holds a flat activity list (see WorkflowTransform). */
-function findActivityInCurrentWorkflow(activityId: string): Activity | undefined {
-  const current = useWorkflowStore.getState().currentWorkflow
-  return current?.workflow.activities.find((activity: Activity) => activity.id === activityId)
 }
 
 /** Renders the appropriate details component for a given node in edit mode. */
@@ -350,6 +330,90 @@ type StepDetailsPanelProps = {
   onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
 }
 
+type StepDetailsPanelDisplayParams = Pick<
+  StepDetailsPanelProps,
+  'mode' | 'node' | 'stepTypeId' | 'stepSubtypeId' | 'readOnly' | 'onRunStep'
+> & {
+  currentWorkflow: ReturnType<typeof selectCurrentWorkflow>
+  panelMenuActions: ReturnType<typeof buildPanelMenuActions>
+}
+
+function getStepDetailsPanelDisplay(params: StepDetailsPanelDisplayParams) {
+  const { mode, node, stepTypeId, stepSubtypeId, readOnly, onRunStep, currentWorkflow, panelMenuActions } = params
+  const headerActions = panelMenuActions.length > 0 ? <SynStepMenu menuActions={panelMenuActions} /> : null
+  const iconDescriptor =
+    mode === 'edit' && node
+      ? resolveIconForStep(node, currentWorkflow)
+      : resolveIconForType({ stepTypeId, stepSubtypeId })
+  const showInputPanel = mode === 'add' ? stepTypeId !== RegistryStepId.TRIGGER : node?.type !== FlowNodeType.TRIGGER
+  const formId = mode === 'add' ? getAddModeFormId(stepTypeId, stepSubtypeId) : getEditModeFormId(node)
+  const tabBarAction =
+    mode === 'edit' && node?.type !== FlowNodeType.TRIGGER && !readOnly ? (
+      <Button variant="secondary" onClick={onRunStep} type="button">
+        Run step
+      </Button>
+    ) : undefined
+  const panelHeadingText = mode === 'edit' ? getStepDisplayNameForNode(node?.id, node?.data.name) : undefined
+
+  return { headerActions, iconDescriptor, showInputPanel, formId, tabBarAction, panelHeadingText }
+}
+
+type RenderStepDetailsPanelContentParams = Pick<
+  StepDetailsPanelProps,
+  | 'mode'
+  | 'node'
+  | 'stepTypeId'
+  | 'stepSubtypeId'
+  | 'sourceNodeId'
+  | 'replacementNodeId'
+  | 'executionId'
+  | 'workflowId'
+  | 'projectId'
+  | 'onConnect'
+  | 'onClose'
+  | 'onStepAdded'
+  | 'validationErrors'
+  | 'onFormDefinitionCommitted'
+> & {
+  currentWorkflow: ReturnType<typeof selectCurrentWorkflow>
+  onHeaderContentChange: (content: ReactNode | null) => void
+  actions: ReturnType<typeof useWorkflowStoreActions>
+  showError: ReturnType<typeof useAlerts>['showError']
+}
+
+function renderStepDetailsPanelContent(params: RenderStepDetailsPanelContentParams): ReactNode {
+  if (params.mode === 'add') {
+    return renderAddStepContent({
+      stepTypeId: params.stepTypeId,
+      stepSubtypeId: params.stepSubtypeId,
+      sourceNodeId: params.sourceNodeId,
+      replacementNodeId: params.replacementNodeId,
+      projectId: params.projectId,
+      onConnect: params.onConnect,
+      onClose: params.onClose,
+      onStepAdded: params.onStepAdded,
+      onHeaderContentChange: params.onHeaderContentChange,
+      actions: params.actions,
+      showError: params.showError,
+    })
+  }
+  if (!params.node) return null
+
+  return (
+    <Flex key={params.node.id} direction={{ default: 'column' }} style={{ height: '100%', minHeight: 0 }}>
+      {renderEditModeContent({
+        node: params.node,
+        currentWorkflow: params.currentWorkflow,
+        onClose: params.onClose,
+        onHeaderContentChange: params.onHeaderContentChange,
+        projectId: params.projectId,
+        validationErrors: params.validationErrors,
+        onFormDefinitionCommitted: params.onFormDefinitionCommitted,
+      })}
+    </Flex>
+  )
+}
+
 function createAddStepHandler(
   nodeId: string | undefined,
   onAddStep: ((sourceNodeId: string, sourceHandle?: string) => void) | undefined
@@ -385,7 +449,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
   const currentWorkflow = useWorkflowStore(selectCurrentWorkflow)
   const [headerContent, setHeaderContent] = useState<ReactNode | null>(null)
   // Use action accessor - component won't re-render when store state changes
-  const { moveActivityAfter, updateActivity, replaceActivity, removeActivity } = useWorkflowStoreActions()
+  const actions = useWorkflowStoreActions()
   const nodeId = node?.id
   const isTriggerNode = node?.type === FlowNodeType.TRIGGER
   const triggerIndex = isTriggerNode ? parseTriggerIndex(nodeId ?? '') : undefined
@@ -398,160 +462,42 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
     disabled: getNodeDisabledState(node),
   })
   const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, onClose)
-  const headerActions = panelMenuActions.length > 0 ? <SynStepMenu menuActions={panelMenuActions} /> : null
-
-  const iconDescriptor =
-    mode === 'edit' && node
-      ? resolveIconForStep(node, currentWorkflow)
-      : resolveIconForType({ stepTypeId, stepSubtypeId })
+  const { headerActions, iconDescriptor, showInputPanel, formId, tabBarAction, panelHeadingText } =
+    getStepDetailsPanelDisplay({
+      mode,
+      node,
+      stepTypeId,
+      stepSubtypeId,
+      readOnly,
+      onRunStep,
+      currentWorkflow,
+      panelMenuActions,
+    })
   const headerIcon = renderStepIcon(iconDescriptor.icon, iconDescriptor.id, 'header')
-
-  const renderContent = () => {
-    if (mode === 'add') {
-      const selectedStepType = stepTypeId ? StepRegistry.get(stepTypeId) : null
-      const selectedStepSubtype =
-        selectedStepType?.subtypes?.find((stepSubtype) => stepSubtype.id === stepSubtypeId) ?? null
-
-      if (!selectedStepType) return null
-
-      const initialData = {
-        ...(selectedStepSubtype?.initialData ?? {}),
-      } as Record<string, unknown>
-
-      initialData.name ??= getStepDisplayName(
-        getDefaultStepBaseName({
-          stepTypeId: selectedStepType.id,
-          stepSubtypeId: selectedStepSubtype?.id,
-          initialData,
-          label: selectedStepSubtype?.label ?? selectedStepType.label,
-        })
-      )
-
-      // For nodes with subtypes, use the subtype's form component
-      const FormComponent = selectedStepSubtype?.formComponent ?? selectedStepType.formComponent
-      const subtypeFormProps = selectedStepSubtype?.formProps ?? {}
-      const submitButtonText = 'Add step'
-
-      /** Returns true if replacement succeeded, false if lookup failed. */
-      const handleReplacement = (newStepId: string | undefined): boolean => {
-        if (!replacementNodeId) return false
-
-        if (newStepId) {
-          const newActivity = findActivityInCurrentWorkflow(newStepId)
-          if (!newActivity) return false
-
-          removeActivity(newStepId)
-          const cleaned = cleanMetadata(getActivityMetadata(newActivity))
-          replaceActivity(replacementNodeId, {
-            ...newActivity,
-            id: replacementNodeId,
-            metadata: cleaned,
-          })
-        } else {
-          const genericActivity = findActivityInCurrentWorkflow(replacementNodeId)
-          if (!genericActivity) return false
-
-          const cleaned = cleanMetadata(getActivityMetadata(genericActivity))
-          updateActivity(replacementNodeId, {
-            metadata: cleaned,
-          })
-        }
-        return true
-      }
-
-      const handleCreate = (data: Record<string, unknown>): Promise<boolean> =>
-        new Promise((resolve) => {
-          let settled = false
-          const settle = (ok: boolean) => {
-            if (settled) {
-              return
-            }
-            settled = true
-            resolve(ok)
-          }
-          try {
-            selectedStepType.onSubmit(
-              data,
-              (newStepId?: string) => {
-                if (replacementNodeId) {
-                  if (!handleReplacement(newStepId)) {
-                    showError({ title: 'Replacement failed', description: 'Failed to replace step — step not found' })
-                    settle(false)
-                    return
-                  }
-                } else if (sourceNodeId && newStepId) {
-                  moveActivityAfter(newStepId, sourceNodeId)
-                  if (onConnect) {
-                    onConnect(sourceNodeId, newStepId)
-                  }
-                }
-
-                onClose()
-                onStepAdded?.()
-                settle(true)
-              },
-              (error: string) => {
-                showError({ title: 'Add step failed', description: error })
-                settle(false)
-              },
-              stepSubtypeId ?? undefined
-            )
-            // Registry onSubmit is callback-based and sync. If neither callback
-            // ran, fail closed so AIAgentStepForm does not hang waiting to markPersisted.
-            if (!settled) {
-              settle(false)
-            }
-          } catch (error) {
-            showError({
-              title: 'Add step failed',
-              description: error instanceof Error ? error.message : 'Failed to add step',
-            })
-            settle(false)
-          }
-        })
-
-      return (
-        <FormComponent
-          {...subtypeFormProps}
-          initialData={initialData}
-          submitButtonText={submitButtonText}
-          onCancel={onClose}
-          onSubmit={(data) => handleCreate(data as Record<string, unknown>)}
-          onHeaderContentChange={setHeaderContent}
-          projectId={projectId}
-        />
-      )
-    }
-
-    if (!node) return null
-    return (
-      <Flex key={node.id} direction={{ default: 'column' }} style={{ height: '100%', minHeight: 0 }}>
-        {renderEditModeContent({
-          node,
-          currentWorkflow,
-          onClose,
-          onHeaderContentChange: setHeaderContent,
-          projectId,
-          validationErrors,
-          onFormDefinitionCommitted,
-        })}
-      </Flex>
-    )
-  }
-
-  const showInputPanel = mode === 'add' ? stepTypeId !== RegistryStepId.TRIGGER : node?.type !== FlowNodeType.TRIGGER
-  const formId = mode === 'add' ? getAddModeFormId(stepTypeId, stepSubtypeId) : getEditModeFormId(node)
-  const tabBarAction =
-    mode === 'edit' && node?.type !== FlowNodeType.TRIGGER && !readOnly ? (
-      <Button variant="secondary" onClick={onRunStep} type="button">
-        Run step
-      </Button>
-    ) : undefined
-  const panelHeadingText = mode === 'edit' ? getStepDisplayNameForNode(node?.id, node?.data.name) : undefined
+  const parametersContent = renderStepDetailsPanelContent({
+    mode,
+    node,
+    stepTypeId,
+    stepSubtypeId,
+    sourceNodeId,
+    replacementNodeId,
+    executionId,
+    workflowId,
+    projectId,
+    onConnect,
+    onClose,
+    onStepAdded,
+    validationErrors,
+    onFormDefinitionCommitted,
+    currentWorkflow,
+    onHeaderContentChange: setHeaderContent,
+    actions,
+    showError,
+  })
 
   return (
     <StepEditorLayout
-      parametersContent={renderContent()}
+      parametersContent={parametersContent}
       headerContent={headerContent}
       headerIcon={headerIcon}
       headerActions={headerActions}
