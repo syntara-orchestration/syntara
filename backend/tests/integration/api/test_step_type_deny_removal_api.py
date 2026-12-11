@@ -32,8 +32,8 @@ ROLES_URL = "/api/v1/roles"
 ROLE_ASSIGNMENTS_URL = "/api/v1/role_assignments"
 PROJECTS_URL = "/api/v1/projects"
 
-GLOBAL_DENY_POLICY = "step_type:write:any:deny:script"
-PROJECT_DENY_POLICY = "step_type:write:project:deny:script"
+GLOBAL_DENY_POLICY = "step_type:write:any:deny:script_bash"
+PROJECT_DENY_POLICY = "step_type:write:project:deny:script_bash"
 
 # (scope of the assignment, who receives it, which endpoint creates and removes it)
 SCENARIOS = [
@@ -44,13 +44,13 @@ SCENARIOS = [
 
 
 def _script_definition(code: str) -> dict[str, Any]:
-    definition = create_minimal_workflow_definition()
+    definition = create_minimal_workflow_definition(activity_type="script_bash")
     definition["nodes"][0]["parameters"]["code"] = code
     return definition
 
 
 def _script_code(definition: dict[str, Any]) -> str:
-    return str(next(node for node in definition["nodes"] if node["type"] == "script")["parameters"]["code"])
+    return str(next(node for node in definition["nodes"] if node["type"] == "script_bash")["parameters"]["code"])
 
 
 async def _project(db: AsyncSession, name: str) -> Project:
@@ -165,7 +165,7 @@ async def test_removing_the_deny_assignment_through_the_api_lets_the_admin_save_
     refused = await _save(admin_client, workflow_id, "v3")
     assert refused.status_code == 403, refused.text
     assert refused.json()["code"] == "NODE_KIND_WRITE_DENIED"
-    assert {entry["kind"] for entry in refused.json()["blocked_step_types"]} == {"script"}
+    assert {entry["kind"] for entry in refused.json()["blocked_step_types"]} == {"script_bash"}
     workflow, versions, current = await _stored(test_db_session_factory, workflow_id)
     assert (workflow.current_version, versions, _script_code(current.workflow_definition)) == (2, 2, "v2")
 

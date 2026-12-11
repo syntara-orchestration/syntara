@@ -432,8 +432,7 @@ describe('ProjectsTab', () => {
           },
         },
         title: 'Cannot delete project "Alpha"',
-        message:
-          "This project includes workflows with Script steps, but your assigned policies don't allow you to write them.",
+        message: "One or more workflows contain step types that your assigned policies don't allow you to edit.",
       },
     ])('shows the error alert on delete failure: $title', async ({ error, title, message }) => {
       const user = userEvent.setup()
@@ -468,7 +467,7 @@ describe('ProjectsTab', () => {
         expect(screen.queryByText('Delete project?')).not.toBeInTheDocument()
       })
       expect(screen.getByText(title)).toBeInTheDocument()
-      expect(screen.getByText(message)).toBeInTheDocument()
+      expect(screen.getByText(message, { exact: false })).toBeInTheDocument()
     })
 
     it('closes delete dialog when Cancel button is clicked', async () => {

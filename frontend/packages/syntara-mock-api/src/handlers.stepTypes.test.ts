@@ -70,7 +70,7 @@ describe('GET /api/v1/step_types', () => {
         const entries = (await response.json()) as StepTypePermission[]
         const script = entries.find((entry) => entry.kind === 'script_bash')
         expect(script?.can_write).toBe(false)
-        expect(script?.blocked_by).toEqual({ kind: 'script_bash', label: 'Bash script', is_project_scoped: false })
+        expect(script?.blocked_by).toEqual({ kind: 'script_bash', label: 'Bash Script', is_project_scoped: false })
       }
     } finally {
       writeDeniedStepTypes.length = 0
@@ -84,12 +84,15 @@ describe('GET /api/v1/step_types', () => {
       const blocked = (await (await listStepTypes(`project_id=${FIRST_PROJECT_ID}`)).json()) as StepTypePermission[]
       expect(blocked.find((entry) => entry.kind === 'script_bash')?.blocked_by).toEqual({
         kind: 'script_bash',
-        label: 'Bash script',
+        label: 'Bash Script',
         is_project_scoped: true,
       })
 
       const elsewhere = (await (await listStepTypes(`project_id=${SECOND_PROJECT_ID}`)).json()) as StepTypePermission[]
-      expect(elsewhere.find((entry) => entry.kind === 'script_bash')).toMatchObject({ can_write: true, blocked_by: null })
+      expect(elsewhere.find((entry) => entry.kind === 'script_bash')).toMatchObject({
+        can_write: true,
+        blocked_by: null,
+      })
     } finally {
       delete projectWriteDeniedStepTypes['default']
     }

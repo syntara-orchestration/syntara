@@ -109,7 +109,6 @@ def test_node_labels_excludes_parameters() -> None:
     assert node_labels({"type": "script_bash", "parameters": {"code": "secret"}}) == {"kind": "script_bash"}
 
 
-
 def test_step_types_in_definitions_are_sorted_distinct_and_include_triggers() -> None:
     assert step_types_in_definitions(
         [

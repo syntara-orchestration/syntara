@@ -1,4 +1,4 @@
-"""Deny policy validation keeps recovery actions available (AAP-74620)."""
+"""Deny policy validation keeps recovery actions available."""
 
 from typing import Any
 

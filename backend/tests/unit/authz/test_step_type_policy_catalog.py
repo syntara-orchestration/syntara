@@ -81,7 +81,7 @@ def test_catalog_denies_only_the_matching_kind_and_project(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "name", ["step_type:write:any", "step_type:write:any:deny:script", "step_type:write:project:deny:script"]
+    "name", ["step_type:write:any", "step_type:write:any:deny:script_bash", "step_type:write:project:deny:script_bash"]
 )
 async def test_builtin_step_policy_can_be_read_but_not_modified(name: str) -> None:
     """Step policies use the existing UUID lookup, filtering, and builtin protection."""

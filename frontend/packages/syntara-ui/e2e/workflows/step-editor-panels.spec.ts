@@ -338,7 +338,7 @@ test.describe('Step editor panels', () => {
     // Verify the schema preview appears (not the empty state)
     await expect(app.getByRole('heading', { name: 'Input', exact: true })).toBeVisible({ timeout: 10_000 })
 
-    // The schema preview shows expected output fields for the "script" node type
+    // The schema preview shows expected output fields for the "script_python" node type
     // These come from the generated node-output-schemas.ts, not from execution data
     const schemaPreview = app.getByRole('tree', { name: 'Schema preview' })
     await expect(schemaPreview).toBeVisible({ timeout: 10_000 })

@@ -61,7 +61,7 @@ import {
 
 const isRealBackend = isSkipWebServerForPlaywrightTests()
 
-const DENY_SCRIPT_IN_PROJECT = 'step_type:write:project:deny:script'
+const DENY_SCRIPT_IN_PROJECT = 'step_type:write:project:deny:script_bash'
 const PROJECT_DENIAL_MESSAGE = "Your assigned policies don't allow you to write one or more steps in this project."
 const IMPORT_DENIAL_MESSAGE =
   "This workflow includes one or more steps that your assigned policies don't allow you to write."
@@ -75,7 +75,7 @@ type StepDef = { id: string; type: string; name: string; parameters: Record<stri
 const MANUAL_TRIGGER: StepDef = { id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }
 
 function scriptStep(name: string): StepDef {
-  return { id: 'script_1', type: 'script', name, parameters: { language: 'python', code: 'print("hello")' } }
+  return { id: 'script_1', type: 'script_bash', name, parameters: { code: 'echo hello' } }
 }
 
 function waitStep(name: string): StepDef {
@@ -147,7 +147,7 @@ async function createWorkflow(
       name,
       project_id: projectId,
       workflow_definition: {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name,
         triggers: [MANUAL_TRIGGER],
         nodes: [step],
@@ -231,7 +231,7 @@ function writeScriptImportFile(name: string): string {
   writeFileSync(
     filePath,
     JSON.stringify({
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name,
       triggers: [MANUAL_TRIGGER],
       nodes: [scriptStep('Imported script')],
@@ -304,14 +304,14 @@ test.describe('Step type deny with a real project role', () => {
       const actionList = addStepPanel(page)
       const restApi = actionList.getByRole('button', { name: 'REST API', exact: true })
       await expect(restApi).not.toHaveAttribute('aria-disabled', 'true')
-      await expect(actionList.getByRole('button', { name: 'Script', exact: true })).toHaveCount(0)
+      await expect(actionList.getByRole('button', { name: 'Bash Script', exact: true })).toHaveCount(0)
       await expect(actionList.getByText(hiddenCountText, { exact: true })).toBeVisible()
 
       // The switch's toggle track covers its input, so click the label as a user would.
       await actionList.getByText('Show restricted steps', { exact: true }).click()
       await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toBeChecked()
       await expect(actionList.getByText(hiddenCountText, { exact: true })).toHaveCount(0)
-      const script = actionList.getByRole('button', { name: 'Script', exact: true })
+      const script = actionList.getByRole('button', { name: 'Bash Script', exact: true })
       await expect(script).toHaveAttribute('aria-disabled', 'true')
       await expect(script.getByTestId('step-type-lock-icon')).toBeVisible()
       await script.hover()
@@ -436,7 +436,7 @@ test.describe('Step type deny with a real project role', () => {
       await expect(palette.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
       await palette.getByRole('button', { name: 'Action', exact: true }).click()
       const actionList = addStepPanel(page)
-      const script = actionList.getByRole('button', { name: 'Script', exact: true })
+      const script = actionList.getByRole('button', { name: 'Bash Script', exact: true })
       await expect(script).toBeVisible()
       await expect(script).not.toHaveAttribute('aria-disabled', 'true')
       await expect(actionList.getByRole('switch', { name: 'Show restricted steps' })).toHaveCount(0)
@@ -445,9 +445,9 @@ test.describe('Step type deny with a real project role', () => {
       await openWorkflowInBuilder(page, scriptInB.name, scriptInB.id)
       const panel = await clickAddConnectedStep(page)
       await panel.getByRole('button', { name: 'Action', exact: true }).click()
-      await addStepPanel(page).getByRole('button', { name: 'Script', exact: true }).click()
+      await addStepPanel(page).getByRole('button', { name: 'Bash Script', exact: true }).click()
       await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Author script')
-      await fillCodeEditor(page, { value: 'print("author")' })
+      await fillCodeEditor(page, { value: 'echo author' })
       await page.getByRole('button', { name: 'Create', exact: true }).click()
       await closeStepEditorPanel(page)
       await expectCanvasStepTitleVisible(page, 'Author script')
@@ -572,7 +572,7 @@ test.describe('Step type deny with a real project role', () => {
         })
         const role = await createRoleViaApi(app, {
           name: buildUniqueName('no-scripts-anywhere'),
-          policies: ['step_type:write:any:deny:script'],
+          policies: ['step_type:write:any:deny:script_bash'],
         })
         if (!role) throw new Error('System deny role was not created')
         created.systemRole = { id: role.id }
