@@ -32,6 +32,10 @@ export function workflowStepTypeWriteDeniedMessage(isProjectScoped = false, work
   return `${subject} contains step types that your assigned policies don't allow you to edit${stepTypeProjectQualifier(isProjectScoped)}.`
 }
 
+export function stepTypesReadOnlyAnnouncement(isProjectScoped = false): string {
+  return `Editing is unavailable. This workflow is read-only because it contains step types that your assigned policies don't allow you to edit${stepTypeProjectQualifier(isProjectScoped)}.`
+}
+
 export function areStepTypeDenialsProjectScoped(
   denials: ReadonlyArray<{ is_project_scoped?: boolean } | undefined | null>
 ): boolean {
