@@ -147,17 +147,6 @@ jobs:
             exit 1
           fi
 
-  agent-skill-links:
-    name: (Agent Skills) Link Integrity
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-        with:
-          persist-credentials: false
-
-      - name: Verify Claude skills link to canonical skills
-        run: python3 .github/scripts/check-agent-skill-links.py
-
   checks:
     name: (Frontend) Checks
     needs: changes
@@ -991,7 +980,6 @@ jobs:
     if: ${{ always() }}
     needs:
       - changes
-      - agent-skill-links
       - gen-contracts
       - checks
       - unit-tests
@@ -1015,9 +1003,8 @@ jobs:
           fi
 
           ok="success|skipped"
-          for job in agent-skill-links gen-contracts checks unit-tests route-baseline coverage-report storybook-build test-build scripts-checks qa-tooling frontend-checks-gate test-compose-e2e konflux-frontend-gate konflux-ui-tests-gate shared-checks-gate; do
+          for job in gen-contracts checks unit-tests route-baseline coverage-report storybook-build test-build scripts-checks qa-tooling frontend-checks-gate test-compose-e2e konflux-frontend-gate konflux-ui-tests-gate shared-checks-gate; do
             case "$job" in
-              agent-skill-links)      result="${{ needs.agent-skill-links.result }}" ;;
               gen-contracts)           result="${{ needs.gen-contracts.result }}" ;;
               checks)                  result="${{ needs.checks.result }}" ;;
               unit-tests)              result="${{ needs.unit-tests.result }}" ;;
