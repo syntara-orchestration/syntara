@@ -7,7 +7,12 @@ from uuid import UUID
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.authz.engine import AuthzRequest, authorize
+from syntara.authz.evaluator import AuthzEvaluator
+from syntara.authz.exceptions import AuthorizationDeniedError
+from syntara.authz.models.project import Project
 from syntara.core.exceptions import SafeValueError
+from syntara.core.models import User
 from syntara.integrations.models.integration import (
     Integration,
     IntegrationProjectAssignment,
@@ -15,9 +20,9 @@ from syntara.integrations.models.integration import (
     IntegrationType,
 )
 from syntara.integrations.models.llm_model import LLMModel
-from syntara.service_accounts.models.service_account import ServiceAccount
+from syntara.service_accounts.models.service_account import ServiceAccount, available_for_project
 from syntara.tool_manager.models.tool import Tool
-from syntara.workflow_core.models import NodeType
+from syntara.workflow_core.models import NodeType, iter_workflow_triggers
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 
 _AAP_NODE_TYPES: frozenset[str] = frozenset({NodeType.AAP_JOB_TEMPLATE, NodeType.AAP_WORKFLOW_JOB_TEMPLATE})
@@ -290,58 +295,82 @@ async def _clean_unavailable_tool_selections(
     return findings
 
 
-def _extract_webhook_authorized_service_account_ids(workflow_definition: dict[str, Any]) -> set[UUID]:
-    """Return service account UUIDs referenced on webhook-style trigger nodes."""
-    sa_ids: set[UUID] = set()
-    for trigger in workflow_definition.get("triggers", []):
-        if trigger.get("type") not in _WEBHOOK_STYLE_TRIGGER_TYPES:
-            continue
-        params = trigger.get("parameters") or {}
-        for raw in params.get("authorized_service_account_ids") or []:
-            if _is_valid_uuid(str(raw)):
-                sa_ids.add(UUID(str(raw)))
-    return sa_ids
+def _trigger_account_bindings(definition: dict[str, Any]) -> set[tuple[str, str, UUID]]:
+    bindings: set[tuple[str, str, UUID]] = set()
+    for trigger in iter_workflow_triggers(definition):
+        if trigger.get("type") in _WEBHOOK_STYLE_TRIGGER_TYPES:
+            # Malformed shapes are reported as schema violations by the definition
+            # validator; this pass must not turn them into a server error.
+            params = trigger.get("parameters")
+            if not isinstance(params, dict):
+                continue
+            raw_ids = params.get("authorized_service_account_ids")
+            if not isinstance(raw_ids, list):
+                continue
+            for raw in raw_ids:
+                if _is_valid_uuid(str(raw)):
+                    bindings.add((trigger["type"], str(trigger.get("id")), UUID(str(raw))))
+    return bindings
 
 
-async def _sanitize_webhook_service_accounts(
-    session: AsyncSession,
-    workflow_definition: dict[str, Any],
-    project_id: UUID,
-) -> list[ValidationFinding]:
-    """Remove webhook SA IDs missing from the target project during import.
-
-    Mutates ``authorized_service_account_ids`` in place so stored definitions
-    do not keep phantom UUIDs that would satisfy schema ``minItems: 1`` on
-    Verify. Remaining IDs (if any) stay; an empty list is left when none are
-    valid in the project.
-    """
-    sa_ids = _extract_webhook_authorized_service_account_ids(workflow_definition)
-    if not sa_ids:
-        return []
-
-    result = await session.execute(
-        select(ServiceAccount.id).where(
-            col(ServiceAccount.id).in_(sa_ids),
-            ServiceAccount.project_id == project_id,
-        )
+async def _eligible_new_accounts(
+    session: AsyncSession, account_ids: set[UUID], project_id: UUID, user: User | None, evaluator: AuthzEvaluator | None
+) -> set[UUID]:
+    if not account_ids:
+        return set()
+    accounts = await session.exec(
+        select(ServiceAccount, Project.name)
+        .outerjoin(Project, col(Project.id) == col(ServiceAccount.project_id))
+        .where(col(ServiceAccount.id).in_(account_ids), available_for_project(project_id))
     )
-    found_uuids = set(result.scalars().all())
+    readable = set()
+    for account, project_name in accounts.all():
+        # Newly binding a service account as a trigger caller grants its
+        # credential holder invocation access, so every binding (project-owned
+        # or global) requires service_account:read on the account.
+        if user is None or evaluator is None:
+            msg = "Cannot verify service account read permission"
+            raise AuthorizationDeniedError(msg)
+        decision = await authorize(
+            session,
+            evaluator,
+            AuthzRequest(
+                user_id=user.id,
+                user_labels=user.labels,
+                user_metadata=user.authz_metadata,
+                resource_type="service_account",
+                action="read",
+                resource_id=str(account.id),
+                resource_labels=account.labels,
+                resource_project=project_name or "",
+            ),
+        )
+        if decision.allowed:
+            readable.add(account.id)
+    return readable
 
+
+def _sanitize_webhook_service_accounts(
+    workflow_definition: dict[str, Any], readable_ids: set[UUID]
+) -> list[ValidationFinding]:
+    """Remove unavailable or unreadable bindings and report the affected triggers."""
     findings: list[ValidationFinding] = []
-    for trigger in workflow_definition.get("triggers", []):
+    for trigger in iter_workflow_triggers(workflow_definition):
         if trigger.get("type") not in _WEBHOOK_STYLE_TRIGGER_TYPES:
             continue
         params = trigger.get("parameters")
         if not isinstance(params, dict):
             continue
-        raw_ids = params.get("authorized_service_account_ids") or []
+        raw_ids = params.get("authorized_service_account_ids")
+        if not isinstance(raw_ids, list):
+            continue
         kept: list[str] = []
         for raw in raw_ids:
             raw_str = str(raw)
             if not _is_valid_uuid(raw_str):
                 continue
             uid = UUID(raw_str)
-            if uid in found_uuids:
+            if uid in readable_ids:
                 kept.append(str(uid))
         removed_count = len(raw_ids) - len(kept)
         if not removed_count and kept == raw_ids:
@@ -353,8 +382,8 @@ async def _sanitize_webhook_service_accounts(
                     severity=ValidationSeverity.warning,
                     category=ValidationCategory.invalid_reference,
                     message=(
-                        f"{removed_count} authorized service account(s) are not available in this project "
-                        "and were removed during import"
+                        f"{removed_count} authorized service account(s) were removed during import because "
+                        "they are unavailable for this workflow or you do not have permission to read them"
                     ),
                     node_id=trigger.get("id"),
                 )
@@ -376,12 +405,37 @@ async def _extract_tool_parent_integration_ids(
     return {iid for iid in result.scalars().all() if iid is not None}
 
 
+async def validate_workflow_service_accounts(
+    session: AsyncSession,
+    workflow_definition: dict[str, Any],
+    project_id: UUID,
+    user: User | None,
+    evaluator: AuthzEvaluator | None,
+    *,
+    previous_definition: dict[str, Any] | None = None,
+    is_import: bool = False,
+) -> list[ValidationFinding]:
+    """Check newly bound identities per trigger and preserve unchanged selections."""
+    new_bindings = _trigger_account_bindings(workflow_definition) - _trigger_account_bindings(previous_definition or {})
+    new_ids = {uid for _, _, uid in new_bindings}
+    readable_ids = await _eligible_new_accounts(session, new_ids, project_id, user, evaluator)
+    if is_import:
+        return _sanitize_webhook_service_accounts(workflow_definition, readable_ids)
+    if new_ids - readable_ids:
+        msg = "One or more service accounts are unavailable for this workflow"
+        raise AuthorizationDeniedError(msg)
+    return []
+
+
 async def validate_workflow_references(
     session: AsyncSession,
     workflow_definition: dict[str, Any],
     project_id: UUID,
     *,
     is_import: bool = False,
+    user: User | None = None,
+    evaluator: AuthzEvaluator | None = None,
+    previous_definition: dict[str, Any] | None = None,
 ) -> list[ValidationFinding]:
     """Validate all external references in a workflow definition.
 
@@ -406,7 +460,13 @@ async def validate_workflow_references(
     )
     await _validate_integration_types(session, workflow_definition)
     tool_findings = await _clean_unavailable_tool_selections(session, workflow_definition)
-    sa_findings: list[ValidationFinding] = []
-    if is_import:
-        sa_findings = await _sanitize_webhook_service_accounts(session, workflow_definition, project_id)
+    sa_findings = await validate_workflow_service_accounts(
+        session,
+        workflow_definition,
+        project_id,
+        user,
+        evaluator,
+        previous_definition=previous_definition,
+        is_import=is_import,
+    )
     return model_findings + tool_findings + sa_findings

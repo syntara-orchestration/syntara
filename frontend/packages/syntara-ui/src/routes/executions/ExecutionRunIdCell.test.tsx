@@ -1,11 +1,7 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { ExecutionRunIdCell } from './ExecutionRunIdCell'
-
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({ to, children }: { to: string; children: React.ReactNode }) => <a href={to}>{children}</a>,
-}))
 
 describe('ExecutionRunIdCell', () => {
   it('renders the execution id as a link to its detail page', () => {
