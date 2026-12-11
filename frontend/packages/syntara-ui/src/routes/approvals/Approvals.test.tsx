@@ -144,10 +144,12 @@ vi.mock('../../hooks/routing/useSearchParams', () => ({
 // which requires a router context. Stub it to a plain <a> so tests don't need a provider.
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
+  const { mockCreateLink } = await import('../../test/setup')
   return {
     ...actual,
     Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) =>
       React.createElement('a', { href: String(to), ...rest }, children),
+    createLink: mockCreateLink,
   }
 })
 

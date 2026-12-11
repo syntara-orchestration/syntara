@@ -39,9 +39,10 @@ vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
   const React = await import('react')
   // Import global setup's router mock
-  const { routerTestState } = await import('../../../test/setup')
+  const { routerTestState, mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
+    createLink: mockCreateLink,
     Link: ({
       to,
       children,

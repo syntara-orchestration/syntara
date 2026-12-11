@@ -284,6 +284,25 @@ describe('Integrations Component', () => {
       // Body shows the Error message; scope to the error state container
       expect(within(errorElement).getByText('Failed to load integrations')).toBeInTheDocument()
     })
+
+    it('calls refetch when retry is clicked in the error state', async () => {
+      const user = userEvent.setup()
+      const mockRefetch = vi.fn()
+      const mockError = { status: 500, title: 'Internal Server Error', retryable: true }
+
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: null,
+        isPending: false,
+        isError: true,
+        error: mockError,
+        refetch: mockRefetch,
+      })
+
+      render(<Integrations />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: 'Retry' }))
+      expect(mockRefetch).toHaveBeenCalledOnce()
+    })
   })
 
   describe('Empty State', () => {
@@ -425,6 +444,31 @@ describe('Integrations Component', () => {
       // Each row should have a kebab action menu
       const kebabButtons = screen.getAllByRole('button', { name: /^Actions for /i })
       expect(kebabButtons.length).toBe(3)
+    })
+
+    it('renders Edit integration as a router link in the row kebab', async () => {
+      const user = userEvent.setup()
+      render(<Integrations />, { wrapper })
+
+      const actionButtons = screen.getAllByRole('button', { name: /^Actions for /i })
+      await user.click(actionButtons[0])
+
+      const editOption = await screen.findByRole('menuitem', { name: /edit integration/i })
+      expect(editOption).toHaveAttribute('href', '/configuration/integrations/1/edit')
+      expect(routerTestState.navigate).not.toHaveBeenCalled()
+    })
+
+    it('omits edit href when the user cannot update integrations', async () => {
+      const user = userEvent.setup()
+      mockPermissions.canUpdate = false
+      render(<Integrations />, { wrapper })
+
+      const actionButtons = screen.getAllByRole('button', { name: /^Actions for /i })
+      await user.click(actionButtons[0])
+
+      const editItem = await screen.findByRole('menuitem', { name: /edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
+      expect(editItem).not.toHaveAttribute('href')
     })
 
     it('opens validate dialog when validate action is clicked', async () => {
@@ -1775,6 +1819,44 @@ describe('Integrations Component', () => {
         expect(sw).toBeDisabled()
       })
       expect(screen.getAllByText('Enabled').length).toBeGreaterThan(0)
+    })
+
+    it('disables edit kebab action when canUpdate is false', async () => {
+      mockPermissions.canUpdate = false
+      const user = userEvent.setup()
+      render(<Integrations />, { wrapper })
+
+      const kebab = screen.getAllByRole('button', { name: /Actions for/ })[0]
+      await user.click(kebab)
+
+      const editItem = screen.getByRole('menuitem', { name: /Edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
+    })
+
+    it('aria-disables edit when integration id is missing', async () => {
+      const user = userEvent.setup()
+      vi.mocked(integrationsClient.useQuery).mockReturnValue({
+        data: {
+          resources: [
+            {
+              ...mockIntegrations[0],
+              id: undefined,
+            },
+          ],
+        },
+        isPending: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      })
+
+      render(<Integrations />, { wrapper })
+
+      await user.click(screen.getByRole('button', { name: /Actions for Primary MCP Server/i }))
+
+      const editItem = screen.getByRole('menuitem', { name: /Edit integration/i })
+      expect(editItem).toHaveAttribute('aria-disabled', 'true')
+      expect(editItem).not.toHaveAttribute('href')
     })
 
     it('disables validate kebab action when canUpdate is false', async () => {

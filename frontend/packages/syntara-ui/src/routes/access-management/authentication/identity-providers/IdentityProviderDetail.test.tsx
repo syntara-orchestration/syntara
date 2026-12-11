@@ -45,10 +45,11 @@ function IdentityProviderDetailTestOutlet() {
 
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual<typeof import('@tanstack/react-router')>('@tanstack/react-router')
-  const { MockLink } = await import('../../../../test/setup')
+  const { MockLink, mockCreateLink } = await import('../../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     Outlet: IdentityProviderDetailTestOutlet,
     useParams: vi.fn(() => ({ providerId: VALID_PROVIDER_ID })),
     useNavigate: () => routerTestState.navigate,
