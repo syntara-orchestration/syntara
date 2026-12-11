@@ -416,6 +416,7 @@ def test_empty_loop_converges_with_parallel_branch(syntara_api: SyntaraApiRegist
                 {"from": "join", "to": "final_step"},
             ],
         },
+        timeout=CONVERGE_GRAPH_POLL_TIMEOUT,
     )
 
     assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"
@@ -488,6 +489,7 @@ def test_loop_body_failure_blocks_converge(syntara_api: SyntaraApiRegistry):
                 {"from": "join", "to": "final_step"},
             ],
         },
+        timeout=CONVERGE_GRAPH_POLL_TIMEOUT,
     )
 
     assert result.status == ExecutionStatus.FAILED, f"Expected FAILED, got: {result.status}"
@@ -547,6 +549,7 @@ def test_parallel_paths_with_converge(syntara_api: SyntaraApiRegistry):
                 {"from": "join", "to": "final_step"},
             ],
         },
+        timeout=CONVERGE_GRAPH_POLL_TIMEOUT,
     )
 
     assert result.status == ExecutionStatus.COMPLETED, f"Failed: {result.error_details}"

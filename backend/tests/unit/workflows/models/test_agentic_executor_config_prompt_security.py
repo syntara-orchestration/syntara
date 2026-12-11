@@ -12,6 +12,10 @@ from pydantic import ValidationError
 from syntara.workflow_core.models import (
     AgenticExecutorParameters,
 )
+from tests.fixtures.agentic_executor_parameters import (
+    AGENTIC_TEST_CREDENTIAL_ID,
+    make_agentic_executor_parameters,
+)
 
 
 class TestPromptLengthValidation:
@@ -25,18 +29,18 @@ class TestPromptLengthValidation:
     def test_prompt_at_100k_accepted(self) -> None:
         """100KB prompt is accepted by the Pydantic model."""
         prompt = "a" * 100000
-        config = AgenticExecutorParameters(prompt=prompt)
+        config = make_agentic_executor_parameters(prompt=prompt)
         assert config.prompt == prompt
 
     def test_prompt_over_100k_accepted_by_model(self) -> None:
         """Prompts over 100KB are accepted by Pydantic — length check is in the activity."""
         prompt = "a" * 200000
-        config = AgenticExecutorParameters(prompt=prompt)
+        config = make_agentic_executor_parameters(prompt=prompt)
         assert config.prompt == prompt
 
     def test_prompt_well_under_max_length_accepted(self) -> None:
         """A short prompt should be accepted without issue."""
-        config = AgenticExecutorParameters(prompt="Summarize this document")
+        config = make_agentic_executor_parameters(prompt="Summarize this document")
         assert config.prompt == "Summarize this document"
 
 
@@ -47,7 +51,7 @@ class TestPromptNullByteDetection:
         """Prompt containing a null byte should raise ValidationError."""
         prompt = "Hello\0World"
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(prompt=prompt)
+            make_agentic_executor_parameters(prompt=prompt)
 
         errors = exc_info.value.errors()
         assert len(errors) == 1
@@ -57,29 +61,29 @@ class TestPromptNullByteDetection:
         """Prompt starting with a null byte should be rejected."""
         prompt = "\0Some prompt text"
         with pytest.raises(ValidationError):
-            AgenticExecutorParameters(prompt=prompt)
+            make_agentic_executor_parameters(prompt=prompt)
 
     def test_prompt_with_null_byte_at_end_rejected(self) -> None:
         """Prompt ending with a null byte should be rejected."""
         prompt = "Some prompt text\0"
         with pytest.raises(ValidationError):
-            AgenticExecutorParameters(prompt=prompt)
+            make_agentic_executor_parameters(prompt=prompt)
 
     def test_prompt_with_multiple_null_bytes_rejected(self) -> None:
         """Prompt with multiple null bytes should be rejected."""
         prompt = "Hello\0World\0Again"
         with pytest.raises(ValidationError):
-            AgenticExecutorParameters(prompt=prompt)
+            make_agentic_executor_parameters(prompt=prompt)
 
     def test_prompt_without_null_bytes_accepted(self) -> None:
         """Normal prompt without null bytes should be accepted."""
-        config = AgenticExecutorParameters(prompt="Normal prompt with unicode: àéîõü")
+        config = make_agentic_executor_parameters(prompt="Normal prompt with unicode: àéîõü")
         assert "àéîõü" in config.prompt
 
     def test_prompt_with_other_special_chars_accepted(self) -> None:
         """Prompt with tabs, newlines, and other whitespace should be accepted."""
         prompt = "Line 1\nLine 2\tTabbed\rCarriage return"
-        config = AgenticExecutorParameters(prompt=prompt)
+        config = make_agentic_executor_parameters(prompt=prompt)
         assert config.prompt == prompt
 
 
@@ -90,12 +94,12 @@ class TestPromptValidationPriority:
         """Null bytes should fail validation regardless of prompt length."""
         prompt = "a" * 200000 + "\0"
         with pytest.raises(ValidationError):
-            AgenticExecutorParameters(prompt=prompt)
+            make_agentic_executor_parameters(prompt=prompt)
 
     def test_empty_string_prompt_accepted_by_security_validator(self) -> None:
         """Empty string passes security validation (no length issue, no null bytes)."""
         # The security validator itself doesn't reject empty strings
-        config = AgenticExecutorParameters(prompt="")
+        config = make_agentic_executor_parameters(prompt="")
         assert config.prompt == ""
 
 
@@ -136,13 +140,17 @@ class TestAgenticExecutorParametersPromptValidatorIntegration:
 
     def test_long_prompt_accepted_via_model_validate(self) -> None:
         """Long prompts pass Pydantic validation — length check is in the activity."""
-        config = AgenticExecutorParameters.model_validate({"timeout": 300, "prompt": "x" * 200000})
+        config = AgenticExecutorParameters.model_validate(
+            {"timeout": 300, "prompt": "x" * 200000, "credential_id": AGENTIC_TEST_CREDENTIAL_ID}
+        )
         assert len(config.prompt) == 200000
 
     def test_null_byte_validation_via_model_validate(self) -> None:
         """Null byte detection fires when using model_validate (dict input)."""
         with pytest.raises(ValidationError):
-            AgenticExecutorParameters.model_validate({"timeout": 300, "prompt": "hello\0world"})
+            AgenticExecutorParameters.model_validate(
+                {"timeout": 300, "prompt": "hello\0world", "credential_id": AGENTIC_TEST_CREDENTIAL_ID}
+            )
 
     def test_valid_prompt_with_all_fields_via_model_validate(self) -> None:
         """Full config with valid prompt passes validation through model_validate."""
@@ -151,6 +159,7 @@ class TestAgenticExecutorParametersPromptValidatorIntegration:
                 "prompt": "Analyze the following data",
                 "agent": "analyzer",
                 "timeout": 120,
+                "credential_id": AGENTIC_TEST_CREDENTIAL_ID,
                 "file_ids": ["550e8400-e29b-41d4-a716-446655440000"],
             }
         )

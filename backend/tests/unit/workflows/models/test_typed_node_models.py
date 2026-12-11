@@ -224,7 +224,14 @@ class TestWorkflowNodeDiscriminatedUnion:
     def test_agentic_node(self) -> None:
         wf = self._make_workflow(
             [
-                {"id": "n1", "type": "agentic", "parameters": {"prompt": "do something"}},
+                {
+                    "id": "n1",
+                    "type": "agentic",
+                    "parameters": {
+                        "prompt": "do something",
+                        "credential_id": "550e8400-e29b-41d4-a716-446655440000",
+                    },
+                },
             ]
         )
         assert type(wf.nodes[0]).__name__ == "AgenticNode"
@@ -365,7 +372,14 @@ class TestRoundTrip:
     _NODE_FIXTURES: ClassVar[list[dict[str, Any]]] = [
         {"id": "n1", "type": "script_bash", "name": "S", "parameters": {"code": "echo"}},
         {"id": "n2", "type": "http_request", "parameters": {"method": "GET", "url": "http://x.com"}},
-        {"id": "n3", "type": "agentic", "parameters": {"prompt": "do"}},
+        {
+            "id": "n3",
+            "type": "agentic",
+            "parameters": {
+                "prompt": "do",
+                "credential_id": "550e8400-e29b-41d4-a716-446655440000",
+            },
+        },
         {"id": "n4", "type": "condition", "parameters": {"condition": "1==1"}},
         {
             "id": "n5",

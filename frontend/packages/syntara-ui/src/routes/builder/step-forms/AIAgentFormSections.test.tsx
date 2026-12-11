@@ -120,7 +120,7 @@ describe('AIAgentFormSections', () => {
     expect(screen.getByTestId('model-value')).toHaveTextContent('model-2')
   })
 
-  it('hides the Credential field until a model is selected', async () => {
+  it('shows the Credential field with helper text until a model is selected', async () => {
     const user = userEvent.setup()
     render(
       <FormWrapper>
@@ -128,15 +128,15 @@ describe('AIAgentFormSections', () => {
       </FormWrapper>
     )
 
-    expect(screen.queryByText('Credential')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Credential').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Select a model to configure the LLM credential/)).toBeInTheDocument()
     expect(screen.queryByTestId('selected-credential')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Select model' }))
-    expect(screen.getAllByText('Credential').length).toBeGreaterThan(0)
     expect(screen.getByTestId('selected-credential')).toBeInTheDocument()
   })
 
-  it('hides the Credential field again when the model is cleared', async () => {
+  it('shows helper text again when the model is cleared', async () => {
     const user = userEvent.setup()
     render(
       <FormWrapper defaultValues={{ llm_model_id: 'model-1', credential_id: 'cred-1' }}>
@@ -144,11 +144,10 @@ describe('AIAgentFormSections', () => {
       </FormWrapper>
     )
 
-    expect(screen.getAllByText('Credential').length).toBeGreaterThan(0)
     expect(screen.getByTestId('selected-credential')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Clear model' }))
-    expect(screen.queryByText('Credential')).not.toBeInTheDocument()
+    expect(screen.getByText(/Select a model to configure the LLM credential/)).toBeInTheDocument()
     expect(screen.queryByTestId('selected-credential')).not.toBeInTheDocument()
   })
 

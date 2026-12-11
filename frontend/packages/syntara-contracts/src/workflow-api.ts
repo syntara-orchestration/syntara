@@ -1770,7 +1770,7 @@ export interface components {
        * Credential Id
        * @description Syntara credential UUID for LLM provider authentication
        */
-      credential_id?: string | null
+      credential_id: string
       /**
        * Credential Bindings
        * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
