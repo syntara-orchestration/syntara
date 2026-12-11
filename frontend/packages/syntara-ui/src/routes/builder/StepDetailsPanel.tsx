@@ -49,6 +49,14 @@ import { buildPanelMenuActions } from './utils/panelMenuActions'
 import { resolveIconForStep, resolveIconForType } from './utils/stepIcons'
 import { getDefaultStepBaseName, getStepDisplayName } from './utils/stepNaming'
 
+function resolveEditPanelHeadingText(node: Node<NodeType['data']> | undefined): string | undefined {
+  if (!node) {
+    return undefined
+  }
+  const rawName = typeof node.data.name === 'string' ? node.data.name : node.id
+  return getStepDisplayName(rawName)
+}
+
 /**
  * IMPORTANT: When adding a new step type, ensure the corresponding StepDetails component
  * calls onClose() after successfully updating the step. This ensures the side panel
@@ -302,6 +310,7 @@ type StepDetailsPanelProps = {
   workflowMetadata?: WorkflowMetadata
   onRunStep?: () => void
   readOnly?: boolean
+  readOnlyReason?: 'version' | 'permission'
   onStepAdded?: () => void
 }
 
@@ -330,6 +339,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
     onAddStep,
     onRunStep,
     readOnly,
+    readOnlyReason,
     onStepAdded,
   } = props
   const { showError } = useAlerts()
@@ -497,6 +507,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
         Run step
       </Button>
     ) : undefined
+  const panelHeadingText = mode === 'edit' ? resolveEditPanelHeadingText(node) : undefined
 
   return (
     <StepEditorLayout
@@ -519,7 +530,9 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
       workflowMetadata={props.workflowMetadata}
       tabBarAction={tabBarAction}
       readOnly={readOnly}
+      readOnlyReason={readOnlyReason}
       mode={mode}
+      panelHeadingText={panelHeadingText}
     />
   )
 }

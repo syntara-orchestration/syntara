@@ -1,7 +1,7 @@
-import { Alert, Button, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
+import { Alert, Button, Flex, FlexItem, Stack, StackItem, Title } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import type { Node } from '@xyflow/react'
-import type { ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 import { SynPanel } from '../../components/layout/SynPanel'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
@@ -28,6 +28,95 @@ function DocumentationButton({ href }: Readonly<{ href: string }>) {
   )
 }
 
+function resolveCloseAriaLabel(mode: 'add' | 'edit', readOnly: boolean | undefined): string {
+  if (readOnly) {
+    return 'Close step editor'
+  }
+  if (mode === 'add') {
+    return 'Cancel step creation'
+  }
+  return 'Cancel without saving'
+}
+
+function resolvePanelLabel(panelHeadingText: string | undefined, mode: 'add' | 'edit'): string {
+  if (panelHeadingText && mode === 'edit') {
+    return `Step settings: ${panelHeadingText}`
+  }
+  return 'Workflow step settings'
+}
+
+type StepEditorToolbarProps = Readonly<{
+  closeAriaLabel: string
+  docLink?: string
+  formId?: string
+  headerActions?: ReactNode
+  mode: 'add' | 'edit'
+  onClose?: () => void
+  readOnly?: boolean
+  showClose: boolean
+}>
+
+function StepEditorToolbar({
+  closeAriaLabel,
+  docLink,
+  formId,
+  headerActions,
+  mode,
+  onClose,
+  readOnly,
+  showClose,
+}: StepEditorToolbarProps) {
+  const handleUpdateClick = () => {
+    if (formId) {
+      const element = document.getElementById(formId)
+      if (element instanceof HTMLFormElement) {
+        element.requestSubmit()
+        return
+      }
+    }
+    onClose?.()
+  }
+
+  return (
+    <Flex
+      justifyContent={{ default: 'justifyContentFlexEnd' }}
+      alignItems={{ default: 'alignItemsCenter' }}
+      gap={{ default: 'gapSm' }}
+    >
+      {docLink ? (
+        <FlexItem>
+          <DocumentationButton href={docLink} />
+        </FlexItem>
+      ) : null}
+      {headerActions && !readOnly && <FlexItem>{headerActions}</FlexItem>}
+      {showClose && (
+        <>
+          <FlexItem>
+            <Button
+              variant={readOnly ? 'secondary' : 'link'}
+              size={readOnly ? 'sm' : undefined}
+              onClick={() => {
+                onClose?.()
+              }}
+              aria-label={closeAriaLabel}
+              type="button"
+            >
+              {readOnly ? 'Close' : 'Cancel'}
+            </Button>
+          </FlexItem>
+          {!readOnly && (
+            <FlexItem>
+              <Button variant="secondary" size="sm" onClick={handleUpdateClick} type="button">
+                {mode === 'add' ? 'Create' : 'Update'}
+              </Button>
+            </FlexItem>
+          )}
+        </>
+      )}
+    </Flex>
+  )
+}
+
 type StepEditorLayoutProps = {
   parametersContent: ReactNode
   headerContent?: ReactNode
@@ -49,7 +138,9 @@ type StepEditorLayoutProps = {
   workflowMetadata?: WorkflowMetadata
   tabBarAction?: ReactNode
   readOnly?: boolean
+  readOnlyReason?: 'version' | 'permission'
   mode?: 'add' | 'edit'
+  panelHeadingText?: string
 }
 
 export function StepEditorLayout({
@@ -73,19 +164,37 @@ export function StepEditorLayout({
   workflowMetadata,
   tabBarAction,
   readOnly,
+  readOnlyReason,
   mode = 'edit',
+  panelHeadingText,
 }: StepEditorLayoutProps) {
   const { inputData, outputData } = useStepExecutionData(nodeId ?? '', executionId, workflowId)
-  let closeAriaLabel = 'Cancel without saving'
-  if (readOnly) closeAriaLabel = 'Close step editor'
-  else if (mode === 'add') closeAriaLabel = 'Cancel step creation'
+  const headingId = useId()
+  const closeAriaLabel = resolveCloseAriaLabel(mode, readOnly)
+  const panelLabel = resolvePanelLabel(panelHeadingText, mode)
+  const hasVisibleHeading = Boolean(panelHeadingText && headerContent)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) {
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      panel.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [mode, nodeId])
 
   return (
     <SynPanel
+      ref={panelRef}
+      data-testid="step-editor-panel"
       hasNoPadding
       isFullHeight
       isGlass={false}
       opaqueFloatingFill
+      tabIndex={-1}
       style={{
         height: '100%',
         maxHeight: '100%',
@@ -111,66 +220,33 @@ export function StepEditorLayout({
                     {headerIcon}
                   </FlexItem>
                 )}
-                {headerContent && <FlexItem>{headerContent}</FlexItem>}
+                {panelHeadingText && !headerContent ? (
+                  <FlexItem>
+                    <Title headingLevel="h2" id={headingId} className="pf-v6-u-screen-reader">
+                      {panelLabel}
+                    </Title>
+                  </FlexItem>
+                ) : null}
+                {headerContent ? (
+                  <FlexItem id={hasVisibleHeading ? headingId : undefined}>{headerContent}</FlexItem>
+                ) : null}
               </Flex>
             </FlexItem>
             <FlexItem>
-              <Flex
-                justifyContent={{ default: 'justifyContentFlexEnd' }}
-                alignItems={{ default: 'alignItemsCenter' }}
-                gap={{ default: 'gapSm' }}
-              >
-                {docLink ? (
-                  <FlexItem>
-                    <DocumentationButton href={docLink} />
-                  </FlexItem>
-                ) : null}
-                {headerActions && !readOnly && <FlexItem>{headerActions}</FlexItem>}
-                {showClose && (
-                  <>
-                    <FlexItem>
-                      <Button
-                        variant={readOnly ? 'secondary' : 'link'}
-                        size={readOnly ? 'sm' : undefined}
-                        onClick={() => {
-                          onClose?.()
-                        }}
-                        aria-label={closeAriaLabel}
-                        type="button"
-                      >
-                        {readOnly ? 'Close' : 'Cancel'}
-                      </Button>
-                    </FlexItem>
-                    {!readOnly && (
-                      <FlexItem>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            if (formId) {
-                              const element = document.getElementById(formId)
-                              if (element instanceof HTMLFormElement) {
-                                element.requestSubmit()
-                              } else {
-                                onClose?.()
-                              }
-                            } else {
-                              onClose?.()
-                            }
-                          }}
-                          type="button"
-                        >
-                          {mode === 'add' ? 'Create' : 'Update'}
-                        </Button>
-                      </FlexItem>
-                    )}
-                  </>
-                )}
-              </Flex>
+              <StepEditorToolbar
+                closeAriaLabel={closeAriaLabel}
+                docLink={docLink}
+                formId={formId}
+                headerActions={headerActions}
+                mode={mode}
+                onClose={onClose}
+                readOnly={readOnly}
+                showClose={showClose}
+              />
             </FlexItem>
           </Flex>
         </StackItem>
-        {readOnly && (
+        {readOnly && readOnlyReason === 'version' && (
           <StackItem style={{ padding: '0 var(--pf-t--global--spacer--sm)' }}>
             <Alert
               variant="info"
