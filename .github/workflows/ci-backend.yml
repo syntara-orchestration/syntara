@@ -3,11 +3,11 @@ name: CI Backend
 
 on:
   pull_request:
-    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*']
+    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', 'fix/week-of-*']
   merge_group:
     branches: [devel, early-access]
   push:
-    branches: [devel, early-access]
+    branches: [devel, early-access, 'fix/week-of-*']
 
 concurrency:
   group: ci-backend-${{ github.head_ref || github.run_id }}
