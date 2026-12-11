@@ -7,17 +7,17 @@ from uuid import UUID
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.workflow_core.models import NodeType, SubWorkflowExecutorParameters
+from syntara.workflow_core.utils.namespace_resolver import TEMPLATE_PATTERN
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.utils.namespace_resolver import TEMPLATE_PATTERN
 from syntara.workflows.validators.workflow_definition import (
     _known_node_output_schema,
     _output_types_compatible,
     _schema_type_at_path,
 )
 from syntara.workflows.validators.workflow_subworkflow_cycles import validate_subworkflow_dependency_cycles
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType, SubWorkflowExecutorParameters
 
 from .template_expressions import extract_element_expressions
 

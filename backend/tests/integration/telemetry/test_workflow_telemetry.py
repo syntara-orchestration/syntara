@@ -219,7 +219,7 @@ class TestEndToEndWorkflowTelemetry:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.activity_execution_state.get_telemetry_registry",
+                "syntara.workflow_runtime.engines.temporal.services.activity_execution_state.get_telemetry_registry",
                 return_value=registry,
             ),
             patch("syntara.telemetry.handlers.workflow_completed.get_telemetry_registry", return_value=registry),

@@ -92,6 +92,7 @@ const ADD_PANEL_TRIGGER_IDS: ReadonlySet<string> = new Set([
   RegistryStepId.TRIGGER_SCHEDULED,
   RegistryStepId.TRIGGER_WEBHOOK,
   RegistryStepId.TRIGGER_EDA,
+  RegistryStepId.TRIGGER_SUBWORKFLOW,
 ])
 
 const ADD_PANEL_LOGIC_IDS: ReadonlySet<string> = new Set([
@@ -108,6 +109,7 @@ const ADD_PANEL_ACTION_IDS: ReadonlySet<string> = new Set([
   RegistryStepId.ACTION_SCRIPT_PYTHON,
   RegistryStepId.ACTION_SCRIPT_BASH,
   RegistryStepId.ACTION_API,
+  RegistryStepId.SUB_WORKFLOW,
 ])
 
 /**

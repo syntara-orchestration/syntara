@@ -18,12 +18,12 @@ from uuid import uuid4
 from temporalio.api.enums.v1 import EventType
 from temporalio.converter import DataConverter
 
+from syntara.workflow_runtime.engines.temporal.codecs.credential_codec import CredentialPayloadCodec
+from syntara.workflow_runtime.engines.temporal.services.activity_execution_sync import ActivityExecutionSyncMixin
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_publisher import ActivitySyncPublisherMixin
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
-from syntara.workflows.workflow_engine.codecs.credential_codec import CredentialPayloadCodec
-from syntara.workflows.workflow_engine.services.activity_execution_sync import ActivityExecutionSyncMixin
-from syntara.workflows.workflow_engine.services.activity_sync_publisher import ActivitySyncPublisherMixin
-from syntara.workflows.workflow_engine.services.activity_sync_service import ActivitySyncService
 
 from .test_activity_sync_service import create_test_metadata
 
@@ -343,7 +343,7 @@ class TestWriterPreserveIo:
 
     def test_preserve_io_leaves_input_output(self) -> None:
         row = self._row_with_io()
-        ActivityExecutionSyncMixin._update_activity_record(row, self._update(), None, None, preserve_io=True)
+        ActivityExecutionSyncMixin._update_activity_record(row, self._update(), None, None, None, preserve_io=True)
         assert row.status == ActivityStatus.RUNNING
         assert row.input_data == {"execution_mode": "reference"}
         assert row.output_data == {"child_execution_id": "child-exec-1"}
@@ -352,14 +352,14 @@ class TestWriterPreserveIo:
         row = self._row_with_io()
         rm = {"child_execution_id": "child-exec-1"}
         ActivityExecutionSyncMixin._update_activity_record(
-            row, self._update(runtime_metadata=rm), None, None, preserve_io=True
+            row, self._update(runtime_metadata=rm), None, None, None, preserve_io=True
         )
         assert row.runtime_metadata == rm
         assert row.output_data == {"child_execution_id": "child-exec-1"}
 
     def test_without_preserve_io_output_is_overwritten(self) -> None:
         row = self._row_with_io()
-        ActivityExecutionSyncMixin._update_activity_record(row, self._update(), None, None)
+        ActivityExecutionSyncMixin._update_activity_record(row, self._update(), None, None, None)
         assert row.output_data is None
 
 
@@ -612,7 +612,7 @@ class TestFinalizerPreservesRuntimeMetadata:
 # result payload), same shapes _persist_parent_node_io wrote; terminal backfill.
 # ---------------------------------------------------------------------------
 
-from syntara.workflows.workflow_engine.services.activity_sync_event_processor import (  # noqa: E402
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_event_processor import (  # noqa: E402
     ActivitySyncEventProcessorMixin,
 )
 

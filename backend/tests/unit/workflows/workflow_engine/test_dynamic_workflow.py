@@ -1783,7 +1783,7 @@ class TestBuildResultStatus:
         wf.resolver.set_namespace("trigger", {})
 
         with patch(
-            "syntara.workflows.workflow_engine.dynamic_workflow.workflow.patched",
+            "syntara.workflow_runtime.engines.temporal.dynamic_workflow.workflow.patched",
             return_value=True,
         ):
             result = wf._build_result("exec-1", include_node_results=False)

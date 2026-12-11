@@ -17,10 +17,6 @@ from temporalio.service import RPCError, RPCStatusCode
 
 from syntara.core.exceptions import SafeValueError
 from syntara.workflow_core.models import ActivityName, NodeType
-from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
-from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
-from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution, ExecutionStatus
-from syntara.workflows.models.workflow import Workflow
 from syntara.workflow_runtime.engines.temporal.activities.internal import register_activity_monitoring
 from syntara.workflow_runtime.engines.temporal.services.activity_execution_sync import ActivityExecutionSyncMixin
 from syntara.workflow_runtime.engines.temporal.services.activity_execution_synchronizer import (
@@ -40,8 +36,10 @@ from syntara.workflow_runtime.engines.utils.timeout_messages import (
     build_timeout_error_message,
     format_timeout_friendly,
 )
+from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
-from syntara.workflows.models.execution import Execution, ExecutionStatus
+from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution, ExecutionStatus
+from syntara.workflows.models.workflow import Workflow
 
 
 def create_test_metadata(
@@ -5772,12 +5770,12 @@ class TestReconcileStaleExecutions:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.activity_execution_state.get_telemetry_registry",
+                "syntara.workflow_runtime.engines.temporal.services.activity_execution_state.get_telemetry_registry",
                 return_value=telemetry_registry,
             ),
             patch.object(service, "_dispatch_audit_event") as dispatch_event,
             patch.object(service, "_publish_snapshot", new_callable=AsyncMock),
-            patch("syntara.workflows.workflow_engine.services.activity_sync_service.logger.info") as log_info,
+            patch("syntara.workflow_runtime.engines.temporal.services.activity_sync_service.logger.info") as log_info,
         ):
             await service.reconcile_stale_executions()
 
@@ -5911,7 +5909,7 @@ class TestReconcileStaleExecutions:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.activity_execution_state.get_telemetry_registry",
+                "syntara.workflow_runtime.engines.temporal.services.activity_execution_state.get_telemetry_registry",
                 return_value=telemetry_registry,
             ),
             patch.object(service, "_dispatch_audit_event") as dispatch_event,
@@ -6053,7 +6051,8 @@ class TestReconcileStaleExecutions:
         mock_handle.describe = AsyncMock(side_effect=RPCError("workflow not found", RPCStatusCode.NOT_FOUND, b""))
         mock_client.get_workflow_handle = Mock(return_value=mock_handle)
 
-        with patch("syntara.workflows.workflow_engine.services.activity_sync_service.logger.warning") as log_warning:
+        _target = "syntara.workflow_runtime.engines.temporal.services.activity_sync_service.logger.warning"
+        with patch(_target) as log_warning:
             outcome = await service._reconcile_single_execution(execution)
 
         assert outcome == "skipped"
@@ -6358,7 +6357,7 @@ class TestReconcileStaleExecutions:
         active_subworkflow.started_at = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
         pending_node = Mock(spec=ActivityExecution)
         pending_node.activity_name = "after_child"
-        pending_node.node_type = NodeType.SCRIPT
+        pending_node.node_type = NodeType.SCRIPT_PYTHON
         pending_node.status = ActivityStatus.PENDING
         pending_node.started_at = None
         execution.activities = [active_subworkflow, pending_node]
@@ -6408,7 +6407,7 @@ class TestReconcileStaleExecutions:
         skipped_activity.started_at = None
         detached_activity = Mock(spec=ActivityExecution)
         detached_activity.activity_name = "slow_branch"
-        detached_activity.node_type = NodeType.SCRIPT
+        detached_activity.node_type = NodeType.SCRIPT_PYTHON
         detached_activity.status = ActivityStatus.RUNNING
         detached_activity.started_at = datetime(2026, 1, 1, 0, 2, tzinfo=UTC)
         execution.activities = [subworkflow_activity, downstream_activity, skipped_activity, detached_activity]
@@ -6460,13 +6459,13 @@ class TestReconcileStaleExecutions:
         parent_completed_at = datetime(2026, 1, 1, 0, 5, tzinfo=UTC)
         detached_activity = Mock(spec=ActivityExecution)
         detached_activity.activity_name = "slow_branch"
-        detached_activity.node_type = NodeType.SCRIPT
+        detached_activity.node_type = NodeType.SCRIPT_PYTHON
         detached_activity.status = ActivityStatus.RUNNING
         detached_activity.started_at = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
         detached_activity.completed_at = None
         not_started_activity = Mock(spec=ActivityExecution)
         not_started_activity.activity_name = "never_started"
-        not_started_activity.node_type = NodeType.SCRIPT
+        not_started_activity.node_type = NodeType.SCRIPT_PYTHON
         not_started_activity.status = ActivityStatus.PENDING
         not_started_activity.started_at = None
         not_started_activity.completed_at = None
@@ -6583,7 +6582,7 @@ class TestReconcileStaleExecutions:
         subworkflow_activity.runtime_metadata = {"child_execution_id": child_execution_id}
         downstream_activity = Mock(spec=ActivityExecution)
         downstream_activity.activity_name = "release_ok"
-        downstream_activity.node_type = NodeType.SCRIPT
+        downstream_activity.node_type = NodeType.SCRIPT_PYTHON
         downstream_activity.status = ActivityStatus.RUNNING
         downstream_activity.started_at = datetime(2026, 1, 1, 0, 4, tzinfo=UTC)
         execution.activities = [subworkflow_activity, downstream_activity]
@@ -6686,7 +6685,7 @@ class TestReconcileStaleExecutions:
 
         with (
             patch(
-                "syntara.workflows.workflow_engine.services.activity_execution_state.get_telemetry_registry",
+                "syntara.workflow_runtime.engines.temporal.services.activity_execution_state.get_telemetry_registry",
                 return_value=telemetry_registry,
             ),
             patch.object(service, "_dispatch_audit_event") as dispatch_event,
@@ -6830,7 +6829,7 @@ class TestReconcileStaleExecutions:
         active_subworkflow.started_at = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
         pending_node = Mock(spec=ActivityExecution)
         pending_node.activity_name = "after_child"
-        pending_node.node_type = NodeType.SCRIPT
+        pending_node.node_type = NodeType.SCRIPT_PYTHON
         pending_node.status = ActivityStatus.PENDING
         pending_node.started_at = None
         execution.activities = [active_subworkflow, pending_node]

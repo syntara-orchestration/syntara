@@ -8,18 +8,18 @@ import { axe } from 'vitest-axe'
 import { useWorkflowEngineDefaults } from '../hooks/useWorkflowEngineDefaults'
 import { VersionViewContext } from '../VersionViewContext'
 
-import type { NodeSettingsFormData } from './shared/nodeSettingsSchema'
+import type { StepSettingsFormData } from './shared/stepSettingsSchema'
 import { SubWorkflowSettingsForm } from './SubWorkflowSettingsForm'
 
 vi.mock('../hooks/useWorkflowEngineDefaults', () => ({
   useWorkflowEngineDefaults: vi.fn(),
 }))
 
-type SettingsFormData = { settings: NodeSettingsFormData }
+type SettingsFormData = { settings: StepSettingsFormData }
 
 type FormWrapperProps = {
   children: ReactNode
-  settings?: NodeSettingsFormData
+  settings?: StepSettingsFormData
   isVersionView?: boolean
 }
 
@@ -35,7 +35,7 @@ function FormWrapper({ children, settings = {}, isVersionView = false }: FormWra
   )
 }
 
-function renderSettingsForm(settings?: NodeSettingsFormData, isVersionView = false) {
+function renderSettingsForm(settings?: StepSettingsFormData, isVersionView = false) {
   return render(
     <FormWrapper settings={settings} isVersionView={isVersionView}>
       <SubWorkflowSettingsForm />

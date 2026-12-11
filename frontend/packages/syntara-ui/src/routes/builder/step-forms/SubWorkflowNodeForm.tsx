@@ -6,8 +6,8 @@ import { z } from 'zod'
 
 import { useCanI } from '../../../hooks/useCanI'
 import { detachPromise } from '../../../utils/detachPromise'
-import { NodeEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/useNodeEditorAutoSubmit'
-import type { BaseNodeFormProps } from '../registry/NodeRegistry'
+import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/useStepEditorAutoSubmit'
+import type { BaseStepFormProps } from '../registry/StepRegistry'
 import { useIsVersionView } from '../VersionViewContext'
 
 import { ChildWorkflowSelector } from './ChildWorkflowSelector'
@@ -20,10 +20,10 @@ import {
   type InvocationInputField,
 } from './invocationSchemaUtils'
 import { ActivityNameField } from './shared/ActivityNameField'
-import { nodeHelp } from './shared/nodeFieldHelp'
-import { NodeFormContainer } from './shared/NodeFormContainer'
-import { NodeFormTabsLayout } from './shared/NodeFormTabsLayout'
-import { nodeSettingsSchema } from './shared/nodeSettingsSchema'
+import { stepHelp } from './shared/stepFieldHelp'
+import { StepFormContainer } from './shared/StepFormContainer'
+import { StepFormTabsLayout } from './shared/StepFormTabsLayout'
+import { stepSettingsSchema } from './shared/stepSettingsSchema'
 import { SubWorkflowSettingsForm } from './SubWorkflowSettingsForm'
 import {
   isInvocationSchemaForbidden,
@@ -32,7 +32,7 @@ import {
   type InvocationTrigger,
 } from './useChildWorkflowSelector'
 
-const subWorkflowSettingsSchema = nodeSettingsSchema.omit({ retry_policy: true })
+const subWorkflowSettingsSchema = stepSettingsSchema.omit({ retry_policy: true })
 
 export type SubWorkflowFormData = {
   name: string
@@ -259,8 +259,8 @@ function WorkflowSelectionFields({
               errorVariant={invocation.errorVariant}
               onRetry={invocation.retryFailedLookups}
               hasProject={invocation.hasProject}
-              labelHelp={nodeHelp.subworkflowWorkflow}
-              triggerLabelHelp={nodeHelp.subworkflowTrigger}
+              labelHelp={stepHelp.subworkflowWorkflow}
+              triggerLabelHelp={stepHelp.subworkflowTrigger}
               isRequired
               isDisabled={isVersionView}
             />
@@ -349,7 +349,7 @@ function WorkflowInputMapping({
             methods.clearErrors('input_mapping_json')
           }}
           isDisabled={isDisabled}
-          labelHelp={nodeHelp.subworkflowInputMapping}
+          labelHelp={stepHelp.subworkflowInputMapping}
           error={fieldState.error?.message ?? methods.formState.errors.input_mapping_json?.message}
         />
       )}
@@ -393,7 +393,7 @@ export function SubWorkflowNodeForm({
   initialData,
   onHeaderContentChange,
   projectId,
-}: BaseNodeFormProps<SubWorkflowFormData>) {
+}: BaseStepFormProps<SubWorkflowFormData>) {
   const isVersionView = useIsVersionView()
   const methods = useForm<SubWorkflowFormValues>({
     resolver: zodResolver(subWorkflowFormSchema, undefined, { mode: 'sync' }),
@@ -425,7 +425,7 @@ export function SubWorkflowNodeForm({
     () => getInvocationInputFields(selectedTrigger?.input_schema),
     [selectedTrigger?.input_schema]
   )
-  const autoSubmitRef = use(NodeEditorAutoSubmitContext)
+  const autoSubmitRef = use(StepEditorAutoSubmitContext)
 
   const submitForm = useCallback(
     (values: SubWorkflowFormValues) =>
@@ -499,9 +499,9 @@ export function SubWorkflowNodeForm({
 
   return (
     <FormProvider {...methods}>
-      <NodeFormContainer formId="sub-workflow-node-form" onSubmit={methods.handleSubmit(submitForm)}>
-        <NodeFormTabsLayout parametersContent={parametersContent} settingsContent={<SubWorkflowSettingsForm />} />
-      </NodeFormContainer>
+      <StepFormContainer formId="sub-workflow-node-form" onSubmit={methods.handleSubmit(submitForm)}>
+        <StepFormTabsLayout parametersContent={parametersContent} settingsContent={<SubWorkflowSettingsForm />} />
+      </StepFormContainer>
     </FormProvider>
   )
 }

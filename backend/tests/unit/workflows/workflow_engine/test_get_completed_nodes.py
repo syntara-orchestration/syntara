@@ -8,7 +8,7 @@ the completion finalizer to mark sub-workflow activity rows COMPLETED.
 
 from unittest.mock import Mock
 
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 
 
 def _make_workflow(namespaces: dict[str, object]) -> OrchestratorWorkflow:

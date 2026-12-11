@@ -20,13 +20,13 @@ import pytest
 from structlog.testing import capture_logs
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflows.models.execution import Execution, ExecutionStatus
-from syntara.workflows.models.workflow import Workflow
-from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
     _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
 )
+from syntara.workflows.models.execution import Execution, ExecutionStatus
+from syntara.workflows.models.workflow import Workflow
+from syntara.workflows.models.workflow_version import WorkflowVersion
 from tests.integration.helpers.subworkflow import seed_parent_execution
 
 if TYPE_CHECKING:

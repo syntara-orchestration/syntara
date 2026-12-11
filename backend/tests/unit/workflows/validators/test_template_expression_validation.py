@@ -13,7 +13,7 @@ from syntara.workflows.validators.template_expressions import (
     check_template_expressions,
     extract_element_expressions,
 )
-from syntara.workflows.workflow_engine.models.workflow_definition import SubWorkflowOutput
+from syntara.workflow_core.models import SubWorkflowOutput
 
 
 class TestModuleLevelCoverage:

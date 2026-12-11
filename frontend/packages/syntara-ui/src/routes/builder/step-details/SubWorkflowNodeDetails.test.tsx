@@ -11,7 +11,7 @@ vi.mock('../../../stores/useWorkflowStore', () => ({
   useWorkflowStoreActions: () => ({ updateActivity: mocks.updateActivity }),
 }))
 vi.mock('../../../providers/alerts', () => ({ useAlerts: () => ({ showError: mocks.showError }) }))
-vi.mock('../node-forms/SubWorkflowNodeForm', () => ({
+vi.mock('../step-forms/SubWorkflowNodeForm', () => ({
   SubWorkflowNodeForm: ({
     initialData,
     onSubmit,

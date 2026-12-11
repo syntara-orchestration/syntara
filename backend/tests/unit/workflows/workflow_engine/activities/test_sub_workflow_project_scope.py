@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 import pytest
 from temporalio.exceptions import ApplicationError
 
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
     SubWorkflowSetupActivity,
 )
 

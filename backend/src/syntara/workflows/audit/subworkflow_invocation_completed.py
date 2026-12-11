@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from datetime import datetime
     from uuid import UUID
 
-    from syntara.workflows.workflow_engine.models.workflow_definition import WorkflowTerminalStatus
+    from syntara.workflow_core.models import WorkflowTerminalStatus
 
 
 @dataclass(frozen=True)

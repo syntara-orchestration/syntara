@@ -16,9 +16,9 @@ import pytest
 from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
 
 
 @pytest.mark.asyncio

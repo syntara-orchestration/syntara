@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { useAlerts } from '../../../providers/alerts'
 import { useWorkflowStoreActions } from '../../../stores/useWorkflowStore'
 import { createSubWorkflowActivity } from '../../../stores/workflowFactories'
-import type { SubWorkflowFormData } from '../node-forms/SubWorkflowNodeForm'
-import { SubWorkflowNodeForm } from '../node-forms/SubWorkflowNodeForm'
+import type { SubWorkflowFormData } from '../step-forms/SubWorkflowNodeForm'
+import { SubWorkflowNodeForm } from '../step-forms/SubWorkflowNodeForm'
 
 type SubWorkflowNodeDetailsProps = {
   taskData: Activity

@@ -26,6 +26,9 @@ if TYPE_CHECKING:
     from syntara.authz.evaluator import AuthzEvaluator
 
 import pytest
+from syntara.workflow_runtime.engines.temporal.activities.script_activity import (
+    execute_script_activity,
+)
 from temporalio import activity
 from temporalio.api.enums.v1 import EventType
 from temporalio.client import WorkflowExecutionDescription, WorkflowFailureError, WorkflowHandle
@@ -34,31 +37,28 @@ from temporalio.exceptions import CancelledError as TemporalCancelledError
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Replayer, Worker
 
-from syntara.workflows.workflow_engine.activities.converge import converge
-from syntara.workflows.workflow_engine.activities.loop import loop
-from syntara.workflows.workflow_engine.activities.manual_trigger import manual_trigger
-from syntara.workflows.workflow_engine.activities.runtime_settings_activity import (
+from syntara.workflow_core.models import ActivityName, SubWorkflowOutput
+from syntara.workflow_runtime.engines.temporal.activities.converge import converge
+from syntara.workflow_runtime.engines.temporal.activities.loop import loop
+from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
+from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
     fetch_workflow_runtime_settings,
 )
-from syntara.workflows.workflow_engine.activities.script_activity import (
-    execute_script_activity,
-)
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
     _MAX_SUB_WORKFLOW_DEPTH,
     _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
 )
-from syntara.workflows.workflow_engine.activities.subworkflow_trigger import (
+from syntara.workflow_runtime.engines.temporal.activities.subworkflow_trigger import (
     subworkflow_trigger,
 )
-from syntara.workflows.workflow_engine.activities.wait_activity import complete_wait
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName, SubWorkflowOutput
-from syntara.workflows.workflow_engine.services.activity_sync_registry import (
+from syntara.workflow_runtime.engines.temporal.activities.wait_activity import complete_wait
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_registry import (
     get_activity_sync_service,
     set_activity_sync_service,
 )
-from syntara.workflows.workflow_engine.services.temporal_execution_service import (
+from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
 )
 

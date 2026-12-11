@@ -9,8 +9,8 @@ checked against their public fields except for dynamic child entries under
 import re
 from typing import Any
 
-from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 from syntara.workflow_core.models import SubWorkflowOutput
+from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 from syntara.workflows.utils.loop_body_nodes import collect_loop_bodies
 
 TEMPLATE_PATTERN = re.compile(r"\$\{([^}]+)\}")

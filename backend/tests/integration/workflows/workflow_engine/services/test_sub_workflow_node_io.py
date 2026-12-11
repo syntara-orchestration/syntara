@@ -24,13 +24,15 @@ from uuid import UUID, uuid4
 import pytest
 from sqlmodel import select
 
+from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import SubWorkflowSetupActivity
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_event_processor import (
+    ActivitySyncEventProcessorMixin,
+)
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import SubWorkflowSetupActivity
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
-from syntara.workflows.workflow_engine.services.activity_sync_event_processor import ActivitySyncEventProcessorMixin
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker

@@ -7,10 +7,10 @@ import { SynSelect } from '../../../components/SynSelect'
 import { useWorkflowEngineDefaults } from '../hooks/useWorkflowEngineDefaults'
 import { useIsVersionView } from '../VersionViewContext'
 
-import { nodeHelp } from './shared/nodeFieldHelp'
-import type { NodeSettingsFormData } from './shared/nodeSettingsSchema'
+import { stepHelp } from './shared/stepFieldHelp'
+import type { StepSettingsFormData } from './shared/stepSettingsSchema'
 
-type FormWithSettings = { settings: Omit<NodeSettingsFormData, 'retry_policy'> }
+type FormWithSettings = { settings: Omit<StepSettingsFormData, 'retry_policy'> }
 
 const COF_OPTIONS = [
   {
@@ -76,7 +76,7 @@ export function SubWorkflowSettingsForm() {
   return (
     <Stack hasGutter>
       <StackItem>
-        <FormGroup label="On failure" labelHelp={nodeHelp.onFailureBehavior} fieldId="subworkflow-settings-cof">
+        <FormGroup label="On failure" labelHelp={stepHelp.onFailureBehavior} fieldId="subworkflow-settings-cof">
           <SynSelect
             id="subworkflow-settings-cof"
             isOpen={isCofOpen}
@@ -112,7 +112,7 @@ export function SubWorkflowSettingsForm() {
         <SynTextField
           name="settings.timeout"
           label="Timeout (seconds)"
-          labelHelp={nodeHelp.timeout}
+          labelHelp={stepHelp.timeout}
           fieldId="subworkflow-settings-timeout"
           type="number"
           min={1}

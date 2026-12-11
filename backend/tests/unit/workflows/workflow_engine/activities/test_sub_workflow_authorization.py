@@ -14,7 +14,7 @@ from structlog.testing import capture_logs
 from temporalio.exceptions import ApplicationError
 
 from syntara.authz.engine import AuthzRequest, AuthzResult
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
     authorize_child_invocation,
 )
 

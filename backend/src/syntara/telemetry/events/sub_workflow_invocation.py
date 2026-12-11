@@ -9,7 +9,7 @@ from uuid import UUID  # noqa: TC003
 from sqlmodel import Field
 
 from syntara.telemetry.events.base import BaseTelemetryEvent
-from syntara.workflows.workflow_engine.models.workflow_definition import WorkflowTerminalStatus  # noqa: TC001
+from syntara.workflow_core.models import WorkflowTerminalStatus  # noqa: TC001
 
 
 class SubWorkflowInvocationMode(StrEnum):

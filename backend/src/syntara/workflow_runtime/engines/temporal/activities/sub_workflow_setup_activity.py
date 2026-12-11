@@ -26,12 +26,12 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.workflow_core.models import ActivityName, NodeType
 from syntara.workflows.audit.subworkflow_invocation import (
     SubWorkflowAuthorizationDeniedEvent,
     SubWorkflowInvocationEvent,
     SubWorkflowRestrictionDeniedEvent,
 )
-from syntara.workflow_core.models import ActivityName, NodeType
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -313,13 +313,13 @@ class SubWorkflowSetupActivity:
         current_depth: int,
         invocation_started_at: datetime,
     ) -> dict[str, Any]:
-        from syntara.workflows.exceptions import WorkflowNotPublishedError  # noqa: PLC0415
-        from syntara.workflows.models.execution import Execution, ExecutionStatus  # noqa: PLC0415
-        from syntara.workflows.models.workflow import Workflow  # noqa: PLC0415
         from syntara.workflow_runtime.utils.workflow_metadata import (  # noqa: PLC0415
             build_workflow_metadata,
             resolve_user_display_name,
         )
+        from syntara.workflows.exceptions import WorkflowNotPublishedError  # noqa: PLC0415
+        from syntara.workflows.models.execution import Execution, ExecutionStatus  # noqa: PLC0415
+        from syntara.workflows.models.workflow import Workflow  # noqa: PLC0415
 
         # Idempotent retry: if the child execution already exists, resume from the
         # version pinned on that record. The published version is deliberately NOT
@@ -603,12 +603,12 @@ class SubWorkflowSetupActivity:
         that an unpublish after creation does not turn a valid resume into a
         non-retryable failure.
         """
-        from syntara.workflows.models.workflow import Workflow  # noqa: PLC0415
-        from syntara.workflows.models.workflow_version import WorkflowVersion  # noqa: PLC0415
         from syntara.workflow_runtime.utils.workflow_metadata import (  # noqa: PLC0415
             build_workflow_metadata,
             resolve_user_display_name,
         )
+        from syntara.workflows.models.workflow import Workflow  # noqa: PLC0415
+        from syntara.workflows.models.workflow_version import WorkflowVersion  # noqa: PLC0415
 
         if existing.workflow_id != child_workflow_id:
             msg = (
@@ -713,7 +713,7 @@ class SubWorkflowSetupActivity:
         """
         import jsonschema  # noqa: PLC0415
 
-        from syntara.workflows.json_schema_validation import apply_schema_defaults  # noqa: PLC0415
+        from syntara.workflow_core.validation import apply_schema_defaults  # noqa: PLC0415
 
         trigger = next(
             (t for t in workflow_def.get("triggers", []) if t.get("id") == trigger_node_id),

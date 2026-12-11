@@ -20,25 +20,25 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4, uuid5
 
 import pytest
+from syntara.workflow_runtime.engines.temporal.activities.script_activity import execute_script_activity
 from temporalio.worker import Worker
 
-from syntara.workflows.models.execution import Execution
-from syntara.workflows.models.workflow import Workflow
-from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.workflow_engine.activities.manual_trigger import manual_trigger
-from syntara.workflows.workflow_engine.activities.runtime_settings_activity import (
+from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
+from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
     fetch_workflow_runtime_settings,
 )
-from syntara.workflows.workflow_engine.activities.script_activity import execute_script_activity
-from syntara.workflows.workflow_engine.activities.sub_workflow_setup_activity import (
+from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_activity import (
     _SUB_WORKFLOW_NAMESPACE,
     SubWorkflowSetupActivity,
 )
-from syntara.workflows.workflow_engine.activities.subworkflow_trigger import subworkflow_trigger
-from syntara.workflows.workflow_engine.dynamic_workflow import OrchestratorWorkflow
-from syntara.workflows.workflow_engine.services.temporal_execution_service import (
+from syntara.workflow_runtime.engines.temporal.activities.subworkflow_trigger import subworkflow_trigger
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
+from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
 )
+from syntara.workflows.models.execution import Execution
+from syntara.workflows.models.workflow import Workflow
+from syntara.workflows.models.workflow_version import WorkflowVersion
 from tests.integration.helpers.subworkflow import seed_parent_execution
 
 if TYPE_CHECKING:

@@ -16,10 +16,10 @@ from typing import Self
 from unittest.mock import Mock
 from uuid import uuid4
 
-from syntara.workflows.workflow_engine.services.activity_execution_synchronizer import (
+from syntara.workflow_runtime.engines.temporal.services.activity_execution_synchronizer import (
     ActivityExecutionSynchronizer,
 )
-from syntara.workflows.workflow_engine.services.activity_sync_types import ExecutionMonitorMetadata
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 
 _Update = dict[str, int]
 
@@ -66,6 +66,7 @@ class _FakeHost:
         activity_data: _Update,
         _existing: object,
         _session: _FakeSession,
+        _replayed_timestamps: object = None,
     ) -> None:
         self.processed.append(activity_data["_eid"])
 
@@ -78,6 +79,11 @@ class _FakeHost:
         self, _execution: object, _updated: object, _existing: object
     ) -> tuple[object | None, bool]:
         return (None, False)
+
+    async def _resolve_replayed_timestamps(
+        self, _metadata: object, _handle: object
+    ) -> dict[str, dict[str, object]]:
+        return {}
 
     async def _publish_patches_and_emit_telemetry(self, *_a: object, **_k: object) -> None:
         """No-op publish."""

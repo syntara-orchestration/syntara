@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from syntara.workflows.workflow_engine.utils.loop_iteration_ids import (
+from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
     join_loop_iteration_id,
     loop_index_chain,
 )

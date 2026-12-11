@@ -25,7 +25,10 @@ from temporalio.service import RPCError, RPCStatusCode
 from syntara.audit.dispatcher import AuditEventDispatcher
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
-from syntara.workflow_runtime.engines.temporal.services.activity_execution_state import ActivityExecutionStateMixin
+from syntara.workflow_runtime.engines.temporal.services.activity_execution_state import (
+    ActivityExecutionStateMixin,
+    _resolve_finalized_completed_at,
+)
 from syntara.workflow_runtime.engines.temporal.services.activity_execution_sync import ActivityExecutionSyncMixin
 from syntara.workflow_runtime.engines.temporal.services.activity_execution_synchronizer import (
     ActivityExecutionSynchronizer,
@@ -44,6 +47,7 @@ from syntara.workflow_runtime.engines.temporal.services.activity_sync_types impo
     SyntheticActivityStarted,
     SyntheticPartialOutput,
 )
+from syntara.workflow_runtime.engines.temporal.utils.datetime import ensure_timezone_aware
 from syntara.workflows.audit.execution_started import WorkflowStartEvent
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution, ExecutionStatus
@@ -51,8 +55,6 @@ from syntara.workflows.models.visualization import JsonPatchOperation
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from syntara.workflows.services.activity_update_publisher import ActivityUpdatePublisher
-from syntara.workflow_runtime.engines.temporal.services.activity_execution_state import _resolve_finalized_completed_at
-from syntara.workflow_runtime.engines.temporal.utils.datetime import ensure_timezone_aware
 
 PRE_RESOLVED_ACTIVITY_ID_PREFIX = "pre-resolved-"
 _TEMPORAL_PATCH_MARKER = "core_patch"
@@ -392,7 +394,7 @@ class ActivitySyncService(
                 select(Execution)
                 .where(
                     or_(
-                        col(Execution.status) == ExecutionStatus.RUNNING,
+                        col(Execution.status).in_(list(self._RECONCILABLE_EXECUTION_STATUSES)),
                         recoverable_pending_execution,
                         and_(
                             col(Execution.status).in_(list(TERMINAL_EXECUTION_STATUSES)),
@@ -535,7 +537,7 @@ class ActivitySyncService(
             if not fresh_execution:
                 return "skipped"
 
-            was_running = fresh_execution.status == ExecutionStatus.RUNNING
+            was_running = fresh_execution.status in self._RECONCILABLE_EXECUTION_STATUSES
             was_pending = fresh_execution.status == ExecutionStatus.PENDING
             is_subworkflow_child = self._is_subworkflow_child_execution(fresh_execution)
             has_unfinished_subworkflow = self._has_unfinished_subworkflow_activity(fresh_execution)

@@ -29,12 +29,12 @@ from sqlmodel import select
 from temporalio.api.enums.v1 import EventType
 from temporalio.service import RPCError, RPCStatusCode
 
+from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
 from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
-from syntara.workflows.workflow_engine.models.workflow_definition import NodeType
-from syntara.workflows.workflow_engine.services.activity_sync_service import ActivitySyncService
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -288,7 +288,7 @@ async def test_existing_terminal_rows_untouched(
         created_by=test_user.id,
         project_id=test_project_id,
         activities=[
-            ("normal_node", NodeType.SCRIPT, ActivityStatus.COMPLETED),
+            ("normal_node", NodeType.SCRIPT_PYTHON, ActivityStatus.COMPLETED),
             ("sub_wf_node", NodeType.SUB_WORKFLOW, ActivityStatus.PENDING),
         ],
         completed_ids={"sub_wf_node"},

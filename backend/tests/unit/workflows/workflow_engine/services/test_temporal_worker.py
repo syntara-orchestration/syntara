@@ -126,6 +126,7 @@ class TestTemporalWorkerServiceStart:
         mock_worker.run = mock_run
         startup_steps: list[str] = []
         mock_sync_service = MagicMock()
+        mock_sync_service.shutdown = AsyncMock()
 
         async def mock_initialize_telemetry() -> None:
             startup_steps.append("telemetry")

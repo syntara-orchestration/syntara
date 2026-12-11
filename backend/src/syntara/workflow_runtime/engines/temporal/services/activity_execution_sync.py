@@ -781,6 +781,7 @@ class ActivityExecutionSyncMixin:
                 activity_data,
                 io_summary["input"],
                 io_summary["output"],
+                None,
                 preserve_io=False,
             )
         else:
@@ -789,6 +790,7 @@ class ActivityExecutionSyncMixin:
                 activity_data,
                 existing.input_data,
                 existing.output_data,
+                None,
                 preserve_io=True,
             )
         return existing, old_values, is_new

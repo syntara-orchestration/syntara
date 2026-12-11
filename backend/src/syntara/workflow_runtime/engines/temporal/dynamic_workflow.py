@@ -67,8 +67,8 @@ from syntara.workflow_core.models import (
     LoopType,
     NodeType,
 )
-from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
 from syntara.workflow_core.output_mapping import DeclaredOutputContractError, apply_declared_output_mapping
+from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
 from syntara.workflow_runtime.engines.temporal.approval_mixin import WorkflowApprovalMixin
 from syntara.workflow_runtime.engines.temporal.converge_mixin import WorkflowConvergeMixin
 from syntara.workflow_runtime.engines.temporal.retry_mixin import WorkflowRetryMixin
@@ -625,7 +625,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         is_cancelled_step = app_error is not None and app_error.type == "SubWorkflowCancelledError"
         self._record_failure_state(
-            node_id, error_message, namespace_entry,
+            node_id,
+            error_message,
+            namespace_entry,
             is_cancellation=is_cancellation,
             is_cancelled_step=is_cancelled_step,
         )
@@ -2494,7 +2496,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         finally:
             self._scrub_activity_credentials(resolved_parameters)
 
-    async def _dispatch_node_to_executor(
+    async def _dispatch_node_to_executor(  # noqa: C901
         self,
         node: ActivityNode,
         resolved_parameters: dict[str, Any],

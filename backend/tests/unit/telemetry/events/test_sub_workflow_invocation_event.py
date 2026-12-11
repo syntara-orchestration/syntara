@@ -8,7 +8,7 @@ from syntara.telemetry.events.sub_workflow_invocation import (
     SubWorkflowInvocationEvent,
     SubWorkflowInvocationMode,
 )
-from syntara.workflows.workflow_engine.models.workflow_definition import WorkflowTerminalStatus
+from syntara.workflow_core.models import WorkflowTerminalStatus
 
 
 def _event(mode: SubWorkflowInvocationMode) -> SubWorkflowInvocationEvent:

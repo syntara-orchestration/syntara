@@ -4,10 +4,10 @@ from typing import Any
 
 import pytest
 
-from syntara.workflows.workflow_engine.activities.registry import ACTIVITY_REGISTRY
-from syntara.workflows.workflow_engine.activities.subworkflow_trigger import subworkflow_trigger
-from syntara.workflows.workflow_engine.dynamic_workflow import ALLOWED_TRIGGER_TYPES
-from syntara.workflows.workflow_engine.models.workflow_definition import ActivityName, NodeType
+from syntara.workflow_core.models import ActivityName, NodeType
+from syntara.workflow_runtime.engines.temporal.activities.registry import ACTIVITY_REGISTRY
+from syntara.workflow_runtime.engines.temporal.activities.subworkflow_trigger import subworkflow_trigger
+from syntara.workflow_runtime.engines.temporal.dynamic_workflow import ALLOWED_TRIGGER_TYPES
 
 
 class TestSubworkflowTriggerEnums:
