@@ -607,10 +607,8 @@ class TestFinalizerPreservesRuntimeMetadata:
         assert act.runtime_metadata == self._RM
 
 
-# ---------------------------------------------------------------------------
-# C3 · B1 — ActivitySyncService owns input_data/output_data (from the setup
+# ActivitySyncService owns input_data/output_data (from the setup
 # result payload), same shapes _persist_parent_node_io wrote; terminal backfill.
-# ---------------------------------------------------------------------------
 
 from syntara.workflows.workflow_engine.services.activity_sync_event_processor import (  # noqa: E402
     ActivitySyncEventProcessorMixin,
@@ -926,10 +924,8 @@ class TestBuildIoScrubsCredentials:
         assert io["input"]["input_parameters"] == {"greeting": "hi"}
 
 
-# ===========================================================================
 # Sub-workflow nodes in a loop render one run-details row per iteration,
 # each linking to that iteration's distinct child execution.
-# ===========================================================================
 
 
 class TestSubworkflowIterationRecordResolution:
@@ -1151,7 +1147,7 @@ class TestIterationAddOpIncludesRuntimeMetadata:
 
 
 class TestSubworkflowNestedIterationChildLinks:
-    """Regression for the nested-loop collision (PR #1276 / AAP-101640).
+    """Regression for the nested-loop collision.
 
     A sub-workflow node inside a 2x2 nested for_each schedules four setup
     activities whose Temporal ids share innermost indices across outer indices
@@ -1218,7 +1214,7 @@ class TestSubworkflowNestedIterationChildLinks:
         assert _nn(existing["node-A#iter-1-1"].output_data)["child_execution_id"] == "child-11"
 
     def test_same_innermost_index_across_outer_indices_does_not_collide(self) -> None:
-        # The exact collision from the review: both chains end in innermost index 1.
+        # Collision case: both chains end in innermost index 1.
         existing = self._agg()
         self._drive(existing, [([0, 1], "child-01"), ([1, 1], "child-11")])
         assert set(existing) == {"node-A", "node-A#iter-0-1", "node-A#iter-1-1"}

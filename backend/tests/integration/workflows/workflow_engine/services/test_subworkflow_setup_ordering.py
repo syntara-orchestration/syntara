@@ -275,7 +275,7 @@ async def test_non_looped_node_terminalizes_before_downstream(
 
     Exercises the real sync pipeline end-to-end and validates actual persisted
     ActivityExecution state plus emitted status patches; completion within one
-    consistent sync batch is acceptable (AAP-104797).
+    consistent sync batch is acceptable.
     """
     exec_id = await _seed_parent_with_node_row(test_db_session, created_by=test_user.id, project_id=test_project_id)
     # Seed the downstream node row that runs after the sub-workflow node.

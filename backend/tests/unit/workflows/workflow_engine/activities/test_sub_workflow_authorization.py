@@ -1,4 +1,4 @@
-"""Unit tests for sub-workflow child-invocation authorization (AAP-95036).
+"""Unit tests for sub-workflow child-invocation authorization.
 
 Exercises ``authorize_child_invocation`` in isolation with a mocked session and a
 patched authorization engine. These prove request construction, deny/transient
@@ -133,9 +133,7 @@ async def test_disabled_principal_fails_closed_without_calling_engine() -> None:
     engine.assert_not_awaited()
 
 
-# ---------------------------------------------------------------------------
 # Authorization denial: sanitized message, child details only in diagnostics
-# ---------------------------------------------------------------------------
 
 _SANITIZED_DENY = "Not authorized to run child workflow."
 _DENIAL_EVENT = "Sub-workflow invocation authorization denied"

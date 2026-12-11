@@ -129,7 +129,7 @@ async def test_run_capable_role_invokes_child(
     test_project_id: UUID,
     rego_evaluator: RegoEvaluator,
 ) -> None:
-    """A role that grants project ``execution:run`` is authorized and the child is created (AC1 control)."""
+    """A role that grants project ``execution:run`` is authorized and the child is created."""
     child_wf_id = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
     parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
     await _grant(test_db_session, principal_id=test_user.id, project_id=test_project_id, role_name="project-user")
@@ -153,7 +153,7 @@ async def test_read_permission_does_not_grant_execution(
     test_project_id: UUID,
     rego_evaluator: RegoEvaluator,
 ) -> None:
-    """``project-auditor`` grants read (workflow:read + execution:read) but not run, so it is denied (AC2)."""
+    """``project-auditor`` grants read (workflow:read + execution:read) but not run, so it is denied."""
     child_wf_id = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
     parent_exec = str(await seed_parent_execution(test_db_session, created_by=test_user.id, project_id=test_project_id))
     await _grant(test_db_session, principal_id=test_user.id, project_id=test_project_id, role_name="project-auditor")
@@ -215,7 +215,7 @@ async def test_nested_invocation_reauthorizes_independently(
     test_project_id: UUID,
     rego_evaluator: RegoEvaluator,
 ) -> None:
-    """Nested A->B->C re-authorizes at each level: B is created, then after authz is lost C is denied (AC6)."""
+    """Nested A->B->C re-authorizes at each level: B is created, then after authz is lost C is denied."""
     child_b = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
     child_c = await _create_published_child(test_db_session, created_by=test_user.id, project_id=test_project_id)
     await _grant(test_db_session, principal_id=test_user.id, project_id=test_project_id, role_name="project-user")
