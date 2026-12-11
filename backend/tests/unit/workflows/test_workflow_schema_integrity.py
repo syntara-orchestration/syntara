@@ -20,9 +20,9 @@ def _load_workflow_schemas() -> dict[str, dict[str, object]]:
     """Load all workflow v2 schema files."""
     schema_dir = Path("src/syntara/schemas/workflows/v2")
     schemas = {}
-    for schema_file in schema_dir.glob("*.json"):
+    for schema_file in schema_dir.rglob("*.json"):
         with schema_file.open() as f:
-            schemas[schema_file.name] = json.load(f)
+            schemas[schema_file.relative_to(schema_dir).as_posix()] = json.load(f)
     return schemas
 
 
@@ -85,6 +85,7 @@ class TestWorkflowSchemaReferenceIntegrity:
             "credential_id",
             "retry_policy",
             "nodeSettingsCof",
+            "nodeSettingsCofDisabled",
             "nodeSettingsNoRetry",
             "nodeSettingsFull",
         }
@@ -187,6 +188,7 @@ class TestWorkflowSchemaReferenceIntegrity:
             ("executors/http_request.schema.json", "nodeSettingsFull"),
             ("executors/aap_job_template.schema.json", "nodeSettingsFull"),
             ("executors/aap_workflow_job_template.schema.json", "nodeSettingsFull"),
+            ("executors/form_prompt.schema.json", "nodeSettingsCofDisabled"),
             ("approval.schema.json", "nodeSettingsNoRetry"),
         ]
 
@@ -202,21 +204,83 @@ class TestWorkflowSchemaReferenceIntegrity:
                     f"{filename} should use {expected_tier} tier, but found {settings_ref}"
                 )
 
+    @staticmethod
+    def _get_ref(obj: object) -> str | None:
+        if not isinstance(obj, dict):
+            return None
+        ref_value = obj.get("$ref")
+        return ref_value if isinstance(ref_value, str) else None
+
     def _find_settings_ref(self, obj: object) -> str | None:
-        """Recursively find a settings.$ref in a schema object."""
+        """Recursively find a settings.$ref or settingSchema.$ref in a schema object."""
         if isinstance(obj, dict):
-            if "properties" in obj and "settings" in obj["properties"]:
-                settings_obj = obj["properties"]["settings"]
-                if isinstance(settings_obj, dict):
-                    ref_value = settings_obj.get("$ref")
-                    return ref_value if isinstance(ref_value, str) else None
-            for value in obj.values():
-                result = self._find_settings_ref(value)
-                if result:
-                    return result
+            direct_ref = self._get_ref(obj.get("settingSchema"))
+            if direct_ref:
+                return direct_ref
+            properties = obj.get("properties")
+            if isinstance(properties, dict):
+                direct_ref = self._get_ref(properties.get("settings"))
+                if direct_ref:
+                    return direct_ref
+            children = list(obj.values())
         elif isinstance(obj, list):
-            for item in obj:
-                result = self._find_settings_ref(item)
-                if result:
-                    return result
+            children = list(obj)
+        else:
+            return None
+
+        for child in children:
+            result = self._find_settings_ref(child)
+            if result:
+                return result
         return None
+
+
+class TestCatalogCompleteness:
+    """Catalog includes all expected node types."""
+
+    def test_catalog_includes_all_node_types(self) -> None:
+        """node_type_catalog.json includes all expected node types."""
+        import json
+
+        from syntara.schemas import SCHEMA_DIR
+
+        catalog_path = SCHEMA_DIR / "workflows" / "v2" / "catalog" / "node_type_catalog.json"
+        catalog = json.loads(catalog_path.read_text())
+        actual_types = {entry["type"] for entry in catalog["node_types"]}
+
+        # All expected node types (triggers, executors, and control flow)
+        expected_types = {
+            # Triggers
+            "manual_trigger",
+            "webhook_trigger",
+            "scheduled_trigger",
+            "eda_trigger",
+            "form_trigger",
+            # Executors
+            "script_python",
+            "script_bash",
+            "aap_job_template",
+            "aap_workflow_job_template",
+            "http_request",
+            "agentic",
+            "approval",
+            "form_prompt",
+            "internal_activity",
+            # Control flow
+            "condition",
+            "loop",
+            "converge",
+            "switch",
+            "wait",
+        }
+
+        missing = expected_types - actual_types
+        assert not missing, f"Catalog is missing expected node types: {sorted(missing)}"
+
+        # Also check for unexpected types (might indicate typos or undocumented additions)
+        unexpected = actual_types - expected_types
+        if unexpected:
+            pytest.warns(
+                UserWarning,
+                match=f"Catalog contains unexpected node types: {sorted(unexpected)}",
+            )

@@ -73,6 +73,7 @@ type ThreePanelLayoutProps = {
   executionId: string
   selectedNodeState?: ActivityState
   selectedNodeType?: string
+  formFieldOrder?: readonly string[]
   viewMode: ViewMode
   onViewModeChange: (mode: ViewMode) => void
   onRowClick?: (nodeId: string, nodeName: string) => void
@@ -100,6 +101,7 @@ export function ThreePanelLayout({
   executionId,
   selectedNodeState,
   selectedNodeType,
+  formFieldOrder,
   viewMode,
   onViewModeChange,
   onRowClick,
@@ -194,6 +196,7 @@ export function ThreePanelLayout({
                   executionId={executionId}
                   stepState={selectedNodeState}
                   stepType={selectedNodeType}
+                  formFieldOrder={formFieldOrder}
                   replayBaselineAt={replayBaselineAt}
                   retryInputOverride={retryInputOverride}
                 />

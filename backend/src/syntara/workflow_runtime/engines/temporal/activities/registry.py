@@ -38,6 +38,13 @@ from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activit
     execute_bash_script_activity,
     execute_python_script_activity,
 )
+from syntara.workflow_runtime.engines.temporal.activities.form_prompt_activity import (
+    cancel_form_prompts_activity,
+    create_form_prompt_activity,
+    expire_form_prompts_activity,
+    fail_detached_form_prompt_activity,
+)
+from syntara.workflow_runtime.engines.temporal.activities.form_trigger import form_trigger
 from syntara.workflow_runtime.engines.temporal.activities.http_request_activity import execute_http_request_activity
 from syntara.workflow_runtime.engines.temporal.activities.integration_resolution_activity import (
     resolve_workflow_integration,
@@ -83,10 +90,15 @@ _TEMPORAL_ACTIVITIES: list[Callable[..., Any]] = [
     create_approval_request_activity,
     expire_approval_requests_activity,
     fail_detached_approval_activity,
+    cancel_form_prompts_activity,
+    create_form_prompt_activity,
+    expire_form_prompts_activity,
+    fail_detached_form_prompt_activity,
     resolve_approvers_activity,
     condition,
     converge,
     eda_trigger,
+    form_trigger,
     switch,
     execute_http_request_activity,
     execute_internal_activity,

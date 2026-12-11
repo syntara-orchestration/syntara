@@ -6,7 +6,7 @@ import { generateUUID } from '../../../utils/generateUUID'
 
 function getExistingStepNames(): string[] {
   const workflow = useWorkflowStore.getState().currentWorkflow
-  const activities = workflow?.workflow.activities ?? []
+  const activities = workflow?.workflow?.activities ?? []
   const triggers = workflow?.triggers ?? []
 
   const activityNames = activities
@@ -24,7 +24,7 @@ function generateRandomSuffix(): string {
   return generateUUID().replace(/-/g, '').slice(0, 8)
 }
 
-function makeUniqueName(baseName: string, existingNames: string[]): string {
+export function makeUniqueName(baseName: string, existingNames: string[]): string {
   const normalizedBaseName = baseName.trim()
   if (!normalizedBaseName) {
     return `Step-${generateRandomSuffix()}`
@@ -54,6 +54,13 @@ export function getStepDisplayName(baseName: string, requestedName?: string): st
   }
 
   return makeUniqueName(baseName, existingNames)
+}
+
+export function getStepDisplayNameForNode(nodeId: string | undefined, nodeName: unknown): string | undefined {
+  if (!nodeId) {
+    return undefined
+  }
+  return getStepDisplayName(typeof nodeName === 'string' ? nodeName : nodeId)
 }
 
 export function getStepDisplayNameForEdit(

@@ -4,6 +4,7 @@ Tests validate_workflow_references against a real database, covering
 every combination of integration type, resource type, and failure mode.
 """
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -11,7 +12,8 @@ import pytest
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.core.exceptions import SafeValueError
-from syntara.core.models import User
+from syntara.core.models import Group, User
+from syntara.forms.exceptions import FORM_PROMPT_NO_RESOLVED_RESPONDERS_MESSAGE
 from syntara.integrations.models.integration import (
     Integration,
     IntegrationProjectAssignment,
@@ -21,6 +23,7 @@ from syntara.integrations.models.integration import (
 from syntara.integrations.models.llm_model import LLMModel
 from syntara.service_accounts.models.service_account import ServiceAccount
 from syntara.tool_manager.models.tool import Tool, ToolStatus
+from syntara.workflows.models.validation_finding import ValidationCategory, ValidationSeverity
 from syntara.workflows.validators.workflow_integrations import (
     validate_workflow_references,
 )
@@ -639,6 +642,131 @@ class TestToolValidation:
         findings = await validate_workflow_references(test_db_session, definition, test_project_id)
         assert len(findings) == 1
         assert findings[0].node_id == "node-1"
+
+
+def _form_prompt_definition(responder_users: list[str], responder_groups: list[str]) -> dict[str, Any]:
+    """Workflow definition with a single Form Prompt node."""
+    params: dict[str, Any] = {
+        "form_definition": {"fields": [{"type": "text", "value_name": "answer", "label": "Answer"}]},
+    }
+    if responder_users:
+        params["responder_users"] = responder_users
+    if responder_groups:
+        params["responder_groups"] = responder_groups
+    return {
+        "schema_version": "2.0.0",
+        "triggers": [{"id": "trigger-0", "type": "manual_trigger", "parameters": {}}],
+        "nodes": [{"id": "node-1", "type": "form_prompt", "parameters": params}],
+        "edges": [{"from": "trigger-0", "to": "node-1"}],
+    }
+
+
+async def _responder_names(
+    session: AsyncSession,
+    user_factory: Callable[..., Awaitable[User]],
+    user_kinds: list[str],
+    group_kinds: list[str],
+) -> tuple[list[str], list[str]]:
+    """Create responders by kind and return their usernames and group names.
+
+    User kinds: "enabled", "disabled", "missing", or "template" (a ${...} entry).
+    Group kinds: "existing" or "missing".
+    """
+    usernames: list[str] = []
+    for kind in user_kinds:
+        if kind == "enabled":
+            usernames.append((await user_factory()).username)
+        elif kind == "disabled":
+            usernames.append((await user_factory(is_enabled=False)).username)
+        elif kind == "template":
+            usernames.append("${producer.output.approver}")
+        else:
+            usernames.append(f"ghost-{uuid4().hex[:8]}")
+
+    group_names: list[str] = []
+    for kind in group_kinds:
+        if kind == "existing":
+            group = Group(name=f"responders-{uuid4().hex[:8]}", description="", labels={})
+            session.add(group)
+            await session.flush()
+            group_names.append(group.name)
+        else:
+            group_names.append(f"ghost-group-{uuid4().hex[:8]}")
+
+    return usernames, group_names
+
+
+# ---------------------------------------------------------------------------
+# Form prompt responder validation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+class TestFormPromptResponderValidation:
+    """Error only when no listed user exists and is enabled and no listed group exists."""
+
+    @pytest.mark.parametrize(
+        ("user_kinds", "group_kinds", "expected_field_path"),
+        [
+            pytest.param(["missing"], [], "parameters.responder_users", id="missing-user"),
+            pytest.param([], ["missing"], "parameters.responder_groups", id="missing-group"),
+            pytest.param(["missing"], ["missing"], "parameters.responder_users", id="missing-user-and-group"),
+            pytest.param(["disabled"], [], "parameters.responder_users", id="disabled-user"),
+            pytest.param(["disabled", "missing"], [], "parameters.responder_users", id="disabled-and-missing-users"),
+        ],
+    )
+    async def test_nobody_could_respond_is_error(
+        self,
+        test_db_session: AsyncSession,
+        test_project_id: UUID,
+        user_factory: Callable[..., Awaitable[User]],
+        user_kinds: list[str],
+        group_kinds: list[str],
+        expected_field_path: str,
+    ) -> None:
+        usernames, group_names = await _responder_names(test_db_session, user_factory, user_kinds, group_kinds)
+
+        findings = await validate_workflow_references(
+            test_db_session, _form_prompt_definition(usernames, group_names), test_project_id
+        )
+
+        assert len(findings) == 1
+        finding = findings[0]
+        assert finding.severity == ValidationSeverity.error
+        assert finding.category == ValidationCategory.invalid_reference
+        assert finding.node_id == "node-1"
+        assert finding.field_path == expected_field_path
+        assert finding.message == FORM_PROMPT_NO_RESOLVED_RESPONDERS_MESSAGE
+        for name in usernames + group_names:
+            assert name not in finding.message
+
+    @pytest.mark.parametrize(
+        ("user_kinds", "group_kinds"),
+        [
+            pytest.param(["enabled"], ["existing"], id="all-exist"),
+            pytest.param(["enabled", "missing"], [], id="some-users-missing"),
+            pytest.param(["missing"], ["existing"], id="existing-group-with-missing-user"),
+            pytest.param(["enabled"], ["missing"], id="enabled-user-with-missing-group"),
+            pytest.param(["disabled", "enabled"], [], id="disabled-with-enabled-user"),
+            pytest.param(["disabled"], ["existing"], id="disabled-user-with-existing-group"),
+            pytest.param(["template", "missing"], [], id="template-entry"),
+        ],
+    )
+    async def test_someone_could_respond_has_no_findings(
+        self,
+        test_db_session: AsyncSession,
+        test_project_id: UUID,
+        user_factory: Callable[..., Awaitable[User]],
+        user_kinds: list[str],
+        group_kinds: list[str],
+    ) -> None:
+        usernames, group_names = await _responder_names(test_db_session, user_factory, user_kinds, group_kinds)
+
+        findings = await validate_workflow_references(
+            test_db_session, _form_prompt_definition(usernames, group_names), test_project_id
+        )
+
+        assert findings == []
 
 
 # ---------------------------------------------------------------------------

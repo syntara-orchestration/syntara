@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 
 import { SynPageBody } from '../../../../components/layout/SynPage'
 
+import stepFormStyles from './stepFormStyles.module.css'
 import { useStepFormTabBar } from './useStepFormTabBar'
 
 type StepFormTabKey = 'parameters' | 'execution' | 'settings'
@@ -44,7 +45,7 @@ export function StepFormTabsLayout({
   const showSettingsTab = !hideSettingsTab && settingsContent !== undefined
 
   return (
-    <Stack hasGutter style={{ height: '100%', minHeight: 0, flex: 1 }}>
+    <Stack hasGutter className={stepFormStyles.nodeFormTabsLayout}>
       <StackItem>
         <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }} alignItems={{ default: 'alignItemsCenter' }}>
           <FlexItem>
@@ -57,9 +58,11 @@ export function StepFormTabsLayout({
           {tabBarAction && <FlexItem>{tabBarAction}</FlexItem>}
         </Flex>
       </StackItem>
-      <SynPageBody>
-        <Stack hasGutter>
-          <StackItem>{tabContent(activeTabKey, parametersContent, executionContent, settingsContent)}</StackItem>
+      <SynPageBody className={stepFormStyles.nodeFormTabsBody}>
+        <Stack hasGutter className={stepFormStyles.nodeFormParametersStack}>
+          <StackItem className={stepFormStyles.nodeFormParametersItem}>
+            {tabContent(activeTabKey, parametersContent, executionContent, settingsContent)}
+          </StackItem>
         </Stack>
       </SynPageBody>
     </Stack>

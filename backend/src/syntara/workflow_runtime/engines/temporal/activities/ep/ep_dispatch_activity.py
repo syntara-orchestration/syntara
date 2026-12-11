@@ -304,8 +304,14 @@ async def _execute_script_activity(
         msg = "Script activity configuration or execution ID is invalid"
         raise ApplicationError(msg, type="ConfigError", non_retryable=True) from None
 
+    # Template resolution can put typed values in environment; dispatch the
+    # normalized strings produced by the script parameter model instead.
+    dispatch_input_config = dict(input_config)
+    if "environment" in dispatch_input_config:
+        dispatch_input_config["environment"] = config.environment
+
     await _dispatch_to_ep(
-        input_config,
+        dispatch_input_config,
         output_config,
         execution_uuid,
         canvas_node_id,

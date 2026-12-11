@@ -53,21 +53,20 @@ type StepExecutionDetailsPanelProps = {
   stepState?: ActivityState
   /** Step type from workflow definition (e.g. 'aap_job_template'). */
   stepType?: string
+  /** Configured form field order for this activity or trigger. */
+  formFieldOrder?: readonly string[]
   /** Timestamp replayed steps predate; set only for retry executions. */
   replayBaselineAt?: string | null
   retryInputOverride?: Omit<RetryInputOverrideDetailsProps, 'resolvedInputs'>
 }
 
-const decisionStatusMap: Record<string, 'success' | 'danger' | 'warning' | 'info'> = {
-  approved: 'success',
-  rejected: 'danger',
-  expired: 'warning',
-}
-
-const decisionIconMap: Record<string, ComponentType<{ className?: string }>> = {
-  approved: RhUiLikeFillIcon,
-  rejected: RhUiDislikeFillIcon,
-  expired: RhUiWarningFillIcon,
+const decisionAppearanceMap: Record<
+  string,
+  { status: 'success' | 'danger' | 'warning' | 'info'; IconComponent?: ComponentType<{ className?: string }> }
+> = {
+  approved: { status: 'success', IconComponent: RhUiLikeFillIcon },
+  rejected: { status: 'danger', IconComponent: RhUiDislikeFillIcon },
+  expired: { status: 'warning', IconComponent: RhUiWarningFillIcon },
 }
 
 const RETRY_EDIT_BADGE = (
@@ -77,8 +76,7 @@ const RETRY_EDIT_BADGE = (
 )
 
 function ApprovalAuditSection({ audit }: Readonly<{ audit: ApprovalAudit }>) {
-  const status = decisionStatusMap[audit.decision] ?? 'info'
-  const IconComponent = decisionIconMap[audit.decision]
+  const { status = 'info', IconComponent } = decisionAppearanceMap[audit.decision] ?? {}
 
   return (
     <Flex className={styles.auditStrip} gap={{ default: 'gapLg' }} alignItems={{ default: 'alignItemsCenter' }}>
@@ -307,26 +305,24 @@ export function StepExecutionDetailsPanel({
   executionId,
   stepState,
   stepType,
+  formFieldOrder,
   replayBaselineAt,
   retryInputOverride,
 }: Readonly<StepExecutionDetailsPanelProps>) {
   const [activeTab, setActiveTab] = useState<'io' | 'agent-steps'>('io')
-  const isAgenticStep = stepType === ActivityTypeEnum.AGENTIC
-  const { inputData, outputData, isLoading, error, refetch } = useStepExecutionDetails(
-    stepId,
-    executionId,
-    stepState?.status,
-    stepState?.iteration
-  )
+  const { inputData, outputData, isLoading, error, refetch } = useStepExecutionDetails(stepId, executionId, {
+    activityStatus: stepState?.status,
+    iteration: stepState?.iteration,
+    stepType,
+    formFieldOrder,
+  })
 
   const approvalAudit = useMemo(() => extractApprovalAudit(outputData), [outputData])
   const usedTools = useMemo(() => extractUsedTools(outputData), [outputData])
 
   const stepStarted = stepState?.startedAt ?? null
   const stepCompleted = stepState?.completedAt ?? null
-  const stepIsRunning = stepState?.status === 'running'
-  const stepIsFailed = stepState?.status === 'failed'
-  const { elapsedMs } = useElapsedTime(stepStarted, stepCompleted, stepIsRunning)
+  const { elapsedMs } = useElapsedTime(stepStarted, stepCompleted, stepState?.status === 'running')
   const stepElapsedLabel = elapsedMs === undefined ? undefined : formatElapsedTime(elapsedMs)
   const retryMarkers = getRetryActivityMarkers(stepState, replayBaselineAt, stepType)
 
@@ -356,7 +352,7 @@ export function StepExecutionDetailsPanel({
       <AAPJobLink outputData={outputData} stepType={stepType} />
 
       {/* Tab bar for agentic steps */}
-      {isAgenticStep && (
+      {stepType === ActivityTypeEnum.AGENTIC && (
         <StackItem className={styles.tabBar}>
           <Tabs
             activeKey={activeTab}
@@ -378,8 +374,8 @@ export function StepExecutionDetailsPanel({
           isLoading={isLoading}
           error={error}
           refetch={refetch}
-          stepIsFailed={stepIsFailed}
-          isAgenticStep={isAgenticStep}
+          stepIsFailed={stepState?.status === 'failed'}
+          isAgenticStep={stepType === ActivityTypeEnum.AGENTIC}
           activeTab={activeTab}
           retryInputOverride={retryInputOverride}
         />

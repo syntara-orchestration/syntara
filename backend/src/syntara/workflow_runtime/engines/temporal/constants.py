@@ -17,6 +17,7 @@ _settings = get_settings()
 # Agentic activity infrastructure
 AGENT_ORCHESTRATOR_BASE_URL = str(_settings.agent_orchestrator_base_url)
 APPROVALS_API_BASE_URL = str(_settings.approvals_api_base_url)
+FORMS_API_BASE_URL = str(_settings.forms_api_base_url)
 
 # Temporal start-to-close safety ceiling used as a fallback until per-type
 # catalog lookup is wired in the engine. 30s is sufficient for condition and
