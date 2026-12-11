@@ -122,9 +122,9 @@ These are the issues most often flagged in real reviews of this repo and not cau
 | New `type`/`interface` duplicating an existing imported type                                                                             | `type X = Y` or extend the existing type                                                                                                  |
 | `// TODO` / `// FIXME` / `// HACK` / `// XXX`                                                                                            | Do the work now, or file an issue and reference it inline (`// Inline type until #12345 adds the schema`)                                 |
 
-### 3b. Rule Bypasses (BLOCKING)
+### 3b. Rule Bypasses (BLOCKING when no documented exception applies)
 
-Rule bypasses are merge blockers — request changes if any appear on lines the PR **adds**. Ignore pre-existing suppressions in diff context.
+Treat new rule suppressions as merge blockers unless the matching rule's configuration explicitly permits that exact use and its required justification is present. Ignore pre-existing suppressions in diff context.
 
 For PR-number review:
 
@@ -151,7 +151,7 @@ git diff "$BASE" -- '*.ts' '*.tsx' | grep '^+' | grep -v '^+++' \
 
 | Pattern in diff                                                                    | Why it blocks                                                            | What to do instead                                                                                              |
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `eslint-disable` / `eslint-disable-next-line`                                      | Suppresses a rule instead of fixing the code                             | Fix the code. If genuinely unfixable, the reviewer (not the author) decides whether a suppression is warranted. |
+| An `eslint-disable` outside a documented exception | Suppresses a rule instead of fixing the code | Fix the code; only use the matching rule's configured exception, with its required justification. |
 | `@ts-ignore` / `@ts-expect-error`                                                  | Hides a real type error                                                  | Fix the type, add a type guard, or update the contract                                                          |
 | `rules: { 'rule-name': { enabled: false } }` in axe                                | Disables an a11y rule to make a test pass                                | Fix the component; only disable with a linked upstream PatternFly issue proving a false positive                |
 | `useEffect` + `useState` (or manual `Promise.all`) for data TanStack Query handles | Re-implements caching, dedup, retry, and error handling                  | `useQuery` / `useMutation` / `useQueries`; `refetchInterval` for polling                                        |
@@ -272,7 +272,7 @@ When reviewing your own work, all of these must hold before you commit or report
 
 1. `npm run check` and `npm test` pass; new features have new tests
 2. Sections 3a–3c are clean for the lines you changed
-3. No new `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, or disabled axe rules
+3. No new `eslint-disable` outside the configured Math.random visual-jitter exception; no new `@ts-ignore`, `@ts-expect-error`, or disabled axe rules
 4. No new ESLint warnings on changed lines; inspect `npm run lint` output even when `npm run check` passes
 5. UI verified in the browser for all states; WCAG 2.1 AA met
 
