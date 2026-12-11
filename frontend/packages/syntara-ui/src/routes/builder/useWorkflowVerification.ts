@@ -178,10 +178,6 @@ function processValidateResponse(
     if (extracted) {
       backendErrors = extracted
     } else {
-      const frontendBanner = mapUtilsValidationErrorsToBanner(callbacks.frontendUtilsErrors, {
-        activityIdFallback: true,
-      })
-      applyValidationState(dispatch, frontendBanner)
       if (!callbacks.silent) {
         callbacks.showError({ title: 'Verification failed', description: getErrorMessage(err) })
       }
@@ -262,15 +258,11 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
             nodePositions,
           })
         } catch (err: unknown) {
-          dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-          useWorkflowStore.getState().setValidationErrorCount(0)
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }
           return
         }
-
-        dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
 
         const frontendResult = validateWorkflow(activities, edges, {
           triggers,
@@ -300,10 +292,6 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId, beforeVer
             showError,
           })
         } catch (err: unknown) {
-          applyValidationState(
-            dispatch,
-            mapUtilsValidationErrorsToBanner(frontendUtilsErrors, { activityIdFallback: true })
-          )
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }
