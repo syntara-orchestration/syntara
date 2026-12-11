@@ -449,7 +449,7 @@ test.describe('Permission gating — Workflow actions', () => {
       await viewerApp.goto(toAppUrl('/workflows'))
       await expect(viewerApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
-      const importButton = viewerApp.getByRole('button', { name: /Import workflow/i })
+      const importButton = viewerApp.getByTestId('page-header').getByRole('button', { name: /Import workflow/i })
       await expect(importButton).toBeVisible()
       await expect(importButton).toHaveAttribute('aria-disabled', 'true')
     } finally {
@@ -464,7 +464,7 @@ test.describe('Permission gating — Workflow actions', () => {
       await auditorApp.goto(toAppUrl('/workflows'))
       await expect(auditorApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
-      const importButton = auditorApp.getByRole('button', { name: /Import workflow/i })
+      const importButton = auditorApp.getByTestId('page-header').getByRole('button', { name: /Import workflow/i })
       await expect(importButton).toBeVisible()
       await expect(importButton).toHaveAttribute('aria-disabled', 'true')
     } finally {
