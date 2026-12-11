@@ -2,7 +2,7 @@ SHELL := /bin/bash
 
 .PHONY: help install format lint test test-all typecheck dev gen-contracts \
        services-up services-down services-logs secrets db-migrate db-seed admin-password setup sync \
-       pre-commit-install docs-serve docs-build syn
+       pre-commit-install docs-serve docs-build syn check-agent-skill-links
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -68,6 +68,9 @@ syn: ## Run the repository syn CLI; pass arguments with ARGS="..."
 	@test -f packages/node_modules/tsx/dist/loader.mjs || { echo "QA tooling dependencies are missing; run: npm ci --prefix packages" >&2; exit 64; }
 	@node --import ./packages/node_modules/tsx/dist/loader.mjs packages/syn/src/syn-cli.ts $(ARGS)
 
+check-agent-skill-links: ## Verify Claude skills link to canonical .agents skills
+	@python3 .github/scripts/check-agent-skill-links.py
+
 # --- Code quality ---
 
 format: ## Format backend, frontend, scripts, and tooling
@@ -77,6 +80,7 @@ format: ## Format backend, frontend, scripts, and tooling
 	npm --prefix packages run format
 
 lint: ## Lint both codebases
+	$(MAKE) check-agent-skill-links
 	$(MAKE) -C backend lint
 	cd frontend && npm run lint
 
