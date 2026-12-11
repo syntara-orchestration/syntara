@@ -11,7 +11,7 @@
 openapi: 3.1.0
 info:
   title: Syntara API
-  version: 1.6.0
+  version: 1.7.0
   description: A distributed multi-agent workflow orchestration system
 servers:
   - url: /api/v1
@@ -37148,6 +37148,12 @@ components:
             - type: 'null'
           title: Instance Group Name
           description: Override instance group by name (requires organization_name for lookup)
+        use_input_variables:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Use Input Variables
+          description: UI-only marker indicating the 'Use input variables' toggle is enabled in the Workflow Builder. Has no effect on execution.
       type: object
       title: AAPJobTemplateExecutorParameters
       description: |-
@@ -37252,6 +37258,12 @@ components:
             - type: 'null'
           title: Scm Branch
           description: SCM branch override for projects in workflow
+        use_input_variables:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Use Input Variables
+          description: UI-only marker indicating the 'Use input variables' toggle is enabled in the Workflow Builder. Has no effect on execution.
       type: object
       title: AAPWorkflowJobTemplateExecutorParameters
       description: |-

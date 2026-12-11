@@ -9,6 +9,7 @@ from syntara.workflows.models.validation_finding import (
     ValidationCategory,
     ValidationSeverity,
 )
+from syntara.workflows.models.workflow_definition import AAPJobTemplateNode, WorkflowDefinition
 from syntara.workflows.validators.workflow_definition import WorkflowValidator, _best_branch_messages
 
 
@@ -599,6 +600,136 @@ class TestCollectFindings:
         orphan = next(f for f in result.findings if f.node_id == "script3")
         assert orphan.category == ValidationCategory.orphaned_node
         assert "unreachable" in orphan.message
+
+    def test_aap_job_template_use_input_variables_accepted(self, validator: WorkflowValidator) -> None:
+        """Verify must accept the same node shape that Save accepts.
+
+        The Workflow Builder writes a UI-only ``use_input_variables`` marker
+        into an AAP Job Template node's parameters whenever the "Use input
+        variables" toggle is enabled (frontend aapHelpers.ts /
+        workflowFactories.ts). Verify validates the raw dict against the JSON
+        Schema, so this key must be allowed there as well as on the typed save
+        model.
+        """
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "aap-use-input-variables",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "aap1",
+                    "type": "aap_job_template",
+                    "parameters": {
+                        "job_template_id": 1,
+                        "extra_vars": {"ticket_id": "incident-123"},
+                        "use_input_variables": True,
+                    },
+                },
+            ],
+            "edges": [{"from": "t1", "to": "aap1"}],
+        }
+        result = validator.collect_findings(definition)
+        assert result.is_valid is True
+        assert result.findings == []
+
+    def test_aap_job_template_use_input_variables_null_accepted(self, validator: WorkflowValidator) -> None:
+        """Verify accepts explicit null, matching the typed model's bool | None."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "aap-use-input-variables-null",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "aap1",
+                    "type": "aap_job_template",
+                    "parameters": {
+                        "job_template_id": 1,
+                        "use_input_variables": None,
+                    },
+                },
+            ],
+            "edges": [{"from": "t1", "to": "aap1"}],
+        }
+        result = validator.collect_findings(definition)
+        assert result.is_valid is True
+        assert result.findings == []
+
+    def test_aap_job_template_use_input_variables_survives_model_round_trip(self) -> None:
+        """Save path must retain use_input_variables, not drop it like the pre-fix model did."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "aap-use-input-variables-round-trip",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "aap1",
+                    "type": "aap_job_template",
+                    "parameters": {
+                        "job_template_id": 1,
+                        "extra_vars": {"ticket_id": "incident-123"},
+                        "use_input_variables": True,
+                    },
+                },
+            ],
+            "edges": [{"from": "t1", "to": "aap1"}],
+        }
+        workflow = WorkflowDefinition.model_validate(definition)
+        node = workflow.nodes[0]
+        assert isinstance(node, AAPJobTemplateNode)
+        assert node.parameters.use_input_variables is True
+
+        stored = workflow.model_dump(exclude_defaults=True)
+        reloaded = WorkflowDefinition.model_validate(stored)
+        reloaded_node = reloaded.nodes[0]
+        assert isinstance(reloaded_node, AAPJobTemplateNode)
+        assert reloaded_node.parameters.use_input_variables is True
+        assert stored["nodes"][0]["parameters"]["use_input_variables"] is True
+
+    def test_aap_workflow_job_template_use_input_variables_accepted(self, validator: WorkflowValidator) -> None:
+        """Verify accepts workflow job template nodes saved with use_input_variables."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "aap-workflow-use-input-variables",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "wf1",
+                    "type": "aap_workflow_job_template",
+                    "parameters": {
+                        "workflow_job_template_id": 1,
+                        "organization_name": "Default",
+                        "use_input_variables": True,
+                    },
+                },
+            ],
+            "edges": [{"from": "t1", "to": "wf1"}],
+        }
+        result = validator.collect_findings(definition)
+        assert result.is_valid is True
+        assert result.findings == []
+
+    def test_aap_workflow_job_template_use_input_variables_null_accepted(self, validator: WorkflowValidator) -> None:
+        """Verify accepts explicit null on workflow job template nodes too."""
+        definition: dict[str, Any] = {
+            "schema_version": "2.0.0",
+            "name": "aap-workflow-use-input-variables-null",
+            "triggers": [{"id": "t1", "type": "manual_trigger", "parameters": {}}],
+            "nodes": [
+                {
+                    "id": "wf1",
+                    "type": "aap_workflow_job_template",
+                    "parameters": {
+                        "workflow_job_template_id": 1,
+                        "organization_name": "Default",
+                        "use_input_variables": None,
+                    },
+                },
+            ],
+            "edges": [{"from": "t1", "to": "wf1"}],
+        }
+        result = validator.collect_findings(definition)
+        assert result.is_valid is True
+        assert result.findings == []
 
     def test_multiple_schema_findings_per_node(self, validator: WorkflowValidator) -> None:
         definition: dict[str, Any] = {
