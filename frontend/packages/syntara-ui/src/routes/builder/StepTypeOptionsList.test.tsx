@@ -117,4 +117,28 @@ describe('StepTypeOptionsList', () => {
 
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('renders hierarchy breadcrumbs and associates secondary text via aria-describedby', () => {
+    const onSelect = vi.fn()
+    render(
+      <StepTypeOptionsList
+        describedById="group-heading"
+        stepTypes={[
+          {
+            id: 'action-python',
+            label: 'Python Script',
+            icon: vi.fn(),
+            description: 'Run Python',
+            breadcrumb: 'Action › Python Script',
+          },
+        ]}
+        onSelect={onSelect}
+      />
+    )
+
+    expect(screen.getByText('Action › Python Script')).toBeInTheDocument()
+    expect(screen.queryByTestId('step-type-description')).not.toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Python Script' })
+    expect(button).toHaveAttribute('aria-describedby', 'step-type-secondary-action-python group-heading')
+  })
 })
