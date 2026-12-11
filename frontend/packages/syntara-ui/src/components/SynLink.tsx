@@ -10,8 +10,15 @@ type RouterLinkProps = React.AnchorHTMLAttributes<HTMLAnchorElement>
 
 /** Bridge PatternFly Button `href` to TanStack Router `to` for client-side navigation. */
 export function TanStackRouterButtonLink({ href, children, ...rest }: RouterLinkProps) {
+  const [to, query] = (href ?? '/').split('?')
+  const search = query ? Object.fromEntries(new URLSearchParams(query)) : undefined
+  // The destination is a runtime path, so this bridge cannot infer its search schema.
   return (
-    <TanStackLink to={href ?? '/'} {...(rest as Omit<ComponentProps<typeof TanStackLink>, 'to' | 'children'>)}>
+    <TanStackLink
+      to={to}
+      search={search as never}
+      {...(rest as Omit<ComponentProps<typeof TanStackLink>, 'to' | 'children'>)}
+    >
       {children}
     </TanStackLink>
   )

@@ -54,7 +54,7 @@ const BLOCKED_DEFINITION: Record<string, unknown> = {
   name: 'Test Workflow',
   nodes: [
     { id: 'a', type: 'http' },
-    { id: 'b', type: 'script' },
+    { id: 'b', type: 'script_bash' },
   ],
   edges: [
     { from: 't1', to: 'a' },
@@ -75,7 +75,7 @@ describe('useForkWorkflow', () => {
     mockVerdicts = {
       nodeKindByKind: new Map([
         ['http', verdict('http', true)],
-        ['script', verdict('script', false, 'Script')],
+        ['script_bash', verdict('script_bash', false, 'Script')],
         ['webhook', verdict('webhook', false, 'Webhook')],
       ]),
       isLoading: false,
@@ -243,7 +243,7 @@ describe('useForkWorkflow', () => {
     mockMutateAsync.mockRejectedValue({
       code: 'NODE_KIND_WRITE_DENIED',
       is_project_scoped: true,
-      blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
+      blocked_step_types: [{ kind: 'script_bash', label: 'Script', reason: 'explicit_deny' }],
     })
 
     const { result } = renderHook(() =>

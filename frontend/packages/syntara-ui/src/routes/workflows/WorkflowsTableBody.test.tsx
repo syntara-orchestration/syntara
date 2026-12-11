@@ -226,13 +226,13 @@ describe('WorkflowsTableBody', () => {
           resource_type?: string
           resource_labels?: { kind?: string }
         }
-        const allowed = body?.resource_type === 'step_type' ? body.resource_labels?.kind !== 'script' : true
+        const allowed = body?.resource_type === 'step_type' ? body.resource_labels?.kind !== 'script_bash' : true
         return Promise.resolve({ data: { allowed } })
       })
       const workflow: Workflow = {
         ...baseWorkflow,
         published_version_id: 'version-1',
-        step_types: ['script'],
+        step_types: ['script_bash'],
       }
       renderInTable(
         <FlatWorkflowsTableBody
@@ -260,7 +260,7 @@ describe('WorkflowsTableBody', () => {
         body: {
           action: 'write',
           resource_type: 'step_type',
-          resource_labels: { kind: 'script' },
+          resource_labels: { kind: 'script_bash' },
           resource_project: 'proj-1',
         },
       })

@@ -45,7 +45,7 @@ vi.mock('../../hooks/useStepTypesQuery', () => ({
   }),
 }))
 
-const script = { kind: 'script', label: 'Script' } as const
+const script = { kind: 'script_bash', label: 'Script' } as const
 const scriptDeny = { ...script, is_project_scoped: true } as const
 const blockedMessage = "Your assigned policies don't allow you to write one or more steps in this project."
 const importBlockedMessage =
@@ -60,7 +60,7 @@ function registry(...entries: NodeKind[]): Map<string, NodeKind> {
 }
 
 const verdictsByKind = registry(
-  kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+  kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
   kind({ kind: 'http_request' }),
   kind({ kind: 'manual_trigger', category: 'trigger' })
 )
@@ -68,7 +68,7 @@ const verdictsByKind = registry(
 const currentWorkflow = {
   workflow: {
     activities: [
-      { id: 'act-script', type: 'script', name: 'Script' },
+      { id: 'act-script', type: 'script_bash', name: 'Script' },
       { id: 'act-http', type: 'http_request', name: 'HTTP' },
     ],
   },
@@ -119,7 +119,7 @@ describe('stepTypeRefusal', () => {
   const verdicts = { nodeKindByKind: verdictsByKind, failClosedMessage: null }
 
   it('refuses a blocked kind with the palette message', () => {
-    expect(stepTypeRefusal('script', verdicts)).toBe(blockedMessage)
+    expect(stepTypeRefusal('script_bash', verdicts)).toBe(blockedMessage)
   })
 
   it('allows a permitted kind and a kind with no verdict', () => {
@@ -128,8 +128,11 @@ describe('stepTypeRefusal', () => {
   })
 
   it('refuses a blocked kind without a reason as unavailable', () => {
-    const noReason = { nodeKindByKind: registry(kind({ kind: 'script', can_write: false })), failClosedMessage: null }
-    expect(stepTypeRefusal('script', noReason)).toBe(STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP)
+    const noReason = {
+      nodeKindByKind: registry(kind({ kind: 'script_bash', can_write: false })),
+      failClosedMessage: null,
+    }
+    expect(stepTypeRefusal('script_bash', noReason)).toBe(STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP)
   })
 
   it('refuses every kind while failing closed', () => {
@@ -142,7 +145,7 @@ describe('importRefusal', () => {
   const verdicts = { nodeKindByKind: verdictsByKind, failClosedMessage: null }
 
   it('refuses a definition containing a blocked activity', () => {
-    expect(importRefusal(pendingImport(['http_request', 'script']), verdicts)).toEqual({
+    expect(importRefusal(pendingImport(['http_request', 'script_bash']), verdicts)).toEqual({
       description: importBlockedMessage,
       isWriteDenied: true,
     })
@@ -164,7 +167,7 @@ describe('importRefusal', () => {
     const emailDeny = { kind: 'email', label: 'Email', is_project_scoped: false } as const
     const manyBlocked = {
       nodeKindByKind: registry(
-        kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+        kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
         kind({ kind: 'approval', can_write: false, blocked_by: approvalDeny }),
         kind({ kind: 'email', category: 'trigger', can_write: false, blocked_by: emailDeny }),
         kind({ kind: 'http_request' })
@@ -173,22 +176,22 @@ describe('importRefusal', () => {
     }
 
     expect(
-      importRefusal(pendingImport(['script', 'http_request', 'approval', 'script']), manyBlocked)?.description
+      importRefusal(pendingImport(['script_bash', 'http_request', 'approval', 'script_bash']), manyBlocked)?.description
     ).toBe(importBlockedMessage)
-    expect(importRefusal(pendingImport(['approval', 'script', 'approval'], ['email']), manyBlocked)?.description).toBe(
-      "This workflow includes one or more steps that your assigned policies don't allow you to write."
-    )
+    expect(
+      importRefusal(pendingImport(['approval', 'script_bash', 'approval'], ['email']), manyBlocked)?.description
+    ).toBe("This workflow includes one or more steps that your assigned policies don't allow you to write.")
   })
 
   it('keeps refusing a blocked kind with no reported reason', () => {
     const unexplained = {
       nodeKindByKind: registry(
-        kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+        kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
         kind({ kind: 'approval', can_write: false, blocked_by: null })
       ),
       failClosedMessage: null,
     }
-    expect(importRefusal(pendingImport(['script', 'approval']), unexplained)).toEqual({
+    expect(importRefusal(pendingImport(['script_bash', 'approval']), unexplained)).toEqual({
       description: STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP,
     })
   })
@@ -199,7 +202,7 @@ describe('importRefusal', () => {
 
   it('returns the fail-closed message even when blocked kinds are present', () => {
     const failClosed = { nodeKindByKind: verdictsByKind, failClosedMessage: STEP_TYPE_PERMISSIONS_LOADING_MESSAGE }
-    expect(importRefusal(pendingImport(['script']), failClosed)).toEqual({
+    expect(importRefusal(pendingImport(['script_bash']), failClosed)).toEqual({
       description: STEP_TYPE_PERMISSIONS_LOADING_MESSAGE,
     })
   })
@@ -239,7 +242,9 @@ describe('useStepTypeCanvasGuards', () => {
     const { result, rerender } = renderGuards()
     const before = result.current.canDuplicateActivity
 
-    mockCurrentWorkflow.mockReturnValue({ workflow: { activities: [{ id: 'act-new', type: 'script', name: 'New' }] } })
+    mockCurrentWorkflow.mockReturnValue({
+      workflow: { activities: [{ id: 'act-new', type: 'script_bash', name: 'New' }] },
+    })
     rerender()
 
     expect(result.current.canDuplicateActivity).toBe(before)
@@ -273,7 +278,7 @@ describe('useStepTypeCanvasGuards', () => {
   it('exposes the import refusal for the builder project', () => {
     const { result } = renderGuards()
 
-    expect(result.current.getImportRefusal(pendingImport(['script']))).toEqual({
+    expect(result.current.getImportRefusal(pendingImport(['script_bash']))).toEqual({
       description: importBlockedMessage,
       isWriteDenied: true,
     })
@@ -287,7 +292,7 @@ describe('blockedStepTypesIn', () => {
   }
 
   it('lists a blocked activity type by its step type label and scope', () => {
-    expect(blockedStepTypesIn(definition(['http_request', 'script']), verdictsByKind)).toEqual([scriptDeny])
+    expect(blockedStepTypesIn(definition(['http_request', 'script_bash']), verdictsByKind)).toEqual([scriptDeny])
   })
 
   it('lists a blocked trigger type', () => {
@@ -308,13 +313,12 @@ describe('blockedStepTypesIn', () => {
 
   it('lists each blocked kind once, in first-seen order, falling back to the kind', () => {
     const byKind = registry(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request', can_write: false })
     )
-    expect(blockedStepTypesIn(definition(['http_request', 'script', 'http_request', 'script']), byKind)).toEqual([
-      { kind: 'http_request', label: 'http_request', is_project_scoped: false },
-      scriptDeny,
-    ])
+    expect(
+      blockedStepTypesIn(definition(['http_request', 'script_bash', 'http_request', 'script_bash']), byKind)
+    ).toEqual([{ kind: 'http_request', label: 'http_request', is_project_scoped: false }, scriptDeny])
   })
 })
 
@@ -326,7 +330,7 @@ describe('withoutStepTypes', () => {
         workflow: {
           activities: [
             { id: 'a-http', type: 'http_request', name: 'HTTP' },
-            { id: 'a-script', type: 'script', name: 'Script' },
+            { id: 'a-script', type: 'script_bash', name: 'Script' },
             { id: 'a-untyped', name: 'Untyped' },
           ],
         },
@@ -350,7 +354,7 @@ describe('withoutStepTypes', () => {
   }
 
   it('drops the steps of the given types with their edges and positions', () => {
-    const result = withoutStepTypes(canvasDefinition(), ['script', 'manual_trigger'])
+    const result = withoutStepTypes(canvasDefinition(), ['script_bash', 'manual_trigger'])
 
     expect(result.workflowDef.workflow.activities.map((a) => a.id)).toEqual(['a-http', 'a-untyped'])
     expect(result.workflowDef.triggers?.map((t) => t.id)).toEqual(['t-webhook'])
@@ -363,7 +367,7 @@ describe('withoutStepTypes', () => {
     const input = canvasDefinition()
     const snapshot = structuredClone(input)
 
-    withoutStepTypes(input, ['script', 'manual_trigger'])
+    withoutStepTypes(input, ['script_bash', 'manual_trigger'])
 
     expect(input).toEqual(snapshot)
   })

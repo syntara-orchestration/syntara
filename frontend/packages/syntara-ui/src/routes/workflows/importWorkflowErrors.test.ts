@@ -15,7 +15,7 @@ describe('getImportWorkflowApiErrorAlert', () => {
         cause: {
           code: 'NODE_KIND_WRITE_DENIED',
           detail: "You can't import workflow: Script (write denied).",
-          blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny', project: null }],
+          blocked_step_types: [{ kind: 'script_bash', label: 'Script', reason: 'explicit_deny', project: null }],
           is_project_scoped: scope,
         },
       })

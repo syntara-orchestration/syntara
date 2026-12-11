@@ -8,7 +8,6 @@ import { StepDetailsPanel } from '../StepDetailsPanel'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { resolveStepDocKey } from '../utils/resolveStepDocKey'
 import { useIsVersionView } from '../VersionViewContext'
-import { VersionViewProvider } from '../VersionViewProvider'
 
 type StepEditorOverlayProps = {
   isOpen: boolean
@@ -73,14 +72,6 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
   } = props
   const isReadOnly = readOnly || isVersionView
   const focusStepEditor = useStepEditorFocus()
-
-  const isPanelReadOnly = isVersionView || !canEdit
-  let readOnlyReason: 'version' | 'permission' | undefined
-  if (isVersionView) {
-    readOnlyReason = 'version'
-  } else if (!canEdit) {
-    readOnlyReason = 'permission'
-  }
 
   const stepDocKey = resolveStepDocKey({ mode, stepTypeId, stepSubtypeId, selectedNode })
   // Hook must run unconditionally; ignore the result when this step has no docs.

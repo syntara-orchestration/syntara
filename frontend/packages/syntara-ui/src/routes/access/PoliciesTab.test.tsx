@@ -170,11 +170,16 @@ describe('PoliciesTab', () => {
       {
         ...samplePolicies[0],
         id: 'deny-script',
-        name: `step_type:write:${scope}:deny:script`,
+        name: `step_type:write:${scope}:deny:script_bash`,
         scope,
         is_project_eligible: scope === 'project',
         statements: [
-          { effect: 'deny', actions: ['step_type:write'], scope, conditions: { resource_labels: { kind: 'script' } } },
+          {
+            effect: 'deny',
+            actions: ['step_type:write'],
+            scope,
+            conditions: { resource_labels: { kind: 'script_bash' } },
+          },
         ],
       },
     ])
@@ -186,10 +191,10 @@ describe('PoliciesTab', () => {
     expect(within(allowRow).queryByText('Custom')).not.toBeInTheDocument()
     expect(within(allowRow).getByText('Allow')).toBeInTheDocument()
     expect(within(allowRow).getByText(description)).toBeInTheDocument()
-    const denyRow = screen.getByRole('row', { name: new RegExp(`step_type:write:${scope}:deny:script`) })
+    const denyRow = screen.getByRole('row', { name: new RegExp(`step_type:write:${scope}:deny:script_bash`) })
     expect(within(denyRow).getByText('Built-in')).toBeInTheDocument()
     expect(within(denyRow).getByText('Deny')).toBeInTheDocument()
-    expect(within(denyRow).getByText('Step type: script')).toBeInTheDocument()
+    expect(within(denyRow).getByText('Step type: script_bash')).toBeInTheDocument()
     expect(within(denyRow).getByText(`Scope: ${scope}`)).toBeInTheDocument()
   })
 
@@ -321,16 +326,18 @@ describe('PoliciesTab', () => {
         effect: 'allow',
         scope: 'project',
         actions: ['step_type:write'],
-        conditions: { resource_labels: { kind: 'script' } },
+        conditions: { resource_labels: { kind: 'script_bash' } },
       },
     ]
     setupPoliciesQuery([{ ...samplePolicies[1], statements }])
     render(<PoliciesTab />, { wrapper })
 
-    expect(screen.getByText('Step type: script')).toBeInTheDocument()
+    expect(screen.getByText('Step type: script_bash')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Kebab toggle' }))
     await user.click(await screen.findByRole('menuitem', { name: /view policy definition/i }))
-    expect(within(screen.getByRole('dialog')).getByText(/"resource_labels":\{"kind":"script"\}/)).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('dialog')).getByText(/"resource_labels":\{"kind":"script_bash"\}/)
+    ).toBeInTheDocument()
   })
 
   it('renders — for policies with no statements', () => {

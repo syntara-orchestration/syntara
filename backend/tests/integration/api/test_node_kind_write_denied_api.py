@@ -30,11 +30,14 @@ if TYPE_CHECKING:
 
     from syntara.core.models import User
 
+pytestmark = pytest.mark.usefixtures("mock_execution_plane_cleanup")
+
+
 WORKFLOWS_URL = "/api/v1/workflows"
 PROJECTS_URL = "/api/v1/projects"
 
-GLOBAL_DENY_POLICY = "step_type:write:any:deny:script"
-PROJECT_DENY_POLICY = "step_type:write:project:deny:script"
+GLOBAL_DENY_POLICY = "step_type:write:any:deny:script_bash"
+PROJECT_DENY_POLICY = "step_type:write:project:deny:script_bash"
 GLOBAL_DENY_ROLE = "no-script-anywhere"
 PROJECT_DENY_ROLE = "no-script-in-project"
 
@@ -74,8 +77,8 @@ DENIED_OPERATION = {
 }
 
 
-def _script_definition(code: str = "print('hello')") -> dict[str, Any]:
-    definition = create_minimal_workflow_definition()
+def _script_definition(code: str = "echo 'hello'") -> dict[str, Any]:
+    definition = create_minimal_workflow_definition(activity_type="script_bash")
     definition["nodes"][0]["parameters"]["code"] = code
     return definition
 
@@ -117,13 +120,18 @@ def _assert_denied(
     body = response.json()
     assert body["code"] == "NODE_KIND_WRITE_DENIED"
     qualifier = " because of step-type permissions in this project" if is_project_scoped else ""
-    assert body["detail"] == f"You can't {DENIED_OPERATION[operation]}{qualifier}: Script (write denied)."
+    assert body["detail"] == f"You can't {DENIED_OPERATION[operation]}{qualifier}: Bash Script (write denied)."
     assert body["status"] == 403
     assert body["retryable"] is False
     assert body["is_project_scoped"] is is_project_scoped
     blocked = body["blocked_step_types"]
-    assert {"kind": "script", "label": "Script", "reason": "explicit_deny", "project": project.name} in blocked
-    assert {entry["kind"] for entry in blocked} == {"script"}
+    assert {
+        "kind": "script_bash",
+        "label": "Bash Script",
+        "reason": "explicit_deny",
+        "project": project.name,
+    } in blocked
+    assert {entry["kind"] for entry in blocked} == {"script_bash"}
     for leaked in (
         GLOBAL_DENY_POLICY,
         PROJECT_DENY_POLICY,
@@ -155,7 +163,7 @@ async def _setup_workflow(client: AsyncClient, project: Project, *, published: b
     workflow_id: str = created.json()["id"]
     saved = await client.patch(
         f"{WORKFLOWS_URL}/{workflow_id}",
-        json={"workflow_definition": _script_definition("print('v2')")},
+        json={"workflow_definition": _script_definition("echo 'v2'")},
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["current_version"] == 2
@@ -186,7 +194,7 @@ async def _setup_published_script_with_wait_draft(client: AsyncClient, project: 
 async def _write(client: AsyncClient, operation: str, workflow_id: str, project: Project) -> Response:  # noqa: PLR0911
     path = f"{WORKFLOWS_URL}/{workflow_id}"
     if operation == "save":
-        return await client.patch(path, json={"workflow_definition": _script_definition("print('v3')")})
+        return await client.patch(path, json={"workflow_definition": _script_definition("echo 'v3'")})
     if operation == "import":
         return await client.post(
             WORKFLOWS_URL,

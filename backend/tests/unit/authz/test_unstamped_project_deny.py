@@ -1,4 +1,4 @@
-"""A project-scoped deny on a global role assignment applies in every project (AAP-101796).
+"""A project-scoped deny on a global role assignment applies in every project.
 
 A ``scope: "project"`` statement only gets its ``project`` key when the role
 that carries it is assigned to a project. Assigned globally, the statement
@@ -23,8 +23,8 @@ from syntara.authz.resolver import _expand_role_policies
 from tests.unit.authz.conftest import allow_policy, build_opa_input, deny_policy
 
 _WRITE = ["step_type:write"]
-_SCRIPT_ONLY = {"resource_labels": {"kind": "script"}}
-_BUILTIN_PROJECT_DENY = "step_type:write:project:deny:script"
+_SCRIPT_ONLY = {"resource_labels": {"kind": "script_bash"}}
+_BUILTIN_PROJECT_DENY = "step_type:write:project:deny:script_bash"
 
 # The two shapes of "no stamp": the key is absent (what the resolver emits
 # for a global assignment) or present but empty.
@@ -41,7 +41,7 @@ def _unstamped_deny(stamp: str | None, *, conditions: dict[str, Any] | None = No
 def _evaluate(
     policies: list[dict[str, Any]],
     *,
-    kind: str = "script",
+    kind: str = "script_bash",
     project: str = "payments",
     any_project: bool = False,
     action: str = "write",
@@ -112,7 +112,7 @@ def test_unstamped_project_deny_removes_every_allowed_project(stamp: str | None)
 
 
 @_UNSTAMPED
-@pytest.mark.parametrize(("kind", "allowed"), [("script", False), ("http_request", True)])
+@pytest.mark.parametrize(("kind", "allowed"), [("script_bash", False), ("http_request", True)])
 def test_unstamped_project_deny_still_honours_its_kind_selector(stamp: str | None, kind: str, *, allowed: bool) -> None:
     deny = _unstamped_deny(stamp, conditions=_SCRIPT_ONLY)
     result = _evaluate([allow_policy("allow-all", _WRITE), deny], kind=kind)
@@ -194,7 +194,7 @@ def test_stamped_project_deny_stays_in_its_project(project: str, *, denied: bool
 
 def test_any_scope_deny_on_a_project_assignment_stays_in_its_project() -> None:
     """Project narrowing of ``any`` denies is what keeps the stamp meaningful."""
-    statements = _expand(["step_type:write:any:deny:script"], {}, project="payments")
+    statements = _expand(["step_type:write:any:deny:script_bash"], {}, project="payments")
     assert [(s["scope"], s["project"]) for s in statements] == [("project", "payments")]
     assert _evaluate([allow_policy("allow-all", _WRITE), *statements], project="other")["allow"] is True
     assert _evaluate([allow_policy("allow-all", _WRITE), *statements], project="payments")["allow"] is False

@@ -43,7 +43,7 @@ vi.mock('../utils/parseImportedDefinition', () => ({
       workflow: {
         activities: [
           { id: 'copied-task-1', type: 'http_request' },
-          { id: 'copied-cond-1', type: 'script' },
+          { id: 'copied-cond-1', type: 'script_bash' },
         ],
       },
       triggers: def.withoutTriggers ? [] : [{ id: 'copied-trigger-1', type: 'manual_trigger' }],
@@ -205,6 +205,16 @@ describe('useExecutionCopyToEditor', () => {
     expect(opts.showSuccess).toHaveBeenCalledOnce()
   })
 
+  it('copies a different run when the workflow editor stays mounted', async () => {
+    const opts = buildOptions({ executionCopy: buildExecutionCopy({ executionId: 'first-run' }) })
+    const { rerender } = renderHook((options) => useExecutionCopyToEditor(options), { initialProps: opts })
+    await waitFor(() => expect(opts.showSuccess).toHaveBeenCalledOnce())
+
+    rerender({ ...opts, executionCopy: buildExecutionCopy({ executionId: 'second-run' }) })
+
+    await waitFor(() => expect(opts.showSuccess).toHaveBeenCalledTimes(2))
+  })
+
   it('still applies workflow content when execution id matches but content was not replaced yet', async () => {
     const replaceSpy = vi.spyOn(useWorkflowStore.getState(), 'replaceWorkflowContent')
     const opts = buildOptions({
@@ -330,14 +340,14 @@ describe('useExecutionCopyToEditor', () => {
   describe('step types the user may not write', () => {
     beforeEach(() => {
       mockNodeKinds.byKind = new Map([
-        ['script', verdict('script', 'Script')],
+        ['script_bash', verdict('script_bash', 'Script')],
         ['manual_trigger', verdict('manual_trigger', 'Manual trigger')],
       ])
     })
 
     it('copies as before when every step type is permitted', () => {
       mockNodeKinds.byKind = new Map(
-        ['http_request', 'script', 'manual_trigger'].map((kind) => [
+        ['http_request', 'script_bash', 'manual_trigger'].map((kind) => [
           kind,
           { kind, category: 'action', can_write: true, blocked_by: null },
         ])
@@ -398,7 +408,7 @@ describe('useExecutionCopyToEditor', () => {
     })
 
     it('keeps a permitted trigger and leaves the trigger step out of the toast', () => {
-      mockNodeKinds.byKind = new Map([['script', verdict('script', 'Script')]])
+      mockNodeKinds.byKind = new Map([['script_bash', verdict('script_bash', 'Script')]])
       const replaceSpy = vi.spyOn(useWorkflowStore.getState(), 'replaceWorkflowContent')
       const opts = buildOptions({ executionCopy: buildExecutionCopy() })
       const { result } = renderHook(() => useExecutionCopyToEditor(opts))
@@ -530,7 +540,7 @@ describe('useExecutionCopyToEditor', () => {
       const { result, rerender } = renderHook(() => useExecutionCopyToEditor(opts))
       expect(opts.showSuccess).toHaveBeenCalledOnce()
 
-      mockNodeKinds.byKind = new Map([['script', verdict('script', 'Script')]])
+      mockNodeKinds.byKind = new Map([['script_bash', verdict('script_bash', 'Script')]])
       rerender()
 
       expect(result.current.blockedRunCopy).toBeNull()

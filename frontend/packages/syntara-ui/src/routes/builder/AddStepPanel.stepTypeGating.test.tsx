@@ -48,7 +48,7 @@ function setNodeKinds(...kinds: NodeKind[]) {
 }
 
 const scriptDeny = {
-  kind: 'script',
+  kind: 'script_bash',
   label: 'Script',
   is_project_scoped: true,
 } as const
@@ -56,7 +56,7 @@ const projectDenialMessage = "Your assigned policies don't allow you to write on
 const denialMessage = "Your assigned policies don't allow you to write one or more steps."
 
 const scriptEntry = {
-  id: 'script',
+  id: 'script_bash',
   label: 'Script',
   icon: () => <div>ScriptIcon</div>,
   category: 'task',
@@ -94,7 +94,7 @@ describe('AddStepPanel step-type gating', () => {
     )
     mockIsUnavailable.current = false
     mockIsLoading.current = false
-    setNodeKinds(kind({ kind: 'script' }), kind({ kind: 'http_request' }), kind({ kind: 'agentic' }))
+    setNodeKinds(kind({ kind: 'script_bash' }), kind({ kind: 'http_request' }), kind({ kind: 'agentic' }))
   })
 
   it('lists every kind the caller may write', () => {
@@ -107,7 +107,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('hides a blocked kind from the palette by default', () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -122,7 +122,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('announces the revealed step type and keeps focus on the switch', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -161,7 +161,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('does not add a step when a revealed blocked palette entry is activated', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -177,7 +177,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('still adds a step for an allowed palette entry', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -192,7 +192,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('explains the block in a tooltip naming the step type on hover', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -207,7 +207,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('points at the switch when every entry in the list is blocked', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request', can_write: false, blocked_by: { ...scriptDeny, kind: 'http_request' } }),
       kind({ kind: 'agentic', can_write: false, blocked_by: { ...scriptDeny, kind: 'agentic' } })
     )
@@ -284,7 +284,7 @@ describe('AddStepPanel step-type gating', () => {
 
   it('uses the same tooltip for a missing allow as for an explicit deny', async () => {
     setNodeKinds(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script_bash', can_write: false, blocked_by: scriptDeny }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )

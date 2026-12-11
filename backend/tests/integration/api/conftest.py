@@ -5,7 +5,7 @@ API tests work with authorization always enabled, using the real rego policy
 instead of a Python reimplementation.
 """
 
-from collections.abc import Awaitable, Callable, Generator
+from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4

@@ -46,7 +46,7 @@ class PolicyStatementSchema(SQLModel):
 
     @model_validator(mode="after")
     def validate_deny_eligibility(self) -> Self:
-        """Keep recovery permissions outside the deny allowlist (AAP-74620)."""
+        """Keep recovery permissions outside the deny allowlist."""
         error = validate_deny_statements([self.model_dump()])
         if error:
             raise SafeValueError(error)

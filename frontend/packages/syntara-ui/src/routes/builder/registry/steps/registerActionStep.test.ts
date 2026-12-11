@@ -1,4 +1,4 @@
-import { ExecutorTypeEnum, type Activity } from '@syntara/contracts'
+import { ActivityTypeEnum, ExecutorTypeEnum, type Activity } from '@syntara/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RegistryStepId } from '../../../../constants/registryStepIds'

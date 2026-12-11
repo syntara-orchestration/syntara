@@ -31,7 +31,7 @@ describe('stepIcons', () => {
       {
         id: RegistryStepId.ACTION,
         icon: IconA,
-        subtypes: [{ id: RegistryStepId.ACTION_SCRIPT, icon: IconB }],
+        subtypes: [{ id: RegistryStepId.ACTION_SCRIPT_BASH, icon: IconB }],
       },
     ] as never[])
 
@@ -40,10 +40,10 @@ describe('stepIcons', () => {
       id: RegistryStepId.ACTION,
     })
     expect(
-      resolveIconForType({ stepTypeId: RegistryStepId.ACTION, stepSubtypeId: RegistryStepId.ACTION_SCRIPT })
+      resolveIconForType({ stepTypeId: RegistryStepId.ACTION, stepSubtypeId: RegistryStepId.ACTION_SCRIPT_BASH })
     ).toEqual({
       icon: IconB,
-      id: RegistryStepId.ACTION_SCRIPT,
+      id: RegistryStepId.ACTION_SCRIPT_BASH,
     })
   })
 

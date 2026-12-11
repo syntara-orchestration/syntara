@@ -118,7 +118,7 @@ describe('StepTypeOptionsList', () => {
       <StepTypeOptionsList
         stepTypes={[
           {
-            id: 'script',
+            id: 'script_bash',
             label: 'Script',
             icon: vi.fn(),
             isDisabled: true,

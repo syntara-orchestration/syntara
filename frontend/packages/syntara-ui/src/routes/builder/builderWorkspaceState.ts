@@ -10,10 +10,9 @@ import { useBuilderStepRoute } from './hooks/useBuilderStepRoute'
 import { useBuilderWindowEffects } from './hooks/useBuilderWindowEffects'
 import { useRunStepDialog } from './hooks/useRunStepDialog'
 import { useStepPanelNavigation } from './hooks/useStepPanelNavigation'
+import { useStepTypeCanvasGuards } from './stepTypeCanvasGuards'
 import type { BuilderContentProps } from './types/builderContent'
 import { builderStepNotFoundAlert } from './utils/builderStepRouteMessages'
-
-import { useStepTypeCanvasGuards } from './stepTypeCanvasGuards'
 import { createAddStepHandler } from './utils/panelActions'
 
 type Session = ReturnType<typeof useBuilderSession>

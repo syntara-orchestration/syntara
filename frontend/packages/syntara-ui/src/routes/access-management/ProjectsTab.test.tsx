@@ -428,12 +428,11 @@ describe('ProjectsTab', () => {
             code: 'NODE_KIND_WRITE_DENIED',
             title: 'Step types not allowed',
             detail: "You can't delete project: Script (write denied).",
-            blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
+            blocked_step_types: [{ kind: 'script_bash', label: 'Script', reason: 'explicit_deny' }],
           },
         },
         title: 'Cannot delete project "Alpha"',
-        message:
-          "This project includes workflows with Script steps, but your assigned policies don't allow you to write them.",
+        message: /One or more workflows contain step types that your assigned policies don't allow you to edit/,
       },
     ])('shows the error alert on delete failure: $title', async ({ error, title, message }) => {
       const user = userEvent.setup()

@@ -4,7 +4,6 @@ import type { WorkflowAPI } from '@syntara/contracts'
 import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo, useState } from 'react'
 
-import { AppRoute } from '../../app/AppRoute'
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
@@ -23,8 +22,8 @@ import { detachPromise } from '../../utils/detachPromise'
 import { useDocLink } from '../../utils/docs/useDocLink'
 import { downloadWorkflowExportById } from '../../utils/downloadWorkflowExport'
 
+import { createWorkflowPath } from './createWorkflowPath'
 import { buildProjectRowActions } from './projectRowActions'
-import { useCreateWorkflowNavigation } from './useCreateWorkflowNavigation'
 import { useDuplicateWorkflow } from './useDuplicateWorkflow'
 import { useProjectActions } from './useProjectActions'
 import { useWorkflowActions } from './useWorkflowActions'
@@ -48,6 +47,7 @@ type WorkflowsPageToolbarProps = {
   showWorkflowActions: boolean
   showImportWorkflow: boolean
   onImportClick: () => void
+  createWorkflowTo: string
 }
 
 type WorkflowsRowActionDeps = {
@@ -98,6 +98,7 @@ function WorkflowsPageToolbar({
   showWorkflowActions,
   showImportWorkflow,
   onImportClick,
+  createWorkflowTo,
 }: WorkflowsPageToolbarProps) {
   return (
     <>
@@ -111,7 +112,7 @@ function WorkflowsPageToolbar({
       {showWorkflowActions && (
         <DisabledWithTooltip isDisabled={!canCreate} content={createTooltip}>
           {canCreate ? (
-            <SynLink to={AppRoute.WorkflowBuilder.New} variant="primary" icon={<RhUiAddIcon />}>
+            <SynLink to={createWorkflowTo} variant="primary" icon={<RhUiAddIcon />}>
               Create workflow
             </SynLink>
           ) : (
@@ -140,7 +141,9 @@ export default function Workflows() {
     ProjectSelector,
     refetchProjects,
   } = useProjectSelector()
-  const handleCreateWorkflow = useCreateWorkflowNavigation(selectedProject, stableProjectId)
+  const createWorkflowTo = createWorkflowPath(
+    selectedProject?.is_builtin ? undefined : (selectedProject?.id ?? stableProjectId)
+  )
   const projectsForGrouping = useProjectsForGrouping(projects, isAllProjects)
   const projectsById = useMemo(() => new Map(projectsForGrouping.map((p) => [p.id, p])), [projectsForGrouping])
   // UUID — same as builder `resourceProject` so useCanI cache keys stay aligned.
@@ -270,7 +273,7 @@ export default function Workflows() {
                 showWorkflowActions={showWorkflowActions}
                 showImportWorkflow={showImportWorkflow}
                 onImportClick={() => setImportDialogOpen(true)}
-                onCreateClick={handleCreateWorkflow}
+                createWorkflowTo={createWorkflowTo}
               />
             ) : undefined
           }
@@ -288,9 +291,7 @@ export default function Workflows() {
               filterFieldDefinitions={workflowFilterDefinitions}
               onFilterChange={handleFilterChange}
               onClearAllFilters={handleClearAllFilters}
-              onCreateWorkflow={
-                permissions.canCreate && !selectedProject?.is_builtin ? handleCreateWorkflow : undefined
-              }
+              createWorkflowTo={permissions.canCreate && !selectedProject?.is_builtin ? createWorkflowTo : undefined}
               footer={getFooterProps(workflowsQuery.data)}
               getSortParams={getSortParams}
               isAllProjects={isAllProjects}

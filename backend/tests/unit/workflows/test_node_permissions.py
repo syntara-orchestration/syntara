@@ -34,7 +34,7 @@ def test_long_step_type_denial_still_returns_a_problem_response():
     blocked = BlockedStepType(kind=kind, label=kind, reason="no_matching_allow", project="payments")
     request = Request({"type": "http", "scheme": "https", "server": ("test", 443), "path": "/workflows", "headers": []})
     response = node_kind_write_denied_handler(request, NodeKindWriteDeniedError("save workflow", [blocked]))
-    body = json.loads(response.body)
+    body = json.loads(bytes(response.body))
     assert response.status_code == 403
     assert len(body["detail"]) == FieldLimits.DESCRIPTION_MAX_LENGTH
     assert body["blocked_step_types"][0]["kind"] == kind
@@ -50,7 +50,7 @@ def test_denial_uses_exact_effective_statement(scope, project):
             {"name": "mixed/1@payments", "policy_name": "mixed", "scope": scope, "project": project},
         ],
     )
-    denial = node_kind_denial("script", "payments", result)
+    denial = node_kind_denial("script_bash", "payments", result)
     assert denial.policy == "mixed"
     assert denial.scope == scope
     assert denial.blocked.project == "payments"
@@ -58,12 +58,12 @@ def test_denial_uses_exact_effective_statement(scope, project):
 
 
 def test_missing_allow_has_no_policy_attribution():
-    denial = node_kind_denial("script", "payments", _result())
+    denial = node_kind_denial("script_bash", "payments", _result())
     assert denial.policy is None
     assert denial.scope is None
     assert denial.blocked.reason == "no_matching_allow"
     assert denial.blocked.project == "payments"
-    assert node_kind_denial("script", "payments", _result(allowed=True)) is None
+    assert node_kind_denial("script_bash", "payments", _result(allowed=True)) is None
 
 
 @pytest.mark.parametrize(
@@ -78,7 +78,7 @@ async def test_write_denial_qualifies_only_when_every_denied_type_is_project_sco
     db.scalar.return_value = "payments"
     user = User(id=uuid4(), username="author")
     results = []
-    for identifier, scope, project in [("script", "project", "payments"), ("wait", second_scope, second_project)]:
+    for identifier, scope, project in [("script_bash", "project", "payments"), ("wait", second_scope, second_project)]:
         if scope is None:
             results.append(_result())
             continue
@@ -98,13 +98,13 @@ async def test_write_denial_qualifies_only_when_every_denied_type_is_project_sco
             db,
             MagicMock(),
             user,
-            [{"nodes": [{"type": "script"}, {"type": "wait"}]}],
+            [{"nodes": [{"type": "script_bash"}, {"type": "wait"}]}],
             project_id=uuid4(),
             operation=operation,
         )
     request = Request({"type": "http", "scheme": "https", "server": ("test", 443), "path": "/workflows", "headers": []})
     response = node_kind_write_denied_handler(request, raised.value)
-    body = json.loads(response.body)
+    body = json.loads(bytes(response.body))
     assert body["is_project_scoped"] is is_project_scoped
     assert ("in this project" in body["detail"]) is is_project_scoped
 
@@ -141,7 +141,7 @@ async def test_every_kind_is_checked_once_and_audited_without_public_policy_deta
     request = Request({"type": "http", "scheme": "https", "server": ("test", 443), "path": "/workflows", "headers": []})
     response = node_kind_write_denied_handler(request, raised.value)
     assert response.status_code == 403
-    body = json.loads(response.body)
+    body = json.loads(bytes(response.body))
     assert body["code"] == "NODE_KIND_WRITE_DENIED"
     assert body["blocked_step_types"][0]["kind"] == kind
     assert "save workflow" in body["detail"]
@@ -161,6 +161,6 @@ async def test_evaluator_unavailable_fails_closed(evaluator):
         pytest.raises(AuthorizationDeniedError, match="unavailable"),
     ):
         await check_node_kind_write_permission(
-            db, evaluator, user, [{"nodes": [{"type": "script"}]}], project_id=uuid4(), operation="save workflow"
+            db, evaluator, user, [{"nodes": [{"type": "script_bash"}]}], project_id=uuid4(), operation="save workflow"
         )
     assert dispatch.call_args.args[0].context["reason"] == "evaluation_unavailable"

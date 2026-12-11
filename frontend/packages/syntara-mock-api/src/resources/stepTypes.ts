@@ -22,7 +22,8 @@ const LABELS: Record<string, string> = {
   agentic: 'Task Agent',
   approval: 'Approval',
   http_request: 'REST API',
-  script: 'Script',
+  script_python: 'Python Script',
+  script_bash: 'Bash Script',
 }
 
 /** Every grantable step type with its category, in backend `NodeType` order. */
@@ -41,7 +42,8 @@ export const STEP_TYPES: ReadonlyArray<{ kind: string; category: NodeKindCategor
   { kind: 'agentic', category: 'action' },
   { kind: 'approval', category: 'action' },
   { kind: 'http_request', category: 'action' },
-  { kind: 'script', category: 'action' },
+  { kind: 'script_python', category: 'action' },
+  { kind: 'script_bash', category: 'action' },
 ]
 
 /**

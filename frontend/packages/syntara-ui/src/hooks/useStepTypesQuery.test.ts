@@ -21,11 +21,11 @@ function mockResponse(
 }
 
 const scriptKind = {
-  kind: 'script',
+  kind: 'script_bash',
   category: 'action' as const,
   can_write: false,
   blocked_by: {
-    kind: 'script',
+    kind: 'script_bash',
     label: 'Script',
   },
 }
@@ -74,7 +74,7 @@ describe('useStepTypesQuery', () => {
 
     const { result } = renderHook(() => useStepTypesQuery('project-1'))
 
-    expect(result.current.nodeKindByKind.get('script')).toEqual(scriptKind)
+    expect(result.current.nodeKindByKind.get('script_bash')).toEqual(scriptKind)
     expect(result.current.nodeKindByKind.get('http_request')).toEqual(apiKind)
     expect(result.current.nodeKindByKind.get('condition')).toBeUndefined()
   })

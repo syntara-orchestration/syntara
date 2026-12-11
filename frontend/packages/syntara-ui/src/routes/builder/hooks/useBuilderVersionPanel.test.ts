@@ -371,7 +371,7 @@ describe('useBuilderVersionPanel', () => {
   })
 
   it.each([true, false])('explains why version details cannot be saved with project scope %s', (isProjectScoped) => {
-    mockBlockedStepTypes = [{ kind: 'script', label: 'Script' }]
+    mockBlockedStepTypes = [{ kind: 'script_bash', label: 'Script' }]
     mockIsProjectScoped = isProjectScoped
     const { result } = renderHook(() => useBuilderVersionPanel(createParams()))
 

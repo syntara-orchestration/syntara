@@ -34,23 +34,25 @@ describe('useStepTypePermissions', () => {
     vi.mocked(accessFetchClient.POST).mockImplementation((_path, options) => {
       const body = Reflect.get(options, 'body') as { resource_labels?: { kind?: string } }
       const kind = body.resource_labels?.kind
-      return Promise.resolve({ data: { allowed: kind !== 'script' } })
+      return Promise.resolve({ data: { allowed: kind !== 'script_bash' } })
     })
 
-    const { result } = renderHook(() => useStepTypePermissions(['script', 'wait', 'script'], 'project-1'), {
+    const { result } = renderHook(() => useStepTypePermissions(['script_bash', 'wait', 'script_bash'], 'project-1'), {
       wrapper: createWrapper(),
     })
 
     await waitFor(() => expect(result.current.isChecking).toBe(false))
 
     expect(result.current.canAuthor).toBe(false)
-    expect(result.current.blockedStepTypes).toEqual([{ kind: 'script', label: 'Script', is_project_scoped: false }])
+    expect(result.current.blockedStepTypes).toEqual([
+      { kind: 'script_bash', label: 'Bash Script', is_project_scoped: false },
+    ])
     expect(accessFetchClient.POST).toHaveBeenCalledTimes(2)
     expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
       body: {
         action: 'write',
         resource_type: 'step_type',
-        resource_labels: { kind: 'script' },
+        resource_labels: { kind: 'script_bash' },
         resource_project: 'project-1',
       },
     })
@@ -79,7 +81,7 @@ describe('useStepTypePermissions', () => {
       .mockRejectedValueOnce(new Error('temporary failure'))
       .mockResolvedValue({ data: { allowed: true } })
 
-    const { result } = renderHook(() => useStepTypePermissions(['script'], 'project-2'), {
+    const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-2'), {
       wrapper: createWrapper(),
     })
 
@@ -96,7 +98,9 @@ describe('useStepTypePermissions', () => {
     vi.mocked(accessFetchClient.POST)
       .mockResolvedValueOnce(response)
       .mockResolvedValueOnce({ data: { allowed: true } })
-    const { result } = renderHook(() => useStepTypePermissions(['script'], 'project-1'), { wrapper: createWrapper() })
+    const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-1'), {
+      wrapper: createWrapper(),
+    })
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.canAuthor).toBe(false)
@@ -127,10 +131,12 @@ describe('useStepTypePermissions', () => {
     vi.mocked(accessFetchClient.POST).mockResolvedValue({
       data: { allowed: false, ...decision },
     })
-    const { result } = renderHook(() => useStepTypePermissions(['script'], 'project-1'), { wrapper: createWrapper() })
+    const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-1'), {
+      wrapper: createWrapper(),
+    })
     await waitFor(() => expect(result.current.isChecking).toBe(false))
     expect(result.current.blockedStepTypes).toEqual([
-      { kind: 'script', label: 'Script', is_project_scoped: decision.is_project_scoped === true },
+      { kind: 'script_bash', label: 'Bash Script', is_project_scoped: decision.is_project_scoped === true },
     ])
     expect(getStepTypePermissionMessage(result.current)).toBe(
       decision.is_project_scoped === true ? SCOPED_DENIAL_MESSAGE : STEP_TYPE_DENIAL_MESSAGE
@@ -141,7 +147,7 @@ describe('useStepTypePermissions', () => {
     vi.mocked(accessFetchClient.POST)
       .mockResolvedValueOnce({ data: { allowed: false, is_project_scoped: true } })
       .mockResolvedValueOnce({ data: { allowed: false, is_project_scoped: false } })
-    const { result } = renderHook(() => useStepTypePermissions(['script', 'wait'], 'project-1'), {
+    const { result } = renderHook(() => useStepTypePermissions(['script_bash', 'wait'], 'project-1'), {
       wrapper: createWrapper(),
     })
 
@@ -154,7 +160,7 @@ describe('useStepTypePermissions', () => {
     let allowed = false
     vi.mocked(accessFetchClient.POST).mockImplementation(() => Promise.resolve({ data: { allowed } }))
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { result } = renderHook(() => useStepTypePermissions(['script'], 'project-1'), {
+    const { result } = renderHook(() => useStepTypePermissions(['script_bash'], 'project-1'), {
       wrapper: ({ children }) => createElement(QueryClientProvider, { client: queryClient }, children),
     })
     await waitFor(() => expect(result.current.isChecking).toBe(false))
@@ -178,7 +184,7 @@ describe('getStepTypePermissionMessage', () => {
       scenario: 'multiple blocked step types',
       blockedStepTypes: [
         { kind: 'http_request', label: 'REST API' },
-        { kind: 'script', label: 'Script' },
+        { kind: 'script_bash', label: 'Bash Script' },
       ],
     },
   ])('uses the same message for $scenario', ({ blockedStepTypes }) => {

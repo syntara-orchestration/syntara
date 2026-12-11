@@ -188,8 +188,8 @@ still apply independently.
 
 For selective restrictions, compose built-in deny policies into custom roles:
 
-- `step_type:write:any:deny:script` denies Script steps across all projects when attached to a system role.
-- `step_type:write:project:deny:script` denies Script steps only in projects where its project role is assigned.
+- `step_type:write:any:deny:script_bash` denies Bash Script steps across all projects when attached to a system role.
+- `step_type:write:project:deny:script_bash` denies Bash Script steps only in projects where its project role is assigned.
 
 Both variants exist for every grantable step kind, including triggers and
 control-flow steps. System-only `internal_activity` is excluded. These policies
@@ -376,7 +376,7 @@ Existing allow statements retain their wildcard and scope behavior.
   "effect": "deny",
   "actions": ["step_type:write"],
   "scope": "any",
-  "conditions": {"resource_labels": {"kind": "script"}}
+  "conditions": {"resource_labels": {"kind": "script_bash"}}
 }
 ```
 
@@ -398,7 +398,7 @@ This applies to denies only. A `project` allow on a global assignment grants
 nothing.
 
 `can_i` accepts `resource_type: "step_type"`, `action: "write"`,
-`resource_labels: {"kind": "script"}`, and a project name or UUID in
+`resource_labels: {"kind": "script_bash"}`, and a project name or UUID in
 `resource_project`. Its response fields are unchanged. `denied_by` and
 `matched_policy` show original policy names, never internal statement IDs.
 `what_can_i` lists effective deny statements under their original policy names;

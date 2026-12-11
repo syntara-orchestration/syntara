@@ -91,13 +91,6 @@ export function StepTypeOptionsList(props: StepTypeOptionsListProps) {
                       {stepType.label}
                     </Title>
                   </FlexItem>
-                  {stepType.id === RegistryStepId.ACTION_SCRIPT && (
-                    <FlexItem>
-                      <Label isCompact color="orange" style={{ fontSize: 'var(--pf-t--global--font--size--sm)' }}>
-                        Developer Preview
-                      </Label>
-                    </FlexItem>
-                  )}
                   {showLock && (
                     <FlexItem
                       flex={{ default: 'flexNone' }}
