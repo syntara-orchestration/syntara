@@ -6,6 +6,7 @@ import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { getErrorMessage } from '../../utils/apiErrors'
 
+import { countBlockingValidationErrors } from './builderReducer'
 import type { BuilderAction, ValidationError, ValidationSeverity } from './builderReducer'
 import { formatValidationFindingMessage } from './utils/validation/formatValidationFindingMessage'
 import { validateMinimumWorkflow } from './utils/validation/rules/validateMinimumWorkflow'
@@ -38,24 +39,24 @@ function mapFindings(findings: ValidationFinding[] | undefined): ValidationError
     const severity: ValidationSeverity = f.severity === 'warning' ? 'warning' : 'error'
     const nodeId = f.node_id ?? null
     const nodeName = lookupStepName(nodeId)
+    const fieldPath = f.field_path ?? null
     return {
       message: formatValidationFindingMessage(f.message, nodeId, nodeName),
       nodeId,
       nodeName,
       severity,
-      fieldPath: f.field_path ?? null,
+      fieldPath,
     }
   })
 }
 
-function applyValidationState(dispatch: (action: BuilderAction) => void, errors: ValidationError[]): void {
-  if (errors.length > 0) {
-    dispatch({ type: 'SET_VALIDATION_ERRORS', payload: errors })
-    useWorkflowStore.getState().setValidationErrorCount(errors.length)
+function applyValidationState(dispatch: (action: BuilderAction) => void, findings: ValidationError[]): void {
+  if (findings.length > 0) {
+    dispatch({ type: 'SET_VALIDATION_ERRORS', payload: findings })
   } else {
     dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-    useWorkflowStore.getState().setValidationErrorCount(0)
   }
+  useWorkflowStore.getState().setValidationErrorCount(countBlockingValidationErrors(findings))
 }
 
 export function extractValidationErrors(err: Record<string, unknown> | undefined): ValidationError[] | null {
@@ -137,22 +138,25 @@ function processValidateResponse(
   const allIssues = [...callbacks.frontendErrors, ...backendErrors]
   applyValidationState(dispatch, allIssues)
 
-  if (allIssues.length > 0) {
+  if (countBlockingValidationErrors(allIssues) > 0) {
     return
   }
 
   if (callbacks.onValid) {
     callbacks.onValid()
   } else if (!callbacks.silent) {
-    callbacks.showSuccess({ title: 'Workflow verified' })
+    const hasWarnings = allIssues.some((issue) => issue.severity === 'warning')
+    callbacks.showSuccess({ title: hasWarnings ? 'Workflow verified with warnings' : 'Workflow verified' })
   }
 }
 
 type UseWorkflowVerificationOptions = Readonly<{
   dispatch: (action: BuilderAction) => void
+  /** Id of the workflow being edited; enables the self-reference verify rule (undefined for a new workflow). */
+  currentWorkflowId?: string
 }>
 
-export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOptions) {
+export function useWorkflowVerification({ dispatch, currentWorkflowId }: UseWorkflowVerificationOptions) {
   const { showError, showSuccess } = useAlerts()
   const [isVerifying, setIsVerifying] = useState(false)
   const validationErrorCount = useWorkflowStore((state) => state.validationErrorCount)
@@ -194,7 +198,7 @@ export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOpt
 
       dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
 
-      const frontendResult = validateWorkflow(activities, edges, { triggers })
+      const frontendResult = validateWorkflow(activities, edges, { triggers, currentWorkflowId })
       const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
       const allFrontendErrors: ValidationError[] = [...frontendResult.errors, ...minimumErrors].map((e) => ({
         message: e.message,
@@ -227,7 +231,7 @@ export function useWorkflowVerification({ dispatch }: UseWorkflowVerificationOpt
         })
         .finally(() => setIsVerifying(false))
     },
-    [dispatch, showError, showSuccess]
+    [dispatch, showError, showSuccess, currentWorkflowId]
   )
 
   const handleVerifySilent = useCallback(

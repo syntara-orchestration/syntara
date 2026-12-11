@@ -67,6 +67,7 @@ def _make_workflow(
     wf._converge_branch_nodes = {}
     wf._has_unhandled_failure = False
     wf._cancelled_node = None
+    wf._cancelled_step_nodes = set()
     init_workflow_runtime(wf)
     wf.pre_resolved_outputs = {}
     wf.stop_after_nodes = set()
@@ -1763,6 +1764,138 @@ class TestBuildResultStatus:
         result = wf._build_result("exec-1", include_node_results=False)
         assert result["status"] == "cancelled"
         assert "node_a" not in result["failed_activities"]
+
+    def test_cancelled_step_excluded_from_failed_and_in_cancelled_activities(self) -> None:
+        """P2-2: a cancelled sub-workflow step is reported under cancelled_activities, not failed_activities."""
+        wf = _make_workflow(failed_nodes={"node_a": "boom", "node_b": "Sub-workflow cancelled"})
+        wf._cancelled_step_nodes = {"node_b"}
+        wf._has_unhandled_failure = True
+        wf.resolver.set_namespace("trigger", {})
+        result = wf._build_result("exec-1", include_node_results=False)
+        assert result["failed_activities"] == {"node_a": "boom"}
+        assert result["cancelled_activities"] == {"node_b": "Sub-workflow cancelled"}
+        assert "node_b" not in result["failed_activities"]
+
+    def test_detached_nodes_are_included_in_patched_completion_result(self) -> None:
+        """The completion payload retains detached nodes for startup recovery."""
+        wf = _make_workflow()
+        wf._detached_nodes = {"slow_branch", "other_branch"}
+        wf.resolver.set_namespace("trigger", {})
+
+        with patch(
+            "syntara.workflows.workflow_engine.dynamic_workflow.workflow.patched",
+            return_value=True,
+        ):
+            result = wf._build_result("exec-1", include_node_results=False)
+
+        assert result["detached_nodes"] == ["other_branch", "slow_branch"]
+
+
+class TestBuildDeclaredSubWorkflowOutputs:
+    """A child result exposes mapped public fields, never its internal namespaces."""
+
+    def test_builds_declared_output_payload(self) -> None:
+        wf = _make_workflow()
+        wf._workflow_definition = {
+            "triggers": [
+                {
+                    "id": "child_trigger",
+                    "type": "subworkflow_trigger",
+                    "parameters": {
+                        "output_schema": {
+                            "type": "object",
+                            "properties": {
+                                "release": {
+                                    "type": "object",
+                                    "properties": {"url": {"type": "string"}},
+                                    "required": ["url"],
+                                }
+                            },
+                            "required": ["release"],
+                        },
+                        "output_mapping": {"release.url": "${deploy.url}"},
+                    },
+                }
+            ]
+        }
+        wf._trigger_node_id = "child_trigger"
+        wf.resolver.set_namespace("deploy", {"url": "https://example.test/app", "internal_token": "secret"})
+
+        result = wf._build_declared_outputs()
+
+        assert result == {"release": {"url": "https://example.test/app"}}
+        assert "internal_token" not in str(result)
+
+    @pytest.mark.parametrize(
+        ("output_schema", "output_mapping", "nodes", "namespaces"),
+        [
+            pytest.param(
+                {
+                    "type": "object",
+                    "properties": {"release_tag": {"type": "string"}},
+                    "required": ["release_tag"],
+                },
+                {"release_tag": "${deploy.tag}"},
+                [],
+                {},
+                id="missing-required-output",
+            ),
+            pytest.param(
+                {
+                    "type": "object",
+                    "properties": {"build_number": {"type": "integer"}},
+                    "required": ["build_number"],
+                },
+                {"build_number": "${deploy.number}"},
+                [],
+                {"deploy": {"number": "not-an-integer"}},
+                id="output-type-mismatch",
+            ),
+            pytest.param(
+                {
+                    "type": "object",
+                    "properties": {"release_tag": {"type": "string"}},
+                    "required": ["release_tag"],
+                },
+                {"release_tag": "${deploy.missing}"},
+                [{"id": "deploy"}],
+                {"deploy": {}},
+                id="stale-source-mapping",
+            ),
+        ],
+    )
+    def test_output_contract_violations_fail_non_retryably(
+        self,
+        output_schema: dict[str, Any],
+        output_mapping: dict[str, str],
+        nodes: list[dict[str, str]],
+        namespaces: dict[str, dict[str, Any]],
+    ) -> None:
+        from temporalio.exceptions import ApplicationError
+
+        wf = _make_workflow()
+        wf._workflow_definition = {
+            "nodes": nodes,
+            "triggers": [
+                {
+                    "id": "child_trigger",
+                    "type": "subworkflow_trigger",
+                    "parameters": {
+                        "output_schema": output_schema,
+                        "output_mapping": output_mapping,
+                    },
+                }
+            ],
+        }
+        wf._trigger_node_id = "child_trigger"
+        for namespace_id, values in namespaces.items():
+            wf.resolver.set_namespace(namespace_id, values)
+
+        with pytest.raises(ApplicationError, match="output contract violation") as exc_info:
+            wf._build_declared_outputs()
+
+        assert exc_info.value.type == "SubWorkflowOutputContractError"
+        assert exc_info.value.non_retryable is True
 
 
 class TestHandleNodeFailureCancellation:

@@ -26,7 +26,20 @@ export type WorkflowDefShape = {
   workflow?: { activities?: ActivityLike[] }
   /** v2 format stores nodes at top level */
   nodes?: ActivityLike[]
+  /** v2 format stores triggers separately from nodes; needed so trigger types reach typeMap */
+  triggers?: ActivityLike[]
   edges?: Array<WorkflowDefEdge | Record<string, unknown>>
+}
+
+/**
+ * A node/trigger type is a trigger when its type ends in `_trigger`
+ * (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger,
+ * subworkflow_trigger). This mirrors the backend's own convention
+ * (`node.type.endswith("_trigger")`) and is used to exclude triggers from the
+ * run's executable activity list.
+ */
+export function isTriggerActivityType(type: string | null | undefined): boolean {
+  return typeof type === 'string' && type.endsWith('_trigger')
 }
 
 const CHILD_KEYS: (keyof ActivityLike)[] = ['steps', 'then', 'else']

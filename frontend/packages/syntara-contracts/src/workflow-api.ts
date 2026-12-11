@@ -76,6 +76,9 @@ export interface paths {
     /**
      * Delete workflow
      * @description Permanently delete a workflow and cascade-delete all its versions and executions.
+     *
+     *     If the workflow is referenced by published parents, deletion requires ``confirm=true``;
+     *     otherwise it returns 409 with the count of referencing parents (no parent details).
      */
     delete: operations['delete_workflow']
     options?: never
@@ -90,6 +93,26 @@ export interface paths {
      *       only if definition differs (change detection optimization)
      */
     patch: operations['update_workflow']
+    trace?: never
+  }
+  '/workflows/{workflow_id}/invocation_schema': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get workflow invocation schema
+     * @description Get the latest published Subworkflow Trigger schemas for a workflow.
+     */
+    get: operations['get_workflow_invocation_schema']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
     trace?: never
   }
   '/workflows/{workflow_id}/test': {
@@ -124,6 +147,50 @@ export interface paths {
      * @description List versions for a workflow with cursor-based pagination.
      */
     get: operations['list_workflow_versions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/workflows/used_by_counts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Batch Used-By totals for multiple workflows
+     * @description Return the Used-By total for each requested workflow the caller may read.
+     *
+     *     Totals count distinct published parents across all projects (matching the Used-By badge), so a workflow list can show per-row counts with one request instead of one call per row.
+     */
+    get: operations['get_workflow_used_by_counts']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/workflows/{workflow_id}/used_by': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List published workflows that reference this workflow
+     * @description List published workflows whose published version references this workflow (Used-By).
+     *
+     *     ``referencing_parent_count`` is every distinct published parent across all projects; ``resources`` is the page of parents the caller may view. Access requires read permission on this workflow.
+     */
+    get: operations['list_workflow_used_by']
     put?: never
     post?: never
     delete?: never
@@ -168,8 +235,40 @@ export interface paths {
     /**
      * Publish workflow version
      * @description Publish a specific workflow version.
+     *
+     *     If publishing removes a Subworkflow Trigger that published parents invoke, it requires
+     *     ``confirm=true``; otherwise it returns 409 with the count of affected parents (no parent details).
      */
     post: operations['publish_workflow_version']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/workflows/{workflow_id}/check_subworkflow_output_contract_changes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Check for Sub-workflow output contract changes before publishing
+     * @description Check a candidate workflow definition for Sub-workflow output contract changes.
+     *
+     *     Compares the submitted candidate definition against the currently published version
+     *     to detect breaking changes such as:
+     *     - Removed outputs
+     *     - Type changes
+     *     - New required outputs
+     *
+     *     This endpoint does not publish the candidate definition. It should be called before
+     *     publishing to warn users about breaking changes that may affect parent workflows.
+     */
+    post: operations['check_subworkflow_output_contract_changes']
     delete?: never
     options?: never
     head?: never
@@ -356,6 +455,88 @@ export interface components {
       validation_result?: components['schemas']['ValidationResult'] | null
     }
     /**
+     * WorkflowUsedByRow
+     * @description A referencing published parent row for the Used-By table.
+     *
+     *     Extends the shared ``WorkflowRead`` with the published version's saved name and publication
+     *     timestamp. These are only meaningful for the Used-By "Published version" column, so they are
+     *     kept off the shared ``WorkflowRead`` contract (GET / publish / restore) and defined on this
+     *     dedicated row model, mirroring ``WorkflowInvocationSchemaRead``.
+     */
+    WorkflowUsedByRow: {
+      /**
+       * Name
+       * @description Workflow name
+       */
+      name: string
+      /**
+       * Description
+       * @description Workflow description
+       */
+      description?: string | null
+      /**
+       * Labels
+       * @description Workflow labels
+       */
+      labels?: {
+        [key: string]: string
+      }
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string
+      /** Current Version */
+      current_version: number
+      /**
+       * Is Builtin
+       * @default false
+       */
+      is_builtin?: boolean
+      /** Is Enabled */
+      is_enabled: boolean
+      /**
+       * Has Validation Issues
+       * @default false
+       */
+      has_validation_issues?: boolean
+      /**
+       * Created By
+       * @description User who created the workflow
+       */
+      readonly created_by?: components['schemas']['UserReference'] | null
+      /**
+       * Updated By
+       * @description User who last modified the workflow
+       */
+      readonly updated_by?: components['schemas']['UserReference'] | null
+      /**
+       * Project Id
+       * Format: uuid
+       */
+      project_id: string
+      /** Published Version Id */
+      published_version_id?: string | null
+      /** Published Version Number */
+      published_version_number?: number | null
+      /** Published Version Name */
+      published_version_name?: string | null
+      /** Published Version Published At */
+      published_version_published_at?: string | null
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string
+      /** @description Validation findings from the last save operation. Only included in create/update responses; use has_validation_issues for the durable indicator. */
+      validation_result?: components['schemas']['ValidationResult'] | null
+    }
+    /**
      * WorkflowReadWithVersion
      * @description Schema for workflow response with current version details.
      *
@@ -431,6 +612,53 @@ export interface components {
       validation_result?: components['schemas']['ValidationResult'] | null
       /** @description Current active version details */
       version: components['schemas']['WorkflowVersionRead']
+    }
+    /**
+     * WorkflowInvocationTriggerSchema
+     * @description One dedicated Subworkflow Trigger available for Reference mode.
+     */
+    WorkflowInvocationTriggerSchema: {
+      /** Trigger Node Id */
+      trigger_node_id: string
+      /** Name */
+      name?: string | null
+      /** Input Schema */
+      input_schema?: {
+        [key: string]: unknown
+      }
+      /**
+       * Output Schema
+       * @description JSON Schema defining the outputs exposed to parent workflows. Provides encapsulation—parent sees only declared fields, not internal child step structure.
+       */
+      output_schema?: {
+        [key: string]: unknown
+      } | null
+    }
+    /**
+     * WorkflowInvocationSchemaRead
+     * @description Published invocation schemas for a child workflow.
+     */
+    WorkflowInvocationSchemaRead: {
+      /**
+       * Workflow Id
+       * Format: uuid
+       */
+      workflow_id: string
+      /**
+       * Published Version Id
+       * Format: uuid
+       */
+      published_version_id: string
+      /** Published Version */
+      published_version: number
+      /** Published Version Name */
+      published_version_name?: string | null
+      /** Published Version Created At */
+      published_version_created_at?: string | null
+      /** Is Eligible */
+      is_eligible: boolean
+      /** Triggers */
+      triggers: components['schemas']['WorkflowInvocationTriggerSchema'][]
     }
     /**
      * PublishWorkflowVersionResponse
@@ -598,6 +826,89 @@ export interface components {
       expected_version?: number | null
     }
     /**
+     * BreakingChange
+     * @description A single breaking change detected in an output schema.
+     *
+     *     Attributes:
+     *         change_type: Type of breaking change (removed_output, type_change, new_required_output)
+     *         field_path: Dotted path to the affected field
+     *         old_type: Previous field type (for type changes)
+     *         new_type: New field type (for type changes and new required outputs)
+     *         description: Human-readable description
+     */
+    BreakingChange: {
+      /** Change Type */
+      change_type: string
+      /** Field Path */
+      field_path: string
+      /** Old Type */
+      old_type?: string | null
+      /** New Type */
+      new_type?: string | null
+      /** Description */
+      description: string
+      /**
+       * Is Breaking
+       * @default true
+       */
+      is_breaking?: boolean
+    }
+    /**
+     * TriggerBreakingChanges
+     * @description Breaking changes for a single SubWorkflow Trigger.
+     *
+     *     Attributes:
+     *         trigger_id: ID of the trigger node
+     *         trigger_name: Name of the trigger (if available)
+     *         changes: List of breaking changes detected for this trigger
+     */
+    TriggerBreakingChanges: {
+      /** Trigger Id */
+      trigger_id: string
+      /** Trigger Name */
+      trigger_name?: string | null
+      /** Changes */
+      changes: components['schemas']['BreakingChange'][]
+    }
+    /**
+     * BreakingChangesResponse
+     * @description Response containing the output contract diff and current parent references.
+     */
+    BreakingChangesResponse: {
+      /** Has Breaking Changes */
+      has_breaking_changes: boolean
+      /** Triggers */
+      triggers: components['schemas']['TriggerBreakingChanges'][]
+      /**
+       * Has Contract Changes
+       * @default false
+       */
+      has_contract_changes?: boolean
+      /** Contract Changes */
+      contract_changes?: components['schemas']['TriggerBreakingChanges'][]
+      /** Parent Workflows */
+      parent_workflows?: components['schemas']['WorkflowReferenceRead'][]
+    }
+    /**
+     * WorkflowReferenceRead
+     * @description A currently published parent workflow step that references this child.
+     */
+    WorkflowReferenceRead: {
+      /**
+       * Workflow Id
+       * Format: uuid
+       */
+      workflow_id: string
+      /** Workflow Name */
+      workflow_name: string
+      /** Workflow Version */
+      workflow_version: number
+      /** Step Id */
+      step_id: string
+      /** Step Name */
+      step_name?: string | null
+    }
+    /**
      * WorkflowVersionUpdate
      * @description Request body for updating version metadata (PATCH /workflows/{id}/versions/{version}).
      */
@@ -680,6 +991,209 @@ export interface components {
        * @description Array of resources in current page
        */
       resources: components['schemas']['WorkflowRead'][]
+    }
+    /**
+     * WorkflowReferencedConfirmationProblem
+     * @description Typed RFC 9457 problem body for the delete-confirmation 409.
+     *
+     *     Extends the base problem with the count of referencing published parents; their identities are
+     *     never disclosed, since the caller may lack read access to them. Mirrors
+     *     ``WorkflowReferencedConfirmationProblem`` in the OpenAPI spec so generated clients type the field.
+     * @example {
+     *       "code": "RATE_LIMIT_EXCEEDED",
+     *       "detail": "OpenRouter API rate limit exceeded. Please try again in a few moments.",
+     *       "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+     *       "retryable": true,
+     *       "title": "LLM Rate Limit Exceeded",
+     *       "type": "https://api.example.com/errors/llm-error"
+     *     }
+     * @example {
+     *       "code": "STREAM_TIMEOUT",
+     *       "detail": "LLM streaming timed out after 30 seconds",
+     *       "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+     *       "retryable": true,
+     *       "title": "Streaming Timeout",
+     *       "type": "https://api.example.com/errors/timeout-error"
+     *     }
+     */
+    WorkflowReferencedConfirmationProblem: {
+      /**
+       * Code
+       * @description Machine-readable error code for programmatic handling
+       * @example RATE_LIMIT_EXCEEDED
+       */
+      code: string
+      /**
+       * Detail
+       * @description Human-readable explanation specific to this occurrence
+       * @example OpenRouter API returned error: rate limit exceeded. Please try again in a few moments.
+       */
+      detail: string
+      /**
+       * Instance
+       * @description Optional URI reference identifying the specific occurrence
+       * @example /invocations/550e8400-e29b-41d4-a716-446655440000
+       */
+      instance?: string | null
+      /**
+       * Referencing Count
+       * @description Distinct published parents that reference this workflow and would be affected by deletion.
+       */
+      referencing_count?: number | null
+      /**
+       * Retryable
+       * @description Whether this error can be retried by creating a new invocation
+       * @example true
+       */
+      retryable: boolean
+      /**
+       * Title
+       * @description Short, human-readable summary of the problem
+       * @example LLM Service Unavailable
+       */
+      title: string
+      /**
+       * Type
+       * @description URI reference identifying the problem type
+       * @example https://api.example.com/errors/llm-error
+       */
+      type: string
+    }
+    /**
+     * WorkflowPublishTriggerRemovalConfirmationProblem
+     * @description Typed RFC 9457 problem body for the publish trigger-removal 409.
+     *
+     *     Extends the base problem with the count of affected published parents (identities are never
+     *     disclosed). Mirrors ``WorkflowPublishTriggerRemovalConfirmationProblem`` in the OpenAPI spec.
+     * @example {
+     *       "code": "RATE_LIMIT_EXCEEDED",
+     *       "detail": "OpenRouter API rate limit exceeded. Please try again in a few moments.",
+     *       "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+     *       "retryable": true,
+     *       "title": "LLM Rate Limit Exceeded",
+     *       "type": "https://api.example.com/errors/llm-error"
+     *     }
+     * @example {
+     *       "code": "STREAM_TIMEOUT",
+     *       "detail": "LLM streaming timed out after 30 seconds",
+     *       "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+     *       "retryable": true,
+     *       "title": "Streaming Timeout",
+     *       "type": "https://api.example.com/errors/timeout-error"
+     *     }
+     */
+    WorkflowPublishTriggerRemovalConfirmationProblem: {
+      /**
+       * Affected Count
+       * @description Distinct published parents that invoke a Subworkflow Trigger removed by this publish.
+       */
+      affected_count?: number | null
+      /**
+       * Code
+       * @description Machine-readable error code for programmatic handling
+       * @example RATE_LIMIT_EXCEEDED
+       */
+      code: string
+      /**
+       * Detail
+       * @description Human-readable explanation specific to this occurrence
+       * @example OpenRouter API returned error: rate limit exceeded. Please try again in a few moments.
+       */
+      detail: string
+      /**
+       * Instance
+       * @description Optional URI reference identifying the specific occurrence
+       * @example /invocations/550e8400-e29b-41d4-a716-446655440000
+       */
+      instance?: string | null
+      /**
+       * Retryable
+       * @description Whether this error can be retried by creating a new invocation
+       * @example true
+       */
+      retryable: boolean
+      /**
+       * Title
+       * @description Short, human-readable summary of the problem
+       * @example LLM Service Unavailable
+       */
+      title: string
+      /**
+       * Type
+       * @description URI reference identifying the problem type
+       * @example https://api.example.com/errors/llm-error
+       */
+      type: string
+    }
+    /**
+     * WorkflowUsedByResponse
+     * @description Used-By response: the published parents that reference a given workflow.
+     *
+     *     ``resources`` is the RBAC-filtered page of referencing parents the requester may view, paged by
+     *     ``next``/``prev``. ``referencing_parent_count`` is a domain value -- not a pagination total --
+     *     giving the number of distinct published parents across all projects, counted regardless of the
+     *     requester's visibility, so the Used-By badge reflects true impact even when some parents sit in
+     *     projects the caller cannot see. The page envelope's ``total``/``include_total`` are deliberately
+     *     omitted here: the visible page is already bounded by ``limit`` and the meaningful count is the
+     *     cross-project domain value above.
+     * @example {
+     *       "referencing_parent_count": 3,
+     *       "visible_parent_count": 2,
+     *       "resources": []
+     *     }
+     */
+    WorkflowUsedByResponse: {
+      /**
+       * Resources
+       * @description Page of referencing published parents the caller may view.
+       */
+      resources: components['schemas']['WorkflowUsedByRow'][]
+      /**
+       * Next
+       * @description Cursor for the next page of referencing parents.
+       */
+      next?: string | null
+      /**
+       * Prev
+       * @description Cursor for the previous page of referencing parents.
+       */
+      prev?: string | null
+      /**
+       * Referencing Parent Count
+       * @description Distinct published parent workflows that reference this workflow, counted across all projects regardless of the requester's visibility. A domain value, not a pagination total.
+       */
+      referencing_parent_count: number
+      /**
+       * Visible Parent Count
+       * @description Distinct referencing published parents the requester may view, i.e. referencing_parent_count restricted to the caller's visible projects. This is the pagination total shown to the user; it is at most referencing_parent_count.
+       */
+      visible_parent_count: number
+    }
+    /**
+     * WorkflowUsedByCount
+     * @description Used-By count for a single workflow, returned by the batch counts endpoint.
+     */
+    WorkflowUsedByCount: {
+      /**
+       * Workflow Id
+       * Format: uuid
+       */
+      workflow_id: string
+      /**
+       * Referencing Parent Count
+       * @description Distinct published parent workflows that reference this workflow, across all projects, regardless of the requester's visibility.
+       */
+      referencing_parent_count: number
+    }
+    /**
+     * WorkflowUsedByCountsResponse
+     * @description Batch Used-By totals for a set of workflows.
+     *
+     *     Totals are counted across all projects (matching the Used-By badge). Only workflows the caller may read are included; others are omitted so the endpoint cannot probe counts for workflows outside the caller's visibility.
+     */
+    WorkflowUsedByCountsResponse: {
+      /** Counts */
+      counts?: components['schemas']['WorkflowUsedByCount'][]
     }
     /**
      * WorkflowCreate
@@ -936,7 +1450,7 @@ export interface components {
       retried_from_execution_id?: string | null
       /**
        * Trigger Type
-       * @description Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger)
+       * @description Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, subworkflow_trigger)
        */
       trigger_type?: string | null
       /**
@@ -1014,6 +1528,7 @@ export interface components {
         | components['schemas']['PythonScriptNode']
         | components['schemas']['BashScriptNode']
         | components['schemas']['ApprovalNode']
+        | components['schemas']['SubWorkflowNode']
         | components['schemas']['ConditionNode']
         | components['schemas']['SwitchNode']
         | components['schemas']['LoopNode']
@@ -1297,6 +1812,48 @@ export interface components {
        */
       type: 'approval'
       parameters: components['schemas']['ApprovalNodeParameters']
+      settings?: components['schemas']['NodeSettingsNoRetry'] | null
+    } & {
+      [key: string]: unknown
+    }
+    /**
+     * SubWorkflowNode
+     * @description Sub-workflow executor node.
+     *
+     *     Invokes another published workflow in reference mode and waits for its completion.
+     *     The parent workflow can access child workflow outputs via template expressions.
+     */
+    SubWorkflowNode: {
+      /**
+       * Id
+       * @description Unique identifier for the node within the workflow
+       */
+      id: string
+      /**
+       * Name
+       * @description Human-readable name for the node
+       */
+      name?: string | null
+      /**
+       * Description
+       * @description Human-readable description of the node purpose
+       */
+      description?: string | null
+      /**
+       * Outputs
+       * @description Output extraction mapping
+       */
+      outputs?: {
+        [key: string]: string
+      } | null
+      /** @description Optional UI position hint */
+      position?: components['schemas']['NodePosition'] | null
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'sub_workflow'
+      parameters: components['schemas']['SubWorkflowExecutorParameters']
       settings?: components['schemas']['NodeSettingsNoRetry'] | null
     } & {
       [key: string]: unknown
@@ -1962,6 +2519,45 @@ export interface components {
       decision_window?: number | null
     }
     /**
+     * SubWorkflowExecutorParameters
+     * @description Parameters for Sub-workflow executor.
+     *
+     *     Defines the design-time configuration for invoking a child workflow from
+     *     a parent workflow. Each new invocation resolves the latest published child
+     *     version. The child execution record pins that version for the run so retries
+     *     keep using the same workflow definition.
+     *
+     *     When a workflow has multiple Subworkflow Triggers, the calling step must
+     *     select a specific trigger to invoke via the trigger_node_id field.
+     *
+     *     Attributes:
+     *         workflow_id: UUID of the selected child workflow to invoke.
+     *         trigger_node_id: Graph node ID of the Subworkflow Trigger to invoke.
+     *         input_mapping: Mapping of child workflow input field names to values.
+     *             Values can be static (string, int, bool, dict, list) or template
+     *             expressions (${step_id.field.path}).
+     */
+    SubWorkflowExecutorParameters: {
+      /**
+       * Workflow Id
+       * Format: uuid
+       * @description UUID of the selected child workflow in the same Project (latest published version per run).
+       */
+      workflow_id: string
+      /**
+       * Trigger Node Id
+       * @description Graph node ID of the Subworkflow Trigger to invoke in the child workflow
+       */
+      trigger_node_id: string
+      /**
+       * Input Mapping
+       * @description Mapping of child workflow input field names to static values or template expressions. Keys are child workflow input field names; values can be static types (string, int, bool, dict, list) or template expression strings (${step_id.field.path}). Max 100 entries.
+       */
+      input_mapping?: {
+        [key: string]: unknown
+      }
+    }
+    /**
      * ConditionNodeParameters
      * @description Parameters for condition (if/then/else) control nodes.
      */
@@ -2454,6 +3050,10 @@ export interface components {
       output_data?: {
         [key: string]: unknown
       } | null
+      /** Runtime Metadata */
+      runtime_metadata?: {
+        [key: string]: unknown
+      } | null
       /** Started At */
       started_at?: string | null
       /** Completed At */
@@ -2801,7 +3401,9 @@ export interface operations {
   }
   delete_workflow: {
     parameters: {
-      query?: never
+      query?: {
+        confirm?: boolean
+      }
       header?: never
       path: {
         workflow_id: string
@@ -2821,7 +3423,15 @@ export interface operations {
       401: components['responses']['UnauthorizedError']
       403: components['responses']['ForbiddenError']
       404: components['responses']['NotFoundError']
-      409: components['responses']['ConflictError']
+      /** @description Conflict. When the workflow is referenced by published parents the body is a WorkflowReferencedConfirmationProblem (carrying referencing_count); resend with confirm=true to delete. Other conflicts (for example active executions blocking deletion) use the generic problem shape. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['WorkflowReferencedConfirmationProblem']
+        }
+      }
       422: components['responses']['ValidationError']
       429: components['responses']['RateLimitError']
       500: components['responses']['InternalServerError']
@@ -2851,6 +3461,36 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['WorkflowReadWithVersion']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  get_workflow_invocation_schema: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        workflow_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Published Subworkflow Trigger schemas */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WorkflowInvocationSchemaRead']
         }
       }
       400: components['responses']['BadRequestError']
@@ -2920,6 +3560,71 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['WorkflowVersionListResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  get_workflow_used_by_counts: {
+    parameters: {
+      query: {
+        workflow_ids: string[]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Used-By totals for the requested workflows the caller may read */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WorkflowUsedByCountsResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  list_workflow_used_by: {
+    parameters: {
+      query?: {
+        limit?: number
+        cursor?: string | null
+        sort?: string | null
+        trigger_node_ids?: string[] | null
+      }
+      header?: never
+      path: {
+        workflow_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Published parent workflows that reference this workflow */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WorkflowUsedByResponse']
         }
       }
       400: components['responses']['BadRequestError']
@@ -3007,7 +3712,9 @@ export interface operations {
   }
   publish_workflow_version: {
     parameters: {
-      query?: never
+      query?: {
+        confirm?: boolean
+      }
       header?: never
       path: {
         workflow_id: string
@@ -3029,6 +3736,48 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PublishWorkflowVersionResponse']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      /** @description Conflict. When publishing removes a Subworkflow Trigger invoked by published parents the body is a WorkflowPublishTriggerRemovalConfirmationProblem (carrying affected_count); resend with confirm=true. Other conflicts (version conflict, publish validation) use the generic problem shape. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['WorkflowPublishTriggerRemovalConfirmationProblem']
+        }
+      }
+      422: components['responses']['ValidationError']
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  check_subworkflow_output_contract_changes: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        workflow_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkflowValidateRequest']
+      }
+    }
+    responses: {
+      /** @description Sub-workflow output contract changes detection result */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BreakingChangesResponse']
         }
       }
       400: components['responses']['BadRequestError']

@@ -101,6 +101,116 @@ components:
             - type: 'null'
           description: Validation findings from the last save operation. Only included in create/update responses; use has_validation_issues for the durable indicator.
 
+    WorkflowUsedByRow:
+      type: object
+      title: WorkflowUsedByRow
+      description: |-
+        A referencing published parent row for the Used-By table.
+
+        Extends the shared ``WorkflowRead`` with the published version's saved name and publication
+        timestamp. These are only meaningful for the Used-By "Published version" column, so they are
+        kept off the shared ``WorkflowRead`` contract (GET / publish / restore) and defined on this
+        dedicated row model, mirroring ``WorkflowInvocationSchemaRead``.
+      required:
+        - name
+        - id
+        - current_version
+        - is_enabled
+        - project_id
+        - created_at
+        - updated_at
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Name
+          description: Workflow name
+        description:
+          anyOf:
+            - type: string
+              maxLength: 2000
+            - type: 'null'
+          title: Description
+          description: Workflow description
+        labels:
+          additionalProperties:
+            type: string
+          type: object
+          title: Labels
+          description: Workflow labels
+        id:
+          type: string
+          format: uuid
+          title: Id
+        current_version:
+          type: integer
+          title: Current Version
+        is_builtin:
+          type: boolean
+          default: false
+          title: Is Builtin
+        is_enabled:
+          type: boolean
+          title: Is Enabled
+        has_validation_issues:
+          type: boolean
+          default: false
+          title: Has Validation Issues
+        created_by:
+          anyOf:
+            - $ref: ../../base/shared-resources.openapi.yaml#/components/schemas/UserReference
+            - type: 'null'
+          description: User who created the workflow
+          readOnly: true
+          title: Created By
+        updated_by:
+          anyOf:
+            - $ref: ../../base/shared-resources.openapi.yaml#/components/schemas/UserReference
+            - type: 'null'
+          description: User who last modified the workflow
+          readOnly: true
+          title: Updated By
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        published_version_id:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+          title: Published Version Id
+        published_version_number:
+          anyOf:
+            - type: integer
+            - type: 'null'
+          title: Published Version Number
+        published_version_name:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Published Version Name
+        published_version_published_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+          title: Published Version Published At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        validation_result:
+          anyOf:
+            - $ref: './openapi.yaml#/components/schemas/ValidationResult'
+            - type: 'null'
+          description: Validation findings from the last save operation. Only included in create/update responses; use has_validation_issues for the durable indicator.
+
     WorkflowReadWithVersion:
       type: object
       title: WorkflowReadWithVersion
@@ -200,6 +310,74 @@ components:
         version:
           $ref: '#/components/schemas/WorkflowVersionRead'
           description: Current active version details
+
+    WorkflowInvocationTriggerSchema:
+      type: object
+      title: WorkflowInvocationTriggerSchema
+      description: One dedicated Subworkflow Trigger available for Reference mode.
+      required:
+        - trigger_node_id
+      properties:
+        trigger_node_id:
+          type: string
+          title: Trigger Node Id
+        name:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Name
+        input_schema:
+          type: object
+          additionalProperties: true
+          title: Input Schema
+        output_schema:
+          anyOf:
+            - type: object
+              additionalProperties: true
+            - type: 'null'
+          title: Output Schema
+          description: JSON Schema defining the outputs exposed to parent workflows. Provides encapsulation—parent sees only declared fields, not internal child step structure.
+    WorkflowInvocationSchemaRead:
+      type: object
+      title: WorkflowInvocationSchemaRead
+      description: Published invocation schemas for a child workflow.
+      required:
+        - workflow_id
+        - published_version_id
+        - published_version
+        - is_eligible
+        - triggers
+      properties:
+        workflow_id:
+          type: string
+          format: uuid
+          title: Workflow Id
+        published_version_id:
+          type: string
+          format: uuid
+          title: Published Version Id
+        published_version:
+          type: integer
+          title: Published Version
+        published_version_name:
+          anyOf:
+            - type: string
+            - type: 'null'
+          title: Published Version Name
+        published_version_created_at:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+          title: Published Version Created At
+        is_eligible:
+          type: boolean
+          title: Is Eligible
+        triggers:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowInvocationTriggerSchema'
+          title: Triggers
 
     PublishWorkflowVersionResponse:
       type: object
@@ -410,6 +588,12 @@ components:
               type: object
             - type: 'null'
           title: Output Data
+        runtime_metadata:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: 'null'
+          title: Runtime Metadata
         started_at:
           anyOf:
             - type: string
@@ -552,7 +736,7 @@ components:
           anyOf:
             - type: string
             - type: 'null'
-          description: Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger)
+          description: Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, subworkflow_trigger)
           title: Trigger Type
         interface:
           anyOf:
@@ -664,6 +848,13 @@ components:
                 - type: 'null'
               description: Activity results (if completed)
               title: Output Data
+            runtime_metadata:
+              anyOf:
+                - additionalProperties: true
+                  type: object
+                - type: 'null'
+              description: Intermediate, UI-relevant execution metadata available before the final output
+              title: Runtime Metadata
             error_details:
               anyOf:
                 - type: string
@@ -709,6 +900,7 @@ components:
         - scheduled_trigger
         - webhook_trigger
         - eda_trigger
+        - subworkflow_trigger
         - condition
         - converge
         - loop
@@ -722,6 +914,7 @@ components:
         - internal_activity
         - script_python
         - script_bash
+        - sub_workflow
 
     CurrentActivity:
       type: object
@@ -1294,6 +1487,7 @@ components:
               - $ref: '#/components/schemas/PythonScriptNode'
               - $ref: '#/components/schemas/BashScriptNode'
               - $ref: '#/components/schemas/ApprovalNode'
+              - $ref: '#/components/schemas/SubWorkflowNode'
               - $ref: '#/components/schemas/ConditionNode'
               - $ref: '#/components/schemas/SwitchNode'
               - $ref: '#/components/schemas/LoopNode'
@@ -1312,6 +1506,7 @@ components:
                 loop: '#/components/schemas/LoopNode'
                 script_python: '#/components/schemas/PythonScriptNode'
                 script_bash: '#/components/schemas/BashScriptNode'
+                sub_workflow: '#/components/schemas/SubWorkflowNode'
                 switch: '#/components/schemas/SwitchNode'
                 wait: '#/components/schemas/WaitNode'
           maxItems: 200
@@ -1700,6 +1895,62 @@ components:
         - parameters
       title: ApprovalNode
       description: Approval gate node.
+    SubWorkflowNode:
+      properties:
+        id:
+          type: string
+          pattern: ^[a-zA-Z_][a-zA-Z0-9_]*$
+          title: Id
+          description: Unique identifier for the node within the workflow
+        name:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: 'null'
+          title: Name
+          description: Human-readable name for the node
+        description:
+          anyOf:
+            - type: string
+              minLength: 1
+            - type: 'null'
+          title: Description
+          description: Human-readable description of the node purpose
+        outputs:
+          anyOf:
+            - additionalProperties:
+                type: string
+              type: object
+            - type: 'null'
+          title: Outputs
+          description: Output extraction mapping
+        position:
+          anyOf:
+            - $ref: '#/components/schemas/NodePosition'
+            - type: 'null'
+          description: Optional UI position hint
+        type:
+          type: string
+          const: sub_workflow
+          title: Type
+        parameters:
+          $ref: '#/components/schemas/SubWorkflowExecutorParameters'
+        settings:
+          anyOf:
+            - $ref: '#/components/schemas/NodeSettingsNoRetry'
+            - type: 'null'
+      additionalProperties: true
+      type: object
+      required:
+        - id
+        - type
+        - parameters
+      title: SubWorkflowNode
+      description: |-
+        Sub-workflow executor node.
+
+        Invokes another published workflow in reference mode and waits for its completion.
+        The parent workflow can access child workflow outputs via template expressions.
     ConditionNode:
       properties:
         id:
@@ -2528,6 +2779,47 @@ components:
       type: object
       title: ApprovalNodeParameters
       description: Parameters for approval gate nodes.
+    SubWorkflowExecutorParameters:
+      properties:
+        workflow_id:
+          type: string
+          maxLength: 36
+          format: uuid
+          title: Workflow Id
+          description: UUID of the selected child workflow in the same Project (latest published version per run).
+        trigger_node_id:
+          type: string
+          pattern: ^[a-zA-Z_][a-zA-Z0-9_]*$
+          title: Trigger Node Id
+          description: Graph node ID of the Subworkflow Trigger to invoke in the child workflow
+        input_mapping:
+          type: object
+          additionalProperties: true
+          maxProperties: 100
+          title: Input Mapping
+          description: Mapping of child workflow input field names to static values or template expressions. Keys are child workflow input field names; values can be static types (string, int, bool, dict, list) or template expression strings (${step_id.field.path}). Max 100 entries.
+      type: object
+      required:
+        - workflow_id
+        - trigger_node_id
+      title: SubWorkflowExecutorParameters
+      description: |-
+        Parameters for Sub-workflow executor.
+
+        Defines the design-time configuration for invoking a child workflow from
+        a parent workflow. Each new invocation resolves the latest published child
+        version. The child execution record pins that version for the run so retries
+        keep using the same workflow definition.
+
+        When a workflow has multiple Subworkflow Triggers, the calling step must
+        select a specific trigger to invoke via the trigger_node_id field.
+
+        Attributes:
+            workflow_id: UUID of the selected child workflow to invoke.
+            trigger_node_id: Graph node ID of the Subworkflow Trigger to invoke.
+            input_mapping: Mapping of child workflow input field names to values.
+                Values can be static (string, int, bool, dict, list) or template
+                expressions (${step_id.field.path}).
     ConditionNodeParameters:
       properties:
         condition:

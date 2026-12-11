@@ -45,9 +45,18 @@ export function VersionHistorySidePanel({ sidePanel, isStepEditorOpen, editPermi
 
       <PublishWorkflowDialog
         isOpen={sidePanel.publishDialog.isOpen}
-        isPublishing={false}
+        isPublishing={sidePanel.publishDialog.isPublishing}
+        isCheckingContractChanges={sidePanel.publishDialog.isCheckingContractChanges}
+        isPublishDisabled={sidePanel.publishDialog.isPublishDisabled}
+        hasContractReviewError={sidePanel.publishDialog.hasContractReviewError}
+        onRetryContractReview={sidePanel.publishDialog.onRetryContractReview}
         onClose={sidePanel.publishDialog.onClose}
         onPublish={sidePanel.publishDialog.onPublish}
+        breakingChanges={sidePanel.publishDialog.breakingChanges}
+        contractChanges={sidePanel.publishDialog.contractChanges}
+        parentWorkflows={sidePanel.publishDialog.parentWorkflows}
+        onConfirmContractChanges={sidePanel.publishDialog.onConfirmContractChanges}
+        onCancelBreakingChanges={sidePanel.publishDialog.onCancelBreakingChanges}
       />
 
       <SaveBeforeViewDialog

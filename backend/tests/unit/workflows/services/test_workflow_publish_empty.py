@@ -34,6 +34,7 @@ def mock_service() -> WorkflowService:
     service = WorkflowService.__new__(WorkflowService)
     service.session = session
     service.user = user
+    service._audit_actor_id = user.id
     return service
 
 
@@ -471,6 +472,8 @@ class TestBuildWorkflowWithVersionResponse:
         workflow.is_enabled = True
         workflow.has_validation_issues = False
         workflow.published_version_id = version_id
+        workflow.published_version_name = None
+        workflow.published_version_published_at = None
         workflow.created_by = uuid4()
         workflow.project_id = uuid4()
         workflow.created_at = MagicMock()
@@ -517,6 +520,8 @@ class TestBuildWorkflowWithVersionResponse:
         workflow.has_validation_issues = False
         workflow.published_version_id = uuid4()
         workflow.published_version_number = None
+        workflow.published_version_name = None
+        workflow.published_version_published_at = None
         workflow.created_by = uuid4()
         workflow.project_id = uuid4()
         workflow.created_at = MagicMock()
@@ -828,6 +833,7 @@ class TestScheduledTriggerSyncGracefulDegradation:
 
         with (
             patch.object(mock_service, "get_workflow_by_id", new_callable=AsyncMock, return_value=mock_workflow),
+            patch.object(mock_service, "get_referencing_published_parent_ids", new_callable=AsyncMock, return_value=[]),
             patch.object(mock_service.session, "scalar", new_callable=AsyncMock, return_value=0),
             patch.object(mock_service.session, "commit", new_callable=AsyncMock),
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
@@ -925,6 +931,7 @@ class TestScheduledTriggerSyncGracefulDegradation:
 
         with (
             patch.object(mock_service, "get_workflow_by_id", new_callable=AsyncMock, return_value=mock_workflow),
+            patch.object(mock_service, "get_referencing_published_parent_ids", new_callable=AsyncMock, return_value=[]),
             patch.object(mock_service.session, "scalar", new_callable=AsyncMock, return_value=0),
             patch.object(mock_service.session, "commit", new_callable=AsyncMock) as mock_commit,
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),
@@ -1130,6 +1137,7 @@ class TestScheduledTriggerSyncGracefulDegradation:
 
         with (
             patch.object(mock_service, "get_workflow_by_id", new_callable=AsyncMock, return_value=mock_workflow),
+            patch.object(mock_service, "get_referencing_published_parent_ids", new_callable=AsyncMock, return_value=[]),
             patch.object(mock_service.session, "scalar", new_callable=AsyncMock, return_value=0),
             patch.object(mock_service.session, "commit", new_callable=AsyncMock, side_effect=RuntimeError("db down")),
             patch("syntara.workflows.services.workflow_service.AuditEventDispatcher"),

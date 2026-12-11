@@ -18,6 +18,7 @@ export {
   createEventTrigger,
   createManualTrigger,
   createScheduledTrigger,
+  createSubworkflowTrigger,
   createWebhookTrigger,
 } from './triggerFactories'
 
@@ -134,6 +135,32 @@ export function createApiActivity(options: CreateApiActivityOptions): Activity {
     parameters: {
       ...config,
       ...(credentialId && { credential_id: credentialId }),
+    },
+    ...(settings && { settings }),
+  }
+}
+
+export type CreateSubWorkflowActivityOptions = {
+  id: string
+  name: string
+  workflowId: string
+  triggerNodeId: string
+  inputMapping: Record<string, unknown>
+  settings?: NodeSettings
+}
+
+/** Create a configured reference-mode sub-workflow activity (v2). */
+export function createSubWorkflowActivity(options: CreateSubWorkflowActivityOptions): Activity {
+  const { id, name, workflowId, triggerNodeId, inputMapping, settings } = options
+
+  return {
+    id,
+    type: ActivityTypeEnum.SUB_WORKFLOW,
+    name,
+    parameters: {
+      workflow_id: workflowId,
+      trigger_node_id: triggerNodeId,
+      input_mapping: inputMapping,
     },
     ...(settings && { settings }),
   }

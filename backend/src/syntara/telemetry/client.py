@@ -103,6 +103,7 @@ class TelemetryClientRegistry:
         """Initialize the registry."""
         self._client: segment_analytics.Client | None = None
         self._entitlement_id: str = ""
+        self._cluster_id: str | None = None
         self._anonymous_id: str = ""
         self._installation_salt: str = ""
 
@@ -111,6 +112,7 @@ class TelemetryClientRegistry:
         write_key: str,
         host: str = "https://api.segment.io",
         entitlement_id: str = "",
+        cluster_id: str | None = None,
         anonymous_id: str = "",
         installation_salt: str = "",
         max_retries: int = 10,
@@ -124,6 +126,7 @@ class TelemetryClientRegistry:
             write_key: Segment write API key.
             host: Segment API endpoint URL.
             entitlement_id: Optional entitlement identifier included in event properties.
+            cluster_id: Stable opaque identifier for this runtime cluster, when configured.
             anonymous_id: Derived telemetry identifier used as Segment ``anonymousId``.
             installation_salt: Per-installation salt (installation UUID) for HMAC-based
                 user ID hashing.
@@ -136,6 +139,7 @@ class TelemetryClientRegistry:
             return
 
         self._entitlement_id = entitlement_id
+        self._cluster_id = cluster_id
         self._anonymous_id = anonymous_id
         self._installation_salt = installation_salt
         self._client = segment_analytics.Client(
@@ -200,6 +204,8 @@ class TelemetryClientRegistry:
             raw_props = segment_event.get("properties", {})
             properties: dict[str, object] = dict(raw_props) if isinstance(raw_props, dict) else {}
             properties["entitlement_id"] = self._entitlement_id
+            if self._cluster_id:
+                properties["cluster_id"] = self._cluster_id
 
             # Inject request_id from ContextVar if the event doesn't have one.
             # Events serialize UUIDs to str at their emission boundary
@@ -326,6 +332,8 @@ async def initialize_telemetry(session_factory: async_sessionmaker[AsyncSession]
 
     """
     settings = get_settings()
+    if not settings.cluster_id:
+        logger.warning("APP_CLUSTER_ID is not configured; audit and telemetry events will not be cluster-aggregatable")
     segment_key = settings.segment_write_key.get_secret_value()
     if not segment_key:
         logger.info("Telemetry disabled: no Segment write key configured")
@@ -342,6 +350,7 @@ async def initialize_telemetry(session_factory: async_sessionmaker[AsyncSession]
         write_key=segment_key,
         host=str(settings.segment_endpoint),
         entitlement_id=settings.entitlement_id,
+        cluster_id=settings.cluster_id,
         anonymous_id=anonymous_id,
         installation_salt=str(installation.salt),
         max_retries=settings.segment_max_retries,

@@ -56,7 +56,7 @@ function syncToolSelectionsFromResponse(responseData: SaveResponseData | undefin
   if (updated) store.markClean()
 }
 
-function formatSaveFailureDescription(error: unknown, action: string): string {
+export function formatSaveFailureDescription(error: unknown, action: string): string {
   const findings = extractValidationErrorsFromUnknown(error)
   if (findings && findings.length > 0) {
     const findingText = findings.map((f) => f.message).join('\n• ')

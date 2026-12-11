@@ -104,6 +104,9 @@ class TestHelperFunctions:
         assert is_list_operation("who_can", properties)
         assert is_list_operation("what_can_i", properties)
 
+        # Action responses can contain arrays without being collection endpoints.
+        assert not is_list_operation("check_subworkflow_output_contract_changes", {"triggers": {"type": "array"}})
+
     def test_is_list_operation_rejects_single_resource(self) -> None:
         """Test that operations with id field but no array are NOT list endpoints."""
         # Single resource: has id field
@@ -116,6 +119,14 @@ class TestHelperFunctions:
             "groups": {"type": "array"},
         }
         assert not is_list_operation("get_current_user", properties_with_array)
+
+        # Detail responses can use a resource-specific identifier and contain
+        # a related array, as with workflow invocation trigger schemas.
+        properties_with_resource_id = {
+            "workflow_id": {"type": "string", "format": "uuid"},
+            "triggers": {"type": "array"},
+        }
+        assert not is_list_operation("get_workflow_invocation_schema", properties_with_resource_id)
 
     def test_get_array_field_from_properties(self) -> None:
         """Test extracting array field name from response properties."""

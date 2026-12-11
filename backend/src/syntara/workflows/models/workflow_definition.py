@@ -28,6 +28,7 @@ from syntara.workflow_core.models import (
     NodeSettingsFull,
     NodeSettingsNoRetry,
     PythonScriptExecutorParameters,
+    SubWorkflowExecutorParameters,
     SwitchNodeParameters,
     WaitNodeParameters,
 )
@@ -120,6 +121,18 @@ class ApprovalNode(WorkflowNodeBase):
     settings: NodeSettingsNoRetry | None = None
 
 
+class SubWorkflowNode(WorkflowNodeBase):
+    """Sub-workflow executor node.
+
+    Invokes another published workflow in reference mode and waits for its completion.
+    The parent workflow can access child workflow outputs via template expressions.
+    """
+
+    type: Literal["sub_workflow"]
+    parameters: SubWorkflowExecutorParameters
+    settings: NodeSettingsNoRetry | None = None
+
+
 class ConditionNode(WorkflowNodeBase):
     """Binary conditional branching node."""
 
@@ -169,6 +182,7 @@ _AllNodeTypes = (
     | PythonScriptNode
     | BashScriptNode
     | ApprovalNode
+    | SubWorkflowNode
     | ConditionNode
     | SwitchNode
     | LoopNode
