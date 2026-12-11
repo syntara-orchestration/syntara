@@ -31,6 +31,18 @@ vi.mock('../../client', () => ({
   interfaceTagMiddleware: { onRequest: vi.fn() },
 }))
 
+// The add-step panel reads step-type verdicts; gating itself is covered by
+// AddStepPanel.stepTypeGating.test.tsx.
+vi.mock('../../hooks/useStepTypesQuery', () => ({
+  useStepTypesQuery: () => ({
+    query: { isPending: false },
+    nodeKinds: [],
+    nodeKindByKind: new Map(),
+    isLoading: false,
+    isUnavailable: false,
+  }),
+}))
+
 vi.mock('../../hooks/routing/useLocation', () => ({
   useLocation: () => '/workflow-builder/workflow-1',
 }))
@@ -60,6 +72,17 @@ vi.mock('./useBuilderPermissions', () => ({
     canDelete: true,
     isLoading: false,
     tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
+  }),
+}))
+
+vi.mock('../workflows/useStepTypePermissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workflows/useStepTypePermissions')>()),
+  useStepTypePermissions: () => ({
+    canAuthor: true,
+    blockedStepTypes: [],
+    isChecking: false,
+    isError: false,
+    retry: vi.fn(),
   }),
 }))
 

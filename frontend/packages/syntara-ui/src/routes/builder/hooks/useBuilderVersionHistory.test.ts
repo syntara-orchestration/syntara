@@ -6,21 +6,40 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useBuilderVersionHistory } from './useBuilderVersionHistory'
 
-const mockLoadWorkflowWithEdges = vi.fn()
+// A minimal reactive canvas, so a load re-renders the hook as the real store does.
+const mockCanvas = {
+  currentWorkflow: null as unknown,
+  listeners: new Set<() => void>(),
+  subscribe: (listener: () => void) => {
+    mockCanvas.listeners.add(listener)
+    return () => mockCanvas.listeners.delete(listener)
+  },
+  set(workflow: unknown) {
+    mockCanvas.currentWorkflow = workflow
+    mockCanvas.listeners.forEach((listener) => listener())
+  },
+}
+const mockLoadWorkflowWithEdges = vi.fn((workflow: unknown) => mockCanvas.set(workflow))
+const mockMarkClean = vi.fn()
 const mockRestoreMutate = vi.fn()
 const mockRefetch = vi.fn().mockResolvedValue({})
+const restoreTarget = { dateTime: '2026-05-19T14:30:00.000Z', definition: { nodes: [], triggers: [] } }
 
 const mockVersions = [
   { version: 2, status: 'draft', workflow_definition: { name: 'v2' } },
   { version: 1, status: 'published', workflow_definition: { name: 'v1' } },
 ]
 
-vi.mock('../../../stores/useWorkflowStore', () => ({
-  useWorkflowStore: () => ({
-    loadWorkflowWithEdges: mockLoadWorkflowWithEdges,
-    markClean: vi.fn(),
-  }),
-}))
+vi.mock('../../../stores/useWorkflowStore', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    useWorkflowStore: () => ({
+      currentWorkflow: useSyncExternalStore(mockCanvas.subscribe, () => mockCanvas.currentWorkflow),
+      loadWorkflowWithEdges: mockLoadWorkflowWithEdges,
+      markClean: mockMarkClean,
+    }),
+  }
+})
 
 vi.mock('./useVersionHistory', () => ({
   useVersionHistory: () => ({
@@ -44,24 +63,29 @@ vi.mock('./useVersionHistory', () => ({
   }),
 }))
 
+const mockViewedVersionData = {
+  created_at: '2026-05-19T14:30:00.000Z',
+  change_description: 'Bug fix',
+  name: 'Release 1.0',
+  workflow_definition: {
+    schema_version: '2.0.0',
+    name: 'test',
+    triggers: [],
+    nodes: [],
+    edges: [],
+  },
+}
+type ViewedVersionQueryResult = { data?: Record<string, unknown>; isLoading?: boolean; isError?: boolean }
+let mockViewedVersionQuery: ((version: number) => ViewedVersionQueryResult) | null = null
+
 vi.mock('../../../client', () => ({
   workflowClient: {
-    useQuery: vi.fn((_method: string, _path: string, _params: unknown, opts: { enabled: boolean }) => ({
-      data: opts.enabled
-        ? {
-            created_at: '2026-05-19T14:30:00.000Z',
-            change_description: 'Bug fix',
-            name: 'Release 1.0',
-            workflow_definition: {
-              schema_version: '2.1.0',
-              name: 'test',
-              triggers: [],
-              nodes: [],
-              edges: [],
-            },
-          }
-        : undefined,
-    })),
+    useQuery: vi.fn((_method: string, _path: string, params: unknown, opts: { enabled: boolean }) => {
+      if (mockViewedVersionQuery && opts.enabled) {
+        return mockViewedVersionQuery((params as { params: { path: { version: number } } }).params.path.version)
+      }
+      return { data: opts.enabled ? mockViewedVersionData : undefined }
+    }),
   },
   authMiddleware: { onRequest: vi.fn() },
   interfaceTagMiddleware: { onRequest: vi.fn() },
@@ -112,6 +136,8 @@ describe('useBuilderVersionHistory', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockViewedVersionQuery = null
+    mockCanvas.currentWorkflow = null
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   })
 
@@ -196,6 +222,98 @@ describe('useBuilderVersionHistory', () => {
     })
 
     expect(mockLoadWorkflowWithEdges).toHaveBeenCalled()
+  })
+
+  describe('isVersionViewPending', () => {
+    const versionData = new Map<number, Record<string, unknown>>()
+    function storedVersion(version: number): ViewedVersionQueryResult {
+      if (!versionData.has(version)) {
+        versionData.set(version, {
+          created_at: '2026-05-19T14:30:00.000Z',
+          workflow_definition: { schema_version: '2.0.0', name: `v${version}`, triggers: [], nodes: [], edges: [] },
+        })
+      }
+      return { data: versionData.get(version), isLoading: false, isError: false }
+    }
+
+    function renderRecordingPending(viewingVersion: number | null) {
+      const renders: { version: number | null; pending: boolean; loads: number }[] = []
+      const view = renderHook(
+        (props: { viewingVersion: number | null }) => {
+          const result = useBuilderVersionHistory({ ...createDefaultParams(), viewingVersion: props.viewingVersion })
+          renders.push({
+            version: props.viewingVersion,
+            pending: result.isVersionViewPending,
+            loads: mockLoadWorkflowWithEdges.mock.calls.length,
+          })
+          return result
+        },
+        { initialProps: { viewingVersion }, wrapper: makeWrapper(queryClient) }
+      )
+      return { ...view, renders }
+    }
+
+    beforeEach(() => {
+      versionData.clear()
+      mockViewedVersionQuery = storedVersion
+    })
+
+    it('stays pending until the fetched version is loaded onto the canvas', () => {
+      const { result, renders } = renderRecordingPending(1)
+
+      const beforeLoad = renders.filter((render) => render.loads === 0)
+      expect(beforeLoad.length).toBeGreaterThan(0)
+      expect(beforeLoad.every((render) => render.pending)).toBe(true)
+      expect(mockLoadWorkflowWithEdges).toHaveBeenCalledTimes(1)
+      expect(result.current.isVersionViewPending).toBe(false)
+    })
+
+    it('stays pending after switching versions until the new version is loaded', () => {
+      const { result, renders, rerender } = renderRecordingPending(1)
+      expect(result.current.isVersionViewPending).toBe(false)
+
+      rerender({ viewingVersion: 2 })
+
+      const beforeLoad = renders.filter((render) => render.version === 2 && render.loads < 2)
+      expect(beforeLoad.length).toBeGreaterThan(0)
+      expect(beforeLoad.every((render) => render.pending)).toBe(true)
+      expect(mockLoadWorkflowWithEdges).toHaveBeenCalledTimes(2)
+      expect(result.current.isVersionViewPending).toBe(false)
+    })
+
+    it('stays pending when returning to an already fetched version until it is loaded again', () => {
+      const { result, renders, rerender } = renderRecordingPending(1)
+      rerender({ viewingVersion: null })
+      expect(result.current.isVersionViewPending).toBe(false)
+      const rendersBeforeReturn = renders.length
+
+      rerender({ viewingVersion: 1 })
+
+      const beforeLoad = renders.slice(rendersBeforeReturn).filter((render) => render.loads < 2)
+      expect(beforeLoad.length).toBeGreaterThan(0)
+      expect(beforeLoad.every((render) => render.pending)).toBe(true)
+      expect(result.current.isVersionViewPending).toBe(false)
+    })
+
+    it('stays pending while the version fails to load, and clears once a retry loads it', () => {
+      mockViewedVersionQuery = () => ({ data: undefined, isLoading: false, isError: true })
+      const { result, rerender } = renderRecordingPending(1)
+
+      expect(mockLoadWorkflowWithEdges).not.toHaveBeenCalled()
+      expect(result.current.isVersionViewPending).toBe(true)
+
+      mockViewedVersionQuery = storedVersion
+      rerender({ viewingVersion: 1 })
+
+      expect(mockLoadWorkflowWithEdges).toHaveBeenCalledTimes(1)
+      expect(result.current.isVersionViewPending).toBe(false)
+    })
+
+    it('is not pending outside version view', () => {
+      const { result } = renderRecordingPending(null)
+
+      expect(result.current.isVersionViewPending).toBe(false)
+    })
   })
 
   describe('handleExitVersionView', () => {
@@ -297,7 +415,7 @@ describe('useBuilderVersionHistory', () => {
       })
 
       act(() => {
-        result.current.restoreDialog.open({ version: 1, dateTime: '2026-05-19T14:30:00.000Z' })
+        result.current.restoreDialog.open({ ...restoreTarget, version: 1 })
       })
 
       act(() => {
@@ -314,7 +432,7 @@ describe('useBuilderVersionHistory', () => {
       })
 
       act(() => {
-        result.current.restoreDialog.open({ version: 2, dateTime: '2026-05-19T14:30:00.000Z' })
+        result.current.restoreDialog.open({ ...restoreTarget, version: 2 })
       })
 
       act(() => {
@@ -341,7 +459,7 @@ describe('useBuilderVersionHistory', () => {
       })
 
       act(() => {
-        result.current.restoreDialog.open({ version: 2, dateTime: '2026-05-19T14:30:00.000Z' })
+        result.current.restoreDialog.open({ ...restoreTarget, version: 2 })
       })
 
       act(() => {
@@ -367,7 +485,7 @@ describe('useBuilderVersionHistory', () => {
       })
 
       act(() => {
-        result.current.restoreDialog.open({ version: 2, dateTime: '2026-05-19T14:30:00.000Z' })
+        result.current.restoreDialog.open({ ...restoreTarget, version: 2 })
       })
 
       const callCountBefore = mockLoadWorkflowWithEdges.mock.calls.length
@@ -390,14 +508,43 @@ describe('useBuilderVersionHistory', () => {
       })
 
       act(() => {
-        result.current.restoreDialog.open({ version: 2, dateTime: '2026-05-19T14:30:00.000Z' })
+        result.current.restoreDialog.open({ ...restoreTarget, version: 2 })
       })
 
       act(() => {
         result.current.handleConfirmRestore()
       })
 
-      expect(params.showError).toHaveBeenCalledWith({ title: 'Failed to restore version' })
+      expect(params.showError).toHaveBeenCalledWith({
+        title: 'Failed to restore version',
+        description: 'An unexpected error occurred',
+      })
+    })
+
+    it('shows blocked step types and keeps the restore dialog open when permission is denied', () => {
+      mockRestoreMutate.mockImplementation((_params: unknown, callbacks?: { onError?: (error: unknown) => void }) => {
+        callbacks?.onError?.({
+          cause: {
+            code: 'NODE_KIND_WRITE_DENIED',
+            detail: "You can't restore workflow version: Script (write denied).",
+            blocked_step_types: [{ kind: 'script_bash', label: 'Script', reason: 'explicit_deny' }],
+          },
+        })
+      })
+      const params = createDefaultParams()
+      const { result } = renderHook(() => useBuilderVersionHistory(params), {
+        wrapper: makeWrapper(queryClient),
+      })
+
+      act(() => result.current.restoreDialog.open({ ...restoreTarget, version: 1 }))
+      act(() => result.current.handleConfirmRestore())
+
+      expect(params.showError).toHaveBeenCalledWith({
+        title: 'Failed to restore version',
+        description: "This workflow includes Script steps, but your assigned policies don't allow you to write them.",
+      })
+      expect(result.current.restoreDialog.isOpen).toBe(true)
+      expect(params.showSuccess).not.toHaveBeenCalled()
     })
   })
 
@@ -499,7 +646,7 @@ describe('useBuilderVersionHistory', () => {
       })
 
       act(() => {
-        result.current.restoreDialog.open({ version: 1, dateTime: '2026-05-19T14:30:00.000Z' })
+        result.current.restoreDialog.open({ ...restoreTarget, version: 1 })
       })
 
       expect(result.current.restoreDialogTitle).toContain('Restore version from')

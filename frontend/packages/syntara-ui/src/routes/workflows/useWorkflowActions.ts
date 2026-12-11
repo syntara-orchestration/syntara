@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { executionsFetchClient, workflowClient } from '../../client'
 import type { useAlerts } from '../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../utils/apiErrors'
+import { getStepTypeWriteDenialAlert } from '../../utils/stepTypeWriteDenialAlert'
 
 import { resolveWorkflowRunTrigger } from './resolveWorkflowRunTrigger'
 import { getWorkflowRunTriggerDetailsErrorMessage } from './workflowRunTriggerDetailsError'
@@ -91,10 +92,13 @@ export function useWorkflowActions({
             onRefetch()
           },
           onError: (error: unknown) => {
-            showError({
-              title: 'Failed to delete workflow',
-              description: `Failed to delete workflow "${workflow.name}": ${getErrorMessage(error)}`,
-            })
+            const title = 'Failed to delete workflow'
+            showError(
+              getStepTypeWriteDenialAlert(error, title, { workflowName: workflow.name }) ?? {
+                title,
+                description: `Failed to delete workflow "${workflow.name}": ${getErrorMessage(error)}`,
+              }
+            )
           },
           onSettled: () => {
             onDeleteSettled?.()
@@ -120,7 +124,8 @@ export function useWorkflowActions({
             onRefetch()
           },
           onError: (error: unknown) => {
-            showError({ title: 'Failed to publish workflow', description: getErrorMessage(error) })
+            const title = 'Failed to publish workflow'
+            showError(getStepTypeWriteDenialAlert(error, title) ?? { title, description: getErrorMessage(error) })
           },
           onSettled: () => {
             onPublishSettled?.()
@@ -143,7 +148,8 @@ export function useWorkflowActions({
             onRefetch()
           },
           onError: (error: unknown) => {
-            showError({ title: 'Failed to unpublish workflow', description: getErrorMessage(error) })
+            const title = 'Failed to unpublish workflow'
+            showError(getStepTypeWriteDenialAlert(error, title) ?? { title, description: getErrorMessage(error) })
           },
           onSettled: () => {
             onUnpublishSettled?.()

@@ -11,6 +11,9 @@ import {
 } from '@patternfly/react-core'
 import { useState } from 'react'
 
+import { ImportStepTypeDenialAlert } from '../../workflows/ImportStepTypeDenialAlert'
+import type { ImportWorkflowErrorAlert } from '../../workflows/importWorkflowErrors'
+
 type ImportChoice = 'new' | 'current'
 
 type ImportConfirmationDialogProps = Readonly<{
@@ -18,9 +21,11 @@ type ImportConfirmationDialogProps = Readonly<{
   onClose: () => void
   onImportCurrent: () => void
   onImportNew: () => void
+  onClearDenial: () => void
   workflowName: string
   isDirty: boolean
   isPending: boolean
+  stepTypeDenial?: ImportWorkflowErrorAlert
 }>
 
 export function ImportConfirmationDialog({
@@ -28,14 +33,21 @@ export function ImportConfirmationDialog({
   onClose,
   onImportCurrent,
   onImportNew,
+  onClearDenial,
   workflowName,
   isDirty,
   isPending,
+  stepTypeDenial,
 }: ImportConfirmationDialogProps) {
   const [choice, setChoice] = useState<ImportChoice>('new')
 
   if (!isOpen && choice !== 'new') {
     setChoice('new')
+  }
+
+  const handleDestinationChange = (destination: ImportChoice) => {
+    setChoice(destination)
+    onClearDenial()
   }
 
   const handleConfirm = () => {
@@ -51,6 +63,7 @@ export function ImportConfirmationDialog({
       isOpen={isOpen}
       onClose={onClose}
       variant="small"
+      hasAnimations={false}
       aria-labelledby="import-confirmation-title"
       aria-describedby="import-confirmation-body"
     >
@@ -75,7 +88,7 @@ export function ImportConfirmationDialog({
               label="Import as new workflow"
               description="Creates a separate workflow from the imported file."
               isChecked={choice === 'new'}
-              onChange={() => setChoice('new')}
+              onChange={() => handleDestinationChange('new')}
             />
           </StackItem>
           <StackItem>
@@ -85,7 +98,7 @@ export function ImportConfirmationDialog({
               label="Import into current workflow"
               description="Overwrites the canvas with the imported definition."
               isChecked={choice === 'current'}
-              onChange={() => setChoice('current')}
+              onChange={() => handleDestinationChange('current')}
             />
           </StackItem>
           {isDirty && (
@@ -105,6 +118,7 @@ export function ImportConfirmationDialog({
           Cancel
         </Button>
       </ModalFooter>
+      <ImportStepTypeDenialAlert denial={stepTypeDenial} onDismiss={onClearDenial} />
     </Modal>
   )
 }

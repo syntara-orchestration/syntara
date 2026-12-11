@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { createTestRouter } from '../../test/createTestRouter'
+
 import { PublishWorkflowDialog } from './PublishWorkflowDialog'
 
 const defaultProps = {
@@ -84,6 +86,62 @@ describe('PublishWorkflowDialog', () => {
 
     expect(screen.getByRole('button', { name: /Publish/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+  })
+
+  it('keeps the publish explanation keyboard reachable when permission is revoked', async () => {
+    const user = userEvent.setup()
+    const onPublish = vi.fn()
+    const { rerender } = render(<PublishWorkflowDialog {...defaultProps} onPublish={onPublish} />, {
+      wrapper: createTestRouter(),
+    })
+    await screen.findByRole('dialog')
+    rerender(
+      <PublishWorkflowDialog
+        {...defaultProps}
+        onPublish={onPublish}
+        canPublish={false}
+        editTooltip="Your assigned policies don't allow you to edit one or more steps in this project."
+        blockedStepTypes={['Script']}
+        isProjectScoped
+      />
+    )
+
+    expect(screen.getByLabelText('Version name')).toBeDisabled()
+    expect(screen.getByLabelText('Description')).toBeDisabled()
+    expect(await screen.findByRole('heading', { name: /Cannot publish this version/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    const publish = screen.getByRole('button', { name: 'Publish workflow' })
+    screen.getByRole('button', { name: 'Cancel' }).focus()
+    await user.tab({ shift: true })
+
+    expect(publish).toHaveFocus()
+    expect(publish).toHaveAttribute('aria-disabled', 'true')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      "Your assigned policies don't allow you to edit one or more steps in this project."
+    )
+    await user.keyboard('{Enter} ')
+    await user.click(publish)
+    expect(onPublish).not.toHaveBeenCalled()
+  })
+
+  it('offers a retry when publish permission checks fail', async () => {
+    const user = userEvent.setup()
+    const onRetryPermissionCheck = vi.fn()
+    render(
+      <PublishWorkflowDialog
+        {...defaultProps}
+        canPublish={false}
+        permissionCheckError
+        onRetryPermissionCheck={onRetryPermissionCheck}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Retry permission check' }))
+
+    expect(onRetryPermissionCheck).toHaveBeenCalledOnce()
   })
 
   it('does not render when closed', () => {

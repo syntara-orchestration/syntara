@@ -197,6 +197,37 @@ When `canEdit` is false, the builder:
 
 This is the correct pattern for editor-style pages where many controls are affected by a single permission. Use inline `DisabledWithTooltip` for pages with a small number of independent actions.
 
+The builder also checks `step_type:write` for every type in the latest saved and published definitions,
+using `resource_project` and `resource_labels.kind`. A denied type or a failed check locks all authoring
+actions. For explicit denials and missing allow grants, the read-only banner says "This workflow
+contains step types that your assigned policies don't allow you to edit. Check your permissions."
+The **permissions** link opens **My Profile → Permissions**, where users can review their assigned
+policies. Workflow-level action tooltips and the read-only step editor use the same general denial
+message. The Restore tooltip for a selected version identifies its blocked step types.
+`POST /authz/can_i` returns structured denial reasons.
+Failed checks show a retryable permission-check error; historical versions keep
+their previous-version explanation. The canvas and step forms remain available for inspection,
+Run continues to use execution permission, and read-only Run
+does not save local edits first. Workflow-list row checks are deferred until a row menu opens and share
+TanStack Query cache keys by project and kind.
+
+When project deletion is blocked by step-type permissions, all project deletion views show an error
+titled `Cannot delete project "<project name>"`, with the blocked step types in the message:
+"This project includes workflows with Script steps, but your assigned policies don't allow you to
+write them." The shared frontend deletion handler generates the title from the project name and
+the message from the response's structured `blocked_step_types`. Errors from rejected workflow
+writes also identify blocked step types from structured response data. Other deletion failures and
+malformed denials keep their existing error handling; the frontend does not parse backend error text.
+
+The add-step panel gets every step type's verdict in one `GET /step_types` call
+(`useStepTypesQuery(projectId)`), and `routes/builder/stepTypePaletteGating.ts` applies it: blocked
+types are hidden unless **Show restricted steps** is on. While the switch is off, the top level
+counts restricted step types across the palette and each category counts its own. The switch keeps
+its setting as you navigate. With the switch on, fully restricted categories appear with a lock and
+can be opened to see each disabled step type and its permission message. Every entry is disabled
+when no project is selected or the request fails. Adding, duplicating and pasting blocked types on
+the canvas are refused the same way (`stepTypeCanvasGuards.ts`).
+
 ## Cache Behavior
 
 - `staleTime: Infinity` on all `useCanI` queries — permissions are fetched once per session.
@@ -204,6 +235,7 @@ This is the correct pattern for editor-style pages where many controls are affec
 - After role or assignment mutations: call `invalidateAuthzCaches(queryClient)` from
   `packages/syntara-ui/src/hooks/invalidateAuthzCaches.ts` (invalidates `['authz', 'can_i']`
   and `['all-permissions']`).
+- Workflow step-type checks use the same cache keys with `resource_labels.kind`, stale immediately, and refresh on window focus. They also share results across rows in the same project.
 
 **Trade-off**: `staleTime: Infinity` means permissions revoked server-side won't take effect in a user's browser until cache invalidation or logout. This is intentional — permission checks are high-frequency and low-change, so we trade freshness for reduced API load. Server-side enforcement remains the ultimate authority; the UI cache is a UX optimization, not a security boundary.
 

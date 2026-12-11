@@ -256,7 +256,7 @@ class TestValidateCredentialBindingRecipes:  # noqa: D101
             "schema_version": "2.1.0",
             "nodes": [
                 {
-                    "id": "script",
+                    "id": "script_bash",
                     "name": "Run script",
                     "type": "script_python",
                     "parameters": {
@@ -403,6 +403,7 @@ class TestCredentialBindingRecipeValidationPaths:
             patch("syntara.core.queries.project_queries.assert_project_alive", AsyncMock()),
             patch.object(svc.session, "get", AsyncMock(return_value=None)),
             patch.object(svc, "_validate_credential_project_scope", AsyncMock()),
+            patch("syntara.workflows.services.workflow_service.check_node_kind_write_permission", AsyncMock()),
             patch.object(svc, "_validate_credential_binding_recipes", AsyncMock(side_effect=sentinel)),
             pytest.raises(RuntimeError, match="credential recipe validation invoked"),
         ):
@@ -423,6 +424,7 @@ class TestCredentialBindingRecipeValidationPaths:
             patch("syntara.workflows.services.workflow_service.workflow_validator", validator),
             patch.object(svc, "_get_version_or_none", AsyncMock(return_value=None)),
             patch.object(svc, "_validate_credential_project_scope", AsyncMock()),
+            patch.object(svc, "_check_node_kind_write_permission", AsyncMock()),
             patch.object(svc, "_validate_credential_binding_recipes", AsyncMock(side_effect=sentinel)),
             pytest.raises(RuntimeError, match="credential recipe validation invoked"),
         ):
@@ -449,6 +451,7 @@ class TestCredentialBindingRecipeValidationPaths:
             patch("syntara.workflows.services.workflow_service.get_system_continue_on_failure", AsyncMock()),
             patch("syntara.workflows.services.workflow_service.workflow_validator", validator),
             patch.object(svc, "_validate_credential_project_scope", AsyncMock()),
+            patch.object(svc, "_check_node_kind_write_permission", AsyncMock()),
             patch.object(svc, "_validate_credential_binding_recipes", AsyncMock(side_effect=sentinel)),
             pytest.raises(RuntimeError, match="credential recipe validation invoked"),
         ):
@@ -499,6 +502,7 @@ class TestPublishWorkflowVersionCredentialCheck:  # noqa: D101
 
         with (
             patch.object(svc, "_get_workflow_for_update", return_value=mock_workflow),
+            patch.object(svc, "_check_node_kind_write_permission", new_callable=AsyncMock),
             patch.object(svc, "_check_expected_version"),
             patch.object(svc, "_get_version_or_none", return_value=mock_version),
             patch("syntara.workflows.services.workflow_service.workflow_validator", mock_validator),

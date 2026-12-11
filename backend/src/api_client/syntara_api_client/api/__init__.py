@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from .service_account_credentials import ServiceAccountCredentialsApi
     from .service_accounts import ServiceAccountsApi
     from .settings import SettingsApi
+    from .step_types import StepTypesApi
     from .tools import ToolsApi
     from .users import UsersApi
     from .users_directory import UsersDirectoryApi
@@ -190,3 +191,9 @@ class SyntaraApiRegistry:
         from .webhooks import WebhooksApi
 
         return WebhooksApi(client=self._client)
+
+    @cached_property
+    def step_types(self) -> StepTypesApi:
+        from .step_types import StepTypesApi
+
+        return StepTypesApi(client=self._client)

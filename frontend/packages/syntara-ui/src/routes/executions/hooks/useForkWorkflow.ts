@@ -1,8 +1,22 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 
 import { workflowClient } from '../../../client'
+import { useStepTypesQuery } from '../../../hooks/useStepTypesQuery'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
+import { areStepTypeDenialsProjectScoped } from '../../../utils/nodeKindDenials'
+import { getStepTypeWriteDenialAlert } from '../../../utils/stepTypeWriteDenialAlert'
+import {
+  STEP_TYPE_PERMISSIONS_LOADING_MESSAGE,
+  STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP,
+} from '../../builder/stepTypePaletteGating'
+import {
+  blockedForkStepTypes,
+  forkLosesAllTriggers,
+  withoutForkStepTypes,
+  type BlockedFork,
+  type RawWorkflowDefinition,
+} from '../forkStepTypes'
 
 type UseForkWorkflowOptions = {
   workflowDefinition: Record<string, unknown> | undefined | null
@@ -10,9 +24,56 @@ type UseForkWorkflowOptions = {
   projectId?: string | null
 }
 
+/** Alert title when the fork is refused because of step-type write permissions. */
+const FORK_DENIED_TITLE = 'Cannot fork workflow'
+
+type PendingFork = BlockedFork & { kinds: string[] }
+
+/**
+ * Fork a run's definition as a new workflow in its project.
+ *
+ * Checks the definition against the project's step-type verdicts first (UX
+ * only; the server enforces). When some step types are denied, the fork waits
+ * in `blockedFork` until the user confirms leaving those steps out
+ * (`confirmBlockedFork`) or cancels (`cancelBlockedFork`). Fails closed while
+ * the verdicts are loading or unavailable.
+ */
 export function useForkWorkflow({ workflowDefinition, workflowName, projectId }: UseForkWorkflowOptions) {
   const { showError } = useAlerts()
   const { mutateAsync, isPending: isForkLoading } = workflowClient.useMutation('post', '/workflows')
+  const { nodeKindByKind, isLoading, isUnavailable } = useStepTypesQuery(projectId, {
+    enabled: Boolean(workflowDefinition),
+  })
+  const [pendingFork, setPendingFork] = useState<PendingFork | null>(null)
+
+  const createFork = useCallback(
+    async (definition: RawWorkflowDefinition, project: string): Promise<string | undefined> => {
+      try {
+        const timestamp = Date.now().toString(36)
+        const forkName = `${workflowName} - copy-${timestamp}`
+
+        const result = await mutateAsync({
+          body: {
+            name: forkName,
+            description: '',
+            workflow_definition: definition,
+            project_id: project,
+          },
+        })
+
+        return result?.id
+      } catch (err: unknown) {
+        showError(
+          getStepTypeWriteDenialAlert(err, FORK_DENIED_TITLE, 'run') ?? {
+            title: 'Fork failed',
+            description: getErrorMessage(err),
+          }
+        )
+        return undefined
+      }
+    },
+    [workflowName, mutateAsync, showError]
+  )
 
   const forkAsNewWorkflow = useCallback(async (): Promise<string | undefined> => {
     if (!workflowDefinition) return undefined
@@ -20,25 +81,35 @@ export function useForkWorkflow({ workflowDefinition, workflowName, projectId }:
       showError({ title: 'Fork failed', description: 'Project ID is required to create a workflow' })
       return undefined
     }
-    try {
-      const timestamp = Date.now().toString(36)
-      const forkName = `${workflowName} - copy-${timestamp}`
-
-      const result = await mutateAsync({
-        body: {
-          name: forkName,
-          description: '',
-          workflow_definition: workflowDefinition,
-          project_id: projectId,
-        },
-      })
-
-      return result?.id
-    } catch (err: unknown) {
-      showError({ title: 'Fork failed', description: getErrorMessage(err) })
+    if (isLoading || isUnavailable) {
+      const description = isLoading ? STEP_TYPE_PERMISSIONS_LOADING_MESSAGE : STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP
+      showError({ title: FORK_DENIED_TITLE, description })
       return undefined
     }
-  }, [workflowDefinition, workflowName, projectId, mutateAsync, showError])
+    const blocked = blockedForkStepTypes(workflowDefinition, nodeKindByKind)
+    if (blocked.length > 0) {
+      const kinds = blocked.map(({ kind }) => kind)
+      setPendingFork({
+        kinds,
+        losesAllTriggers: forkLosesAllTriggers(workflowDefinition, kinds),
+        isProjectScoped: areStepTypeDenialsProjectScoped(blocked),
+      })
+      return undefined
+    }
+    return createFork(workflowDefinition, projectId)
+  }, [workflowDefinition, projectId, isLoading, isUnavailable, nodeKindByKind, createFork, showError])
 
-  return { forkAsNewWorkflow, isForkLoading }
+  /** Creates the fork without the blocked step types; resolves to the new workflow id, if any. */
+  const confirmBlockedFork = useCallback(async (): Promise<string | undefined> => {
+    if (!pendingFork || !workflowDefinition || !projectId || isForkLoading) return undefined
+    const id = await createFork(withoutForkStepTypes(workflowDefinition, pendingFork.kinds), projectId)
+    setPendingFork(null)
+    return id
+  }, [pendingFork, workflowDefinition, projectId, isForkLoading, createFork])
+
+  const cancelBlockedFork = useCallback(() => setPendingFork(null), [])
+
+  const blockedFork: BlockedFork | null = pendingFork
+
+  return { forkAsNewWorkflow, isForkLoading, blockedFork, confirmBlockedFork, cancelBlockedFork }
 }

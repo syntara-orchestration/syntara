@@ -16,7 +16,7 @@ from collections.abc import AsyncGenerator, Generator
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, NamedTuple, Protocol, cast
+from typing import NamedTuple, Protocol, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -340,20 +340,19 @@ async def _reset_outbox_worker_for_test(
 
 
 @pytest.fixture(autouse=True)
-def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replace authz evaluator with one that always allows requests.
 
     This is a lightweight fallback for integration tests that don't live
     under ``tests/integration/api/`` (those use the CLI-based mock).
-    The ``api`` conftest's ``_mock_evaluator`` fixture overrides this one for
-    tests in that directory because pytest uses the most-specific conftest.
 
-    The ``dependency_overrides`` entry is removed on teardown so the mock
-    cannot leak into later tests through route wiring that bypasses the
-    per-test setup.
+    The mock is installed on ``app.state.authz_evaluator`` — the single place
+    ``get_authz_evaluator`` reads — and never via ``app.dependency_overrides``:
+    client fixtures snapshot and restore the whole overrides dict around each
+    test, and a stale snapshot resurrecting an evaluator entry mid-request made
+    workflow writes evaluate against the real rego policy (flaky 403s).
     """
     from syntara.api.main import app
-    from syntara.authz.dependencies import get_authz_evaluator
 
     mock_evaluator = AsyncMock()
     mock_evaluator.evaluate = MagicMock(
@@ -365,19 +364,18 @@ def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> Generator[None
         }
     )
 
-    # Keep direct app-state lookups consistent with Depends(get_authz_evaluator).
-    # Some request dependencies retrieve the evaluator from request.app.state.
-    monkeypatch.setattr(app.state, "authz_evaluator", mock_evaluator, raising=False)
+    monkeypatch.setitem(app.state._state, "authz_evaluator", mock_evaluator)
 
-    def _mock_getter(request: Any = None) -> AsyncMock:  # noqa: ANN401
-        return mock_evaluator
 
-    monkeypatch.setattr("syntara.authz.dependencies.get_authz_evaluator", _mock_getter)
-    monkeypatch.setattr("syntara.workflows.executions_router.get_authz_evaluator", _mock_getter)
-
-    app.dependency_overrides[get_authz_evaluator] = lambda: mock_evaluator
-    yield
-    app.dependency_overrides.pop(get_authz_evaluator, None)
+@pytest.fixture
+def mock_execution_plane_cleanup(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Acknowledge cleanup without starting the external Execution Plane service."""
+    delete_work_items = AsyncMock()
+    client = AsyncMock()
+    client.delete_work_items = delete_work_items
+    client.__aenter__.return_value = client
+    monkeypatch.setattr("syntara.execution_plane.deletion.ExecutionPlaneHttpClient", lambda: client)
+    return delete_work_items
 
 
 @pytest.fixture

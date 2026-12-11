@@ -33,22 +33,10 @@ import { settings, settingsCategories } from './resources/settings'
 import { revocationState } from './resources/revocation'
 import { identityProviders, type IdentityProvider } from './resources/identityProviders'
 import { validateGroupJmespathExpression } from './utils/jmespathValidation'
+import { getWorkflowStepTypes } from './utils/workflowStepTypes'
 import { users, userIdentities, type UserRead, type UserIdentityRead } from './resources/users'
 import { groups, userGroupMemberships, type GroupRead } from './resources/groups'
-
-/** Activity statuses used by retry-from-failure handlers. */
-const MOCK_ACTIVITY_STATUS = { COMPLETED: 'completed', FAILED: 'failed' } as const
-
-/** Terminal states the real retry-from-failure endpoint accepts. */
-const RETRY_FROM_FAILURE_STATUSES: ReadonlySet<string> = new Set([
-  ExecutionStatusEnum.FAILED,
-  ExecutionStatusEnum.COMPLETED_WITH_ERRORS,
-])
-
-/** Mirrors the backend guard: failed/completed-with-errors, and never a test run. */
-function isRetryFromFailureRejected(execution: Execution): boolean {
-  return execution.mode === 'test' || !RETRY_FROM_FAILURE_STATUSES.has(execution.status)
-}
+import { stepTypesForCaller } from './resources/stepTypes'
 import {
   mockProjects,
   mockPolicies,
@@ -78,6 +66,20 @@ import {
   aapCredentials,
   instanceGroups,
 } from './resources/aap'
+
+/** Activity statuses used by retry-from-failure handlers. */
+const MOCK_ACTIVITY_STATUS = { COMPLETED: 'completed', FAILED: 'failed' } as const
+
+/** Terminal states the real retry-from-failure endpoint accepts. */
+const RETRY_FROM_FAILURE_STATUSES: ReadonlySet<string> = new Set([
+  ExecutionStatusEnum.FAILED,
+  ExecutionStatusEnum.COMPLETED_WITH_ERRORS,
+])
+
+/** Mirrors the backend guard: failed/completed-with-errors, and never a test run. */
+function isRetryFromFailureRejected(execution: Execution): boolean {
+  return execution.mode === 'test' || !RETRY_FROM_FAILURE_STATUSES.has(execution.status)
+}
 
 const MAX_CREDENTIALS_PER_SA = 10
 
@@ -1652,6 +1654,7 @@ export const handlers = [
       is_enabled: body.is_enabled ?? false,
       published_version_id: null,
       published_version_number: null,
+      step_types: getWorkflowStepTypes([body.workflow_definition]),
       current_version: 1,
       created_at: now,
       updated_at: now,
@@ -1846,6 +1849,11 @@ export const handlers = [
       deleted_at: null,
       deleted_by: null,
     })
+
+    const publishedDefinition = mutableWorkflow.published_version_id
+      ? versions.find((version) => version.id === mutableWorkflow.published_version_id)?.workflow_definition
+      : undefined
+    mutableWorkflow.step_types = getWorkflowStepTypes([nextDefinition, publishedDefinition])
 
     return HttpResponse.json(workflow)
   }),
@@ -2043,6 +2051,10 @@ export const handlers = [
       storeRecord.status = 'published'
       storeRecord.name = (body?.name as string) ?? null
     }
+    mutableWorkflow.step_types = getWorkflowStepTypes([
+      mutableWorkflow.version?.workflow_definition,
+      versionObj.workflow_definition,
+    ])
 
     return HttpResponse.json({ ...mutableWorkflow, warning: '' })
   }),
@@ -2076,6 +2088,7 @@ export const handlers = [
     for (const v of versions) {
       if (v.status === 'published') v.status = 'previously_published'
     }
+    mutableWorkflow.step_types = getWorkflowStepTypes([mutableWorkflow.version?.workflow_definition])
 
     return HttpResponse.json(mutableWorkflow)
   }),
@@ -4675,6 +4688,41 @@ export const handlers = [
 
   // ── Access Management: Projects ─────────────────────────────────────────
 
+  // ==========================================================================
+  // Node kinds — step-type permissions for the add-step panel
+  // ==========================================================================
+
+  http.get('/api/v1/step_types', ({ request }) => {
+    const url = new URL(request.url)
+    const projectId = url.searchParams.get('project_id')
+    if (!projectId) {
+      return HttpResponse.json(
+        {
+          type: 'validation_error',
+          title: 'Unprocessable Entity',
+          detail: 'project_id is required',
+          code: 'VALIDATION_ERROR',
+          retryable: false,
+        },
+        { status: 422 }
+      )
+    }
+    const project = mockProjects.find((p) => p.id === projectId)
+    if (!project) {
+      return HttpResponse.json(
+        {
+          type: 'not_found',
+          title: 'Not Found',
+          detail: `Project ${projectId} not found`,
+          code: 'NOT_FOUND',
+          retryable: false,
+        },
+        { status: 404 }
+      )
+    }
+    return HttpResponse.json(stepTypesForCaller(project.name))
+  }),
+
   http.get('/api/v1/projects', ({ request }) => {
     const url = new URL(request.url)
     // Support both plain 'name' (eq) and 'name[contains]' (FilterBar chip format)
@@ -6133,6 +6181,7 @@ export const handlers = [
       resource_type?: string
       check_any_project?: boolean
       resource_project?: string
+      resource_labels?: { kind?: string }
     } | null
     const action = (body?.action ?? '').toLowerCase()
     const resourceType = (body?.resource_type ?? '').toLowerCase()
@@ -6179,6 +6228,7 @@ export const handlers = [
       execution: new Set(['read', 'run']),
       credential: new Set(['read', 'create', 'update', 'delete', 'use']),
       approval: new Set(['read', 'decide']),
+      step_type: new Set(['write']),
     }
 
     const projectUserGrants: Record<string, Set<string>> = {
@@ -6189,6 +6239,7 @@ export const handlers = [
       execution: new Set(['read', 'run']),
       credential: new Set(['read', 'create', 'update', 'use']),
       approval: new Set(['read', 'decide']),
+      step_type: new Set(['write']),
     }
 
     let allowed = true
@@ -6239,14 +6290,26 @@ export const handlers = [
         allowed = projectUserGrants[resourceType]?.has(action) ?? false
       }
     }
-    // admin / demo / default: all actions allowed
+    // admin / demo / default: all actions allowed except for configured step-type denies.
+    const checkStepTypeScope =
+      resourceType === 'step_type' && action === 'write' && hasResourceProject && !checkAnyProject
+    const project = checkStepTypeScope
+      ? mockProjects.find(({ id, name }) => id === body?.resource_project || name === body?.resource_project)
+      : undefined
+    const blockedStepType =
+      project && stepTypesForCaller(project.name).find(({ kind }) => kind === body?.resource_labels?.kind)?.blocked_by
+    const policyDeny = Boolean(blockedStepType)
+    if (policyDeny) allowed = false
 
     return HttpResponse.json({
       allowed,
-      denied: !allowed,
       matched_policy: allowed ? 'default-policy' : '',
-      denial_reason: allowed ? '' : `Insufficient permissions for ${resourceType}:${action}`,
-      denied_by: allowed ? '' : 'authorization-service',
+      denial_reason: allowed ? '' : policyDeny ? 'policy_deny' : 'no_matching_allow',
+      denied_by: '',
+      denied: policyDeny,
+      denied_scope: '',
+      denied_project: body?.resource_project ?? '',
+      ...(checkStepTypeScope && !allowed ? { is_project_scoped: blockedStepType?.is_project_scoped === true } : {}),
     })
   }),
 

@@ -105,6 +105,13 @@ class CanIResponse(SQLModel):
     matched_policy: str = Field(title=None, description="Name of the policy that matched")
     denial_reason: str = Field(title=None, description="Reason for denial (empty if allowed)")
     denied_by: str = Field(title=None, description="Name of the deny policy (empty if allowed)")
+    denied_scope: str = Field(default="", title=None, description="Scope of the denying policy statement")
+    denied_project: str = Field(default="", title=None, description="Project of the denying statement or missing grant")
+    is_project_scoped: bool | None = Field(
+        default=None,
+        title=None,
+        description="Whether every matching step-type write deny is scoped to the evaluated project.",
+    )
 
 
 class WhoCanRequest(BasePaginatedRequest):
@@ -795,6 +802,7 @@ async def _enforce_who_can_permission(
         "Evaluates the current user's effective policies to determine if a specific action is allowed on a resource."
     ),
     response_description="Authorization decision",
+    response_model_exclude_none=True,
 )
 async def can_i(
     body: CanIRequest,
@@ -817,6 +825,12 @@ async def can_i(
 
     """
     resource_project = await _resolve_project_input(db, body.resource_project)
+    check_step_type_scope = (
+        body.resource_type == "step_type"
+        and body.action == "write"
+        and bool(resource_project)
+        and not body.check_any_project
+    )
 
     result = await authorize(
         db,
@@ -830,17 +844,36 @@ async def can_i(
             resource_metadata=body.resource_metadata,
             resource_project=resource_project,
             check_any_project=body.check_any_project,
+            include_denying_statements=check_step_type_scope,
             user_labels=current_user.labels,
             user_metadata=current_user.authz_metadata,
         ),
     )
 
+    statement = next(
+        (
+            policy
+            for policy in result.effective_policies
+            if policy.get("name") == result.denied_by
+            and (body.check_any_project or policy.get("project") in (None, "", resource_project))
+        ),
+        {},
+    )
+    denial_reason = result.denial_reason
+    if body.resource_type == "step_type" and not result.allowed and not result.denied and not result.denied_by:
+        denial_reason = "no_matching_allow"
+
     return CanIResponse(
         allowed=result.allowed,
         denied=result.denied,
-        matched_policy=result.matched_policy,
-        denial_reason=result.denial_reason,
-        denied_by=result.denied_by,
+        matched_policy=result.policy_name(result.matched_policy),
+        denial_reason=denial_reason,
+        denied_by=str(statement.get("policy_name", result.denied_by)),
+        denied_scope=statement.get("scope", ""),
+        denied_project=(statement.get("project") or "") if result.denied_by else resource_project,
+        is_project_scoped=(
+            result.is_project_scoped_denial(resource_project) if check_step_type_scope and not result.allowed else None
+        ),
     )
 
 
@@ -1010,7 +1043,7 @@ async def what_can_i(
 
     permissions = [
         PermissionEntry(
-            policy_name=p.get("name", ""),
+            policy_name=p.get("policy_name", p.get("name", "")),
             effect=p.get("effect", ""),
             actions=p.get("actions", []),
             scope=p.get("scope", ""),
@@ -1038,13 +1071,18 @@ async def what_can_i(
     dependencies=[NO_PERMISSION],
     operation_id="get_resource_actions",
     summary="List available resource types and actions",
-    description="Returns the catalog of all resource types and the actions that can be performed on each.",
+    description=(
+        "Returns the catalog of all resource types and the actions that can be "
+        "performed on each. Built from route dependency introspection, built-in "
+        "policies, and explicit non-routed pairs such as step_type:write."
+    ),
     response_description="Map of resource types to their valid actions",
 )
 async def get_resource_actions(request: Request) -> ResourceActionsResponse:
     """Return the canonical resource-type -> actions catalog.
 
-    Built dynamically at startup from route dependencies and built-in policies.
+    Built dynamically at startup from route dependencies, built-in policies,
+    and explicit non-routed pairs such as ``step_type:write``.
     """
     return ResourceActionsResponse(resource_actions=request.app.state.resource_actions)
 

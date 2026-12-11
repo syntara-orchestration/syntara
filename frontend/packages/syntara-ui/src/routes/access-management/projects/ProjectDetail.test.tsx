@@ -213,6 +213,38 @@ describe('ProjectDetail', () => {
     expect(screen.queryByText('Delete project?')).not.toBeInTheDocument()
   })
 
+  it('links to permissions when a step-type deny blocks project deletion', async () => {
+    const user = userEvent.setup()
+    const deleteMutate = vi.fn()
+    vi.mocked(accessClient.useMutation).mockReturnValue({ mutate: deleteMutate, isPending: false })
+    render(<ProjectDetail />, { wrapper })
+
+    await user.click(screen.getByRole('button', { name: 'Project actions' }))
+    await user.click(screen.getByRole('menuitem', { name: /delete project/i }))
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Delete project' }))
+    const callbacks = deleteMutate.mock.calls[0][1] as { onError: (error: unknown) => void; onSettled: () => void }
+    act(() => {
+      callbacks.onError({
+        cause: {
+          code: 'NODE_KIND_WRITE_DENIED',
+          title: 'Step types not allowed',
+          detail: "You can't delete project: Wait (write denied).",
+          blocked_step_types: [{ kind: 'wait', label: 'Wait', reason: 'explicit_deny' }],
+        },
+      })
+      callbacks.onSettled()
+    })
+
+    expect(screen.getByText('Cannot delete project "Alpha Project"')).toBeInTheDocument()
+    expect(screen.getByText(/One or more workflows contain step types/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    expect(screen.queryByText('Delete project?')).not.toBeInTheDocument()
+  })
+
   it('disables delete action in kebab menu when canDelete is false', async () => {
     vi.mocked(useProjectPermissions).mockReturnValue({
       canCreate: true,

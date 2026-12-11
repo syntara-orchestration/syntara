@@ -45,10 +45,29 @@ vi.mock('../../client', () => ({
   interfaceTagMiddleware: { onRequest: vi.fn() },
 }))
 
+const mockProjectQuery = vi.hoisted(() => vi.fn())
+vi.mock('../access/accessClient', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../access/accessClient')>()
+  return { ...actual, accessClient: { ...actual.accessClient, useQuery: mockProjectQuery } }
+})
+
+// The add-step panel reads step-type verdicts; gating itself is covered by
+// AddStepPanel.stepTypeGating.test.tsx.
+vi.mock('../../hooks/useStepTypesQuery', () => ({
+  useStepTypesQuery: () => ({
+    query: { isPending: false },
+    nodeKinds: [],
+    nodeKindByKind: new Map(),
+    isLoading: false,
+    isUnavailable: false,
+  }),
+}))
+
 // Mock useProjectSelector to avoid accessClient dependency
 vi.mock('../../hooks/useProjectSelector', () => ({
   useProjectSelector: () => ({
     selectedProject: { id: 'project-1', name: 'Test Project' },
+    selectedProjectName: 'Test Project',
     stableProjectId: 'project-1',
     isAllProjects: false,
     projects: [{ id: 'project-1', name: 'Test Project' }],
@@ -68,6 +87,7 @@ vi.mock('../../app/useUnsavedChanges', () => ({
 vi.mock('../../hooks/useProjectSelector', () => ({
   useProjectSelector: () => ({
     selectedProject: { id: 'project-1', name: 'Test Project' },
+    selectedProjectName: 'Test Project',
     stableProjectId: 'project-1',
     isAllProjects: false,
     projects: [{ id: 'project-1', name: 'Test Project' }],
@@ -84,8 +104,21 @@ const mockBuilderPermissions = vi.hoisted(() => ({
   tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
 }))
 
+const mockStepTypePermissions = vi.hoisted(() => ({
+  canAuthor: true,
+  blockedStepTypes: [] as { kind: string; label: string }[],
+  isChecking: false,
+  isError: false,
+  retry: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('./useBuilderPermissions', () => ({
   useBuilderPermissions: () => mockBuilderPermissions,
+}))
+
+vi.mock('../workflows/useStepTypePermissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workflows/useStepTypePermissions')>()),
+  useStepTypePermissions: () => mockStepTypePermissions,
 }))
 
 vi.mock('../../hooks/useCanI', () => ({
@@ -268,7 +301,12 @@ describe('BuilderContent', () => {
     vi.clearAllMocks()
     globalThis.localStorage.removeItem(workflowBuilderQolStorageKey)
     queryClient.clear()
+    mockStepTypePermissions.canAuthor = true
+    mockStepTypePermissions.blockedStepTypes = []
+    mockStepTypePermissions.isChecking = false
+    mockStepTypePermissions.isError = false
 
+    mockProjectQuery.mockReturnValue({ data: undefined, isPending: false })
     vi.mocked(approvalsClient.useQuery).mockReturnValue({ data: undefined, refetch: vi.fn() })
     vi.mocked(approvalsClient.useMutation).mockReturnValue({ mutate: vi.fn(), isPending: false })
 
@@ -450,6 +488,11 @@ describe('BuilderContent', () => {
       expect(runButton).toHaveAttribute('aria-disabled', 'true')
     })
 
+    it('shows the project chosen before the builder opened as text, not a selector (R18)', async () => {
+      await renderBuilder({ workflow: undefined, isNew: true, workflowId: null, initialProjectId: 'project-1' })
+      expect(screen.getByText('Project: Test Project')).toBeInTheDocument()
+    })
+
     it('does not show Run history in kebab for new workflows', async () => {
       const user = userEvent.setup()
       await renderBuilder({ workflow: undefined, isNew: true, workflowId: null })
@@ -461,6 +504,32 @@ describe('BuilderContent', () => {
   })
 
   describe('Existing Workflow', () => {
+    it("shows the workflow's project as text, since it cannot change", async () => {
+      await renderBuilder({
+        workflow: { ...mockWorkflow, project_id: 'project-1' },
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
+      expect(screen.getByText('Project: Test Project')).toBeInTheDocument()
+    })
+
+    it.each([
+      { data: undefined, isPending: true, label: '…' },
+      { data: undefined, isPending: false, label: 'Project name unavailable' },
+      { data: { name: '  ' }, isPending: false, label: 'Project name unavailable' },
+      { data: { name: 'Payments' }, isPending: false, label: 'Payments' },
+    ])('shows $label when the saved project is missing from the selector', async ({ data, isPending, label }) => {
+      mockProjectQuery.mockReturnValue({ data, isPending })
+
+      await renderBuilder({
+        workflow: { ...mockWorkflow, project_id: '61cbe793-37db-48cc-8548-be9ca08bcb62' },
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
+
+      expect(screen.getByText(`Project: ${label}`)).toBeVisible()
+    })
+
     it('renders existing workflow name in input', async () => {
       await renderBuilder({ workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' })
       await waitFor(() => {
@@ -3397,6 +3466,120 @@ describe('BuilderContent', () => {
   })
 
   describe('RBAC read-only mode', () => {
+    it('runs the saved trigger and schema after editing access is lost with local edits', async () => {
+      const user = userEvent.setup()
+      const execute = vi.fn()
+      const save = vi.fn()
+      vi.mocked(executionsClient.useMutation).mockReturnValue(createMockMutation(execute))
+      vi.mocked(workflowClient.useMutation).mockReturnValue(createMockMutation(save))
+      const props = { workflow: createWorkflowWithInputSchema(), isNew: false, workflowId: 'workflow-1' }
+      const view = await renderBuilder(props)
+      await waitFor(() => expect(screen.getByPlaceholderText('Workflow name')).toHaveValue('Test Workflow'))
+
+      act(() => {
+        const store = useWorkflowStore.getState()
+        store.updateWorkflow((workflow) => ({
+          ...workflow,
+          triggers: workflow.triggers?.map((trigger) => ({
+            ...trigger,
+            parameters: { input_schema: { type: 'object', required: ['localOnly'] } },
+          })),
+        }))
+        store.addTrigger({ id: 'local-only', type: 'manual_trigger', name: 'Local trigger', parameters: {} })
+      })
+      await user.click(screen.getByRole('button', { name: 'Run workflow' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Local trigger' }))
+      expect(screen.getByRole('button', { name: 'Save and run' })).toBeInTheDocument()
+
+      act(() => useWorkflowStore.getState().setValidationErrorCount(1))
+      mockStepTypePermissions.canAuthor = false
+      mockStepTypePermissions.blockedStepTypes = [{ kind: 'script_bash', label: 'Script' }]
+      view.rerender(<BuilderContent {...props} />)
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Run workflow' })).not.toBeInTheDocument()
+      expect(screen.getByText(/Run uses the last saved version/)).toBeInTheDocument()
+      expect(useWorkflowStore.getState().currentWorkflow?.triggers).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: 'local-only' })])
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Run' }))
+      await user.click(await screen.findByRole('button', { name: 'Run now' }))
+      const inputDialog = await screen.findByRole('dialog', { name: 'Run workflow modal' })
+      expect(
+        within(inputDialog).getByRole('heading', { name: 'Set mock output data for Manual Trigger' })
+      ).toBeVisible()
+      await user.click(within(inputDialog).getByRole('button', { name: 'Run' }))
+
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledWith(
+          { body: { workflow_id: 'workflow-1', trigger_node_id: 'manual_trigger', input_data: { name: '' } } },
+          expect.anything()
+        )
+      })
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('offers only the saved trigger choices when a read-only workflow has multiple triggers', async () => {
+      const user = userEvent.setup()
+      const workflow = createWorkflowWithInputSchema()
+      const definition = workflow.version.workflow_definition
+      workflow.version.workflow_definition = {
+        ...definition,
+        triggers: [
+          { id: 'manual_trigger', type: 'manual_trigger', name: 'Manual Trigger', parameters: {} },
+          { id: 'saved-trigger-2', type: 'manual_trigger', name: 'Another saved trigger', parameters: {} },
+        ],
+      }
+      const props = { workflow, isNew: false, workflowId: 'workflow-1' }
+      const view = await renderBuilder(props)
+      await waitFor(() => expect(screen.getByPlaceholderText('Workflow name')).toHaveValue('Test Workflow'))
+      act(() => {
+        useWorkflowStore.getState().addTrigger({
+          id: 'local-only',
+          type: 'manual_trigger',
+          name: 'Local trigger',
+          parameters: {},
+        })
+      })
+      mockStepTypePermissions.canAuthor = false
+      view.rerender(<BuilderContent {...props} />)
+
+      await user.click(screen.getByRole('button', { name: 'Run workflow' }))
+      expect(screen.getByRole('menuitem', { name: 'Manual Trigger' })).toBeVisible()
+      expect(screen.getByRole('menuitem', { name: 'Another saved trigger' })).toBeVisible()
+      expect(screen.queryByRole('menuitem', { name: 'Local trigger' })).not.toBeInTheDocument()
+    })
+
+    it.each([1, 2])(
+      'opens a workflow with %i blocked step types read-only and unlocks it when permissions change',
+      async (count) => {
+        mockStepTypePermissions.canAuthor = false
+        mockStepTypePermissions.blockedStepTypes = [
+          { kind: 'script_bash', label: 'Script' },
+          { kind: 'http_request', label: 'REST API' },
+        ].slice(0, count)
+        const props = { workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' }
+        const view = await renderBuilder(props)
+        expect(
+          screen.getByText(
+            (_, element) =>
+              element?.textContent ===
+              "This workflow contains step types that your assigned policies don't allow you to edit. Check your permissions."
+          )
+        ).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: 'permissions' })).toHaveAttribute('href', '/my-profile/permissions')
+        expect(screen.getByPlaceholderText('Workflow name')).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
+        expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled()
+        mockStepTypePermissions.canAuthor = true
+        mockStepTypePermissions.blockedStepTypes = []
+        view.rerender(<BuilderContent {...props} />)
+        expect(screen.getByPlaceholderText('Workflow name')).toBeEnabled()
+        expect(screen.queryByText('You are viewing this workflow in read-only mode.')).not.toBeInTheDocument()
+      }
+    )
+
     afterEach(() => {
       mockBuilderPermissions.canEdit = true
       mockBuilderPermissions.isLoading = false
@@ -3410,6 +3593,7 @@ describe('BuilderContent', () => {
 
       expect(screen.getByText('You are viewing this workflow in read-only mode.')).toBeInTheDocument()
       expect(screen.getByText(/You do not have permission to edit this workflow/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Run' })).toHaveAttribute('aria-disabled', 'true')
     })
 
     it('does not show read-only banner when canEdit is true', async () => {
