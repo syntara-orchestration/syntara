@@ -284,6 +284,27 @@ router.include_router(_validate_router)
 
 
 @router.post(
+    "/{workflow_id}/validate",
+    summary="Validate an existing workflow definition in project context",
+    response_model=ValidationResult,
+    dependencies=[Depends(_wf_perm_read)],
+    operation_id="validate_workflow_definition_in_context",
+    response_description="Validation result including referenced workflow contracts",
+    responses={422: {"model": DetailedValidationProblemDetail, "description": "Unprocessable Content"}},
+)
+async def validate_workflow_definition_in_context(
+    workflow_id: UUID,
+    request: WorkflowValidateRequest,
+    service: Annotated[WorkflowService, Depends(get_workflow_service)],
+) -> ValidationResult:
+    """Validate a Builder draft without saving it, including published child contracts."""
+    result = await service.validate_workflow_for_builder(workflow_id, request.workflow_definition)
+    if not result.is_valid:
+        raise WorkflowDefinitionInvalidError(result)
+    return result
+
+
+@router.post(
     "",
     summary="Create workflow",
     response_model=WorkflowRead,

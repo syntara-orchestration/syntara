@@ -771,6 +771,49 @@ describe('BuilderContent', () => {
       })
     })
 
+    it('does not save or run when output-contract confirmation is dismissed', async () => {
+      const user = userEvent.setup()
+      const updateMutation = vi.fn()
+      const executeMutation = vi.fn()
+      const contractReviewMutation = vi.fn((variables: unknown, callbacks?: MutationCallbacks) => {
+        callbacks?.onSuccess?.(
+          { has_breaking_changes: false, has_contract_changes: true, triggers: [] },
+          variables,
+          undefined
+        )
+      })
+      vi.mocked(workflowClient.useMutation).mockImplementation((method, path) => {
+        if (method === 'post' && path === '/workflows/{workflow_id}/check_subworkflow_output_contract_changes') {
+          return createMockMutation(contractReviewMutation)
+        }
+        if (method === 'patch') return createMockMutation(updateMutation)
+        return createMockMutation()
+      })
+      vi.mocked(executionsClient.useMutation).mockImplementation((method, path) => {
+        if (method === 'post' && path === '/executions') return createMockMutation(executeMutation)
+        return createMockMutation()
+      })
+      const workflow = {
+        ...createWorkflowWithInputSchema(),
+        published_version_id: 'published-version-1',
+      } as WorkflowWithVersion
+
+      await renderBuilder({ workflow, isNew: false, workflowId: 'workflow-1' })
+      await user.click(screen.getByRole('button', { name: 'Run' }))
+      await user.click(await screen.findByRole('button', { name: 'Run now' }))
+      await screen.findByText(/Set mock output data for/)
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run' }))
+
+      expect(await screen.findByRole('heading', { name: 'Save changes to sub-workflow?' })).toBeInTheDocument()
+      expect(contractReviewMutation).toHaveBeenCalledOnce()
+
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+      await waitFor(() => expect(screen.queryByText('Save changes to sub-workflow?')).not.toBeInTheDocument())
+      expect(updateMutation).not.toHaveBeenCalled()
+      expect(executeMutation).not.toHaveBeenCalled()
+    })
+
     it('shows error when execution fails', async () => {
       const user = userEvent.setup()
       const mockExecuteMutate = vi.fn((params: unknown, callbacks?: MutationCallbacks) => {

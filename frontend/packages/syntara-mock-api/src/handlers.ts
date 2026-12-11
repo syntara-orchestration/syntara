@@ -75,6 +75,129 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function collectStringValues(value: unknown, result: string[] = []): string[] {
+  if (typeof value === 'string') {
+    result.push(value)
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectStringValues(item, result)
+  } else if (isRecord(value)) {
+    for (const item of Object.values(value)) collectStringValues(item, result)
+  }
+  return result
+}
+
+function isDeclaredOutputPath(schema: unknown, path: string[]): boolean {
+  if (path.length === 0) return true
+  if (!isRecord(schema)) return false
+  const properties = isRecord(schema.properties) ? schema.properties : undefined
+  const childSchema = properties?.[path[0]] ?? schema.additionalProperties
+  if (childSchema === undefined || childSchema === false) return false
+  return path.length === 1 || isDeclaredOutputPath(childSchema, path.slice(1))
+}
+
+function getContextualSubworkflowFindings(workflowDefinition: unknown): Array<{
+  severity: 'error'
+  category: string
+  message: string
+  node_id: string
+  field_path: string
+}> {
+  if (!isRecord(workflowDefinition) || !Array.isArray(workflowDefinition.nodes)) return []
+  const nodes = workflowDefinition.nodes.filter(isRecord)
+  const elements = [
+    ...(Array.isArray(workflowDefinition.triggers) ? workflowDefinition.triggers.filter(isRecord) : []),
+    ...nodes,
+  ]
+  const findings: Array<{
+    severity: 'error'
+    category: string
+    message: string
+    node_id: string
+    field_path: string
+  }> = []
+
+  for (const node of nodes) {
+    if (node.type !== 'sub_workflow' || typeof node.id !== 'string' || !isRecord(node.parameters)) continue
+    const nodeId = node.id
+    const workflowId = node.parameters.workflow_id
+    const triggerId = node.parameters.trigger_node_id
+    const inputMapping = isRecord(node.parameters.input_mapping) ? node.parameters.input_mapping : {}
+    const child =
+      typeof workflowId === 'string' ? workflows.find((candidate) => candidate.id === workflowId) : undefined
+    const publishedVersion = child?.published_version_id
+      ? getOrCreateVersionStore(child.id, child).find((version) => version.id === child.published_version_id)
+      : undefined
+    const childDefinition = publishedVersion?.workflow_definition
+
+    if (!child || !publishedVersion || !isRecord(childDefinition)) {
+      findings.push({
+        severity: 'error',
+        category: 'invalid_reference',
+        message: 'The selected child workflow has no published version',
+        node_id: nodeId,
+        field_path: 'parameters.workflow_id',
+      })
+      continue
+    }
+
+    const childTriggers = Array.isArray(childDefinition.triggers) ? childDefinition.triggers.filter(isRecord) : []
+    const selectedTrigger = childTriggers.find(
+      (trigger) => trigger.id === triggerId && trigger.type === 'subworkflow_trigger'
+    )
+    if (!selectedTrigger) {
+      findings.push({
+        severity: 'error',
+        category: 'invalid_reference',
+        message: 'The selected Subworkflow Trigger is not available in the latest published child workflow version.',
+        node_id: nodeId,
+        field_path: 'parameters.trigger_node_id',
+      })
+      continue
+    }
+
+    const triggerParameters = isRecord(selectedTrigger.parameters) ? selectedTrigger.parameters : {}
+    const inputSchema = isRecord(triggerParameters.input_schema) ? triggerParameters.input_schema : {}
+    const requiredInputs = Array.isArray(inputSchema.required) ? inputSchema.required : []
+    for (const inputName of requiredInputs) {
+      if (typeof inputName === 'string' && !(inputName in inputMapping)) {
+        findings.push({
+          severity: 'error',
+          category: 'missing_field',
+          message: `The selected child workflow requires input '${inputName}', not provided in input_mapping`,
+          node_id: nodeId,
+          field_path: `parameters.input_mapping.${inputName}`,
+        })
+      }
+    }
+
+    const outputSchema = triggerParameters.output_schema
+    const outputPaths = new Set<string>()
+    for (const element of elements) {
+      for (const value of collectStringValues(element)) {
+        for (const match of value.matchAll(/\$\{([^}]+)\}/g)) {
+          const [scope, outputPrefix, ...outputPath] = match[1].trim().split('.')
+          if (scope === nodeId && outputPrefix === 'outputs' && outputPath.length > 0) {
+            outputPaths.add(outputPath.join('.'))
+          }
+        }
+      }
+    }
+    for (const outputPath of outputPaths) {
+      if (!isDeclaredOutputPath(outputSchema, outputPath.split('.'))) {
+        findings.push({
+          severity: 'error',
+          category: 'invalid_reference',
+          message: `Parent references child output '${outputPath}' which is not declared by the selected Subworkflow Trigger`,
+          node_id: nodeId,
+          field_path: `outputs.${outputPath}`,
+        })
+      }
+    }
+  }
+
+  return findings
+}
+
 type MutableWorkflowWithVersion = { -readonly [K in keyof WorkflowWithVersion]: WorkflowWithVersion[K] }
 
 type MockVersionRecord = {
@@ -1114,6 +1237,46 @@ export const handlers = [
     }
 
     return HttpResponse.json({ is_valid: true, error_count: 0, warning_count: 0, findings: [] })
+  }),
+
+  http.post('/api/v1/workflows/:workflowId/validate', async ({ params, request }) => {
+    const workflowId = String(params.workflowId)
+    if (!workflows.some((workflow) => workflow.id === workflowId)) {
+      return HttpResponse.json({ detail: 'Workflow not found' }, { status: 404 })
+    }
+
+    const body: unknown = await request.json()
+    const definition = isRecord(body) ? body.workflow_definition : undefined
+    if (!isRecord(definition)) {
+      return HttpResponse.json({ detail: 'workflow_definition is required' }, { status: 400 })
+    }
+
+    const findings = getContextualSubworkflowFindings(definition)
+    if (!Array.isArray(definition.triggers) || definition.triggers.length === 0) {
+      findings.push({
+        severity: 'error',
+        category: 'missing_field',
+        message: 'Workflow must have at least one trigger',
+        node_id: '',
+        field_path: 'triggers',
+      })
+    }
+    if (!Array.isArray(definition.nodes) || definition.nodes.length === 0) {
+      findings.push({
+        severity: 'error',
+        category: 'missing_field',
+        message: 'Workflow must have at least one node',
+        node_id: '',
+        field_path: 'nodes',
+      })
+    }
+
+    return HttpResponse.json({
+      is_valid: findings.length === 0,
+      error_count: findings.length,
+      warning_count: 0,
+      findings,
+    })
   }),
 
   http.get('/api/v1/workflows/used_by_counts', ({ request }) => {

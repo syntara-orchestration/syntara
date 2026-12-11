@@ -42,7 +42,11 @@ import { useBuilderDerivedUiFlags } from './hooks/useBuilderDerivedUiFlags'
 import { useBuilderDialogProps } from './hooks/useBuilderDialogProps'
 import { useBuilderFlowInteractionHandlers } from './hooks/useBuilderFlowInteractionHandlers'
 import { useBuilderLiveRunPanel } from './hooks/useBuilderLiveRunPanel'
-import { useBuilderSaveWorkflow } from './hooks/useBuilderSaveWorkflow'
+import {
+  saveAfterOutputContractReview,
+  useBuilderSaveWorkflow,
+  type SaveWorkflowOptions,
+} from './hooks/useBuilderSaveWorkflow'
 import { useBuilderToolbarHandlers } from './hooks/useBuilderToolbarHandlers'
 import { useBuilderValidation } from './hooks/useBuilderValidation'
 import { useBuilderVersionPanel } from './hooks/useBuilderVersionPanel'
@@ -68,7 +72,6 @@ import { VersionViewProvider } from './VersionViewProvider'
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 type OutputContractReview = WorkflowAPI.components['schemas']['BreakingChangesResponse']
-type SaveOptions = { expectedVersionOverride?: number; blockOnWarnings?: boolean }
 /* eslint-disable max-lines */
 // eslint-disable-next-line max-lines-per-function, complexity
 export function BuilderContent(props: BuilderContentProps) {
@@ -86,7 +89,7 @@ export function BuilderContent(props: BuilderContentProps) {
   const [pendingDuplicateNavigation, setPendingDuplicateNavigation] = useState<string | null>(null)
   const [pendingOutputContractSave, setPendingOutputContractSave] = useState<{
     review: OutputContractReview
-    options?: SaveOptions
+    options?: SaveWorkflowOptions
   } | null>(null)
   const { selectedProject, stableProjectId, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
@@ -301,11 +304,12 @@ export function BuilderContent(props: BuilderContentProps) {
   })
 
   const handleSaveWithOutputContractReview = useCallback(
-    async (options?: SaveOptions): Promise<boolean> => {
+    async (options?: SaveWorkflowOptions): Promise<boolean> => {
       if (isNew || !workflow?.published_version_id) return handleSaveWorkflow(options)
       const review = await reviewOutputContract()
       if (!review) return handleSaveWorkflow(options)
       if (review.has_contract_changes || review.has_breaking_changes) {
+        options?.onOutputContractReviewRequired?.()
         setPendingOutputContractSave({ review, ...(options ? { options } : {}) })
         return false
       }
@@ -328,7 +332,7 @@ export function BuilderContent(props: BuilderContentProps) {
     const pending = pendingOutputContractSave
     if (!pending) return
     setPendingOutputContractSave(null)
-    detachPromise(handleSaveWorkflow(pending.options))
+    detachPromise(saveAfterOutputContractReview(handleSaveWorkflow, pending.options))
   }, [handleSaveWorkflow, pendingOutputContractSave])
 
   const mostRecentExecution = mostRecentExecutionQuery.data
@@ -839,7 +843,9 @@ export function BuilderContent(props: BuilderContentProps) {
               onClose={() => setPendingOutputContractSave(null)}
               onConfirm={handleConfirmOutputContractSave}
               title="Save changes to sub-workflow?"
-              confirmLabel="Save changes"
+              confirmLabel={
+                pendingOutputContractSave?.options?.onOutputContractReviewResolved ? 'Save and run' : 'Save changes'
+              }
               confirmLoading={isCreating || isUpdating}
             >
               <Stack hasGutter>

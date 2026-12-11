@@ -1,3 +1,4 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import type { WorkflowAPI } from '@syntara/contracts'
 import { useCallback, useState } from 'react'
 
@@ -33,20 +34,63 @@ function lookupNodeName(nodeId: string | null, options?: LookupNodeNameOptions):
   return undefined
 }
 
+function collectStringValues(value: unknown, result: string[] = []): string[] {
+  if (typeof value === 'string') {
+    result.push(value)
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectStringValues(item, result)
+  } else if (value !== null && typeof value === 'object') {
+    for (const item of Object.values(value)) collectStringValues(item, result)
+  }
+  return result
+}
+
+function findOutputConsumers(subworkflowNodeId: string, outputPath: string): Array<{ id: string; name: string }> {
+  const reference = `${subworkflowNodeId}.outputs.${outputPath}`
+  const currentWorkflow = useWorkflowStore.getState().currentWorkflow
+  const activities = currentWorkflow?.workflow.activities ?? []
+  const subworkflowNode = activities.find((activity) => activity.id === subworkflowNodeId)
+  if (subworkflowNode?.type !== ActivityTypeEnum.SUB_WORKFLOW) return []
+
+  const consumers = [...activities, ...(currentWorkflow?.triggers ?? [])]
+    .filter((element) => element.id !== subworkflowNodeId)
+    .filter((element) =>
+      collectStringValues(element.parameters).some((value) =>
+        [...value.matchAll(/\$\{([^}]+)\}/g)].some((match) => match[1].trim() === reference)
+      )
+    )
+  const uniqueConsumers = new Map(consumers.map((consumer) => [consumer.id, consumer]))
+  return [...uniqueConsumers.values()].flatMap((consumer) => {
+    const name = lookupNodeName(consumer.id, { activityIdFallback: true }) || consumer.id
+    return [{ id: consumer.id, name }]
+  })
+}
+
 function mapFindings(findings: ValidationFinding[] | undefined): ValidationError[] {
   if (!findings?.length) return []
-  return findings.map((f) => {
+  return findings.flatMap((f) => {
     const severity: ValidationSeverity = f.severity === 'warning' ? 'warning' : 'error'
     const nodeId = f.node_id ?? null
     const nodeName = lookupNodeName(nodeId)
     const fieldPath = f.field_path ?? null
-    return {
+    const outputPath = fieldPath?.startsWith('outputs.') ? fieldPath.slice('outputs.'.length) : null
+    const consumers = nodeId && outputPath ? findOutputConsumers(nodeId, outputPath) : []
+    const sourceName = nodeName ?? nodeId ?? 'child workflow'
+    const findingForNode: ValidationError = {
       message: formatValidationFindingMessage(f.message, nodeId, nodeName),
       nodeId,
       nodeName,
       severity,
       fieldPath,
     }
+    const consumerFindings = consumers.map(({ id, name }): ValidationError => ({
+      message: `Step "${name}" uses child output "${outputPath}" from "${sourceName}", which is not declared by the selected Subworkflow Trigger.`,
+      nodeId: id,
+      nodeName: name,
+      severity,
+      fieldPath,
+    }))
+    return [findingForNode, ...consumerFindings]
   })
 }
 
@@ -127,7 +171,6 @@ function processValidateResponse(
     if (extracted) {
       backendErrors = extracted
     } else {
-      applyValidationState(dispatch, callbacks.frontendErrors)
       if (!callbacks.silent) {
         callbacks.showError({ title: 'Verification failed', description: getErrorMessage(err) })
       }
@@ -188,15 +231,11 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId }: UseWork
           nodePositions,
         })
       } catch (err: unknown) {
-        dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-        useWorkflowStore.getState().setValidationErrorCount(0)
         if (!silent) {
           showError({ title: 'Verification failed', description: getErrorMessage(err) })
         }
         return
       }
-
-      dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
 
       const frontendResult = validateWorkflow(activities, edges, { triggers, currentWorkflowId })
       const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
@@ -208,12 +247,16 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId }: UseWork
       }))
 
       setIsVerifying(true)
-      workflowFetchClient
-        .POST('/workflows/validate', {
-          body: {
-            workflow_definition: definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition'],
-          },
-        })
+      const workflowDefinition = definition as unknown as WorkflowAPI.components['schemas']['WorkflowDefinition']
+      const validationRequest = currentWorkflowId
+        ? workflowFetchClient.POST('/workflows/{workflow_id}/validate', {
+            params: { path: { workflow_id: currentWorkflowId } },
+            body: { workflow_definition: workflowDefinition },
+          })
+        : workflowFetchClient.POST('/workflows/validate', {
+            body: { workflow_definition: workflowDefinition },
+          })
+      validationRequest
         .then((resp) => {
           processValidateResponse(resp, dispatch, {
             frontendErrors: allFrontendErrors,
@@ -224,7 +267,6 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId }: UseWork
           })
         })
         .catch((err: unknown) => {
-          applyValidationState(dispatch, allFrontendErrors)
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }

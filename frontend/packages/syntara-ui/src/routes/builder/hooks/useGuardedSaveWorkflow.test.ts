@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { BuilderAction } from '../builderReducer'
 
+import type { SaveWorkflowOptions } from './useBuilderSaveWorkflow'
 import { useGuardedSaveWorkflow } from './useGuardedSaveWorkflow'
 
 type AutoSubmitFn = () => Promise<boolean>
@@ -13,7 +14,7 @@ function renderGuard(
     isNodeEditorOpen?: boolean
     nodeEditorMode?: 'add' | 'edit' | null
     autoSubmitFn?: AutoSubmitFn | null
-    handleSaveWorkflow?: (options?: { expectedVersionOverride?: number }) => Promise<boolean>
+    handleSaveWorkflow?: (options?: SaveWorkflowOptions) => Promise<boolean>
   } = {}
 ) {
   const dispatch: Dispatch<BuilderAction> = vi.fn()

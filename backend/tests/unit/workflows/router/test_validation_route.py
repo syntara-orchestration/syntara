@@ -1,7 +1,8 @@
 """Unit tests for _ValidationRoute — RequestValidationError → RFC 9457 problem response."""
 
 import json
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
+from uuid import uuid4
 
 import pytest
 from fastapi import Request
@@ -9,11 +10,60 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
-from syntara.workflows.router import _ValidationRoute
+from syntara.workflows.exceptions import WorkflowDefinitionInvalidError
+from syntara.workflows.models.validation_finding import (
+    ValidationCategory,
+    ValidationFinding,
+    ValidationResult,
+    ValidationSeverity,
+)
+from syntara.workflows.models.workflow_validation_result import WorkflowValidateRequest
+from syntara.workflows.router import _ValidationRoute, validate_workflow_definition_in_context
 
 
 class TestValidationRouteHandler:
     """Tests for _ValidationRoute error handling of malformed request bodies."""
+
+    @pytest.mark.asyncio
+    async def test_contextual_verification_delegates_without_saving(self) -> None:
+        """The Builder route validates its candidate against saved workflow context."""
+        workflow_id = uuid4()
+        definition = {"schema_version": "2.0.0", "triggers": [], "nodes": [], "edges": []}
+        request = WorkflowValidateRequest(workflow_definition=definition)
+        validation_result = ValidationResult.from_findings([])
+        service = Mock()
+        service.validate_workflow_for_builder = AsyncMock(return_value=validation_result)
+
+        response = await validate_workflow_definition_in_context(workflow_id, request, service)
+
+        assert response is validation_result
+        service.validate_workflow_for_builder.assert_awaited_once_with(workflow_id, definition)
+
+    @pytest.mark.asyncio
+    async def test_contextual_verification_raises_validation_problem_for_contract_errors(self) -> None:
+        """Known-invalid child references remain blocking findings during Verify."""
+        workflow_id = uuid4()
+        request = WorkflowValidateRequest(
+            workflow_definition={"schema_version": "2.0.0", "triggers": [], "nodes": [], "edges": []}
+        )
+        validation_result = ValidationResult.from_findings(
+            [
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.invalid_reference,
+                    message="The selected child workflow has no published version",
+                    node_id="invoke_child",
+                    field_path="parameters.workflow_id",
+                )
+            ]
+        )
+        service = Mock()
+        service.validate_workflow_for_builder = AsyncMock(return_value=validation_result)
+
+        with pytest.raises(WorkflowDefinitionInvalidError) as exc_info:
+            await validate_workflow_definition_in_context(workflow_id, request, service)
+
+        assert exc_info.value.validation_result == validation_result
 
     @pytest.mark.asyncio
     async def test_converts_request_validation_error_to_problem_response(self) -> None:

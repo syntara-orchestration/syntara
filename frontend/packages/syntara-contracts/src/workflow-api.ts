@@ -59,6 +59,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/workflows/{workflow_id}/validate': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Validate an existing workflow definition in project context
+     * @description Validate a Builder draft without saving it, including published child contracts.
+     */
+    post: operations['validate_workflow_definition_in_context']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/workflows/{workflow_id}': {
     parameters: {
       query?: never
@@ -3177,6 +3197,48 @@ export interface operations {
     }
     responses: {
       /** @description Validation result */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ValidationResult']
+        }
+      }
+      400: components['responses']['BadRequestError']
+      401: components['responses']['UnauthorizedError']
+      403: components['responses']['ForbiddenError']
+      404: components['responses']['NotFoundError']
+      409: components['responses']['ConflictError']
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['DetailedValidationProblemDetail']
+        }
+      }
+      429: components['responses']['RateLimitError']
+      500: components['responses']['InternalServerError']
+    }
+  }
+  validate_workflow_definition_in_context: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        workflow_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkflowValidateRequest']
+      }
+    }
+    responses: {
+      /** @description Validation result including referenced workflow contracts */
       200: {
         headers: {
           [name: string]: unknown

@@ -328,6 +328,35 @@ describe('ValidationBanner', () => {
     expect(onNavigateToNode).toHaveBeenCalledWith('node-1')
   })
 
+  it('links stale child-output findings to both the Sub-workflow call and consuming step', async () => {
+    const onNavigateToNode = vi.fn()
+    const errors: ValidationError[] = [
+      {
+        message:
+          "Parent references child output 'release_tag' which is not declared by the selected Subworkflow Trigger",
+        nodeId: 'call_child',
+        nodeName: 'Invoke child',
+      },
+      {
+        message:
+          'Step "Deploy" uses child output "release_tag", which is not declared by the selected Subworkflow Trigger.',
+        nodeId: 'deploy',
+        nodeName: 'Deploy',
+      },
+    ]
+
+    render(
+      <ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} onNavigateToNode={onNavigateToNode} />
+    )
+    const user = await expandAlert()
+
+    await user.click(screen.getByRole('button', { name: 'Deploy' }))
+    await user.click(screen.getByRole('button', { name: 'Invoke child' }))
+
+    expect(onNavigateToNode).toHaveBeenNthCalledWith(1, 'deploy')
+    expect(onNavigateToNode).toHaveBeenNthCalledWith(2, 'call_child')
+  })
+
   it('groups plain errors under Workflow without a link', async () => {
     const onNavigateToNode = vi.fn()
     const errors: ValidationError[] = [
