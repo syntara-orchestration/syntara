@@ -44,6 +44,10 @@ function mapType(jsonSchemaType) {
   if (jsonSchemaType === undefined || jsonSchemaType === null) {
     return 'unknown'
   }
+  if (Array.isArray(jsonSchemaType)) {
+    const nonNull = jsonSchemaType.find((t) => t !== 'null')
+    return nonNull ? (TYPE_MAP[nonNull] ?? 'unknown') : 'unknown'
+  }
   return TYPE_MAP[jsonSchemaType] ?? 'unknown'
 }
 
@@ -63,18 +67,26 @@ function extractFields(completedResult) {
 
   return orderedKeys.map((name) => {
     const prop = properties[name] ?? {}
-    return {
+    const field = {
       name,
       type: mapType(prop.type),
       description: prop.description ?? '',
     }
+    if (prop.additionalProperties !== undefined) {
+      field.additionalProperties = prop.additionalProperties
+    }
+    if (prop.properties) {
+      const childRequired = Array.isArray(prop.required) ? new Set(prop.required) : new Set()
+      field.children = extractFields({ properties: prop.properties, required: [...childRequired] })
+    }
+    return field
   })
 }
 
 /** Resolve a local JSON Schema reference used by executor resultSchema definitions. */
 function resolveLocalRef(ref, fromSchemaPath, schemasRoot) {
   const [filePath, pointer = ''] = ref.split('#')
-  const targetPath = realpathSync(resolve(dirname(fromSchemaPath), filePath))
+  const targetPath = filePath ? realpathSync(resolve(dirname(fromSchemaPath), filePath)) : fromSchemaPath
   const normalizedRoot = schemasRoot.endsWith('/') ? schemasRoot : `${schemasRoot}/`
   if (!targetPath.startsWith(normalizedRoot)) {
     throw new Error(`Schema reference escapes schemas directory: ${ref}`)
@@ -153,8 +165,18 @@ function quote(s) {
   return `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\0/g, '\\0')}'`
 }
 
-function fieldToLiteral(f) {
-  return `{ name: ${quote(f.name)}, type: ${quote(f.type)}, description: ${quote(f.description)} }`
+function fieldToLiteral(f, indent = '    ') {
+  let lit = `{ name: ${quote(f.name)}, type: ${quote(f.type)}, description: ${quote(f.description)}`
+  if (f.additionalProperties !== undefined) {
+    lit += `, additionalProperties: ${JSON.stringify(f.additionalProperties)}`
+  }
+  if (f.children && f.children.length > 0) {
+    const childIndent = indent + '  '
+    const childLiterals = f.children.map((c) => `${childIndent}${fieldToLiteral(c, childIndent)}`).join(',\n')
+    lit += `, children: [\n${childLiterals},\n${indent}]`
+  }
+  lit += ' }'
+  return lit
 }
 
 const entries = Object.entries(schemas)
@@ -170,6 +192,8 @@ export interface OutputFieldDef {
   name: string
   type: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'unknown'
   description: string
+  additionalProperties?: unknown
+  children?: OutputFieldDef[]
 }
 
 export const NODE_OUTPUT_SCHEMAS: Record<string, OutputFieldDef[]> = {\n`

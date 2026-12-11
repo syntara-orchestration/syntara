@@ -72,6 +72,14 @@ class WorkflowsApi:
         endpoint_module = self._load_endpoint_module("update_workflow")
         return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
 
+    def get_invocation_schema(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("get_workflow_invocation_schema")
+        return endpoint_module.sync_detailed(client=self._client, **kwargs)
+
+    async def async_get_invocation_schema(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("get_workflow_invocation_schema")
+        return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
+
     def test_node(self, **kwargs: Any) -> Response[Any]:
         endpoint_module = self._load_endpoint_module("test_workflow_node")
         return endpoint_module.sync_detailed(client=self._client, **kwargs)
@@ -86,6 +94,22 @@ class WorkflowsApi:
 
     async def async_list_versions(self, **kwargs: Any) -> Response[Any]:
         endpoint_module = self._load_endpoint_module("list_workflow_versions")
+        return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
+
+    def get_used_by_counts(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("get_workflow_used_by_counts")
+        return endpoint_module.sync_detailed(client=self._client, **kwargs)
+
+    async def async_get_used_by_counts(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("get_workflow_used_by_counts")
+        return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
+
+    def list_used_by(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("list_workflow_used_by")
+        return endpoint_module.sync_detailed(client=self._client, **kwargs)
+
+    async def async_list_used_by(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("list_workflow_used_by")
         return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
 
     def get_version(self, **kwargs: Any) -> Response[Any]:
@@ -110,6 +134,14 @@ class WorkflowsApi:
 
     async def async_publish_version(self, **kwargs: Any) -> Response[Any]:
         endpoint_module = self._load_endpoint_module("publish_workflow_version")
+        return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
+
+    def check_subworkflow_output_contract_changes(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("check_subworkflow_output_contract_changes")
+        return endpoint_module.sync_detailed(client=self._client, **kwargs)
+
+    async def async_check_subworkflow_output_contract_changes(self, **kwargs: Any) -> Response[Any]:
+        endpoint_module = self._load_endpoint_module("check_subworkflow_output_contract_changes")
         return await endpoint_module.asyncio_detailed(client=self._client, **kwargs)
 
     def unpublish(self, **kwargs: Any) -> Response[Any]:

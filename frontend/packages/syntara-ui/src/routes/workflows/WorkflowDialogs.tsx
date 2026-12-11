@@ -9,12 +9,12 @@ import type { ProjectRead } from '../access/types'
 import { ProjectFormModal } from '../access-management/ProjectFormModal'
 import { ProjectDeleteDialog } from '../access-management/projects/ProjectDeleteDialog'
 import { RunWorkflowModal } from '../builder/components/RunWorkflowModal'
-import { PublishWorkflowDialog } from '../builder/PublishWorkflowDialog'
 import { hasNonEmptyInputSchema } from '../builder/utils/triggerReferenceCheck'
 
 import { ImportWorkflowDialog } from './ImportWorkflowDialog'
 import { resolveWorkflowRunTrigger, type WorkflowRunTrigger } from './resolveWorkflowRunTrigger'
 import { WorkflowDeleteDialog } from './WorkflowDeleteDialog'
+import { WorkflowPublishDialog } from './WorkflowPublishDialog'
 import { getWorkflowRunTriggerDetailsErrorMessage } from './workflowRunTriggerDetailsError'
 
 type Workflow = WorkflowAPI.components['schemas']['WorkflowRead']
@@ -49,7 +49,7 @@ type WorkflowDialogsProps = {
   /** Handler to delete a workflow - dialog closes in onSettled callback */
   onDeleteWorkflow: (workflow: Workflow) => void
   /** Handler to publish a workflow - dialog closes in onSettled callback */
-  onPublishWorkflow: (workflow: Workflow, publishName?: string, description?: string) => void
+  onPublishWorkflow: (workflow: Workflow, version: number, publishName?: string, description?: string) => void
   /** Handler to unpublish a workflow - dialog closes in onSettled callback */
   onUnpublishWorkflow: (workflow: Workflow) => void
   /** Handler to delete a project - dialog closes in onSettled callback */
@@ -89,7 +89,6 @@ export function WorkflowDialogs({
   const { showError } = useAlerts()
   const [isResolvingRun, setIsResolvingRun] = useState(false)
   const [pendingRunInput, setPendingRunInput] = useState<PendingRunInput | null>(null)
-
   const closeRunInput = useCallback(() => {
     setPendingRunInput(null)
   }, [])
@@ -170,6 +169,7 @@ export function WorkflowDialogs({
       <WorkflowDeleteDialog
         isOpen={deleteDialog.isOpen}
         workflowName={deleteDialog.item?.name ?? ''}
+        workflowId={deleteDialog.item?.id}
         onClose={deleteDialog.close}
         onConfirm={() => {
           if (deleteDialog.item) {
@@ -186,15 +186,10 @@ export function WorkflowDialogs({
         onSuccess={onRefetchWorkflows}
       />
 
-      <PublishWorkflowDialog
-        isOpen={publishDialog.isOpen}
+      <WorkflowPublishDialog
+        publishDialog={publishDialog}
         isPublishing={isPublishing}
-        onClose={publishDialog.close}
-        onPublish={(publishName, description) => {
-          if (publishDialog.item) {
-            onPublishWorkflow(publishDialog.item, publishName, description)
-          }
-        }}
+        onPublishWorkflow={onPublishWorkflow}
       />
 
       <SynConfirmationDialog

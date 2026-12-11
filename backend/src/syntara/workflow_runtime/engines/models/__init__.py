@@ -13,6 +13,7 @@ from syntara.workflow_core.models import (
     CredentialBinding,
     IntegrationConnectionConfig,
     NodeType,
+    SubWorkflowExecutorParameters,
     WorkflowTerminalStatus,
 )
 
@@ -29,6 +30,7 @@ __all__ = [
     "CredentialBinding",
     "IntegrationConnectionConfig",
     "NodeType",
+    "SubWorkflowExecutorParameters",
     "WorkflowResultResponse",
     "WorkflowStartResponse",
     "WorkflowStatusResponse",

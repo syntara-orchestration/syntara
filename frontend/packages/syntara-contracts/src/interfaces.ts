@@ -28,6 +28,7 @@ export const ActivityTypeEnum = {
   AAP_JOB_TEMPLATE: 'aap_job_template',
   AAP_WORKFLOW_JOB_TEMPLATE: 'aap_workflow_job_template',
   APPROVAL: 'approval',
+  SUB_WORKFLOW: 'sub_workflow',
   CONDITION: 'condition',
   LOOP: 'loop',
   CONVERGE: 'converge',
@@ -45,6 +46,7 @@ export const TriggerTypeEnum = {
   EVENT: 'event',
   WEBHOOK_TRIGGER: 'webhook_trigger',
   EDA_TRIGGER: 'eda_trigger',
+  SUBWORKFLOW_TRIGGER: 'subworkflow_trigger',
 } as const
 
 export type TriggerType = (typeof TriggerTypeEnum)[keyof typeof TriggerTypeEnum]
@@ -94,6 +96,7 @@ export const ExecutorTypeEnum = {
   AAP_JOB_TEMPLATE: 'aap_job_template',
   AAP_WORKFLOW_JOB_TEMPLATE: 'aap_workflow_job_template',
   APPROVAL: 'approval',
+  SUB_WORKFLOW: 'sub_workflow',
 } as const
 
 /**
@@ -315,6 +318,17 @@ export interface ApprovalActivity extends ActivityBase {
   parameters: ApprovalConfig & { [key: string]: unknown }
 }
 
+/** Sub-workflow invocation node */
+export interface SubWorkflowActivity extends ActivityBase {
+  type: 'sub_workflow'
+  parameters: {
+    workflow_id: string
+    trigger_node_id: string
+    input_mapping?: Record<string, unknown>
+    [key: string]: unknown
+  }
+}
+
 /** Conditional branch node */
 export interface ConditionActivity extends ActivityBase {
   type: 'condition'
@@ -383,6 +397,7 @@ export type TypedActivity =
   | AAPJobTemplateActivity
   | AAPWorkflowJobTemplateActivity
   | ApprovalActivity
+  | SubWorkflowActivity
   | ConditionActivity
   | LoopActivity
   | ConvergeActivity
@@ -423,3 +438,4 @@ export type TaskActivity =
   | AgenticActivity
   | AAPJobTemplateActivity
   | AAPWorkflowJobTemplateActivity
+  | SubWorkflowActivity

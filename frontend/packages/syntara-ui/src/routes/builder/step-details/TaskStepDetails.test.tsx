@@ -1,4 +1,4 @@
-import type { Activity, TaskActivity } from '@syntara/contracts'
+import { ActivityTypeEnum, type Activity, type TaskActivity } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
@@ -117,6 +117,12 @@ vi.mock('../step-forms/ActionStepForm', () => ({
         Cancel
       </button>
     </div>
+  ),
+}))
+
+vi.mock('./SubWorkflowNodeDetails', () => ({
+  SubWorkflowNodeDetails: ({ nodeId }: { nodeId: string }) => (
+    <div data-testid="subworkflow-node-details">{nodeId}</div>
   ),
 }))
 
@@ -299,6 +305,26 @@ describe('TaskStepDetails Component', () => {
     )
   })
 
+  it('routes Sub-workflow activities to their dedicated edit form', () => {
+    render(
+      <TaskStepDetails
+        taskData={
+          {
+            id: 'subworkflow-1',
+            type: ActivityTypeEnum.SUB_WORKFLOW,
+            name: 'Child call',
+            parameters: {},
+          } satisfies Activity
+        }
+        nodeId="subworkflow-1"
+        onClose={mockOnClose}
+        onHeaderContentChange={vi.fn()}
+      />
+    )
+
+    expect(screen.getByTestId('subworkflow-node-details')).toHaveTextContent('subworkflow-1')
+  })
+
   it('renders ActionStepForm for script task', () => {
     const taskData = {
       type: 'script_python' as const,
@@ -429,7 +455,7 @@ describe('TaskStepDetails Component', () => {
     expect(submittedActivity.parameters).not.toHaveProperty('use_input_variables')
   })
 
-  it('renders AIAgentNodeDetails for agentic task', () => {
+  it('renders AIAgentStepDetails for agentic task', () => {
     const taskData = {
       type: 'agentic' as const,
       id: 'task-agent',

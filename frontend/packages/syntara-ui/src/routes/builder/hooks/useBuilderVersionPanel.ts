@@ -1,7 +1,7 @@
 import type { WorkflowAPI } from '@syntara/contracts'
 import { useCallback, useState, type Dispatch } from 'react'
 
-import { useDialogState } from '../../../hooks/useDialogState'
+import { useDialogState, type DialogState } from '../../../hooks/useDialogState'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { detachPromise } from '../../../utils/detachPromise'
@@ -11,6 +11,111 @@ import { useBuilderVersionHistory } from './useBuilderVersionHistory'
 
 type WorkflowWithVersion = WorkflowAPI.components['schemas']['WorkflowReadWithVersion']
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
+type PublishVersionAction = (
+  version: number,
+  publishName?: string,
+  changeDescription?: string,
+  onSettled?: () => void
+) => void
+
+type PublishSelectedVersionArgs = {
+  version: number | null
+  publish: PublishVersionAction
+  closeDialog: () => void
+  publishName?: string
+  description?: string
+}
+
+function closeVersionPublishDialog(cancelWarning: () => void, closeDialog: () => void): void {
+  cancelWarning()
+  closeDialog()
+}
+
+function publishSelectedVersion({
+  version,
+  publish,
+  closeDialog,
+  publishName,
+  description,
+}: PublishSelectedVersionArgs): void {
+  if (version != null) publish(version, publishName, description, closeDialog)
+}
+
+function openVersionPublishDialog(
+  version: number,
+  open: (version: number) => void,
+  reviewVersion: (version: number) => void
+): void {
+  open(version)
+  reviewVersion(version)
+}
+
+function createVersionPublishDialogState({
+  dialog,
+  isPublishing,
+  isCheckingContractChanges,
+  reviewedVersion,
+  breakingChanges,
+  contractChanges,
+  parentWorkflows,
+  reviewFailedVersion,
+  reviewVersionForPublish,
+  confirmPublish,
+  cancelReview,
+  publish,
+}: Readonly<{
+  dialog: DialogState<number>
+  isPublishing: boolean
+  isCheckingContractChanges: boolean
+  reviewedVersion: number | null
+  breakingChanges: WorkflowAPI.components['schemas']['TriggerBreakingChanges'][]
+  contractChanges: WorkflowAPI.components['schemas']['TriggerBreakingChanges'][]
+  parentWorkflows: WorkflowAPI.components['schemas']['WorkflowReferenceRead'][]
+  reviewFailedVersion: number | null
+  reviewVersionForPublish: (version: number) => void
+  confirmPublish: (name?: string, description?: string, onSettled?: () => void) => void
+  cancelReview: () => void
+  publish: PublishVersionAction
+}>) {
+  const closeDialog = () => closeVersionPublishDialog(cancelReview, dialog.close)
+
+  return {
+    isOpen: dialog.isOpen,
+    isPublishing,
+    isCheckingContractChanges,
+    isPublishDisabled: dialog.item == null || reviewedVersion !== dialog.item,
+    hasContractReviewError: dialog.item != null && reviewFailedVersion === dialog.item,
+    onRetryContractReview: () => {
+      if (dialog.item != null) reviewVersionForPublish(dialog.item)
+    },
+    breakingChanges,
+    contractChanges,
+    parentWorkflows,
+    onClose: closeDialog,
+    onConfirmContractChanges: (name?: string, description?: string) => confirmPublish(name, description, dialog.close),
+    onCancelBreakingChanges: cancelReview,
+    onPublish: (publishName?: string, description?: string) =>
+      publishSelectedVersion({
+        version: dialog.item,
+        publish,
+        closeDialog: dialog.close,
+        publishName,
+        description,
+      }),
+  }
+}
+
+function openVersionRunHistory(args: {
+  isViewingVersion: boolean
+  handleExitVersionView: () => void
+  dispatch: Dispatch<BuilderAction>
+  onOpenRunHistory: (versionNumber: number) => void
+  versionNumber: number
+}): void {
+  if (args.isViewingVersion) args.handleExitVersionView()
+  else args.dispatch({ type: 'SET_VERSION_HISTORY_OPEN', payload: false })
+  args.onOpenRunHistory(args.versionNumber)
+}
 
 type UseBuilderVersionPanelParams = {
   workflowId: string | null
@@ -62,6 +167,15 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     exportVersion,
     openInNewWindow,
     publishVersion,
+    reviewVersionForPublish,
+    isPublishingVersion,
+    isCheckingOutputContract,
+    reviewedPublishVersion,
+    reviewFailedVersion,
+    breakingChanges,
+    publishReview,
+    confirmPublishVersion,
+    cancelBreakingChangeWarning,
     isViewingVersion,
     viewedVersionDate,
     viewedVersionStatus,
@@ -78,6 +192,7 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     updateVersionMetadata,
     updateMetadataMutation,
     paginationFooterProps,
+    triggerRemovalConfirmDialog,
   } = useBuilderVersionHistory({
     workflowId,
     isNew,
@@ -92,15 +207,13 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     onVersionUpdated,
   })
 
-  const { refetch: refetchVersions } = versionsQuery
-
   const handleToggleVersionHistory = useCallback(() => {
     baseHandleToggleVersionHistory()
     if (!versionHistoryOpen) {
       onClearExecutionFilters()
-      detachPromise(refetchVersions())
+      detachPromise(versionsQuery.refetch())
     }
-  }, [baseHandleToggleVersionHistory, versionHistoryOpen, onClearExecutionFilters, refetchVersions])
+  }, [baseHandleToggleVersionHistory, versionHistoryOpen, onClearExecutionFilters, versionsQuery])
 
   const versionPublishDialog = useDialogState<number>()
   const editVersionDialog = useDialogState<WorkflowVersion>()
@@ -115,14 +228,8 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
   )
 
   const handleViewRunHistory = useCallback(
-    (versionNumber: number) => {
-      if (isViewingVersion) {
-        handleExitVersionView()
-      } else {
-        dispatch({ type: 'SET_VERSION_HISTORY_OPEN', payload: false })
-      }
-      onOpenRunHistory(versionNumber)
-    },
+    (versionNumber: number) =>
+      openVersionRunHistory({ isViewingVersion, handleExitVersionView, dispatch, onOpenRunHistory, versionNumber }),
     [isViewingVersion, handleExitVersionView, dispatch, onOpenRunHistory]
   )
 
@@ -172,11 +279,10 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     setPendingViewVersion(null)
   }, [pendingViewVersion, dispatch, setVersionParam])
 
-  const handleCancelSaveBeforeView = useCallback(() => {
-    setPendingViewVersion(null)
-  }, [])
+  const handleCancelSaveBeforeView = useCallback(() => setPendingViewVersion(null), [])
 
   return {
+    triggerRemovalConfirmDialog,
     isViewingVersion,
     viewedVersionDate,
     viewedVersionStatus,
@@ -201,22 +307,25 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
       onRestoreVersion: (v: number, createdAt: string) => restoreDialog.open({ version: v, dateTime: createdAt }),
       onExportVersion: (v: number) => exportVersion(v),
       onOpenInNewWindow: openInNewWindow,
-      onPublishVersion: (v: number) => versionPublishDialog.open(v),
+      onPublishVersion: (v: number) => openVersionPublishDialog(v, versionPublishDialog.open, reviewVersionForPublish),
       onViewRunHistory: handleViewRunHistory,
       executedVersionNumbers,
       onEditVersion: (v: WorkflowVersion) => editVersionDialog.open(v),
       onDuplicateVersion,
 
-      publishDialog: {
-        isOpen: versionPublishDialog.isOpen,
-        onClose: versionPublishDialog.close,
-        onPublish: (publishName?: string, description?: string) => {
-          if (versionPublishDialog.item != null) {
-            publishVersion(versionPublishDialog.item, publishName, description)
-            versionPublishDialog.close()
-          }
-        },
-      },
+      publishDialog: createVersionPublishDialogState({
+        dialog: versionPublishDialog,
+        isPublishing: isPublishingVersion,
+        isCheckingContractChanges: isCheckingOutputContract,
+        reviewedVersion: reviewedPublishVersion,
+        reviewFailedVersion,
+        reviewVersionForPublish,
+        breakingChanges,
+        ...publishReview,
+        confirmPublish: confirmPublishVersion,
+        cancelReview: cancelBreakingChangeWarning,
+        publish: publishVersion,
+      }),
 
       saveBeforeViewDialog: {
         isOpen: pendingViewVersion !== null,

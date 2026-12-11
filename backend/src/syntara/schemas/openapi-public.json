@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -35974,6 +35974,268 @@
         }
       }
     },
+    "/executions/{execution_id}/children": {
+      "get": {
+        "summary": "List child executions",
+        "description": "Retrieve child (sub-workflow) executions spawned by a parent execution.",
+        "operationId": "list_child_executions",
+        "tags": [
+          "Executions"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": "execution",
+          "action": "read"
+        },
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Execution Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "default": 20,
+              "description": "Maximum number of results per page",
+              "title": "Limit"
+            },
+            "description": "Maximum number of results per page"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Pagination cursor from previous response",
+              "title": "Cursor"
+            },
+            "description": "Pagination cursor from previous response"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?[a-z][a-z0-9_]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sort parameter (e.g., 'name', '-created_at')",
+              "title": "Sort"
+            },
+            "description": "Sort parameter (e.g., 'name', '-created_at')"
+          },
+          {
+            "name": "include_total",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "description": "Include total count in response (expensive)",
+              "title": "Include Total"
+            },
+            "description": "Include total count in response (expensive)"
+          },
+          {
+            "name": "node_id",
+            "in": "query",
+            "required": false,
+            "description": "Filter by parent sub-workflow node ID.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Node Id",
+              "x-query-param": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/executions/{execution_id}/activities/{activity_id}/signal": {
       "post": {
         "summary": "Send signal to activity in workflow",
@@ -37127,7 +37389,7 @@
       },
       "delete": {
         "summary": "Delete workflow",
-        "description": "Permanently delete a workflow and cascade-delete all its versions and executions.",
+        "description": "Permanently delete a workflow and cascade-delete all its versions and executions.\n\nIf the workflow is referenced by published parents, deletion requires ``confirm=true``;\notherwise it returns 409 with the count of referencing parents (no parent details).",
         "operationId": "delete_workflow",
         "tags": [
           "Workflows"
@@ -37151,11 +37413,195 @@
               "format": "uuid",
               "title": "Workflow Id"
             }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Confirm"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Workflow deleted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. When the workflow is referenced by published parents the body is a WorkflowReferencedConfirmationProblem (carrying referencing_count); resend with confirm=true to delete. Other conflicts (for example active executions blocking deletion) use the generic problem shape.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowReferencedConfirmationProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/invocation_schema": {
+      "get": {
+        "summary": "Get workflow invocation schema",
+        "description": "Get the latest published Subworkflow Trigger schemas for a workflow.",
+        "operationId": "get_workflow_invocation_schema",
+        "tags": [
+          "Workflows"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": "workflow",
+          "action": "read"
+        },
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published Subworkflow Trigger schemas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowInvocationSchemaRead"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
@@ -37759,6 +38205,438 @@
         }
       }
     },
+    "/workflows/used_by_counts": {
+      "get": {
+        "summary": "Batch Used-By totals for multiple workflows",
+        "description": "Return the Used-By total for each requested workflow the caller may read.\n\nTotals count distinct published parents across all projects (matching the Used-By badge), so a workflow list can show per-row counts with one request instead of one call per row.",
+        "operationId": "get_workflow_used_by_counts",
+        "tags": [
+          "Workflows"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": "workflow",
+          "action": "read"
+        },
+        "parameters": [
+          {
+            "name": "workflow_ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 100,
+              "title": "Workflow Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Used-By totals for the requested workflows the caller may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowUsedByCountsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/used_by": {
+      "get": {
+        "summary": "List published workflows that reference this workflow",
+        "description": "List published workflows whose published version references this workflow (Used-By).\n\n``referencing_parent_count`` is every distinct published parent across all projects; ``resources`` is the page of parents the caller may view. Access requires read permission on this workflow.",
+        "operationId": "list_workflow_used_by",
+        "tags": [
+          "Workflows"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": "workflow",
+          "action": "read"
+        },
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?[a-z][a-z0-9_]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "trigger_node_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "x-query-param": true,
+              "title": "Trigger Node Ids"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published parent workflows that reference this workflow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowUsedByResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workflows/{workflow_id}/versions/{version}": {
       "get": {
         "summary": "Get workflow version",
@@ -38132,7 +39010,7 @@
     "/workflows/{workflow_id}/versions/{version}/publish": {
       "post": {
         "summary": "Publish workflow version",
-        "description": "Publish a specific workflow version.",
+        "description": "Publish a specific workflow version.\n\nIf publishing removes a Subworkflow Trigger that published parents invoke, it requires\n``confirm=true``; otherwise it returns 409 with the count of affected parents (no parent details).",
         "operationId": "publish_workflow_version",
         "tags": [
           "Workflows"
@@ -38166,6 +39044,16 @@
               "title": "Version"
             },
             "description": "Version number to publish"
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Confirm"
+            }
           }
         ],
         "requestBody": {
@@ -38185,6 +39073,190 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublishWorkflowVersionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. When publishing removes a Subworkflow Trigger invoked by published parents the body is a WorkflowPublishTriggerRemovalConfirmationProblem (carrying affected_count); resend with confirm=true. Other conflicts (version conflict, publish validation) use the generic problem shape.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowPublishTriggerRemovalConfirmationProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/check_subworkflow_output_contract_changes": {
+      "post": {
+        "summary": "Check for Sub-workflow output contract changes before publishing",
+        "description": "Check a candidate workflow definition for Sub-workflow output contract changes.\n\nCompares the submitted candidate definition against the currently published version\nto detect breaking changes such as:\n- Removed outputs\n- Type changes\n- New required outputs\n\nThis endpoint does not publish the candidate definition. It should be called before\npublishing to warn users about breaking changes that may affect parent workflows.\n",
+        "operationId": "check_subworkflow_output_contract_changes",
+        "tags": [
+          "Workflows"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": "workflow",
+          "action": "read"
+        },
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowValidateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sub-workflow output contract changes detection result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakingChangesResponse"
                 }
               }
             }
@@ -50156,7 +51228,7 @@
                 "type": "null"
               }
             ],
-            "description": "Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger)",
+            "description": "Trigger node type (manual_trigger, scheduled_trigger, webhook_trigger, eda_trigger, subworkflow_trigger)",
             "title": "Trigger Type"
           },
           "interface": {
@@ -50330,6 +51402,19 @@
             "description": "Activity results (if completed)",
             "title": "Output Data"
           },
+          "runtime_metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Intermediate, UI-relevant execution metadata available before the final output",
+            "title": "Runtime Metadata"
+          },
           "error_details": {
             "anyOf": [
               {
@@ -50424,6 +51509,18 @@
             ],
             "title": "Output Data"
           },
+          "runtime_metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Metadata"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -50474,6 +51571,7 @@
           "scheduled_trigger",
           "webhook_trigger",
           "eda_trigger",
+          "subworkflow_trigger",
           "condition",
           "converge",
           "loop",
@@ -50486,7 +51584,8 @@
           "http_request",
           "internal_activity",
           "script_python",
-          "script_bash"
+          "script_bash",
+          "sub_workflow"
         ]
       },
       "CurrentActivity": {
@@ -51054,6 +52153,171 @@
           }
         }
       },
+      "WorkflowUsedByRow": {
+        "type": "object",
+        "title": "WorkflowUsedByRow",
+        "description": "A referencing published parent row for the Used-By table.\n\nExtends the shared ``WorkflowRead`` with the published version's saved name and publication\ntimestamp. These are only meaningful for the Used-By \"Published version\" column, so they are\nkept off the shared ``WorkflowRead`` contract (GET / publish / restore) and defined on this\ndedicated row model, mirroring ``WorkflowInvocationSchemaRead``.",
+        "required": [
+          "name",
+          "id",
+          "current_version",
+          "is_enabled",
+          "project_id",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Workflow name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Workflow description"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Labels",
+            "description": "Workflow labels"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "current_version": {
+            "type": "integer",
+            "title": "Current Version"
+          },
+          "is_builtin": {
+            "type": "boolean",
+            "default": false,
+            "title": "Is Builtin"
+          },
+          "is_enabled": {
+            "type": "boolean",
+            "title": "Is Enabled"
+          },
+          "has_validation_issues": {
+            "type": "boolean",
+            "default": false,
+            "title": "Has Validation Issues"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User who created the workflow",
+            "readOnly": true,
+            "title": "Created By"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User who last modified the workflow",
+            "readOnly": true,
+            "title": "Updated By"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Project Id"
+          },
+          "published_version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Id"
+          },
+          "published_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Number"
+          },
+          "published_version_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Name"
+          },
+          "published_version_published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Published At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "validation_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ValidationResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Validation findings from the last save operation. Only included in create/update responses; use has_validation_issues for the durable indicator."
+          }
+        }
+      },
       "WorkflowReadWithVersion": {
         "type": "object",
         "title": "WorkflowReadWithVersion",
@@ -51198,6 +52462,111 @@
           "version": {
             "$ref": "#/components/schemas/WorkflowVersionRead",
             "description": "Current active version details"
+          }
+        }
+      },
+      "WorkflowInvocationTriggerSchema": {
+        "type": "object",
+        "title": "WorkflowInvocationTriggerSchema",
+        "description": "One dedicated Subworkflow Trigger available for Reference mode.",
+        "required": [
+          "trigger_node_id"
+        ],
+        "properties": {
+          "trigger_node_id": {
+            "type": "string",
+            "title": "Trigger Node Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": true,
+            "title": "Input Schema"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema",
+            "description": "JSON Schema defining the outputs exposed to parent workflows. Provides encapsulation—parent sees only declared fields, not internal child step structure."
+          }
+        }
+      },
+      "WorkflowInvocationSchemaRead": {
+        "type": "object",
+        "title": "WorkflowInvocationSchemaRead",
+        "description": "Published invocation schemas for a child workflow.",
+        "required": [
+          "workflow_id",
+          "published_version_id",
+          "published_version",
+          "is_eligible",
+          "triggers"
+        ],
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workflow Id"
+          },
+          "published_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Published Version Id"
+          },
+          "published_version": {
+            "type": "integer",
+            "title": "Published Version"
+          },
+          "published_version_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Name"
+          },
+          "published_version_created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version Created At"
+          },
+          "is_eligible": {
+            "type": "boolean",
+            "title": "Is Eligible"
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowInvocationTriggerSchema"
+            },
+            "title": "Triggers"
           }
         }
       },
@@ -51533,6 +52902,176 @@
           }
         }
       },
+      "BreakingChange": {
+        "type": "object",
+        "title": "BreakingChange",
+        "description": "A single breaking change detected in an output schema.\n\nAttributes:\n    change_type: Type of breaking change (removed_output, type_change, new_required_output)\n    field_path: Dotted path to the affected field\n    old_type: Previous field type (for type changes)\n    new_type: New field type (for type changes and new required outputs)\n    description: Human-readable description",
+        "required": [
+          "change_type",
+          "field_path",
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "change_type": {
+            "type": "string",
+            "title": "Change Type"
+          },
+          "field_path": {
+            "type": "string",
+            "title": "Field Path"
+          },
+          "old_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Type"
+          },
+          "new_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Type"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "is_breaking": {
+            "type": "boolean",
+            "title": "Is Breaking",
+            "default": true
+          }
+        }
+      },
+      "TriggerBreakingChanges": {
+        "type": "object",
+        "title": "TriggerBreakingChanges",
+        "description": "Breaking changes for a single SubWorkflow Trigger.\n\nAttributes:\n    trigger_id: ID of the trigger node\n    trigger_name: Name of the trigger (if available)\n    changes: List of breaking changes detected for this trigger",
+        "required": [
+          "trigger_id",
+          "changes"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "trigger_id": {
+            "type": "string",
+            "title": "Trigger Id"
+          },
+          "trigger_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger Name"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BreakingChange"
+            },
+            "title": "Changes"
+          }
+        }
+      },
+      "BreakingChangesResponse": {
+        "type": "object",
+        "title": "BreakingChangesResponse",
+        "description": "Response containing the output contract diff and current parent references.",
+        "required": [
+          "has_breaking_changes",
+          "triggers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "has_breaking_changes": {
+            "type": "boolean",
+            "title": "Has Breaking Changes"
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TriggerBreakingChanges"
+            },
+            "title": "Triggers"
+          },
+          "has_contract_changes": {
+            "type": "boolean",
+            "title": "Has Contract Changes",
+            "default": false
+          },
+          "contract_changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TriggerBreakingChanges"
+            },
+            "title": "Contract Changes"
+          },
+          "parent_workflows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowReferenceRead"
+            },
+            "title": "Parent Workflows"
+          }
+        }
+      },
+      "WorkflowReferenceRead": {
+        "type": "object",
+        "title": "WorkflowReferenceRead",
+        "description": "A currently published parent workflow step that references this child.",
+        "required": [
+          "workflow_id",
+          "workflow_name",
+          "workflow_version",
+          "step_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workflow Id"
+          },
+          "workflow_name": {
+            "type": "string",
+            "title": "Workflow Name"
+          },
+          "workflow_version": {
+            "type": "integer",
+            "title": "Workflow Version"
+          },
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "step_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Name"
+          }
+        }
+      },
       "WorkflowVersionUpdate": {
         "type": "object",
         "title": "WorkflowVersionUpdate",
@@ -51631,6 +53170,324 @@
             "prev": "eyJpZCI6InByZXYifQ"
           }
         ]
+      },
+      "WorkflowReferencedConfirmationProblem": {
+        "description": "Typed RFC 9457 problem body for the delete-confirmation 409.\n\nExtends the base problem with the count of referencing published parents; their identities are\nnever disclosed, since the caller may lack read access to them. Mirrors\n``WorkflowReferencedConfirmationProblem`` in the OpenAPI spec so generated clients type the field.",
+        "examples": [
+          {
+            "code": "RATE_LIMIT_EXCEEDED",
+            "detail": "OpenRouter API rate limit exceeded. Please try again in a few moments.",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "LLM Rate Limit Exceeded",
+            "type": "https://api.example.com/errors/llm-error"
+          },
+          {
+            "code": "STREAM_TIMEOUT",
+            "detail": "LLM streaming timed out after 30 seconds",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "Streaming Timeout",
+            "type": "https://api.example.com/errors/timeout-error"
+          }
+        ],
+        "properties": {
+          "code": {
+            "description": "Machine-readable error code for programmatic handling",
+            "examples": [
+              "RATE_LIMIT_EXCEEDED"
+            ],
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Human-readable explanation specific to this occurrence",
+            "examples": [
+              "OpenRouter API returned error: rate limit exceeded. Please try again in a few moments."
+            ],
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional URI reference identifying the specific occurrence",
+            "examples": [
+              "/invocations/550e8400-e29b-41d4-a716-446655440000"
+            ],
+            "title": "Instance"
+          },
+          "referencing_count": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct published parents that reference this workflow and would be affected by deletion.",
+            "title": "Referencing Count"
+          },
+          "retryable": {
+            "description": "Whether this error can be retried by creating a new invocation",
+            "examples": [
+              true
+            ],
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "Short, human-readable summary of the problem",
+            "examples": [
+              "LLM Service Unavailable"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "description": "URI reference identifying the problem type",
+            "examples": [
+              "https://api.example.com/errors/llm-error"
+            ],
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "code",
+          "retryable"
+        ],
+        "title": "WorkflowReferencedConfirmationProblem",
+        "type": "object"
+      },
+      "WorkflowPublishTriggerRemovalConfirmationProblem": {
+        "description": "Typed RFC 9457 problem body for the publish trigger-removal 409.\n\nExtends the base problem with the count of affected published parents (identities are never\ndisclosed). Mirrors ``WorkflowPublishTriggerRemovalConfirmationProblem`` in the OpenAPI spec.",
+        "examples": [
+          {
+            "code": "RATE_LIMIT_EXCEEDED",
+            "detail": "OpenRouter API rate limit exceeded. Please try again in a few moments.",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "LLM Rate Limit Exceeded",
+            "type": "https://api.example.com/errors/llm-error"
+          },
+          {
+            "code": "STREAM_TIMEOUT",
+            "detail": "LLM streaming timed out after 30 seconds",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "Streaming Timeout",
+            "type": "https://api.example.com/errors/timeout-error"
+          }
+        ],
+        "properties": {
+          "affected_count": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct published parents that invoke a Subworkflow Trigger removed by this publish.",
+            "title": "Affected Count"
+          },
+          "code": {
+            "description": "Machine-readable error code for programmatic handling",
+            "examples": [
+              "RATE_LIMIT_EXCEEDED"
+            ],
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Human-readable explanation specific to this occurrence",
+            "examples": [
+              "OpenRouter API returned error: rate limit exceeded. Please try again in a few moments."
+            ],
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional URI reference identifying the specific occurrence",
+            "examples": [
+              "/invocations/550e8400-e29b-41d4-a716-446655440000"
+            ],
+            "title": "Instance"
+          },
+          "retryable": {
+            "description": "Whether this error can be retried by creating a new invocation",
+            "examples": [
+              true
+            ],
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "Short, human-readable summary of the problem",
+            "examples": [
+              "LLM Service Unavailable"
+            ],
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "description": "URI reference identifying the problem type",
+            "examples": [
+              "https://api.example.com/errors/llm-error"
+            ],
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "code",
+          "retryable"
+        ],
+        "title": "WorkflowPublishTriggerRemovalConfirmationProblem",
+        "type": "object"
+      },
+      "WorkflowUsedByResponse": {
+        "type": "object",
+        "required": [
+          "resources",
+          "referencing_parent_count",
+          "visible_parent_count"
+        ],
+        "title": "WorkflowUsedByResponse",
+        "description": "Used-By response: the published parents that reference a given workflow.\n\n``resources`` is the RBAC-filtered page of referencing parents the requester may view, paged by\n``next``/``prev``. ``referencing_parent_count`` is a domain value -- not a pagination total --\ngiving the number of distinct published parents across all projects, counted regardless of the\nrequester's visibility, so the Used-By badge reflects true impact even when some parents sit in\nprojects the caller cannot see. The page envelope's ``total``/``include_total`` are deliberately\nomitted here: the visible page is already bounded by ``limit`` and the meaningful count is the\ncross-project domain value above.",
+        "properties": {
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowUsedByRow"
+            },
+            "maxItems": 100,
+            "title": "Resources",
+            "description": "Page of referencing published parents the caller may view."
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next",
+            "description": "Cursor for the next page of referencing parents."
+          },
+          "prev": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev",
+            "description": "Cursor for the previous page of referencing parents."
+          },
+          "referencing_parent_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Referencing Parent Count",
+            "description": "Distinct published parent workflows that reference this workflow, counted across all projects regardless of the requester's visibility. A domain value, not a pagination total."
+          },
+          "visible_parent_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Visible Parent Count",
+            "description": "Distinct referencing published parents the requester may view, i.e. referencing_parent_count restricted to the caller's visible projects. This is the pagination total shown to the user; it is at most referencing_parent_count."
+          }
+        },
+        "examples": [
+          {
+            "referencing_parent_count": 3,
+            "visible_parent_count": 2,
+            "resources": []
+          }
+        ]
+      },
+      "WorkflowUsedByCount": {
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "referencing_parent_count"
+        ],
+        "title": "WorkflowUsedByCount",
+        "description": "Used-By count for a single workflow, returned by the batch counts endpoint.",
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workflow Id"
+          },
+          "referencing_parent_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Referencing Parent Count",
+            "description": "Distinct published parent workflows that reference this workflow, across all projects, regardless of the requester's visibility."
+          }
+        }
+      },
+      "WorkflowUsedByCountsResponse": {
+        "type": "object",
+        "title": "WorkflowUsedByCountsResponse",
+        "description": "Batch Used-By totals for a set of workflows.\n\nTotals are counted across all projects (matching the Used-By badge). Only workflows the caller may read are included; others are omitted so the endpoint cannot probe counts for workflows outside the caller's visibility.",
+        "properties": {
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowUsedByCount"
+            },
+            "title": "Counts"
+          }
+        }
       },
       "WorkflowCreate": {
         "type": "object",
@@ -51892,6 +53749,9 @@
                   "$ref": "#/components/schemas/ApprovalNode"
                 },
                 {
+                  "$ref": "#/components/schemas/SubWorkflowNode"
+                },
+                {
                   "$ref": "#/components/schemas/ConditionNode"
                 },
                 {
@@ -51920,6 +53780,7 @@
                   "loop": "#/components/schemas/LoopNode",
                   "script_python": "#/components/schemas/PythonScriptNode",
                   "script_bash": "#/components/schemas/BashScriptNode",
+                  "sub_workflow": "#/components/schemas/SubWorkflowNode",
                   "switch": "#/components/schemas/SwitchNode",
                   "wait": "#/components/schemas/WaitNode"
                 }
@@ -52575,6 +54436,95 @@
         ],
         "title": "ApprovalNode",
         "description": "Approval gate node."
+      },
+      "SubWorkflowNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "title": "Id",
+            "description": "Unique identifier for the node within the workflow"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Human-readable name for the node"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Human-readable description of the node purpose"
+          },
+          "outputs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outputs",
+            "description": "Output extraction mapping"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodePosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional UI position hint"
+          },
+          "type": {
+            "type": "string",
+            "const": "sub_workflow",
+            "title": "Type"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/SubWorkflowExecutorParameters"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeSettingsNoRetry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "parameters"
+        ],
+        "title": "SubWorkflowNode",
+        "description": "Sub-workflow executor node.\n\nInvokes another published workflow in reference mode and waits for its completion.\nThe parent workflow can access child workflow outputs via template expressions."
       },
       "ConditionNode": {
         "properties": {
@@ -53988,6 +55938,37 @@
         "type": "object",
         "title": "ApprovalNodeParameters",
         "description": "Parameters for approval gate nodes."
+      },
+      "SubWorkflowExecutorParameters": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "maxLength": 36,
+            "format": "uuid",
+            "title": "Workflow Id",
+            "description": "UUID of the selected child workflow in the same Project (latest published version per run)."
+          },
+          "trigger_node_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "title": "Trigger Node Id",
+            "description": "Graph node ID of the Subworkflow Trigger to invoke in the child workflow"
+          },
+          "input_mapping": {
+            "type": "object",
+            "additionalProperties": true,
+            "maxProperties": 100,
+            "title": "Input Mapping",
+            "description": "Mapping of child workflow input field names to static values or template expressions. Keys are child workflow input field names; values can be static types (string, int, bool, dict, list) or template expression strings (${step_id.field.path}). Max 100 entries."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "trigger_node_id"
+        ],
+        "title": "SubWorkflowExecutorParameters",
+        "description": "Parameters for Sub-workflow executor.\n\nDefines the design-time configuration for invoking a child workflow from\na parent workflow. Each new invocation resolves the latest published child\nversion. The child execution record pins that version for the run so retries\nkeep using the same workflow definition.\n\nWhen a workflow has multiple Subworkflow Triggers, the calling step must\nselect a specific trigger to invoke via the trigger_node_id field.\n\nAttributes:\n    workflow_id: UUID of the selected child workflow to invoke.\n    trigger_node_id: Graph node ID of the Subworkflow Trigger to invoke.\n    input_mapping: Mapping of child workflow input field names to values.\n        Values can be static (string, int, bool, dict, list) or template\n        expressions (${step_id.field.path})."
       },
       "ConditionNodeParameters": {
         "properties": {

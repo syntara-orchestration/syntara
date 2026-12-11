@@ -14,8 +14,10 @@ from uuid import UUID, uuid5
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError, ApplicationError
+from temporalio.exceptions import ActivityError, ApplicationError, ChildWorkflowError, TerminatedError
+from temporalio.exceptions import CancelledError as TemporalCancelledError
 from temporalio.exceptions import TimeoutError as TemporalTimeoutError
+from temporalio.workflow import ParentClosePolicy
 
 with workflow.unsafe.imports_passed_through():
     from pydantic import ValidationError
@@ -65,6 +67,7 @@ from syntara.workflow_core.models import (
     LoopType,
     NodeType,
 )
+from syntara.workflow_core.output_mapping import DeclaredOutputContractError, apply_declared_output_mapping
 from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
 from syntara.workflow_runtime.engines.temporal.approval_mixin import WorkflowApprovalMixin
 from syntara.workflow_runtime.engines.temporal.converge_mixin import WorkflowConvergeMixin
@@ -80,12 +83,19 @@ from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
 from syntara.workflow_runtime.engines.unified_eval import safe_eval_with_namespace
 from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
 
+_SUBWORKFLOW_ITERATION_IDS_PATCH = "subworkflow-iteration-unique-ids"
+_SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH = "subworkflow-completed-with-errors-success"
+_PENDING_NODE_CANCELLATION_PATCH = "workflow-cancel-pending-node-tasks"
+_SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH = "subworkflow-node-execution-timeout"
+_DETACHED_NODES_RESULT_PATCH = "workflow-result-detached-nodes"
+
 # Trigger types allowed for dynamic dispatch via Temporal activities.
 # Each entry must have a corresponding @activity.defn with a matching name.
 ALLOWED_TRIGGER_TYPES: set[str] = {
     ActivityName.EDA_TRIGGER,
     ActivityName.MANUAL_TRIGGER,
     ActivityName.SCHEDULED_TRIGGER,
+    ActivityName.SUBWORKFLOW_TRIGGER,
     ActivityName.WEBHOOK_TRIGGER,
 }
 
@@ -170,6 +180,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         # Note: Activity monitoring (register_activity_monitoring) should be called
         # by the application code BEFORE starting the workflow execution.
         # This keeps the workflow logic independent of infrastructure concerns.
+        pending_tasks: dict[str, asyncio.Task[Any]] = {}
+        pending_node_cancellation_patch_enabled = False
         try:
             self._validate_workflow_definition(workflow_definition)
             graph = WorkflowGraph.from_dict(workflow_definition)
@@ -180,6 +192,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 stop_after_nodes=stop_after_nodes,
                 workflow_metadata=workflow_metadata,
             )
+            # Record this before scheduling work. Older histories replay the old
+            # cancellation path, while new histories cancel child-owning node tasks
+            # before the workflow closes and ParentClosePolicy takes effect.
+            pending_node_cancellation_patch_enabled = workflow.patched(_PENDING_NODE_CANCELLATION_PATCH)
+            self._workflow_definition = workflow_definition
+            self._trigger_node_id = trigger_node_id
             self._runtime_settings = cast(
                 "dict[str, Any]",
                 await workflow.execute_local_activity(
@@ -194,7 +212,6 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             self._apply_execution_scope(graph)
             await self._prepare_retry(graph)
 
-            pending_tasks: dict[str, asyncio.Task[Any]] = {}
             await self._execute_trigger(trigger_node_id, trigger_inputs, graph, pending_tasks)
             await self._process_pending_tasks(pending_tasks, graph)
             self._cleanup_timeout_tasks()
@@ -210,6 +227,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             await self._cancel_execution_plane_work_nodes(
                 list(self._active_ep_nodes),
                 reason="Workflow cancelled",
+            )
+            await self._cancel_pending_nodes_on_workflow_cancellation(
+                pending_tasks,
+                patch_enabled=pending_node_cancellation_patch_enabled,
             )
             await self._cancel_approval_requests()
             await self._cancel_agentic_invocations()
@@ -230,6 +251,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         self._project_id: str = ""
         self._created_by_user_id: str = ""
+        self._sub_workflow_depth: int = 0
         # Declared before the namespace loop below, which registers every metadata
         # key except "retry" — see WorkflowRetryMixin._initialize_state for why
         # that ordering is load-bearing.
@@ -242,6 +264,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             wf_ctx = workflow_metadata.get("workflow_context", {})
             self._project_id = wf_ctx.get("workflow", {}).get("project_id", "")
             self._created_by_user_id = wf_ctx.get("execution", {}).get("created_by_user_id", "")
+            depth = workflow_metadata.get("sub_workflow_depth", 0)
+            self._sub_workflow_depth = depth if isinstance(depth, int) else 0
 
         self.node_inputs: dict[str, dict[str, Any]] = {}
         # Keep historical I/O for nodes that execute repeatedly in a loop. The
@@ -266,6 +290,10 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         self._secret_values: set[str] = set()
         self._has_unhandled_failure: bool = False
         self._cancelled_node: str | None = None
+        # Sub-workflow nodes whose child was cancelled: cancelled *steps* that stay in
+        # failed_nodes for flow-control but are surfaced as CANCELLED (not FAILED) and do
+        # not cancel the whole parent run (unlike _cancelled_node).
+        self._cancelled_step_nodes: set[str] = set()
         self._runtime_settings = {}  # populated by run() after settings fetch
         self.pre_resolved_outputs: dict[str, dict[str, Any]] = pre_resolved_outputs or {}
         self.stop_after_nodes: set[str] = set(stop_after_nodes) if stop_after_nodes else set()
@@ -575,6 +603,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         app_error = self._extract_application_error(error)
         error_message = self._resolve_failure_message(node_id, error, app_error, graph)
         is_cancellation = app_error is not None and app_error.type == "InvocationCancelledError"
+        is_cancelled_step = app_error is not None and app_error.type == "SubWorkflowCancelledError"
 
         # Expression/setup failures can abort before `_record_input_history`.
         # Keep the configured parameters so activity sync can persist them the
@@ -589,13 +618,19 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         namespace_entry = self._failure_namespace_entry(app_error, restored_output)
 
-        # If no output from executor (e.g. parameters resolution failed), build empty output from model
         if not namespace_entry:
             node = graph.get_node(node_id)
             workflow.logger.debug(f"No output in ApplicationError.details for node {node_id}, using empty model")
             namespace_entry = self._build_empty_node_output(node)
 
-        self._record_failure_state(node_id, error_message, namespace_entry, is_cancellation=is_cancellation)
+        is_cancelled_step = app_error is not None and app_error.type == "SubWorkflowCancelledError"
+        self._record_failure_state(
+            node_id,
+            error_message,
+            namespace_entry,
+            is_cancellation=is_cancellation,
+            is_cancelled_step=is_cancelled_step,
+        )
         namespace_entry["error"] = error_message
 
         self.resolver.set_namespace(node_id, namespace_entry)
@@ -620,6 +655,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         namespace_entry: dict[str, Any],
         *,
         is_cancellation: bool,
+        is_cancelled_step: bool = False,
     ) -> None:
         """Set workflow bookkeeping and output status for a failed node."""
         if is_cancellation:
@@ -629,8 +665,13 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return
 
         self.failed_nodes[node_id] = error_message
-        namespace_entry["status"] = "failed"
-        workflow.logger.error(f"Node {node_id} failed: {error_message}")
+        if is_cancelled_step:
+            self._cancelled_step_nodes.add(node_id)
+            namespace_entry["status"] = "cancelled"
+            workflow.logger.info(f"Node {node_id} sub-workflow cancelled: {error_message}")
+        else:
+            namespace_entry["status"] = "failed"
+            workflow.logger.error(f"Node {node_id} failed: {error_message}")
 
     def _record_failure_history(
         self,
@@ -946,6 +987,22 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             task.cancel()
         self._timeout_tasks.clear()
 
+    async def _cancel_pending_nodes_on_workflow_cancellation(
+        self,
+        pending_tasks: dict[str, asyncio.Task[Any]],
+        *,
+        patch_enabled: bool,
+    ) -> None:
+        """Cancel and join in-flight graph nodes when the workflow itself is cancelled."""
+        if not patch_enabled:
+            return
+        for task in pending_tasks.values():
+            if not task.done():
+                task.cancel()
+        if pending_tasks:
+            await asyncio.gather(*pending_tasks.values(), return_exceptions=True)
+        self._cleanup_timeout_tasks()
+
     def _build_result(self, execution_id: str, include_node_results: bool) -> dict[str, Any]:  # noqa: FBT001
         """Build the final workflow execution result."""
         node_outputs = self.resolver.get_all_namespaces()
@@ -962,7 +1019,12 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             workflow_status = "completed_with_errors"
         else:
             workflow_status = "completed"
-        return {
+
+        declared_outputs = None
+        if workflow_status in {"completed", "completed_with_errors"}:
+            declared_outputs = self._build_declared_outputs()
+
+        result = {
             "status": workflow_status,
             "execution_id": execution_id,
             "activity_outputs": (
@@ -982,8 +1044,67 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 if node_id in self.failed_nodes and temporal_id != node_id
             },
             "completed_activities": list(node_outputs.keys()),
-            "failed_activities": self.failed_nodes,
+            "completed_nodes": self._completed_node_ids(),
+            # Mirror the two queries so the completion payload (the finalizer's
+            # fallback when get_failed_nodes / get_cancelled_step_nodes time out)
+            # agrees with them: cancelled steps are excluded from failed_activities
+            # and reported under cancelled_activities, so a query-failure fallback
+            # never persists a cancelled step as FAILED.
+            "failed_activities": self.get_failed_nodes(),
+            "cancelled_activities": self.get_cancelled_step_nodes(),
         }
+        if workflow.patched(_DETACHED_NODES_RESULT_PATCH):
+            result["detached_nodes"] = sorted(self.get_detached_nodes())
+        if declared_outputs is not None:
+            result["declared_outputs"] = declared_outputs
+        return result
+
+    def _build_declared_outputs(self) -> dict[str, Any] | None:
+        """Resolve the selected SubWorkflow Trigger's public output contract."""
+        definition = getattr(self, "_workflow_definition", {})
+        trigger_id = getattr(self, "_trigger_node_id", None)
+        triggers = definition.get("triggers", []) if isinstance(definition, dict) else []
+        trigger = next(
+            (
+                item
+                for item in triggers
+                if isinstance(item, dict) and item.get("id") == trigger_id and item.get("type") == "subworkflow_trigger"
+            ),
+            None,
+        )
+        parameters = trigger.get("parameters", {}) if isinstance(trigger, dict) else {}
+        output_schema = parameters.get("output_schema") if isinstance(parameters, dict) else None
+        if not isinstance(output_schema, dict):
+            return None
+
+        output_mapping = parameters.get("output_mapping") if isinstance(parameters, dict) else None
+        if output_mapping is not None and not isinstance(output_mapping, dict):
+            message = "Sub-workflow output_mapping must be an object"
+            raise ApplicationError(
+                message,
+                type="SubWorkflowOutputContractError",
+                non_retryable=True,
+            )
+
+        workflow_nodes = definition.get("nodes", []) if isinstance(definition, dict) else []
+        source_step_ids = {
+            node["id"] for node in workflow_nodes if isinstance(node, dict) and isinstance(node.get("id"), str)
+        }
+        try:
+            return apply_declared_output_mapping(
+                self.resolver,
+                output_schema,
+                output_mapping,
+                skipped_source_ids=self.skipped_nodes,
+                source_step_ids=source_step_ids,
+            )
+        except DeclaredOutputContractError as exc:
+            message = f"Sub-workflow output contract violation: {exc}"
+            raise ApplicationError(
+                message,
+                type="SubWorkflowOutputContractError",
+                non_retryable=True,
+            ) from exc
 
     async def _schedule_successors(
         self,
@@ -2375,7 +2496,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         finally:
             self._scrub_activity_credentials(resolved_parameters)
 
-    async def _dispatch_node_to_executor(
+    async def _dispatch_node_to_executor(  # noqa: C901
         self,
         node: ActivityNode,
         resolved_parameters: dict[str, Any],
@@ -2426,6 +2547,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return await self._execute_loop_node(
                 node_id, node, resolved_parameters, timeout_seconds=timeout_seconds, graph=graph
             )
+
+        if node_type == NodeType.SUB_WORKFLOW:
+            return await self._execute_sub_workflow_node(node, resolved_parameters, timeout_seconds)
 
         message = f"Unknown executor type: {node_type}"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
@@ -2481,6 +2605,138 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             self.loop_state[node.id] = self._create_loop_state_for_type(loop_type, node)
             self.loop_iteration_results.setdefault(node.id, {})
         return self._process_node_result(node, result)
+
+    async def _execute_sub_workflow_node(
+        self,
+        node: ActivityNode,
+        resolved_parameters: dict[str, Any],
+        timeout_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        """Execute a sub-workflow node via Reference Mode.
+
+        Calls the setup activity to resolve and prepare the child execution,
+        then starts the child OrchestratorWorkflow via execute_child_workflow.
+        """
+        # Iteration-aware invocation identity: the canvas node id plus one
+        # _iter_{n} suffix per enclosing loop, so a sub_workflow node inside a
+        # for_each derives a distinct child per iteration; outside a loop it is
+        # exactly node.id. The whole scheduling change is gated behind a
+        # dedicated patch so existing in-flight executions replay with their
+        # original (pre-change) activity id and args.
+        if workflow.patched(_SUBWORKFLOW_ITERATION_IDS_PATCH):
+            invocation_node_id = join_loop_iteration_id(
+                node.id, loop_index_chain(node.id, self.loop_body_map, self.node_control_data)
+            )
+            setup_args: list[Any] = [
+                resolved_parameters,
+                self.execution_id,
+                node.id,
+                self._created_by_user_id,
+                self._sub_workflow_depth,
+                invocation_node_id,
+            ]
+            setup_activity_id = f"__internal__setup_sub_workflow_{invocation_node_id}"
+        else:
+            setup_args = [
+                resolved_parameters,
+                self.execution_id,
+                node.id,
+                self._created_by_user_id,
+                self._sub_workflow_depth,
+            ]
+            setup_activity_id = f"__internal__setup_sub_workflow_{node.id}"
+
+        setup_result: dict[str, Any] = cast(
+            "dict[str, Any]",
+            await workflow.execute_activity(
+                ActivityName.SUB_WORKFLOW,
+                args=setup_args,
+                activity_id=setup_activity_id,
+                start_to_close_timeout=timedelta(seconds=DEFAULT_ACTIVITY_TIMEOUT_SECONDS),
+                retry_policy=RetryPolicy(maximum_attempts=3),
+            ),
+        )
+
+        child_workflow_options: dict[str, Any] = {
+            "id": setup_result["temporal_workflow_id"],
+            "task_queue": setup_result["task_queue"],
+            "parent_close_policy": ParentClosePolicy.REQUEST_CANCEL,
+        }
+        if timeout_seconds is not None and workflow.patched(_SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH):
+            child_workflow_options["execution_timeout"] = timedelta(seconds=timeout_seconds)
+
+        try:
+            child_result = await workflow.execute_child_workflow(
+                "orchestrator_workflow",
+                args=[
+                    setup_result["workflow_definition"],
+                    setup_result["execution_id"],
+                    setup_result["trigger_node_id"],
+                    setup_result["input_data"],
+                    False,
+                    None,
+                    None,
+                    None,
+                    setup_result["workflow_metadata"],
+                ],
+                **child_workflow_options,
+            )
+        except ChildWorkflowError as exc:
+            err_status, reason = self._classify_child_workflow_failure(exc)
+            output = self._build_sub_workflow_output(setup_result, err_status)
+            msg = f"Sub-workflow {reason}"
+            error_type = "SubWorkflowCancelledError" if err_status == "cancelled" else "SubWorkflowFailedError"
+            raise ApplicationError(msg, {"output": output}, type=error_type, non_retryable=True) from exc
+
+        valid_child_statuses = {"completed", "completed_with_errors", "failed", "cancelled"}
+        raw_status = child_result.get("status") if isinstance(child_result, dict) else None
+        child_status: str | None = raw_status if raw_status in valid_child_statuses else None
+        if workflow.patched(_SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH):
+            is_success = child_status in {"completed", "completed_with_errors"}
+        else:
+            is_success = child_status == "completed"
+        status_detail = child_status or "returned unexpected status"
+        declared_outputs = child_result.get("declared_outputs") if isinstance(child_result, dict) else None
+        output = self._build_sub_workflow_output(setup_result, child_status, declared_outputs)
+
+        if not is_success:
+            msg = f"Sub-workflow {status_detail}"
+            if child_status == "failed" and isinstance(child_result, dict):
+                failed = child_result.get("failed_activities") or {}
+                if failed:
+                    step_id = next(iter(failed))
+                    detail = f"child step '{step_id}' failed: {failed[step_id]}"
+                    msg = f"{msg} — {detail}"
+            error_type = "SubWorkflowCancelledError" if child_status == "cancelled" else "SubWorkflowFailedError"
+            raise ApplicationError(msg, {"output": output}, type=error_type, non_retryable=True)
+
+        return {"output": output}
+
+    @staticmethod
+    def _classify_child_workflow_failure(exc: ChildWorkflowError) -> tuple[str, str]:
+        """Map a ChildWorkflowError cause to ``(child_status, reason)``."""
+        cause = exc.cause
+        if isinstance(cause, TemporalCancelledError):
+            return "cancelled", "cancelled"
+        if isinstance(cause, TemporalTimeoutError):
+            return "failed", "timed out"
+        if isinstance(cause, TerminatedError):
+            return "failed", "terminated"
+        return "failed", "failed"
+
+    @staticmethod
+    def _build_sub_workflow_output(
+        setup_result: dict[str, Any], child_status: str | None, outputs: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Build the public Sub-workflow result from child metadata and outputs."""
+        return {
+            "child_execution_id": setup_result["execution_id"],
+            "child_workflow_id": setup_result.get("child_workflow_id"),
+            "child_workflow_name": setup_result.get("child_workflow_name"),
+            "child_workflow_version": setup_result.get("child_workflow_version"),
+            "child_status": child_status,
+            "outputs": outputs,
+        }
 
     def _process_node_result(self, node: ActivityNode, result: dict[str, Any]) -> dict[str, Any]:
         """Extract control data and output from an activity result."""
@@ -2633,6 +2889,38 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         """
         return list(self.skipped_nodes)
 
+    def _completed_node_ids(self) -> list[str]:
+        """Node IDs whose namespace is marked ``status == "completed"``.
+
+        This positive completion marker is set only on successful node
+        completion (``_process_completed_task``). Failed nodes carry
+        ``status == "failed"`` and skipped/disabled nodes have an empty
+        namespace, so both are excluded without inferring completion from the
+        absence of other states. Used by the ``get_completed_nodes`` query and
+        surfaced in the completion result as ``completed_nodes`` so the activity
+        finalizer has an authoritative source even if the query fails.
+        """
+        return [
+            node_id
+            for node_id, namespace in self.resolver.get_all_namespaces().items()
+            if isinstance(namespace, dict) and namespace.get("status") == "completed"
+        ]
+
+    @workflow.query
+    def get_completed_nodes(self) -> list[str]:
+        """Query to get node IDs that completed successfully.
+
+        Consumed by ActivitySyncService when finalizing an execution to mark
+        sub-workflow activity rows COMPLETED: a sub-workflow node executes via
+        an internal setup activity plus a child workflow, so no
+        ACTIVITY_TASK_COMPLETED event ever reaches its per-node activity row.
+
+        Returns:
+            List of node IDs whose namespace is marked completed.
+
+        """
+        return self._completed_node_ids()
+
     @workflow.query
     def get_detached_nodes(self) -> list[str]:
         """Query to get list of detached node IDs.
@@ -2748,4 +3036,21 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             Dict mapping node ID to error message
 
         """
-        return dict(self.failed_nodes)
+        return {node_id: msg for node_id, msg in self.failed_nodes.items() if node_id not in self._cancelled_step_nodes}
+
+    @workflow.query
+    def get_cancelled_step_nodes(self) -> dict[str, str]:
+        """Query cancelled sub-workflow step node IDs and their messages.
+
+        Consumed by ActivitySyncService to sync these nodes to ActivityStatus.CANCELLED
+        (mirroring get_detached_nodes). A cancelled child sub-workflow is a cancelled
+        *step*: it stays in failed_nodes for flow-control but is reported here and
+        excluded from get_failed_nodes, so it is persisted CANCELLED rather than FAILED.
+
+        Returns:
+            Dict mapping cancelled step node ID to its message.
+
+        """
+        return {
+            node_id: self.failed_nodes.get(node_id, "Sub-workflow cancelled") for node_id in self._cancelled_step_nodes
+        }

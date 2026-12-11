@@ -5,18 +5,22 @@ HTTP/API concerns in the FastAPI endpoints.
 """
 
 import asyncio
+import json
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from copy import deepcopy
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 import structlog
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import bindparam, or_, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlmodel import col, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.audit.dispatcher import AuditEventDispatcher
+from syntara.audit.truncation import DEFAULT_MAX_PAYLOAD_BYTES
 from syntara.authz.engine import AllowedProjectsResult, AuthzRequest, authorize
 from syntara.authz.evaluator import AuthzEvaluator
 from syntara.authz.exceptions import AuthorizationDeniedError
@@ -41,7 +45,7 @@ from syntara.integrations.lib.infrastructure_credentials import (
 )
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import TEMPLATE_PATTERN
+from syntara.workflow_core.models import TEMPLATE_PATTERN, NodeType
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -58,11 +62,25 @@ from syntara.workflows.exceptions import (
     WorkflowNameConflictError,
     WorkflowNotFoundError,
     WorkflowNotPublishedError,
+    WorkflowPublishTriggerRemovalConfirmationError,
     WorkflowPublishValidationError,
+    WorkflowReferencedByPublishedParentsError,
     WorkflowVersionConflictError,
     WorkflowVersionNotFoundError,
 )
-from syntara.workflows.models import Workflow, WorkflowListResponse, WorkflowRead, WorkflowVersion
+from syntara.workflows.models import (
+    Workflow,
+    WorkflowInvocationSchemaRead,
+    WorkflowInvocationTriggerSchema,
+    WorkflowListResponse,
+    WorkflowRead,
+    WorkflowReferenceRead,
+    WorkflowUsedByCount,
+    WorkflowUsedByCountsResponse,
+    WorkflowUsedByResponse,
+    WorkflowUsedByRow,
+    WorkflowVersion,
+)
 from syntara.workflows.models.execution import TERMINAL_EXECUTION_STATUSES, Execution
 from syntara.workflows.models.validation_finding import (
     ValidationCategory,
@@ -77,11 +95,15 @@ from syntara.workflows.services.webhook_trigger_service import WEBHOOK_TRIGGER_T
 from syntara.workflows.services.workflow_diff import generate_change_summary
 from syntara.workflows.validators import (
     get_system_continue_on_failure,
+    validate_self_referencing_subworkflows,
+    validate_subworkflow_project_references,
     validate_workflow_references,
     workflow_validator,
 )
 
 if TYPE_CHECKING:
+    from sqlalchemy import ColumnElement
+
     from syntara.workflows.models import WorkflowVersionListResponse, WorkflowVersionRead
     from syntara.workflows.utils.serialization import VersionPublishTimestamps
 
@@ -110,6 +132,67 @@ def _on_schedule_delete_done(task: asyncio.Task[None]) -> None:
 # Running counters for workflow creation success rate (FR-010).
 _workflow_creation_counts: list[int] = [0, 0]  # [successes, total]
 
+
+def _chunk_referencing_parent_details(
+    *,
+    target_workflow_name: str,
+    project_id: UUID | None,
+    parent_ids: list[UUID],
+    parent_names: list[str] | None,
+) -> tuple[list[tuple[list[UUID], list[str] | None]], UUID | None]:
+    """Split published-parent references into bounded audit payloads without truncating values."""
+    if not parent_ids:
+        return [], None
+
+    batch_id = uuid4()
+    safe_names = (
+        [
+            parent_names[index] if index < len(parent_names) else str(parent_id)
+            for index, parent_id in enumerate(parent_ids)
+        ]
+        if parent_names is not None
+        else None
+    )
+    chunks: list[tuple[list[UUID], list[str] | None]] = []
+    current_ids: list[UUID] = []
+    current_names: list[str] | None = [] if safe_names is not None else None
+    total_count = len(parent_ids)
+    max_chunk_bytes = DEFAULT_MAX_PAYLOAD_BYTES - 512
+
+    def serialized_size(ids: list[UUID], names: list[str] | None) -> int:
+        payload = {
+            "data_type": "workflow-lifecycle",
+            "action": WorkflowAction.DELETED.value,
+            "workflow_name": target_workflow_name,
+            "project_id": str(project_id) if project_id is not None else None,
+            # Reserve for the maximum configured cluster_id, including JSON escaping.
+            "cluster_id": "😀" * 255,
+            "referencing_parent_ids": [str(parent_id) for parent_id in ids],
+            "referencing_parent_count": total_count,
+            "referencing_parent_batch_id": str(batch_id),
+            "referencing_parent_chunk_index": 999_999,
+            "referencing_parent_chunk_count": 999_999,
+        }
+        if names is not None:
+            payload["referencing_parent_names"] = names
+        return len(json.dumps(payload, default=str).encode())
+
+    for index, parent_id in enumerate(parent_ids):
+        candidate_ids = [*current_ids, parent_id]
+        candidate_names = (
+            [*current_names, safe_names[index]] if current_names is not None and safe_names is not None else None
+        )
+        if current_ids and serialized_size(candidate_ids, candidate_names) > max_chunk_bytes:
+            chunks.append((current_ids, current_names))
+            current_ids = [parent_id]
+            current_names = [safe_names[index]] if safe_names is not None else None
+        else:
+            current_ids = candidate_ids
+            current_names = candidate_names
+    chunks.append((current_ids, current_names))
+    return chunks, batch_id if len(chunks) > 1 else None
+
+
 # Thread lock to protect counter from race conditions during concurrent access
 _workflow_creation_lock = threading.Lock()
 
@@ -123,6 +206,14 @@ def reset_workflow_creation_counters() -> None:
 def _has_validation_issues(result: ValidationResult) -> bool:
     """Return True when the validation result has errors or warnings."""
     return result.error_count > 0 or result.warning_count > 0
+
+
+def _has_blocking_publish_findings(
+    definition_findings: list[ValidationFinding],
+    subworkflow_findings: list[ValidationFinding],
+) -> bool:
+    """Require clean definition and Sub-workflow validation before publishing."""
+    return bool(definition_findings) or bool(subworkflow_findings)
 
 
 class WorkflowConvertResourceMixin(ConvertResourceMixin):
@@ -144,9 +235,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         """Initialize WorkflowService with database session and user context."""
         super().__init__(session, user, convert_resource_mixin=WorkflowConvertResourceMixin())
         self.opa_client = opa_client
+        self._audit_actor_id = user.id
 
-    @staticmethod
     def _emit_lifecycle_event(
+        self,
         *,
         workflow_id: UUID,
         workflow_name: str,
@@ -154,20 +246,54 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         version: int | None = None,
         project_id: UUID | None = None,
         error_type: str | None = None,
+        referencing_parent_ids: list[UUID] | None = None,
+        referencing_parent_names: list[str] | None = None,
         new_version_created: bool = False,
         change_summary: dict[str, Any] | None = None,
         user_id: UUID | None = None,
     ) -> None:
-        AuditEventDispatcher.dispatch(
-            WorkflowLifecycleEvent(
-                workflow_id=workflow_id,
-                workflow_name=workflow_name,
-                action=action,
-                version=version,
+        actor_id = user_id if user_id is not None else self._audit_actor_id
+        if action == WorkflowAction.DELETED and referencing_parent_ids:
+            total = len(referencing_parent_ids)
+            reference_chunks, batch_id = _chunk_referencing_parent_details(
+                target_workflow_name=workflow_name,
                 project_id=project_id,
-                error_type=error_type,
+                parent_ids=referencing_parent_ids,
+                parent_names=referencing_parent_names,
             )
-        )
+            chunk_count = len(reference_chunks)
+            for chunk_index, (ids_chunk, names_chunk) in enumerate(reference_chunks, start=1):
+                AuditEventDispatcher.dispatch(
+                    WorkflowLifecycleEvent(
+                        workflow_id=workflow_id,
+                        workflow_name=workflow_name,
+                        action=action,
+                        actor_id=actor_id,
+                        version=version,
+                        project_id=project_id,
+                        error_type=error_type,
+                        referencing_parent_ids=ids_chunk,
+                        referencing_parent_names=names_chunk,
+                        referencing_parent_total_count=total,
+                        referencing_parent_batch_id=batch_id,
+                        referencing_parent_chunk_index=chunk_index if chunk_count > 1 else None,
+                        referencing_parent_chunk_count=chunk_count if chunk_count > 1 else None,
+                    )
+                )
+        else:
+            AuditEventDispatcher.dispatch(
+                WorkflowLifecycleEvent(
+                    workflow_id=workflow_id,
+                    workflow_name=workflow_name,
+                    action=action,
+                    actor_id=actor_id,
+                    version=version,
+                    project_id=project_id,
+                    error_type=error_type,
+                    referencing_parent_ids=referencing_parent_ids,
+                    referencing_parent_names=referencing_parent_names,
+                )
+            )
         if new_version_created and version is not None:
             AuditEventDispatcher.dispatch(
                 WorkflowVersionCreatedEvent(
@@ -175,7 +301,59 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     workflow_name=workflow_name,
                     version=version,
                     change_summary=change_summary,
+                    user_id=actor_id,
+                )
+            )
+
+    def _emit_version_published_audit(
+        self,
+        *,
+        workflow_id: UUID,
+        version: int,
+        workflow_name: str,
+        project_id: UUID | None,
+        published_version_id: UUID,
+        user_id: UUID,
+        referencing_parent_ids: list[UUID] | None = None,
+        referencing_parent_names: list[str] | None = None,
+    ) -> None:
+        """Dispatch publish audit records, chunking parent references to protect the payload limit."""
+        if not referencing_parent_ids:
+            AuditEventDispatcher.dispatch(
+                WorkflowVersionPublishedEvent(
+                    workflow_id=workflow_id,
+                    version=version,
+                    workflow_name=workflow_name,
+                    project_id=project_id,
+                    published_version_id=published_version_id,
                     user_id=user_id,
+                )
+            )
+            return
+
+        total = len(referencing_parent_ids)
+        reference_chunks, batch_id = _chunk_referencing_parent_details(
+            target_workflow_name=workflow_name,
+            project_id=project_id,
+            parent_ids=referencing_parent_ids,
+            parent_names=referencing_parent_names,
+        )
+        chunk_count = len(reference_chunks)
+        for chunk_index, (ids_chunk, names_chunk) in enumerate(reference_chunks, start=1):
+            AuditEventDispatcher.dispatch(
+                WorkflowVersionPublishedEvent(
+                    workflow_id=workflow_id,
+                    version=version,
+                    workflow_name=workflow_name,
+                    project_id=project_id,
+                    published_version_id=published_version_id,
+                    user_id=user_id,
+                    referencing_parent_ids=ids_chunk,
+                    referencing_parent_names=names_chunk,
+                    referencing_parent_total_count=total,
+                    referencing_parent_batch_id=batch_id,
+                    referencing_parent_chunk_index=chunk_index if chunk_count > 1 else None,
+                    referencing_parent_chunk_count=chunk_count if chunk_count > 1 else None,
                 )
             )
 
@@ -571,6 +749,28 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 )
                 raise SafeValueError(msg)
 
+    async def _validate_project_workflow_references(
+        self,
+        workflow_definition: dict[str, Any],
+        project_id: UUID,
+        workflow_id: UUID,
+        *,
+        is_import: bool = False,
+    ) -> list[ValidationFinding]:
+        ref_findings = await validate_workflow_references(
+            self.session,
+            workflow_definition,
+            project_id,
+            is_import=is_import,
+        )
+        subworkflow_findings = await validate_subworkflow_project_references(
+            self.session,
+            workflow_definition,
+            project_id,
+            workflow_id=workflow_id,
+        )
+        return [*ref_findings, *subworkflow_findings]
+
     def _is_duplicate_name_error(self, e: IntegrityError) -> bool:
         """Check if IntegrityError is due to duplicate workflow name.
 
@@ -642,6 +842,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         recorder = get_metrics_recorder()
         component = ComponentLabel.WORKFLOW_ENGINE
         system_cof = await get_system_continue_on_failure()
+        workflow_id = uuid4()
 
         with recorder.time(
             MetricType.WORKFLOW_VALIDATION_DURATION,
@@ -676,11 +877,14 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         await self._validate_credential_project_scope(workflow_definition, project_id)
         await self._validate_credential_binding_recipes(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
-        ref_findings = await validate_workflow_references(
-            self.session, workflow_definition, project_id, is_import=is_import
+        reference_findings = await self._validate_project_workflow_references(
+            workflow_definition,
+            project_id,
+            workflow_id,
+            is_import=is_import,
         )
-        if ref_findings:
-            result = ValidationResult.from_findings([*result.findings, *ref_findings])
+        if reference_findings:
+            result = ValidationResult.from_findings([*result.findings, *reference_findings])
             has_validation_issues = True
 
         schema_version = workflow_definition.get("schema_version")
@@ -688,7 +892,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         # Create workflow
         workflow = Workflow(
-            id=uuid4(),
+            id=workflow_id,
             name=name,
             description=description,
             labels=labels,
@@ -809,6 +1013,278 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             allowed_projects=allowed_projects,
         )
 
+    @staticmethod
+    def _references_published_child(
+        child_workflow_id: UUID, trigger_node_id: str | None = None
+    ) -> "ColumnElement[bool]":
+        """Predicate: a workflow's published version references the child via a sub_workflow node.
+
+        JSONB containment ignores the node's other keys and any extra nodes, so a parent with
+        several sub-workflow nodes to the same child still satisfies it, as a single row. When
+        ``trigger_node_id`` is given, only parents invoking that specific child trigger match.
+        """
+        parameters: dict[str, str] = {"workflow_id": str(child_workflow_id)}
+        if trigger_node_id is not None:
+            parameters["trigger_node_id"] = trigger_node_id
+        reference = {"nodes": [{"type": "sub_workflow", "parameters": parameters}]}
+        referencing_versions = select(WorkflowVersion.id).where(
+            col(WorkflowVersion.workflow_definition).contains(reference)
+        )
+        return col(Workflow.published_version_id).in_(referencing_versions)
+
+    @classmethod
+    def _references_any_trigger(
+        cls, child_workflow_id: UUID, trigger_node_ids: "Sequence[str]"
+    ) -> "ColumnElement[bool]":
+        """Predicate: a published parent references the child via ANY of the given child triggers.
+
+        An OR of per-trigger containment predicates; a parent referencing several of the triggers
+        still matches as a single ``workflows`` row, so counts and id lists are distinct parents.
+        """
+        return or_(*[cls._references_published_child(child_workflow_id, trigger_id) for trigger_id in trigger_node_ids])
+
+    @staticmethod
+    def _subworkflow_trigger_ids(definition: dict[str, Any]) -> set[str]:
+        """Collect the node ids of the Subworkflow Trigger nodes declared in a definition."""
+        ids: set[str] = set()
+        triggers = definition.get("triggers", []) if isinstance(definition, dict) else []
+        if isinstance(triggers, list):
+            for trigger in triggers:
+                if isinstance(trigger, dict) and trigger.get("type") == NodeType.SUBWORKFLOW_TRIGGER:
+                    trigger_id = trigger.get("id")
+                    if isinstance(trigger_id, str):
+                        ids.add(trigger_id)
+        return ids
+
+    async def get_referencing_published_parent_ids(
+        self, child_workflow_id: UUID, trigger_node_id: str | None = None
+    ) -> list[UUID]:
+        """Return the ids of every published workflow referencing the child, across all projects.
+
+        Unfiltered by visibility -- intended for internal lifecycle operations (such as publish and
+        delete warnings) that must consider all affected published parents. This is not exposed
+        through the public API, which returns an RBAC-filtered page instead.
+        """
+        result = await self.session.exec(
+            select(Workflow.id).where(self._references_published_child(child_workflow_id, trigger_node_id))
+        )
+        return list(result.all())
+
+    async def get_workflow_names_by_ids(self, workflow_ids: Sequence[UUID]) -> list[str]:
+        """Return workflow names aligned with the provided workflow IDs."""
+        if not workflow_ids:
+            return []
+        result = await self.session.exec(select(Workflow.id, Workflow.name).where(col(Workflow.id).in_(workflow_ids)))
+        names_by_id = dict(result.all())
+        return [names_by_id.get(workflow_id, str(workflow_id)) for workflow_id in workflow_ids]
+
+    async def _get_workflow_names_for_audit(
+        self,
+        workflow_ids: Sequence[UUID],
+        *,
+        target_workflow_id: UUID,
+        operation: str,
+    ) -> list[str] | None:
+        """Best-effort resolve audit display names; identifier auditing must still proceed on lookup failure."""
+        if not workflow_ids:
+            return None
+        try:
+            return await self.get_workflow_names_by_ids(workflow_ids)
+        except SQLAlchemyError:
+            logger.warning(
+                "Could not resolve parent workflow names for audit",
+                operation=operation,
+                workflow_id=str(target_workflow_id),
+                exc_info=True,
+            )
+            return None
+
+    async def get_referencing_published_parent_ids_for_triggers(
+        self, child_workflow_id: UUID, trigger_node_ids: "Sequence[str]"
+    ) -> list[UUID]:
+        """Return the ids of published parents referencing the child via ANY of the given triggers.
+
+        Unfiltered by visibility -- for internal lifecycle checks (publish/delete gates and audit).
+        Parents are distinct: a workflow referencing several of the triggers appears once.
+        """
+        if not trigger_node_ids:
+            return []
+        result = await self.session.exec(
+            select(Workflow.id).where(self._references_any_trigger(child_workflow_id, trigger_node_ids))
+        )
+        return list(result.all())
+
+    async def count_referencing_published_parents(
+        self, child_workflow_id: UUID, trigger_node_ids: list[str] | None = None
+    ) -> int:
+        """Count distinct published parents that reference the child (unfiltered by visibility).
+
+        Containment-based match (``_references_published_child``), shared by the single Used-By
+        endpoint and the publish/delete lifecycle gates. The batch endpoint
+        (``count_published_parents_batch``) counts the same concept with a set-based JSONB expansion
+        for efficiency; the two are separate query shapes over one domain rule. A parity test
+        (``test_batch_count_matches_single_count_helper``) pins the two paths on the fixtures it
+        covers (dedupe, draft exclusion, non-``sub_workflow`` nodes, cross-project, self-reference);
+        it reduces, but does not by itself eliminate, the risk of the two SQL expressions drifting.
+
+        Unfiltered by project on purpose: this is dependency discovery for lifecycle-impact
+        visibility, a separate concern from invocation eligibility. Same-project is the rule for
+        *invoking* a sub-workflow and is enforced at configuration/publish
+        (``validators.workflow_subworkflows``) and at runtime
+        (``sub_workflow_setup_activity._assert_child_in_parent_project``). This count instead reports
+        every persisted published reference to the child regardless of project, so a delete/publish
+        warning stays complete even for a reference that same-project validation would reject; it
+        does not permit any cross-project invocation.
+
+        When ``trigger_node_ids`` is given, only parents invoking one of those child Subworkflow
+        Triggers are counted; otherwise any sub-workflow reference to the child counts.
+        """
+        predicate = (
+            self._references_any_trigger(child_workflow_id, trigger_node_ids)
+            if trigger_node_ids
+            else self._references_published_child(child_workflow_id)
+        )
+        return (await self.session.scalar(select(func.count()).select_from(Workflow).where(predicate))) or 0
+
+    async def count_visible_referencing_published_parents(
+        self,
+        child_workflow_id: UUID,
+        *,
+        trigger_node_ids: list[str] | None = None,
+        allowed_projects: AllowedProjectsResult | None = None,
+    ) -> int:
+        """Count referencing published parents the caller may view (visibility-filtered).
+
+        Same containment match as ``count_referencing_published_parents``, restricted to the caller's
+        allowed projects so it equals the total of the RBAC-filtered ``resources`` page. This is the
+        pagination total the Used-By table renders ("1-N of <count>"); the unfiltered
+        ``referencing_parent_count`` remains the cross-project lifecycle-impact total. The project
+        filter mirrors the one ``list_resources`` applies to the page (see ``core.services.base``).
+        """
+        predicate = (
+            self._references_any_trigger(child_workflow_id, trigger_node_ids)
+            if trigger_node_ids
+            else self._references_published_child(child_workflow_id)
+        )
+        return await self._get_total_count(
+            [], Workflow, allowed_projects=allowed_projects, extra_predicates=[predicate]
+        )
+
+    async def list_published_parents(
+        self,
+        child_workflow_id: UUID,
+        *,
+        limit: int = 20,
+        cursor: str | None = None,
+        sort: str | None = None,
+        trigger_node_ids: list[str] | None = None,
+        allowed_projects: AllowedProjectsResult | None = None,
+    ) -> WorkflowUsedByResponse:
+        """List published workflows whose published version references ``child_workflow_id``.
+
+        ``referencing_parent_count`` counts every distinct published parent across all projects, with
+        no visibility filter; ``resources`` is the RBAC-filtered, paginated page of parents the
+        caller may view. Draft-only references are excluded because the match is against each
+        workflow's published version, and a parent is counted once even when it has several
+        sub-workflow nodes pointing at the same child.
+        """
+        references_child = (
+            self._references_any_trigger(child_workflow_id, trigger_node_ids)
+            if trigger_node_ids
+            else self._references_published_child(child_workflow_id)
+        )
+        referencing_parent_count = await self.count_referencing_published_parents(child_workflow_id, trigger_node_ids)
+        visible_parent_count = await self.count_visible_referencing_published_parents(
+            child_workflow_id, trigger_node_ids=trigger_node_ids, allowed_projects=allowed_projects
+        )
+
+        page = await self.list_resources(
+            model=Workflow,
+            response_type=WorkflowListResponse,
+            limit=limit,
+            cursor=cursor,
+            sort=sort or "-created_at",
+            allowed_projects=allowed_projects,
+            extra_predicates=[references_child],
+        )
+        rows = [WorkflowUsedByRow.model_validate(r.model_dump()) for r in page.resources]
+        await self.populate_published_version_numbers(rows)
+        await self._populate_published_version_names(rows)
+        await self._populate_published_version_timestamps(rows)
+        return WorkflowUsedByResponse(
+            referencing_parent_count=referencing_parent_count,
+            visible_parent_count=visible_parent_count,
+            resources=rows,
+            next=page.next,
+            prev=page.prev,
+        )
+
+    async def count_published_parents_batch(
+        self,
+        workflow_ids: list[UUID],
+        *,
+        allowed_projects: AllowedProjectsResult | None = None,
+    ) -> WorkflowUsedByCountsResponse:
+        """Return the Used-By total for each requested workflow the caller may read.
+
+        Each total counts distinct published parents across all projects (dependency discovery,
+        unfiltered by project -- see ``count_referencing_published_parents``), matching the Used-By
+        badge. Workflows outside the caller's visibility are omitted, so the endpoint cannot be used
+        to probe reference counts for workflows the caller cannot see.
+
+        Set-based implementation: one JSONB-expansion (``jsonb_array_elements``) aggregate that
+        unnests each published parent's nodes and groups by referenced child id, so N child ids are
+        counted in a single pass instead of one containment COUNT per child (which would be N+1).
+        The single-workflow path uses a containment match instead; retaining two shapes is a
+        current-access-pattern choice rather than a technical necessity -- a common set-based
+        expansion could serve both, including optional trigger filtering, and may be worth
+        consolidating later. There is no GIN index on ``workflow_versions.workflow_definition``
+        today, so neither shape is index-accelerated; the shared domain semantics are guarded by the
+        parity test, not by an index.
+        """
+        if not workflow_ids:
+            return WorkflowUsedByCountsResponse(counts=[])
+
+        readable_stmt = select(Workflow.id).where(col(Workflow.id).in_(workflow_ids))
+        if allowed_projects is not None and not allowed_projects.all_projects:
+            readable_stmt = readable_stmt.where(col(Workflow.project_id).in_(allowed_projects.project_ids))
+        readable_ids = list((await self.session.exec(readable_stmt)).all())
+
+        # Single aggregate pass: unnest each published parent's nodes and group by the referenced
+        # child id, instead of one COUNT query per requested workflow. Counts distinct parents
+        # across all projects (unfiltered), matching the Used-By badge; requested children with no
+        # published parents are zero-filled below so every readable id is represented.
+        if not readable_ids:
+            return WorkflowUsedByCountsResponse(counts=[])
+        child_id_strs = [str(workflow_id) for workflow_id in readable_ids]
+        aggregate = text(
+            """
+            SELECT node->'parameters'->>'workflow_id' AS child_id, COUNT(DISTINCT w.id) AS cnt
+            FROM workflows w
+            JOIN workflow_versions v ON v.id = w.published_version_id
+            CROSS JOIN LATERAL jsonb_array_elements(
+                CASE
+                    WHEN jsonb_typeof(v.workflow_definition->'nodes') = 'array'
+                    THEN v.workflow_definition->'nodes'
+                    ELSE '[]'::jsonb
+                END
+            ) AS node
+            WHERE node->>'type' = 'sub_workflow'
+              AND node->'parameters'->>'workflow_id' IN :child_ids
+            GROUP BY child_id
+            """
+        ).bindparams(bindparam("child_ids", value=child_id_strs, expanding=True))
+        result = await self.session.execute(aggregate)
+        counts_by_child: dict[str, int] = {str(child_id): int(cnt) for child_id, cnt in result.all()}
+        counts = [
+            WorkflowUsedByCount(
+                workflow_id=workflow_id,
+                referencing_parent_count=counts_by_child.get(str(workflow_id), 0),
+            )
+            for workflow_id in readable_ids
+        ]
+        return WorkflowUsedByCountsResponse(counts=counts)
+
     async def get_publish_context(
         self, version_ids: list[UUID]
     ) -> tuple[set[UUID], dict[UUID, "VersionPublishTimestamps"]]:
@@ -923,8 +1399,16 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         await self.resolve_user_references([read])
         return read
 
-    async def populate_published_version_numbers(self, workflows: list[WorkflowRead]) -> None:
-        """Batch-populate published_version_number on WorkflowRead objects."""
+    async def populate_published_version_numbers(self, workflows: Sequence[WorkflowRead]) -> None:
+        """Batch-populate the published version number on a page of workflows (no N+1).
+
+        Shared by the main workflow-list endpoints (``/workflows``, ``/projects/{id}/workflows``) and
+        the Used-By table. Only ``published_version_number`` is set here because it is the single
+        published-version field on the shared ``WorkflowRead`` contract. The Used-By-only
+        ``published_version_name`` and ``published_version_published_at`` are populated separately on
+        ``WorkflowUsedByRow`` (see ``_populate_published_version_names`` and
+        ``_populate_published_version_timestamps``), so the main list is unchanged.
+        """
         version_ids = [w.published_version_id for w in workflows if w.published_version_id is not None]
         if not version_ids:
             return
@@ -935,8 +1419,54 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         id_to_number = {row[0]: row[1] for row in rows}
         for w in workflows:
-            if w.published_version_id is not None:
-                w.published_version_number = id_to_number.get(w.published_version_id)
+            if w.published_version_id is None:
+                continue
+            number = id_to_number.get(w.published_version_id)
+            if number is not None:
+                w.published_version_number = number
+
+    async def _populate_published_version_names(self, workflows: list[WorkflowUsedByRow]) -> None:
+        """Populate ``published_version_name`` from ``workflow_versions`` (no N+1).
+
+        Scoped to the Used-By table's "Published version" column, where the saved version label is
+        the primary text (the publication timestamp is its fallback, see
+        ``_populate_published_version_timestamps``). Kept off ``populate_published_version_numbers``
+        so the shared main-list path neither selects nor sets a field it does not expose.
+        """
+        version_ids = [w.published_version_id for w in workflows if w.published_version_id is not None]
+        if not version_ids:
+            return
+        rows = await self.session.exec(
+            select(WorkflowVersion.id, WorkflowVersion.name).where(
+                WorkflowVersion.id.in_(version_ids)  # type: ignore[attr-defined]
+            )
+        )
+        id_to_name = {row[0]: row[1] for row in rows}
+        for w in workflows:
+            if w.published_version_id is None:
+                continue
+            name = id_to_name.get(w.published_version_id)
+            if name is not None:
+                w.published_version_name = name
+
+    async def _populate_published_version_timestamps(self, workflows: list[WorkflowUsedByRow]) -> None:
+        """Populate ``published_version_published_at`` from ``workflow_publish_events`` (no N+1).
+
+        Scoped to the Used-By table, where the publication timestamp is the fallback label when a
+        published version has no saved name. Reuses ``get_publish_context`` (one grouped query over
+        the page's published version ids); not folded into ``populate_published_version_numbers`` so
+        the shared main-list path pays no extra query.
+        """
+        version_ids = [w.published_version_id for w in workflows if w.published_version_id is not None]
+        if not version_ids:
+            return
+        _, publish_ts = await self.get_publish_context(version_ids)
+        for w in workflows:
+            if w.published_version_id is None:
+                continue
+            ts = publish_ts.get(w.published_version_id)
+            if ts is not None:
+                w.published_version_published_at = ts.published_at
 
     async def _get_workflow_for_update(self, workflow_id: UUID) -> Workflow:
         """Get a workflow by ID with SELECT FOR UPDATE to prevent concurrent modifications."""
@@ -1077,6 +1607,103 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             raise WorkflowVersionNotFoundError(workflow_id, workflow.current_version)
 
         return workflow, current_version
+
+    async def get_published_parent_references(
+        self,
+        child_workflow_id: UUID,
+        project_id: UUID,
+        allowed_projects: AllowedProjectsResult,
+        changed_trigger_ids: set[str],
+    ) -> list[WorkflowReferenceRead]:
+        """Return visible, published parent steps referencing changed child triggers."""
+        if not allowed_projects.all_projects and project_id not in allowed_projects.project_ids:
+            return []
+
+        result = await self.session.exec(
+            select(Workflow, WorkflowVersion)
+            .join(WorkflowVersion, col(WorkflowVersion.id) == col(Workflow.published_version_id))
+            .where(
+                col(Workflow.project_id) == project_id,
+                col(Workflow.id) != child_workflow_id,
+                col(Workflow.is_enabled).is_(True),
+            )
+        )
+        parent_versions = result.all()
+        matching_references: list[tuple[Workflow, WorkflowVersion, str, str | None]] = []
+
+        for parent, parent_version in parent_versions:
+            definition = parent_version.workflow_definition
+            nodes = definition.get("nodes", []) if isinstance(definition, dict) else []
+            if not isinstance(nodes, list):
+                continue
+            for node in nodes:
+                if not isinstance(node, dict) or node.get("type") != NodeType.SUB_WORKFLOW.value:
+                    continue
+                parameters = node.get("parameters")
+                if not isinstance(parameters, dict) or parameters.get("workflow_id") != str(child_workflow_id):
+                    continue
+                selected_trigger_id = parameters.get("trigger_node_id")
+                if isinstance(selected_trigger_id, str) and selected_trigger_id not in changed_trigger_ids:
+                    continue
+                matching_references.append(
+                    (
+                        parent,
+                        parent_version,
+                        str(node.get("id", "")),
+                        node.get("name") if isinstance(node.get("name"), str) else None,
+                    )
+                )
+
+        return [
+            WorkflowReferenceRead(
+                workflow_id=parent.id,
+                workflow_name=parent.name,
+                workflow_version=parent_version.version,
+                step_id=step_id,
+                step_name=step_name,
+            )
+            for parent, parent_version, step_id, step_name in matching_references
+        ]
+
+    async def get_workflow_invocation_schema(self, workflow: Workflow) -> WorkflowInvocationSchemaRead:
+        """Return trigger schemas from the latest published version."""
+        published_version_id = workflow.published_version_id
+        if published_version_id is None:
+            raise WorkflowNotPublishedError(workflow.id)
+        selected_version = await self.session.get(WorkflowVersion, published_version_id)
+        if selected_version is None:
+            raise WorkflowVersionNotFoundError(workflow.id, published_version_id)
+
+        invocation_triggers: list[WorkflowInvocationTriggerSchema] = []
+        trigger_definitions = selected_version.workflow_definition.get("triggers", [])
+        if isinstance(trigger_definitions, list):
+            for trigger in trigger_definitions:
+                if not isinstance(trigger, dict) or trigger.get("type") != NodeType.SUBWORKFLOW_TRIGGER:
+                    continue
+                trigger_node_id = trigger.get("id")
+                if not isinstance(trigger_node_id, str):
+                    continue
+                parameters = trigger.get("parameters")
+                input_schema = parameters.get("input_schema") if isinstance(parameters, dict) else None
+                output_schema = parameters.get("output_schema") if isinstance(parameters, dict) else None
+                invocation_triggers.append(
+                    WorkflowInvocationTriggerSchema(
+                        trigger_node_id=trigger_node_id,
+                        name=trigger.get("name") if isinstance(trigger.get("name"), str) else None,
+                        input_schema=input_schema if isinstance(input_schema, dict) else {},
+                        output_schema=output_schema if isinstance(output_schema, dict) else None,
+                    )
+                )
+
+        return WorkflowInvocationSchemaRead(
+            workflow_id=workflow.id,
+            published_version_id=selected_version.id,
+            published_version=selected_version.version,
+            published_version_name=selected_version.name,
+            published_version_created_at=selected_version.created_at,
+            is_eligible=bool(invocation_triggers),
+            triggers=invocation_triggers,
+        )
 
     async def get_version_for_export(
         self,
@@ -1252,9 +1879,13 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
-            ref_findings = await validate_workflow_references(self.session, workflow_definition, workflow.project_id)
-            if ref_findings:
-                result = ValidationResult.from_findings([*result.findings, *ref_findings])
+            reference_findings = await self._validate_project_workflow_references(
+                workflow_definition,
+                workflow.project_id,
+                workflow.id,
+            )
+            if reference_findings:
+                result = ValidationResult.from_findings([*result.findings, *reference_findings])
                 workflow.has_validation_issues = True
 
         version = await self._create_version_record(workflow, workflow_definition, change_description)
@@ -1380,6 +2011,33 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         return workflow, current_version, validation_result
 
+    async def _check_publish_trigger_removal(
+        self, workflow: Workflow, target_version: WorkflowVersion, *, confirm: bool
+    ) -> list[UUID]:
+        """Return the published parents affected by a Subworkflow Trigger removal in this publish.
+
+        Compares the current published version against the version being published and finds the
+        published parents that invoke a removed trigger (distinct across removed triggers, unfiltered
+        by visibility). Raises WorkflowPublishTriggerRemovalConfirmationError when such parents exist
+        and ``confirm`` is False; otherwise returns them (possibly empty) for auditing.
+        """
+        if workflow.published_version_id is None or workflow.published_version_id == target_version.id:
+            return []
+        previously_published = await self.session.get(WorkflowVersion, workflow.published_version_id)
+        if previously_published is None:
+            return []
+        removed_trigger_ids = self._subworkflow_trigger_ids(
+            previously_published.workflow_definition
+        ) - self._subworkflow_trigger_ids(target_version.workflow_definition)
+        if not removed_trigger_ids:
+            return []
+        affected_parent_ids = await self.get_referencing_published_parent_ids_for_triggers(
+            workflow.id, sorted(removed_trigger_ids)
+        )
+        if affected_parent_ids and not confirm:
+            raise WorkflowPublishTriggerRemovalConfirmationError(len(affected_parent_ids), workflow_id=workflow.id)
+        return affected_parent_ids
+
     async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
         workflow_id: UUID,
@@ -1388,6 +2046,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         change_description: str | None = None,
         workflow_definition: dict[str, Any] | None = None,
         expected_version: int | None = None,
+        *,
+        confirm: bool = False,
     ) -> tuple[Workflow, WorkflowVersion, str]:
         """Publish a workflow version via pointer update (no copy).
 
@@ -1397,9 +2057,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         a new version is created first via ``_create_version_record``,
         then published.
 
-        Returns a tuple of (workflow, version, warning). Warning is
-        populated when the DB commit succeeds but a non-critical post-commit
-        operation fails gracefully (e.g. scheduled trigger sync).
+        Returns a tuple of (workflow, version, warning). Warning includes
+        non-blocking Sub-workflow contract findings. It is also populated when
+        the DB commit succeeds but a non-critical post-commit operation fails
+        gracefully (e.g. scheduled trigger sync).
         """
         workflow = await self._get_workflow_for_update(workflow_id)
 
@@ -1412,9 +2073,12 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if not target_version:
             raise WorkflowVersionNotFoundError(workflow_id, version)
 
-        if workflow_definition is not None:
+        definition = deepcopy(
+            workflow_definition if workflow_definition is not None else target_version.workflow_definition
+        )
+        if workflow_definition is not None or definition != target_version.workflow_definition:
             target_version = await self._create_and_flush_version(
-                workflow, target_version, workflow_definition, change_description
+                workflow, target_version, definition, change_description
             )
 
         definition = target_version.workflow_definition
@@ -1434,8 +2098,23 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     ),
                 ]
             )
-        if (result.error_count + result.warning_count) > 0:
-            raise WorkflowPublishValidationError(result)
+
+        definition_findings = result.findings
+        subworkflow_findings = await validate_subworkflow_project_references(
+            self.session, definition, workflow.project_id, workflow_id=workflow.id
+        )
+        subworkflow_findings = [
+            *validate_self_referencing_subworkflows(definition, workflow.id),
+            *subworkflow_findings,
+        ]
+        validation_result = ValidationResult.from_findings([*definition_findings, *subworkflow_findings])
+        if _has_blocking_publish_findings(definition_findings, subworkflow_findings):
+            raise WorkflowPublishValidationError(validation_result)
+
+        # Confirmation gate: block an unconfirmed publish that would remove a Subworkflow Trigger
+        # still invoked by published parents. Reads the current published version (not the request),
+        # so it cannot be bypassed with stale client state.
+        affected_parent_ids = await self._check_publish_trigger_removal(workflow, target_version, confirm=confirm)
 
         stale_tool_findings: list[ValidationFinding] = []
         if workflow_definition is not None and workflow.project_id is not None:
@@ -1527,15 +2206,20 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             stale_msg = "; ".join(f.message for f in stale_tool_findings)
             warning = "; ".join(filter(None, [warning, stale_msg]))
 
-        AuditEventDispatcher.dispatch(
-            WorkflowVersionPublishedEvent(
-                workflow_id=workflow.id,
-                version=target_version.version,
-                workflow_name=workflow.name,
-                project_id=workflow.project_id,
-                published_version_id=target_version.id,
-                user_id=self.user.id,
-            )
+        affected_parent_names = await self._get_workflow_names_for_audit(
+            affected_parent_ids,
+            target_workflow_id=workflow.id,
+            operation="publish",
+        )
+        self._emit_version_published_audit(
+            workflow_id=workflow.id,
+            version=target_version.version,
+            workflow_name=workflow.name,
+            project_id=workflow.project_id,
+            published_version_id=target_version.id,
+            user_id=self.user.id,
+            referencing_parent_ids=affected_parent_ids or None,
+            referencing_parent_names=affected_parent_names,
         )
 
         return workflow, target_version, warning
@@ -1715,24 +2399,33 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         )
         return workflow, new_version
 
-    async def delete_workflow(self, workflow_id: UUID) -> None:
+    async def delete_workflow(self, workflow_id: UUID, *, confirm: bool = False) -> None:
         """Hard-delete a workflow and cascade-delete its versions and executions.
 
         Versions and executions are cascade-deleted via DB FK (ondelete=CASCADE).
 
         Args:
             workflow_id: UUID of workflow to delete
+            confirm: Allow deletion of a workflow referenced by published parents
 
         Raises:
             WorkflowNotFoundError: If workflow not found
             BuiltinWorkflowDeleteError: If workflow is a built-in
             WorkflowHasActiveExecutionsError: If workflow has non-terminal executions
+            WorkflowReferencedByPublishedParentsError: If referenced by published parents and
+                ``confirm`` is False
 
         """
+        actor_id = self._audit_actor_id
         workflow = await self.get_workflow_by_id(workflow_id)
 
         if workflow.is_builtin:
             raise BuiltinWorkflowDeleteError(workflow.name)
+
+        # Capture identity before the delete+commit below. After session.delete() + commit() the
+        # instance is detached, so reading its attributes in the post-commit audit emit can trigger
+        # lazy IO outside the async greenlet (MissingGreenlet). Use these locals for the emits.
+        wf_id, wf_name, wf_project_id = workflow.id, workflow.name, workflow.project_id
 
         non_terminal_count = await self.session.scalar(
             select(func.count())
@@ -1746,6 +2439,16 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             raise WorkflowHasActiveExecutionsError(non_terminal_count, workflow_id=workflow_id)
 
         await delete_execution_plane_work_items(owner_field="workflow_id", owner_id=workflow_id)
+
+        referencing_parent_ids = await self.get_referencing_published_parent_ids(workflow_id)
+        referencing_count = len(referencing_parent_ids)
+        if referencing_count and not confirm:
+            raise WorkflowReferencedByPublishedParentsError(referencing_count, workflow_id=workflow_id)
+        referencing_parent_names = await self._get_workflow_names_for_audit(
+            referencing_parent_ids,
+            target_workflow_id=workflow_id,
+            operation="deletion",
+        )
 
         # Explicit cleanup retained so trigger deletion is logged individually
         # (delete_triggers_for_workflow logs each removal); DB CASCADE would also
@@ -1773,19 +2476,23 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             await self.session.commit()
         except Exception as exc:
             self._emit_lifecycle_event(
-                workflow_id=workflow.id,
-                workflow_name=workflow.name,
+                workflow_id=wf_id,
+                workflow_name=wf_name,
                 action=WorkflowAction.DELETED,
-                project_id=workflow.project_id,
+                project_id=wf_project_id,
                 error_type=type(exc).__name__,
+                user_id=actor_id,
             )
             raise
 
         self._emit_lifecycle_event(
-            workflow_id=workflow.id,
-            workflow_name=workflow.name,
+            workflow_id=wf_id,
+            workflow_name=wf_name,
             action=WorkflowAction.DELETED,
-            project_id=workflow.project_id,
+            project_id=wf_project_id,
+            user_id=actor_id,
+            referencing_parent_ids=referencing_parent_ids or None,
+            referencing_parent_names=referencing_parent_names or None,
         )
 
         self._schedule_trigger_deletion(workflow_id)

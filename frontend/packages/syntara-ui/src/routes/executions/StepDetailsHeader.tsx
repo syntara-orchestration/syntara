@@ -1,7 +1,8 @@
-import { Content, ContentVariants, Flex, FlexItem, StackItem, Title, TitleSizes } from '@patternfly/react-core'
+import { Content, ContentVariants, Flex, FlexItem, Stack, StackItem, Title, TitleSizes } from '@patternfly/react-core'
 
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import { ActivityStatusLabel } from '../builder/ExecutionStatus'
+import { SubWorkflowRunLink } from '../workflows/execution/SubWorkflowRunLink'
 import type { ActivityState } from '../workflows/execution/types'
 
 import styles from './StepExecutionDetailsPanel.module.css'
@@ -16,6 +17,7 @@ type StepDetailsHeaderProps = {
   replayed: boolean
   retainedFailure: boolean
   triggerInputReused: boolean
+  subWorkflowChild?: { childExecutionId: string; childName: string | null } | null
 }
 
 export function StepDetailsHeader({
@@ -28,6 +30,7 @@ export function StepDetailsHeader({
   replayed,
   retainedFailure,
   triggerInputReused,
+  subWorkflowChild,
 }: Readonly<StepDetailsHeaderProps>) {
   return (
     <StackItem className={styles.headerRow}>
@@ -38,9 +41,21 @@ export function StepDetailsHeader({
         aria-label="Step details header"
       >
         <FlexItem>
-          <Title headingLevel="h2" size={TitleSizes.md} style={{ margin: 0 }}>
-            {stepName}
-          </Title>
+          <Stack>
+            <StackItem>
+              <Title headingLevel="h2" size={TitleSizes.md} style={{ margin: 0 }}>
+                {stepName}
+              </Title>
+            </StackItem>
+            {subWorkflowChild && (
+              <StackItem>
+                <SubWorkflowRunLink
+                  childExecutionId={subWorkflowChild.childExecutionId}
+                  childName={subWorkflowChild.childName}
+                />
+              </StackItem>
+            )}
+          </Stack>
         </FlexItem>
         {(stepStarted || stepCompleted || stepElapsedLabel || status) && (
           <FlexItem>

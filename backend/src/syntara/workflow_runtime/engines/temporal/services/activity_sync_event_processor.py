@@ -1,5 +1,6 @@
 """Translate Temporal activity events into pending database updates."""
 
+import json
 from typing import Any
 
 import structlog
@@ -7,11 +8,14 @@ from temporalio.api.history.v1 import HistoryEvent
 
 from syntara.telemetry.events.workflow_error import RETRY_REASON_MAX_LENGTH
 from syntara.workflow_core.models import ActivityName, NodeType
+from syntara.workflow_core.utils.credential_scrubber import scrub_credentials
+from syntara.workflow_runtime.engines.temporal.codecs.credential_codec import CredentialPayloadCodec
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflow_runtime.engines.temporal.utils.datetime import ensure_timezone_aware
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
     innermost_iteration_index,
     iteration_indices,
+    loop_iteration_indices,
     loop_iteration_path,
     retry_loop_record_node_id,
     strip_loop_iteration_suffixes,
@@ -25,9 +29,25 @@ logger = structlog.stdlib.get_logger(__name__)
 class ActivitySyncEventProcessorMixin:
     """Handlers for Temporal activity task history events."""
 
+    # Provided by the composed ActivitySyncService; declared here for type-checkers
+    # (mirrors the stub on the monitor mixin) so self.temporal_client resolves.
+    temporal_client: Any
+
+    _SUBWORKFLOW_SETUP_PREFIX = "__internal__setup_sub_workflow_"
+
+    # A Temporally-completed child can still be a business failure/cancel (it
+    # returns a status instead of raising). Only a plain ``completed`` child --
+    # which the parent engine classifies as success unconditionally -- is
+    # terminalized here; ``completed_with_errors`` (whose success classification
+    # is patch-dependent in the parent, see _execute_sub_workflow_node), FAILED
+    # and CANCELLED stay owned by the finalizer so classification lives in one place.
+
     def _process_activity_scheduled(self, event: HistoryEvent, metadata: ExecutionMonitorMetadata) -> None:
         """Process ACTIVITY_TASK_SCHEDULED event."""
         attrs = event.activity_task_scheduled_event_attributes
+        if attrs.activity_id.startswith(self._SUBWORKFLOW_SETUP_PREFIX):
+            self._process_subworkflow_setup_scheduled(event, attrs.activity_id, metadata)
+            return
         if attrs.activity_id.startswith("__internal__"):
             return
         is_retry_node_replay = attrs.activity_type.name == ActivityName.RETRY_NODE_REPLAY.value
@@ -104,6 +124,48 @@ class ActivitySyncEventProcessorMixin:
             "_history_activity_id": attrs.activity_id if iteration_indices(attrs.activity_id) else None,
             "scheduled_at": ensure_timezone_aware(event.event_time),
             "configured_timeout_seconds": configured_timeout_seconds,
+        }
+        metadata.pending_sync_event_ids.add(event.event_id)
+
+    def _process_subworkflow_setup_scheduled(
+        self, event: HistoryEvent, activity_id: str, metadata: ExecutionMonitorMetadata
+    ) -> None:
+        """Register the sub-workflow setup activity against its canvas node.
+
+        The sub-workflow node runs through an ``__internal__setup_sub_workflow_*``
+        activity whose id encodes the canvas node and (for ``for_each``) the
+        iteration: ``__internal__setup_sub_workflow_{node.id}`` or
+        ``..._{node.id}_iter_{n}``. The node's aggregate ActivityExecution row is
+        already created upfront, so this only registers a pending update keyed to
+        the canvas node: the activity's STARTED event drives RUNNING and its
+        COMPLETED event populates runtime_metadata. For a ``for_each`` node the
+        ``_subworkflow_iteration`` index is carried through so the sync layer can
+        materialise one run-details row per iteration, each linking to that
+        iteration's child execution. Terminal status stays owned by
+        the finalizer (see ``_process_subworkflow_setup_completed``).
+        """
+        invocation_node_id = activity_id[len(self._SUBWORKFLOW_SETUP_PREFIX) :]
+        # Full loop-index chain (outermost first) uniquely identifies a nested
+        # iteration; the innermost index alone collides across outer indices.
+        iteration_chain = loop_iteration_indices(invocation_node_id)
+        iteration_number = iteration_chain[-1] if iteration_chain else None
+        canvas_node_id = strip_loop_iteration_suffixes(invocation_node_id) if iteration_chain else invocation_node_id
+        metadata.pending_activity_updates[event.event_id] = {
+            "activity_id": canvas_node_id,
+            "activity_name": canvas_node_id,
+            "_is_loop_iteration": False,
+            "_is_loop_control": False,
+            "_subworkflow_setup": True,
+            "_subworkflow_iteration": iteration_number,
+            "_subworkflow_iteration_chain": iteration_chain,
+            "status": ActivityStatus.PENDING,
+            "started_at": None,
+            "completed_at": None,
+            "error_details": None,
+            "retry_count": 0,
+            "iteration": None,
+            "scheduled_at": ensure_timezone_aware(event.event_time),
+            "configured_timeout_seconds": None,
         }
         metadata.pending_sync_event_ids.add(event.event_id)
 
@@ -196,10 +258,199 @@ class ActivitySyncEventProcessorMixin:
         scheduled_id = attrs.scheduled_event_id
         if scheduled_id in metadata.pending_activity_updates:
             update = metadata.pending_activity_updates[scheduled_id]
+            if update.get("_subworkflow_setup"):
+                self._process_subworkflow_setup_completed(attrs, update, scheduled_id, metadata)
+                return
             update["status"] = ActivityStatus.COMPLETED
             update["completed_at"] = ensure_timezone_aware(event.event_time)
             metadata.pending_sync_event_ids.add(scheduled_id)
             metadata.terminal_activity_ids.add(update["activity_id"])
+
+    def _process_subworkflow_setup_completed(
+        self,
+        attrs: Any,  # noqa: ANN401 - ActivityTaskCompletedEventAttributes
+        update: dict[str, Any],
+        scheduled_id: int,
+        metadata: ExecutionMonitorMetadata,
+    ) -> None:
+        """Handle completion of the sub-workflow setup activity.
+
+        Setup completion is NOT node completion: the child workflow has only just
+        been dispatched. The node is kept RUNNING and deliberately not added to
+        ``terminal_activity_ids`` — the finalizer owns the node's terminal status
+        until a reliable logical-node completion signal exists (C3).
+
+        The node's ``input_data``/``output_data`` summaries are reconstructed from
+        the setup result payload and persisted via the shared writer (C3: ASS owns
+        this, replacing the activity-side direct writer). The child's identifying
+        metadata is surfaced as ``runtime_metadata`` on every row -- the single
+        row for a non-looped node, and one row per iteration for a ``for_each``
+        node -- with each iteration's setup result routed to its own row.
+        """
+        update["status"] = ActivityStatus.RUNNING
+        update["completed_at"] = None
+        setup_result = self._decode_setup_result(attrs, self.temporal_client.data_converter.payload_codec)
+        if setup_result is not None:
+            update["_subworkflow_io"] = self._build_subworkflow_io(setup_result)
+            # Surface the child link on every row: each setup result carries its
+            # own child execution id, routed to the matching row (the single row
+            # for a non-looped node, or the per-iteration row for a for_each).
+            child_metadata = self._child_runtime_metadata(setup_result)
+            if child_metadata is not None:
+                update["runtime_metadata"] = child_metadata
+            # Register the child's Temporal workflow id so the node can be
+            # terminalized the moment the child completes (see
+            # _process_child_workflow_completed). Scoped to non-looped nodes:
+            # for_each iterations keep the finalizer-owned terminalization that
+            # the per-iteration run-details path relies on.
+            temporal_workflow_id = setup_result.get("temporal_workflow_id")
+            if temporal_workflow_id and update.get("_subworkflow_iteration") is None:
+                metadata.subworkflow_child_index[temporal_workflow_id] = scheduled_id
+        metadata.pending_sync_event_ids.add(scheduled_id)
+
+    def _process_child_workflow_completed(self, event: HistoryEvent, metadata: ExecutionMonitorMetadata) -> None:
+        """Terminalize a non-looped sub-workflow node when its child workflow completes.
+
+        A sub-workflow node has no ``ACTIVITY_TASK_COMPLETED`` of its own: its work
+        is a setup activity plus a child workflow started via
+        ``execute_child_workflow``. Historically the node stayed RUNNING until the
+        parent execution finalized, so every downstream node (condition, script)
+        turned terminal on the canvas first. Processing the child's
+        ``CHILD_WORKFLOW_EXECUTION_COMPLETED`` lets the node reach COMPLETED the
+        moment the child finishes -- before downstream steps -- by reusing the
+        setup activity's still-pending update (status RUNNING) for that node.
+
+        A Temporally-completed child can still be a business failure/cancel (it
+        returns a status instead of raising), so only a child status of
+        ``completed`` terminalizes the node here. ``completed_with_errors`` is
+        deliberately excluded: the parent engine only classifies it as success
+        when ``_SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH`` is active, and this
+        monitor cannot observe that per-execution patch state -- so it is left to
+        the finalizer, which applies the parent's own (patch-aware) outcome.
+        FAILED/CANCELLED likewise stay finalizer-owned so continue-on-failure and
+        failure classification remain in one place. The finalizer remains the
+        safety net for everything not closed here (looped iterations,
+        ``completed_with_errors``, business failures, and missing/undecodable
+        results).
+        """
+        # ``child_workflow_execution_completed_event_attributes`` is a proto3
+        # message field (never None); the monitor only dispatches this handler for
+        # EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_COMPLETED, so an empty/wrong event is
+        # caught by the ``workflow_id`` guard below rather than a None check.
+        attrs = event.child_workflow_execution_completed_event_attributes
+        workflow_execution = attrs.workflow_execution
+        workflow_id = workflow_execution.workflow_id if workflow_execution else None
+        if not workflow_id:
+            return
+        scheduled_id = metadata.subworkflow_child_index.get(workflow_id)
+        if scheduled_id is None:
+            return
+        update = metadata.pending_activity_updates.get(scheduled_id)
+        if update is None or update.get("activity_id") in metadata.terminal_activity_ids:
+            return
+        child_status = self._decode_child_result_status(attrs, self.temporal_client.data_converter.payload_codec)
+        if child_status != "completed":
+            return
+        update["status"] = ActivityStatus.COMPLETED
+        update["completed_at"] = ensure_timezone_aware(event.event_time)
+        metadata.pending_sync_event_ids.add(scheduled_id)
+        metadata.terminal_activity_ids.add(update["activity_id"])
+        metadata.subworkflow_child_index.pop(workflow_id, None)
+
+    @staticmethod
+    def _decode_child_result_status(
+        attrs: Any,  # noqa: ANN401 - ChildWorkflowExecutionCompletedEventAttributes
+        codec: CredentialPayloadCodec | None = None,
+    ) -> str | None:
+        """Extract the child workflow's business ``status`` from its result payload.
+
+        The child returns a dict ``{"status": ..., "declared_outputs": ...}``.
+        Credential-bearing results are stored ``binary/encrypted`` in history, so
+        decode via the codec first (mirrors ``_decode_setup_result``). Returns the
+        status string, or ``None`` when the payload is absent/undecodable -- in
+        which case the node is left for the finalizer (never fabricate success).
+        """
+        if not attrs.result or not attrs.result.payloads:
+            return None
+        payload = attrs.result.payloads[0]
+        try:
+            if isinstance(codec, CredentialPayloadCodec):
+                payload = codec.decode_payload(payload)
+            result_data = json.loads(payload.data)
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to decode/parse sub-workflow child result", exc_info=True)
+            return None
+        if isinstance(result_data, dict):
+            status = result_data.get("status")
+            return status if isinstance(status, str) else None
+        return None
+
+    @staticmethod
+    def _decode_setup_result(
+        attrs: Any,  # noqa: ANN401
+        codec: CredentialPayloadCodec | None = None,
+    ) -> dict[str, Any] | None:
+        """Decode the sub-workflow setup activity's JSON result payload.
+
+        When a credential payload codec is provided, the payload is decrypted
+        first: credential-bearing setup results are stored ``binary/encrypted``
+        in history, so a raw ``json.loads`` would throw and silently drop the
+        child link and I/O summary. Non-encrypted payloads pass through
+        unchanged. Returns the parsed dict, or ``None`` when the payload is
+        absent or unparseable (defensive: the summaries are best-effort UI data).
+        """
+        if not attrs.result or not attrs.result.payloads:
+            return None
+        payload = attrs.result.payloads[0]
+        try:
+            if isinstance(codec, CredentialPayloadCodec):
+                payload = codec.decode_payload(payload)
+            result_data = json.loads(payload.data)
+        except Exception:  # noqa: BLE001
+            logger.warning("Failed to decode/parse sub-workflow setup result", exc_info=True)
+            return None
+        return result_data if isinstance(result_data, dict) else None
+
+    @staticmethod
+    def _child_runtime_metadata(setup_result: dict[str, Any]) -> dict[str, Any] | None:
+        """UI-relevant child identifiers for ``runtime_metadata``.
+
+        Only the identifiers are surfaced; the child workflow definition carried in
+        the setup result is never stored. Returns ``None`` when none are present.
+        """
+        child_metadata = {
+            "child_execution_id": setup_result.get("execution_id"),
+            "child_workflow_id": setup_result.get("child_workflow_id"),
+            "child_workflow_name": setup_result.get("child_workflow_name"),
+            "child_workflow_version": setup_result.get("child_workflow_version"),
+        }
+        if all(value is None for value in child_metadata.values()):
+            return None
+        return child_metadata
+
+    @staticmethod
+    def _build_subworkflow_io(setup_result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        """Reconstruct the node's ``input_data``/``output_data`` summaries.
+
+        Byte-for-byte the shapes the setup activity used to persist directly: the
+        reference-mode invocation summary and the four-field child summary (same
+        field names, ``.get()`` null behaviour, and ``or {}`` default). The large
+        workflow definition in the result is deliberately not included.
+        """
+        input_data = {
+            "execution_mode": "reference",
+            "workflow_id": setup_result.get("child_workflow_id"),
+            "workflow_name": setup_result.get("child_workflow_name"),
+            "trigger_node_id": setup_result.get("trigger_node_id"),
+            "input_parameters": scrub_credentials(setup_result.get("input_data") or {}),
+        }
+        output_data = {
+            "workflow_id": setup_result.get("child_workflow_id"),
+            "workflow_name": setup_result.get("child_workflow_name"),
+            "child_workflow_version": setup_result.get("child_workflow_version"),
+            "child_execution_id": setup_result.get("execution_id"),
+        }
+        return {"input": input_data, "output": output_data}
 
     def _process_activity_failed(self, event: HistoryEvent, metadata: ExecutionMonitorMetadata) -> None:
         """Process ACTIVITY_TASK_FAILED event."""
@@ -207,6 +458,8 @@ class ActivitySyncEventProcessorMixin:
         scheduled_id = attrs.scheduled_event_id
         if scheduled_id in metadata.pending_activity_updates:
             update = metadata.pending_activity_updates[scheduled_id]
+            if update.get("_subworkflow_setup"):
+                return
             failure_type = (
                 attrs.failure.application_failure_info.type
                 if attrs.failure and attrs.failure.application_failure_info
@@ -226,6 +479,10 @@ class ActivitySyncEventProcessorMixin:
         scheduled_id = attrs.scheduled_event_id
         if scheduled_id in metadata.pending_activity_updates:
             update = metadata.pending_activity_updates[scheduled_id]
+            if update.get("_subworkflow_setup"):
+                # Terminal status for the sub-workflow node is owned by the
+                # finalizer in C2; a setup timeout must not terminalize the node.
+                return
             update["status"] = ActivityStatus.FAILED
             timed_out_at = ensure_timezone_aware(event.event_time)
             update["completed_at"] = timed_out_at
@@ -251,6 +508,10 @@ class ActivitySyncEventProcessorMixin:
         scheduled_id = attrs.scheduled_event_id
         if scheduled_id in metadata.pending_activity_updates:
             update = metadata.pending_activity_updates[scheduled_id]
+            if update.get("_subworkflow_setup"):
+                # Terminal status for the sub-workflow node is owned by the
+                # finalizer in C2; a setup cancel must not terminalize the node.
+                return
             update["status"] = ActivityStatus.CANCELLED
             update["completed_at"] = ensure_timezone_aware(event.event_time)
             update["error_details"] = "Activity was canceled"

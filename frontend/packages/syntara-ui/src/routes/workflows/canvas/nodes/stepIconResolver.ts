@@ -9,6 +9,16 @@ import { detectTaskExecutorType, DetectedExecutorType } from './common/detectTas
 import type { NodeType } from './NodeType'
 import { executorMetadata, stepMetadata } from './stepMetadata'
 
+const TRIGGER_ICON_MAP: Record<string, IconDescriptor> = {
+  [TriggerTypeEnum.SCHEDULED]: { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED },
+  [TriggerTypeEnum.WEBHOOK_TRIGGER]: { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK },
+  [TriggerTypeEnum.EDA_TRIGGER]: { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA },
+  [TriggerTypeEnum.SUBWORKFLOW_TRIGGER]: {
+    icon: stepMetadata.subWorkflowTrigger.icon,
+    id: RegistryStepId.TRIGGER_SUBWORKFLOW,
+  },
+}
+
 export type IconDescriptor = {
   icon?: ComponentType<{ className?: string }>
   id?: string
@@ -32,6 +42,8 @@ export function getTaskIconDescriptor(taskData: TaskActivity): IconDescriptor {
     iconId = RegistryStepId.AGENT
   } else if (actualExecutor === ExecutorTypeEnum.HTTP_REQUEST) {
     iconId = RegistryStepId.ACTION_API
+  } else if (actualExecutor === ExecutorTypeEnum.SUB_WORKFLOW) {
+    iconId = RegistryStepId.SUB_WORKFLOW
   } else if (actualExecutor === ExecutorTypeEnum.SCRIPT_BASH) {
     iconId = RegistryStepId.ACTION_SCRIPT_BASH
   }
@@ -46,16 +58,7 @@ export function getCanvasStepIconDescriptor(
     const triggerIndex = parseTriggerIndex(node.id) ?? 0
     const triggerType =
       currentWorkflow?.triggers?.[triggerIndex]?.type ?? (node.data as { triggerType?: string }).triggerType
-    if (triggerType === TriggerTypeEnum.SCHEDULED) {
-      return { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED }
-    }
-    if (triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER) {
-      return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
-    }
-    if (triggerType === TriggerTypeEnum.EDA_TRIGGER) {
-      return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
-    }
-    return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
+    return (triggerType ? TRIGGER_ICON_MAP[triggerType] : undefined) ?? { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
   }
 
   if (node.type === 'condition') {

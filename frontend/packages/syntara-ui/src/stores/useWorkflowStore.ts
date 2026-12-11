@@ -625,6 +625,7 @@ export {
   createEventTrigger,
   createWebhookTrigger,
   createEdaTrigger,
+  createSubworkflowTrigger,
   createPythonScriptActivity,
   createBashScriptActivity,
   createApiActivity,

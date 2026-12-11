@@ -29,6 +29,8 @@ vi.mock('./stepMetadata', () => ({
     trigger: { icon: () => null },
     scheduledTrigger: { icon: () => null },
     webhookTrigger: { icon: () => null },
+    edaTrigger: { icon: () => null },
+    subWorkflowTrigger: { icon: () => null },
     condition: { icon: () => null },
     loop: { icon: () => null },
     converge: { icon: () => null },
@@ -41,6 +43,7 @@ vi.mock('./stepMetadata', () => ({
     [ExecutorTypeEnum.AGENTIC]: { icon: () => null },
     [ExecutorTypeEnum.AAP_JOB_TEMPLATE]: { icon: () => null },
     [ExecutorTypeEnum.APPROVAL]: { icon: () => null },
+    [ExecutorTypeEnum.SUB_WORKFLOW]: { icon: () => null },
   },
 }))
 

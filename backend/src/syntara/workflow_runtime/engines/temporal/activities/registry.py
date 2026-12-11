@@ -59,6 +59,7 @@ from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activ
     fetch_workflow_runtime_settings,
 )
 from syntara.workflow_runtime.engines.temporal.activities.scheduled_trigger import scheduled_trigger
+from syntara.workflow_runtime.engines.temporal.activities.subworkflow_trigger import subworkflow_trigger
 from syntara.workflow_runtime.engines.temporal.activities.switch import switch
 from syntara.workflow_runtime.engines.temporal.activities.wait_activity import complete_wait, wait
 from syntara.workflow_runtime.engines.temporal.activities.webhook_trigger import webhook_trigger
@@ -96,6 +97,7 @@ _TEMPORAL_ACTIVITIES: list[Callable[..., Any]] = [
     execute_python_script_activity,
     execute_bash_script_activity,
     cancel_execution_plane_work_activity,
+    subworkflow_trigger,
     wait,
     complete_wait,
     webhook_trigger,

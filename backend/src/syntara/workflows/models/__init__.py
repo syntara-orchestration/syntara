@@ -24,6 +24,7 @@ Usage:
 """
 
 from .activity_execution import ActivityExecution, ActivityExecutionListResponse, ActivityStatus
+from .breaking_changes import BreakingChange, BreakingChangesResponse, TriggerBreakingChanges, WorkflowReferenceRead
 from .execution import (
     TERMINAL_EXECUTION_STATUSES,
     ActivityData,
@@ -34,10 +35,12 @@ from .execution import (
 )
 from .query_params import (
     ActivityListParams,
+    ChildExecutionListParams,
     ExecutionIncludeParams,
     ExecutionListParams,
     ExecutionStreamingQueryParams,
     WorkflowListParams,
+    WorkflowUsedByListParams,
     WorkflowVersionListParams,
 )
 from .signal import ActivitySignalPayload, SignalResponse
@@ -63,8 +66,13 @@ from .workflow import (
     WorkflowRead,
     WorkflowReadWithVersion,
     WorkflowUpdate,
+    WorkflowUsedByCount,
+    WorkflowUsedByCountsResponse,
+    WorkflowUsedByResponse,
+    WorkflowUsedByRow,
 )
 from .workflow_definition import WorkflowDefinition
+from .workflow_invocation_schema import WorkflowInvocationSchemaRead, WorkflowInvocationTriggerSchema
 from .workflow_publish_event import PublishAction, WorkflowPublishEvent
 from .workflow_validation_result import (
     WorkflowValidateRequest,
@@ -86,6 +94,9 @@ __all__ = [
     "ActivityPatchMessage",
     "ActivitySignalPayload",
     "ActivityStatus",
+    "BreakingChange",
+    "BreakingChangesResponse",
+    "ChildExecutionListParams",
     "DetailedValidationProblemDetail",
     "Execution",
     "ExecutionInclude",
@@ -100,6 +111,7 @@ __all__ = [
     "PublishVersionRequest",
     "PublishWorkflowVersionResponse",
     "SignalResponse",
+    "TriggerBreakingChanges",
     "ValidationCategory",
     "ValidationFinding",
     "ValidationResult",
@@ -110,12 +122,20 @@ __all__ = [
     "Workflow",
     "WorkflowCreate",
     "WorkflowDefinition",
+    "WorkflowInvocationSchemaRead",
+    "WorkflowInvocationTriggerSchema",
     "WorkflowListParams",
     "WorkflowListResponse",
     "WorkflowPublishEvent",
     "WorkflowRead",
     "WorkflowReadWithVersion",
+    "WorkflowReferenceRead",
     "WorkflowUpdate",
+    "WorkflowUsedByCount",
+    "WorkflowUsedByCountsResponse",
+    "WorkflowUsedByListParams",
+    "WorkflowUsedByResponse",
+    "WorkflowUsedByRow",
     "WorkflowValidateRequest",
     "WorkflowVersion",
     "WorkflowVersionListParams",

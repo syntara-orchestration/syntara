@@ -38,6 +38,7 @@ import { ActivityNameField } from './shared/ActivityNameField'
 import { StepFormContainer } from './shared/StepFormContainer'
 import stepFormStyles from './shared/stepFormStyles.module.css'
 import { StepFormTabsLayout } from './shared/StepFormTabsLayout'
+import { SubWorkflowTriggerFields } from './SubWorkflowTriggerFields'
 import { normalizeWebhookPath, triggerFormSchema, type TriggerFormData } from './triggerFormSchema'
 import { WebhookFields } from './WebhookTriggerFields'
 
@@ -275,6 +276,7 @@ function TriggerFormFields({
     interval?: { message?: string }
     cron?: { message?: string }
     inputSchema?: { message?: string }
+    outputSchema?: { message?: string }
     webhookPath?: { message?: string }
   }
 }>) {
@@ -287,6 +289,8 @@ function TriggerFormFields({
   const errors = validationErrors ?? contextErrors
   const triggerType = useWatch({ control, name: 'triggerType' })
   const scheduleType = useWatch({ control, name: 'scheduleType' })
+  const triggerId = useWatch({ control, name: 'triggerId' })
+  const triggerIndex = useWatch({ control, name: 'triggerIndex' })
 
   const isEndDateError = Boolean(errors.interval?.message?.toLowerCase().includes('end date'))
 
@@ -315,7 +319,7 @@ function TriggerFormFields({
   }, [nameField, onHeaderContentChange])
 
   const parametersContent = (
-    <Stack hasGutter>
+    <Stack hasGutter className={stepFormStyles.triggerFormContent}>
       <input type="hidden" {...register('triggerType')} />
 
       {triggerType === TriggerTypeEnum.MANUAL_TRIGGER && (
@@ -420,6 +424,12 @@ function TriggerFormFields({
           </Stack>
         </fieldset>
       )}
+
+      {triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER && (
+        <fieldset disabled={isVersionView} className={stepFormStyles.disabledFieldset}>
+          <SubWorkflowTriggerFields triggerId={triggerId ?? 'trigger-0'} triggerIndex={triggerIndex ?? 0} />
+        </fieldset>
+      )}
     </Stack>
   )
 
@@ -442,11 +452,15 @@ export function TriggerStepForm(props: TriggerStepFormProps) {
     const isManual = data.triggerType === TriggerTypeEnum.MANUAL_TRIGGER
     const isScheduled = data.triggerType === TriggerTypeEnum.SCHEDULED
     const isWebhookStyle = WEBHOOK_TRIGGER_TYPES.has(data.triggerType)
+    const isSubworkflow = data.triggerType === TriggerTypeEnum.SUBWORKFLOW_TRIGGER
 
     const cleanedData: TriggerFormData = {
       name: data.name,
       triggerType: data.triggerType,
-      inputSchema: isManual || isWebhookStyle ? data.inputSchema : undefined,
+      inputSchema: isManual || isWebhookStyle || isSubworkflow ? data.inputSchema : undefined,
+      outputSchema: isSubworkflow ? data.outputSchema : undefined,
+      outputFields: isSubworkflow ? data.outputFields : undefined,
+      outputMapping: isSubworkflow ? data.outputMapping : undefined,
       scheduleType: isScheduled ? data.scheduleType : undefined,
       interval: isScheduled && data.scheduleType === ScheduleTypeEnum.INTERVAL ? data.interval : undefined,
       cron: isScheduled && data.scheduleType === ScheduleTypeEnum.CRON ? data.cron : undefined,

@@ -1,16 +1,16 @@
 import type { WorkflowAPI } from '@syntara/contracts'
-import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 
 import { workflowClient } from '../../../client'
 import type { PaginationFooterProps } from '../../../components/table/PaginationFooter'
 import { useCursorPagination } from '../../../hooks/useCursorPagination'
-import { useAlerts } from '../../../providers/alerts/AlertContext'
+import { useAlerts, type AlertMessage } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
 import { detachPromise } from '../../../utils/detachPromise'
 import { downloadVersionExport } from '../../../utils/downloadWorkflowExport'
 
 import { buildWorkflowVersionsQuery } from './buildWorkflowVersionsQuery'
+import { useVersionHistoryPublishing } from './useVersionHistoryPublishing'
 import { resolvePublishedVersionName } from './versionHistoryHelpers'
 
 export type VersionStatus = 'draft' | 'published' | 'previously_published'
@@ -22,6 +22,23 @@ export function isVersionStatus(s: string): s is VersionStatus {
 
 type WorkflowVersion = WorkflowAPI.components['schemas']['WorkflowVersionRead']
 
+function openWorkflowVersion(workflowId: string | null, version: number): void {
+  if (workflowId) window.open(`/workflow-builder/${workflowId}?version=${version}`, '_blank', 'noopener,noreferrer')
+}
+
+function downloadWorkflowVersion(
+  workflowId: string | null,
+  version: number,
+  showError: (options: AlertMessage) => void
+): void {
+  if (!workflowId) return
+  detachPromise(
+    downloadVersionExport(workflowId, version).catch((err: unknown) => {
+      showError({ title: 'Export failed', description: getErrorMessage(err) })
+    })
+  )
+}
+
 type UseVersionHistoryParams = {
   workflowId: string | null
   isNew: boolean
@@ -30,7 +47,6 @@ type UseVersionHistoryParams = {
 
 export function useVersionHistory({ workflowId, isNew, onVersionUpdated }: UseVersionHistoryParams) {
   const [statusFilter, setStatusFilterState] = useState<VersionStatus[]>([])
-  const queryClient = useQueryClient()
   const { showSuccess, showError } = useAlerts()
 
   const {
@@ -71,10 +87,15 @@ export function useVersionHistory({ workflowId, isNew, onVersionUpdated }: UseVe
   )
 
   const restoreMutation = workflowClient.useMutation('post', '/workflows/{workflow_id}/versions/{version}/restore')
-  const publishMutation = workflowClient.useMutation('post', '/workflows/{workflow_id}/versions/{version}/publish')
   const updateMetadataMutation = workflowClient.useMutation('patch', '/workflows/{workflow_id}/versions/{version}')
 
   const allVersions = versionsQuery.data?.resources
+  const publishActions = useVersionHistoryPublishing({
+    workflowId,
+    versions: allVersions,
+    refetchVersions: versionsQuery.refetch,
+    onVersionUpdated,
+  })
   const publishedVersionName = useMemo(() => resolvePublishedVersionName(allVersions), [allVersions])
   const filteredVersions = useMemo((): WorkflowVersion[] => {
     if (!allVersions) return []
@@ -88,57 +109,11 @@ export function useVersionHistory({ workflowId, isNew, onVersionUpdated }: UseVe
   )
 
   const exportVersion = useCallback(
-    (version: number) => {
-      if (!workflowId) return
-      detachPromise(
-        downloadVersionExport(workflowId, version).catch((err: unknown) => {
-          showError({ title: 'Export failed', description: getErrorMessage(err) })
-        })
-      )
-    },
+    (version: number) => downloadWorkflowVersion(workflowId, version, showError),
     [workflowId, showError]
   )
 
-  const publishVersion = useCallback(
-    (version: number, publishName?: string, changeDescription?: string) => {
-      if (!workflowId) return
-      publishMutation.mutate(
-        {
-          params: { path: { workflow_id: workflowId, version } },
-          body: { name: publishName ?? null, change_description: changeDescription ?? null },
-        },
-        {
-          onSuccess: (data) => {
-            showSuccess({ title: 'Version published' })
-            if (data?.current_version != null) {
-              onVersionUpdated?.(data.current_version)
-            }
-            detachPromise(versionsQuery.refetch())
-            detachPromise(
-              queryClient.invalidateQueries({
-                predicate: (q) =>
-                  q.queryKey[0] === 'get' &&
-                  typeof q.queryKey[1] === 'string' &&
-                  q.queryKey[1].startsWith('/workflows'),
-              })
-            )
-          },
-          onError: (error: unknown) => {
-            showError({ title: 'Failed to publish version', description: getErrorMessage(error) })
-          },
-        }
-      )
-    },
-    [workflowId, publishMutation, versionsQuery, queryClient, showSuccess, showError, onVersionUpdated]
-  )
-
-  const openInNewWindow = useCallback(
-    (version: number) => {
-      if (!workflowId) return
-      window.open(`/workflow-builder/${workflowId}?version=${version}`, '_blank', 'noopener,noreferrer')
-    },
-    [workflowId]
-  )
+  const openInNewWindow = useCallback((version: number) => openWorkflowVersion(workflowId, version), [workflowId])
 
   const updateVersionMetadata = useCallback(
     (version: number, publishName: string | null, changeDescription: string | null) => {
@@ -171,7 +146,7 @@ export function useVersionHistory({ workflowId, isNew, onVersionUpdated }: UseVe
     restoreMutation,
     exportVersion,
     openInNewWindow,
-    publishVersion,
+    ...publishActions,
     updateVersionMetadata,
     updateMetadataMutation,
     paginationFooterProps,

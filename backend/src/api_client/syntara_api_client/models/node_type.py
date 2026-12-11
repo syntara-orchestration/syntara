@@ -16,6 +16,8 @@ class NodeType(str, Enum):
     SCHEDULED_TRIGGER = "scheduled_trigger"
     SCRIPT_BASH = "script_bash"
     SCRIPT_PYTHON = "script_python"
+    SUBWORKFLOW_TRIGGER = "subworkflow_trigger"
+    SUB_WORKFLOW = "sub_workflow"
     SWITCH = "switch"
     WAIT = "wait"
     WEBHOOK_TRIGGER = "webhook_trigger"

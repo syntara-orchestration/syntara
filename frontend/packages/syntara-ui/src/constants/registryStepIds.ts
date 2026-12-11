@@ -16,6 +16,7 @@ export const RegistryStepId = {
   TRIGGER_SCHEDULED: 'trigger-scheduled',
   TRIGGER_WEBHOOK: 'trigger-webhook',
   TRIGGER_EDA: 'trigger-eda',
+  TRIGGER_SUBWORKFLOW: 'trigger-subworkflow',
   ACTION: 'action',
   ACTION_SCRIPT_PYTHON: 'action-script-python',
   ACTION_SCRIPT_BASH: 'action-script-bash',
@@ -31,6 +32,7 @@ export const RegistryStepId = {
   AAP_EXECUTION: 'aap-execution',
   AAP_JOB_TEMPLATE: 'aap-job-template',
   AAP_WORKFLOW_TEMPLATE: 'aap-workflow-template',
+  SUB_WORKFLOW: 'sub-workflow',
   GENERIC: 'generic',
 } as const
 

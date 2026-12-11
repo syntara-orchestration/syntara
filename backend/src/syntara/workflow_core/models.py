@@ -13,7 +13,18 @@ from urllib.parse import urlparse
 from zoneinfo import available_timezones
 
 import structlog
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic.functional_validators import ModelWrapValidatorHandler
 
 from syntara.aap.models.responses import AAPJobType as AAPJobType  # noqa: PLC0414
@@ -25,6 +36,11 @@ from syntara.workflow_core.parsing.iso8601_interval import parse_iso8601_repeati
 from syntara.workflow_core.validation import validate_json_schema_definition
 
 logger = structlog.stdlib.get_logger(__name__)
+
+type JSONFloat = Annotated[StrictFloat, Field(allow_inf_nan=False)]
+type JSONList = Annotated[list[JSONValue], Field(strict=True)]
+type JSONObject = Annotated[dict[StrictStr, JSONValue], Field(strict=True)]
+type JSONValue = StrictBool | StrictInt | JSONFloat | StrictStr | JSONList | JSONObject | None
 
 # Template expression pattern - matches ${...} expressions
 TEMPLATE_PATTERN = re.compile(r"\$\{[^}]+\}")
@@ -124,6 +140,7 @@ class ActivityName(StrEnum):
     SCHEDULED_TRIGGER = "scheduled_trigger"
     WEBHOOK_TRIGGER = "webhook_trigger"
     EDA_TRIGGER = "eda_trigger"
+    SUBWORKFLOW_TRIGGER = "subworkflow_trigger"
     # Control nodes
     CONDITION = "condition"
     CONVERGE = "converge"
@@ -139,6 +156,7 @@ class ActivityName(StrEnum):
     INTERNAL_ACTIVITY = "execute_internal_activity"
     SCRIPT_PYTHON = "execute_python_script_activity"
     SCRIPT_BASH = "execute_bash_script_activity"
+    SUB_WORKFLOW = "execute_sub_workflow_activity"
     # Internal
     CREDENTIAL_RESOLUTION = "resolve_workflow_credentials"
     INTEGRATION_RESOLUTION = "resolve_workflow_integration"
@@ -169,6 +187,7 @@ class NodeType(str, Enum):
     SCHEDULED_TRIGGER = "scheduled_trigger"
     WEBHOOK_TRIGGER = "webhook_trigger"
     EDA_TRIGGER = "eda_trigger"
+    SUBWORKFLOW_TRIGGER = "subworkflow_trigger"
     # Control nodes
     CONDITION = "condition"
     CONVERGE = "converge"
@@ -184,6 +203,7 @@ class NodeType(str, Enum):
     INTERNAL_ACTIVITY = "internal_activity"
     SCRIPT_PYTHON = "script_python"
     SCRIPT_BASH = "script_bash"
+    SUB_WORKFLOW = "sub_workflow"
 
 
 def resolve_trigger_node(
@@ -884,6 +904,71 @@ class AAPWorkflowJobTemplateExecutorParameters(AAPResourceReferenceMixin, Templa
         return self
 
 
+class SubWorkflowExecutorParameters(BaseModel):
+    """Parameters for Sub-workflow executor.
+
+    Defines the design-time configuration for invoking a child workflow from
+    a parent workflow. Each new invocation resolves the latest published child
+    version. The child execution record pins that version for the run so retries
+    keep using the same workflow definition.
+
+    When a workflow has multiple Subworkflow Triggers, the calling step must
+    select a specific trigger to invoke via the trigger_node_id field.
+
+    Attributes:
+        workflow_id: UUID of the selected child workflow to invoke.
+        trigger_node_id: Graph node ID of the Subworkflow Trigger to invoke.
+        input_mapping: Mapping of child workflow input field names to values.
+            Values can be static (string, int, bool, dict, list) or template
+            expressions (${step_id.field.path}).
+
+    """
+
+    model_config = ConfigDict(validate_assignment=True)
+
+    workflow_id: str = Field(
+        max_length=36,
+        json_schema_extra={"format": "uuid"},
+        description="UUID of the selected child workflow in the same Project (latest published version per run).",
+    )
+    trigger_node_id: str = Field(
+        pattern=r"^[a-zA-Z_][a-zA-Z0-9_]*$",
+        description="Graph node ID of the Subworkflow Trigger to invoke in the child workflow",
+    )
+    input_mapping: dict[str, Any] = Field(
+        default_factory=dict,
+        max_length=100,
+        description=(
+            "Mapping of child workflow input field names to static values or "
+            "template expressions. Keys are child workflow input field names; "
+            "values can be static types (string, int, bool, dict, list) or "
+            "template expression strings (${step_id.field.path}). Max 100 entries."
+        ),
+    )
+
+    @staticmethod
+    def parse_workflow_id(v: str) -> uuid.UUID:
+        """Parse a canonical workflow UUID, rejecting template expressions."""
+        msg = (
+            f"Invalid UUID format for workflow_id: '{v}'. Must be a canonical UUID; "
+            "template expressions are not supported for V1 sub-workflow references."
+        )
+        try:
+            parsed_uuid = uuid.UUID(v)
+        except ValueError as exc:
+            raise SafeValueError(msg) from exc
+        if str(parsed_uuid) != v.lower():
+            raise SafeValueError(msg)
+        return parsed_uuid
+
+    @field_validator("workflow_id")
+    @classmethod
+    def validate_workflow_id_format(cls, v: str) -> str:
+        """Validate that workflow_id is a selected workflow UUID, never an expression."""
+        cls.parse_workflow_id(v)
+        return v
+
+
 # ---------------------------------------------------------------------------
 # Control node parameters models
 # ---------------------------------------------------------------------------
@@ -1126,6 +1211,31 @@ class WaitOutput(NodeOutput):
     """Output model for wait control nodes."""
 
 
+class SubWorkflowOutput(NodeOutput):
+    """Public output model for Sub-workflow steps.
+
+    The step-specific result is independent of the SDK/Execution Plane output
+    wrapper. ``outputs`` contains only values declared by the selected
+    Subworkflow Trigger; internal child step names are never exposed.
+
+    Parent expressions address the declared public outputs directly:
+    ${sub_workflow_step.outputs.artifact_url}
+    ${sub_workflow_step.outputs.release.url}
+    """
+
+    child_execution_id: str | None = None
+    child_workflow_id: str | None = None
+    child_workflow_name: str | None = Field(default=None, max_length=255)
+    child_workflow_version: int | None = None
+    child_status: WorkflowTerminalStatus | None = None
+    outputs: dict[StrictStr, JSONValue] | None = Field(
+        default=None,
+        max_length=1000,
+        strict=True,
+        description="Values mapped to the child workflow's declared public output contract.",
+    )
+
+
 NODE_OUTPUT_MODELS: dict[str, type[NodeOutput]] = {
     NodeType.SCRIPT_PYTHON: ScriptOutput,
     NodeType.SCRIPT_BASH: ScriptOutput,
@@ -1134,6 +1244,7 @@ NODE_OUTPUT_MODELS: dict[str, type[NodeOutput]] = {
     NodeType.AAP_WORKFLOW_JOB_TEMPLATE: AAPWorkflowJobTemplateOutput,
     NodeType.AGENTIC: AgenticOutput,
     NodeType.APPROVAL: ApprovalOutput,
+    NodeType.SUB_WORKFLOW: SubWorkflowOutput,
     NodeType.CONDITION: ConditionOutput,
     NodeType.SWITCH: SwitchOutput,
     NodeType.CONVERGE: ConvergeOutput,

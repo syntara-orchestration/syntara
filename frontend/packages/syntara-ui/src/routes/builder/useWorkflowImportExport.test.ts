@@ -17,6 +17,7 @@ const mockReplaceWorkflowContent = vi.fn()
 const mockGetState = vi.fn<() => Record<string, unknown>>()
 
 const mockHandleVerify = vi.fn()
+const mockUseWorkflowVerification = vi.fn()
 
 vi.mock('../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showError: mockShowError }),
@@ -39,7 +40,10 @@ vi.mock('../../utils/downloadWorkflowExport', () => ({
 }))
 
 vi.mock('./useWorkflowVerification', () => ({
-  useWorkflowVerification: () => ({ handleVerify: mockHandleVerify, isVerifying: false, validationErrorCount: 0 }),
+  useWorkflowVerification: (opts: unknown) => {
+    mockUseWorkflowVerification(opts)
+    return { handleVerify: mockHandleVerify, isVerifying: false, validationErrorCount: 0 }
+  },
 }))
 
 vi.mock('./utils/parseImportedDefinition', () => ({
@@ -336,5 +340,21 @@ describe('useWorkflowImportExport', () => {
 
     expect(result.current.handleVerify).toBe(mockHandleVerify)
     expect(result.current.isVerifying).toBe(false)
+  })
+
+  it('forwards the current workflow id to the verification hook (explicit Verify path)', () => {
+    renderHook(() =>
+      useWorkflowImportExport({
+        dispatch: mockDispatch,
+        markDirty: mockMarkDirty,
+        isNew: false,
+        workflowName: 'Test',
+        workflowDescription: 'desc',
+        onPendingImport: mockOnPendingImport,
+        currentWorkflowId: 'wf-123',
+      })
+    )
+
+    expect(mockUseWorkflowVerification).toHaveBeenCalledWith(expect.objectContaining({ currentWorkflowId: 'wf-123' }))
   })
 })
