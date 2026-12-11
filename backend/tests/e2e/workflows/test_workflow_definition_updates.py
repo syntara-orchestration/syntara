@@ -20,7 +20,7 @@ def _minimal_workflow_definition(workflow_name: str) -> WorkflowDefinition:
     return WorkflowDefinition.from_dict(
         {
             "name": workflow_name,
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
             "nodes": [],
             "edges": [],
@@ -55,8 +55,8 @@ class TestWorkflowDefinitionUpdates:
         new_node = {
             "id": "script_node_1",
             "name": "Test Script Node",
-            "type": "script",
-            "parameters": {"language": "bash", "code": "echo 'Hello'"},
+            "type": "script_bash",
+            "parameters": {"code": "echo 'Hello'"},
         }
         current_definition["nodes"].append(new_node)
 
@@ -101,7 +101,7 @@ class TestWorkflowDefinitionUpdates:
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [
                         {
@@ -193,26 +193,26 @@ class TestWorkflowDefinitionUpdates:
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [
                         {
                             "id": "script_node_a",
                             "name": "Script Node A",
-                            "type": "script",
-                            "parameters": {"language": "bash", "code": "echo 'Node A'"},
+                            "type": "script_bash",
+                            "parameters": {"code": "echo 'Node A'"},
                         },
                         {
                             "id": "script_node_b",
                             "name": "Script Node B",
-                            "type": "script",
-                            "parameters": {"language": "bash", "code": "echo 'Node B'"},
+                            "type": "script_bash",
+                            "parameters": {"code": "echo 'Node B'"},
                         },
                         {
                             "id": "script_node_c",
                             "name": "Script Node C",
-                            "type": "script",
-                            "parameters": {"language": "bash", "code": "echo 'Node C'"},
+                            "type": "script_bash",
+                            "parameters": {"code": "echo 'Node C'"},
                         },
                     ],
                     "edges": [
@@ -312,20 +312,20 @@ class TestWorkflowDefinitionUpdates:
             workflow_definition=WorkflowDefinition.from_dict(
                 {
                     "name": workflow_name,
-                    "schema_version": "2.0.0",
+                    "schema_version": "2.1.0",
                     "triggers": [{"id": "trigger_manual", "type": "manual_trigger", "parameters": {}}],
                     "nodes": [
                         {
                             "id": "node_a",
                             "name": "Node A",
-                            "type": "script",
-                            "parameters": {"language": "bash", "code": "echo 'A'"},
+                            "type": "script_bash",
+                            "parameters": {"code": "echo 'A'"},
                         },
                         {
                             "id": "node_b",
                             "name": "Node B",
-                            "type": "script",
-                            "parameters": {"language": "bash", "code": "echo 'B'"},
+                            "type": "script_bash",
+                            "parameters": {"code": "echo 'B'"},
                         },
                     ],
                     "edges": [

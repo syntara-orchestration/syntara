@@ -45,12 +45,19 @@ describe('useAssignmentPermissions', () => {
   it('uses check_any_project when no resourceProject is provided', async () => {
     vi.mocked(accessFetchClient.POST).mockResolvedValue({ data: { allowed: true } })
 
-    renderHook(() => useAssignmentPermissions(), { wrapper: createWrapper() })
+    const { result } = renderHook(() => useAssignmentPermissions(), { wrapper: createWrapper() })
 
     await waitFor(() => {
-      expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
-        body: { action: 'assign', resource_type: 'role-assignment', check_any_project: true },
-      })
+      expect(result.current.canAssignSystem).toBe(true)
+    })
+    expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
+      body: { action: 'assign', resource_type: 'role-assignment' },
+    })
+    expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
+      body: { action: 'revoke', resource_type: 'role-assignment' },
+    })
+    expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
+      body: { action: 'assign', resource_type: 'role-assignment', check_any_project: true },
     })
     expect(accessFetchClient.POST).toHaveBeenCalledWith('/authz/can_i', {
       body: { action: 'revoke', resource_type: 'role-assignment', check_any_project: true },

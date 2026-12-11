@@ -90,7 +90,7 @@ export async function createServiceAccountViaUI(
   await expect(modal).toBeVisible()
 
   // Select project — menu is portaled to document body (PatternFly default)
-  const projectToggle = modal.getByRole('button', { name: /Select a project|^default$/ })
+  const projectToggle = modal.getByRole('button', { name: /Select a project|^Global$|^default$/ })
   await projectToggle.click()
   await app.getByRole('option', { name: projectName, exact: true }).click()
   await expect(modal.getByRole('button', { name: projectName, exact: true })).toBeVisible()
