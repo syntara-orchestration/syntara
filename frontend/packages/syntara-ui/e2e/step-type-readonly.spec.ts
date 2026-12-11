@@ -11,7 +11,7 @@ import {
 } from './utils/api'
 
 const STEP_TYPE_DENIAL_MESSAGE =
-  "This workflow contains step types that your assigned policies don't allow you to edit."
+  "This workflow contains step types that your assigned policies don't allow you to edit in this project."
 
 function waitWorkflowDefinition(name: string, duration = 1) {
   return {
@@ -53,6 +53,7 @@ async function denyWaitSteps(app: Page) {
           denial_reason: 'policy_deny',
           denied_scope: 'project',
           denied_project: 'payments',
+          is_project_scoped: true,
         }),
       })
       return
@@ -102,6 +103,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
               denial_reason: 'policy_deny',
               denied_scope: 'project',
               denied_project: 'payments',
+              is_project_scoped: true,
             }),
           })
           return
@@ -117,7 +119,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       permissionCheckUnavailable = false
       await app.getByRole('button', { name: 'Retry permission check' }).click()
       await expect(app.getByRole('status').filter({ hasText: 'Editing is unavailable.' })).toHaveText(
-        'Editing is unavailable. This workflow is read-only.'
+        "Editing is unavailable. This workflow is read-only because it contains step types that your assigned policies don't allow you to edit in this project."
       )
       await expect(app.getByText('You are viewing this workflow in read-only mode.')).toBeVisible()
       const permissionsLink = app.getByRole('link', { name: 'permissions', exact: true })
@@ -142,7 +144,8 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
         .click()
       const restore = app.getByRole('button', { name: 'Restore version' })
       const back = app.getByRole('button', { name: 'Back to editor' })
-      const reason = 'You can’t restore this version because you don’t have permission to edit one or more steps.'
+      const reason =
+        'You can’t restore this version because you don’t have permission to edit one or more steps in this project.'
       await expect(restore).toBeVisible()
       await expect(restore).toHaveAttribute('aria-disabled', 'true')
       await back.focus()
@@ -183,7 +186,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
       await expectWaitFormIsViewOnly(app)
       await expect(
         app.getByText(
-          'This step is read-only because your permissions restrict editing some step types in this workflow.'
+          /This step is read-only\. This workflow contains step types that your assigned policies don't allow you to edit in this project\./
         )
       ).toBeVisible()
       await expect(app.getByText('You are viewing this workflow in read-only mode.')).toHaveCount(0)
@@ -284,6 +287,7 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
               denial_reason: 'policy_deny',
               denied_scope: 'project',
               denied_project: 'payments',
+              is_project_scoped: true,
             }),
           })
           return
