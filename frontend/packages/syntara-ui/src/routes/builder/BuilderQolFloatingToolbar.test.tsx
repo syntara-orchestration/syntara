@@ -153,14 +153,79 @@ describe('BuilderQolFloatingToolbar', () => {
     renderToolbar()
     const toolbar = getToolbar()
     expect(toolbar).toHaveClass(styles.toolbarRow)
+    expect(toolbar).not.toHaveClass(styles.toolbarRowStacked)
     expect(toolbar).toHaveStyle({ flexWrap: 'nowrap' })
     expect(toolbar).toHaveStyle({ justifyContent: 'space-between' })
   })
 
+  it('stacks toolbar pills when both natural pill widths exceed available width', () => {
+    const clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    const offsetWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement): number {
+        if (this.getAttribute('role') === 'toolbar') return 320
+        return Number(clientWidthDescriptor?.get?.call(this) ?? 0)
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement): number {
+        if (this.classList.contains(styles.toolbarGroupLeft)) return 280
+        if (this.classList.contains(styles.toolbarGroupRight)) return 220
+        return Number(offsetWidthDescriptor?.get?.call(this) ?? 0)
+      },
+    })
+    try {
+      renderToolbar()
+      const toolbar = getToolbar()
+      expect(toolbar).toHaveClass(styles.toolbarRowStacked)
+      expect(toolbar).toHaveStyle({ justifyContent: 'flex-start' })
+      expect(within(toolbar).getByTestId('builder-qol-toolbar-left-pill')).toHaveStyle({
+        flexGrow: '0',
+        flexShrink: '0',
+        width: 'max-content',
+      })
+      expect(within(toolbar).getByTestId('builder-qol-toolbar-right-pill')).toHaveStyle({
+        flexGrow: '0',
+        flexShrink: '0',
+        width: 'max-content',
+      })
+    } finally {
+      if (clientWidthDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor)
+      }
+      if (offsetWidthDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offsetWidthDescriptor)
+      }
+    }
+  })
+
+  it('does not shrink pills when space is tight', () => {
+    renderToolbar()
+    const toolbar = getToolbar()
+    expect(within(toolbar).getByTestId('builder-qol-toolbar-left-pill')).toHaveStyle({
+      flexShrink: '0',
+      width: 'max-content',
+      maxWidth: 'none',
+    })
+    expect(within(toolbar).getByTestId('builder-qol-toolbar-right-pill')).toHaveStyle({
+      flexShrink: '0',
+      width: 'max-content',
+      maxWidth: 'none',
+    })
+  })
+
   it('shows an external Project label beside the project selector for saved workflows', () => {
-    renderToolbar({ isNew: false, workflow: { id: 'wf-1' }, projectDisplayName: 'default' })
+    renderToolbar({
+      isNew: false,
+      workflow: { id: 'wf-1' },
+      projectDisplayName: 'default',
+      ProjectSelector: <input aria-label="Project" disabled value="default" />,
+    })
     const toolbar = getToolbar()
     expect(within(toolbar).getByText('Project:')).toBeInTheDocument()
+    expect(within(toolbar).getByRole('textbox', { name: 'Project' })).toBeDisabled()
     expect(getTitleSlotWithinToolbar(toolbar)).toHaveClass(headerStyles.titleSlot)
   })
 

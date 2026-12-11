@@ -32,6 +32,7 @@ function BuilderTitleSlotProjectControl({
   keepControlsOnOneRow: boolean
   ProjectSelector: ReactNode
 }>) {
+  // QoL: "Project:" outside the typeahead; in-toggle prefix omitted via hideTogglePrefixLabel.
   if (keepControlsOnOneRow) {
     return (
       <FlexItem className={styles.titleSlotProjectItem} flex={{ default: undefined }}>
@@ -44,7 +45,7 @@ function BuilderTitleSlotProjectControl({
           <FlexItem flex={{ default: 'flexNone' }}>
             <span className={styles.projectExternalLabel}>{projectSelectorUx.togglePrefixLabel}</span>
           </FlexItem>
-          <FlexItem className={styles.projectSelectorHideInternalPrefix} flex={{ default: 'flex_1' }}>
+          <FlexItem className={styles.projectSelectorHideInternalPrefix} flex={{ default: 'flexNone' }}>
             {ProjectSelector}
           </FlexItem>
         </Flex>

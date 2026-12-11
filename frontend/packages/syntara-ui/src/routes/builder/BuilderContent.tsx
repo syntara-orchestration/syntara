@@ -79,12 +79,14 @@ export function BuilderContent(props: BuilderContentProps) {
   const { showAlert, showSuccess, showWarning, showError } = useAlerts()
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
   const [pendingDuplicateNavigation, setPendingDuplicateNavigation] = useState<string | null>(null)
-  const { selectedProject, stableProjectId, ProjectSelector } = useProjectSelector({
+  const { selectedProject, stableProjectId, selectedProjectDisplayName, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
     initialProjectId: isNew ? undefined : (workflow?.project_id ?? undefined),
     hasValidationError: saveAttemptedWithoutProject,
     onProjectSelect: () => setSaveAttemptedWithoutProject(false),
     isDisabled: !isNew,
+    // QoL toolbar renders "Project:" as an external label beside the typeahead (new workflows).
+    hideTogglePrefixLabel: isWorkflowBuilderQolEnabled,
     clearSelectionOnMount: isNew,
   })
 
@@ -633,7 +635,7 @@ export function BuilderContent(props: BuilderContentProps) {
     currentVersionId: workflow?.version?.id,
     isPublishing,
     ProjectSelector,
-    projectDisplayName: selectedProject?.name ?? null,
+    projectDisplayName: selectedProjectDisplayName ?? selectedProject?.name ?? null,
     dispatch,
     markDirty,
     handleToggleHistory,

@@ -90,6 +90,11 @@ type UseProjectSelectorOptions = {
   onProjectSelect?: (project: ProjectRead | null) => void
   /** When true, the selector is disabled (greyed out, not interactive). Use for edit mode where project_id is immutable. */
   isDisabled?: boolean
+  /**
+   * When true, omits the in-toggle "Project:" prefix so the caller can render it as an
+   * external label (QoL floating toolbar). Masthead keeps the in-toggle prefix.
+   */
+  hideTogglePrefixLabel?: boolean
   /** When true, clears the persisted project selection on first mount. Use for pages that must always start with no project (e.g., new workflow builder). */
   clearSelectionOnMount?: boolean
 }
@@ -110,6 +115,11 @@ type UseProjectSelectorResult = {
    * `undefined` when "All projects" is selected or no project is selected.
    */
   stableProjectId: string | undefined
+  /**
+   * Display name for the current selection (list hit or persisted store name).
+   * Prefer this over `selectedProject?.name` when rendering a read-only label.
+   */
+  selectedProjectDisplayName: string | undefined
   isAllProjects: boolean
   projects: ProjectRead[]
   ProjectSelector: ReactNode
@@ -204,6 +214,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     hasValidationError = false,
     onProjectSelect: onUserProjectSelect,
     isDisabled = false,
+    hideTogglePrefixLabel = false,
     clearSelectionOnMount = false,
   } = options ?? {}
   const {
@@ -310,6 +321,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
   const ProjectSelector = (
     <ProjectSelectorDropdown
       isDisabled={isDisabled}
+      hideTogglePrefixLabel={hideTogglePrefixLabel}
       isOpen={isOpen}
       setIsOpen={setIsOpen}
       createDialogOpen={createDialogOpen}
@@ -347,6 +359,7 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     selectedProject,
     selectedProjectId,
     stableProjectId,
+    selectedProjectDisplayName: name,
     isAllProjects,
     projects,
     ProjectSelector,
