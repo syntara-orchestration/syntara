@@ -1,18 +1,6 @@
-import type { UsersAPI } from '@syntara/contracts'
 import { useQuery } from '@tanstack/react-query'
 
-import { usersFetchClient } from '../../../client'
-import { fetchAllPages, MAX_PAGE_SIZE } from '../../../utils/fetchAllPages'
-
-type GroupDirectoryEntry = UsersAPI.components['schemas']['GroupDirectoryEntry']
-
-async function fetchAllGroupDirectory(): Promise<GroupDirectoryEntry[]> {
-  return fetchAllPages<GroupDirectoryEntry>((cursor) =>
-    usersFetchClient.GET('/groups/directory', {
-      params: { query: { sort: 'name', limit: MAX_PAGE_SIZE, cursor } },
-    })
-  )
-}
+import { groupDirectoryQueryOptions } from './responderEligibilityQueries'
 
 /**
  * Hook to fetch groups for the approval node approver-groups dropdown.
@@ -23,17 +11,8 @@ async function fetchAllGroupDirectory(): Promise<GroupDirectoryEntry[]> {
  * validates group membership at decision time.
  */
 export function useApprovalDecideGroups() {
-  const {
-    data: groups = [],
-    isPending,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: ['approval-decide-groups'],
-    queryFn: fetchAllGroupDirectory,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: false,
-  })
+  const { data, isPending, error, refetch } = useQuery(groupDirectoryQueryOptions())
+  const groups = data?.items ?? []
 
   return {
     groups,

@@ -26,6 +26,11 @@ export type FetchPageResult<T> = {
   error?: unknown
 }
 
+export type FetchAllPagesResult<T> = Readonly<{
+  items: T[]
+  isComplete: boolean
+}>
+
 function clampToCapacity<T>(items: T[], currentCount: number): { clamped: T[]; capped: boolean } {
   const remaining = MAX_ITEMS - currentCount
   if (remaining <= 0) return { clamped: [], capped: true }
@@ -48,6 +53,24 @@ function warnCapReached(count: number): void {
 export async function fetchAllPages<T>(
   fetchPage: (cursor: string | undefined) => Promise<FetchPageResult<T>>
 ): Promise<T[]> {
+  const result = await collectPages(fetchPage, false)
+  if (result.hitItemCap) warnCapReached(result.items.length)
+  return result.items
+}
+
+/** Follows cursors and reports when a safety cap leaves the result incomplete. */
+export async function fetchAllPagesWithCompleteness<T>(
+  fetchPage: (cursor: string | undefined) => Promise<FetchPageResult<T>>
+): Promise<FetchAllPagesResult<T>> {
+  const result = await collectPages(fetchPage, true)
+  if (result.hitItemCap) warnCapReached(result.items.length)
+  return { items: result.items, isComplete: result.isComplete }
+}
+
+async function collectPages<T>(
+  fetchPage: (cursor: string | undefined) => Promise<FetchPageResult<T>>,
+  returnIncompleteAtPageCap: boolean
+): Promise<FetchAllPagesResult<T> & { hitItemCap: boolean }> {
   const allResources: T[] = []
   let cursor: string | undefined
   const seenCursors = new Set<string>()
@@ -61,14 +84,15 @@ export async function fetchAllPages<T>(
     const resources = [...(data.resources ?? [])]
     const { clamped, capped } = clampToCapacity(resources, allResources.length)
     allResources.push(...clamped)
+    const next = data.next
 
     if (capped) {
-      warnCapReached(allResources.length)
-      return allResources
+      const pageWasClamped = clamped.length < resources.length
+      const isComplete = !pageWasClamped && (next == null || next === '')
+      return { items: allResources, isComplete, hitItemCap: true }
     }
 
-    const next = data.next
-    if (next == null || next === '') return allResources
+    if (next == null || next === '') return { items: allResources, isComplete: true, hitItemCap: false }
     if (seenCursors.has(next)) {
       throw new Error(`Detected pagination cursor loop: ${next}`)
     }
@@ -76,5 +100,6 @@ export async function fetchAllPages<T>(
     cursor = next
   }
 
+  if (returnIncompleteAtPageCap) return { items: allResources, isComplete: false, hitItemCap: false }
   throw new Error(`Pagination exceeded safety limit of ${MAX_PAGES} pages`)
 }
