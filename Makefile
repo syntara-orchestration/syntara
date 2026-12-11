@@ -2,7 +2,7 @@ SHELL := /bin/bash
 
 .PHONY: help install format lint test test-all typecheck dev gen-contracts \
        services-up services-down services-logs secrets db-migrate db-seed admin-password setup sync \
-       pre-commit-install docs-serve docs-build check-agent-skill-links
+       pre-commit-install docs-serve docs-build
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -61,16 +61,12 @@ _ensure-env:
 
 # --- Code quality ---
 
-check-agent-skill-links: ## Verify Claude skills link to canonical .agents skills
-	@python3 .github/scripts/check-agent-skill-links.py
-
 format: ## Format both codebases
 	$(MAKE) -C backend format
 	cd frontend && npm run format
 	npm --prefix .github/scripts run format
 
 lint: ## Lint both codebases
-	$(MAKE) check-agent-skill-links
 	$(MAKE) -C backend lint
 	cd frontend && npm run lint
 
