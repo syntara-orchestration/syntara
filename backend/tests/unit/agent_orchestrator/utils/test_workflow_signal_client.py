@@ -8,6 +8,7 @@ import httpx
 import pytest
 import respx
 
+from syntara.agent_orchestrator.exceptions import StructuredOutputValidationError
 from syntara.agent_orchestrator.utils.workflow_signal_client import WorkflowSignalClient, validate_signal_url
 
 _BASE_URL = "https://syntara:8000/api/v1"
@@ -244,6 +245,24 @@ class TestWorkflowSignalClientSendFailureSignal:
         # Client-safe detail — raw "Invalid input parameter" must NOT appear
         assert "Invalid input parameter" not in error_data["message"]
         assert "GenericAgent" in request.content.decode("utf-8")
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_send_failure_signal_preserves_typed_agent_errors(self) -> None:
+        """Typed agent failures keep their error type and classified friendly message."""
+        invocation_id = UUID(_EXEC_UUID)
+        error = StructuredOutputValidationError(invocation_id=str(invocation_id))
+
+        route = respx.post(_SIGNAL_URL).mock(return_value=httpx.Response(200))
+
+        await WorkflowSignalClient.send_failure_signal(_SIGNAL_URL, invocation_id, error)
+
+        assert route.called
+        payload = json.loads(route.calls[0].request.content.decode("utf-8"))
+        error_data = payload["signal_data"]["error"]
+        assert error_data["error_type"] == "StructuredOutputValidationError"
+        assert error_data["code"] == "STRUCTURED_OUTPUT_VALIDATION_FAILED"
+        assert "did not match the response schema" in error_data["message"]
 
     @pytest.mark.asyncio
     @respx.mock
