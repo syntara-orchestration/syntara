@@ -20,6 +20,7 @@ import yaml
 from fastapi import FastAPI
 
 from syntara.api.constants import API_V1_PATH_PREFIX, API_V1_VERSION
+from syntara.api.openapi_filters import remove_internal_workflow_node_schemas
 from syntara.core.error_handlers import apply_rfc9457_media_types, problem_details_response_map
 from syntara.core.logging.logging import configure_app_logging
 from syntara.core.router_discovery import discover_and_register_routers
@@ -134,6 +135,21 @@ def _consolidate_identical_input_output_schemas(spec: dict[str, Any]) -> None:
             )
 
 
+def build_ep_spec_app() -> FastAPI:
+    """Build the browser-facing Execution Plane facade app for spec generation."""
+    from syntara.api.execution_plane_facade import router as ep_router
+
+    configure_app_logging()
+
+    app = FastAPI(
+        title="Execution Plane API",
+        description="Execution Plane operator endpoints — manage execution targets and observe work items.",
+        version="0.3.1",
+    )
+    app.include_router(ep_router)
+    return app
+
+
 def build_spec_app(*, include_internal: bool = True) -> FastAPI:
     """Build a minimal FastAPI app with all routers for spec generation.
 
@@ -233,13 +249,19 @@ def main() -> int:
         action="store_true",
         help="Exclude internal endpoints (/_internal/*) to produce the public-facing spec",
     )
+    parser.add_argument(
+        "--execution-plane",
+        action="store_true",
+        help="Generate the Execution Plane API spec instead of the main Syntara spec",
+    )
     args = parser.parse_args()
 
-    app = build_spec_app(include_internal=not args.public)
+    app = build_ep_spec_app() if args.execution_plane else build_spec_app(include_internal=not args.public)
     spec = app.openapi()
     apply_rfc9457_media_types(spec)
     _inject_permission_metadata(app, spec)
     _consolidate_identical_input_output_schemas(spec)
+    remove_internal_workflow_node_schemas(spec)
 
     # Strip auth responses from explicitly unauthenticated endpoints
     for path_ops in spec.get("paths", {}).values():
@@ -249,7 +271,7 @@ def main() -> int:
                 op.get("responses", {}).pop("403", None)
 
     if args.format == "yaml":
-        content = yaml.dump(spec, default_flow_style=False, allow_unicode=True, sort_keys=False)
+        content = yaml.dump(spec, default_flow_style=False, allow_unicode=True, sort_keys=False, explicit_start=True)
     else:
         content = json.dumps(spec, indent=2) + "\n"
 

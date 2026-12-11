@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { convertYamlToWorkflow } from './convertYamlToWorkflow'
 
 const MINIMAL_WORKFLOW_YAML = `---
-schema_version: "2.0.0"
+schema_version: "2.1.0"
 name: red-green-fixture
 description: Minimal workflow used to assert seeded audit-field shapes
 triggers:
@@ -15,10 +15,9 @@ triggers:
 nodes:
   - id: noop
     name: Noop
-    type: script
+    type: script_bash
     parameters:
-      language: bash
-      script: "true"
+      code: "true"
 edges: []
 `
 
@@ -63,7 +62,7 @@ describe('convertYamlToWorkflow audit fields', () => {
     const workflow = convertYamlToWorkflow(yamlPath, 'wf-red-green', 'system', baseDir)
 
     expect(workflow.version.workflow_definition).toEqual({
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'red-green-fixture',
       description: 'Minimal workflow used to assert seeded audit-field shapes',
       triggers: [{ id: 'trigger_manual', type: 'manual_trigger' }],
@@ -71,8 +70,8 @@ describe('convertYamlToWorkflow audit fields', () => {
         {
           id: 'noop',
           name: 'Noop',
-          type: 'script',
-          parameters: { language: 'bash', script: 'true' },
+          type: 'script_bash',
+          parameters: { code: 'true' },
         },
       ],
       edges: [{ from: 'trigger_manual', to: 'noop' }],

@@ -31,6 +31,7 @@ logger = structlog.stdlib.get_logger(__name__)
 # module docstring). Other workflow types registered on the same worker (e.g.
 # ScheduledWorkflowLauncher) must be skipped.
 _MONITORED_WORKFLOW_TYPES = frozenset({"orchestrator_workflow"})
+_WORKFLOW_METADATA_ARG_INDEX = 8
 
 
 class _MonitoringWorkflowInboundInterceptor(WorkflowInboundInterceptor):
@@ -72,18 +73,26 @@ class _MonitoringWorkflowInboundInterceptor(WorkflowInboundInterceptor):
                 temporal_workflow_id=temporal_workflow_id,
             )
 
-            # Start activity monitoring in background (non-blocking)
+            # Persisted executions supply workflow metadata. Wait for their
+            # monitoring registration so workflows that fail before the database
+            # row is committed still receive a close event. Direct test launches
+            # omit metadata and retain non-blocking monitoring behavior.
             # This activity will handle:
             # 1. Waiting for the Execution record to be created in DB
             # 2. Checking if monitoring is already running
             # 3. Starting the monitoring if needed
-            workflow.start_activity(
+            monitor = workflow.start_activity(
                 ActivityName.ACTIVITY_MONITORING,
                 args=[execution_id, temporal_workflow_id, request_id],
                 activity_id="__internal__register_monitoring",
                 start_to_close_timeout=timedelta(seconds=30),
                 retry_policy=None,  # No automatic retry - activity handles retries internally
             )
+            wait_for_monitoring = len(input.args) > _WORKFLOW_METADATA_ARG_INDEX and bool(
+                input.args[_WORKFLOW_METADATA_ARG_INDEX]
+            )
+            if wait_for_monitoring:
+                await monitor
 
         # Continue with normal workflow execution
         return await super().execute_workflow(input)

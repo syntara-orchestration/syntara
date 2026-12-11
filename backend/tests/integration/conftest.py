@@ -13,9 +13,11 @@ import asyncio
 import contextlib
 import sys
 from collections.abc import AsyncGenerator, Generator
+from contextlib import ExitStack
 from pathlib import Path
-from typing import Any, NamedTuple
-from unittest.mock import AsyncMock, MagicMock
+from tempfile import TemporaryDirectory
+from typing import Any, NamedTuple, Protocol, cast
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import boto3
@@ -24,6 +26,7 @@ import pytest_asyncio
 import sqlalchemy
 from fastapi import FastAPI
 from moto import mock_aws
+from pydantic import AnyUrl
 from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -31,9 +34,11 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from uvicorn import Config, Server
 
+from syntara.audit.outbox.worker import get_outbox_worker
 from syntara.authz.engine import clear_authz_cache, init_authz_cache
 from syntara.authz.models.project import Project
 from syntara.authz.resolver import AUTHENTICATED_GROUP_NAME
+from syntara.core.config.base import Settings
 from syntara.core.models.group import Group
 from syntara.core.websocket.router import build_websocket_router
 
@@ -53,6 +58,91 @@ pytest_plugins = [
 
 _MOTO_BUCKET = "orchestrator-integration-test"
 _MOTO_REGION = "us-east-1"
+
+_patch_stack: list[ExitStack] = []
+
+
+class _CachedSettings(Protocol):
+    def __call__(self) -> Settings: ...
+
+    def cache_clear(self) -> None: ...
+
+    def cache_info(self) -> object: ...
+
+
+class _PatchedGetSettings:
+    """Callable ``get_settings`` replacement with cache-control methods."""
+
+    def __init__(
+        self,
+        original_get_settings: _CachedSettings,
+        tls_path: Path,
+        cert_path: Path,
+        key_path: Path,
+    ) -> None:
+        self._original_get_settings = original_get_settings
+        self._tls_path = tls_path
+        self._cert_path = cert_path
+        self._key_path = key_path
+        self._configured_settings: Settings | None = None
+
+    def __call__(self) -> Settings:
+        settings = self._original_get_settings()
+        if settings is not self._configured_settings:
+            settings.ep_api_url = AnyUrl("https://execution-plane-api:8443")
+            settings.s2s_tls_enabled = True
+            settings.s2s_tls_ca_cert_path = str(self._tls_path / "ca.pem")
+            settings.s2s_tls_cert_path = str(self._cert_path)
+            settings.s2s_tls_key_path = str(self._key_path)
+            self._configured_settings = settings
+        return settings
+
+    def cache_clear(self) -> None:
+        self._configured_settings = None
+        self._original_get_settings.cache_clear()
+
+    def cache_info(self) -> object:
+        return self._original_get_settings.cache_info()
+
+
+def start_execution_plane_settings_patch() -> None:
+    """Patch ``get_settings`` without leaking TLS values into the environment."""
+    if _patch_stack:
+        return
+
+    from syntara.core.config.base import get_settings
+    from syntara.core.tls.certs import generate_ca, generate_service_cert
+
+    stack = ExitStack()
+    tls_directory = stack.enter_context(TemporaryDirectory(prefix="syntara-test-tls-"))
+    tls_path = Path(tls_directory)
+    ca_key, ca_cert = generate_ca(tls_path)
+    cert_path, key_path = generate_service_cert(tls_path, ca_key, ca_cert)
+    patched_get_settings = _PatchedGetSettings(
+        original_get_settings=cast("_CachedSettings", get_settings),
+        tls_path=tls_path,
+        cert_path=cert_path,
+        key_path=key_path,
+    )
+    stack.callback(patched_get_settings.cache_clear)
+    stack.enter_context(patch("syntara.core.config.base.get_settings", new=patched_get_settings))
+    _patch_stack.append(stack)
+
+
+def stop_execution_plane_settings_patch() -> None:
+    """Remove the Settings patch and temporary TLS material."""
+    if _patch_stack:
+        _patch_stack.pop().close()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Install the integration-only Execution Plane Settings patch."""
+    start_execution_plane_settings_patch()
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    """Remove the integration-only Execution Plane Settings patch."""
+    stop_execution_plane_settings_patch()
 
 
 @pytest_asyncio.fixture(scope="session")
@@ -79,9 +169,11 @@ async def test_db_template(
 
     # run_seeders also populates users, workflows, groups, etc.  Those must NOT be
     # in the template because tests seed their own per-test data and assume an empty
-    # DB.  Truncate the same tables the old TRUNCATE-based cleanup truncated, leaving
-    # only the four tables that were previously excluded from truncation.
-    preserved = frozenset({"alembic_version", "installation", "runtime_settings", "setting_categories"})
+    # DB. Keep the built-in Execution Plane plugin records as registry configuration
+    # required by script activity integration tests.
+    preserved = frozenset(
+        {"alembic_version", "execution_plane_plugins", "installation", "runtime_settings", "setting_categories"}
+    )
     preparer = test_db_engine.dialect.identifier_preparer
     async with test_db_engine.begin() as conn:
         result = await conn.execute(
@@ -220,14 +312,45 @@ def _reset_opa_cache() -> Generator[None, None, None]:
     clear_authz_cache()
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def _reset_outbox_worker_for_test(
+    test_db_session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[None, None]:
+    """Isolate the audit outbox worker singleton between tests.
+
+    Clears stale tasks (from prior test event loops) and points the singleton's
+    session factories at the current test DB so writes and drain queries hit the
+    same testcontainer database that the test itself uses.
+    """
+    if get_outbox_worker.cache_info().currsize == 0:
+        yield
+        return
+
+    worker = get_outbox_worker()
+    worker._pending.clear()
+    original_write_factory = worker._write_session_factory
+    original_session_factory = worker._session_factory
+    worker._write_session_factory = test_db_session_factory
+    worker._session_factory = test_db_session_factory
+    try:
+        yield
+    finally:
+        worker._write_session_factory = original_write_factory
+        worker._session_factory = original_session_factory
+
+
 @pytest.fixture(autouse=True)
-def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> None:
+def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     """Replace authz evaluator with one that always allows requests.
 
     This is a lightweight fallback for integration tests that don't live
     under ``tests/integration/api/`` (those use the CLI-based mock).
     The ``api`` conftest's ``_mock_evaluator`` fixture overrides this one for
     tests in that directory because pytest uses the most-specific conftest.
+
+    The ``dependency_overrides`` entry is removed on teardown so the mock
+    cannot leak into later tests through route wiring that bypasses the
+    per-test setup.
     """
     from syntara.api.main import app
     from syntara.authz.dependencies import get_authz_evaluator
@@ -250,10 +373,11 @@ def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> None:
         return mock_evaluator
 
     monkeypatch.setattr("syntara.authz.dependencies.get_authz_evaluator", _mock_getter)
-    monkeypatch.setattr("syntara.authz.dependencies.get_authz_evaluator", _mock_getter)
     monkeypatch.setattr("syntara.workflows.executions_router.get_authz_evaluator", _mock_getter)
 
     app.dependency_overrides[get_authz_evaluator] = lambda: mock_evaluator
+    yield
+    app.dependency_overrides.pop(get_authz_evaluator, None)
 
 
 @pytest.fixture

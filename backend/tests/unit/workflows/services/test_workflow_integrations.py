@@ -1,10 +1,7 @@
 """Unit tests for workflow reference validation (extraction + type collection)."""
 
 from typing import Any
-from unittest.mock import AsyncMock, Mock
 from uuid import UUID, uuid4
-
-import pytest
 
 from syntara.workflows.validators.workflow_integrations import (
     _collect_expected_integration_types,
@@ -196,7 +193,7 @@ class TestCollectExpectedIntegrationTypes:
         assert result[UUID(mcp_id)] == "mcp_server"
 
     def test_script_node_ignored(self) -> None:
-        definition = {"nodes": [{"type": "script", "parameters": {"language": "python"}}]}
+        definition = {"nodes": [{"type": "script_python", "parameters": {}}]}
         result = _collect_expected_integration_types(definition)
         assert result == {}
 
@@ -356,62 +353,44 @@ def _webhook_definition(
     }
 
 
-def _session_returning_sa_ids(found: list[UUID]) -> AsyncMock:
-    session = AsyncMock()
-    result = Mock()
-    result.scalars.return_value.all.return_value = found
-    session.execute = AsyncMock(return_value=result)
-    return session
-
-
 class TestSanitizeWebhookServiceAccounts:
     """Import sanitizer strips SA IDs that are not in the target project."""
 
-    @pytest.mark.asyncio
-    async def test_strips_all_foreign_ids(self) -> None:
+    def test_strips_all_foreign_ids(self) -> None:
         foreign = str(uuid4())
         definition = _webhook_definition([foreign])
-        session = _session_returning_sa_ids([])
-        findings = await _sanitize_webhook_service_accounts(session, definition, uuid4())
+        findings = _sanitize_webhook_service_accounts(definition, set())
         assert len(findings) == 1
         assert "service account(s)" in findings[0].message
         assert findings[0].node_id == "snow_trigger"
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []
 
-    @pytest.mark.asyncio
-    async def test_keeps_project_sa_and_drops_foreign(self) -> None:
+    def test_keeps_project_sa_and_drops_foreign(self) -> None:
         project_sa = uuid4()
         foreign = str(uuid4())
         definition = _webhook_definition([foreign, str(project_sa)])
-        session = _session_returning_sa_ids([project_sa])
-        findings = await _sanitize_webhook_service_accounts(session, definition, uuid4())
+        findings = _sanitize_webhook_service_accounts(definition, {project_sa})
         assert len(findings) == 1
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(project_sa)]
 
-    @pytest.mark.asyncio
-    async def test_no_op_when_all_in_project(self) -> None:
+    def test_no_op_when_all_in_project(self) -> None:
         project_sa = uuid4()
         definition = _webhook_definition([str(project_sa)])
-        session = _session_returning_sa_ids([project_sa])
-        findings = await _sanitize_webhook_service_accounts(session, definition, uuid4())
+        findings = _sanitize_webhook_service_accounts(definition, {project_sa})
         assert findings == []
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(project_sa)]
 
-    @pytest.mark.asyncio
-    async def test_keeps_uppercase_uuid_when_sa_in_project(self) -> None:
+    def test_keeps_uppercase_uuid_when_sa_in_project(self) -> None:
         project_sa = uuid4()
         definition = _webhook_definition([str(project_sa).upper()])
-        session = _session_returning_sa_ids([project_sa])
-        findings = await _sanitize_webhook_service_accounts(session, definition, uuid4())
+        findings = _sanitize_webhook_service_accounts(definition, {project_sa})
         assert findings == []
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == [str(project_sa)]
 
-    @pytest.mark.asyncio
-    async def test_eda_trigger_strips_foreign_ids(self) -> None:
+    def test_eda_trigger_strips_foreign_ids(self) -> None:
         foreign = str(uuid4())
         definition = _webhook_definition([foreign], trigger_type="eda_trigger", trigger_id="eda_1")
-        session = _session_returning_sa_ids([])
-        findings = await _sanitize_webhook_service_accounts(session, definition, uuid4())
+        findings = _sanitize_webhook_service_accounts(definition, set())
         assert len(findings) == 1
         assert findings[0].node_id == "eda_1"
         assert definition["triggers"][0]["parameters"]["authorized_service_account_ids"] == []

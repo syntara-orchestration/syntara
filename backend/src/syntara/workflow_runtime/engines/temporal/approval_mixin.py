@@ -280,7 +280,7 @@ class WorkflowApprovalMixin:
             previous_output: dict[str, Any] | None = {"status": "skipped"}
         else:
             try:
-                previous_output = self.resolver.get_namespace(prev_id)
+                previous_output = self._scrub_data(self.resolver.get_namespace(prev_id))
             except KeyError:
                 previous_output = None
         return {

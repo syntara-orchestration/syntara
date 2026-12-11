@@ -44,6 +44,33 @@ function shouldShowFallbackState(
   return !executionId || query.isLoading || !!query.error
 }
 
+/** Load execution REST data, falling back from WebSocket overlay when the stream is stale. */
+function useExecutionDetailQuery(executionId: string | undefined) {
+  const isStreamStale = useExecutionStore((state) => state.isStale)
+
+  const executionQuery = executionsClient.useQuery(
+    'get',
+    '/executions/{execution_id}',
+    {
+      params: {
+        path: { execution_id: executionId ?? '' },
+        query: {
+          include: 'workflow_definition,activities',
+        },
+      },
+      enabled: !!executionId,
+    },
+    { refetchInterval: (query) => executionRefetchInterval(query, isStreamStale) }
+  )
+
+  const executionWithLiveStatus = useExecutionWithLiveStatus(executionQuery.data)
+  const execution = isStreamStale ? executionQuery.data : executionWithLiveStatus
+
+  useExecutionStreaming(executionId, execution)
+
+  return { executionQuery, execution }
+}
+
 /** Reset execution store only when the execution ID actually changes. */
 function useResetOnExecutionChange(executionId: string | undefined) {
   const { reset } = useExecutionStore.getState()
@@ -101,24 +128,7 @@ export default function ExecutionDetail() {
 
   useResetOnExecutionChange(executionId)
 
-  const executionQuery = executionsClient.useQuery(
-    'get',
-    '/executions/{execution_id}',
-    {
-      params: {
-        path: { execution_id: executionId ?? '' },
-        query: {
-          include: 'workflow_definition,activities',
-        },
-      },
-      enabled: !!executionId,
-    },
-    { refetchInterval: executionRefetchInterval }
-  )
-
-  const execution = useExecutionWithLiveStatus(executionQuery.data)
-
-  useExecutionStreaming(executionId, execution)
+  const { executionQuery, execution } = useExecutionDetailQuery(executionId)
 
   const historyCardOpen = useMemo(() => {
     const params = new URLSearchParams(searchParams)

@@ -30,6 +30,8 @@ from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion
 from tests.helpers.workflow import create_minimal_workflow_definition
 
+pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
+
 
 @pytest.fixture
 async def seeded_db(test_db_session: AsyncSession) -> AsyncSession:
@@ -395,7 +397,7 @@ async def test_delete_project_hard_deletes_executions(seeded_db: AsyncSession, t
     wf_version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name="test-cascade"),
         created_by=user_id,
         labels={},
@@ -444,7 +446,7 @@ async def test_delete_project_blocked_by_active_executions(seeded_db: AsyncSessi
     wf_version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name="test-guard"),
         created_by=user_id,
         labels={},
@@ -646,7 +648,7 @@ async def test_delete_project_hard_deletes_approval_requests(seeded_db: AsyncSes
     wf_version = WorkflowVersion(
         workflow_id=workflow.id,
         version=1,
-        schema_version="2.0.0",
+        schema_version="2.1.0",
         workflow_definition=create_minimal_workflow_definition(name="test-cascade"),
         created_by=user_id,
         labels={},

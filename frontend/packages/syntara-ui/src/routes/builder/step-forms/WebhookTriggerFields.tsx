@@ -13,7 +13,7 @@ import { useWebhookUrl } from './useWebhookUrl'
 import { WebhookPathField } from './WebhookPathField'
 import { WebhookUrlPreview } from './WebhookUrlPreview'
 
-export function WebhookFields() {
+export function WebhookFields({ projectId }: Readonly<{ projectId?: string }>) {
   const fullWebhookUrl = useWebhookUrl(WEBHOOK_BASE_URL)
 
   return (
@@ -57,13 +57,14 @@ export function WebhookFields() {
           labelHelp={
             <FieldHelpPopover
               headerContent="Authorized service accounts"
-              helpText="Select the service accounts that are allowed to invoke this webhook trigger endpoint. Callers must authenticate with a Bearer token from one of these service accounts."
+              helpText="Select the service accounts that are allowed to invoke this webhook trigger endpoint. Callers must authenticate with a Bearer token from one of these service accounts. Required before activation; drafts may be saved without a selection."
             />
           }
         >
           {({ field }) => (
             <ServiceAccountSelect
               id="webhook-authorized-service-accounts"
+              projectId={projectId}
               selectedIds={(field.value ?? []) as string[]}
               onChange={field.onChange}
             />

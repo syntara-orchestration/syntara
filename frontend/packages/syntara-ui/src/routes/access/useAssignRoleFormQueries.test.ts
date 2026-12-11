@@ -13,11 +13,12 @@ import { useSelectableProjects } from './useAllProjects'
 import { useAlreadyAssignedRoles } from './useAlreadyAssignedRoles'
 import { useAssignRoleFormQueries } from './useAssignRoleFormQueries'
 
-vi.mock('./accessClient', () => ({
-  accessClient: {
+vi.mock('./accessClient', () => {
+  const client = {
     useQuery: vi.fn(),
-  },
-}))
+  }
+  return { accessClient: client }
+})
 
 vi.mock('./useAllProjects', () => ({
   useSelectableProjects: vi.fn(),

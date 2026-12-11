@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12, <3.15"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -971,6 +971,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/bf/89/780e11f9588d9e7128a3f87788354c7946a9cbb1401ad38a48c4db9a4f07/execnet-2.1.2.tar.gz", hash = "sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd", size = 166622, upload-time = "2025-11-12T09:56:37.75Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ab/84/02fc1827e8cdded4aa65baef11296a9bbe595c474f0d6d758af082d849fd/execnet-2.1.2-py3-none-any.whl", hash = "sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec", size = 40708, upload-time = "2025-11-12T09:56:36.333Z" },
+]
+
+[[package]]
+name = "execution-plane-client"
+version = "0.1.32"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6c/01/95984a97cef5de64207fe1a0a5df687679e0b4947b116ecc3fa906e1c42e/execution_plane_client-0.1.32.tar.gz", hash = "sha256:a32f2cdf530879f298b8e04d024c8240aaa14a284b45e83744d998d95ddc609f", size = 21600, upload-time = "2026-12-03T07:23:17.321Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7a/cf/ef4839844407fdb5e72969828e6ec402782e348a931478052c0715e58ac2/execution_plane_client-0.1.32-py3-none-any.whl", hash = "sha256:bb96c510edd676134c12f8f2af293924f74062a546d226a9749790fac6409f1d", size = 34165, upload-time = "2026-12-03T07:23:16.384Z" },
 ]
 
 [[package]]
@@ -4335,6 +4347,7 @@ dependencies = [
     { name = "boto3" },
     { name = "cachetools" },
     { name = "cryptography" },
+    { name = "execution-plane-client" },
     { name = "fastapi" },
     { name = "filelock" },
     { name = "httpx" },
@@ -4442,6 +4455,7 @@ requires-dist = [
     { name = "boto3-stubs", extras = ["s3"], marker = "extra == 'dev'", specifier = ">=1.35.0" },
     { name = "cachetools", specifier = ">=5.0" },
     { name = "cryptography", specifier = ">=48.0.1" },
+    { name = "execution-plane-client", specifier = ">=0.1.32,<0.2.0" },
     { name = "fastapi", specifier = ">=0.135.0" },
     { name = "fastmcp", marker = "extra == 'dev'", specifier = ">=3.2.0,<4.0.0" },
     { name = "filelock", specifier = ">=4.2.1" },
@@ -4533,7 +4547,7 @@ dev = [
 
 [[package]]
 name = "syntara-api-client"
-version = "1.4.0"
+version = "1.6.0"
 source = { editable = "src/api_client" }
 dependencies = [
     { name = "attrs" },
