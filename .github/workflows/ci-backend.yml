@@ -334,6 +334,7 @@ jobs:
         working-directory: backend
         env:
           OPENAPI_PR_LABELS: ${{ steps.pr-labels.outputs.labels }}
+          OPENAPI_BASE_REF: ${{ env.OPENAPI_BASE_REF }}
 
       - name: Install oasdiff
         if: github.event_name == 'merge_group'

@@ -929,7 +929,7 @@ check-orphans: ## Check for unimported Python modules
 
 
 .PHONY: check-openapi-breaking
-check-openapi-breaking: ## Check OpenAPI spec for breaking changes against devel branch
+check-openapi-breaking: ## Check OpenAPI spec for breaking changes against OPENAPI_BASE_REF
 	@echo "Checking OpenAPI spec for breaking changes..."
 	@if ! command -v oasdiff &> /dev/null; then \
 		echo "Installing oasdiff..."; \
@@ -973,11 +973,18 @@ check-openapi-breaking: ## Check OpenAPI spec for breaking changes against devel
 .PHONY: check-openapi-breaking-pre-commit
 check-openapi-breaking-pre-commit: ## Pre-commit: breaking changes when openapi.yaml changed vs base ref
 	@BASE_REF=""; \
-	if git rev-parse --verify $(OPENAPI_BASE_REF) >/dev/null 2>&1; then \
-		BASE_REF="$(OPENAPI_BASE_REF)"; \
-	elif git rev-parse --verify origin/$(OPENAPI_BASE_REF) >/dev/null 2>&1; then \
-		BASE_REF="origin/$(OPENAPI_BASE_REF)"; \
-	fi; \
+	case "$(OPENAPI_BASE_REF)" in \
+	origin/*|refs/*) \
+		if git rev-parse --verify "$(OPENAPI_BASE_REF)" >/dev/null 2>&1; then \
+			BASE_REF="$(OPENAPI_BASE_REF)"; \
+		fi ;; \
+	*) \
+		if git rev-parse --verify "origin/$(OPENAPI_BASE_REF)" >/dev/null 2>&1; then \
+			BASE_REF="origin/$(OPENAPI_BASE_REF)"; \
+		elif git rev-parse --verify "$(OPENAPI_BASE_REF)" >/dev/null 2>&1; then \
+			BASE_REF="$(OPENAPI_BASE_REF)"; \
+		fi ;; \
+	esac; \
 	if [ -n "$$BASE_REF" ] && git diff --quiet "$$BASE_REF" -- $(OPENAPI_SPEC) $(OPENAPI_PUBLIC_SPEC) 2>/dev/null; then \
 		echo "OpenAPI spec unchanged vs $$BASE_REF, skipping breaking changes check"; \
 		exit 0; \
