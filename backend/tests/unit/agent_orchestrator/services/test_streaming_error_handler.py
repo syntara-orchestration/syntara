@@ -10,7 +10,12 @@ from uuid import uuid4
 
 import pytest
 
-from syntara.agent_orchestrator.exceptions import AgentTimeoutError, ToolDiscoveryError, ToolSelectionUnavailableError
+from syntara.agent_orchestrator.exceptions import (
+    AgentTimeoutError,
+    StructuredOutputValidationError,
+    ToolDiscoveryError,
+    ToolSelectionUnavailableError,
+)
 from syntara.agent_orchestrator.services.error_handler import (
     ERROR_TYPE_BASE_URI,
     classify_streaming_error,
@@ -83,8 +88,15 @@ pytestmark = pytest.mark.unit
             "TOOL_SELECTION_UNAVAILABLE",
             False,
         ),
+        # LangGraph checkpoint msgpack failures (not generic serialization errors)
+        (
+            TypeError("Type is not msgpack serializable: ToolMessage"),
+            "TOOL_RESULT_SERIALIZATION_FAILED",
+            False,
+        ),
         # Unknown errors
         (ValueError("Invalid input format"), "UNKNOWN_ERROR", False),
+        (Exception("Object is not serializable to JSON"), "UNKNOWN_ERROR", False),
         (Exception("Something went wrong"), "UNKNOWN_ERROR", False),
         (Exception(""), "UNKNOWN_ERROR", False),
         # A 4xx status is not a server error
@@ -115,7 +127,9 @@ pytestmark = pytest.mark.unit
         "tool_discovery_zero_provision",
         "tool_discovery_zero_match",
         "tool_selection_unavailable",
+        "tool_result_msgpack_serialization",
         "unknown_value_error",
+        "unknown_non_msgpack_serializable",
         "unknown_generic",
         "unknown_empty",
         "unknown_4xx",
@@ -214,6 +228,18 @@ def test_tool_discovery_not_misclassified_as_llm_network_error() -> None:
     assert "could not be discovered" in (error.detail or "")
 
 
+def test_structured_output_validation_classified_by_type() -> None:
+    """StructuredOutputValidationError gets a typed friendly detail, not the generic streaming fallback."""
+    exception = StructuredOutputValidationError(invocation_id=str(uuid4()))
+    error = classify_streaming_error(exception, uuid4())
+
+    assert error.code == "STRUCTURED_OUTPUT_VALIDATION_FAILED"
+    assert error.retryable is True
+    assert error.title == "Structured Output Validation Failed"
+    assert "did not match the response schema" in (error.detail or "")
+    assert error.code != "UNKNOWN_ERROR"
+
+
 def test_tool_selection_not_default_llm_streaming_error() -> None:
     """ToolSelectionUnavailableError must not fall through to UNKNOWN_ERROR / LLM Streaming Error."""
     exception = ToolSelectionUnavailableError(
@@ -274,6 +300,26 @@ def test_agent_timeout_takes_precedence_over_builtin_timeout() -> None:
     # Must be AGENT_TIMEOUT not STREAM_TIMEOUT
     assert error.code == "AGENT_TIMEOUT"
     assert error.retryable is False
+
+
+def test_tool_result_serialization_failure_not_generic_llm_error() -> None:
+    """Tool-result serialization failures must surface distinctly.
+
+    A LangGraph checkpoint TypeError for a non-msgpack-serializable ToolMessage
+    must surface as an actionable tool-result serialization category, not fall
+    through to the generic UNKNOWN_ERROR / "LLM Streaming Error" bucket.
+    """
+    invocation_id = uuid4()
+    exception = TypeError("Type is not msgpack serializable: ToolMessage")
+    error = classify_streaming_error(exception, invocation_id)
+
+    assert error.code == "TOOL_RESULT_SERIALIZATION_FAILED"
+    assert error.retryable is False
+    assert error.title == "Tool Result Serialization Failed"
+    assert error.type == f"{ERROR_TYPE_BASE_URI}/tool-result-serialization-error"
+    assert error.instance == f"/invocations/{invocation_id}"
+    assert error.code != "UNKNOWN_ERROR"
+    assert "could not be serialized" in (error.detail or "")
 
 
 def test_multiple_invocations_independent() -> None:

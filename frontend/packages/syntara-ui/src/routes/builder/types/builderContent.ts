@@ -11,4 +11,6 @@ export type BuilderContentProps = Readonly<{
   pendingCopyNavigation?: boolean
   copyNavigationExecutionId?: string | null
   initialViewVersion?: number | null
+  /** When set, opens the matching step after the workflow canvas loads. */
+  routeStepId?: string
 }>
