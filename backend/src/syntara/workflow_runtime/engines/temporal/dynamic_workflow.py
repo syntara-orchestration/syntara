@@ -113,19 +113,12 @@ def _use_full_workflow_definition_validation() -> bool:
 # with an iteration-specific Temporal activity ID.
 LOOP_WAIT_COMPLETION_ACTIVITY_ID_PATCH = "loop-wait-completion-activity-id"
 
-# Snapshot process-wide configuration at worker import time. Calling
-# get_settings() from workflow code would perform configuration I/O during a
-# deterministic workflow replay.
-_EXECUTION_PLANE_SUPPORTED_NODE_TYPES = execution_plane_supported_node_types()
 # AAP workflow nodes moved from the in-process executor to the Execution
 # Plane. Histories from before the switch must keep scheduling the legacy
 # in-process activity, so every dispatch decision for that node type is
 # gated on the patch ID below.
 AAP_WORKFLOW_EP_DISPATCH_PATCH = "aap-workflow-ep-dispatch"
-_SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0.0", "2.1.0"})
-_SPLIT_SCRIPT_NODE_TYPE_NAMES = frozenset({"script_python", "script_bash"})
 _SCRIPT_NODE_TYPES = frozenset({NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH})
-_FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH = "full-workflow-definition-validation"
 
 
 def _use_aap_workflow_ep_dispatch() -> bool:
@@ -149,13 +142,6 @@ def _ep_supported_node_type(node_type: str) -> bool:
         # The only gated type: pre-patch histories keep the in-process activity.
         return _use_aap_workflow_ep_dispatch()
     return node_type in _EXECUTION_PLANE_SUPPORTED_NODE_TYPES
-
-
-def _use_full_workflow_definition_validation() -> bool:
-    """Return True for new executions and False during pre-patch replay."""
-    if not workflow.in_workflow():
-        return True
-    return workflow.patched(_FULL_WORKFLOW_DEFINITION_VALIDATION_PATCH)
 
 
 # Version marker for scrubbing echoed credentials out of agent prompts before dispatch.

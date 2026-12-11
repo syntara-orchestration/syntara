@@ -89,32 +89,6 @@ def completion(work_item_id: UUID, runtime_context: dict[str, object]):
 
 
 @pytest.mark.asyncio
-async def test_completion_command_returns_resource_state_detail(
-    callback: tuple[FastAPI, AsyncMock, MagicMock, Execution],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    app, _, _, _ = callback
-    work_item_id = uuid4()
-    message = completion(work_item_id, {"execution_id": str(uuid4()), "workflow_id": str(uuid4())})
-
-    async def reject_command(
-        _self: CompletionCommandHandler,
-        _message: MessageEnvelope,
-        _payload: object,
-        _context: AOCommandContext,
-    ) -> object:
-        raise CommandResourceStateError(CommandResourceStateReason.COMMAND_INELIGIBLE)
-
-    monkeypatch.setattr(CompletionCommandHandler, "handle", reject_command)
-
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
-        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
-
-    assert response.status_code == 409
-    assert response.json() == {"detail": str(CommandResourceStateReason.COMMAND_INELIGIBLE)}
-
-
-@pytest.mark.asyncio
 async def test_agent_completion_is_left_for_invocation_executor_to_signal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

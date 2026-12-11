@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 import uuid
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import structlog
 from execution_plane_client.commands.work import WorkExecute, WorkloadInvocation
+from execution_plane_client.models.work_item import WorkItemStatus
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from sqlmodel import col, select
