@@ -4480,7 +4480,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.6.0,<1.19" },
     { name = "nh3", specifier = ">=0.2.21" },
     { name = "openapi-python-client", marker = "extra == 'dev'", specifier = ">=0.28.3,<0.29.0" },
-    { name = "opentelemetry-api", specifier = ">=1.39.1" },
+    { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.39.1" },
     { name = "opentelemetry-sdk", specifier = ">=1.39.1" },
     { name = "orchestrator-cli", marker = "extra == 'dev'", editable = "src/cli" },
