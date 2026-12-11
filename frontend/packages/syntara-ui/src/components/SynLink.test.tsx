@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { SynLink } from './SynLink'
@@ -42,5 +43,21 @@ describe('SynLink', () => {
   it('has no accessibility violations', async () => {
     const { container } = render(<SynLink to="/path">Accessible link</SynLink>)
     expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('invokes custom onClick on modified navigation clicks', async () => {
+    const user = userEvent.setup()
+    const onClick = vi.fn()
+    render(
+      <SynLink to="/path" onClick={onClick}>
+        Link
+      </SynLink>
+    )
+
+    await user.keyboard('{Control>}')
+    await user.click(screen.getByRole('link', { name: 'Link' }))
+    await user.keyboard('{/Control}')
+
+    expect(onClick).toHaveBeenCalledTimes(1)
   })
 })

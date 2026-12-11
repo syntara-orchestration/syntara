@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useResizablePanels } from './useResizablePanels'
+import { getResizablePanelPairBounds, useResizablePanels } from './useResizablePanels'
 
 function mockContainer(width: number) {
   const el = document.createElement('div')
@@ -18,6 +18,13 @@ function mockContainer(width: number) {
   })
   return el
 }
+
+describe('getResizablePanelPairBounds', () => {
+  it('caps the max width to the movable pair total minus the minimum neighbor width', () => {
+    expect(getResizablePanelPairBounds(33.3, 33.3)).toEqual({ min: 15, max: 52 })
+    expect(getResizablePanelPairBounds(33.3, 66.7)).toEqual({ min: 15, max: 85 })
+  })
+})
 
 describe('useResizablePanels', () => {
   beforeEach(() => {
@@ -115,6 +122,22 @@ describe('useResizablePanels', () => {
       })
 
       expect(result.current.widths).toEqual([33.3, 33.3, 33.4])
+    })
+  })
+
+  describe('resetToDefaults', () => {
+    it('restores defaults and clears saved widths', () => {
+      localStorage.setItem('syntara-panel-sizes-wf-1-node-1', JSON.stringify([20, 40, 40]))
+      const { result } = renderHook(() => useResizablePanels({ panelCount: 3, workflowId: 'wf-1', nodeId: 'node-1' }))
+
+      expect(result.current.widths).toEqual([20, 40, 40])
+
+      act(() => {
+        result.current.resetToDefaults()
+      })
+
+      expect(result.current.widths).toEqual([33.3, 33.3, 33.4])
+      expect(localStorage.getItem('syntara-panel-sizes-wf-1-node-1')).toBeNull()
     })
   })
 
