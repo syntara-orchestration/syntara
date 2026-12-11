@@ -67,7 +67,7 @@ describe('registerActionStep', () => {
     registerActionStep()
 
     const registration = StepRegistry.get(RegistryStepId.ACTION)
-    expect(registration?.subtypes).toHaveLength(3)
+    expect(registration?.subtypes).toHaveLength(4)
 
     const pythonSubtype = registration?.subtypes?.find((s) => s.id === RegistryStepId.ACTION_SCRIPT_PYTHON)
     expect(pythonSubtype).toBeDefined()

@@ -38,7 +38,7 @@ function TestWrapper({
 
 describe('SubWorkflowSimpleOutputFields', () => {
   beforeEach(() => {
-    mockWorkflowState.currentWorkflow.workflow.activities = [{ id: 'deploy', name: 'Deploy', type: 'script' }]
+    mockWorkflowState.currentWorkflow.workflow.activities = [{ id: 'deploy', name: 'Deploy', type: 'script_python' }]
     mockWorkflowState.edges = [{ source: 'trigger-0', target: 'deploy' }]
   })
 
@@ -157,8 +157,8 @@ describe('SubWorkflowSimpleOutputFields', () => {
   it('warns when a required output maps to a conditionally run step', () => {
     mockWorkflowState.currentWorkflow.workflow.activities = [
       { id: 'condition', name: 'Check condition', type: 'condition' },
-      { id: 'deploy', name: 'Deploy', type: 'script' },
-      { id: 'skip', name: 'Skip deploy', type: 'script' },
+      { id: 'deploy', name: 'Deploy', type: 'script_python' },
+      { id: 'skip', name: 'Skip deploy', type: 'script_python' },
     ]
     mockWorkflowState.edges = [
       { source: 'trigger-0', target: 'condition' },
@@ -180,7 +180,7 @@ describe('SubWorkflowSimpleOutputFields', () => {
   it('warns when an unconnected condition branch can skip a required source step', () => {
     mockWorkflowState.currentWorkflow.workflow.activities = [
       { id: 'condition', name: 'Check condition', type: 'condition' },
-      { id: 'deploy', name: 'Deploy', type: 'script' },
+      { id: 'deploy', name: 'Deploy', type: 'script_python' },
     ]
     mockWorkflowState.edges = [
       { source: 'trigger-0', target: 'condition' },

@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../useEmbeddableWorkflows', () => ({ useEmbeddableWorkflows: vi.fn() }))
 vi.mock('../useEmbedWorkflow', () => ({ useEmbedWorkflow: () => ({ insertEmbeddedGraph: mocks.insertEmbeddedGraph }) }))
-vi.mock('../../../providers/alerts', () => ({
+vi.mock('../../../providers/alerts/AlertContext', () => ({
   useAlerts: () => ({ showSuccess: mocks.showSuccess, showError: mocks.showError }),
 }))
 vi.mock('../../../client', () => ({ workflowFetchClient: { GET: mocks.get } }))

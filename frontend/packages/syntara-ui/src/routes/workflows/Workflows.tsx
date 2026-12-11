@@ -32,6 +32,7 @@ import { useWorkflowPermissions } from './useWorkflowPermissions'
 import { useWorkflowProjectControls } from './useWorkflowProjectControls'
 import { useWorkflowsPageToolbar } from './useWorkflowsPageToolbar'
 import { useWorkflowsQuery } from './useWorkflowsQuery'
+import { useVisibleUsedByCounts } from './useWorkflowUsedBy'
 import { WorkflowDialogs } from './WorkflowDialogs'
 import { transformIsEnabledFilter, workflowFilterDefinitions } from './workflowFilterDefinitions'
 import type { WorkflowRowActionCallbacks } from './workflowRowActions'
@@ -274,6 +275,7 @@ export default function Workflows() {
         <SynPageBody>
           <SynListPanel>
             <WorkflowsListView
+              usedByCountsById={useVisibleUsedByCounts(sortedWorkflows)}
               isPending={workflowsQuery.isLoading}
               error={workflowsQuery.error}
               onRetry={() => detachPromise(workflowsQuery.refetch())}

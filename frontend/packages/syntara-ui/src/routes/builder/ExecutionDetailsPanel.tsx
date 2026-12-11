@@ -1,5 +1,5 @@
 import type { ExecutionsAPI } from '@syntara/contracts'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { executionsClient } from '../../client'
 import { useQueryState } from '../../components/states/useQueryState'
@@ -20,7 +20,7 @@ import { LoadingErrorState, type ViewMode } from './ExecutionDetailsPanelHeader'
 import { SinglePanelLayout, ThreePanelLayout } from './ExecutionDetailsPanelLayouts'
 import { useSelectedActivity } from './hooks/useSelectedActivity'
 import { useActivityFilters } from './useActivityFilters'
-import { useActivityNameMap, type WorkflowDefShape } from './useActivityNameMap'
+import { isTriggerActivityType, useActivityNameMap, type WorkflowDefShape } from './useActivityNameMap'
 
 export type { WorkflowDefShape } from './useActivityNameMap'
 
@@ -97,13 +97,18 @@ export function ExecutionDetailsPanel({
 
   const { nameMap, activityOrder } = useActivityNameMap(workflowDefinition, activityStates)
 
+  const executableActivityOrder = useMemo(
+    () => activityOrder.filter((item) => !isTriggerActivityType(item.type)),
+    [activityOrder]
+  )
+
   const { filters, filteredActivityOrder, handleFilterChange, hasActiveFilters } = useActivityFilters(
-    activityOrder,
+    executableActivityOrder,
     activityStates
   )
 
-  const hasFilteredOutActivities = hasActiveFilters && activityOrder.length > 0
-  const showFilters = activityOrder.length > 0 || hasActiveFilters
+  const hasFilteredOutActivities = hasActiveFilters && executableActivityOrder.length > 0
+  const showFilters = executableActivityOrder.length > 0 || hasActiveFilters
 
   const { effectiveKey, displayStepName, selectedNodeState, selectedNodeType, handleRowClick } = useSelectedActivity({
     selectedNodeId,
