@@ -1,4 +1,4 @@
-FROM registry.access.redhat.com/ubi9/python-312:9.5@sha256:306e4320c559d67c60874e3bb85c9f84afc84b66c350b3d4afe0abd65201d6e6
+FROM registry.access.redhat.com/ubi9/python-312:9.9-1797002429@sha256:9c7e6a5e42dd72a44fd29b143323507c53384488ec320d6414fefef4deb01b9c
 
 # Switch to root to install dependencies
 USER root
