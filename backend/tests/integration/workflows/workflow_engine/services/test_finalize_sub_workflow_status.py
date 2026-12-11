@@ -234,7 +234,7 @@ async def test_subworkflow_timeout_reason_persists_to_activity_history(
     test_user: User,
     test_project_id: UUID,
 ) -> None:
-    """The activity-sync failure path preserves timeout detail in the node history row."""
+    """A legacy Temporal child-workflow timeout detail persists in node history."""
     exec_id = await _create_execution_with_activities(
         test_db_session,
         created_by=test_user.id,

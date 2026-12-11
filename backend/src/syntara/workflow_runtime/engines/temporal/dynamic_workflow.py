@@ -91,6 +91,8 @@ from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
 _SUBWORKFLOW_ITERATION_IDS_PATCH = "subworkflow-iteration-unique-ids"
 _SUBWORKFLOW_COMPLETED_WITH_ERRORS_PATCH = "subworkflow-completed-with-errors-success"
 _PENDING_NODE_CANCELLATION_PATCH = "workflow-cancel-pending-node-tasks"
+_SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH = "subworkflow-node-execution-timeout"
+_SUBWORKFLOW_EXECUTION_TIMEOUT_REMOVED_PATCH = "subworkflow-node-execution-timeout-removed"
 _DETACHED_NODES_RESULT_PATCH = "workflow-result-detached-nodes"
 
 # Trigger types allowed for dynamic dispatch via Temporal activities.
@@ -2597,7 +2599,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             )
 
         if node_type == NodeType.SUB_WORKFLOW:
-            return await self._execute_sub_workflow_node(node, resolved_parameters)
+            return await self._execute_sub_workflow_node(node, resolved_parameters, timeout_seconds)
 
         message = f"Unknown executor type: {node_type}"
         raise ApplicationError(message, type="ConfigError", non_retryable=True)
@@ -2658,6 +2660,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         self,
         node: ActivityNode,
         resolved_parameters: dict[str, Any],
+        timeout_seconds: int | None = None,
     ) -> dict[str, Any]:
         """Execute a sub-workflow node via Reference Mode.
 
@@ -2704,6 +2707,20 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             ),
         )
 
+        child_workflow_options: dict[str, Any] = {
+            "id": setup_result["temporal_workflow_id"],
+            "task_queue": setup_result["task_queue"],
+            "parent_close_policy": ParentClosePolicy.REQUEST_CANCEL,
+        }
+        if timeout_seconds is not None:
+            # Preserve the child-start command for histories that recorded the
+            # original timeout patch, while disabling node-level timeouts for
+            # newly started histories. Both markers stay in Temporal replay order.
+            legacy_timeout_enabled = workflow.patched(_SUBWORKFLOW_EXECUTION_TIMEOUT_PATCH)
+            timeout_removal_enabled = workflow.patched(_SUBWORKFLOW_EXECUTION_TIMEOUT_REMOVED_PATCH)
+            if legacy_timeout_enabled and not timeout_removal_enabled:
+                child_workflow_options["execution_timeout"] = timedelta(seconds=timeout_seconds)
+
         try:
             child_result = await workflow.execute_child_workflow(
                 "orchestrator_workflow",
@@ -2718,9 +2735,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                     None,
                     setup_result["workflow_metadata"],
                 ],
-                id=setup_result["temporal_workflow_id"],
-                task_queue=setup_result["task_queue"],
-                parent_close_policy=ParentClosePolicy.REQUEST_CANCEL,
+                **child_workflow_options,
             )
         except ChildWorkflowError as exc:
             err_status, reason = self._classify_child_workflow_failure(exc)
