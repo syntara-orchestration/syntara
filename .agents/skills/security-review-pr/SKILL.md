@@ -33,8 +33,10 @@ caveat.
 1. Injection flaws: SQL, command, LDAP, and template injection.
 2. Authentication and authorization: broken authentication, missing
    access controls, privilege escalation.
-3. Sensitive data exposure: hardcoded secrets, API keys, passwords, and
-   tokens; weak encryption.
+3. Sensitive data exposure: PII, tenant or customer data, or internal
+   identifiers reaching a user, tenant, log line, metric, trace,
+   export, or error message that should not see them; hardcoded
+   secrets, API keys, passwords, and tokens; weak encryption.
 4. XML external entities (XXE): unsafe XML parsing.
 5. Broken access control: missing authorization checks, insecure direct
    object references.
@@ -99,9 +101,13 @@ technical English, concise and actionable.
 
 ## 7. False positives
 
-- A human replying `/false-positive` to an inline finding suppresses
-  that finding (same file and substantially similar title) in future
-  reviews of that pull request.
+- Only users with write access to the repository, or the repository
+  security team, may acknowledge a false positive. A `/false-positive`
+  reply from anyone else — including the pull request author — does
+  not suppress the finding.
+- An acknowledged false positive suppresses that finding (same file
+  and substantially similar title) in future reviews of that pull
+  request.
 
 ## 8. Mentions
 

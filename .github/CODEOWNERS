@@ -66,6 +66,11 @@
 # Privileged in-place breaking-change override — who may apply the label.
 /.github/workflows/breaking-change-label-guard.yml @syntara-orchestration/syntara-leads @syntara-orchestration/syntara-ci-stability
 /.github/AI_AGENT_POLICY.md @syntara-orchestration/syntara-leads
+# The security-review skill and its suppression rules are security
+# controls: they decide what the automated security gate reports, so
+# they are leads-reviewed rather than product-team reviewed.
+/.agents/skills/security-review-pr/ @syntara-orchestration/syntara-leads
+/.claude/skills/security-review-pr @syntara-orchestration/syntara-leads
 /GOVERNANCE.md @syntara-orchestration/syntara-leads
 /LICENSE @syntara-orchestration/syntara-leads
 /backend/LICENSE @syntara-orchestration/syntara-leads
