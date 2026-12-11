@@ -227,6 +227,13 @@ can be opened to see each disabled step type and its permission message. Every e
 when no project is selected or the request fails. Adding, duplicating and pasting blocked types on
 the canvas are refused the same way (`stepTypeCanvasGuards.ts`).
 
+The palette and canvas use `blocked_by.is_project_scoped` from `GET /step_types`
+to decide whether a denial message includes “in this project.” When a message
+covers multiple blocked types, every type must have the flag set to `true`.
+When the API denies an import as a new workflow, the UI uses the top-level
+`is_project_scoped` flag from the 403 response. A `false` or absent flag gives
+the general denial message.
+
 ## Cache Behavior
 
 - `staleTime: Infinity` on all `useCanI` queries — permissions are fetched once per session.
