@@ -324,6 +324,51 @@ describe('AAPStepForm', () => {
     })
   })
 
+  it('re-resolves job_template_id after editing the template name in expression mode', async () => {
+    const mockSelectJobTemplate = vi.fn()
+    mockUseAAPBrowser.mockReturnValue({
+      ...createMockAAPBrowser(defaultTemplateDetail),
+      selectJobTemplate: mockSelectJobTemplate,
+    })
+
+    const user = userEvent.setup()
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          name: 'Test Step',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          job_template_id: 10,
+        }}
+      />
+    )
+
+    await user.click(screen.getByRole('switch', { name: 'Use input variables' }))
+
+    const templateExpr = screen.getByPlaceholderText('template name or drag expression')
+    await user.clear(templateExpr)
+    await user.type(templateExpr, 'Backup DB')
+
+    await user.click(screen.getByRole('switch', { name: 'Use input variables' }))
+
+    await waitFor(() => {
+      expect(mockSelectJobTemplate).toHaveBeenCalledWith(11)
+    })
+
+    await submitForm()
+
+    await waitFor(() => {
+      expect(mockOnSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          job_template_name: 'Backup DB',
+          job_template_id: 11,
+        })
+      )
+    })
+  })
+
   it('passes projectId to CredentialSelector', async () => {
     const user = userEvent.setup()
     const useAllCredentialsMock = vi.mocked(useAllCredentials)
