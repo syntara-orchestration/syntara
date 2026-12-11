@@ -11,7 +11,7 @@ import { getErrorMessage } from '../../../utils/apiErrors'
 import { formatDateTime } from '../../../utils/dateUtils'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction } from '../builderReducer'
-import { resolveResponderEligibility } from '../step-forms/responderEligibilityQueries'
+import { resolveResponderEligibilityForActivities } from '../step-forms/responderEligibilityQueries'
 import { DEFAULT_MAX_WAIT_SECONDS, fetchMaxWaitDuration } from '../step-forms/useMaxWaitDuration'
 import {
   countBlockingValidationErrors,
@@ -191,7 +191,11 @@ export function useBuilderToolbarHandlers({
 
       // Check all other validation rules (dangling nodes, invalid connections, etc.)
       const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
-      const responderEligibility = await resolveResponderEligibility(queryClient, responderEligibilityProjectId)
+      const responderEligibility = await resolveResponderEligibilityForActivities(
+        queryClient,
+        responderEligibilityProjectId,
+        activities
+      )
       const validationResult = validateWorkflow(activities, edges, {
         triggers,
         systemContinueOnFailure: defaults?.continueOnFailure ?? false,

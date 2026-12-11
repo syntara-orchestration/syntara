@@ -1,3 +1,4 @@
+import { ActivityTypeEnum } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
@@ -50,6 +51,34 @@ vi.mock('./utils/validation/validateWorkflow', () => ({
 
 vi.mock('./step-forms/responderEligibilityQueries', () => ({
   resolveResponderEligibility: (...args: unknown[]) => mockResolveResponderEligibility(...args),
+  resolveResponderEligibilityForActivities: (...args: unknown[]) => {
+    const activities = args[2]
+    const hasResponders =
+      Array.isArray(activities) &&
+      activities.some((activity: unknown) => {
+        if (
+          typeof activity !== 'object' ||
+          activity === null ||
+          Array.isArray(activity) ||
+          !('parameters' in activity)
+        ) {
+          return false
+        }
+        const parameters = activity.parameters
+        return (
+          typeof parameters === 'object' &&
+          parameters !== null &&
+          !Array.isArray(parameters) &&
+          (('responder_users' in parameters &&
+            Array.isArray(parameters.responder_users) &&
+            parameters.responder_users.length > 0) ||
+            ('responder_groups' in parameters &&
+              Array.isArray(parameters.responder_groups) &&
+              parameters.responder_groups.length > 0))
+        )
+      })
+    return args[1] && hasResponders ? mockResolveResponderEligibility(...args) : undefined
+  },
 }))
 
 vi.mock('./utils/validation/rules/validateMinimumWorkflow', () => ({
@@ -150,7 +179,23 @@ describe('useWorkflowVerification', () => {
   })
 
   it('waits for responder lookups before validating and blocks on the resolved frontend issue', async () => {
-    mockGetState.mockReturnValue(workflowState)
+    const formPromptWorkflowState = {
+      ...workflowState,
+      currentWorkflow: {
+        ...workflowState.currentWorkflow,
+        workflow: {
+          activities: [
+            {
+              type: ActivityTypeEnum.FORM_PROMPT,
+              id: 'form-1',
+              name: 'Survey',
+              parameters: { responder_users: ['existing-user'], responder_groups: [] },
+            },
+          ],
+        },
+      },
+    }
+    mockGetState.mockReturnValue(formPromptWorkflowState)
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
     mockPost.mockResolvedValue({
       data: { is_valid: true, findings: [] },
@@ -194,8 +239,8 @@ describe('useWorkflowVerification', () => {
     await waitFor(() => expect(mockPost).toHaveBeenCalledOnce())
 
     expect(mockValidateWorkflow).toHaveBeenCalledWith(
-      workflowState.currentWorkflow.workflow.activities,
-      workflowState.edges,
+      formPromptWorkflowState.currentWorkflow.workflow.activities,
+      formPromptWorkflowState.edges,
       expect.objectContaining({ responderEligibility: eligibility })
     )
     expect(onValid).not.toHaveBeenCalled()

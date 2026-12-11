@@ -39,6 +39,34 @@ vi.mock('../step-forms/useMaxWaitDuration', () => ({
 
 vi.mock('../step-forms/responderEligibilityQueries', () => ({
   resolveResponderEligibility: (...args: unknown[]) => mockResolveResponderEligibility(...args),
+  resolveResponderEligibilityForActivities: (...args: unknown[]) => {
+    const activities = args[2]
+    const hasResponders =
+      Array.isArray(activities) &&
+      activities.some((activity: unknown) => {
+        if (
+          typeof activity !== 'object' ||
+          activity === null ||
+          Array.isArray(activity) ||
+          !('parameters' in activity)
+        ) {
+          return false
+        }
+        const parameters = activity.parameters
+        return (
+          typeof parameters === 'object' &&
+          parameters !== null &&
+          !Array.isArray(parameters) &&
+          (('responder_users' in parameters &&
+            Array.isArray(parameters.responder_users) &&
+            parameters.responder_users.length > 0) ||
+            ('responder_groups' in parameters &&
+              Array.isArray(parameters.responder_groups) &&
+              parameters.responder_groups.length > 0))
+        )
+      })
+    return args[1] && hasResponders ? mockResolveResponderEligibility(...args) : undefined
+  },
 }))
 
 vi.mock('./useWorkflowEngineDefaults', () => ({
@@ -878,7 +906,11 @@ describe('useBuilderToolbarHandlers', () => {
 
       const runRequest = result.current.handleRunWorkflow(undefined, 'trigger-1')
       await waitFor(() => expect(mockResolveResponderEligibility).toHaveBeenCalledOnce())
-      expect(mockResolveResponderEligibility).toHaveBeenCalledWith(expect.any(Object), 'selected-project')
+      expect(mockResolveResponderEligibility).toHaveBeenCalledWith(
+        expect.any(Object),
+        'selected-project',
+        currentWorkflow.workflow.activities
+      )
       expect(executeWorkflow).not.toHaveBeenCalled()
 
       resolveEligibility?.(eligibility)
@@ -991,7 +1023,11 @@ describe('useBuilderToolbarHandlers', () => {
       expect(saveError).toBeUndefined()
       expect(saveResult).toBe(false)
       expect(mockResolveResponderEligibility).toHaveBeenCalledOnce()
-      expect(mockResolveResponderEligibility).toHaveBeenCalledWith(expect.any(Object), 'project-1')
+      expect(mockResolveResponderEligibility).toHaveBeenCalledWith(
+        expect.any(Object),
+        'project-1',
+        currentWorkflow.workflow.activities
+      )
       expect(showError).not.toHaveBeenCalled()
       expect(updateWorkflow).toHaveBeenCalledOnce()
       expect(onValidationFindings).toHaveBeenCalledWith(

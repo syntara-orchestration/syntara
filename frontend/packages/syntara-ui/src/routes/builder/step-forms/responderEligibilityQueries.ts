@@ -1,11 +1,11 @@
-import type { AuthzAPI, UsersAPI } from '@syntara/contracts'
+import type { Activity, AuthzAPI, UsersAPI } from '@syntara/contracts'
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 
 import { usersFetchClient } from '../../../client'
 import { fetchAllPages, MAX_PAGE_SIZE } from '../../../utils/fetchAllPages'
 import { accessFetchClient } from '../../access/accessClient'
 
-import type { ResponderEligibility } from './formPromptResponderStatus'
+import { hasLiteralFormPromptResponders, type ResponderEligibility } from './formPromptResponderStatus'
 
 type WhoCanUser = AuthzAPI.components['schemas']['WhoCanUser']
 type UserDirectoryEntry = UsersAPI.components['schemas']['UserDirectoryEntry']
@@ -141,4 +141,13 @@ export async function resolveResponderEligibility(
   } catch {
     return undefined
   }
+}
+
+export function resolveResponderEligibilityForActivities(
+  queryClient: QueryClient,
+  projectId: string | null | undefined,
+  activities: readonly Activity[]
+): Promise<ResponderEligibility | undefined> | undefined {
+  if (!projectId || !hasLiteralFormPromptResponders(activities)) return undefined
+  return resolveResponderEligibility(queryClient, projectId)
 }

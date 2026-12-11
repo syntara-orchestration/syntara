@@ -8,7 +8,7 @@ import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import type { ValidationError } from '../builderReducer'
 import type { ResponderEligibility } from '../step-forms/formPromptResponderStatus'
-import { resolveResponderEligibility } from '../step-forms/responderEligibilityQueries'
+import { resolveResponderEligibilityForActivities } from '../step-forms/responderEligibilityQueries'
 import { extractValidationErrors, extractValidationErrorsFromUnknown } from '../useWorkflowVerification'
 import { collectStoredWorkflowSaveCanvasFindings } from '../utils/validation/collectStoredWorkflowCanvasValidation'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
@@ -18,6 +18,17 @@ import type { ConflictInfo } from '../VersionConflictDialog'
 import { useWorkflowEngineDefaults } from './useWorkflowEngineDefaults'
 
 type CleanedNode = { id: string; parameters?: Record<string, unknown> }
+
+function getStoredWorkflowResponderEligibilityPromise(
+  queryClient: QueryClient,
+  projectId: string | null | undefined,
+  fallbackWorkflow: WorkflowDefinition
+) {
+  const store = useWorkflowStore.getState()
+  const effectiveProjectId = projectId ?? store.projectId
+  const activities = store.currentWorkflow?.workflow.activities ?? fallbackWorkflow.workflow.activities
+  return resolveResponderEligibilityForActivities(queryClient, effectiveProjectId, activities)
+}
 
 function getCleanedNodes(data: SaveResponseData | undefined): CleanedNode[] | undefined {
   if (!data || !('version' in data) || !data.version?.workflow_definition) return undefined
@@ -398,8 +409,11 @@ export function useBuilderSaveWorkflow(
         return false
       }
 
-      const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
-      responderEligibilityRef.current = await resolveResponderEligibility(queryClient, responderEligibilityProjectId)
+      responderEligibilityRef.current = await getStoredWorkflowResponderEligibilityPromise(
+        queryClient,
+        projectId,
+        currentWorkflow
+      )
 
       const nameToSave =
         isNew && workflowName === DEFAULT_WORKFLOW_NAME && workflowsListResources

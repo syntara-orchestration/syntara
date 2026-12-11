@@ -10,7 +10,7 @@ import { detachPromise } from '../../utils/detachPromise'
 
 import type { BuilderAction, ValidationError, ValidationSeverity } from './builderReducer'
 import { useWorkflowEngineDefaults } from './hooks/useWorkflowEngineDefaults'
-import { resolveResponderEligibility } from './step-forms/responderEligibilityQueries'
+import { resolveResponderEligibilityForActivities } from './step-forms/responderEligibilityQueries'
 import { formatValidationFindingMessage } from './utils/validation/formatValidationFindingMessage'
 import {
   filterFrontendFormDefinitionErrorsCoveredByBackend,
@@ -185,12 +185,7 @@ export function useWorkflowVerification({ dispatch, projectId, beforeVerify }: U
           }
         }
 
-        const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
-        const responderEligibility = responderEligibilityProjectId
-          ? await resolveResponderEligibility(queryClient, responderEligibilityProjectId)
-          : undefined
-
-        const { currentWorkflow, edges, nodePositions } = useWorkflowStore.getState()
+        const { currentWorkflow, edges, nodePositions, projectId: storeProjectId } = useWorkflowStore.getState()
         if (!currentWorkflow) {
           dispatch({ type: 'SET_KEBAB_OPEN', payload: false })
           return
@@ -200,6 +195,13 @@ export function useWorkflowVerification({ dispatch, projectId, beforeVerify }: U
 
         const { activities } = currentWorkflow.workflow
         const triggers = currentWorkflow.triggers ?? []
+        const responderEligibilityProjectId = projectId ?? storeProjectId
+        const responderEligibilityPromise = resolveResponderEligibilityForActivities(
+          queryClient,
+          responderEligibilityProjectId,
+          activities
+        )
+        const responderEligibility = responderEligibilityPromise ? await responderEligibilityPromise : undefined
         const name = currentWorkflow.name ?? 'workflow'
         const description = currentWorkflow.description ?? ''
 

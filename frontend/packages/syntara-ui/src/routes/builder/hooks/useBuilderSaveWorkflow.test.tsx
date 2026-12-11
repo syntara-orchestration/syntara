@@ -16,6 +16,34 @@ const mockResolveResponderEligibility = vi.fn<(...args: unknown[]) => Promise<un
 
 vi.mock('../step-forms/responderEligibilityQueries', () => ({
   resolveResponderEligibility: (...args: unknown[]) => mockResolveResponderEligibility(...args),
+  resolveResponderEligibilityForActivities: (...args: unknown[]) => {
+    const activities = args[2]
+    const hasResponders =
+      Array.isArray(activities) &&
+      activities.some((activity: unknown) => {
+        if (
+          typeof activity !== 'object' ||
+          activity === null ||
+          Array.isArray(activity) ||
+          !('parameters' in activity)
+        ) {
+          return false
+        }
+        const parameters = activity.parameters
+        return (
+          typeof parameters === 'object' &&
+          parameters !== null &&
+          !Array.isArray(parameters) &&
+          (('responder_users' in parameters &&
+            Array.isArray(parameters.responder_users) &&
+            parameters.responder_users.length > 0) ||
+            ('responder_groups' in parameters &&
+              Array.isArray(parameters.responder_groups) &&
+              parameters.responder_groups.length > 0))
+        )
+      })
+    return args[1] && hasResponders ? mockResolveResponderEligibility(...args) : undefined
+  },
 }))
 
 vi.mock('./useWorkflowEngineDefaults', () => ({
@@ -1022,7 +1050,11 @@ describe('tool selection sync from backend', () => {
 
     await expect(result.current()).resolves.toBe(true)
 
-    expect(mockResolveResponderEligibility).toHaveBeenCalledWith(expect.any(Object), 'project-1')
+    expect(mockResolveResponderEligibility).toHaveBeenCalledWith(
+      expect.any(Object),
+      'project-1',
+      expect.arrayContaining([expect.objectContaining({ id: 'form-1' })])
+    )
     expect(onValidationFindings).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
