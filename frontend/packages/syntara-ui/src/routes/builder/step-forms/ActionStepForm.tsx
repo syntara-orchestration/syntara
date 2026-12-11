@@ -26,7 +26,6 @@ import { StepEditorAutoSubmitContext, useRegisterAutoSubmit } from '../hooks/use
 import { DroppableField } from '../panels/fields/DroppableField'
 import type { ActionFormData as RegistryActionFormData } from '../stepFormTypes'
 import { ScriptAffinityEnum } from '../utils/scriptExecutionProfile'
-
 import { useIsStepFormReadOnly } from '../VersionViewContext'
 
 import { actionFormSchema, type ActionFormData, type ActionFormValues } from './actionFormSchema'

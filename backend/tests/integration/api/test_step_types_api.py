@@ -142,7 +142,7 @@ class TestListStepTypes:
         assert blocked["script_bash"]["can_write"] is False
         assert blocked["script_bash"]["blocked_by"] == {
             "kind": "script_bash",
-            "label": "Bash script",
+            "label": "Bash Script",
             "is_project_scoped": True,
         }
         assert blocked["http_request"]["can_write"] is True
@@ -187,7 +187,7 @@ class TestListStepTypes:
             assert entries["script_bash"]["can_write"] is False
             assert entries["script_bash"]["blocked_by"] == {
                 "kind": "script_bash",
-                "label": "Bash script",
+                "label": "Bash Script",
                 "is_project_scoped": False,
             }
 
@@ -231,7 +231,7 @@ class TestListStepTypes:
             assert entries["script_bash"]["can_write"] is False
             assert entries["script_bash"]["blocked_by"] == {
                 "kind": "script_bash",
-                "label": "Bash script",
+                "label": "Bash Script",
                 "is_project_scoped": False,
             }
         finally:
@@ -249,7 +249,7 @@ class TestListStepTypes:
         assert entries["script_bash"]["can_write"] is False
         assert entries["script_bash"]["blocked_by"] == {
             "kind": "script_bash",
-            "label": "Bash script",
+            "label": "Bash Script",
             "is_project_scoped": False,
         }
 

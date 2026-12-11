@@ -1,18 +1,28 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+
+import { useAlerts } from '../../providers/alerts/AlertContext'
 
 import type { useBuilderSession } from './builderSession'
 import { useBuilderApproval } from './hooks/useBuilderApproval'
 import { useBuilderFlowInteractionHandlers } from './hooks/useBuilderFlowInteractionHandlers'
 import { useBuilderLiveRunPanel } from './hooks/useBuilderLiveRunPanel'
+import { useBuilderStepRoute } from './hooks/useBuilderStepRoute'
 import { useBuilderWindowEffects } from './hooks/useBuilderWindowEffects'
 import { useRunStepDialog } from './hooks/useRunStepDialog'
 import { useStepPanelNavigation } from './hooks/useStepPanelNavigation'
 import { useStepTypeCanvasGuards } from './stepTypeCanvasGuards'
+import type { BuilderContentProps } from './types/builderContent'
+import { builderStepNotFoundAlert } from './utils/builderStepRouteMessages'
 import { createAddStepHandler } from './utils/panelActions'
 
 type Session = ReturnType<typeof useBuilderSession>
 
-export function useBuilderWorkspace(session: Session, guardedSaveWorkflow: () => Promise<boolean>) {
+export function useBuilderWorkspace(
+  session: Session,
+  guardedSaveWorkflow: () => Promise<boolean>,
+  { workflowId, isNew, routeStepId }: Pick<BuilderContentProps, 'workflowId' | 'isNew' | 'routeStepId'>
+) {
+  const { showWarning } = useAlerts()
   const {
     dispatch,
     reactFlowInstance,
@@ -99,6 +109,32 @@ export function useBuilderWorkspace(session: Session, guardedSaveWorkflow: () =>
     handleNodeClick,
     isLiveRunActive,
   })
+  const { missingRouteStepId, closeStepEditorWithRoute, dismissMissingStep } = useBuilderStepRoute({
+    workflowId,
+    isNew,
+    routeStepId,
+    selectedNode: session.state.selectedNode,
+    stepEditorMode: session.state.stepEditorMode,
+    isStepEditorOpen,
+    addStepPanelOpen: session.state.addStepPanelOpen,
+    nodesInitialized,
+    triggers: currentWorkflow?.triggers ?? [],
+    reactFlowInstance,
+    dispatch,
+    onCloseStepEditor: handleCloseStepEditor,
+  })
+  const missingRouteStepNotifiedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!missingRouteStepId) {
+      missingRouteStepNotifiedRef.current = null
+      return
+    }
+    if (missingRouteStepNotifiedRef.current === missingRouteStepId) return
+    missingRouteStepNotifiedRef.current = missingRouteStepId
+    showWarning(builderStepNotFoundAlert(missingRouteStepId))
+    dismissMissingStep()
+  }, [dismissMissingStep, missingRouteStepId, showWarning])
+
   return {
     mostRecentExecution,
     showMostRecentRunPanelInEditor,
@@ -118,7 +154,7 @@ export function useBuilderWorkspace(session: Session, guardedSaveWorkflow: () =>
     lastRunStepNodeIdRef,
     pinnedMockDataForDialog,
     handleRunStep,
-    handleCloseStepEditor,
+    handleCloseStepEditor: closeStepEditorWithRoute,
     handleClearDesiredPosition,
     handleAddNodeFromEdge,
     handleConnectFromPanel,

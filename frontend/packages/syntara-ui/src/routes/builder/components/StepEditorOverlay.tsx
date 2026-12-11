@@ -10,7 +10,6 @@ import { StepDetailsPanel } from '../StepDetailsPanel'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { resolveStepDocKey } from '../utils/resolveStepDocKey'
 import { useIsVersionView } from '../VersionViewContext'
-import { VersionViewProvider } from '../VersionViewProvider'
 
 type StepEditorOverlayProps = {
   isOpen: boolean

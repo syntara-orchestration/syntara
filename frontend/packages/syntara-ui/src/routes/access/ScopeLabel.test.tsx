@@ -10,7 +10,7 @@ const stepStatement: PolicyStatement = {
   effect: 'allow',
   actions: ['step_type:write'],
   scope: 'project',
-  conditions: { resource_labels: { kind: 'script' } },
+  conditions: { resource_labels: { kind: 'script_bash' } },
 }
 
 const projectNameMap = new Map([
@@ -21,30 +21,32 @@ const projectNameMap = new Map([
 describe('StatementsCell step types', () => {
   it('shows the step type alongside its action and scope', () => {
     render(<StatementsCell statements={[stepStatement]} />)
-    expect(screen.getByText('Step type: script')).toBeInTheDocument()
+    expect(screen.getByText('Step type: script_bash')).toBeInTheDocument()
     expect(screen.getByText('step_type:write')).toBeInTheDocument()
     expect(screen.getByText('Scope: project')).toBeInTheDocument()
   })
 
   it('distinguishes excluded step types', () => {
     render(
-      <StatementsCell statements={[{ ...stepStatement, conditions: { resource_labels_not: { kind: 'script' } } }]} />
+      <StatementsCell
+        statements={[{ ...stepStatement, conditions: { resource_labels_not: { kind: 'script_bash' } } }]}
+      />
     )
-    expect(screen.getByText('Step type except: script')).toBeInTheDocument()
+    expect(screen.getByText('Step type except: script_bash')).toBeInTheDocument()
   })
 
-  it.each([{}, { resource_labels: null }, { resource_labels: { kind: [] } }, { unrelated: { kind: 'script' } }])(
+  it.each([{}, { resource_labels: null }, { resource_labels: { kind: [] } }, { unrelated: { kind: 'script_bash' } }])(
     'omits a step label for absent or malformed kind conditions %j',
     (conditions) => {
       render(<StatementsCell statements={[{ ...stepStatement, conditions }]} />)
-      expect(screen.queryByText('Step type: script')).not.toBeInTheDocument()
+      expect(screen.queryByText('Step type: script_bash')).not.toBeInTheDocument()
       expect(screen.getByText('step_type:write')).toBeInTheDocument()
     }
   )
 
   it('does not interpret kind labels on other resource types', () => {
     render(<StatementsCell statements={[{ ...stepStatement, actions: ['workflow:read'] }]} />)
-    expect(screen.queryByText('Step type: script')).not.toBeInTheDocument()
+    expect(screen.queryByText('Step type: script_bash')).not.toBeInTheDocument()
     expect(screen.getByText('workflow:read')).toBeInTheDocument()
   })
 
@@ -54,7 +56,7 @@ describe('StatementsCell step types', () => {
         statements={[stepStatement, { ...stepStatement, conditions: { resource_labels: { kind: 'manual_trigger' } } }]}
       />
     )
-    expect(screen.getByText('Step type: script')).toBeInTheDocument()
+    expect(screen.getByText('Step type: script_bash')).toBeInTheDocument()
     expect(screen.getByText('Step type: manual_trigger')).toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
   })

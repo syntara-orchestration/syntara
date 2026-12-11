@@ -210,6 +210,10 @@ export function BuilderFlowCanvas({
     [nodes, retryPreviewCanvasStates, zoom]
   )
 
+  let spinnerLabel: string | undefined
+  if (effectiveExecutionStatus === 'running') spinnerLabel = 'Workflow running'
+  else if (isVersionLoading) spinnerLabel = 'Loading version'
+
   return (
     <div
       ref={containerRef}
@@ -220,14 +224,9 @@ export function BuilderFlowCanvas({
       <span role="status" className="pf-v6-u-screen-reader">
         {isVersionLoading ? 'Loading version' : ''}
       </span>
-      {effectiveExecutionStatus === 'running' && (
+      {spinnerLabel && (
         <div className={canvasStyles.executionSpinner}>
-          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} aria-label="Workflow running" />
-        </div>
-      )}
-      {isVersionLoading && effectiveExecutionStatus !== 'running' && (
-        <div className={canvasStyles.executionSpinner}>
-          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} aria-label="Loading version" />
+          <Spinner size="xl" className={canvasStyles.executionSpinnerIcon} aria-label={spinnerLabel} />
         </div>
       )}
       <ReactFlow<NodeType, EdgeType>

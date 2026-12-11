@@ -16,7 +16,7 @@ from collections.abc import AsyncGenerator, Generator
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, NamedTuple, Protocol, cast
+from typing import NamedTuple, Protocol, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -365,6 +365,17 @@ def _mock_evaluator_allow_all(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
     monkeypatch.setitem(app.state._state, "authz_evaluator", mock_evaluator)
+
+
+@pytest.fixture
+def mock_execution_plane_cleanup(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Acknowledge cleanup without starting the external Execution Plane service."""
+    delete_work_items = AsyncMock()
+    client = AsyncMock()
+    client.delete_work_items = delete_work_items
+    client.__aenter__.return_value = client
+    monkeypatch.setattr("syntara.execution_plane.deletion.ExecutionPlaneHttpClient", lambda: client)
+    return delete_work_items
 
 
 @pytest.fixture

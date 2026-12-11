@@ -161,6 +161,8 @@ export function useBuilderSession({
   workflowId,
   initialProjectId,
   executionCopy,
+  pendingCopyNavigation,
+  copyNavigationExecutionId,
   initialViewVersion,
 }: BuilderContentProps) {
   const navigate = useNavigate()
@@ -222,7 +224,7 @@ export function useBuilderSession({
     mostRecentRunPanelOpen: state.mostRecentRunPanelOpen,
   })
 
-  useBuilderWorkflowLifecycle({
+  const { isWorkflowInitialized } = useBuilderWorkflowLifecycle({
     workflowId,
     isNew,
     workflow,
@@ -236,11 +238,32 @@ export function useBuilderSession({
     setWorkflow: store.setWorkflow,
     setStoredEdges: store.setEdges,
     loadWorkflowWithEdges: store.loadWorkflowWithEdges,
+    pendingExecutionCopy: !!executionCopy || !!pendingCopyNavigation,
   })
+  const { mostRecentExecutionId, mostRecentRunPanelOpen } = state
+  useEffect(() => {
+    if (!pendingCopyNavigation || !copyNavigationExecutionId || !isWorkflowInitialized) return
+    if (mostRecentExecutionId === copyNavigationExecutionId && mostRecentRunPanelOpen) return
+    dispatch({
+      type: 'SET_MOST_RECENT_EXECUTION',
+      payload: { executionId: copyNavigationExecutionId },
+    })
+  }, [
+    pendingCopyNavigation,
+    copyNavigationExecutionId,
+    isWorkflowInitialized,
+    mostRecentExecutionId,
+    mostRecentRunPanelOpen,
+    dispatch,
+  ])
+
   const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
   const executionCopyToEditor = useExecutionCopyToEditor({
     executionCopy,
     projectId: builderProjectId,
+    isWorkflowInitialized,
+    mostRecentExecutionId,
+    mostRecentRunPanelOpen,
     dispatch,
     markDirty: store.markDirty,
     showSuccess,

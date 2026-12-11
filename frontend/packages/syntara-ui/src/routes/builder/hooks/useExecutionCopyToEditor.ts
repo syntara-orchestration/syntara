@@ -69,6 +69,32 @@ function losesAllTriggers(workflowDef: CanvasDefinition['workflowDef'], blockedK
 }
 
 function copySuccessDescription(omission: RunCopyOmission | null): string {
+  const description = 'The run has been loaded into the editor with pinned runtime data.'
+  if (!omission) return description
+  const parts = [
+    description,
+    `Steps of these types were left out: ${omission.labels.join(', ')}.`,
+    'Review and reconnect the affected steps.',
+  ]
+  if (omission.losesAllTriggers) parts.push('Add a permitted trigger before running this workflow.')
+  return parts.join(' ')
+}
+
+function copyRunToEditor(
+  executionId: string,
+  { workflowDef, edges, nodePositions }: CanvasDefinition,
+  omission: RunCopyOmission | null,
+  { dispatch, markDirty, showSuccess }: Pick<UseExecutionCopyToEditorOptions, 'dispatch' | 'markDirty' | 'showSuccess'>
+) {
+  useWorkflowStore.getState().replaceWorkflowContent(workflowDef, edges, nodePositions)
+
+  if (workflowDef.name && typeof workflowDef.name === 'string') {
+    dispatch({ type: 'SET_WORKFLOW_NAME', payload: workflowDef.name })
+  }
+  if (workflowDef.description && typeof workflowDef.description === 'string') {
+    dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: workflowDef.description })
+  }
+  markDirty()
   showSuccess({ title: 'Run copied to editor', description: copySuccessDescription(omission) })
   return { executionId, copiedRunActivityIds: collectCopiedRunActivityIds(workflowDef) }
 }
@@ -93,7 +119,7 @@ export function useExecutionCopyToEditor({
   showSuccess,
   showError,
 }: UseExecutionCopyToEditorOptions): ExecutionCopyToEditor {
-  const hasAppliedRef = useRef(false)
+  const handledCopyIdRef = useRef<string | null>(null)
   const appliedCopyRef = useRef<{ executionId: string; copiedRunActivityIds: string[] } | null>(null)
   const pinAppliedCopy = useCallback(
     (copy: NonNullable<typeof appliedCopyRef.current>) => {
@@ -102,7 +128,10 @@ export function useExecutionCopyToEditor({
     },
     [dispatch]
   )
-  const [decision, setDecision] = useState<RunCopyDecision | null>(null)
+  const [copyDecision, setCopyDecision] = useState<{ executionId?: string; value: RunCopyDecision | null }>({
+    value: null,
+  })
+  const decision = copyDecision.executionId === executionCopy?.executionId ? copyDecision.value : null
   const currentWorkflow = useWorkflowStore((s) => s.currentWorkflow)
 
   const definition = executionCopy && !executionCopy.preserveWorkflow ? executionCopy.workflowDefinition : undefined
@@ -116,27 +145,29 @@ export function useExecutionCopyToEditor({
 
   // Settled during render rather than in the effect, so a verdict refetch after
   // the copy (for example a policy change) cannot open the prompt afterwards.
-  const canDecide = parsed !== null && isWorkflowInitialized && Boolean(currentWorkflow) && decision === null
-  if (canDecide && isUnavailable) {
-    setDecision('unavailable')
-  } else if (canDecide && verdictsReady && blocked.length === 0) {
-    setDecision('copy-all')
+  const canDecide = parsed !== null && isWorkflowInitialized && !!currentWorkflow && !decision
+  if (executionCopy && canDecide) {
+    if (isUnavailable) {
+      setCopyDecision({ executionId: executionCopy.executionId, value: 'unavailable' })
+    } else if (verdictsReady && blocked.length === 0) {
+      setCopyDecision({ executionId: executionCopy.executionId, value: 'copy-all' })
+    }
   }
 
   useEffect(() => {
     if (!isWorkflowInitialized || !currentWorkflow) return
 
     const appliedCopy = appliedCopyRef.current
-    if (appliedCopy && executionCopy) {
+    if (appliedCopy && appliedCopy.executionId === executionCopy?.executionId) {
       if (mostRecentExecutionId !== appliedCopy.executionId || !mostRecentRunPanelOpen) {
         dispatch({ type: 'SET_MOST_RECENT_EXECUTION', payload: appliedCopy })
       }
       return
     }
 
-    if (!executionCopy || hasAppliedRef.current) return
+    if (!executionCopy || handledCopyIdRef.current === executionCopy.executionId) return
     if (executionCopy.preserveWorkflow) {
-      hasAppliedRef.current = true
+      handledCopyIdRef.current = executionCopy.executionId
       pinAppliedCopy({
         executionId: executionCopy.executionId,
         copiedRunActivityIds: collectCopiedRunActivityIds(currentWorkflow),
@@ -146,11 +177,11 @@ export function useExecutionCopyToEditor({
 
     if (!parsed) return
     if (decision === 'unavailable') {
-      hasAppliedRef.current = true
+      handledCopyIdRef.current = executionCopy.executionId
       showError({ title: 'Cannot copy run to editor', description: STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP })
       clearExecutionParams()
     } else if (decision === 'copy-all') {
-      hasAppliedRef.current = true
+      handledCopyIdRef.current = executionCopy.executionId
       pinAppliedCopy(copyRunToEditor(executionCopy.executionId, parsed, null, { dispatch, markDirty, showSuccess }))
     }
   }, [
@@ -170,12 +201,13 @@ export function useExecutionCopyToEditor({
 
   useEffect(() => {
     const appliedCopy = appliedCopyRef.current
-    if (!isWorkflowInitialized || !appliedCopy || mostRecentExecutionId !== appliedCopy.executionId || !mostRecentRunPanelOpen) {
+    if (!isWorkflowInitialized || mostRecentExecutionId !== appliedCopy?.executionId || !mostRecentRunPanelOpen) {
       return
     }
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams(window.location.search)
-      if (params.has('fromExecution') || params.has('linkExecution')) clearExecutionParams()
+      const requestedExecutionId = params.get('fromExecution') ?? params.get('linkExecution')
+      if (requestedExecutionId === appliedCopy?.executionId) clearExecutionParams()
     }, URL_CLEANUP_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [executionCopy, isWorkflowInitialized, mostRecentExecutionId, mostRecentRunPanelOpen, decision])
@@ -192,9 +224,9 @@ export function useExecutionCopyToEditor({
   }, [parsed, blocked])
 
   const confirmBlockedRunCopy = useCallback(() => {
-    if (!executionCopy || !parsed || !omission || hasAppliedRef.current) return
-    hasAppliedRef.current = true
-    setDecision('resolved')
+    if (!executionCopy || !parsed || !omission || handledCopyIdRef.current === executionCopy.executionId) return
+    handledCopyIdRef.current = executionCopy.executionId
+    setCopyDecision({ executionId: executionCopy.executionId, value: 'resolved' })
     const filtered = withoutStepTypes(
       parsed,
       blocked.map((stepType) => stepType.kind)
@@ -203,11 +235,11 @@ export function useExecutionCopyToEditor({
   }, [executionCopy, parsed, blocked, omission, dispatch, markDirty, showSuccess, pinAppliedCopy])
 
   const cancelBlockedRunCopy = useCallback(() => {
-    if (hasAppliedRef.current) return
-    hasAppliedRef.current = true
-    setDecision('resolved')
+    if (!executionCopy || handledCopyIdRef.current === executionCopy.executionId) return
+    handledCopyIdRef.current = executionCopy.executionId
+    setCopyDecision({ executionId: executionCopy.executionId, value: 'resolved' })
     clearExecutionParams()
-  }, [])
+  }, [executionCopy])
 
   const blockedRunCopy = isPromptOpen ? omission : null
 

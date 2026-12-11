@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { getErrorMessage } from './apiErrors'
 import { extractNodeKindDenials, getNodeKindWriteDeniedMessage, isNodeKindWriteDeniedError } from './nodeKindDenials'
 
-const blocked = { kind: 'script', label: 'Script', reason: 'explicit_deny' }
+const blocked = { kind: 'script_bash', label: 'Script', reason: 'explicit_deny' }
 const detail = "You can't save workflow: Script (write denied)."
 const message = "This workflow includes Script steps, but your assigned policies don't allow you to write them."
 const denial = { code: 'NODE_KIND_WRITE_DENIED', detail, blocked_step_types: [blocked] }

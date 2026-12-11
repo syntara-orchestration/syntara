@@ -527,7 +527,7 @@ describe('useBuilderVersionHistory', () => {
           cause: {
             code: 'NODE_KIND_WRITE_DENIED',
             detail: "You can't restore workflow version: Script (write denied).",
-            blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
+            blocked_step_types: [{ kind: 'script_bash', label: 'Script', reason: 'explicit_deny' }],
           },
         })
       })

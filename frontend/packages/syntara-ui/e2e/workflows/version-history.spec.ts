@@ -136,7 +136,7 @@ test.describe('Version History Panel @pr-check', () => {
 
       await app.route('**/api/v1/authz/can_i', async (route) => {
         const body = route.request().postDataJSON() as { resource_type?: string; resource_labels?: { kind?: string } }
-        if (body.resource_type === 'step_type' && body.resource_labels?.kind === 'script') {
+        if (body.resource_type === 'step_type' && body.resource_labels?.kind === 'script_python') {
           await route.fulfill({ json: { allowed: false, is_project_scoped: true } })
         } else {
           await route.continue()

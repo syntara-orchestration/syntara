@@ -53,7 +53,7 @@ NEW_WORKFLOW_NAME = "must-not-exist"
 
 
 def _script_definition(code: str) -> dict[str, Any]:
-    definition = create_minimal_workflow_definition()
+    definition = create_minimal_workflow_definition(activity_type="script_bash")
     definition["nodes"][0]["parameters"]["code"] = code
     return definition
 
@@ -204,7 +204,7 @@ async def test_write_is_refused_and_nothing_is_stored_when_policies_cannot_be_ev
     # first kind in sorted order.
     kinds = [event.context["kind"] for event in events]
     if mode == "no_evaluator":
-        assert sorted(kinds) == ["manual_trigger", "script"]
+        assert sorted(kinds) == ["manual_trigger", "script_bash"]
     else:
         assert kinds == ["manual_trigger"]
 
