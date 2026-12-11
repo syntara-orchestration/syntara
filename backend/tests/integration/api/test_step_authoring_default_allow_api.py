@@ -152,7 +152,7 @@ async def test_missing_default_allow_fails_closed_until_the_seeder_restores_it(
     payload = {
         "name": "needs-allow",
         "project_id": str(project.id),
-        "workflow_definition": create_minimal_workflow_definition(),
+        "workflow_definition": create_minimal_workflow_definition(activity_type="script_python"),
     }
     # Construct the missing-allow state directly; the API refuses to produce it.
     await db.exec(delete(RoleAssignment).where(col(RoleAssignment.role_name) == DEFAULT_ALLOW_ROLE))
@@ -165,9 +165,9 @@ async def test_missing_default_allow_fails_closed_until_the_seeder_restores_it(
     body = denied.json()
     assert body["code"] == "NODE_KIND_WRITE_DENIED"
     blocked = {entry["kind"]: entry for entry in body["blocked_step_types"]}
-    assert set(blocked) == {"manual_trigger", "script_bash"}
+    assert set(blocked) == {"manual_trigger", "script_python"}
     assert {entry["reason"] for entry in blocked.values()} == {"no_matching_allow"}
-    assert blocked["script_bash"]["label"] == "Script"
+    assert blocked["script_python"]["label"] == "Python Script"
     assert "no matching write grant" in body["detail"]
     assert DEFAULT_ALLOW_POLICY not in denied.text
     assert DEFAULT_ALLOW_ROLE not in denied.text

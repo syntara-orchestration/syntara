@@ -109,6 +109,7 @@ async def test_can_i_reports_exact_effective_statement(
                 "denied_by": "a-mixed-policy",
                 "denied_scope": "project" if project_scoped else "any",
                 "denied_project": target.name if project_scoped else "",
+                "is_project_scoped": project_scoped,
             }
     for kind, context in (("http_request", "payments"), ("script_bash", "unassigned-project")):
         response = await auth_client.post(
@@ -202,6 +203,7 @@ async def test_project_scoped_deny_on_global_assignment_fails_closed(
             "denied_by": deny_name,
             "denied_scope": "project",
             "denied_project": "",
+            "is_project_scoped": False,
         }
 
     # The deny keeps its kind selector: other step types stay authorable.

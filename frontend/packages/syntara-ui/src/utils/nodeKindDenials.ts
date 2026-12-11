@@ -66,7 +66,7 @@ export function extractNodeKindDenials(error: unknown): NodeKindDenial[] {
 }
 
 /** Comma-joined display labels of blocked step types, e.g. "Script, REST API". */
-export function formatStepTypeLabels(blockedStepTypes: readonly { label: string }[]): string {
+function formatStepTypeLabels(blockedStepTypes: readonly { label: string }[]): string {
   return blockedStepTypes.map(({ label }) => label).join(', ')
 }
 
