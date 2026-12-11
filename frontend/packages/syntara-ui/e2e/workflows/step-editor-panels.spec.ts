@@ -285,7 +285,7 @@ test.describe('Step editor panels', () => {
     // Save the workflow
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
     workflowId = app.url().split('/').pop() ?? workflowId
 
@@ -383,7 +383,7 @@ test.describe('Step editor panels', () => {
     // --- Phase 2: Save and run the workflow ---
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
     const builderUrl = app.url()
     const workflowId = builderUrl.split('/').pop()
@@ -567,7 +567,7 @@ test.describe('Step editor panels', () => {
     await addPythonScriptStep(app, 'Fetch', 'print("data")')
     await addPythonScriptStep(app, 'Analyze', 'print("result")')
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await layoutCanvas(app)
@@ -685,7 +685,7 @@ test.describe('Step editor panels', () => {
     await addPythonScriptStep(app, 'Step B', 'print("beta")')
     await addPythonScriptStep(app, 'Step C', 'print("gamma")')
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await layoutCanvas(app)
@@ -947,7 +947,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1004,7 +1004,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1057,7 +1057,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1106,7 +1106,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
@@ -1164,7 +1164,7 @@ test.describe('Step editor panels', () => {
 
     await selectProjectIfRequired(app)
     await app.getByPlaceholder('Workflow name').fill(workflowName)
-    await app.getByRole('button', { name: 'Save workflow' }).click()
+    await app.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(app).toHaveURL(/workflow-builder\/(?!new)/, { timeout: 15_000 })
 
     await clickStep(app, 'Script B')
