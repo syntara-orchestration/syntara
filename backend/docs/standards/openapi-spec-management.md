@@ -126,6 +126,8 @@ CI accepts the override when the PR has the `breaking-change-approved` label. Au
 4. Make the `approval-label-authorization` check a required status check, or include it in the `(Backend) Required Checks` aggregate. This prevents a PR from merging while the authorization workflow is still checking or reverting a label.
 5. After an authorized member applies the label to a failed PR, the OpenAPI Breaking Changes workflow re-runs on `labeled` / `unlabeled`. Re-run **(Backend) Check OpenAPI Breaking Changes** if that required check still shows the pre-label failure.
 
+The detection gate is coupled to the policy's label name by three locks: `openapi-breaking-changes.yml` passes `override-label: breaking-change-approved` explicitly to the shared ansible/actions workflow instead of relying on its default; the comment poster (`post-oasdiff-breaking-changes.ts`) fails if the detection results ever report a different label; and `TestOpenapiBreakingChangesWorkflow::test_pins_override_label_to_policy` asserts the workflow input. Changing the label name requires updating all of these together, along with the approval-label authorization workflow.
+
 GitHub has no native per-label permission; the shared authorization workflow enforces who may change this label. The contributor handbook for this process is in the [backend contributor guide](../../backend-contributing.md#breaking-change-override-process).
 
 ## CI Checks
@@ -136,7 +138,7 @@ Run `make api-spec-drift-all` locally to reproduce the same check.
 
 `make api-spec-validation` also runs in CI and validates spec conventions (see below).
 
-When `openapi.yaml` changes, CI also runs a contract regeneration check (informational): if `frontend/packages/syntara-contracts/src/` is not updated in the same PR, run `make gen-contracts` from the repo root and commit the result. For spec-only changes with no type impact, add `no-contract-regen: <justification>` to the PR description.
+Every PR is checked by the `Check Contract Drift` workflow (`.github/workflows/check-contract-drift.yml`): it regenerates `frontend/packages/syntara-contracts/src/` from the spec and fails the PR if the generated types are stale. Spec-only changes with no type impact pass automatically because regeneration produces no diff — no PR-body exception is needed.
 
 ## OpenAPI Sub-spec Conventions
 

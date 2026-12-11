@@ -69,39 +69,6 @@ When the gate blocks and `--format json` is used, a human-readable summary (spec
 }
 ```
 
-#### `check-contract-regeneration.py`
-Checks that frontend contracts are regenerated when the OpenAPI spec changes. In the monorepo, when `backend/src/syntara/schemas/openapi.yaml` changes, the TypeScript types in `frontend/packages/syntara-contracts/src/` should also be updated via `make gen-contracts`. If the bundled spec is unchanged, the check is skipped.
-
-```bash
-# Check against devel branch (auto-detects changed files)
-./check-contract-regeneration.py --changed-files-from devel
-
-# Check with explicit file list
-./check-contract-regeneration.py --changed-files backend/src/syntara/schemas/openapi.yaml frontend/packages/syntara-contracts/src/index.ts
-
-# Include PR body for exception justification
-./check-contract-regeneration.py --changed-files-from devel --pr-body "no-contract-regen: description-only change"
-
-# Output as text instead of JSON
-./check-contract-regeneration.py --changed-files-from devel --format text
-```
-
-**Exit Codes:**
-- Always exits `0` (contract check is informational, not blocking)
-
-**Output (JSON):**
-```json
-{
-  "spec_changed": bool,
-  "contracts_updated": bool,
-  "has_exception": bool,
-  "exception_justification": "text" | null,
-  "exception_valid": bool,
-  "severity": "notice" | "warning",
-  "message": "formatted markdown message"
-}
-```
-
 ### GitHub Integration Scripts
 
 #### `post-breaking-changes-comment.py`
@@ -123,26 +90,6 @@ Posts or updates GitHub PR comment with breaking changes check results.
 **Requirements:**
 - `gh` CLI must be installed and authenticated
 - Results file from `check-breaking-changes.py`
-
-#### `post-contract-regeneration-comment.py`
-Posts or updates GitHub PR comment with contract regeneration check results.
-
-```bash
-# Post results to PR
-./post-contract-regeneration-comment.py \
-  --results results.json \
-  --pr-number 123
-
-# Specify repository explicitly
-./post-contract-regeneration-comment.py \
-  --results results.json \
-  --pr-number 123 \
-  --repo syntara-orchestration/syntara
-```
-
-**Requirements:**
-- `gh` CLI must be installed and authenticated
-- Results file from `check-contract-regeneration.py`
 
 ## Local Development Workflow
 
@@ -169,34 +116,18 @@ make check-openapi-breaking
   --format text
 ```
 
-### 3. Check Contract Regeneration
+### 3. Check Contract Freshness
+
+Contract freshness is enforced by the `Check Contract Drift` CI workflow, which regenerates
+the contracts and fails if the committed types are stale. To check locally:
 
 ```bash
-# Using make (recommended) — skips when openapi.yaml is unchanged vs devel
-make check-openapi-contracts
-
-# Or directly — auto-detects changed files vs devel
-./scripts/openapi/check-contract-regeneration.py \
-  --changed-files-from devel \
-  --format text
-
-# Simulate spec change without contract regen (expect warning)
-./scripts/openapi/check-contract-regeneration.py \
-  --changed-files backend/src/syntara/schemas/openapi.yaml \
-  --format text
-
-# Simulate spec + contract update (expect success)
-./scripts/openapi/check-contract-regeneration.py \
-  --changed-files backend/src/syntara/schemas/openapi.yaml \
-    frontend/packages/syntara-contracts/src/index.ts \
-  --format text
-
-# Spec change with no-contract-regen exception in PR body
-./scripts/openapi/check-contract-regeneration.py \
-  --changed-files backend/src/syntara/schemas/openapi.yaml \
-  --pr-body "no-contract-regen: description-only change, no type impact" \
-  --format text
+# Regenerate contracts and inspect the working tree for changes
+make gen-contracts && git status --short frontend/packages/syntara-contracts/src/
 ```
+
+If regeneration produces no diff, the spec change has no type impact and the CI check
+passes — no PR-body exception is needed.
 
 ### 4. Test Full Workflow Locally
 
@@ -214,14 +145,8 @@ make check-openapi-contracts
   --pr-labels '["breaking-change-approved"]' \
   --output /tmp/breaking-results.json
 
-# 3. Check contract regeneration
-./scripts/openapi/check-contract-regeneration.py \
-  --changed-files-from devel \
-  --output /tmp/contract-regeneration-results.json
-
-# 4. View results
+# 3. View results
 cat /tmp/breaking-results.json | jq
-cat /tmp/contract-regeneration-results.json | jq
 ```
 
 ## Makefile Targets
@@ -236,15 +161,8 @@ Checks OpenAPI spec for breaking changes against the devel branch. Auto-installs
 make check-openapi-breaking
 ```
 
-### `make check-openapi-contracts`
-Checks if frontend contracts were regenerated when the OpenAPI spec changed.
-
-```bash
-make check-openapi-contracts
-```
-
 ### `make check-openapi`
-Runs all OpenAPI checks (breaking changes + contract regeneration).
+Runs all OpenAPI checks (breaking changes).
 
 ```bash
 make check-openapi
@@ -252,20 +170,24 @@ make check-openapi
 
 ## Integration with CI
 
-These scripts are used by the monorepo CI workflow (`.github/workflows/ci-backend.yml`):
+Breaking-change detection runs through the shared `ansible/actions` oasdiff workflows:
 
-- **Breaking changes (blocking):** `check-openapi-breaking-pre-commit` pre-commit hook, enforced by the CI `pre-commit` job
-- **PR comments (informational):** `openapi-breaking-changes` CI job posts breaking-change and contract regeneration results on pull requests when `backend/src/syntara/schemas/openapi.yaml` changes
-
-The CI `pre-commit` job:
-1. Fetches `devel` for OpenAPI baseline comparison
-2. Passes `OPENAPI_PR_LABELS` so the `breaking-change-approved` override can succeed on the required backend check
-
-The `openapi-breaking-changes` job:
-1. Detects changes to `backend/src/syntara/schemas/openapi.yaml`
-2. Runs `check-breaking-changes.py` and posts results via `post-breaking-changes-comment.py`
-3. On failure, prints `breaking-results.json` (spec path, versions, `version_bumped`, breaking changes) to the job log
-4. Runs `check-contract-regeneration.py` to verify contracts are regenerated and posts results via `post-contract-regeneration-comment.py`
+- **`OpenAPI Breaking Changes`** (`.github/workflows/openapi-breaking-changes.yml`) calls the shared
+  `oasdiff-detect-breaking-changes.yml` workflow when `backend/src/syntara/schemas/openapi.yaml`
+  changes, and fails the PR on unresolved breaking changes
+- **`OpenAPI Breaking Changes Comment`** (`.github/workflows/openapi-breaking-changes-comment.yml`)
+  posts the breaking-change analysis as a PR comment through the **local** renderer in
+  `.github/scripts/src/post-oasdiff-breaking-changes.ts` (built on
+  `.github/scripts/src/lib/oasdiff-comment.ts`). The local renderer is authoritative rather
+  than the shared `oasdiff-post-breaking-change-comment.yml` workflow because it escapes all
+  spec-derived text before posting with `pull-requests: write`, closing the Markdown and HTML
+  injection the shared commenter leaves open.
+- The CI `pre-commit` job enforces the `check-openapi-breaking-pre-commit` hook and passes
+  `OPENAPI_PR_LABELS` so the `breaking-change-approved` override can succeed on the required
+  backend check
+- Contract freshness is enforced by the **`Check Contract Drift`** workflow
+  (`.github/workflows/check-contract-drift.yml`), which regenerates the contracts and fails
+  the PR if the committed types are stale
 
 The `.github/workflows/approval-label-authorization.yml` caller runs the shared authorization workflow on pull request and approval-label events. It verifies active membership in `ansible/ansible-staff-eng-leads`; unauthorized changes are reverted when possible, and the check reports the outcome.
 

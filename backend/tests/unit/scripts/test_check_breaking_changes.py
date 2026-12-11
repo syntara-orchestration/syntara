@@ -1361,11 +1361,14 @@ class TestLabelInjectionSafety:
 
     def test_workflow_passes_labels_via_env_not_interpolation(self):
         workflow = (REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml").read_text()
-        # Labels are forwarded through an env var, not substituted into the run
-        # script (which GitHub Actions would expand before the shell parses it).
-        assert "OPENAPI_PR_LABELS: ${{ steps.labels.outputs.labels }}" in workflow
-        assert '--pr-labels "$OPENAPI_PR_LABELS"' in workflow
-        assert '--pr-labels "${{ steps.labels.outputs.labels }}"' not in workflow
+        # The caller forwards no label text at all: label handling lives in the
+        # SHA-pinned reusable workflow, which reads labels from the event
+        # payload inside github-script rather than a shell. Untrusted label
+        # text therefore never reaches a shell in this workflow.
+        assert "uses: ansible/actions/.github/workflows/oasdiff-detect-breaking-changes.yml@" in workflow
+        assert "OPENAPI_PR_LABELS" not in workflow
+        assert "--pr-labels" not in workflow
+        assert "${{ github.event.pull_request.labels" not in workflow
 
     def test_ci_backend_keeps_labels_in_a_shell_safe_environment(self):
         workflow = (REPO_ROOT / ".github" / "workflows" / "ci-backend.yml").read_text()
@@ -1387,13 +1390,49 @@ class TestLabelInjectionSafety:
 
 
 class TestOpenapiBreakingChangesWorkflow:
-    """The CI job must surface spec, versions, and version_bumped on failure."""
+    """The CI job must surface spec, versions, and change records on failure."""
 
     def test_prints_results_json_on_failure(self):
         workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml"
         text = workflow.read_text()
-        assert "Show breaking-change results on failure" in text
-        assert "cat breaking-results.json" in text
-        assert "version_bumped" in text
-        assert "--pr-labels" in text
+        # Detection runs in the SHA-pinned reusable workflow, which uploads
+        # structured results (spec path, base ref, change records) as the
+        # breaking-change-results artifact instead of printing them to the
+        # job log.
+        assert "uses: ansible/actions/.github/workflows/oasdiff-detect-breaking-changes.yml@" in text
+        assert "spec-path: backend/src/syntara/schemas/openapi.yaml" in text
         assert "breaking-change-ack" not in text
+
+        # The companion comment workflow consumes that artifact and posts the
+        # results as a PR comment.
+        comment_workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes-comment.yml"
+        comment = comment_workflow.read_text()
+        assert "breaking-change-results" in comment
+        assert "comment:oasdiff-breaking-changes" in comment
+
+    def test_pins_override_label_to_policy(self):
+        workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml"
+        text = workflow.read_text()
+        # The breaking change policy allows exactly one override label,
+        # "breaking-change-approved". The gate must pass the override label
+        # explicitly so the shared workflow's default can never silently
+        # diverge from the policy.
+        assert "override-label: breaking-change-approved" in text
+
+    def test_comment_workflow_grants_checkout_read(self):
+        comment_workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes-comment.yml"
+        text = comment_workflow.read_text()
+        # Declaring `permissions` sets every unlisted scope to none, and the
+        # checkout of the comment script needs contents: read to fetch the
+        # repository — without it the commenter fails before posting.
+        assert "contents: read" in text
+
+    def test_skips_detection_for_non_override_label_events(self):
+        workflow = REPO_ROOT / ".github" / "workflows" / "openapi-breaking-changes.yml"
+        text = workflow.read_text()
+        # The trigger includes labeled/unlabeled so applying the override
+        # label re-runs detection, but the job-level guard must filter out
+        # other label churn to avoid redundant detection runs.
+        assert "github.event.action != 'labeled'" in text
+        assert "github.event.action != 'unlabeled'" in text
+        assert "github.event.label.name == 'breaking-change-approved'" in text
