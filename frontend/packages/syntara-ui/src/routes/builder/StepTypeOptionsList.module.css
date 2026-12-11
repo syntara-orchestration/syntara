@@ -7,3 +7,7 @@
   border-block-start-width: 4px;
   border-block-start-color: var(--step-type-accent);
 }
+
+.breadcrumb {
+  color: var(--pf-t--global--text--color--subtle);
+}

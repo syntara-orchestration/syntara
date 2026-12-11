@@ -117,4 +117,26 @@ describe('StepTypeOptionsList', () => {
 
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('renders hierarchy breadcrumbs and uses them as the accessible name', () => {
+    const onSelect = vi.fn()
+    render(
+      <StepTypeOptionsList
+        stepTypes={[
+          {
+            id: 'action-python',
+            label: 'Python Script',
+            icon: vi.fn(),
+            description: 'Run Python',
+            breadcrumb: 'Action › Python Script',
+          },
+        ]}
+        onSelect={onSelect}
+      />
+    )
+
+    expect(screen.getByText('Action › Python Script')).toBeInTheDocument()
+    expect(screen.queryByTestId('step-type-description')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Action › Python Script' })).toBeInTheDocument()
+  })
 })

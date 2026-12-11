@@ -36,6 +36,18 @@ describe('useFuse', () => {
     expect(result.current.items.some((item) => item.name === 'Apple')).toBe(true)
   })
 
+  it('matches a single character query', () => {
+    const { result } = renderHook(() => useFuse(testItems, ['name']))
+
+    act(() => {
+      result.current.setSearch('a')
+    })
+
+    expect(result.current.items.some((item) => item.name === 'Apple')).toBe(true)
+    expect(result.current.items.some((item) => item.name === 'Banana')).toBe(true)
+    expect(result.current.items.some((item) => item.name === 'Date')).toBe(true)
+  })
+
   it('returns fuzzy matches', () => {
     const { result } = renderHook(() => useFuse(testItems, ['name']))
 
@@ -43,8 +55,9 @@ describe('useFuse', () => {
       result.current.setSearch('Aple') // typo
     })
 
-    // Fuse.js with threshold 0.7 should still match "Apple"
+    // Fuse.js with a moderate threshold should still match "Apple"
     expect(result.current.items.length).toBeGreaterThanOrEqual(1)
+    expect(result.current.items.some((item) => item.name === 'Apple')).toBe(true)
   })
 
   it('searches multiple keys', () => {

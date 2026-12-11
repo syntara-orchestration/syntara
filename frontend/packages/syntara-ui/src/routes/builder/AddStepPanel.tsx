@@ -1,11 +1,18 @@
-import { Button, Flex, FlexItem, Icon, Stack, StackItem, Title, TitleSizes } from '@patternfly/react-core'
+import { Button, Flex, FlexItem, Icon, SearchInput, Stack, StackItem, Title, TitleSizes } from '@patternfly/react-core'
 import { RhUiCloseIcon, RhUiArrowLeftIcon, RhUiAddSquareIcon } from '@patternfly/react-icons'
+import type { FuseOptionKey } from 'fuse.js'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { SynPanel } from '../../components/layout/SynPanel'
+import { useFuse } from '../../hooks/useFuse'
 
+import styles from './AddStepPanel.module.css'
+import { AddStepSearchEmptyState } from './AddStepSearchEmptyState'
+import { buildAddStepSearchItems, sortStepOptionsByOrder, type AddStepSearchItem } from './buildAddStepSearchItems'
 import { StepRegistry } from './registry/StepRegistry'
 import { StepTypeOptionsList } from './StepTypeOptionsList'
+
+const ADD_STEP_SEARCH_KEYS: FuseOptionKey<AddStepSearchItem>[] = ['label']
 
 type AddStepPanelHeaderProps = {
   panelTitle: string
@@ -80,6 +87,30 @@ type AddStepPanelProps = {
   replacementNodeId?: string | null
 }
 
+function selectSearchResult(
+  item: AddStepSearchItem,
+  onSelectStep: AddStepPanelProps['onSelectStep'],
+  setSelectedStepType: (stepTypeId: string | null) => void,
+  clearSearch: () => void
+) {
+  if (item.kind === 'type') {
+    const stepDefinition = StepRegistry.get(item.stepTypeId)
+    if (stepDefinition?.subtypes?.length) {
+      setSelectedStepType(item.stepTypeId)
+      clearSearch()
+      return
+    }
+    onSelectStep(item.stepTypeId, null)
+    setSelectedStepType(null)
+    clearSearch()
+    return
+  }
+
+  onSelectStep(item.stepTypeId, item.subtypeId)
+  setSelectedStepType(null)
+  clearSearch()
+}
+
 export function AddStepPanel(props: AddStepPanelProps) {
   const [selectedStepType, setSelectedStepType] = useState<string | null>(null)
 
@@ -97,6 +128,10 @@ export function AddStepPanel(props: AddStepPanelProps) {
     return allSteps
   }, [props.replacementNodeId, props.hasNoWorkflowSteps, props.sourceNodeId])
 
+  const searchItems = useMemo(() => buildAddStepSearchItems(stepTypes), [stepTypes])
+  const { search, setSearch, items: searchResults } = useFuse(searchItems, ADD_STEP_SEARCH_KEYS)
+  const isSearching = search.trim().length > 0
+
   const handleStepClick = (stepTypeId: string) => {
     const stepDefinition = StepRegistry.get(stepTypeId)
     if (stepDefinition?.subtypes?.length) {
@@ -107,13 +142,52 @@ export function AddStepPanel(props: AddStepPanelProps) {
     setSelectedStepType(null)
   }
 
+  const handleSearchResultSelect = (resultId: string) => {
+    const item = searchResults.find((result) => result.id === resultId)
+    if (!item) {
+      return
+    }
+    selectSearchResult(item, props.onSelectStep, setSelectedStepType, () => setSearch(''))
+  }
+
   // Selected step type definition (may show subtype list)
   const enforcedSelectedStepType = props.hasNoWorkflowSteps ? 'trigger' : selectedStepType
   const selectedStep = enforcedSelectedStepType ? StepRegistry.get(enforcedSelectedStepType) : null
-  const isShowingSubtypeList = !!selectedStep?.subtypes?.length
+  const isShowingSubtypeList = !!selectedStep?.subtypes?.length && !isSearching
 
   const panelTitle =
     isShowingSubtypeList && selectedStep ? (selectedStep.selectionTitle ?? 'Select a step type') : 'Add step'
+
+  let listContent: ReactNode
+  if (isSearching) {
+    listContent =
+      searchResults.length > 0 ? (
+        <StepTypeOptionsList
+          stepTypes={searchResults.map((item) => ({
+            id: item.id,
+            label: item.label,
+            icon: item.icon,
+            description: item.description,
+            breadcrumb: item.breadcrumb,
+          }))}
+          onSelect={handleSearchResultSelect}
+        />
+      ) : (
+        <AddStepSearchEmptyState onClearSearch={() => setSearch('')} />
+      )
+  } else if (selectedStep?.subtypes?.length) {
+    listContent = (
+      <StepTypeOptionsList
+        stepTypes={sortStepOptionsByOrder(selectedStep.subtypes)}
+        onSelect={(subtypeId) => {
+          props.onSelectStep(selectedStep.id, subtypeId)
+          setSelectedStepType(null)
+        }}
+      />
+    )
+  } else {
+    listContent = <StepTypeOptionsList stepTypes={stepTypes} onSelect={handleStepClick} />
+  }
 
   return (
     <SynPanel
@@ -129,7 +203,7 @@ export function AddStepPanel(props: AddStepPanelProps) {
         flexShrink: 0,
       }}
     >
-      <Stack style={{ flex: 1, minHeight: 0, height: '100%', overflow: 'hidden' }}>
+      <Stack className={styles.panelStack}>
         <AddStepPanelHeader
           panelTitle={panelTitle}
           isShowingSubtypeList={isShowingSubtypeList}
@@ -137,33 +211,17 @@ export function AddStepPanel(props: AddStepPanelProps) {
           onBack={() => setSelectedStepType(null)}
           onClose={props.onClose}
         />
-        <StackItem
-          isFilled
-          style={{
-            minHeight: 0,
-            overflowY: 'auto',
-            overflowX: 'hidden',
-            paddingLeft: 'var(--pf-t--global--spacer--md)',
-            paddingRight: 'var(--pf-t--global--spacer--md)',
-            paddingBottom: 'var(--pf-t--global--spacer--md)',
-          }}
-        >
-          <Stack hasGutter>
-            {selectedStep?.subtypes?.length ? (
-              <StepTypeOptionsList
-                stepTypes={selectedStep.subtypes
-                  .map((subtype, index) => ({ subtype, index }))
-                  .sort((a, b) => (a.subtype.order ?? a.index) - (b.subtype.order ?? b.index))
-                  .map(({ subtype }) => subtype)}
-                onSelect={(subtypeId) => {
-                  props.onSelectStep(selectedStep.id, subtypeId)
-                  setSelectedStepType(null)
-                }}
-              />
-            ) : (
-              <StepTypeOptionsList stepTypes={stepTypes} onSelect={handleStepClick} />
-            )}
-          </Stack>
+        <StackItem className={styles.searchField}>
+          <SearchInput
+            placeholder="Search steps"
+            value={search}
+            onChange={(_event, value) => setSearch(value)}
+            onClear={() => setSearch('')}
+            aria-label="Search steps"
+          />
+        </StackItem>
+        <StackItem isFilled className={styles.listScroll}>
+          <Stack hasGutter>{listContent}</Stack>
         </StackItem>
       </Stack>
     </SynPanel>
