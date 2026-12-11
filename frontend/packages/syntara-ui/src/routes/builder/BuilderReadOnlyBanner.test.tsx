@@ -59,6 +59,52 @@ describe('BuilderReadOnlyBanner', () => {
     expect(screen.getByText('This is a built-in workflow.')).toBeInTheDocument()
   })
 
+  it.each([true, false])(
+    'announces the blocked step-type read-only reason with project scope %s',
+    async (isProjectScoped) => {
+      const content = (isLoading: boolean) => (
+        <BuilderReadOnlyBanner
+          canEdit={false}
+          isLoading={isLoading}
+          isBuiltin={false}
+          hasBlockedStepTypes={!isLoading}
+          isProjectScoped={isProjectScoped}
+        />
+      )
+      const { rerender } = render(content(true), { wrapper: createTestRouter() })
+      expect(await screen.findByRole('status')).toBeEmptyDOMElement()
+
+      rerender(content(false))
+
+      const qualifier = isProjectScoped ? ' in this project' : ''
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        `Editing is unavailable. This workflow is read-only because it contains step types that your assigned policies don't allow you to edit${qualifier}.`
+      )
+    }
+  )
+
+  it('re-announces when blocked step types settle after the workflow permission check', async () => {
+    const content = (isLoading: boolean, hasBlockedStepTypes: boolean, isProjectScoped?: boolean) => (
+      <BuilderReadOnlyBanner
+        canEdit={false}
+        isLoading={isLoading}
+        isBuiltin={false}
+        hasBlockedStepTypes={hasBlockedStepTypes}
+        isProjectScoped={isProjectScoped}
+      />
+    )
+    const { rerender } = render(content(true, false), { wrapper: createTestRouter() })
+    expect(await screen.findByRole('status')).toBeEmptyDOMElement()
+
+    rerender(content(false, false))
+    expect(await screen.findByRole('status')).toHaveTextContent('Editing is unavailable. This workflow is read-only.')
+
+    rerender(content(false, true, true))
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      "Editing is unavailable. This workflow is read-only because it contains step types that your assigned policies don't allow you to edit in this project."
+    )
+  })
+
   it('renders built-in messaging when a built-in workflow includes blocked step types', () => {
     render(<BuilderReadOnlyBanner canEdit={false} isLoading={false} isBuiltin={true} hasBlockedStepTypes />)
     expect(screen.getByText('Built-in workflows cannot be modified.')).toBeInTheDocument()
