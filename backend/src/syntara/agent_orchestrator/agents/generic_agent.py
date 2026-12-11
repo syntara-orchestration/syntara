@@ -276,8 +276,9 @@ class GenericAgent(BaseAgent):
         prompt = state.get("original_prompt", "")
         annotated_tools = annotate_tools_with_relevance(prompt, self.available_tools)
 
-        # Query LLM via LangChain (async)
-        llm_with_tools = self.llm.bind_tools(annotated_tools)
+        # Bind tools only when available. Some OpenAI-compatible providers reject
+        # requests that include an empty ``tools`` array.
+        llm_for_call = self.llm.bind_tools(annotated_tools) if annotated_tools else self.llm
         # Use state["prompt"] which contains the context-enhanced prompt
         # (with retrieved documents) from the orchestrator, rather than
         # state["messages"] which only has the original user input.
@@ -294,7 +295,7 @@ class GenericAgent(BaseAgent):
         messages.extend(msg for msg in state["messages"] if not isinstance(msg, HumanMessage))
         result_message = await record_llm_call(
             get_metrics_recorder(),
-            lambda: llm_with_tools.ainvoke(messages),
+            lambda: llm_for_call.ainvoke(messages),
             model=getattr(self.llm, "model_name", None),
         )
 
