@@ -7,6 +7,7 @@ import { axe } from 'vitest-axe'
 import { submitForm } from '../../../test/submit-form'
 import { isValidWebhookPath } from '../../../utils/webhookPath'
 
+import { ServiceAccountSelect } from './ServiceAccountSelect'
 import { renderWithHeader } from './test-utils/renderWithHeader'
 import { TriggerStepForm } from './TriggerStepForm'
 
@@ -39,7 +40,7 @@ vi.mock('../../../utils/backendUrl', () => ({
 // Mock ServiceAccountSelect to avoid async state updates from useQuery/useCanI.
 // Render a static control so FormGroup label `for` / `fieldId` association is wired in tests.
 vi.mock('./ServiceAccountSelect', () => ({
-  ServiceAccountSelect: ({ id }: { id: string }) => <input type="text" id={id} readOnly value="" />,
+  ServiceAccountSelect: vi.fn(({ id }: { id: string }) => <input type="text" id={id} readOnly value="" />),
 }))
 
 // Mock ScheduleBuilderFields
@@ -90,6 +91,16 @@ describe('TriggerStepForm Component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
+
+  it.each([TriggerTypeEnum.WEBHOOK_TRIGGER, TriggerTypeEnum.EDA_TRIGGER])(
+    'uses the builder project for the service account picker in a %s trigger',
+    (triggerType) => {
+      const projectId = 'workflow-project'
+      renderWithHeader(<TriggerStepForm onSubmit={mockOnSubmit} initialData={{ triggerType }} projectId={projectId} />)
+
+      expect(vi.mocked(ServiceAccountSelect).mock.lastCall?.[0].projectId).toBe(projectId)
+    }
+  )
 
   describe('Manual Trigger', () => {
     it('renders manual trigger form by default', () => {
