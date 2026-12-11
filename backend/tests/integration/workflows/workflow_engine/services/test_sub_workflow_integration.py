@@ -88,7 +88,6 @@ _PARENT_WORKFLOW_ID = uuid4()
 _CHILD_CREATED_BY = uuid4()
 _PARENT_EXECUTION_ID = str(uuid4())
 _PARENT_USER_ID = str(uuid4())
-_CHILD_HTTP_RETRY_ATTEMPTS: list[int] = []
 _WORKER_REPLAY_SCRIPT_CALLS: list[str] = []
 _WORKER_REPLAY_WAIT_SECONDS = 60
 
@@ -115,19 +114,6 @@ def _count_activity_scheduled_events(history: list[Any], activity_id: str) -> in
         and event.activity_task_scheduled_event_attributes.activity_id == activity_id
         for event in history
     )
-
-
-@activity.defn(name=ActivityName.HTTP_REQUEST)
-async def _retrying_child_http_activity(
-    _input_config: dict[str, Any],
-    _output_config: dict[str, str] | None,
-) -> dict[str, Any]:
-    """Fail once then succeed to prove child-node retry does not restart its parent call."""
-    _CHILD_HTTP_RETRY_ATTEMPTS.append(1)
-    if len(_CHILD_HTTP_RETRY_ATTEMPTS) == 1:
-        error_message = "transient child HTTP failure"
-        raise ApplicationError(error_message, non_retryable=False)
-    return {"output": {"status_code": 200, "body": {"ok": True}}}
 
 
 @activity.defn(name=ActivityName.SCRIPT)
