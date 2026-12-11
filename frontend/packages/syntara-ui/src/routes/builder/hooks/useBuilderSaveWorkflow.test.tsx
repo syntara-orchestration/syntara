@@ -328,6 +328,7 @@ describe('useBuilderSaveWorkflow', () => {
   it('returns false when save succeeds with warnings and blockOnWarnings is true', async () => {
     const showWarning = vi.fn()
     const onVersionUpdated = vi.fn()
+    const onSaveBlockedByValidation = vi.fn()
     const updateWorkflow = vi.fn((...args: Parameters<UpdateWorkflow>) => {
       detachPromise(args[1]?.onSuccess?.(updateResponse({ has_validation_issues: true, current_version: 5 })))
     }) as MockedFunction<UpdateWorkflow>
@@ -338,9 +339,10 @@ describe('useBuilderSaveWorkflow', () => {
       )
     )
 
-    await expect(result.current({ blockOnWarnings: true })).resolves.toBe(false)
+    await expect(result.current({ blockOnWarnings: true, onSaveBlockedByValidation })).resolves.toBe(false)
     expect(showWarning).toHaveBeenCalledWith(expect.objectContaining({ title: 'Workflow saved with warnings' }))
     expect(onVersionUpdated).toHaveBeenCalledWith(5)
+    expect(onSaveBlockedByValidation).toHaveBeenCalledOnce()
   })
 
   it('surfaces frontend form-definition findings when save reports no backend validation issues', async () => {
@@ -595,6 +597,7 @@ describe('useBuilderSaveWorkflow', () => {
 describe('version conflict detection', () => {
   it('calls onConflict when server returns WORKFLOW_VERSION_CONFLICT', async () => {
     const onConflict = vi.fn()
+    const onSaveConflict = vi.fn()
     const updateWorkflow = vi.fn((...args: Parameters<UpdateWorkflow>) => {
       args[1]?.onError?.({
         code: 'WORKFLOW_VERSION_CONFLICT',
@@ -611,8 +614,9 @@ describe('version conflict detection', () => {
       )
     )
 
-    await expect(result.current()).resolves.toBe(false)
+    await expect(result.current({ onSaveConflict })).resolves.toBe(false)
     expect(onConflict).toHaveBeenCalledOnce()
+    expect(onSaveConflict).toHaveBeenCalledOnce()
     expect(onConflict).toHaveBeenCalledWith(
       expect.objectContaining({ currentVersion: 5, expectedVersion: 3, createdByUsername: 'alice' })
     )
