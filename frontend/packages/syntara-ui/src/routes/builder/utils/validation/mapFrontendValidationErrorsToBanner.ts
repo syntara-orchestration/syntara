@@ -3,6 +3,7 @@ import { useWorkflowStore } from '../../../../stores/useWorkflowStore'
 import type { ValidationError as BuilderValidationError, ValidationSeverity } from '../../builderReducer'
 
 import { FORM_DEFINITION_CANVAS_VALIDATION_RULES } from './formDefinitionValidationFindings'
+import { FORM_PROMPT_RESPONDER_ELIGIBILITY_RULE } from './rules/validateFormPromptResponderEligibility'
 import type { ValidationError as UtilsValidationError } from './types'
 
 type LookupNodeNameOptions = Readonly<{
@@ -62,6 +63,27 @@ export function filterFrontendFormDefinitionErrorsCoveredByBackend(
     }
     return !nodesWithBackendFormFindings.has(error.nodeId)
   })
+}
+
+/** Backend responder findings cover the local eligibility finding for the same node. */
+export function filterFrontendResponderErrorsCoveredByBackend(
+  frontendErrors: UtilsValidationError[],
+  backendBannerErrors: ReadonlyArray<BuilderValidationError>
+): UtilsValidationError[] {
+  const nodesWithBackendResponderFindings = new Set(
+    backendBannerErrors.flatMap((error) =>
+      error.nodeId && error.fieldPath?.startsWith('parameters.responder_') ? [error.nodeId] : []
+    )
+  )
+
+  if (nodesWithBackendResponderFindings.size === 0) return frontendErrors
+
+  return frontendErrors.filter(
+    (error) =>
+      error.rule !== FORM_PROMPT_RESPONDER_ELIGIBILITY_RULE ||
+      !error.nodeId ||
+      !nodesWithBackendResponderFindings.has(error.nodeId)
+  )
 }
 
 export function lookupValidationNodeName(

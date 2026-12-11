@@ -24,7 +24,7 @@ const { mockWorkflowProjectId } = vi.hoisted(() => {
   return { mockWorkflowProjectId }
 })
 
-const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups } = vi.hoisted(() => ({
+const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups, mockUseResponderEligibility } = vi.hoisted(() => ({
   mockUseFormPromptSubmitUsers: vi.fn(() => ({
     users: [
       { id: 'user-1', username: 'responder1' },
@@ -43,6 +43,14 @@ const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups } = vi.hoisted
     isLoading: false,
     error: null,
   })),
+  mockUseResponderEligibility: vi.fn(() => ({
+    status: 'ready',
+    eligibility: {
+      eligibleUsernames: new Set(['responder1', 'responder2']),
+      knownUsernames: new Set(['responder1', 'responder2']),
+      knownGroupNames: new Set(['operators', 'admins']),
+    },
+  })),
 }))
 
 vi.mock('./useFormPromptSubmitUsers', () => ({
@@ -51,6 +59,14 @@ vi.mock('./useFormPromptSubmitUsers', () => ({
 
 vi.mock('./useApprovalDecideGroups', () => ({
   useApprovalDecideGroups: mockUseApprovalDecideGroups,
+}))
+
+vi.mock('./useResponderEligibility', () => ({
+  useResponderEligibility: mockUseResponderEligibility,
+}))
+
+vi.mock('../hooks/useWorkflowEngineDefaults', () => ({
+  useWorkflowEngineDefaults: () => ({ defaults: null, isLoading: false }),
 }))
 
 vi.mock('../../../stores/useWorkflowStore', () => ({
@@ -90,6 +106,14 @@ describe('FormPromptNodeForm', () => {
       isPermissionDenied: false,
       error: null,
       refetch: vi.fn(),
+    })
+    mockUseResponderEligibility.mockReturnValue({
+      status: 'ready',
+      eligibility: {
+        eligibleUsernames: new Set(['responder1', 'responder2']),
+        knownUsernames: new Set(['responder1', 'responder2']),
+        knownGroupNames: new Set(['operators', 'admins']),
+      },
     })
   })
 
@@ -210,6 +234,60 @@ describe('FormPromptNodeForm', () => {
       renderFormPrompt(<FormPromptNodeForm onSubmit={mockOnSubmit} projectId="test-project-123" />)
 
       expect(mockUseFormPromptSubmitUsers).toHaveBeenCalledWith('test-project-123')
+    })
+
+    it('shows summaries and an alert when every assigned responder is invalid', () => {
+      mockUseResponderEligibility.mockReturnValue({
+        status: 'ready',
+        eligibility: {
+          eligibleUsernames: new Set(),
+          knownUsernames: new Set(['inactive-user']),
+          knownGroupNames: new Set(),
+        },
+      })
+
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['inactive-user', 'missing-user'],
+            responder_groups: ['missing-group'],
+          }}
+        />
+      )
+
+      expect(screen.getByText('No eligible responders')).toBeInTheDocument()
+      expect(
+        screen.getByText(
+          'Some configured responders were removed or can no longer respond. Add at least one eligible responder.'
+        )
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText('1 assigned user was removed. 1 assigned user can no longer respond to this form.')
+      ).toBeInTheDocument()
+      expect(screen.getByText('1 assigned group was removed.')).toBeInTheDocument()
+      expect(screen.getByText("inactive-user (can't respond)")).toBeInTheDocument()
+      expect(screen.getByText('missing-user (removed)')).toBeInTheDocument()
+    })
+
+    it('does not show the alert when an existing group remains eligible', () => {
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['missing-user'],
+            responder_groups: ['operators'],
+          }}
+        />
+      )
+
+      expect(screen.queryByText('No eligible responders')).not.toBeInTheDocument()
     })
 
     it('keeps preview control focusable with tooltip when the form definition is incomplete', async () => {
@@ -339,6 +417,32 @@ describe('FormPromptNodeForm', () => {
 
       const { container } = renderFormPrompt(<FormPromptNodeForm onSubmit={mockOnSubmit} projectId="some-project" />)
       expect(await screen.findByText('Dropdown unavailable')).toBeInTheDocument()
+      const results = await axe(container, axeOptionsPatternFlyTabs)
+      expect(results).toHaveNoViolations()
+    })
+
+    it('has no accessibility violations in the no-eligible-responders state', async () => {
+      mockUseResponderEligibility.mockReturnValue({
+        status: 'ready',
+        eligibility: {
+          eligibleUsernames: new Set(),
+          knownUsernames: new Set(),
+          knownGroupNames: new Set(),
+        },
+      })
+
+      const { container } = renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['missing-user'],
+          }}
+        />
+      )
+      expect(await screen.findByText('No eligible responders')).toBeInTheDocument()
       const results = await axe(container, axeOptionsPatternFlyTabs)
       expect(results).toHaveNoViolations()
     })

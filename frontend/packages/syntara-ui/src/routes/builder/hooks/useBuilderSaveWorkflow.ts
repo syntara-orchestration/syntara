@@ -1,14 +1,16 @@
 import type { WorkflowAPI } from '@syntara/contracts'
 import type { Query, QueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 
 import type { AlertMessage } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { extractVersionConflictInfo, getErrorMessage, isWorkflowVersionConflictError } from '../../../utils/apiErrors'
 import type { ValidationError } from '../builderReducer'
+import type { ResponderEligibility } from '../step-forms/formPromptResponderStatus'
+import { resolveResponderEligibility } from '../step-forms/responderEligibilityQueries'
 import { extractValidationErrors, extractValidationErrorsFromUnknown } from '../useWorkflowVerification'
-import { collectStoredWorkflowFormDefinitionCanvasFindings } from '../utils/validation/collectStoredWorkflowCanvasValidation'
+import { collectStoredWorkflowSaveCanvasFindings } from '../utils/validation/collectStoredWorkflowCanvasValidation'
 import { buildWorkflowDefinition } from '../utils/workflowDefinitionBuilder'
 import { DEFAULT_WORKFLOW_NAME, getNextDefaultWorkflowName } from '../utils/workflowNaming'
 import type { ConflictInfo } from '../VersionConflictDialog'
@@ -149,6 +151,7 @@ export type UseBuilderSaveWorkflowParams = {
   workflowDescription: string
   workflowId: string | null
   isNew: boolean
+  projectId?: string | null
   /** When creating a workflow, scopes the resource to this project (access control). */
   selectedProject: { id: string } | null
   workflowsListResources: { name: string }[] | undefined
@@ -335,6 +338,7 @@ export function useBuilderSaveWorkflow(
     workflowDescription,
     workflowId,
     isNew,
+    projectId,
     selectedProject,
     workflowsListResources,
     queryClient,
@@ -354,11 +358,13 @@ export function useBuilderSaveWorkflow(
   } = params
 
   const { defaults } = useWorkflowEngineDefaults()
+  const responderEligibilityRef = useRef<ResponderEligibility | undefined>(undefined)
 
   const collectFrontendFindings = useCallback(
     () =>
-      collectStoredWorkflowFormDefinitionCanvasFindings({
+      collectStoredWorkflowSaveCanvasFindings({
         systemContinueOnFailure: defaults?.continueOnFailure ?? false,
+        responderEligibility: responderEligibilityRef.current,
       }),
     [defaults?.continueOnFailure]
   )
@@ -391,6 +397,9 @@ export function useBuilderSaveWorkflow(
         if (onMissingProjectForCreate) onMissingProjectForCreate()
         return false
       }
+
+      const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
+      responderEligibilityRef.current = await resolveResponderEligibility(queryClient, responderEligibilityProjectId)
 
       const nameToSave =
         isNew && workflowName === DEFAULT_WORKFLOW_NAME && workflowsListResources
@@ -442,6 +451,7 @@ export function useBuilderSaveWorkflow(
       getWorkflowDefinition,
       workflowId,
       isNew,
+      projectId,
       selectedProject,
       workflowsListResources,
       updateWorkflow,

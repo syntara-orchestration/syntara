@@ -110,6 +110,27 @@ describe('ApproverMultiSelect', () => {
       expect(screen.getByText('manual-entry')).toBeInTheDocument()
     })
 
+    it('marks an invalid chip and keeps its remove button working', async () => {
+      const onChange = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          onChange={onChange}
+          getValueIssue={(value) => (value === 'Bob' ? 'removed' : undefined)}
+        />
+      )
+
+      const invalidChip = screen.getByText('Bob (removed)')
+      expect(invalidChip).toBeInTheDocument()
+      await user.hover(invalidChip)
+      expect(await screen.findByText('This responder is no longer in the directory.')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Remove responder Bob' }))
+      expect(onChange).toHaveBeenCalledWith([])
+    })
+
     it('allows removing custom value chips', async () => {
       const onChange = vi.fn()
       const user = userEvent.setup()
@@ -150,6 +171,21 @@ describe('ApproverMultiSelect', () => {
       const { container } = render(
         <ApproverMultiSelect<TestItem> {...defaultProps} validationError={{ message: 'Required field' }} />
       )
+      const results = await axe(container)
+      expect(results).toHaveNoViolations()
+    })
+
+    it('has no accessibility violations with an invalid responder chip', async () => {
+      const user = userEvent.setup()
+      const { container } = render(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          getValueIssue={(value) => (value === 'Bob' ? 'cannot-respond' : undefined)}
+        />
+      )
+      await user.hover(screen.getByText("Bob (can't respond)"))
+
       const results = await axe(container)
       expect(results).toHaveNoViolations()
     })

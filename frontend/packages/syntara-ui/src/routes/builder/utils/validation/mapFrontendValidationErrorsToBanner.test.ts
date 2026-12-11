@@ -7,6 +7,7 @@ import type { WorkflowDefinition } from '../../../../stores/workflowStoreTypes'
 import {
   countBlockingValidationErrors,
   filterFrontendFormDefinitionErrorsCoveredByBackend,
+  filterFrontendResponderErrorsCoveredByBackend,
   lookupFormFieldLabel,
   mapUtilsValidationErrorsToBanner,
 } from './mapFrontendValidationErrorsToBanner'
@@ -119,6 +120,39 @@ describe('filterFrontendFormDefinitionErrorsCoveredByBackend', () => {
     ]
 
     expect(filterFrontendFormDefinitionErrorsCoveredByBackend(frontend, backend)).toEqual([frontend[1]])
+  })
+})
+
+describe('filterFrontendResponderErrorsCoveredByBackend', () => {
+  it('drops a responder eligibility error when the backend reports a responder finding on that node', () => {
+    const frontend: UtilsValidationError[] = [
+      {
+        id: 'responder-1',
+        severity: 'error',
+        rule: 'form-prompt-responder-eligibility',
+        message: 'None of the assigned responders can respond.',
+        nodeId: 'form-1',
+        fieldPath: 'parameters.responder_users',
+      },
+      {
+        id: 'responder-2',
+        severity: 'error',
+        rule: 'form-prompt-responder-eligibility',
+        message: 'None of the assigned responders can respond.',
+        nodeId: 'form-2',
+        fieldPath: 'parameters.responder_groups',
+      },
+    ]
+    const backend = [
+      {
+        message: 'No responder users or groups resolve',
+        nodeId: 'form-1',
+        severity: 'error' as const,
+        fieldPath: 'parameters.responder_users',
+      },
+    ]
+
+    expect(filterFrontendResponderErrorsCoveredByBackend(frontend, backend)).toEqual([frontend[1]])
   })
 })
 

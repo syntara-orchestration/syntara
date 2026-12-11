@@ -1,4 +1,5 @@
 import { ActivityTypeEnum } from '@syntara/contracts'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useCallback, type Dispatch } from 'react'
 
@@ -10,6 +11,7 @@ import { getErrorMessage } from '../../../utils/apiErrors'
 import { formatDateTime } from '../../../utils/dateUtils'
 import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction } from '../builderReducer'
+import { resolveResponderEligibility } from '../step-forms/responderEligibilityQueries'
 import { DEFAULT_MAX_WAIT_SECONDS, fetchMaxWaitDuration } from '../step-forms/useMaxWaitDuration'
 import {
   countBlockingValidationErrors,
@@ -96,6 +98,7 @@ export type UseBuilderToolbarHandlersOptions = {
   setLocation: (to: string) => void
   handleSaveWorkflow: (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean>
   currentWorkflow: WorkflowDefinition | null
+  projectId?: string | null
   loadedVersion: number | null
   loadedVersionName?: string | null
   loadedVersionCreatedAt?: string | null
@@ -120,12 +123,14 @@ export function useBuilderToolbarHandlers({
   setLocation,
   handleSaveWorkflow,
   currentWorkflow,
+  projectId,
   loadedVersion,
   loadedVersionName,
   loadedVersionCreatedAt,
   onRunConflict,
 }: UseBuilderToolbarHandlersOptions) {
   const { defaults } = useWorkflowEngineDefaults()
+  const queryClient = useQueryClient()
 
   const handleRunWorkflow = useCallback(
     async (
@@ -185,9 +190,12 @@ export function useBuilderToolbarHandlers({
       }
 
       // Check all other validation rules (dangling nodes, invalid connections, etc.)
+      const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
+      const responderEligibility = await resolveResponderEligibility(queryClient, responderEligibilityProjectId)
       const validationResult = validateWorkflow(activities, edges, {
         triggers,
         systemContinueOnFailure: defaults?.continueOnFailure ?? false,
+        responderEligibility,
       })
       if (!validationResult.valid) {
         applyRunValidationFailures(dispatch, validationResult.errors)
@@ -237,6 +245,8 @@ export function useBuilderToolbarHandlers({
       showError,
       dispatch,
       currentWorkflow,
+      projectId,
+      queryClient,
       setLocation,
       loadedVersion,
       loadedVersionName,

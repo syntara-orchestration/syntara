@@ -37,7 +37,20 @@ import {
   RESPONDER_USERS_LABEL,
   RESPONDER_USERS_LOADING,
   RESPONDER_USERS_PLACEHOLDER,
+  RESPONDER_ALERT_TITLE,
+  getResponderAlertBody,
+  getResponderGroupsSummary,
+  getResponderUsersSummary,
 } from './formPromptResponderConstants'
+import {
+  classifyResponderGroup,
+  classifyResponderUser,
+  hasAnyEligibleResponder,
+  summarizeResponderIssues,
+  type ResponderEligibility,
+  type ResponderIssue,
+  type ResponderIssueCounts,
+} from './formPromptResponderStatus'
 import { FormPromptTimeoutSection } from './FormPromptTimeoutSection'
 import { ActivityNameField } from './shared/ActivityNameField'
 import {
@@ -52,6 +65,7 @@ import { StepSettingsForm } from './shared/StepSettingsForm'
 import { useApprovalDecideGroups } from './useApprovalDecideGroups'
 import { useFormDefinitionFieldServerErrors } from './useFormDefinitionBuilderServerFieldErrors'
 import { useFormPromptSubmitUsers } from './useFormPromptSubmitUsers'
+import { useResponderEligibility } from './useResponderEligibility'
 
 type NodeSettings = Activity['settings']
 
@@ -80,6 +94,8 @@ type FormPromptNodeFormProps = {
 
 type ResponderUser = Readonly<{ id: string; username: string }>
 type ResponderGroup = Readonly<{ id: string; name: string }>
+const EMPTY_RESPONDER_NAMES: readonly string[] = []
+const EMPTY_RESPONDER_ISSUES: ResponderIssueCounts = { removed: 0, cannotRespond: 0 }
 
 function ResponderUsersSelect({
   value,
@@ -89,6 +105,8 @@ function ResponderUsersSelect({
   validationError,
   isPermissionDenied,
   hasProjectContext,
+  getValueIssue,
+  statusHelperText,
 }: Readonly<{
   value: readonly string[]
   onChange: (value: string[]) => void
@@ -97,6 +115,8 @@ function ResponderUsersSelect({
   validationError?: Readonly<{ message?: string }>
   isPermissionDenied?: boolean
   hasProjectContext?: boolean
+  getValueIssue?: (value: string) => ResponderIssue | undefined
+  statusHelperText?: string
 }>) {
   const showFallback = !hasProjectContext || isPermissionDenied
 
@@ -124,6 +144,8 @@ function ResponderUsersSelect({
           loadingText={RESPONDER_USERS_LOADING}
           helperText={RESPONDER_USERS_HELPER_TEXT}
           allowCustomValue={showFallback}
+          getValueIssue={getValueIssue}
+          statusHelperText={statusHelperText}
         />
       </StackItem>
       {!hasProjectContext && (
@@ -150,12 +172,16 @@ function ResponderGroupsSelect({
   groups,
   isLoading,
   validationError,
+  getValueIssue,
+  statusHelperText,
 }: Readonly<{
   value: readonly string[]
   onChange: (value: string[]) => void
   groups: ReadonlyArray<ResponderGroup>
   isLoading: boolean
   validationError?: Readonly<{ message?: string }>
+  getValueIssue?: (value: string) => ResponderIssue | undefined
+  statusHelperText?: string
 }>) {
   return (
     <ApproverMultiSelect<ResponderGroup>
@@ -171,7 +197,64 @@ function ResponderGroupsSelect({
       emptyText={RESPONDER_GROUPS_EMPTY}
       loadingText={RESPONDER_GROUPS_LOADING}
       helperText={RESPONDER_GROUPS_HELPER_TEXT}
+      getValueIssue={getValueIssue}
+      statusHelperText={statusHelperText}
     />
+  )
+}
+
+type ResponderPanelStatus = Readonly<{
+  userIssueCounts: ResponderIssueCounts
+  groupIssueCounts: ResponderIssueCounts
+  getUserValueIssue?: (name: string) => ResponderIssue | undefined
+  getGroupValueIssue?: (name: string) => ResponderIssue | undefined
+  userStatusHelperText?: string
+  groupStatusHelperText?: string
+  alertBody?: string
+}>
+
+function getResponderPanelStatus(
+  status: 'ready' | 'loading' | 'unavailable',
+  eligibility: ResponderEligibility | undefined,
+  users: readonly string[],
+  groups: readonly string[]
+): ResponderPanelStatus {
+  if (status !== 'ready' || !eligibility) {
+    return { userIssueCounts: EMPTY_RESPONDER_ISSUES, groupIssueCounts: EMPTY_RESPONDER_ISSUES }
+  }
+
+  const getUserValueIssue = (name: string) => classifyResponderUser(name, eligibility)
+  const getGroupValueIssue = (name: string) => classifyResponderGroup(name, eligibility)
+  const userIssueCounts = summarizeResponderIssues(users, getUserValueIssue)
+  const groupIssueCounts = summarizeResponderIssues(groups, getGroupValueIssue)
+  const hasConfiguredResponders = users.length + groups.length > 0
+  const alertBody =
+    hasConfiguredResponders && !hasAnyEligibleResponder(users, groups, eligibility)
+      ? getResponderAlertBody({
+          removed: userIssueCounts.removed + groupIssueCounts.removed,
+          cannotRespond: userIssueCounts.cannotRespond + groupIssueCounts.cannotRespond,
+        })
+      : undefined
+
+  return {
+    userIssueCounts,
+    groupIssueCounts,
+    getUserValueIssue,
+    getGroupValueIssue,
+    userStatusHelperText: getResponderUsersSummary(userIssueCounts),
+    groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts.removed),
+    alertBody,
+  }
+}
+
+function ResponderEligibilityAlert({ body }: Readonly<{ body?: string }>) {
+  if (!body) return null
+  return (
+    <StackItem>
+      <Alert variant="warning" isInline title={RESPONDER_ALERT_TITLE} className={stepFormStyles.compactAlert}>
+        <Content component="p">{body}</Content>
+      </Alert>
+    </StackItem>
   )
 }
 
@@ -190,6 +273,8 @@ function FormPromptFormFields({
   const formDefinition = useWatch({ control, name: 'form_definition' })
   const message = useWatch({ control, name: 'message' })
   const submitLabel = useWatch({ control, name: 'submit_label' })
+  const responderUsers = useWatch({ control, name: 'responder_users' }) ?? EMPTY_RESPONDER_NAMES
+  const responderGroups = useWatch({ control, name: 'responder_groups' }) ?? EMPTY_RESPONDER_NAMES
   const builderCommitRef = use(FormFieldBuilderCommitRefContext)
   const storeProjectId = useWorkflowStore((state) => state.projectId)
   const effectiveProjectId = projectId ?? storeProjectId
@@ -199,6 +284,17 @@ function FormPromptFormFields({
     isPermissionDenied: usersPermissionDenied,
   } = useFormPromptSubmitUsers(effectiveProjectId)
   const { groups, isLoading: isLoadingGroups } = useApprovalDecideGroups()
+  const responderEligibilityResult = useResponderEligibility(effectiveProjectId)
+  const responderPanelStatus = useMemo(
+    () =>
+      getResponderPanelStatus(
+        responderEligibilityResult.status,
+        responderEligibilityResult.eligibility,
+        responderUsers,
+        responderGroups
+      ),
+    [responderEligibilityResult.status, responderEligibilityResult.eligibility, responderUsers, responderGroups]
+  )
 
   const nameField = useMemo(
     () => <ActivityNameField control={control} fieldId="form-prompt-name" ariaLabel="Name" />,
@@ -245,6 +341,7 @@ function FormPromptFormFields({
           </Button>
         </DisabledWithTooltip>
       </StackItem>
+      <ResponderEligibilityAlert body={responderPanelStatus.alertBody} />
       <StackItem>
         <FormGroup
           label={RESPONDER_USERS_LABEL}
@@ -264,6 +361,8 @@ function FormPromptFormFields({
                   validationError={fieldState.error}
                   isPermissionDenied={usersPermissionDenied}
                   hasProjectContext={Boolean(effectiveProjectId)}
+                  getValueIssue={responderPanelStatus.getUserValueIssue}
+                  statusHelperText={responderPanelStatus.userStatusHelperText}
                 />
               )}
             />
@@ -287,6 +386,8 @@ function FormPromptFormFields({
                   groups={groups}
                   isLoading={isLoadingGroups}
                   validationError={fieldState.error}
+                  getValueIssue={responderPanelStatus.getGroupValueIssue}
+                  statusHelperText={responderPanelStatus.groupStatusHelperText}
                 />
               )}
             />

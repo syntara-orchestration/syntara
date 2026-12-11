@@ -1,16 +1,30 @@
 import { ActivityTypeEnum, TriggerTypeEnum, type Activity } from '@syntara/contracts'
-import { renderHook } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderHook as baseRenderHook, waitFor } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach, type MockedFunction } from 'vitest'
 
+import { createEmptyFormDefinition } from '../../../components/forms/formFieldBuilder/createDefaultField'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { expectStringContaining } from '../../../test/test-helpers'
+import { detachPromise } from '../../../utils/detachPromise'
 import type { BuilderAction } from '../builderReducer'
 
+import type { UseBuilderSaveWorkflowParams } from './useBuilderSaveWorkflow'
+import { useBuilderSaveWorkflow } from './useBuilderSaveWorkflow'
 import type { UseBuilderToolbarHandlersOptions } from './useBuilderToolbarHandlers'
 import { useBuilderToolbarHandlers } from './useBuilderToolbarHandlers'
 
+function renderHook<TResult>(callback: () => TResult) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client: queryClient }, children)
+  return baseRenderHook(callback, { wrapper })
+}
+
 const mockWorkflowFetchClientGET = vi.fn()
+const mockResolveResponderEligibility = vi.fn<(...args: unknown[]) => Promise<unknown>>()
 
 vi.mock('../../../client', () => ({
   workflowFetchClient: { GET: (...args: unknown[]): unknown => mockWorkflowFetchClientGET(...args) },
@@ -21,6 +35,10 @@ vi.mock('../../../client', () => ({
 vi.mock('../step-forms/useMaxWaitDuration', () => ({
   DEFAULT_MAX_WAIT_SECONDS: 2_592_000,
   fetchMaxWaitDuration: () => Promise.resolve(2_592_000),
+}))
+
+vi.mock('../step-forms/responderEligibilityQueries', () => ({
+  resolveResponderEligibility: (...args: unknown[]) => mockResolveResponderEligibility(...args),
 }))
 
 vi.mock('./useWorkflowEngineDefaults', () => ({
@@ -84,6 +102,7 @@ function buildOptions(overrides: Partial<UseBuilderToolbarHandlersOptions> = {})
 describe('useBuilderToolbarHandlers', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockResolveResponderEligibility.mockResolvedValue(undefined)
     // Default to clean state with edges for validation
     vi.mocked(useWorkflowStore.getState).mockReturnValue({
       isDirty: false,
@@ -801,6 +820,189 @@ describe('useBuilderToolbarHandlers', () => {
         .find((action) => action.type === 'SET_VALIDATION_ERRORS')
       expect(validationDispatch?.payload.some((finding) => finding.nodeId === 'form-1')).toBe(true)
       expect(setValidationErrorCount.mock.calls[0]?.[0]).toBeGreaterThan(0)
+    })
+
+    it('waits for fresh eligibility using the selected project before blocking a new workflow run', async () => {
+      const executeWorkflow = vi.fn()
+      const showError = vi.fn()
+      const dispatch = vi.fn()
+      const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
+      const setValidationErrorCount = vi.fn()
+      const eligibility = {
+        eligibleUsernames: new Set<string>(),
+        knownUsernames: new Set(['known-user']),
+        knownGroupNames: new Set<string>(),
+      }
+      let resolveEligibility: ((value: unknown) => void) | undefined
+      mockResolveResponderEligibility.mockReturnValue(
+        new Promise((resolve) => {
+          resolveEligibility = resolve
+        })
+      )
+
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        isDirty: false,
+        edges: [{ ...triggerToTaskEdge, target: 'form-1', id: 'trigger-1-form-1' }],
+        setValidationErrorCount,
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
+
+      const currentWorkflow = minimalWorkflow({
+        workflow: {
+          activities: [
+            {
+              type: ActivityTypeEnum.FORM_PROMPT,
+              id: 'form-1',
+              name: 'Survey',
+              parameters: {
+                form_definition: createEmptyFormDefinition(),
+                responder_users: ['known-user'],
+                responder_groups: [],
+              },
+            },
+          ] as Activity[],
+        },
+        triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER, id: 'trigger-1', parameters: {} }],
+      })
+      const { result } = renderHook(() =>
+        useBuilderToolbarHandlers(
+          buildOptions({
+            executeWorkflow,
+            showError,
+            dispatch,
+            handleSaveWorkflow,
+            currentWorkflow,
+            projectId: 'selected-project',
+          })
+        )
+      )
+
+      const runRequest = result.current.handleRunWorkflow(undefined, 'trigger-1')
+      await waitFor(() => expect(mockResolveResponderEligibility).toHaveBeenCalledOnce())
+      expect(mockResolveResponderEligibility).toHaveBeenCalledWith(expect.any(Object), 'selected-project')
+      expect(executeWorkflow).not.toHaveBeenCalled()
+
+      resolveEligibility?.(eligibility)
+      await runRequest
+
+      expect(executeWorkflow).not.toHaveBeenCalled()
+      expect(showError).toHaveBeenCalledWith({
+        title: 'Cannot run workflow',
+        description: expectStringContaining('Survey'),
+      })
+    })
+
+    it('reports a disabled responder when Run performs its automatic save', async () => {
+      const executeWorkflow = vi.fn()
+      const dispatch = vi.fn()
+      const onValidationFindings = vi.fn()
+      const showError = vi.fn()
+      const eligibility = {
+        eligibleUsernames: new Set<string>(),
+        knownUsernames: new Set(['disabled-user-a', 'disabled-user-b']),
+        knownGroupNames: new Set<string>(),
+      }
+      mockResolveResponderEligibility.mockResolvedValue(eligibility)
+
+      const currentWorkflow = minimalWorkflow({
+        workflow: {
+          activities: [
+            {
+              type: ActivityTypeEnum.FORM_PROMPT,
+              id: 'form-1',
+              name: 'Survey',
+              parameters: {
+                form_definition: createEmptyFormDefinition(),
+                responder_users: ['disabled-user-a', 'disabled-user-b'],
+                responder_groups: [],
+              },
+            },
+          ] as Activity[],
+        },
+        triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER, id: 'trigger-1', parameters: {} }],
+      })
+      const edges = [{ ...triggerToTaskEdge, source: 'trigger-0', target: 'form-1', id: 'trigger-0-form-1' }]
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        isDirty: true,
+        projectId: 'project-1',
+        edges,
+        nodePositions: {},
+        currentWorkflow,
+        setValidationErrorCount: vi.fn(),
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
+
+      type UpdateWorkflow = UseBuilderSaveWorkflowParams['updateWorkflow']
+      type UpdateResponse = Parameters<NonNullable<NonNullable<Parameters<UpdateWorkflow>[1]>['onSuccess']>>[0]
+      const updateWorkflow = vi.fn((...args: Parameters<UpdateWorkflow>) => {
+        const onSuccessResult = args[1]?.onSuccess?.({} as UpdateResponse)
+        if (onSuccessResult instanceof Promise) detachPromise(onSuccessResult)
+      }) as MockedFunction<UpdateWorkflow>
+      const saveParams: UseBuilderSaveWorkflowParams = {
+        currentWorkflow,
+        workflowName: 'Survey workflow',
+        workflowDescription: 'Collect a survey response',
+        workflowId: 'wf-1',
+        isNew: false,
+        selectedProject: { id: 'project-1' },
+        workflowsListResources: [],
+        queryClient: { invalidateQueries: vi.fn().mockResolvedValue(undefined) } as unknown as QueryClient,
+        setLocation: vi.fn(),
+        showSuccess: vi.fn(),
+        showWarning: vi.fn(),
+        showError,
+        markClean: vi.fn(),
+        expectedVersion: null,
+        onValidationFindings,
+        createWorkflow: vi.fn(),
+        updateWorkflow,
+      }
+      let saveResult: boolean | undefined
+      let saveError: unknown
+      let saveCallCount = 0
+
+      const { result } = renderHook(() => {
+        const save = useBuilderSaveWorkflow(saveParams)
+        const handleSaveWorkflow = async (options?: {
+          expectedVersionOverride?: number
+          blockOnWarnings?: boolean
+        }) => {
+          saveCallCount += 1
+          try {
+            saveResult = await save(options)
+            return saveResult
+          } catch (error) {
+            saveError = error
+            throw error
+          }
+        }
+        const handlers = useBuilderToolbarHandlers(
+          buildOptions({
+            executeWorkflow,
+            dispatch,
+            currentWorkflow,
+            handleSaveWorkflow,
+          })
+        )
+        return { handlers, handleSaveWorkflow }
+      })
+
+      await result.current.handlers.handleRunWorkflow(undefined, 'trigger-0')
+
+      expect(saveCallCount).toBe(1)
+      expect(saveError).toBeUndefined()
+      expect(saveResult).toBe(false)
+      expect(mockResolveResponderEligibility).toHaveBeenCalledOnce()
+      expect(mockResolveResponderEligibility).toHaveBeenCalledWith(expect.any(Object), 'project-1')
+      expect(showError).not.toHaveBeenCalled()
+      expect(updateWorkflow).toHaveBeenCalledOnce()
+      expect(onValidationFindings).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            rule: 'form-prompt-responder-eligibility',
+            nodeId: 'form-1',
+          }),
+        ])
+      )
+      expect(executeWorkflow).not.toHaveBeenCalled()
     })
 
     it('does not execute when pre-run save is blocked by validation warnings', async () => {

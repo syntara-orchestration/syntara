@@ -103,6 +103,9 @@ export function BuilderContent(props: BuilderContentProps) {
     isDisabled: !isNew,
     clearSelectionOnMount: isNew,
   })
+  // UUID only — StepDetailsPanel / CredentialSelector / integrations filter by project_id.
+  // can_i also accepts UUID (backend resolves to project name).
+  const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
 
   const queryClient = useQueryClient()
   const reactFlowInstance = useReactFlow()
@@ -241,6 +244,7 @@ export function BuilderContent(props: BuilderContentProps) {
   }, [initialViewVersion, dispatch, clearExecutionFilters])
   const { handleVerifySilent } = useBuilderValidation({
     dispatch,
+    projectId: builderProjectId,
   })
   const { mutate: createWorkflow, isPending: isCreating } = workflowClient.useMutation('post', '/workflows')
   const { mutate: updateWorkflow, isPending: isUpdating } = workflowClient.useMutation(
@@ -276,6 +280,7 @@ export function BuilderContent(props: BuilderContentProps) {
     workflowDescription,
     workflowId,
     isNew,
+    projectId: builderProjectId,
     selectedProject: stableProjectId ? { id: stableProjectId } : null,
     workflowsListResources: workflowsListQuery.data?.resources,
     queryClient,
@@ -387,6 +392,7 @@ export function BuilderContent(props: BuilderContentProps) {
     setLocation,
     handleSaveWorkflow: guardedSaveWorkflow,
     currentWorkflow,
+    projectId: builderProjectId,
     loadedVersion,
     loadedVersionName: workflow?.version?.name ?? null,
     loadedVersionCreatedAt: workflow?.version?.created_at ?? null,
@@ -612,9 +618,6 @@ export function BuilderContent(props: BuilderContentProps) {
     handleNodeClick,
     isLiveRunActive,
   })
-  // UUID only — StepDetailsPanel / CredentialSelector / integrations filter by project_id.
-  // can_i also accepts UUID (backend resolves to project name).
-  const builderProjectId = workflow?.project_id ?? selectedProject?.id ?? stableProjectId
   const builderPermissions = useBuilderPermissions(isNew, currentWorkflow?.is_builtin === true, builderProjectId)
   const triggers = currentWorkflow?.triggers ?? []
   const { missingRouteStepId, closeStepEditorWithRoute, dismissMissingStep } = useBuilderStepRoute({

@@ -15,16 +15,54 @@ import {
   TextInputGroup,
   TextInputGroupMain,
   TextInputGroupUtilities,
+  Tooltip,
 } from '@patternfly/react-core'
-import { RhUiCloseIcon, RhUiErrorIcon } from '@patternfly/react-icons'
+import { RhUiCloseIcon, RhUiErrorIcon, RhUiWarningIcon } from '@patternfly/react-icons'
 import { useCallback, useMemo, useRef, useState } from 'react'
 
+import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynSelect } from '../../../components/SynSelect'
+
+import {
+  getResponderIssueSuffix,
+  getResponderIssueTooltip,
+  getResponderRemoveAriaLabel,
+} from './formPromptResponderConstants'
+import type { ResponderIssue } from './formPromptResponderStatus'
 
 // Generic item type for multi-select
 export type SelectableItem = {
   id: string
   [key: string]: unknown
+}
+
+type SelectedChip = Readonly<{ key: string; label: string; value: string }>
+
+function renderSelectedChip(
+  chip: SelectedChip,
+  issue: ResponderIssue | undefined,
+  onClose: (event: React.MouseEvent) => void
+) {
+  if (!issue) {
+    return (
+      <Label key={chip.key} color="blue" onClose={onClose}>
+        {chip.label}
+      </Label>
+    )
+  }
+
+  return (
+    <Tooltip key={chip.key} content={getResponderIssueTooltip(issue)} trigger="mouseenter focus">
+      <SynLabel
+        color="grey"
+        icon={<RhUiWarningIcon aria-hidden />}
+        onClose={onClose}
+        closeBtnAriaLabel={getResponderRemoveAriaLabel(chip.label)}
+      >
+        {chip.label} {getResponderIssueSuffix(issue)}
+      </SynLabel>
+    </Tooltip>
+  )
 }
 
 type ApproverMultiSelectProps<T extends SelectableItem> = Readonly<{
@@ -41,6 +79,8 @@ type ApproverMultiSelectProps<T extends SelectableItem> = Readonly<{
   loadingText: string
   helperText: string
   allowCustomValue?: boolean
+  getValueIssue?: (value: string) => ResponderIssue | undefined
+  statusHelperText?: string
 }>
 
 export function ApproverMultiSelect<T extends SelectableItem>({
@@ -57,6 +97,8 @@ export function ApproverMultiSelect<T extends SelectableItem>({
   loadingText,
   helperText,
   allowCustomValue,
+  getValueIssue,
+  statusHelperText,
 }: ApproverMultiSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false)
   const [filterValue, setFilterValue] = useState('')
@@ -161,18 +203,14 @@ export function ApproverMultiSelect<T extends SelectableItem>({
           >
             {selectedChips.length > 0 && (
               <LabelGroup numLabels={3}>
-                {selectedChips.map((chip) => (
-                  <Label
-                    key={chip.key}
-                    color="blue"
-                    onClose={(e) => {
-                      e.stopPropagation()
-                      handleRemoveSelection(chip.value)
-                    }}
-                  >
-                    {chip.label}
-                  </Label>
-                ))}
+                {selectedChips.map((chip) => {
+                  const issue = getValueIssue?.(chip.value)
+                  const onClose = (event: React.MouseEvent) => {
+                    event.stopPropagation()
+                    handleRemoveSelection(chip.value)
+                  }
+                  return renderSelectedChip(chip, issue, onClose)
+                })}
               </LabelGroup>
             )}
           </TextInputGroupMain>
@@ -204,6 +242,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
       handleKeyDown,
       selectedChips,
       handleRemoveSelection,
+      getValueIssue,
     ]
   )
 
@@ -247,6 +286,13 @@ export function ApproverMultiSelect<T extends SelectableItem>({
           <HelperTextItem>{helperText}</HelperTextItem>
         </HelperText>
       </FormHelperText>
+      {statusHelperText && (
+        <FormHelperText>
+          <HelperText>
+            <HelperTextItem>{statusHelperText}</HelperTextItem>
+          </HelperText>
+        </FormHelperText>
+      )}
     </>
   )
 }

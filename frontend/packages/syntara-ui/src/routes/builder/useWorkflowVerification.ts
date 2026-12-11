@@ -1,4 +1,5 @@
 import type { WorkflowAPI } from '@syntara/contracts'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 
 import { workflowFetchClient } from '../../client'
@@ -9,9 +10,11 @@ import { detachPromise } from '../../utils/detachPromise'
 
 import type { BuilderAction, ValidationError, ValidationSeverity } from './builderReducer'
 import { useWorkflowEngineDefaults } from './hooks/useWorkflowEngineDefaults'
+import { resolveResponderEligibility } from './step-forms/responderEligibilityQueries'
 import { formatValidationFindingMessage } from './utils/validation/formatValidationFindingMessage'
 import {
   filterFrontendFormDefinitionErrorsCoveredByBackend,
+  filterFrontendResponderErrorsCoveredByBackend,
   lookupValidationNodeName,
   mapUtilsValidationErrorsToBanner,
 } from './utils/validation/mapFrontendValidationErrorsToBanner'
@@ -134,8 +137,8 @@ function processValidateResponse(
     }
   }
 
-  const filteredFrontendUtils = filterFrontendFormDefinitionErrorsCoveredByBackend(
-    callbacks.frontendUtilsErrors,
+  const filteredFrontendUtils = filterFrontendResponderErrorsCoveredByBackend(
+    filterFrontendFormDefinitionErrorsCoveredByBackend(callbacks.frontendUtilsErrors, backendErrors),
     backendErrors
   )
   const frontendBanner = mapUtilsValidationErrorsToBanner(filteredFrontendUtils, { activityIdFallback: true })
@@ -157,11 +160,13 @@ type BeforeVerifyFn = () => Promise<boolean>
 
 type UseWorkflowVerificationOptions = Readonly<{
   dispatch: (action: BuilderAction) => void
+  projectId?: string | null
   /** Flush open step editor state into the store before building the definition (matches save). */
   beforeVerify?: BeforeVerifyFn
 }>
 
-export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowVerificationOptions) {
+export function useWorkflowVerification({ dispatch, projectId, beforeVerify }: UseWorkflowVerificationOptions) {
+  const queryClient = useQueryClient()
   const { showError, showSuccess } = useAlerts()
   const { defaults } = useWorkflowEngineDefaults()
   const [isVerifying, setIsVerifying] = useState(false)
@@ -179,6 +184,11 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
             return
           }
         }
+
+        const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
+        const responderEligibility = responderEligibilityProjectId
+          ? await resolveResponderEligibility(queryClient, responderEligibilityProjectId)
+          : undefined
 
         const { currentWorkflow, edges, nodePositions } = useWorkflowStore.getState()
         if (!currentWorkflow) {
@@ -217,6 +227,7 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
         const frontendResult = validateWorkflow(activities, edges, {
           triggers,
           systemContinueOnFailure: defaults?.continueOnFailure ?? false,
+          responderEligibility,
         })
         const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
         const frontendUtilsErrors: UtilsValidationError[] = [...frontendResult.errors, ...minimumErrors]
@@ -250,7 +261,7 @@ export function useWorkflowVerification({ dispatch, beforeVerify }: UseWorkflowV
 
       detachPromise(run())
     },
-    [beforeVerify, dispatch, showError, showSuccess, defaults?.continueOnFailure]
+    [beforeVerify, dispatch, showError, showSuccess, defaults?.continueOnFailure, queryClient, projectId]
   )
 
   const handleVerifySilent = useCallback(

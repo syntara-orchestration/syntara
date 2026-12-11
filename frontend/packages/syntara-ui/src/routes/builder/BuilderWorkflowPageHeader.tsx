@@ -180,6 +180,7 @@ function BuilderToolbarContent({
     <BuilderEditorToolbar
       isBuiltin={isBuiltin}
       isNew={isNew}
+      projectId={projectId}
       workflow={workflow}
       isPending={isPending}
       isDirty={isDirty}

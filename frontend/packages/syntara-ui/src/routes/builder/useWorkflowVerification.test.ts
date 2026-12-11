@@ -1,4 +1,6 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, act, waitFor } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import {
@@ -14,6 +16,7 @@ const mockPost = vi.fn()
 const mockBuildDefinition = vi.fn<(...args: unknown[]) => Record<string, unknown>>()
 const mockGetState = vi.fn<() => Record<string, unknown>>()
 const mockSetValidationErrorCount = vi.fn()
+const mockResolveResponderEligibility = vi.fn<(...args: unknown[]) => Promise<unknown>>()
 
 vi.mock('../../client', () => ({
   workflowFetchClient: { POST: (...args: unknown[]) => mockPost(...args) as Promise<unknown> },
@@ -36,11 +39,17 @@ vi.mock('../../utils/apiErrors', () => ({
 }))
 
 const mockValidateWorkflow =
-  vi.fn<() => { errors: Array<{ message: string; nodeId?: string; severity?: string; rule?: string }> }>()
+  vi.fn<
+    (...args: unknown[]) => { errors: Array<{ message: string; nodeId?: string; severity?: string; rule?: string }> }
+  >()
 const mockValidateMinimum = vi.fn<() => Array<{ message: string; nodeId?: string; severity?: string }>>()
 
 vi.mock('./utils/validation/validateWorkflow', () => ({
-  validateWorkflow: () => mockValidateWorkflow(),
+  validateWorkflow: (...args: unknown[]) => mockValidateWorkflow(...args),
+}))
+
+vi.mock('./step-forms/responderEligibilityQueries', () => ({
+  resolveResponderEligibility: (...args: unknown[]) => mockResolveResponderEligibility(...args),
 }))
 
 vi.mock('./utils/validation/rules/validateMinimumWorkflow', () => ({
@@ -63,11 +72,25 @@ beforeEach(() => {
   })
   mockValidateWorkflow.mockReturnValue({ errors: [] })
   mockValidateMinimum.mockReturnValue([])
+  mockResolveResponderEligibility.mockResolvedValue(undefined)
 })
 
+function renderWithQueryClient<T>(callback: () => T) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client: queryClient }, children)
+  return renderHook(callback, { wrapper })
+}
+
 describe('useWorkflowVerification', () => {
-  function renderVerificationHook(options?: { beforeVerify?: () => Promise<boolean> }) {
-    return renderHook(() => useWorkflowVerification({ dispatch: mockDispatch, beforeVerify: options?.beforeVerify }))
+  function renderVerificationHook(options?: { beforeVerify?: () => Promise<boolean>; projectId?: string }) {
+    return renderWithQueryClient(() =>
+      useWorkflowVerification({
+        dispatch: mockDispatch,
+        beforeVerify: options?.beforeVerify,
+        projectId: options?.projectId,
+      })
+    )
   }
 
   const workflowState = {
@@ -124,6 +147,58 @@ describe('useWorkflowVerification', () => {
       expect(beforeVerify).toHaveBeenCalledOnce()
       expect(mockPost).toHaveBeenCalled()
     })
+  })
+
+  it('waits for responder lookups before validating and blocks on the resolved frontend issue', async () => {
+    mockGetState.mockReturnValue(workflowState)
+    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
+    mockPost.mockResolvedValue({
+      data: { is_valid: true, findings: [] },
+      error: undefined,
+      response: { ok: true },
+    })
+    mockValidateWorkflow.mockReturnValue({
+      errors: [
+        {
+          severity: 'error',
+          rule: 'form-prompt-responder-eligibility',
+          message: 'No assigned responder can respond.',
+          nodeId: 'form-1',
+        },
+      ],
+    })
+
+    let resolveEligibility: ((eligibility: unknown) => void) | undefined
+    mockResolveResponderEligibility.mockReturnValue(
+      new Promise((resolve) => {
+        resolveEligibility = resolve
+      })
+    )
+    const eligibility = {
+      eligibleUsernames: new Set<string>(),
+      knownUsernames: new Set(['existing-user']),
+      knownGroupNames: new Set<string>(),
+    }
+    const onValid = vi.fn()
+    const { result } = renderVerificationHook({ projectId: 'project-1' })
+
+    act(() => result.current.handleVerify(onValid))
+    await waitFor(() => expect(mockResolveResponderEligibility).toHaveBeenCalledOnce())
+    expect(mockValidateWorkflow).not.toHaveBeenCalled()
+    expect(mockPost).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveEligibility?.(eligibility)
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(mockPost).toHaveBeenCalledOnce())
+
+    expect(mockValidateWorkflow).toHaveBeenCalledWith(
+      workflowState.currentWorkflow.workflow.activities,
+      workflowState.edges,
+      expect.objectContaining({ responderEligibility: eligibility })
+    )
+    expect(onValid).not.toHaveBeenCalled()
   })
 
   it('clears stale validation errors before starting verification', async () => {
@@ -725,7 +800,7 @@ describe('useWorkflowVerification', () => {
 
 describe('silent mode', () => {
   function renderVerificationHook() {
-    return renderHook(() => useWorkflowVerification({ dispatch: mockDispatch }))
+    return renderWithQueryClient(() => useWorkflowVerification({ dispatch: mockDispatch }))
   }
 
   const workflowState = {
@@ -795,7 +870,7 @@ describe('silent mode', () => {
 
 describe('frontend and backend error merging', () => {
   function renderVerificationHook() {
-    return renderHook(() => useWorkflowVerification({ dispatch: mockDispatch }))
+    return renderWithQueryClient(() => useWorkflowVerification({ dispatch: mockDispatch }))
   }
 
   const workflowState = {
@@ -1098,7 +1173,7 @@ describe('extractValidationErrorsFromUnknown', () => {
 
 describe('verification of incomplete nodes', () => {
   function renderVerificationHook() {
-    return renderHook(() => useWorkflowVerification({ dispatch: mockDispatch }))
+    return renderWithQueryClient(() => useWorkflowVerification({ dispatch: mockDispatch }))
   }
 
   const workflowWithNodes = {
