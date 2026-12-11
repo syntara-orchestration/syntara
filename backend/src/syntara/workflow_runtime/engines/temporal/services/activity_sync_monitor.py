@@ -36,6 +36,11 @@ _MONITOR_RETRY_MAX_DELAY_S = 30.0
 _MONITOR_RETRY_BACKOFF_FACTOR = 2.0
 _MONITOR_RETRY_JITTER_FACTOR = 0.5
 
+# After an approval or form prompt times out, the workflow expires its pending
+# requests through one of these internal activities and only then routes to the
+# fallback port.
+_TIMEOUT_EXPIRY_ACTIVITY_PREFIXES = ("__internal__expire_approval_", "__internal__expire_form_prompt_")
+
 
 class ActivitySyncMonitorMixin:
     """Consume Temporal history and coordinate activity synchronization."""
@@ -117,10 +122,20 @@ class ActivitySyncMonitorMixin:
                 activity_type = activity_def.get("type")
 
                 if (
-                    activity_type in (NodeType.CONDITION, NodeType.APPROVAL, NodeType.CONVERGE, NodeType.SWITCH)
+                    activity_type
+                    in (
+                        NodeType.CONDITION,
+                        NodeType.APPROVAL,
+                        NodeType.FORM_PROMPT,
+                        NodeType.CONVERGE,
+                        NodeType.SWITCH,
+                    )
                     or activity_type in self._TRIGGER_ACTIVITY_TYPES
                 ):
                     await self._sync_skipped_nodes(metadata, handle)
+
+        # Sync skipped nodes after a failed approval or form prompt is routed
+        await self._sync_skipped_nodes_after_fallback(event, metadata, handle)
 
         if event.event_type in {
             EventType.EVENT_TYPE_ACTIVITY_TASK_STARTED,
@@ -144,6 +159,46 @@ class ActivitySyncMonitorMixin:
                 return event.event_id
 
         return None
+
+    async def _sync_skipped_nodes_after_fallback(
+        self,
+        event: HistoryEvent,
+        metadata: ExecutionMonitorMetadata,
+        handle: WorkflowHandle[Any, Any],
+    ) -> None:
+        """Sync skipped nodes when a failed or timed-out approval or form prompt is routed.
+
+        A failure skips the node's downstream nodes, or routes to its fallback port
+        when continue_on_failure is set. After a timeout, the workflow first runs a
+        timeout-expiry activity and only routes once that activity finishes.
+        """
+        event_type = event.event_type
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED:
+            if event.activity_task_scheduled_event_attributes.activity_id.startswith(_TIMEOUT_EXPIRY_ACTIVITY_PREFIXES):
+                metadata.scheduled_timeout_expiry_event_ids.add(event.event_id)
+            return
+
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
+            scheduled_id = event.activity_task_completed_event_attributes.scheduled_event_id
+        elif event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED:
+            scheduled_id = event.activity_task_failed_event_attributes.scheduled_event_id
+        elif event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT:
+            scheduled_id = event.activity_task_timed_out_event_attributes.scheduled_event_id
+        else:
+            return
+
+        if scheduled_id in metadata.scheduled_timeout_expiry_event_ids:
+            metadata.scheduled_timeout_expiry_event_ids.discard(scheduled_id)
+            await self._sync_skipped_nodes(metadata, handle)
+            return
+
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
+            return
+        if scheduled_id in metadata.pending_activity_updates:
+            activity_id = metadata.pending_activity_updates[scheduled_id]["activity_id"]
+            activity_def = metadata.activity_definitions_map.get(activity_id, {})
+            if activity_def.get("type") in (NodeType.APPROVAL, NodeType.FORM_PROMPT):
+                await self._sync_skipped_nodes(metadata, handle)
 
     async def _history_event_producer(
         self,

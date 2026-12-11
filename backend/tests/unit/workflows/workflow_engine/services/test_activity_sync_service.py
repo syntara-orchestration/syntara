@@ -1238,10 +1238,10 @@ class TestControlNodeSyncTrigger:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "node_type",
-        [NodeType.CONDITION, NodeType.APPROVAL, NodeType.CONVERGE],
+        [NodeType.CONDITION, NodeType.APPROVAL, NodeType.FORM_PROMPT, NodeType.CONVERGE, NodeType.SWITCH],
     )
     async def test_sync_skipped_after_control_node_completes(self, node_type: str) -> None:
-        """Completing a control node (condition, approval, converge) syncs skipped nodes."""
+        """Completing a branching control node syncs skipped nodes mid-run."""
         metadata = create_test_metadata(
             activity_definitions_map={"ctrl_node": {"type": node_type}},
             pending_activity_updates={1: {"activity_id": "ctrl_node", "status": ActivityStatus.RUNNING}},
@@ -1280,6 +1280,122 @@ class TestControlNodeSyncTrigger:
         ):
             await self.service._handle_event_post_processing(event, metadata, self.mock_handle)
             mock_detached.assert_not_called()
+
+    @staticmethod
+    def _create_terminal_event(event_type: int, scheduled_event_id: int = 1, event_id: int = 5) -> Mock:
+        event = Mock()
+        event.event_type = event_type
+        event.event_id = event_id
+        attrs = Mock()
+        attrs.scheduled_event_id = scheduled_event_id
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED:
+            event.activity_task_failed_event_attributes = attrs
+        else:
+            event.activity_task_timed_out_event_attributes = attrs
+        return event
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("node_type", [NodeType.APPROVAL, NodeType.FORM_PROMPT])
+    @pytest.mark.parametrize(
+        "event_type",
+        [EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED, EventType.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT],
+    )
+    async def test_sync_skipped_after_fallback_node_fails(self, node_type: str, event_type: int) -> None:
+        """A failed or timed-out approval or form prompt syncs skipped nodes.
+
+        Without continue_on_failure its downstream nodes are skipped, and a
+        non-timeout failure with continue_on_failure routes to the fallback port
+        in the same workflow task.
+        """
+        metadata = create_test_metadata(
+            activity_definitions_map={"ctrl_node": {"type": node_type}},
+            pending_activity_updates={1: {"activity_id": "ctrl_node", "status": ActivityStatus.RUNNING}},
+        )
+        event = self._create_terminal_event(event_type)
+
+        with (
+            patch.object(self.service, "_sync_skipped_nodes", new_callable=AsyncMock) as mock_skipped,
+            patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock),
+        ):
+            await self.service._handle_event_post_processing(event, metadata, self.mock_handle)
+            mock_skipped.assert_called_once_with(metadata, self.mock_handle)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "node_type",
+        [NodeType.CONDITION, NodeType.SWITCH, NodeType.SCRIPT_PYTHON, NodeType.SCRIPT_BASH],
+    )
+    async def test_no_sync_skipped_when_other_node_fails(self, node_type: str) -> None:
+        """Only approval and form prompt failures route to a fallback port."""
+        metadata = create_test_metadata(
+            activity_definitions_map={"node": {"type": node_type}},
+            pending_activity_updates={1: {"activity_id": "node", "status": ActivityStatus.RUNNING}},
+        )
+        event = self._create_terminal_event(EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED)
+
+        with (
+            patch.object(self.service, "_sync_skipped_nodes", new_callable=AsyncMock) as mock_skipped,
+            patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock),
+        ):
+            await self.service._handle_event_post_processing(event, metadata, self.mock_handle)
+            mock_skipped.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "expiry_activity_id",
+        ["__internal__expire_approval_approval_1", "__internal__expire_form_prompt_form_1"],
+    )
+    @pytest.mark.parametrize(
+        "event_type",
+        [
+            EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED,
+            EventType.EVENT_TYPE_ACTIVITY_TASK_FAILED,
+            EventType.EVENT_TYPE_ACTIVITY_TASK_TIMED_OUT,
+        ],
+    )
+    async def test_sync_skipped_after_timeout_expiry_finishes(self, expiry_activity_id: str, event_type: int) -> None:
+        """A timed-out node routes to fallback only after its expiry activity finishes.
+
+        The workflow awaits the expiry activity before routing, so the skipped
+        branch is queried when that activity ends, however it ends.
+        """
+        metadata = create_test_metadata()
+        scheduled = Mock()
+        scheduled.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
+        scheduled.event_id = 10
+        scheduled.activity_task_scheduled_event_attributes.activity_id = expiry_activity_id
+        with patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock):
+            await self.service._handle_event_post_processing(scheduled, metadata, self.mock_handle)
+
+        if event_type == EventType.EVENT_TYPE_ACTIVITY_TASK_COMPLETED:
+            event = self._create_completed_event(scheduled_event_id=10, event_id=12)
+        else:
+            event = self._create_terminal_event(event_type, scheduled_event_id=10, event_id=12)
+
+        with (
+            patch.object(self.service, "_sync_skipped_nodes", new_callable=AsyncMock) as mock_skipped,
+            patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock),
+        ):
+            await self.service._handle_event_post_processing(event, metadata, self.mock_handle)
+            mock_skipped.assert_called_once_with(metadata, self.mock_handle)
+        assert metadata.scheduled_timeout_expiry_event_ids == set()
+
+    @pytest.mark.asyncio
+    async def test_track_scheduled_timeout_expiry_ignores_other_activities(self) -> None:
+        """Only timeout-expiry activities are tracked, not the batch end-of-run expiries."""
+        metadata = create_test_metadata()
+        for event_id, activity_id in enumerate(
+            ["__internal__expire_remaining_approvals", "__internal__expire_remaining_form_prompts", "form_1"],
+            start=1,
+        ):
+            scheduled = Mock()
+            scheduled.event_type = EventType.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED
+            scheduled.event_id = event_id
+            scheduled.activity_task_scheduled_event_attributes.activity_id = activity_id
+            with patch.object(self.service, "_sync_activities_to_db", new_callable=AsyncMock):
+                await self.service._handle_event_post_processing(scheduled, metadata, self.mock_handle)
+
+        assert metadata.scheduled_timeout_expiry_event_ids == set()
 
     @pytest.mark.asyncio
     async def test_no_sync_skipped_for_script_node(self) -> None:

@@ -40,6 +40,7 @@ const CONTROL_FLOW_TYPES = new Set<string>([
   FlowNodeType.LOOP,
   FlowNodeType.APPROVAL,
   FlowNodeType.FORM_PROMPT,
+  FlowNodeType.SWITCH,
 ])
 
 export type RunStepDialogData = {

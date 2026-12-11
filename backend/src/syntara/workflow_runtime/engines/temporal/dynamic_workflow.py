@@ -59,7 +59,9 @@ with workflow.unsafe.imports_passed_through():
     from syntara.workflows.models.workflow_definition import WorkflowDefinition
 from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
 from syntara.workflow_core.models import (
+    BRANCH_SKIPPING_NODE_TYPES,
     NODE_OUTPUT_MODELS,
+    PORT_ROUTED_NODE_TYPES,
     ConvergeStrategy,
     DoWhileLoopState,
     ForEachLoopState,
@@ -1045,25 +1047,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         completed_node = graph.get_node(completed_node_id)
 
         # Control-flow nodes must always have routing port data
-        if from_port is None and completed_node.type in (
-            NodeType.CONDITION,
-            NodeType.LOOP,
-            NodeType.APPROVAL,
-            NodeType.FORM_PROMPT,
-            NodeType.SWITCH,
-        ):
+        if from_port is None and completed_node.type in PORT_ROUTED_NODE_TYPES:
             workflow.logger.warning(
                 f"Control-flow node {completed_node_id} (type={completed_node.type}) "
                 f"has no routing port — returning all successors"
             )
 
         # Handle branch skipping for control-flow nodes
-        if from_port and completed_node.type in (
-            NodeType.CONDITION,
-            NodeType.APPROVAL,
-            NodeType.FORM_PROMPT,
-            NodeType.SWITCH,
-        ):
+        if from_port and completed_node.type in BRANCH_SKIPPING_NODE_TYPES:
             self._skip_non_taken_branches(completed_node_id, from_port, graph)
 
         # Stop after nodes: return after branch-skipping but before scheduling successors

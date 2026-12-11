@@ -73,6 +73,7 @@ class ExecutionMonitorMetadata:
     pending_activity_updates: dict[int, dict[str, Any]]
     pending_sync_event_ids: set[int] = field(default_factory=set)
     scheduled_form_prompt_activity_ids: dict[int, str] = field(default_factory=dict)
+    scheduled_timeout_expiry_event_ids: set[int] = field(default_factory=set)
     pending_form_prompt_completed_at: list[datetime] = field(default_factory=list)
     last_form_prompt_resume_metric_event_id: int = 0
     terminal_activity_ids: set[str] = field(default_factory=set)
