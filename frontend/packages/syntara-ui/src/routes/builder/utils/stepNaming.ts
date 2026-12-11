@@ -56,6 +56,13 @@ export function getStepDisplayName(baseName: string, requestedName?: string): st
   return makeUniqueName(baseName, existingNames)
 }
 
+export function getStepDisplayNameForNode(nodeId: string | undefined, nodeName: unknown): string | undefined {
+  if (!nodeId) {
+    return undefined
+  }
+  return getStepDisplayName(typeof nodeName === 'string' ? nodeName : nodeId)
+}
+
 export function getStepDisplayNameForEdit(
   baseName: string,
   requestedName: string | undefined,
