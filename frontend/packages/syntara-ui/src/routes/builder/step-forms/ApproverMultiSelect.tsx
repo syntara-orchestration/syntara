@@ -7,7 +7,6 @@ import {
   FormHelperText,
   HelperText,
   HelperTextItem,
-  Label,
   LabelGroup,
   MenuToggle,
   SelectList,
@@ -45,9 +44,9 @@ function renderSelectedChip(
 ) {
   if (!issue) {
     return (
-      <Label key={chip.key} color="blue" onClose={onClose}>
+      <SynLabel key={chip.key} color="blue" onClose={onClose}>
         {chip.label}
-      </Label>
+      </SynLabel>
     )
   }
 

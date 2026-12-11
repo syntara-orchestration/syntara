@@ -9,6 +9,7 @@ import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { FORM_PREVIEW_INCOMPLETE_TOOLTIP } from '../../../forms/isFormDefinitionReadyForPreview'
 
 import { FormPromptNodeForm } from './FormPromptNodeForm'
+import { projectResponderEligibility } from './responderEligibilityQueries'
 import { FORM_PROMPT_FALLBACK_ENABLE_LINK, FORM_PROMPT_FALLBACK_ENABLED_HELPER } from './shared/stepFieldHelpText'
 /** PatternFly 6 Tabs: `aria-controls` panel ids are not resolvable in happy-dom (see TriggerStepForm.test.tsx). */
 const axeOptionsPatternFlyTabs = {
@@ -271,6 +272,31 @@ describe('FormPromptNodeForm', () => {
       expect(screen.getByText('1 assigned group was removed.')).toBeInTheDocument()
       expect(screen.getByText("inactive-user (can't respond)")).toBeInTheDocument()
       expect(screen.getByText('missing-user (removed)')).toBeInTheDocument()
+    })
+
+    it('shows unverified status without marking a responder removed when directory results are incomplete', () => {
+      const eligibility = projectResponderEligibility(
+        { items: [], isComplete: true },
+        { items: [], isComplete: false },
+        { items: [], isComplete: true }
+      )
+      mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
+
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['unknown-user'],
+          }}
+        />
+      )
+
+      expect(screen.getByText("We couldn't verify all configured responders.")).toBeInTheDocument()
+      expect(screen.getByText('unknown-user')).toBeInTheDocument()
+      expect(screen.queryByText('unknown-user (removed)')).not.toBeInTheDocument()
     })
 
     it('does not show the alert when an existing group remains eligible', () => {
