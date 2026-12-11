@@ -19,6 +19,10 @@ export const createServiceAccountSchema = z.object({
   project_id: z.string().uuid('Select a project'),
 })
 
+export const globalServiceAccountSchema = createServiceAccountSchema.extend({
+  project_id: createServiceAccountSchema.shape.project_id.or(z.literal('')),
+})
+
 export type CreateServiceAccountFormData = z.infer<typeof createServiceAccountSchema>
 
 export const editServiceAccountSchema = z.object({

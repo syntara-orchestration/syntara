@@ -28,7 +28,7 @@ async def test_post_workflow_valid_definition(jwt_client: AsyncClient, test_proj
         "description": "A test workflow",
         "project_id": test_project_id,
         "workflow_definition": create_minimal_workflow_definition(
-            name="test-workflow", description="A test workflow", activity_id="task1", activity_type="script"
+            name="test-workflow", description="A test workflow", activity_id="task1", activity_type="script_python"
         ),
     }
 
@@ -55,7 +55,7 @@ async def test_post_workflow_invalid_definition(jwt_client: AsyncClient, test_pr
         "name": "invalid-workflow",
         "project_id": test_project_id,
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             # Missing required 'triggers', 'nodes', and 'edges' fields
         },
     }
@@ -65,6 +65,28 @@ async def test_post_workflow_invalid_definition(jwt_client: AsyncClient, test_pr
     assert response.status_code == 201
     data = response.json()
     assert data["has_validation_issues"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_import", [False, True])
+async def test_post_workflow_reports_malformed_trigger_entry(
+    jwt_client: AsyncClient, test_project_id: str, *, is_import: bool
+) -> None:
+    definition = create_minimal_workflow_definition()
+    definition["triggers"].append("invalid trigger")
+    response = await jwt_client.post(
+        "/api/v1/workflows",
+        json={
+            "name": "malformed-trigger-entry",
+            "project_id": test_project_id,
+            "workflow_definition": definition,
+            "is_import": is_import,
+        },
+    )
+
+    assert response.status_code == 201
+    findings = response.json()["validation_result"]["findings"]
+    assert any(finding["category"] == "schema_violation" for finding in findings)
 
 
 @pytest.mark.asyncio
@@ -159,7 +181,7 @@ async def test_post_workflow_missing_required_fields(jwt_client: AsyncClient, te
         "name": "incomplete-workflow",
         "project_id": test_project_id,
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             # Missing required 'triggers', 'nodes', and 'edges' fields
         },
     }
@@ -185,7 +207,7 @@ async def test_post_workflow_response_schema(jwt_client: AsyncClient, test_proje
             name="schema-test",
             description="Testing response schema",
             activity_id="test_activity",
-            activity_type="script",
+            activity_type="script_python",
         ),
     }
 

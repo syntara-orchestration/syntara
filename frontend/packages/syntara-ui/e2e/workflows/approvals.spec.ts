@@ -46,9 +46,9 @@ async function createPendingApproval(
       { id: 'approval_1', type: 'approval', name: approvalName, parameters: {} },
       {
         id: 'script_1',
-        type: 'script',
+        type: 'script_python',
         name: `${approvalName} - approved action`,
-        parameters: { language: 'python', code: 'print("approved")' },
+        parameters: { code: 'print("approved")' },
       },
     ],
     edges: [
@@ -78,7 +78,7 @@ async function createPendingApproval(
   // Wait for the approval record to be queryable in the listing API before returning.
   // There is a brief async gap between the execution reaching "paused" and the approval
   // appearing in the approvals index — polling here prevents the race in the test setup.
-  await pollApprovalVisible(app, approvalName, { timeout: 45_000 })
+  await pollApprovalVisible(app, approvalName, { executionId, timeout: 45_000 })
 
   return { workflowId, approvalName }
 }
@@ -104,9 +104,9 @@ async function createPendingApprovalLight(
       { id: 'approval_1', type: 'approval', name: approvalName, parameters: {} },
       {
         id: 'script_1',
-        type: 'script',
+        type: 'script_python',
         name: `${approvalName} - approved action`,
-        parameters: { language: 'python', code: 'print("approved")' },
+        parameters: { code: 'print("approved")' },
       },
     ],
     edges: [
@@ -126,7 +126,7 @@ async function createPendingApprovalLight(
 
   if (hasTemporal) {
     await pollExecutionStatus(app, executionId, ['paused'])
-    await pollApprovalVisible(app, approvalName, { timeout: 45_000 })
+    await pollApprovalVisible(app, approvalName, { executionId, timeout: 45_000 })
   }
 
   return { workflowId, approvalName }
@@ -328,8 +328,6 @@ test.describe('Approval Workflow Operations', () => {
     const approval = await createPendingApproval(app)
 
     try {
-      await pollApprovalVisible(app, approval.approvalName)
-
       // Navigate to approvals page
       await app.goto(toAppUrl('/approvals'))
       await expect(app.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
