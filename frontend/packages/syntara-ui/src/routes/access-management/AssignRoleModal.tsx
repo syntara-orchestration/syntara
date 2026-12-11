@@ -44,6 +44,7 @@ type AssignRoleModalProps = {
   principalType: RolePrincipalType
   principalId: string
   isOpen: boolean
+  canAssignSystem: boolean
   onClose: () => void
   onSuccess: () => void
 }
@@ -140,13 +141,16 @@ export function AssignRoleModal({
   principalType,
   principalId,
   isOpen,
+  canAssignSystem,
   onClose,
   onSuccess,
 }: Readonly<AssignRoleModalProps>) {
   const queryClient = useQueryClient()
   const { showAlert } = useAlerts()
   const defaultScope =
-    principalType === RolePrincipalType.SERVICE_ACCOUNT ? RoleAssignmentScope.PROJECT : RoleAssignmentScope.SYSTEM
+    principalType === RolePrincipalType.SERVICE_ACCOUNT || !canAssignSystem
+      ? RoleAssignmentScope.PROJECT
+      : RoleAssignmentScope.SYSTEM
 
   const form = useSynForm({
     schema: assignRoleFormSchema,
@@ -239,7 +243,7 @@ export function AssignRoleModal({
       <ModalBody>
         <Form id="assign-role-form" onSubmit={handleSubmit(onSubmit)}>
           <SynForm form={form}>
-            {principalType !== RolePrincipalType.SERVICE_ACCOUNT && (
+            {canAssignSystem && (
               <SynFormField<AssignRoleFormData, 'scope'> name="scope" label="Scope" fieldId="scope-select" isRequired>
                 {({ field }) => (
                   <SingleSelect

@@ -7,6 +7,29 @@
 import { test, expect } from './fixtures'
 import { createTestServiceAccount, deleteServiceAccountViaApi, goToServiceAccountTab } from './helpers/service-accounts'
 
+test('grants and revokes a system role on a project-owned service account', async ({ app }) => {
+  const account = await createTestServiceAccount(app, { prefix: 'sa-system-role' })
+  try {
+    await goToServiceAccountTab(app, account, 'Assignments')
+    await app.getByRole('button', { name: 'Assign role' }).click()
+    const dialog = app.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Project', exact: true }).click()
+    await app.getByRole('option', { name: 'System', exact: true }).click()
+    await dialog.getByPlaceholder('Search for roles...').click()
+    await app.getByRole('option', { name: /^auditor\b/i }).click()
+    await dialog.getByRole('button', { name: 'Assign role', exact: true }).click()
+
+    const assignment = app.getByRole('row', { name: /auditor.*System/i })
+    await assignment.getByRole('button', { name: 'Actions for auditor (System)' }).click()
+    await app.getByRole('menuitem', { name: 'Unassign role' }).click()
+    await dialog.getByRole('button', { name: 'Unassign role' }).click()
+    await expect(app.getByRole('heading', { name: 'Role unassigned' })).toBeVisible()
+    await expect(assignment).toHaveCount(0)
+  } finally {
+    await deleteServiceAccountViaApi(app, account.id)
+  }
+})
+
 test.describe('UI-10: Cross-Project Role Assignment', () => {
   let sa: { id: string; name: string }
 

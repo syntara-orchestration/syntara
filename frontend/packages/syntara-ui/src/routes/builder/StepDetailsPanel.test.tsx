@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useStepMenuActions } from '../workflows/canvas/nodes/hooks/useStepMenuActions'
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
+import { TriggerStepDetails } from './step-details/TriggerStepDetails'
 import { StepDetailsPanel } from './StepDetailsPanel'
 
 const mockMoveActivityAfter = vi.fn()
@@ -88,7 +89,7 @@ vi.mock('./step-details/SwitchStepDetails', () => ({
   SwitchStepDetails: () => <div data-testid="switch-details" />,
 }))
 vi.mock('./step-details/TriggerStepDetails', () => ({
-  TriggerStepDetails: () => <div data-testid="trigger-details" />,
+  TriggerStepDetails: vi.fn(() => <div data-testid="trigger-details" />),
 }))
 vi.mock('./step-details/WaitStepDetails', () => ({
   WaitStepDetails: () => <div data-testid="wait-details" />,
@@ -171,9 +172,9 @@ describe('StepDetailsPanel', () => {
         activities: [
           {
             id: 'new-1',
-            type: 'task',
+            type: 'script_python',
             name: 'New Task',
-            task: { executor: 'script', parameters: {} },
+            parameters: {},
             metadata: { __isGeneric: true, __customMessage: 'test message' },
           },
         ],
@@ -226,9 +227,9 @@ describe('StepDetailsPanel', () => {
         activities: [
           {
             id: 'replacement-1',
-            type: 'task',
+            type: 'script_python',
             name: 'Replacement Task',
-            task: { executor: 'script', parameters: {} },
+            parameters: {},
             metadata: { __isGeneric: true },
           },
         ],
@@ -386,7 +387,7 @@ describe('StepDetailsPanel', () => {
       id: 'task-1',
       type: 'task',
       position: { x: 0, y: 0 },
-      data: { id: 'task-1', type: 'task', name: 'Task', task: { executor: 'script', parameters: {} } },
+      data: { id: 'task-1', type: 'script_python', name: 'Task', parameters: {} },
     }
 
     render(<StepDetailsPanel mode="edit" node={taskNode} onClose={mockOnClose} />)
@@ -395,6 +396,7 @@ describe('StepDetailsPanel', () => {
   })
 
   it('renders trigger details in edit mode when trigger exists', () => {
+    const projectId = 'saved-workflow-project'
     mockStoreState.currentWorkflow = { triggers: [{ type: 'manual' }], workflow: { activities: [] } } as never
     const triggerNode: Node<NodeType['data']> = {
       id: 'trigger-0',
@@ -403,10 +405,11 @@ describe('StepDetailsPanel', () => {
       data: { id: 'trigger-0', type: 'trigger', name: 'Trigger' },
     }
 
-    render(<StepDetailsPanel mode="edit" node={triggerNode} onClose={mockOnClose} />)
+    render(<StepDetailsPanel mode="edit" node={triggerNode} onClose={mockOnClose} projectId={projectId} />)
 
     expect(screen.getByTestId('trigger-details')).toBeInTheDocument()
     expect(screen.queryByText('Input')).not.toBeInTheDocument()
+    expect(vi.mocked(TriggerStepDetails).mock.lastCall?.[0].projectId).toBe(projectId)
   })
 
   it('renders menu actions in edit mode and closes on delete', async () => {
@@ -421,7 +424,7 @@ describe('StepDetailsPanel', () => {
       id: 'task-1',
       type: 'task',
       position: { x: 0, y: 0 },
-      data: { id: 'task-1', type: 'task', name: 'Task', task: { executor: 'script', parameters: {} } },
+      data: { id: 'task-1', type: 'script_python', name: 'Task', parameters: {} },
     }
 
     render(<StepDetailsPanel mode="edit" node={taskNode} onClose={mockOnClose} />)
@@ -694,18 +697,28 @@ describe('StepDetailsPanel', () => {
   })
 
   it('renders trigger form in add mode', () => {
+    const projectId = 'draft-workflow-project'
+    const formComponent = ({ projectId }: { projectId?: string }) => <div data-testid="trigger-form">{projectId}</div>
     mockStepRegistryGet.mockReturnValue({
       id: 'trigger',
       label: 'Trigger',
       icon: () => <div>TriggerIcon</div>,
       category: 'trigger',
-      formComponent: () => <div data-testid="trigger-form">Trigger Form</div>,
+      formComponent,
       onSubmit: vi.fn(),
     })
 
-    render(<StepDetailsPanel mode="add" stepTypeId="trigger" stepSubtypeId={null} onClose={mockOnClose} />)
+    render(
+      <StepDetailsPanel
+        mode="add"
+        stepTypeId="trigger"
+        stepSubtypeId={null}
+        onClose={mockOnClose}
+        projectId={projectId}
+      />
+    )
 
-    expect(screen.getByTestId('trigger-form')).toBeInTheDocument()
+    expect(screen.getByTestId('trigger-form')).toHaveTextContent(projectId)
   })
 
   it('does not render input panel when editing trigger', () => {
@@ -752,7 +765,7 @@ describe('StepDetailsPanel', () => {
       id: 'task-1',
       type: 'task',
       position: { x: 0, y: 0 },
-      data: { id: 'task-1', type: 'task', name: 'Task', task: { executor: 'script', parameters: {} } },
+      data: { id: 'task-1', type: 'script_python', name: 'Task', parameters: {} },
     }
 
     render(
@@ -774,7 +787,7 @@ describe('StepDetailsPanel', () => {
       id,
       type: 'task',
       position: { x: 0, y: 0 },
-      data: { id, type: 'script', name: id, parameters: { language: 'python', code: '' } },
+      data: { id, type: 'script_python', name: id, parameters: { code: '' } },
     })
 
     const { rerender } = render(

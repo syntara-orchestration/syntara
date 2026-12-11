@@ -44,7 +44,7 @@ describe('useExecutionCopyToEditor', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useWorkflowStore.getState().setWorkflow({
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'existing',
       description: '',
       workflow: { activities: [] },
@@ -290,7 +290,7 @@ describe('useExecutionCopyToEditor', () => {
 
     it('still dispatches SET_MOST_RECENT_EXECUTION when preserveWorkflow is true', async () => {
       useWorkflowStore.getState().setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'existing',
         description: '',
         workflow: { activities: [{ id: 'existing-task' } as never] },
