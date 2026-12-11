@@ -591,10 +591,7 @@ class ExecutionRead(UserReferenceFieldsMixin, SQLModel):
     trigger_node_id: str | None = None
     error_details: str | None
     labels: dict[str, Any] = Field(default_factory=dict)
-    approval_pending: bool = Field(
-        default=False,
-        description="Deprecated: use input_pending. Whether this execution has one or more pending approval requests",
-    )
+    approval_pending: bool = False
     input_pending: bool = Field(
         default=False,
         description="Whether this execution is waiting on one or more approval or form prompt steps",

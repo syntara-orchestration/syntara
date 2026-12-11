@@ -950,7 +950,6 @@ export interface components {
       }
       /**
        * Approval Pending
-       * @description Deprecated: use input_pending. Whether this execution has one or more pending approval requests
        * @default false
        */
       approval_pending?: boolean

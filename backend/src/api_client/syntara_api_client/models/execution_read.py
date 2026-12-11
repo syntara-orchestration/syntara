@@ -60,8 +60,7 @@ class ExecutionRead:
                 eda_trigger, form_trigger)
             interface (None | str | Unset): Originating interface (ui or api)
             labels (ExecutionReadLabels | Unset):
-            approval_pending (bool | Unset): Deprecated: use input_pending. Whether this execution has one or more pending
-                approval requests Default: False.
+            approval_pending (bool | Unset):  Default: False.
             input_pending (bool | Unset): Whether this execution is waiting on one or more approval or form prompt steps
                 Default: False.
             current_activities (list[CurrentActivity] | Unset): Currently executing activities
