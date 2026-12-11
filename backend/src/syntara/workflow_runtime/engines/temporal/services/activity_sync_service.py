@@ -36,6 +36,7 @@ from syntara.workflow_runtime.engines.temporal.services.activity_sync_monitor im
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_probe import ActivitySyncProbeMixin
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_publisher import ActivitySyncPublisherMixin
 from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import (
+    ExecutionFlagChanges,
     ExecutionMonitorMetadata,
     QueueItem,
     SyntheticActivityStarted,
@@ -562,8 +563,8 @@ class ActivitySyncService(
         execution: Execution | None,
         updated_activities: list[tuple[ActivityExecution, dict[str, Any]]],
         existing_activities: list[ActivityExecution],
-    ) -> tuple[ExecutionStatus | None, bool | None]:
-        """Update execution status and approval_pending flag based on activity changes.
+    ) -> ExecutionFlagChanges:
+        """Update execution status and pending-input flags based on activity changes.
 
         Args:
             execution: Execution record to update
@@ -571,15 +572,17 @@ class ActivitySyncService(
             existing_activities: All existing activities for the execution
 
         Returns:
-            Tuple of (new_execution_status, approval_pending_changed)
+            The new status and flag values, with None for each value that did not change
 
         """
         if not updated_activities or not execution:
-            return None, None
+            return ExecutionFlagChanges()
 
-        new_status = self._maybe_update_execution_paused_status(execution, existing_activities)
-        approval_changed = self._update_approval_pending_flag(execution, existing_activities)
-        return new_status, approval_changed
+        return ExecutionFlagChanges(
+            status=self._maybe_update_execution_paused_status(execution, existing_activities),
+            approval_pending=self._update_approval_pending_flag(execution, existing_activities),
+            input_pending=self._update_input_pending_flag(execution, existing_activities),
+        )
 
     async def _publish_patches_and_emit_telemetry(
         self,
@@ -587,8 +590,7 @@ class ActivitySyncService(
         updated_activities: list[tuple[ActivityExecution, dict[str, Any]]],
         timed_out_activities: list[tuple[str, dict[str, Any]]],
         *,
-        new_execution_status: ExecutionStatus | None,
-        approval_pending_changed: bool | None,
+        flag_changes: ExecutionFlagChanges,
         execution: Execution | None,
         new_iteration_activities: list[ActivityExecution] | None = None,
     ) -> None:
@@ -598,9 +600,8 @@ class ActivitySyncService(
             metadata: Execution monitoring metadata
             updated_activities: List of updated activities with their before/after diffs
             timed_out_activities: List of (activity_id, timeout_info) tuples for timed-out activities
-            new_execution_status: New execution status if it changed
-            approval_pending_changed: New approval_pending value if it changed
-            execution: Execution record (for approval_pending patch)
+            flag_changes: Execution status and flag values that changed in this sync
+            execution: Execution record (for flag patches)
             new_iteration_activities: Newly created per-iteration records needing "add" ops
 
         """
@@ -612,12 +613,17 @@ class ActivitySyncService(
 
         # Coalesce execution-level patches into a single message to avoid intermediate render states
         execution_patches: list[JsonPatchOperation] = []
-        if new_execution_status is not None:
-            execution_patches.append(JsonPatchOperation(op="replace", path="/status", value=new_execution_status.value))
-        if approval_pending_changed is not None and execution:
-            execution_patches.append(
-                JsonPatchOperation(op="replace", path="/approval_pending", value=approval_pending_changed)
-            )
+        if flag_changes.status is not None:
+            execution_patches.append(JsonPatchOperation(op="replace", path="/status", value=flag_changes.status.value))
+        if execution:
+            if flag_changes.approval_pending is not None:
+                execution_patches.append(
+                    JsonPatchOperation(op="replace", path="/approval_pending", value=flag_changes.approval_pending)
+                )
+            if flag_changes.input_pending is not None:
+                execution_patches.append(
+                    JsonPatchOperation(op="replace", path="/input_pending", value=flag_changes.input_pending)
+                )
 
         if execution_patches:
             await self._publish_execution_patch(metadata.execution_id, execution_patches)

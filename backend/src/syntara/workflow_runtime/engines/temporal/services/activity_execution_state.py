@@ -3,7 +3,7 @@
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 import structlog
@@ -24,6 +24,12 @@ from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUS
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 
 logger = structlog.stdlib.get_logger(__name__)
+
+# Node types whose WAITING activities set execution.approval_pending
+APPROVAL_NODE_TYPES: frozenset[NodeType] = frozenset({NodeType.APPROVAL})
+
+# Node types whose WAITING activities set execution.input_pending (waiting on a person to respond)
+HUMAN_INPUT_NODE_TYPES: frozenset[NodeType] = frozenset({NodeType.APPROVAL, NodeType.FORM_PROMPT})
 _COMPOSITE_ITER_SEP = "#iter-"
 
 
@@ -520,18 +526,43 @@ class ActivityExecutionStateMixin:
 
         Returns the new flag value if changed, None if unchanged.
         """
-        has_pending_approval = any(
-            a.node_type == NodeType.APPROVAL and a.status == ActivityStatus.WAITING for a in activities
-        )
+        return self._update_waiting_flag(execution, activities, "approval_pending", APPROVAL_NODE_TYPES)
 
-        if execution.approval_pending != has_pending_approval:
-            execution.approval_pending = has_pending_approval
+    def _update_input_pending_flag(
+        self,
+        execution: Execution,
+        activities: Sequence[ActivityExecution],
+    ) -> bool | None:
+        """Update execution.input_pending based on current activity states.
+
+        The flag is set while any approval or form prompt step is waiting for a person to respond.
+
+        Returns the new flag value if changed, None if unchanged.
+        """
+        return self._update_waiting_flag(execution, activities, "input_pending", HUMAN_INPUT_NODE_TYPES)
+
+    @staticmethod
+    def _update_waiting_flag(
+        execution: Execution,
+        activities: Sequence[ActivityExecution],
+        field: Literal["approval_pending", "input_pending"],
+        node_types: frozenset[NodeType],
+    ) -> bool | None:
+        """Set a boolean execution flag to whether any activity of the given node types is WAITING.
+
+        Returns the new flag value if changed, None if unchanged.
+        """
+        is_waiting = any(a.node_type in node_types and a.status == ActivityStatus.WAITING for a in activities)
+
+        if getattr(execution, field) != is_waiting:
+            setattr(execution, field, is_waiting)
             execution.updated_at = datetime.now(UTC)
             logger.info(
-                "Execution approval_pending flag updated",
+                "Execution pending flag updated",
                 execution_id=execution.id,
-                approval_pending=has_pending_approval,
+                flag=field,
+                value=is_waiting,
             )
-            return has_pending_approval
+            return is_waiting
 
         return None

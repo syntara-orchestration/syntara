@@ -2440,6 +2440,7 @@ export const handlers = [
     const status = url.searchParams.get('status')
     const workflow_version_id = url.searchParams.get('workflow_version_id')
     const approval_pending = url.searchParams.get('approval_pending')
+    const input_pending = url.searchParams.get('input_pending')
 
     let filtered = workflow_id ? executions.filter((e) => e.workflow_id === workflow_id) : [...executions]
 
@@ -2449,6 +2450,10 @@ export const handlers = [
 
     if (approval_pending === 'true') {
       filtered = filtered.filter((e) => e.approval_pending === true)
+    }
+
+    if (input_pending === 'true') {
+      filtered = filtered.filter((e) => e.input_pending === true)
     }
 
     if (workflow_version_id) {
@@ -2565,6 +2570,7 @@ export const handlers = [
     const isTerminal = status === 'completed' || status === 'failed' || status === 'cancelled'
     const isPaused = status === 'paused'
     const approvalPending = isPaused && hasApproval
+    const inputPending = isPaused && pausesForHumanInput
 
     const activities: ExecutionsAPI.components['schemas']['ActivityExecution'][] = nodes
       .filter((node): node is { id: string; type?: string; name?: string } => typeof node.id === 'string')
@@ -2597,6 +2603,7 @@ export const handlers = [
       workflow_id: body.workflow_id,
       status,
       approval_pending: approvalPending,
+      input_pending: inputPending,
       started_at: timestamp,
       completed_at: isTerminal ? timestamp : null,
       started_by: 'user-1',

@@ -282,6 +282,12 @@ export interface components {
        */
       approval_pending?: boolean
       /**
+       * Input Pending
+       * @description Whether this execution is waiting on one or more approval or form prompt steps
+       * @default false
+       */
+      input_pending?: boolean
+      /**
        * Current Activities
        * @description Currently executing activities
        */

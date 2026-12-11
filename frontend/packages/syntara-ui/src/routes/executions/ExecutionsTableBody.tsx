@@ -1,6 +1,7 @@
 import { Content, ContentVariants, Flex, FlexItem, Truncate } from '@patternfly/react-core'
 import { RhUiBanIcon, RhUiRedoIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Tr } from '@patternfly/react-table'
+import { ExecutionStatusEnum } from '@syntara/contracts'
 import type { ExecutionsAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -8,7 +9,7 @@ import { useState } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
 import { IconLabel } from '../../components/IconLabel'
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
+import { InputPendingBadge } from '../../components/labels/InputPendingBadge'
 import { ProjectGroupHeaderRow } from '../../components/ProjectGroupHeaderRow'
 import type { KebabAction } from '../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
@@ -41,7 +42,7 @@ type Execution = {
   workflow_version_name?: string | null
   workflow_version_created_at?: string | null
   status?: ExecutionStatus
-  approval_pending?: boolean
+  input_pending?: boolean
   mode?: string
   completed_at?: string | null
   created_at?: string
@@ -157,6 +158,8 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
   const retryable = isExecutionRetryable(execution.status, execution.mode)
   const cancellable = isExecutionCancellable(execution.status)
   const hasActions = retryable || cancellable
+  // The "Waiting for input" badge already explains a paused run, so skip the redundant "Paused" label
+  const hideStatusLabel = execution.status === ExecutionStatusEnum.PAUSED && execution.input_pending
 
   return (
     <Tr>
@@ -176,14 +179,14 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
       </Td>
       <Td dataLabel="Status">
         <Flex gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsCenter' }}>
-          {execution.status && (
+          {execution.status && !hideStatusLabel && (
             <FlexItem>
               <StatusLabel status={execution.status} />
             </FlexItem>
           )}
-          {execution.approval_pending && (
+          {execution.input_pending && (
             <FlexItem>
-              <ApprovalPendingBadge approvalPending={execution.approval_pending} />
+              <InputPendingBadge inputPending={execution.input_pending} />
             </FlexItem>
           )}
         </Flex>

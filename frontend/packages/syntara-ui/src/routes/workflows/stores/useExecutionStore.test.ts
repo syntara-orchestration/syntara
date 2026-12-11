@@ -590,46 +590,46 @@ describe('useExecutionStore', () => {
       expect(viz?.activities.size).toBe(3)
     })
 
-    it('updates approval_pending from execution_patch', () => {
-      const execution = createMockExecution({ approval_pending: false })
+    it('updates input_pending from execution_patch', () => {
+      const execution = createMockExecution({ input_pending: false })
       useExecutionStore.getState().setExecution(execution)
 
-      expect(useExecutionStore.getState().visualization?.approval_pending).toBe(false)
+      expect(useExecutionStore.getState().visualization?.input_pending).toBe(false)
 
       useExecutionStore
         .getState()
-        .applyExecutionPatch([{ op: 'replace', path: '/approval_pending', value: true }], 'event-6')
+        .applyExecutionPatch([{ op: 'replace', path: '/input_pending', value: true }], 'event-6')
 
-      expect(useExecutionStore.getState().visualization?.approval_pending).toBe(true)
+      expect(useExecutionStore.getState().visualization?.input_pending).toBe(true)
       expect(useExecutionStore.getState().lastEventId).toBe('event-6')
     })
 
-    it('updates approval_pending from true to false', () => {
-      const execution = createMockExecution({ approval_pending: true })
+    it('updates input_pending from true to false', () => {
+      const execution = createMockExecution({ input_pending: true })
       useExecutionStore.getState().setExecution(execution)
 
       useExecutionStore
         .getState()
-        .applyExecutionPatch([{ op: 'replace', path: '/approval_pending', value: false }], 'event-7')
+        .applyExecutionPatch([{ op: 'replace', path: '/input_pending', value: false }], 'event-7')
 
-      expect(useExecutionStore.getState().visualization?.approval_pending).toBe(false)
+      expect(useExecutionStore.getState().visualization?.input_pending).toBe(false)
     })
 
-    it('updates both status and approval_pending in single patch', () => {
-      const execution = createMockExecution({ status: 'running', approval_pending: false })
+    it('updates both status and input_pending in single patch', () => {
+      const execution = createMockExecution({ status: 'running', input_pending: false })
       useExecutionStore.getState().setExecution(execution)
 
       useExecutionStore.getState().applyExecutionPatch(
         [
           { op: 'replace', path: '/status', value: 'paused' },
-          { op: 'replace', path: '/approval_pending', value: true },
+          { op: 'replace', path: '/input_pending', value: true },
         ],
         'event-8'
       )
 
       const viz = useExecutionStore.getState().visualization
       expect(viz?.status).toBe('paused')
-      expect(viz?.approval_pending).toBe(true)
+      expect(viz?.input_pending).toBe(true)
     })
   })
 
@@ -961,7 +961,7 @@ describe('useExecutionStore', () => {
       useExecutionStore.getState().reset()
 
       const mockData: Execution = {
-        ...createMockExecution({ status: 'pending', approval_pending: false }),
+        ...createMockExecution({ status: 'pending', input_pending: false }),
         id: 'exec-1',
       }
 
@@ -970,11 +970,11 @@ describe('useExecutionStore', () => {
     })
 
     it('overlays visualization status when visualization is present', () => {
-      const execution = createMockExecution({ status: 'running', approval_pending: false })
+      const execution = createMockExecution({ status: 'running', input_pending: false })
       useExecutionStore.getState().setExecution(execution)
 
       const mockData: Execution = {
-        ...createMockExecution({ status: 'pending', approval_pending: false }),
+        ...createMockExecution({ status: 'pending', input_pending: false }),
         id: 'exec-123',
       }
 
@@ -982,36 +982,36 @@ describe('useExecutionStore', () => {
       expect(result.current.status).toBe('running') // From visualization
     })
 
-    it('uses data.approval_pending when visualization.approval_pending is undefined', () => {
+    it('uses data.input_pending when visualization.input_pending is undefined', () => {
       const execution = createMockExecution({ status: 'running' })
       useExecutionStore.getState().setExecution(execution)
 
-      // Manually clear approval_pending from visualization
+      // Manually clear input_pending from visualization
       const viz = useExecutionStore.getState().visualization
       if (viz) {
-        useExecutionStore.getState().visualization = { ...viz, approval_pending: undefined }
+        useExecutionStore.getState().visualization = { ...viz, input_pending: undefined }
       }
 
       const mockData: Execution = {
-        ...createMockExecution({ status: 'pending', approval_pending: true }),
+        ...createMockExecution({ status: 'pending', input_pending: true }),
         id: 'exec-123',
       }
 
       const { result } = renderHook(() => useExecutionWithLiveStatus(mockData))
-      expect(result.current.approval_pending).toBe(true) // Falls back to data
+      expect(result.current.input_pending).toBe(true) // Falls back to data
     })
 
-    it('uses visualization.approval_pending when it is defined', () => {
-      const execution = createMockExecution({ status: 'running', approval_pending: true })
+    it('uses visualization.input_pending when it is defined', () => {
+      const execution = createMockExecution({ status: 'running', input_pending: true })
       useExecutionStore.getState().setExecution(execution)
 
       const mockData: Execution = {
-        ...createMockExecution({ status: 'pending', approval_pending: false }),
+        ...createMockExecution({ status: 'pending', input_pending: false }),
         id: 'exec-123',
       }
 
       const { result } = renderHook(() => useExecutionWithLiveStatus(mockData))
-      expect(result.current.approval_pending).toBe(true) // From visualization
+      expect(result.current.input_pending).toBe(true) // From visualization
     })
   })
 

@@ -35550,6 +35550,11 @@ components:
           type: boolean
           title: Approval Pending
           default: false
+        input_pending:
+          type: boolean
+          title: Input Pending
+          description: Whether this execution is waiting on one or more approval or form prompt steps
+          default: false
         current_activities:
           type: array
           items:
