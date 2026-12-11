@@ -92,6 +92,7 @@ def _build_invocation(
     step_identity: str,
     credential_recipe_ids: tuple[str, ...],
     input_schema: dict[str, Any] | None = None,
+    resolved_execution: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the versioned SDK request before AO freezes it for activity retries."""
     explicit_bindings = input_config.get(_CREDENTIAL_BINDINGS_FIELD)
@@ -121,8 +122,23 @@ def _build_invocation(
         input_schema is None or "max_output_bytes" in (input_schema.get("properties") or {})
     ):
         inputs["max_output_bytes"] = max_output_bytes
-    return {
-        "step_revision_id": step_identity,
+
+    step_revision_id = step_identity
+    if resolved_execution is not None:
+        bindings = resolved_execution.get("bindings")
+        if (
+            not isinstance(bindings, list)
+            or len(bindings) != 1
+            or not isinstance(bindings[0], dict)
+            or bindings[0].get("step_identity") != step_identity
+            or not isinstance(bindings[0].get("step_revision_id"), str)
+        ):
+            message = "Compiled step binding is missing or inconsistent for this workflow Action"
+            raise ApplicationError(message, type="ConfigError", non_retryable=True)
+        step_revision_id = bindings[0]["step_revision_id"]
+
+    invocation = {
+        "step_revision_id": step_revision_id,
         "inputs": inputs,
         "credential_bindings": credential_bindings,
         "timeout_seconds": int(
@@ -132,6 +148,9 @@ def _build_invocation(
             )
         ),
     }
+    if resolved_execution is not None:
+        invocation["resolved_execution"] = resolved_execution
+    return invocation
 
 
 def _validation_error_path(error: JsonSchemaValidationError) -> str:
@@ -386,7 +405,13 @@ async def _dispatch_to_ep(
             work_item_id=work_item_id,
             runtime_context=runtime_context,
             invocation=WorkloadInvocation.model_validate(
-                _build_invocation(input_config, step_identity, credential_recipe_ids, input_schema)
+                _build_invocation(
+                    input_config,
+                    step_identity,
+                    credential_recipe_ids,
+                    input_schema,
+                    plugin.resolved_execution,
+                )
             ),
             image=image,
             selectors=selectors,

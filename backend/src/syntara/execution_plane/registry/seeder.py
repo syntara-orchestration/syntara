@@ -34,7 +34,7 @@ _PLUGIN_SEEDS = (
         "script-python.yaml",
         "RELATED_IMAGE_SCRIPT_PYTHON",
         "quay.io/aap/ansible-automation-platform/ao-python-rhel9:devel",
-        None,
+        "script-python-resolved-execution.json",
     ),
     (
         "script-bash",
@@ -43,7 +43,7 @@ _PLUGIN_SEEDS = (
         "script-bash.yaml",
         "RELATED_IMAGE_SCRIPT_BASH",
         "quay.io/aap/ansible-automation-platform/ao-bash-rhel9:devel",
-        None,
+        "script-bash-resolved-execution.json",
     ),
     (
         "ao-task-agent",
@@ -57,11 +57,11 @@ _PLUGIN_SEEDS = (
     (
         "aap-wf",
         NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
-        "syntara.aap.aap-wf",
+        "syntara.aap-wf.aap-wf",
         "aap-wf.yaml",
         "RELATED_IMAGE_AAP_WF",
         "quay.io/aap/ansible-automation-platform/ao-aap-wf-rhel9:devel",
-        None,
+        "aap-wf-resolved-execution.json",
     ),
     (
         "aap-job",
@@ -70,7 +70,7 @@ _PLUGIN_SEEDS = (
         "aap-job.yaml",
         "RELATED_IMAGE_AO_AAP_JOB",
         "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel",
-        None,
+        "aap-job-resolved-execution.json",
     ),
 )
 

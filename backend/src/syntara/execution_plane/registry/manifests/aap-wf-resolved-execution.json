@@ -1,0 +1,16 @@
+{
+  "bindings": [
+    {
+      "abi": "syntara.container/v1alpha2",
+      "runtime_kind": "custom-runner",
+      "step_revision_id": "sha256:387afd3b6257d90fb9647487860b29f0ee7432ab3d9a94220beb741489ce80bb",
+      "step_identity": "syntara.aap-wf.aap-wf",
+      "entry_point": "syntara_node_aap_wf:AapWfStep",
+      "schema_digests": {
+        "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
+        "input": "sha256:c75261ba9aabd4a9f80bb5940e9db68008a59dd5505b7ba7eb2b995500082a6a",
+        "output": "sha256:18fcc06ad6a0f74a3c3c04c8bb5cb7535abc4bef624385cbc05fe28ff0a78c71"
+      }
+    }
+  ]
+}

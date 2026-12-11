@@ -1,0 +1,16 @@
+{
+  "bindings": [
+    {
+      "abi": "syntara.container/v1alpha2",
+      "runtime_kind": "custom-runner",
+      "step_revision_id": "sha256:81f4fadf7bef2308520d5fb748c4422424c98e37f00eac79a277f05dda6f9eb7",
+      "step_identity": "syntara.script-bash.script-bash",
+      "entry_point": "syntara_node_script:BashScriptStep",
+      "schema_digests": {
+        "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
+        "input": "sha256:fd629d4deacbdd7d64c37968125844d270c7bf4a9405e94c3977f721a1d668d9",
+        "output": "sha256:f22324cbbe0aca4ea535863f4feea0c67076804f732a5007857a1e001ef73a59"
+      }
+    }
+  ]
+}

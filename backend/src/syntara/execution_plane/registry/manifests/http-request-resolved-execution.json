@@ -1,0 +1,16 @@
+{
+  "bindings": [
+    {
+      "abi": "syntara.container/v1alpha2",
+      "runtime_kind": "custom-runner",
+      "step_revision_id": "sha256:d4aaeeb8a66fe442511f37c41141c4258c8b235ed53a42f6f2cd34018506696b",
+      "step_identity": "syntara.http-request.http-request",
+      "entry_point": "syntara_node_http_request:HttpRequestStep",
+      "schema_digests": {
+        "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
+        "input": "sha256:ed3e5eb94344ba82db905557b1c980b3603446ec87da1fe2d734fe8b6f721e10",
+        "output": "sha256:223e8b5611374e85e632ebe6ab600b7ef5c1b2b18e51575f06508db86edc7dfe"
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "bindings": [
+    {
+      "abi": "syntara.container/v1alpha2",
+      "runtime_kind": "custom-runner",
+      "step_revision_id": "sha256:e1781930ecf5aea5cf567b13723e1cf6aec0cde970493054282fc8aecbe673b3",
+      "step_identity": "syntara.aap-job.aap-job",
+      "entry_point": "syntara_node_aap_job:AAPJobTemplateStep",
+      "schema_digests": {
+        "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
+        "input": "sha256:2cbd8bdb9f89ae9926aab3748dc8db95aae2b309877d18d1c41710d82f82920c",
+        "output": "sha256:9d592ce3501044bbae8997616ae526cba202a6f4ba561a091f25c3ed2c5d05a2"
+      }
+    }
+  ]
+}

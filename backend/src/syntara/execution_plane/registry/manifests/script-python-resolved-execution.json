@@ -1,0 +1,16 @@
+{
+  "bindings": [
+    {
+      "abi": "syntara.container/v1alpha2",
+      "runtime_kind": "custom-runner",
+      "step_revision_id": "sha256:fb606c53b8478f8495ddcc6486be6aafd4b4abf6a1d586bcde418a1971182872",
+      "step_identity": "syntara.script-python.script-python",
+      "entry_point": "syntara_node_script:PythonScriptStep",
+      "schema_digests": {
+        "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
+        "input": "sha256:f2c8963a857033136da3aaca37a953f00d2a4a870bb321595ba5b8581efab77f",
+        "output": "sha256:0bb9ec04bf1a30428285885373e3ef1c0c6a2a45e54fd52cef3e9b2e6191cb66"
+      }
+    }
+  ]
+}

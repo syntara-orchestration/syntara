@@ -158,12 +158,14 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     }
     by_name = {row["name"]: row for row in plugin_statement.rows}
     assert by_name["script-python"]["image_reference"] == "registry.example/python@sha256:" + "b" * 64
-    assert by_name["script-bash"]["resolved_execution"] is None
+    assert by_name["script-bash"]["resolved_execution"]["bindings"][0]["step_identity"] == (
+        "syntara.script-bash.script-bash"
+    )
     assert by_name["ao-task-agent"]["image_reference"] == "registry.example/agent@sha256:" + "a" * 64
     assert by_name["ao-task-agent"]["resolved_execution"]["bindings"][0]["step_identity"] == (
         "syntara.ao-task-agent.ao-task-agent"
     )
-    assert by_name["aap-wf"]["resolved_execution"] is None
+    assert by_name["aap-wf"]["resolved_execution"]["bindings"][0]["step_identity"] == ("syntara.aap-wf.aap-wf")
     assert by_name["aap-job"]["image_reference"] == "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel"
     assert plugin_statement.upsert["set_"]["resolved_execution"] == "excluded-resolved-execution"
     assert [call.args[0] for call in session.exec.await_args_list] == statements
