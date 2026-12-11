@@ -227,6 +227,7 @@ describe('InputSchemaPreview nested fields', () => {
     await user.click(screen.getByRole('button', { name: 'Copy expression ${prompt-1.response_data.email}' }))
 
     expect(await navigator.clipboard.readText()).toBe('${prompt-1.response_data.email}')
+    expect(await screen.findByText('Expression copied to clipboard. Paste it into any field.')).toBeInTheDocument()
   })
 
   it('uses the trigger namespace for form trigger fields', () => {
