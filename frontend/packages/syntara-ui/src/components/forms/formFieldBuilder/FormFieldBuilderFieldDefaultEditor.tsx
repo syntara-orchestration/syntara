@@ -3,9 +3,10 @@ import type { FormDefinition, FormField } from '@syntara/contracts'
 import { Controller, useFormContext } from 'react-hook-form'
 
 import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
-import { uiKindForField } from '../../../forms/formFieldUiKind'
+import { FormFieldUiKindEnum, uiKindForField } from '../../../forms/formFieldUiKind'
 import { FormFieldError, FormFieldHintOrError } from '../../FormFieldError'
 import { SynNumberInputControl } from '../SynNumberInputControl'
+import { SynTextAreaField } from '../SynTextAreaField'
 import { SynTextField } from '../SynTextField'
 
 import { useFormFieldBuilderCommit } from './formFieldBuilderCommitContext'
@@ -41,7 +42,8 @@ export function FormFieldBuilderFieldDefaultEditor({
     'dateDefaultValue',
     FORM_FIELD_BUILDER_INITIAL_ANSWER_LABEL
   )
-  const examples = getFormFieldBuilderExamplePlaceholders(uiKindForField(field))
+  const uiKind = uiKindForField(field)
+  const examples = getFormFieldBuilderExamplePlaceholders(uiKind)
 
   if (field.type === FormFieldTypeEnum.CHECKBOX) {
     return (
@@ -144,6 +146,21 @@ export function FormFieldBuilderFieldDefaultEditor({
         idPrefix={idPrefix}
         isDisabled={isDisabled}
         labelHelp={dateDefaultValueLabelHelp}
+      />
+    )
+  }
+
+  if (uiKind === FormFieldUiKindEnum.TEXTAREA) {
+    return (
+      <SynTextAreaField
+        name={`fields.${index}.default`}
+        control={control}
+        label={FORM_FIELD_BUILDER_INITIAL_ANSWER_LABEL}
+        fieldId={`${idPrefix}-default`}
+        isDisabled={isDisabled}
+        labelHelp={defaultValueLabelHelp}
+        placeholder={examples.defaultValue}
+        onValueChange={commit}
       />
     )
   }
