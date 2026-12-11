@@ -27,7 +27,8 @@ vi.mock('../../providers/alerts', () => ({
 }))
 
 vi.mock('../../stores/useWorkflowStore', () => {
-  const store = (selector: (state: Record<string, unknown>) => unknown) => selector({ validationErrorCount: 0 })
+  const store = (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({ validationErrorCount: mockGetState().validationErrorCount ?? 0 })
   store.getState = () => ({ ...mockGetState(), setValidationErrorCount: mockSetValidationErrorCount })
   return { useWorkflowStore: store }
 })
@@ -332,27 +333,50 @@ describe('useWorkflowVerification', () => {
     expect(mockPost).not.toHaveBeenCalled()
   })
 
-  it('clears stale validation errors before starting verification', async () => {
-    mockGetState.mockReturnValue(workflowState)
+  it('preserves previous findings while verification is pending and when the request fails', async () => {
+    mockGetState.mockReturnValue({ ...workflowState, validationErrorCount: 1 })
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
-    mockPost.mockResolvedValue({
-      data: { is_valid: true, findings: [] },
-      error: undefined,
-      response: { ok: true },
+    let rejectRequest: ((error: Error) => void) | undefined
+    mockPost.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectRequest = reject
+      })
+    )
+    mockDispatch({
+      type: 'SET_VALIDATION_ERRORS',
+      payload: [
+        {
+          message: "Parent references child output 'release_tag' which is not declared",
+          nodeId: 'invoke_child',
+          severity: 'error',
+          fieldPath: 'outputs.release_tag',
+        },
+      ],
     })
+    mockDispatch.mockClear()
+    mockSetValidationErrorCount.mockClear()
 
     const { result } = renderVerificationHook()
 
     act(() => result.current.handleVerify())
 
-    const clearCall = mockDispatch.mock.calls.find(
-      (call) => (call[0] as { type: string }).type === 'CLEAR_VALIDATION_ERRORS'
-    )
-    expect(clearCall).toBeDefined()
+    expect(result.current.validationErrorCount).toBe(1)
+    expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
 
+    act(() => rejectRequest?.(new Error('Network error')))
     await waitFor(() => {
-      expect(mockShowSuccess).toHaveBeenCalledWith({ title: 'Workflow verified' })
+      expect(mockShowError).toHaveBeenCalledWith({
+        title: 'Verification failed',
+        description: 'Network error',
+      })
     })
+    expect(result.current.validationErrorCount).toBe(1)
+    expect(
+      mockDispatch.mock.calls.some((call) =>
+        ['SET_VALIDATION_ERRORS', 'CLEAR_VALIDATION_ERRORS'].includes((call[0] as { type: string }).type)
+      )
+    ).toBe(false)
+    expect(mockSetValidationErrorCount).not.toHaveBeenCalled()
   })
 
   it('clears validation errors and shows success alert when workflow is valid', async () => {
@@ -1035,25 +1059,6 @@ describe('useWorkflowVerification', () => {
       expect(mockShowSuccess).not.toHaveBeenCalled()
     })
 
-    it('zeros validationErrorCount on backend error without validation_result and no frontend errors', async () => {
-      mockGetState.mockReturnValue(workflowState)
-      mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
-      mockPost.mockResolvedValue({
-        data: undefined,
-        error: { title: 'Server Error', detail: 'Internal server error' },
-        response: { ok: false },
-      })
-
-      const { result } = renderVerificationHook()
-
-      act(() => result.current.handleVerify())
-
-      await waitFor(() => {
-        expect(mockSetValidationErrorCount).toHaveBeenCalledWith(0)
-        expect(mockDispatch).toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
-      })
-    })
-
     it('returns validationErrorCount from the store', () => {
       const { result } = renderVerificationHook()
 
@@ -1182,8 +1187,8 @@ describe('frontend and backend error merging', () => {
     })
   })
 
-  it('dispatches frontend errors when backend returns error without validation_result', async () => {
-    mockGetState.mockReturnValue(workflowState)
+  it('preserves previous child-contract findings when backend verification fails without validation_result', async () => {
+    mockGetState.mockReturnValue({ ...workflowState, validationErrorCount: 1 })
     mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
     mockValidateWorkflow.mockReturnValue({
       errors: [{ message: 'Dangling node', nodeId: 'n1', severity: 'error' }],
@@ -1193,46 +1198,37 @@ describe('frontend and backend error merging', () => {
       error: { title: 'Server Error', detail: 'Internal server error' },
       response: { ok: false },
     })
+    mockDispatch({
+      type: 'SET_VALIDATION_ERRORS',
+      payload: [
+        {
+          message: "Parent references child output 'release_tag' which is not declared",
+          nodeId: 'call_child',
+          severity: 'error',
+          fieldPath: 'outputs.release_tag',
+        },
+      ],
+    })
+    mockDispatch.mockClear()
+    mockSetValidationErrorCount.mockClear()
 
     const { result } = renderVerificationHook()
+    expect(result.current.validationErrorCount).toBe(1)
 
     act(() => result.current.handleVerify())
 
     await waitFor(() => {
-      const setCall = mockDispatch.mock.calls.find(
-        (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
-      )
-      expect(setCall).toBeDefined()
-      const payload = (setCall![0] as { payload: Array<{ message: string }> }).payload
-      expect(payload).toHaveLength(1)
-      expect(payload[0].message).toBe('Dangling node')
-      expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
       expect(mockShowError).toHaveBeenCalledWith({
         title: 'Verification failed',
         description: 'Unknown error',
       })
     })
-  })
-
-  it('dispatches frontend errors when fetch rejects', async () => {
-    mockGetState.mockReturnValue(workflowState)
-    mockBuildDefinition.mockReturnValue({ nodes: [], edges: [], triggers: [] })
-    mockValidateWorkflow.mockReturnValue({
-      errors: [{ message: 'Dangling node', nodeId: 'n1', severity: 'error' }],
-    })
-    mockPost.mockRejectedValue(new Error('Network error'))
-
-    const { result } = renderVerificationHook()
-
-    act(() => result.current.handleVerify())
-
-    await waitFor(() => {
-      const setCall = mockDispatch.mock.calls.find(
-        (call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS'
-      )
-      expect(setCall).toBeDefined()
-      expect(mockSetValidationErrorCount).toHaveBeenCalledWith(1)
-    })
+    expect(result.current.validationErrorCount).toBe(1)
+    expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'CLEAR_VALIDATION_ERRORS' })
+    expect(mockDispatch.mock.calls.some((call) => (call[0] as { type: string }).type === 'SET_VALIDATION_ERRORS')).toBe(
+      false
+    )
+    expect(mockSetValidationErrorCount).not.toHaveBeenCalled()
   })
 })
 

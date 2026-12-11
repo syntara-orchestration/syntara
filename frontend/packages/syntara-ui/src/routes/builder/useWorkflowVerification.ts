@@ -171,7 +171,6 @@ function processValidateResponse(
     if (extracted) {
       backendErrors = extracted
     } else {
-      applyValidationState(dispatch, callbacks.frontendErrors)
       if (!callbacks.silent) {
         callbacks.showError({ title: 'Verification failed', description: getErrorMessage(err) })
       }
@@ -232,15 +231,11 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId }: UseWork
           nodePositions,
         })
       } catch (err: unknown) {
-        dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
-        useWorkflowStore.getState().setValidationErrorCount(0)
         if (!silent) {
           showError({ title: 'Verification failed', description: getErrorMessage(err) })
         }
         return
       }
-
-      dispatch({ type: 'CLEAR_VALIDATION_ERRORS' })
 
       const frontendResult = validateWorkflow(activities, edges, { triggers, currentWorkflowId })
       const minimumErrors = validateMinimumWorkflow(activities, edges, triggers)
@@ -272,7 +267,6 @@ export function useWorkflowVerification({ dispatch, currentWorkflowId }: UseWork
           })
         })
         .catch((err: unknown) => {
-          applyValidationState(dispatch, allFrontendErrors)
           if (!silent) {
             showError({ title: 'Verification failed', description: getErrorMessage(err) })
           }
