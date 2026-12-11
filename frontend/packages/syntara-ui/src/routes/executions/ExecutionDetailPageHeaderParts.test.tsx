@@ -633,13 +633,14 @@ describe('ExecutionDetailPageHeaderParts', () => {
     expect(screen.getByText(/Viewing run:/)).toBeInTheDocument()
   })
 
-  it('renders ApprovalPendingBadge when execution has approval_pending', () => {
+  it('does not render a pending approval badge when execution has approval_pending', () => {
     const execution = {
-      status: 'running' as const,
+      status: 'paused' as const,
       approval_pending: true,
     } as never
     render(<ExecutionDetailTitleRowAddons execution={execution} />)
-    expect(screen.getByText('Pending approval')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
+    expect(screen.queryByText('Pending approval')).not.toBeInTheDocument()
   })
 
   it('links the retried-from label to the source execution', () => {

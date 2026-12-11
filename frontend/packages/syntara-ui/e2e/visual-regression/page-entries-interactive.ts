@@ -1147,7 +1147,7 @@ export const statusVariantPages: PageEntry[] = [
     perceptual: true,
     waitFor: async (page) => {
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-      await expect(page.getByText('Paused', { exact: true }).first()).toBeVisible()
+      await expect(page.getByText('Waiting for input', { exact: true }).first()).toBeVisible()
     },
   },
   {

@@ -73,15 +73,12 @@ export async function runWorkflowFromBuilder(page: Page): Promise<void> {
 }
 
 /**
- * Wait for a workflow execution to reach the approval-paused state on the
- * execution detail page.  Uses the "Pending approval" badge scoped to the
- * page header — the badge is driven by the `approval_pending` boolean
- * (set when any approval activity is in `waiting` status) and is more
- * reliable than the "Paused" status label which depends on a WebSocket
- * `/status` patch that can be delayed or stale.
+ * Wait for a workflow execution to reach the paused state on the execution
+ * detail page. Uses the header status badge, which renders a paused execution
+ * as "Waiting for input".
  *
- * Scoped to the page header to avoid false-matching "Pending approval"
- * text elsewhere on the page (e.g. activity table, side panel).
+ * Scoped to the header status badge to avoid false-matching "Waiting for input"
+ * text elsewhere on the page (e.g. a form step's activity row).
  *
  * Splits the wait into two phases with a page refresh between them so that
  * a stale or late-connecting WebSocket doesn't cause a false negative —
@@ -90,7 +87,7 @@ export async function runWorkflowFromBuilder(page: Page): Promise<void> {
 export async function waitForExecutionPaused(page: Page, timeout = 90_000): Promise<boolean> {
   const half = Math.floor(timeout / 2)
   const reloadHeadingBudget = 10_000
-  const indicator = pageHeader(page).getByText('Pending approval')
+  const indicator = pageHeader(page).getByTestId('execution-status-badge').getByText('Waiting for input')
 
   const reached = await indicator
     .waitFor({ state: 'visible', timeout: half })

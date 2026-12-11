@@ -1,4 +1,4 @@
-import { Content, ContentVariants, Flex, FlexItem, Truncate } from '@patternfly/react-core'
+import { Content, ContentVariants, Truncate } from '@patternfly/react-core'
 import { RhUiBanIcon, RhUiRedoIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Tr } from '@patternfly/react-table'
 import type { ExecutionsAPI } from '@syntara/contracts'
@@ -8,7 +8,6 @@ import { useState } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
 import { IconLabel } from '../../components/IconLabel'
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
 import { ProjectGroupHeaderRow } from '../../components/ProjectGroupHeaderRow'
 import type { KebabAction } from '../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
@@ -174,20 +173,7 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
           '—'
         )}
       </Td>
-      <Td dataLabel="Status">
-        <Flex gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsCenter' }}>
-          {execution.status && (
-            <FlexItem>
-              <StatusLabel status={execution.status} />
-            </FlexItem>
-          )}
-          {execution.approval_pending && (
-            <FlexItem>
-              <ApprovalPendingBadge approvalPending={execution.approval_pending} />
-            </FlexItem>
-          )}
-        </Flex>
-      </Td>
+      <Td dataLabel="Status">{execution.status && <StatusLabel status={execution.status} />}</Td>
       <Td dataLabel="Version">
         {execution.workflow_version != null && execution.workflow_id ? (
           <LinkCell href={`/workflow-builder/${execution.workflow_id}?version=${String(execution.workflow_version)}`}>

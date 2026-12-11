@@ -473,8 +473,12 @@ class ActivityExecutionStateMixin:
         has actually started (non-PENDING) are considered.
 
         RUNNING -> PAUSED: when all non-PENDING non-terminal activities are WAITING
-                           (no RUNNING or RETRYING).
-        PAUSED -> RUNNING: when any activity is active, or no WAITING activities remain.
+                           for user input (no RUNNING or RETRYING).
+        PAUSED -> RUNNING: when any activity is active, or no activities are waiting
+                           for user input.
+
+        Wait nodes report WAITING while their timer runs, but they need no user
+        input, so they count as active rather than paused.
         """
         if execution.status not in (ExecutionStatus.RUNNING, ExecutionStatus.PAUSED):
             return None
@@ -488,8 +492,11 @@ class ActivityExecutionStateMixin:
             return None
 
         active_statuses = {ActivityStatus.RUNNING, ActivityStatus.RETRYING}
-        has_active = any(a.status in active_statuses for a in scheduled)
-        has_waiting = any(a.status == ActivityStatus.WAITING for a in scheduled)
+        has_active = any(
+            a.status in active_statuses or (a.status == ActivityStatus.WAITING and a.node_type == NodeType.WAIT)
+            for a in scheduled
+        )
+        has_waiting = any(a.status == ActivityStatus.WAITING and a.node_type != NodeType.WAIT for a in scheduled)
 
         new_status: ExecutionStatus | None = None
 

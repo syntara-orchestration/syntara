@@ -2,7 +2,6 @@ import { Button, FlexItem } from '@patternfly/react-core'
 import type { ExecutionsAPI } from '@syntara/contracts'
 import type { ReactNode } from 'react'
 
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
@@ -48,11 +47,6 @@ export function ExecutionDetailTitleRowAddons({ execution }: Readonly<{ executio
       {execution.status ? (
         <FlexItem data-testid="execution-status-badge">
           <StatusLabel status={execution.status} />
-        </FlexItem>
-      ) : null}
-      {execution.approval_pending ? (
-        <FlexItem data-testid="approval-status-badge">
-          <ApprovalPendingBadge approvalPending={execution.approval_pending} />
         </FlexItem>
       ) : null}
       {execution.retried_from_execution_id ? (
