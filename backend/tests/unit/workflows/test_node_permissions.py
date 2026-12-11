@@ -104,7 +104,7 @@ async def test_write_denial_qualifies_only_when_every_denied_type_is_project_sco
         )
     request = Request({"type": "http", "scheme": "https", "server": ("test", 443), "path": "/workflows", "headers": []})
     response = node_kind_write_denied_handler(request, raised.value)
-    body = json.loads(response.body)
+    body = json.loads(bytes(response.body))
     assert body["is_project_scoped"] is is_project_scoped
     assert ("in this project" in body["detail"]) is is_project_scoped
 
