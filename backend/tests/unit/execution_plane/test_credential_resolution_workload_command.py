@@ -29,6 +29,7 @@ from syntara.execution_plane.commands.activity_resolution import (
 )
 from syntara.execution_plane.commands.context import AOCommandContext
 from syntara.execution_plane.commands.errors import CommandResourceStateError
+from syntara.execution_plane.commands.loop_correlation import correlate_loop_activity
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.integrations.exceptions import IntegrationCredentialNotFoundError
 from syntara.workflow_core.models import ConditionNodeParameters
@@ -608,3 +609,157 @@ async def test_workload_credential_command_requires_explicit_work_item(callback)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
         response = await client.post("/api/execution_plane/v1/commands", json=body)
     assert response.status_code == 422
+
+
+def _aap_resolution(credential_id: UUID | None) -> CredentialResolution:
+    """Build a resolution whose AAP workflow node carries a legacy credential_id."""
+    execution = Execution(
+        id=uuid4(),
+        workflow_id=uuid4(),
+        workflow_version_id=uuid4(),
+        project_id=uuid4(),
+        temporal_workflow_id="workflow",
+    )
+    execution.workflow_version = WorkflowVersion(
+        id=execution.workflow_version_id,
+        workflow_id=execution.workflow_id,
+        version=1,
+        schema_version="2.1.0",
+        workflow_definition={
+            "schema_version": "2.1.0",
+            "name": "workflow",
+            "triggers": [{"id": "trigger", "type": "manual"}],
+            "nodes": [
+                {
+                    "id": "aap_node",
+                    "type": "aap_workflow_job_template",
+                    "parameters": {
+                        **({"credential_id": str(credential_id)} if credential_id is not None else {}),
+                        "workflow_job_template_id": 21,
+                        "organization_name": "org",
+                    },
+                }
+            ],
+            "edges": [],
+        },
+    )
+    definition = WorkflowDefinition.model_validate(execution.workflow_version.workflow_definition)
+    node = next(candidate for candidate in definition.nodes if candidate.id == "aap_node")
+    return CredentialResolution(execution=execution, node=node, temporal_activity_is_terminal=False)
+
+
+@pytest.mark.asyncio
+async def test_workload_credential_command_resolves_legacy_credential_id(
+    callback: tuple[FastAPI, AsyncMock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A node configured with credential_id resolves through the plugin's single recipe."""
+    app, _ = callback
+    message, payload = workload_command(credential_recipe_id="syntara.aap.auth")
+    expected = _aap_resolution(payload.credential_ref)
+    resolved: dict[str, object] = {}
+
+    async def resolve_document(
+        _handler: object,
+        _session: AsyncMock,
+        credential_ref: object,
+        _project_id: object,
+    ) -> dict[str, str]:
+        resolved["credential_ref"] = credential_ref
+        return {"token": "resolved-token"}
+
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
+    monkeypatch.setattr(
+        command_credentials.CredentialResolveWorkloadCommandHandler, "_resolve_credential_document", resolve_document
+    )
+    monkeypatch.setattr(
+        command_credentials,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow")),
+    )
+    monkeypatch.setattr(
+        command_credentials,
+        "execution_plane_plugin_credential_recipe_ids",
+        AsyncMock(return_value=("syntara.aap.auth",)),
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 200, response.text
+    assert resolved["credential_ref"] == payload.credential_ref
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("legacy_ref", "recipes"),
+    [
+        (uuid4(), ("syntara.aap.auth",)),  # credential_id points at another credential
+        (None, ("syntara.aap.auth",)),  # node has no legacy credential_id
+        (None, ("recipe.a", "recipe.b")),  # plugin has multiple recipes (no unambiguous legacy mapping)
+    ],
+)
+async def test_workload_credential_command_rejects_unresolvable_legacy_references(
+    callback: tuple[FastAPI, AsyncMock],
+    monkeypatch: pytest.MonkeyPatch,
+    legacy_ref: UUID | None,
+    recipes: tuple[str, ...],
+) -> None:
+    app, _ = callback
+    message, _payload = workload_command(credential_recipe_id="syntara.aap.auth")
+    expected = _aap_resolution(legacy_ref)
+
+    handler = command_credentials.CredentialResolveWorkloadCommandHandler()
+    handler._resolution_strategy = RecordingStrategy(expected)
+    monkeypatch.setattr(bridge.registry, "get", lambda _command_type, _revision: handler)
+    monkeypatch.setattr(
+        command_credentials,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=SimpleNamespace(name="aap-workflow")),
+    )
+    monkeypatch.setattr(
+        command_credentials,
+        "execution_plane_plugin_credential_recipe_ids",
+        AsyncMock(return_value=recipes),
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_loop_correlation_escapes_like_wildcards_in_node_ids() -> None:
+    """Underscores in node IDs must not act as SQL LIKE wildcards.
+
+    Node IDs allow ``_``; unescaped, a prefix lookup for ``deploy_a`` also
+    matches another node's ``deployXa#iter-N`` rows and can misdirect
+    completion or credential handling to the wrong node.
+    """
+    session = AsyncMock()
+    rows = MagicMock()
+    rows.all.return_value = []
+    session.exec.return_value = rows
+    execution_id = uuid4()
+    temporal_activity_id = "deploy_a_iter_1"
+    work_item_id = execution_plane_work_item_id(execution_id, temporal_activity_id)
+
+    loaded = await correlate_loop_activity(
+        session,
+        work_item_id,
+        {"execution_id": str(execution_id), "temporal_activity_id": temporal_activity_id},
+    )
+
+    assert loaded is None
+    statement = session.exec.await_args.args[0]
+    rendered = str(statement)
+    params = statement.compile(compile_kwargs={"literal_binds": False}).params
+    assert "ESCAPE" in rendered
+    assert "%" in rendered
+    # The underscore is escaped with the escape character and the unescaped
+    # prefix never appears; a bare "deploy_a#iter-" prefix would also match
+    # "deployXa#iter-N" rows.
+    assert "deploy/_a#iter-" in params.values()
+    assert "deploy_a#iter-" not in params.values()

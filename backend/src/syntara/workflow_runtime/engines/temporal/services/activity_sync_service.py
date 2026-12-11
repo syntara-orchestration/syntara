@@ -58,12 +58,6 @@ logger = structlog.stdlib.get_logger(__name__)
 # so the sync service never sees RUNNING status for in-flight activities.
 # After SCHEDULED, we probe describe() to detect the real state, retrying
 # with exponential backoff if the activity hasn't been picked up yet.
-_DESCRIBE_PROBE_INITIAL_DELAY_S = 1.0
-_DESCRIBE_PROBE_MAX_DELAY_S = 30.0
-_DESCRIBE_PROBE_BACKOFF_FACTOR = 2.0
-_DESCRIBE_PROBE_MAX_TOTAL_S = 600.0  # 10 minutes
-_DESCRIBE_PROBE_MAX_TASKS = 25
-
 # Wire-format separator for per-iteration composite keys (e.g. "body-1#iter-2").
 # Mirrored in frontend: packages/syntara-ui/src/routes/workflows/execution/utils/activityState.ts
 _COMPOSITE_ITER_SEP = "#iter-"

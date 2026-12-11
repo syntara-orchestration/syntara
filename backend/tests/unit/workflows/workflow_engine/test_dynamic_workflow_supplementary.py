@@ -1351,7 +1351,10 @@ class TestAgentPromptCredentialScrubbing:
         _mock_temporal_workflow: MagicMock,  # noqa: PT019
     ) -> None:
         """The dispatched agent prompt must match the redacted activity query data."""
-        _mock_temporal_workflow.patched.return_value = True
+        # This test exercises prompt scrubbing with the legacy HTTP activity,
+        # which resolves credentials in the worker. Keep the newer EP dispatch
+        # patch disabled so the fixture's resolved credential is available.
+        _mock_temporal_workflow.patched.side_effect = lambda marker: marker == AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH
         bearer_value = "test-only-echoed-bearer-credential"
         http_node, agent_node, graph, dependency_results = self._echo_credential_workflow_fixtures(bearer_value)
         orchestrator = _make_workflow()

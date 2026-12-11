@@ -322,20 +322,20 @@ export function StepExecutionDetailsPanel({
   const approvalAudit = useMemo(() => extractApprovalAudit(outputData), [outputData])
   const usedTools = useMemo(() => extractUsedTools(outputData), [outputData])
 
-  const stepStarted = stepState?.startedAt ?? null
-  const stepCompleted = stepState?.completedAt ?? null
+  const startedAt = stepState?.startedAt ?? null
+  const completedAt = stepState?.completedAt ?? null
   const stepIsRunning = stepState?.status === 'running'
-  const stepIsFailed = stepState?.status === 'failed'
-  const { elapsedMs } = useElapsedTime(stepStarted, stepCompleted, stepIsRunning)
+  const { elapsedMs } = useElapsedTime(startedAt, completedAt, stepIsRunning)
   const stepElapsedLabel = elapsedMs === undefined ? undefined : formatElapsedTime(elapsedMs)
+  const stepIsFailed = stepState?.status === 'failed'
   const retryMarkers = getRetryActivityMarkers(stepState, replayBaselineAt, stepType)
 
   return (
     <Stack className={styles.contentContainer}>
       <StepDetailsHeader
         stepName={stepName}
-        stepStarted={stepStarted}
-        stepCompleted={stepCompleted}
+        stepStarted={startedAt}
+        stepCompleted={completedAt}
         stepElapsedLabel={stepElapsedLabel}
         status={stepState?.status}
         nodeType={stepType}

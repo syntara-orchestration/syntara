@@ -302,6 +302,8 @@ class TestScriptActivityDispatch:
             "step_revision_id": "syntara.script-bash.script-bash",
             "inputs": {"code": ":"},
             "credential_bindings": [],
+            "host_operations": [],
+            "resolved_execution": None,
             "timeout_seconds": 300,
         }
 
@@ -319,6 +321,28 @@ class TestScriptActivityDispatch:
                 "credential_ref": credential_ref,
             }
         ]
+
+    def test_max_output_bytes_injected_only_when_schema_declares_it(self) -> None:
+        schema_with_limit = {"properties": {"code": {"type": "string"}, "max_output_bytes": {"type": "integer"}}}
+        schema_without_limit = {"properties": {"workflow_job_template_id": {"type": "integer"}}}
+
+        injection = activity_module._build_invocation(
+            {"code": ":", ENGINE_MAX_OUTPUT_BYTES_KEY: 2048},
+            "future-step.v1",
+            (),
+            schema_with_limit,
+        )
+        assert injection["inputs"] == {"code": ":", "max_output_bytes": 2048}
+
+        # Actions with additionalProperties: false input contracts (for example
+        # aap-wf) must not receive the engine-injected output limit.
+        skipped = activity_module._build_invocation(
+            {"workflow_job_template_id": 21, ENGINE_MAX_OUTPUT_BYTES_KEY: 2048},
+            "future-step.v1",
+            (),
+            schema_without_limit,
+        )
+        assert skipped["inputs"] == {"workflow_job_template_id": 21}
 
     def test_legacy_credential_cannot_combine_with_explicit_bindings(self) -> None:
         input_config = {

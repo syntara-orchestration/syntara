@@ -35,11 +35,26 @@ export async function pollExecutionStatus(
       expect(expectedStatuses, `execution ${executionId} status was "${exec.status}"`).toContain(exec.status)
     }).toPass({ timeout: options?.timeout ?? 90_000, intervals: [1_000] })
   } catch (error) {
-    // Attach the last observed status so CI failures carry evidence instead of a bare timeout.
+    // Attach the observed status plus the backend's failure reason so CI
+    // failures carry evidence instead of a bare timeout: an execution that
+    // ended in an unexpected terminal state reports its error_details and
+    // each activity's error, which is the only way to distinguish a genuine
+    // node failure from an environment problem in restricted CI clusters.
     if (lastStatus !== undefined) {
       try {
+        const detail: Record<string, unknown> = { executionId, lastStatus, expectedStatuses }
+        try {
+          const execResp = await apiRequest(app, 'get', `/executions/${executionId}`, { token })
+          detail.execution = await execResp.json()
+          const activitiesResp = await apiRequest(app, 'get', `/executions/${executionId}/activities`, {
+            token,
+          })
+          detail.activities = await activitiesResp.json()
+        } catch {
+          // The execution may be gone or the API unreachable — the status alone still helps.
+        }
         await test.info().attach(`execution-${executionId}-last-status.json`, {
-          body: JSON.stringify({ executionId, lastStatus, expectedStatuses }),
+          body: JSON.stringify(detail, null, 2),
           contentType: 'application/json',
         })
       } catch {
