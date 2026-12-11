@@ -1,0 +1,14 @@
+.match {
+  background-color: var(--pf-t--global--background--color--highlight--default);
+  color: var(--pf-t--global--text--color--on-highlight);
+  padding: 0;
+  text-decoration-line: underline;
+  text-underline-offset: 0.15em;
+}
+
+@media (forced-colors: active) {
+  .match {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}

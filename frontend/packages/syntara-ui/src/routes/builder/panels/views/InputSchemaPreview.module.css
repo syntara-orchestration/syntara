@@ -2,6 +2,17 @@
   opacity: 0.85;
 }
 
+.outsideJsonFindScope {
+  border: var(--pf-t--global--border--width--100) solid var(--pf-t--global--border--color--default);
+  border-radius: var(--pf-t--global--border--radius--medium);
+  background-color: var(--pf-t--global--background--color--secondary--default);
+  padding: var(--pf-t--global--spacer--sm);
+}
+
+.noMatches {
+  color: var(--pf-t--global--text--color--subtle);
+}
+
 .previewHeader {
   display: flex;
   align-items: center;

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -57,28 +57,55 @@ describe('OutputJsonView', () => {
   it('handles null data gracefully', () => {
     render(<OutputJsonView data={null} />)
 
-    expect(screen.queryByRole('textbox', { name: 'Search json output' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /copy to clipboard/i })).not.toBeInTheDocument()
   })
 
-  it('renders with a search input', () => {
-    const data = { key: 'value' }
-    render(<OutputJsonView data={data} />)
-
-    expect(screen.getByRole('textbox', { name: 'Search json output' })).toBeInTheDocument()
-  })
-
-  it('filters lines when searching', async () => {
-    const user = userEvent.setup()
+  it('highlights matches and keeps the rest of the JSON', () => {
     const data = { greeting: 'hello', farewell: 'goodbye' }
-    render(<OutputJsonView data={data} />)
+    render(<OutputJsonView data={data} searchTerm="greeting" />)
 
-    const searchInput = screen.getByRole('textbox', { name: 'Search json output' })
-    await user.type(searchInput, 'greeting')
+    expect(screen.getByText('greeting', { selector: 'mark' })).toBeInTheDocument()
+    expect(screen.getByText(/farewell/)).toBeInTheDocument()
+    expect(screen.getByText(/goodbye/)).toBeInTheDocument()
+  })
+
+  it('keeps the full JSON when nothing matches', () => {
+    const data = { greeting: 'hello', farewell: 'goodbye' }
+    render(<OutputJsonView data={data} searchTerm="missing" />)
+
+    expect(screen.queryByText('greeting', { selector: 'mark' })).not.toBeInTheDocument()
+    expect(screen.getByText(/greeting/)).toBeInTheDocument()
+    expect(screen.getByText(/farewell/)).toBeInTheDocument()
+  })
+
+  it('copies the complete payload while a find is active', async () => {
+    const user = userEvent.setup()
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: mockWriteText },
+      writable: true,
+      configurable: true,
+    })
+
+    const data = { greeting: 'hello', farewell: 'goodbye' }
+    render(<OutputJsonView data={data} searchTerm="greeting" />)
+
+    await user.click(screen.getByRole('button', { name: /copy to clipboard/i }))
 
     await waitFor(() => {
-      expect(screen.getByText(/greeting/)).toBeInTheDocument()
-      expect(screen.queryByText(/farewell/)).not.toBeInTheDocument()
+      expect(mockWriteText).toHaveBeenCalledWith(JSON.stringify(data, null, 2))
     })
+  })
+
+  it('expands the complete payload with the current matches highlighted', async () => {
+    const user = userEvent.setup()
+    const data = { greeting: 'hello', farewell: 'goodbye' }
+    render(<OutputJsonView data={data} searchTerm="greeting" />)
+
+    await user.click(screen.getByRole('button', { name: 'Expand code' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Output JSON' })
+    expect(within(dialog).getByText('greeting', { selector: 'mark' })).toBeInTheDocument()
+    expect(within(dialog).getByText(/farewell/)).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {
