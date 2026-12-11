@@ -872,8 +872,7 @@ describe('BuilderContent', () => {
       { projectSource: 'saved workflow', workflowProjectId: 'stored-project', expectedProjectId: 'stored-project' },
     ])('scopes Run responder validation to the $projectSource', async ({ workflowProjectId, expectedProjectId }) => {
       const user = userEvent.setup()
-      const accessPost = vi.spyOn(accessFetchClient, 'POST')
-      accessPost
+      vi.spyOn(accessFetchClient, 'POST')
         .mockResolvedValueOnce({ data: undefined, error: { code: 'AUTHORIZATION_DENIED' } })
         .mockResolvedValue({ data: { resources: [], next: null }, error: undefined })
       vi.mocked(usersFetchClient.GET).mockImplementation((path) =>
@@ -907,13 +906,15 @@ describe('BuilderContent', () => {
       await screen.findByRole('heading', { name: 'Run workflow?' })
       await user.click(screen.getByRole('button', { name: 'Run now' }))
 
-      await waitFor(() => expect(accessPost).toHaveBeenCalledTimes(2))
-      const [endpoint, request] = accessPost.mock.calls[1] ?? []
-      expect(endpoint).toBe('/authz/who_can')
-      expect(request?.body).toMatchObject({
-        action: 'submit',
-        resource_type: 'form_prompt',
-        resource_project: expectedProjectId,
+      await waitFor(() => {
+        expect(
+          queryClient.getQueryData<unknown>([
+            'form-prompt-submit-users',
+            expectedProjectId,
+            'submit',
+            'form_prompt',
+          ])
+        ).toEqual({ items: [], isComplete: true })
       })
       expect(await screen.findByText(/None of the assigned responders can respond/)).toBeInTheDocument()
       expect(mockExecuteMutate).not.toHaveBeenCalled()

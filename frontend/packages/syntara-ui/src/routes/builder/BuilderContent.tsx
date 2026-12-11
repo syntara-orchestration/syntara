@@ -95,6 +95,7 @@ export function BuilderContent(props: BuilderContentProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { showAlert, showSuccess, showWarning, showError } = useAlerts()
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
+  const [isSaveInProgress, setIsSaveInProgress] = useState(false)
   const [pendingDuplicateNavigation, setPendingDuplicateNavigation] = useState<string | null>(null)
   const { selectedProject, stableProjectId, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
@@ -284,6 +285,7 @@ export function BuilderContent(props: BuilderContentProps) {
     isNew,
     projectId: builderProjectId,
     responderEligibilitySnapshotRef,
+    onSavePendingChange: setIsSaveInProgress,
     selectedProject: stableProjectId ? { id: stableProjectId } : null,
     workflowsListResources: workflowsListQuery.data?.resources,
     queryClient,
@@ -687,7 +689,7 @@ export function BuilderContent(props: BuilderContentProps) {
                   workflowDescription={workflowDescription}
                   isNew={isNew}
                   workflow={workflow?.id ? { id: workflow.id } : undefined}
-                  isPending={isCreating || isUpdating}
+                  isPending={isCreating || isUpdating || isSaveInProgress}
                   isDirty={isDirty}
                   lastSavedAt={workflow?.updated_at}
                   isKebabOpen={isKebabOpen}

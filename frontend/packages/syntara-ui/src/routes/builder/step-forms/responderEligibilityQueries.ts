@@ -15,6 +15,25 @@ type WhoCanUser = AuthzAPI.components['schemas']['WhoCanUser']
 type UserDirectoryEntry = UsersAPI.components['schemas']['UserDirectoryEntry']
 type GroupDirectoryEntry = UsersAPI.components['schemas']['GroupDirectoryEntry']
 
+export function projectResponderEligibility(
+  eligibleUsers: FetchAllPagesResult<WhoCanUser>,
+  knownUsers: FetchAllPagesResult<UserDirectoryEntry>,
+  knownGroups: FetchAllPagesResult<GroupDirectoryEntry>
+): ResponderEligibility {
+  const eligibility = {
+    eligibleUsernames: new Set(eligibleUsers.items.map((user) => user.username)),
+    knownUsernames: new Set(knownUsers.items.map((user) => user.username)),
+    knownGroupNames: new Set(knownGroups.items.map((group) => group.name)),
+  }
+  const completeness = {
+    eligibleUsernames: eligibleUsers.isComplete,
+    knownUsernames: knownUsers.isComplete,
+    knownGroupNames: knownGroups.isComplete,
+  }
+
+  return Object.values(completeness).every(Boolean) ? eligibility : { ...eligibility, completeness }
+}
+
 export type ResponderEligibilitySnapshot = Readonly<{
   eligibility: ResponderEligibility
 }>
@@ -141,18 +160,7 @@ export async function resolveResponderEligibility(
       queryClient.fetchQuery(groupDirectoryQueryOptions()),
     ])
 
-    const eligibility = {
-      eligibleUsernames: new Set(eligibleUsers.items.map((user) => user.username)),
-      knownUsernames: new Set(knownUsers.items.map((user) => user.username)),
-      knownGroupNames: new Set(knownGroups.items.map((group) => group.name)),
-    }
-    const completeness = {
-      eligibleUsernames: eligibleUsers.isComplete,
-      knownUsernames: knownUsers.isComplete,
-      knownGroupNames: knownGroups.isComplete,
-    }
-
-    return Object.values(completeness).every(Boolean) ? eligibility : { ...eligibility, completeness }
+    return projectResponderEligibility(eligibleUsers, knownUsers, knownGroups)
   } catch {
     return undefined
   }

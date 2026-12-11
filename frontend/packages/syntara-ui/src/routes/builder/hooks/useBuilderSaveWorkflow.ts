@@ -175,6 +175,7 @@ export type UseBuilderSaveWorkflowParams = {
   isNew: boolean
   projectId?: string | null
   responderEligibilitySnapshotRef?: MutableRefObject<ResponderEligibilitySnapshot | null>
+  onSavePendingChange?: (isPending: boolean) => void
   /** When creating a workflow, scopes the resource to this project (access control). */
   selectedProject: { id: string } | null
   workflowsListResources: { name: string }[] | undefined
@@ -363,6 +364,7 @@ export function useBuilderSaveWorkflow(
     isNew,
     projectId,
     responderEligibilitySnapshotRef,
+    onSavePendingChange,
     selectedProject,
     workflowsListResources,
     queryClient,
@@ -383,6 +385,7 @@ export function useBuilderSaveWorkflow(
 
   const { defaults } = useWorkflowEngineDefaults()
   const responderEligibilityRef = useRef<ResponderEligibility | undefined>(undefined)
+  const inFlightSaveRef = useRef<Promise<boolean> | null>(null)
 
   const collectFrontendFindings = useCallback(
     () =>
@@ -408,7 +411,7 @@ export function useBuilderSaveWorkflow(
     })
   }, [workflowName, workflowDescription])
 
-  return useCallback(
+  const saveWorkflow = useCallback(
     async (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }): Promise<boolean> => {
       const effectiveExpectedVersion = options?.expectedVersionOverride ?? expectedVersion
       const willPatchExisting = Boolean(workflowId && !isNew)
@@ -499,5 +502,20 @@ export function useBuilderSaveWorkflow(
       markClean,
       collectFrontendFindings,
     ]
+  )
+
+  return useCallback(
+    (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }): Promise<boolean> => {
+      if (inFlightSaveRef.current) return inFlightSaveRef.current
+
+      onSavePendingChange?.(true)
+      const savePromise = saveWorkflow(options).finally(() => {
+        inFlightSaveRef.current = null
+        onSavePendingChange?.(false)
+      })
+      inFlightSaveRef.current = savePromise
+      return savePromise
+    },
+    [onSavePendingChange, saveWorkflow]
   )
 }

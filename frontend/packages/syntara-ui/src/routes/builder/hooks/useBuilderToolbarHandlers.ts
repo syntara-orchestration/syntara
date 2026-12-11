@@ -1,7 +1,7 @@
 import { ActivityTypeEnum } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ReactFlowInstance } from '@xyflow/react'
-import { useCallback, type Dispatch, type MutableRefObject } from 'react'
+import { useCallback, useRef, type Dispatch, type MutableRefObject } from 'react'
 
 import { workflowFetchClient } from '../../../client'
 import type { AlertMessage } from '../../../providers/alerts/AlertContext'
@@ -61,6 +61,33 @@ async function checkVersionConflictBeforeRun({
     return true
   }
   return false
+}
+
+type RunVersionConflictCheckOptions = Readonly<{
+  workflowId: string
+  loadedVersion: number | null
+  onRunConflict?: (info: ConflictInfo) => void
+  loadedVersionName?: string | null
+  loadedVersionCreatedAt?: string | null
+  skipPreflightCheck?: boolean
+}>
+
+async function hasRunVersionConflict({
+  workflowId,
+  loadedVersion,
+  onRunConflict,
+  loadedVersionName,
+  loadedVersionCreatedAt,
+  skipPreflightCheck,
+}: RunVersionConflictCheckOptions): Promise<boolean> {
+  if (loadedVersion == null || skipPreflightCheck || !onRunConflict) return false
+  return checkVersionConflictBeforeRun({
+    workflowId,
+    loadedVersion,
+    onRunConflict,
+    loadedVersionName,
+    loadedVersionCreatedAt,
+  })
 }
 
 function applyRunValidationFailures(dispatch: Dispatch<BuilderAction>, errors: UtilsValidationError[]): void {
@@ -136,6 +163,7 @@ export function useBuilderToolbarHandlers({
 }: UseBuilderToolbarHandlersOptions) {
   const { defaults } = useWorkflowEngineDefaults()
   const queryClient = useQueryClient()
+  const runInProgressRef = useRef(false)
 
   const handleRunWorkflow = useCallback(
     async (
@@ -143,109 +171,118 @@ export function useBuilderToolbarHandlers({
       triggerNodeId?: string,
       runOptions?: { skipPreflightCheck?: boolean }
     ) => {
-      if (!workflow?.id) return
+      if (!workflow?.id || runInProgressRef.current) return
 
-      if (loadedVersion != null && !runOptions?.skipPreflightCheck && onRunConflict) {
-        const hasConflict = await checkVersionConflictBeforeRun({
+      runInProgressRef.current = true
+      let waitingForExecutionResult = false
+
+      try {
+        const hasConflict = await hasRunVersionConflict({
           workflowId: workflow.id,
           loadedVersion,
           onRunConflict,
           loadedVersionName,
           loadedVersionCreatedAt,
+          skipPreflightCheck: runOptions?.skipPreflightCheck,
         })
         if (hasConflict) {
           dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
           return
         }
-      }
 
-      // Always save before running to ensure node positions are persisted.
-      // Auto-layout positions don't mark isDirty, so we save unconditionally.
-      // blockOnWarnings prevents execution when stale tools were auto-cleared.
-      try {
-        const saved = await handleSaveWorkflow({ blockOnWarnings: true })
-        if (!saved) {
+        // Always save before running to ensure node positions are persisted.
+        // Auto-layout positions don't mark isDirty, so we save unconditionally.
+        // blockOnWarnings prevents execution when stale tools were auto-cleared.
+        try {
+          const saved = await handleSaveWorkflow({ blockOnWarnings: true })
+          if (!saved) {
+            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+            return
+          }
+        } catch {
           dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
           return
         }
-      } catch {
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
 
-      // Validate workflow has minimum requirements to run (after save)
-      if (!currentWorkflow) {
-        showError({ title: 'Cannot run workflow', description: 'No workflow data available' })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      const edges = useWorkflowStore.getState().edges
-      const activities = currentWorkflow.workflow.activities
-      const triggers = currentWorkflow.triggers
-
-      // Check minimum workflow requirements (trigger + node + connection)
-      const minimumValidation = validateMinimumWorkflow(activities, edges, triggers)
-      if (minimumValidation.length > 0) {
-        applyRunValidationFailures(dispatch, minimumValidation)
-        const errorMessages = minimumValidation.map((error) => error.message).join('\n• ')
-        showError({ title: 'Cannot run workflow', description: `${errorMessages}` })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      // Check all other validation rules (dangling nodes, invalid connections, etc.)
-      const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
-      const responderEligibility = await resolveResponderEligibilityForRun(
-        queryClient,
-        responderEligibilityProjectId,
-        activities,
-        responderEligibilitySnapshotRef?.current
-      )
-      const validationResult = validateWorkflow(activities, edges, {
-        triggers,
-        systemContinueOnFailure: defaults?.continueOnFailure ?? false,
-        responderEligibility,
-      })
-      if (!validationResult.valid) {
-        applyRunValidationFailures(dispatch, validationResult.errors)
-        const errorMessages = validationResult.errors.map((error) => error.message).join('\n• ')
-        showError({ title: 'Cannot run workflow', description: `Workflow validation failed:\n• ${errorMessages}` })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      const waitErrors = await validateWaitNodeDurations(activities)
-      if (waitErrors.length > 0) {
-        showError({ title: 'Cannot run workflow', description: waitErrors.join('\n• ') })
-        dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-        return
-      }
-
-      executeWorkflow(
-        {
-          body: {
-            workflow_id: workflow.id,
-            input_data: inputData ?? {},
-            trigger_node_id: triggerNodeId ?? '',
-          },
-        },
-        {
-          onSuccess: (data) => {
-            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-            if (data.id) {
-              setLocation(`/executions/${data.id}?history=closed`)
-            }
-          },
-          onError: (error) => {
-            showError({
-              title: 'Failed to run workflow',
-              description: `Failed to start workflow "${workflowName}": ${getErrorMessage(error)}`,
-            })
-            dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
-          },
+        // Validate workflow has minimum requirements to run (after save)
+        if (!currentWorkflow) {
+          showError({ title: 'Cannot run workflow', description: 'No workflow data available' })
+          dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+          return
         }
-      )
+
+        const edges = useWorkflowStore.getState().edges
+        const activities = currentWorkflow.workflow.activities
+        const triggers = currentWorkflow.triggers
+
+        // Check minimum workflow requirements (trigger + node + connection)
+        const minimumValidation = validateMinimumWorkflow(activities, edges, triggers)
+        if (minimumValidation.length > 0) {
+          applyRunValidationFailures(dispatch, minimumValidation)
+          const errorMessages = minimumValidation.map((error) => error.message).join('\n• ')
+          showError({ title: 'Cannot run workflow', description: `${errorMessages}` })
+          dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+          return
+        }
+
+        // Check all other validation rules (dangling nodes, invalid connections, etc.)
+        const responderEligibilityProjectId = projectId ?? useWorkflowStore.getState().projectId
+        const responderEligibility = await resolveResponderEligibilityForRun(
+          queryClient,
+          responderEligibilityProjectId,
+          activities,
+          responderEligibilitySnapshotRef?.current
+        )
+        const validationResult = validateWorkflow(activities, edges, {
+          triggers,
+          systemContinueOnFailure: defaults?.continueOnFailure ?? false,
+          responderEligibility,
+        })
+        if (!validationResult.valid) {
+          applyRunValidationFailures(dispatch, validationResult.errors)
+          const errorMessages = validationResult.errors.map((error) => error.message).join('\n• ')
+          showError({ title: 'Cannot run workflow', description: `Workflow validation failed:\n• ${errorMessages}` })
+          dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+          return
+        }
+
+        const waitErrors = await validateWaitNodeDurations(activities)
+        if (waitErrors.length > 0) {
+          showError({ title: 'Cannot run workflow', description: waitErrors.join('\n• ') })
+          dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+          return
+        }
+
+        executeWorkflow(
+          {
+            body: {
+              workflow_id: workflow.id,
+              input_data: inputData ?? {},
+              trigger_node_id: triggerNodeId ?? '',
+            },
+          },
+          {
+            onSuccess: (data) => {
+              runInProgressRef.current = false
+              dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+              if (data.id) {
+                setLocation(`/executions/${data.id}?history=closed`)
+              }
+            },
+            onError: (error) => {
+              runInProgressRef.current = false
+              showError({
+                title: 'Failed to run workflow',
+                description: `Failed to start workflow "${workflowName}": ${getErrorMessage(error)}`,
+              })
+              dispatch({ type: 'SET_CONFIRM_DIALOG', payload: false })
+            },
+          }
+        )
+        waitingForExecutionResult = true
+      } finally {
+        if (!waitingForExecutionResult) runInProgressRef.current = false
+      }
     },
     [
       workflow,

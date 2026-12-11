@@ -936,6 +936,75 @@ describe('useBuilderToolbarHandlers', () => {
       })
     })
 
+    it('shares one in-flight Run while responder eligibility is pending', async () => {
+      const executeWorkflow = vi.fn((...args: Parameters<ExecuteWorkflow>) => {
+        args[1]?.onSuccess?.({ id: 'exec-1' })
+      }) as MockedFunction<ExecuteWorkflow>
+      const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
+      const currentWorkflow = minimalWorkflow({
+        workflow: {
+          activities: [
+            {
+              type: ActivityTypeEnum.FORM_PROMPT,
+              id: 'form-1',
+              name: 'Survey',
+              parameters: {
+                form_definition: createEmptyFormDefinition(),
+                responder_users: ['allowed-user'],
+                responder_groups: [],
+              },
+            },
+            { type: ActivityTypeEnum.SCRIPT_PYTHON, id: 'task-1', name: 'After form', parameters: { code: 'pass' } },
+          ] as Activity[],
+        },
+        triggers: [{ type: TriggerTypeEnum.MANUAL_TRIGGER, id: 'trigger-1', parameters: {} }],
+      })
+      const edges = [
+        { id: 'trigger-1-form-1', source: 'trigger-1', target: 'form-1' },
+        {
+          id: 'form-1-task-1',
+          source: 'form-1',
+          target: 'task-1',
+          sourceHandle: EdgeHandleEnum.SUBMITTED,
+          targetHandle: 'target',
+        },
+      ]
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        isDirty: false,
+        edges,
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
+
+      let resolveEligibility: ((value: unknown) => void) | undefined
+      mockResolveResponderEligibility.mockReturnValue(
+        new Promise((resolve) => {
+          resolveEligibility = resolve
+        })
+      )
+      const { result } = renderHook(() =>
+        useBuilderToolbarHandlers(
+          buildOptions({ executeWorkflow, handleSaveWorkflow, currentWorkflow, projectId: 'project-1' })
+        )
+      )
+
+      const firstRun = result.current.handleRunWorkflow(undefined, 'trigger-1')
+      const duplicateRun = result.current.handleRunWorkflow(undefined, 'trigger-1')
+
+      await waitFor(() => expect(mockResolveResponderEligibility).toHaveBeenCalledOnce())
+      expect(handleSaveWorkflow).toHaveBeenCalledOnce()
+      expect(executeWorkflow).not.toHaveBeenCalled()
+
+      resolveEligibility?.({
+        eligibleUsernames: new Set(['allowed-user']),
+        knownUsernames: new Set(['allowed-user']),
+        knownGroupNames: new Set<string>(),
+      })
+      await Promise.all([firstRun, duplicateRun])
+
+      expect(handleSaveWorkflow).toHaveBeenCalledOnce()
+      expect(mockResolveResponderEligibility).toHaveBeenCalledOnce()
+      expect(executeWorkflow).toHaveBeenCalledOnce()
+    })
+
     it('reports a disabled responder when Run performs its automatic save', async () => {
       const executeWorkflow = vi.fn()
       const dispatch = vi.fn()
