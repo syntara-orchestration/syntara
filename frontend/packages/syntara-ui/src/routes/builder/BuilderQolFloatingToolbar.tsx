@@ -1,4 +1,5 @@
 import { Flex, FlexItem, Title, TitleSizes } from '@patternfly/react-core'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { DocLinkButton } from '../../components/layout/SynPageHeader'
 import { SynPanel } from '../../components/layout/SynPanel'
@@ -16,6 +17,13 @@ type BuilderQolFloatingToolbarProps = BuilderWorkflowPageHeaderProps &
     /** When the step editor covers the canvas, keep toolbar out of the tab order. */
     isCoveredByStepEditor?: boolean
   }>
+
+function readFlexGapPx(node: HTMLElement): number {
+  const styles = getComputedStyle(node)
+  const gap = styles.columnGap !== 'normal' ? styles.columnGap : styles.gap
+  const parsed = Number.parseFloat(gap)
+  return Number.isFinite(parsed) ? parsed : 0
+}
 
 export function BuilderQolFloatingToolbar({
   onPublishClick,
@@ -39,6 +47,49 @@ export function BuilderQolFloatingToolbar({
     viewedVersionDate,
     viewedVersionStatus,
   } = headerProps
+
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const leftPillRef = useRef<HTMLDivElement>(null)
+  const rightPillRef = useRef<HTMLDivElement>(null)
+  const isStackedRef = useRef(false)
+  const [isStacked, setIsStacked] = useState(false)
+
+  useLayoutEffect(() => {
+    const node = toolbarRef.current
+    const left = leftPillRef.current
+    const right = rightPillRef.current
+    if (!node || !left || !right) return
+
+    const updateStack = () => {
+      const available = node.clientWidth
+      // jsdom reports 0; keep one-row default until layout has a real measured width.
+      if (available <= 0) {
+        isStackedRef.current = false
+        setIsStacked(false)
+        return
+      }
+
+      const gap = readFlexGapPx(node)
+      // max-content pills: offsetWidth is the true side-by-side requirement.
+      const needed = left.offsetWidth + right.offsetWidth + gap
+      const toolbarRect = node.getBoundingClientRect()
+      const rightRect = right.getBoundingClientRect()
+      // Catch clipping by the canvas host even if width math rounds oddly.
+      const clippedPastEdge = rightRect.right > toolbarRect.right + 1
+      const shouldStack = needed > available || clippedPastEdge
+
+      if (shouldStack === isStackedRef.current) return
+      isStackedRef.current = shouldStack
+      setIsStacked(shouldStack)
+    }
+
+    updateStack()
+    const observer = new ResizeObserver(updateStack)
+    observer.observe(node)
+    observer.observe(left)
+    observer.observe(right)
+    return () => observer.disconnect()
+  }, [])
 
   const leftPanel = isViewingVersion ? (
     <Flex gap={{ default: 'gapMd' }} alignItems={{ default: 'alignItemsCenter' }} flexWrap={{ default: 'nowrap' }}>
@@ -81,7 +132,8 @@ export function BuilderQolFloatingToolbar({
 
   return (
     <div
-      className={styles.toolbarRow}
+      ref={toolbarRef}
+      className={`${styles.toolbarRow}${isStacked ? ` ${styles.toolbarRowStacked}` : ''}`}
       data-testid="builder-qol-floating-toolbar"
       role="toolbar"
       aria-label="Workflow builder"
@@ -89,25 +141,29 @@ export function BuilderQolFloatingToolbar({
       inert={isCoveredByStepEditor || undefined}
     >
       <SynPanel
+        ref={leftPillRef}
         isPill
         opaqueFloatingFill
         isGlass={false}
         className={`${styles.toolbarGroup} ${styles.toolbarGroupLeft}`}
         hasNoPadding
+        data-testid="builder-qol-toolbar-left-pill"
       >
         <div className={`${styles.toolbarGroupBody} ${styles.toolbarGroupBodyLeft}`}>{leftPanel}</div>
       </SynPanel>
       <SynPanel
+        ref={rightPillRef}
         isPill
         opaqueFloatingFill
         isGlass={false}
         className={`${styles.toolbarGroup} ${styles.toolbarGroupRight}`}
         hasNoPadding
+        data-testid="builder-qol-toolbar-right-pill"
       >
         <Flex
           className={`${styles.toolbarGroupBody} ${styles.toolbarGroupBodyRight}`}
           alignItems={{ default: 'alignItemsCenter' }}
-          flexWrap={{ default: 'wrap' }}
+          flexWrap={{ default: 'nowrap' }}
           columnGap={{ default: 'columnGapSm' }}
           rowGap={{ default: 'rowGapXs' }}
         >
