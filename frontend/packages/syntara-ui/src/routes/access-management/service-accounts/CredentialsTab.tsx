@@ -116,7 +116,9 @@ function useCredentialActions(
   const handleEnable = useCallback(
     (cred: ServiceAccountCredentialRead) => {
       enableCredential(
-        { params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } } },
+        {
+          params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } },
+        },
         {
           onSuccess: () => detachPromise(refetch()),
           onError: handleMutationError({ title: 'Failed to enable credential' }),
@@ -141,7 +143,9 @@ function useCredentialActions(
     (cred: ServiceAccountCredentialRead | null, onSettled: () => void) => {
       if (!cred) return
       disableCredential(
-        { params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } } },
+        {
+          params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } },
+        },
         {
           onSuccess: () => detachPromise(refetch()),
           onError: handleMutationError({ title: 'Failed to disable credential' }),
@@ -184,7 +188,9 @@ function useCredentialActions(
     (cred: ServiceAccountCredentialRead | null, onSettled: () => void) => {
       if (!cred) return
       deleteCredential(
-        { params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } } },
+        {
+          params: { path: { service_account_id: serviceAccountId, credential_id: cred.id } },
+        },
         {
           onSuccess: () => {
             showSuccess({ title: 'Credential deleted', description: 'The credential has been permanently deleted.' })
@@ -299,9 +305,9 @@ function CredentialsTable({
                 id={`cred-state-${cred.id}`}
                 label={cred.status === 'active' ? 'Enabled' : 'Disabled'}
                 isChecked={cred.status === 'active'}
-                onChange={permissions.canUpdate ? () => onToggleStatus(cred) : undefined}
+                onChange={() => onToggleStatus(cred)}
                 aria-label={`Toggle credential ${cred.identifier} state`}
-                aria-disabled={!permissions.canUpdate || undefined}
+                isDisabled={cred.status === 'active' ? !permissions.canDisable : !permissions.canEnable}
               />
             </Td>
             <Td dataLabel="Rotation status" modifier="nowrap">
@@ -333,7 +339,7 @@ export function CredentialsTab({
   serviceAccountId,
   serviceAccountName = 'This service account',
   resourceProject,
-}: Readonly<{ serviceAccountId: string; serviceAccountName?: string; resourceProject?: string }>) {
+}: Readonly<{ serviceAccountId: string; serviceAccountName?: string; resourceProject?: string | null }>) {
   const permissions = useServiceAccountPermissions({ resourceProject })
   const deleteDialog = useDialogState<ServiceAccountCredentialRead>()
   const disableDialog = useDialogState<ServiceAccountCredentialRead>()

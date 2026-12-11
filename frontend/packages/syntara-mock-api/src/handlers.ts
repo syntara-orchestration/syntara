@@ -6,7 +6,14 @@ import type * as ApprovalsAPI from '@syntara/contracts/src/approvals-api.js'
 import type * as ExecutionsAPI from '@syntara/contracts/src/executions-api.js'
 import type * as ToolManagerAPI from '@syntara/contracts/src/tool-manager.js'
 import type * as WorkflowAPI from '@syntara/contracts/src/workflow-api.js'
-import type { Approval, Execution, Tool, WorkflowWithVersion, WorkflowsResponse } from '@syntara/contracts'
+import type {
+  Approval,
+  Execution,
+  RoleAssignmentsAPI,
+  Tool,
+  WorkflowWithVersion,
+  WorkflowsResponse,
+} from '@syntara/contracts'
 import {
   ExecutionStatusEnum,
   IntegrationStatusEnum,
@@ -80,6 +87,13 @@ import {
 } from './resources/aap'
 
 const MAX_CREDENTIALS_PER_SA = 10
+function canAccessMockAccount(request: Request, owner: string | null): boolean {
+  const username = getUsernameFromRequest(request)
+  if (username === 'padmin' || username === 'project-admin') return owner === 'p-001'
+  if (username === 'project-auditor') return owner === 'p-001' && request.method === 'GET'
+  if (username === 'auditor') return request.method === 'GET'
+  return username === 'admin' || username === 'demo'
+}
 
 // Define response types based on API contract
 type ToolsResponse = ToolManagerAPI.paths['/tools']['get']['responses']['200']['content']['application/json']
@@ -385,6 +399,78 @@ const knownFileMetadata: Record<
     size_bytes: 4096,
     mime_type: 'text/plain',
   },
+}
+
+async function createRoleAssignment(request: Request, pathProjectId?: string) {
+  const body = (await request.json()) as RoleAssignmentsAPI.components['schemas']['RoleAssignmentCreate']
+  const projectId = pathProjectId ?? body.project_id ?? null
+  if (Boolean(body.principal_id) === Boolean(body.group_id)) {
+    return HttpResponse.json({ detail: 'Specify one principal or group' }, { status: 422 })
+  }
+  const role = mockRoles.find((r) => r.name === body.role_name)
+  if (!role) return HttpResponse.json({ detail: 'Role not found' }, { status: 404 })
+  const grant = { id: uuidv4(), role_id: role.id, role_name: role.name, created_at: mockDate.now }
+  const account = mockServiceAccounts.find((sa) => sa.id === body.principal_id)
+  let principalName: string
+  if (account) {
+    principalName = account.name
+    mockServiceAccountRoleAssignments.push({
+      ...grant,
+      service_account_id: account.id,
+      service_account_name: account.name,
+      project_id: projectId,
+    })
+  } else if (body.group_id) {
+    principalName = groups.find((g) => g.id === body.group_id)?.name ?? getGroupName(body.group_id)
+    const assignment = { ...grant, group_id: body.group_id, group_name: principalName }
+    if (projectId) mockProjectGroupRoleAssignments.push({ ...assignment, project_id: projectId })
+    else mockGroupRoleAssignments.push(assignment)
+  } else {
+    const user = users.find((u) => u.id === body.principal_id) ?? mockUsers.find((u) => u.id === body.principal_id)
+    if (!user) return HttpResponse.json({ detail: 'Principal not found' }, { status: 404 })
+    principalName = user.username
+    const assignment = { ...grant, user_id: user.id, username: principalName }
+    if (projectId) mockProjectRoleAssignments.push({ ...assignment, project_id: projectId })
+    else mockUserRoleAssignments.push(assignment)
+  }
+  return HttpResponse.json(
+    {
+      id: grant.id,
+      principal_id: body.principal_id ?? null,
+      group_id: body.group_id ?? null,
+      principal_name: principalName,
+      principal_type: account ? 'service_account' : body.group_id ? 'group' : 'user',
+      role_name: role.name,
+      role_policies: role.policies,
+      role_description: role.description,
+      project_id: projectId,
+      project_name: mockProjects.find((project) => project.id === projectId)?.name ?? null,
+      created_at: grant.created_at,
+    },
+    { status: 201 }
+  )
+}
+
+function deleteRoleAssignment(id: string, projectId?: string) {
+  for (const assignments of [
+    mockServiceAccountRoleAssignments,
+    mockUserRoleAssignments,
+    mockGroupRoleAssignments,
+    mockProjectRoleAssignments,
+    mockProjectGroupRoleAssignments,
+  ]) {
+    const index = assignments.findIndex(
+      (a) => a.id === id && (!projectId || ('project_id' in a && a.project_id === projectId))
+    )
+    if (index !== -1) {
+      assignments.splice(index, 1)
+      return new HttpResponse(null, { status: 204 })
+    }
+  }
+  return HttpResponse.json(
+    { type: 'not-found', title: 'Not Found', detail: 'Assignment not found', code: 'NOT_FOUND', retryable: false },
+    { status: 404 }
+  )
 }
 
 export const handlers = [
@@ -4857,115 +4943,13 @@ export const handlers = [
     return HttpResponse.json({ resources: [...userEntries, ...groupEntries, ...saEntries] })
   }),
 
-  http.post('/api/v1/projects/:project_id/role_assignments', async ({ params, request }) => {
-    const body = (await request.json()) as { principal_id?: string; group_id?: string; role_name: string }
-    const projectId = params.project_id as string
+  http.post('/api/v1/projects/:project_id/role_assignments', ({ params, request }) =>
+    createRoleAssignment(request, String(params.project_id))
+  ),
 
-    if (body.group_id) {
-      const assignment = {
-        id: uuidv4(),
-        group_id: body.group_id,
-        group_name: groups.find((g) => g.id === body.group_id)?.name ?? body.group_id,
-        project_id: projectId,
-        role_name: body.role_name,
-        created_at: new Date().toISOString(),
-      }
-      mockProjectGroupRoleAssignments.push(assignment)
-      return HttpResponse.json(
-        {
-          id: assignment.id,
-          principal_id: null,
-          group_id: assignment.group_id,
-          principal_name: assignment.group_name,
-          role_name: assignment.role_name,
-          project_id: assignment.project_id,
-          created_at: assignment.created_at,
-        },
-        { status: 201 }
-      )
-    }
-
-    const principalId = body.principal_id!
-    const serviceAccount = mockServiceAccounts.find((serviceAccount) => serviceAccount.id === principalId)
-    if (serviceAccount) {
-      const assignment = {
-        id: uuidv4(),
-        service_account_id: serviceAccount.id,
-        service_account_name: serviceAccount.name,
-        project_id: projectId,
-        role_id: mockRoles.find((role) => role.name === body.role_name)?.id ?? '',
-        role_name: body.role_name,
-        created_at: new Date().toISOString(),
-      }
-      mockServiceAccountRoleAssignments.push(assignment)
-      return HttpResponse.json(
-        {
-          id: assignment.id,
-          principal_id: assignment.service_account_id,
-          group_id: null,
-          principal_name: assignment.service_account_name,
-          role_name: assignment.role_name,
-          project_id: assignment.project_id,
-          created_at: assignment.created_at,
-        },
-        { status: 201 }
-      )
-    }
-
-    const assignment = {
-      id: uuidv4(),
-      user_id: principalId,
-      username: users.find((u) => u.id === principalId)?.username ?? principalId,
-      project_id: projectId,
-      role_name: body.role_name,
-      created_at: new Date().toISOString(),
-    }
-    mockProjectRoleAssignments.push(assignment)
-    return HttpResponse.json(
-      {
-        id: assignment.id,
-        principal_id: assignment.user_id,
-        group_id: null,
-        principal_name: assignment.username,
-        role_name: assignment.role_name,
-        project_id: assignment.project_id,
-        created_at: assignment.created_at,
-      },
-      { status: 201 }
-    )
-  }),
-
-  http.delete('/api/v1/projects/:project_id/role_assignments/:assignment_id', ({ params }) => {
-    const assignmentId = params.assignment_id as string
-    const projectId = params.project_id as string
-
-    const userIdx = mockProjectRoleAssignments.findIndex((a) => a.id === assignmentId && a.project_id === projectId)
-    if (userIdx !== -1) {
-      mockProjectRoleAssignments.splice(userIdx, 1)
-      return new HttpResponse(null, { status: 204 })
-    }
-
-    const groupIdx = mockProjectGroupRoleAssignments.findIndex(
-      (a) => a.id === assignmentId && a.project_id === projectId
-    )
-    if (groupIdx !== -1) {
-      mockProjectGroupRoleAssignments.splice(groupIdx, 1)
-      return new HttpResponse(null, { status: 204 })
-    }
-
-    const serviceAccountIdx = mockServiceAccountRoleAssignments.findIndex(
-      (a) => a.id === assignmentId && a.project_id === projectId
-    )
-    if (serviceAccountIdx !== -1) {
-      mockServiceAccountRoleAssignments.splice(serviceAccountIdx, 1)
-      return new HttpResponse(null, { status: 204 })
-    }
-
-    return HttpResponse.json(
-      { type: 'not-found', title: 'Not Found', detail: 'Assignment not found', code: 'NOT_FOUND', retryable: false },
-      { status: 404 }
-    )
-  }),
+  http.delete('/api/v1/projects/:project_id/role_assignments/:assignment_id', ({ params }) =>
+    deleteRoleAssignment(String(params.assignment_id), String(params.project_id))
+  ),
 
   // ── Access Management: Project Group Role Assignments ───────────────────
 
@@ -5456,6 +5440,12 @@ export const handlers = [
 
   // ── Access Management: Role Assignments (policy-driven) ────────────────
 
+  http.post('/api/v1/role_assignments', ({ request }) => createRoleAssignment(request)),
+
+  http.delete('/api/v1/role_assignments/:assignment_id', ({ params }) =>
+    deleteRoleAssignment(String(params.assignment_id))
+  ),
+
   http.get('/api/v1/role_assignments', ({ request }) => {
     const url = new URL(request.url)
     const cursor = url.searchParams.get('cursor')
@@ -5887,6 +5877,14 @@ export const handlers = [
 
   // ── Service Accounts ───────────────────────────────────────────────
 
+  http.all(/\/api\/v1\/service_accounts\/(?<accountId>[^/]+)(?:\/.*)?$/, ({ params, request }) => {
+    const account = mockServiceAccounts.find((sa) => sa.id === params.accountId)
+    if (account && !canAccessMockAccount(request, account.project_id)) {
+      return HttpResponse.json({ detail: 'Forbidden' }, { status: 403 })
+    }
+    return undefined
+  }),
+
   http.get('/api/v1/service_accounts', ({ request }) => {
     const url = new URL(request.url)
     const limit = Math.min(Number(url.searchParams.get('limit') ?? '20'), 50)
@@ -5896,12 +5894,14 @@ export const handlers = [
     const statusFilter = url.searchParams.get('status')?.toLowerCase()
     const includeTotal = url.searchParams.get('include_total') === 'true'
 
-    let results = [...mockServiceAccounts]
+    let results = mockServiceAccounts.filter((sa) => canAccessMockAccount(request, sa.project_id))
 
-    const username = getUsernameFromRequest(request)
-    if (username === 'project-admin') {
-      results = results.filter((sa) => sa.project_id === 'p-001')
-    }
+    const projectId = url.searchParams.get('project_id')
+    const availableForProject = url.searchParams.get('available_for_project')
+    if (projectId) results = results.filter((sa) => sa.project_id === projectId)
+    if (availableForProject)
+      results = results.filter((sa) => sa.project_id === null || sa.project_id === availableForProject)
+    if (url.searchParams.get('project_id[isnull]') === 'true') results = results.filter((sa) => sa.project_id === null)
 
     if (nameFilter) results = results.filter((sa) => sa.name.toLowerCase().includes(nameFilter))
     if (statusFilter) results = results.filter((sa) => sa.status === statusFilter)
@@ -5933,11 +5933,18 @@ export const handlers = [
   }),
 
   http.post('/api/v1/service_accounts', async ({ request }) => {
-    const body = (await request.json()) as { name?: string; description?: string | null; project_id?: string } | null
-    if (!body?.name || !body?.project_id) {
-      return HttpResponse.json({ detail: 'name and project_id are required' }, { status: 422 })
+    const body = (await request.json()) as {
+      name?: string
+      description?: string | null
+      project_id?: string | null
+    } | null
+    if (!body?.name) {
+      return HttpResponse.json({ detail: 'name is required' }, { status: 422 })
     }
-    const id = `sa-new-${uuidv4().slice(0, 8)}`
+    if (!canAccessMockAccount(request, body.project_id ?? null)) {
+      return HttpResponse.json({ detail: 'Service account create permission required' }, { status: 403 })
+    }
+    const id = uuidv4()
     const project = mockProjects.find((p) => p.id === body.project_id)
     const project_name = project?.name ?? null
 
@@ -5946,7 +5953,7 @@ export const handlers = [
       name: body.name,
       description: body.description ?? null,
       status: 'active' as const,
-      project_id: body.project_id,
+      project_id: body.project_id ?? null,
       project_name,
       last_authenticated_at: null,
       created_by: { id: 'u-001', name: 'alice', type: 'user' as const },
@@ -5980,7 +5987,12 @@ export const handlers = [
     const idx = mockServiceAccounts.findIndex((s) => s.id === params.service_account_id)
     if (idx < 0) return HttpResponse.json({ detail: 'Not found' }, { status: 404 })
     mockServiceAccounts.splice(idx, 1)
-    return new HttpResponse(null, { status: 204 })
+    for (let i = mockServiceAccountRoleAssignments.length - 1; i >= 0; i--) {
+      if (mockServiceAccountRoleAssignments[i].service_account_id === params.service_account_id) {
+        mockServiceAccountRoleAssignments.splice(i, 1)
+      }
+    }
+    return new HttpResponse(null, { status: 204, headers: { Vary: 'Accept' } })
   }),
 
   http.post('/api/v1/service_accounts/:service_account_id/enable', ({ params }) => {
@@ -6077,7 +6089,7 @@ export const handlers = [
     )
     if (idx === -1) return HttpResponse.json({ detail: 'Not found' }, { status: 404 })
     mockServiceAccountCredentials.splice(idx, 1)
-    return new HttpResponse(null, { status: 204 })
+    return new HttpResponse(null, { status: 204, headers: { Vary: 'Accept' } })
   }),
 
   http.post(
