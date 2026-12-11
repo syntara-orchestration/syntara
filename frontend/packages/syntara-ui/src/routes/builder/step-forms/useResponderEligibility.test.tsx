@@ -9,23 +9,27 @@ const { fetchSubmitUsers, fetchKnownUsers, fetchKnownGroups } = vi.hoisted(() =>
   fetchKnownGroups: vi.fn(),
 }))
 
-vi.mock('./responderEligibilityQueries', () => ({
-  formPromptSubmitUsersQueryOptions: (projectId?: string | null) => ({
-    queryKey: ['form-prompt-submit-users', projectId, 'submit', 'form_prompt'],
-    queryFn: fetchSubmitUsers,
-    enabled: Boolean(projectId),
-  }),
-  userDirectoryQueryOptions: (enabled = true) => ({
-    queryKey: ['user-directory'],
-    queryFn: fetchKnownUsers,
-    enabled,
-  }),
-  groupDirectoryQueryOptions: (enabled = true) => ({
-    queryKey: ['approval-decide-groups'],
-    queryFn: fetchKnownGroups,
-    enabled,
-  }),
-}))
+vi.mock('./responderEligibilityQueries', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./responderEligibilityQueries')>()
+  return {
+    ...actual,
+    formPromptSubmitUsersQueryOptions: (projectId?: string | null) => ({
+      queryKey: ['form-prompt-submit-users', projectId, 'submit', 'form_prompt'],
+      queryFn: fetchSubmitUsers,
+      enabled: Boolean(projectId),
+    }),
+    userDirectoryQueryOptions: (enabled = true) => ({
+      queryKey: ['user-directory'],
+      queryFn: fetchKnownUsers,
+      enabled,
+    }),
+    groupDirectoryQueryOptions: (enabled = true) => ({
+      queryKey: ['approval-decide-groups'],
+      queryFn: fetchKnownGroups,
+      enabled,
+    }),
+  }
+})
 
 import { useResponderEligibility } from './useResponderEligibility'
 

@@ -21,6 +21,7 @@ import type { ConflictInfo } from '../VersionConflictDialog'
 import { useWorkflowEngineDefaults } from './useWorkflowEngineDefaults'
 
 type CleanedNode = { id: string; parameters?: Record<string, unknown> }
+type SaveWorkflowOptions = { expectedVersionOverride?: number; blockOnWarnings?: boolean }
 
 function getStoredWorkflowResponderEligibilityPromise(
   queryClient: QueryClient,
@@ -274,7 +275,7 @@ type ProcessSaveResultContext = {
   onVersionUpdated?: (newVersion: number) => void
   onSaveWithValidationIssues?: () => void
   onValidationFindings?: (errors: ValidationError[]) => void
-  blockOnWarnings?: boolean
+  shouldBlockOnWarnings?: () => boolean
   collectFrontendFindings?: () => ValidationError[]
 }
 
@@ -322,7 +323,7 @@ async function finalizeSuccessfulSave(
   const newVersion = data?.current_version
   if (ctx.willPatchExisting && newVersion != null) ctx.onVersionUpdated?.(newVersion)
   if (!hasIssues) ctx.onValidationFindings?.([])
-  if (hasIssues && ctx.blockOnWarnings) return false
+  if (hasIssues && ctx.shouldBlockOnWarnings?.()) return false
   return true
 }
 
@@ -355,7 +356,7 @@ async function processSaveResult(
 
 export function useBuilderSaveWorkflow(
   params: UseBuilderSaveWorkflowParams
-): (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }) => Promise<boolean> {
+): (options?: SaveWorkflowOptions) => Promise<boolean> {
   const {
     currentWorkflow,
     workflowName,
@@ -385,7 +386,7 @@ export function useBuilderSaveWorkflow(
 
   const { defaults } = useWorkflowEngineDefaults()
   const responderEligibilityRef = useRef<ResponderEligibility | undefined>(undefined)
-  const inFlightSaveRef = useRef<Promise<boolean> | null>(null)
+  const inFlightSaveRef = useRef<{ promise: Promise<boolean>; options: SaveWorkflowOptions } | null>(null)
 
   const collectFrontendFindings = useCallback(
     () =>
@@ -412,7 +413,7 @@ export function useBuilderSaveWorkflow(
   }, [workflowName, workflowDescription])
 
   const saveWorkflow = useCallback(
-    async (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }): Promise<boolean> => {
+    async (options: SaveWorkflowOptions): Promise<boolean> => {
       const effectiveExpectedVersion = options?.expectedVersionOverride ?? expectedVersion
       const willPatchExisting = Boolean(workflowId && !isNew)
       if (!currentWorkflow) {
@@ -471,7 +472,7 @@ export function useBuilderSaveWorkflow(
         onVersionUpdated,
         onSaveWithValidationIssues,
         onValidationFindings,
-        blockOnWarnings: options?.blockOnWarnings,
+        shouldBlockOnWarnings: () => options.blockOnWarnings === true,
         collectFrontendFindings,
       })
     },
@@ -505,15 +506,19 @@ export function useBuilderSaveWorkflow(
   )
 
   return useCallback(
-    (options?: { expectedVersionOverride?: number; blockOnWarnings?: boolean }): Promise<boolean> => {
-      if (inFlightSaveRef.current) return inFlightSaveRef.current
+    (options?: SaveWorkflowOptions): Promise<boolean> => {
+      if (inFlightSaveRef.current) {
+        if (options?.blockOnWarnings) inFlightSaveRef.current.options.blockOnWarnings = true
+        return inFlightSaveRef.current.promise
+      }
 
       onSavePendingChange?.(true)
-      const savePromise = saveWorkflow(options).finally(() => {
+      const activeOptions: SaveWorkflowOptions = { ...options }
+      const savePromise = saveWorkflow(activeOptions).finally(() => {
         inFlightSaveRef.current = null
         onSavePendingChange?.(false)
       })
-      inFlightSaveRef.current = savePromise
+      inFlightSaveRef.current = { promise: savePromise, options: activeOptions }
       return savePromise
     },
     [onSavePendingChange, saveWorkflow]

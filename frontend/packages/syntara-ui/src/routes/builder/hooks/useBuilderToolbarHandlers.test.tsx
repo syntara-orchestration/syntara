@@ -1005,6 +1005,73 @@ describe('useBuilderToolbarHandlers', () => {
       expect(executeWorkflow).toHaveBeenCalledOnce()
     })
 
+    it('blocks Run when an in-flight regular Save returns backend findings', async () => {
+      const executeWorkflow = vi.fn()
+      const currentWorkflow = minimalWorkflow()
+      const edges = [
+        { id: 'trigger-0-task-1', source: 'trigger-0', target: 'task-1', sourceHandle: 'source', targetHandle: 'target' },
+      ]
+      const setValidationErrorCount = vi.fn()
+      vi.mocked(useWorkflowStore.getState).mockReturnValue({
+        isDirty: false,
+        projectId: 'project-1',
+        edges,
+        nodePositions: {},
+        currentWorkflow,
+        setValidationErrorCount,
+      } as unknown as ReturnType<typeof useWorkflowStore.getState>)
+
+      type UpdateWorkflow = UseBuilderSaveWorkflowParams['updateWorkflow']
+      type UpdateResponse = Parameters<NonNullable<NonNullable<Parameters<UpdateWorkflow>[1]>['onSuccess']>>[0]
+      let finishUpdate: (() => void) | undefined
+      const updateWorkflow = vi.fn((...args: Parameters<UpdateWorkflow>) => {
+        finishUpdate = () => {
+          const result = args[1]?.onSuccess?.({
+            has_validation_issues: true,
+          } as UpdateResponse)
+          if (result instanceof Promise) detachPromise(result)
+        }
+      }) as MockedFunction<UpdateWorkflow>
+      const saveParams: UseBuilderSaveWorkflowParams = {
+        currentWorkflow,
+        workflowName: currentWorkflow.name ?? 'test-wf',
+        workflowDescription: currentWorkflow.description ?? 'd',
+        workflowId: 'wf-1',
+        isNew: false,
+        projectId: 'project-1',
+        selectedProject: { id: 'project-1' },
+        workflowsListResources: [],
+        queryClient: { invalidateQueries: vi.fn().mockResolvedValue(undefined) } as unknown as QueryClient,
+        setLocation: vi.fn(),
+        showSuccess: vi.fn(),
+        showWarning: vi.fn(),
+        showError: vi.fn(),
+        markClean: vi.fn(),
+        expectedVersion: null,
+        createWorkflow: vi.fn(),
+        updateWorkflow,
+      }
+      const { result } = renderHook(() => {
+        const save = useBuilderSaveWorkflow(saveParams)
+        const handlers = useBuilderToolbarHandlers(
+          buildOptions({ currentWorkflow, executeWorkflow, handleSaveWorkflow: save })
+        )
+        return { save, handlers }
+      })
+
+      const regularSave = result.current.save()
+      await waitFor(() => expect(updateWorkflow).toHaveBeenCalledOnce())
+
+      const run = result.current.handlers.handleRunWorkflow(undefined, 'trigger-1')
+      expect(updateWorkflow).toHaveBeenCalledOnce()
+      expect(executeWorkflow).not.toHaveBeenCalled()
+
+      finishUpdate?.()
+      await Promise.all([regularSave, run])
+
+      expect(executeWorkflow).not.toHaveBeenCalled()
+    })
+
     it('reports a disabled responder when Run performs its automatic save', async () => {
       const executeWorkflow = vi.fn()
       const dispatch = vi.fn()

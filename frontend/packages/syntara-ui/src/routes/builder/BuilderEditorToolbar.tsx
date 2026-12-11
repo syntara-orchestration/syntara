@@ -256,6 +256,7 @@ export function BuilderEditorToolbar({
       <RunWorkflowSection
         triggers={triggers}
         isSaved={!!workflow?.id}
+        isSavePending={isPending}
         validationErrorCount={validationErrorCount}
         dispatch={dispatch}
         builderPermissions={builderPermissions}
