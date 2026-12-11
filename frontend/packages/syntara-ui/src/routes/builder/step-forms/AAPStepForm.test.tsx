@@ -288,6 +288,32 @@ describe('AAPStepForm', () => {
     expect(screen.getByDisplayValue('Deploy App')).toBeInTheDocument()
   })
 
+  it('loads prompt-on-launch fields when reopening with job template name but no id', () => {
+    renderWithHeader(
+      <AAPStepForm
+        onSubmit={mockOnSubmit}
+        onCancel={vi.fn()}
+        initialData={{
+          integration_id: 'int-123',
+          organization_name: 'Default',
+          job_template_name: 'Deploy App',
+          use_input_variables: false,
+        }}
+      />
+    )
+
+    expect(mockUseAAPBrowser).toHaveBeenCalledWith(
+      undefined,
+      expect.objectContaining({
+        organization: 'Default',
+        jobTemplateName: 'Deploy App',
+      }),
+      undefined,
+      'int-123'
+    )
+    expect(screen.getByLabelText('Extra Variables')).toBeInTheDocument()
+  })
+
   it('passes projectId to CredentialSelector', async () => {
     const user = userEvent.setup()
     const useAllCredentialsMock = vi.mocked(useAllCredentials)
