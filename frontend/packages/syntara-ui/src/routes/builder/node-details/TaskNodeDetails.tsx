@@ -344,6 +344,7 @@ type TaskNodeDetailsProps = {
   readonly onClose: () => void
   readonly onHeaderContentChange: (content: ReactNode | null) => void
   readonly projectId?: string
+  readonly projectName?: string | null
 }
 
 type AAPTaskProps = {
@@ -494,13 +495,8 @@ function buildExecutorInitialData(
   }
 }
 
-export function TaskNodeDetails({
-  taskData,
-  nodeId,
-  onClose,
-  onHeaderContentChange,
-  projectId,
-}: Readonly<TaskNodeDetailsProps>) {
+export function TaskNodeDetails(props: Readonly<TaskNodeDetailsProps>) {
+  const { taskData, nodeId, onClose, onHeaderContentChange, projectId, projectName } = props
   const { showError } = useAlerts()
   // Use action accessor - component won't re-render when store state changes
   const { updateActivity } = useWorkflowStoreActions()
@@ -513,6 +509,7 @@ export function TaskNodeDetails({
         onClose={onClose}
         onHeaderContentChange={onHeaderContentChange}
         projectId={projectId}
+        projectName={projectName}
       />
     )
   }
@@ -521,7 +518,6 @@ export function TaskNodeDetails({
   if (taskData.type === ActivityTypeEnum.APPROVAL) {
     return null
   }
-
   // In v2, activity.type IS the executor directly
   const executor = taskData.type
 

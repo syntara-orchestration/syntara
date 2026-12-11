@@ -195,8 +195,9 @@ function renderEditModeContent(params: {
   onClose: () => void
   onHeaderContentChange: (content: ReactNode | null) => void
   projectId?: string
+  projectName?: string | null
 }): ReactNode {
-  const { node, currentWorkflow, onClose, onHeaderContentChange, projectId } = params
+  const { node, currentWorkflow, onClose, onHeaderContentChange, projectId, projectName } = params
   if (node.type === FlowNodeType.TRIGGER) {
     const triggerIdx = parseTriggerIndex(node.id) ?? 0
     const trigger = currentWorkflow?.triggers?.[triggerIdx]
@@ -220,6 +221,7 @@ function renderEditModeContent(params: {
         onClose={onClose}
         onHeaderContentChange={onHeaderContentChange}
         projectId={projectId}
+        projectName={projectName}
       />
     )
   }
@@ -306,6 +308,7 @@ type NodeDetailsPanelProps = {
   onConnect?: (sourceId: string, targetId: string) => void
   onClose: () => void
   projectId?: string
+  projectName?: string | null
   onNavigateToNode?: (nodeId: string) => void
   onAddStep?: (sourceNodeId: string, sourceHandle?: string) => void
   docLink?: string
@@ -336,6 +339,7 @@ export function NodeDetailsPanel(props: NodeDetailsPanelProps) {
     onConnect,
     onClose,
     projectId,
+    projectName,
     onNavigateToNode,
     onAddStep,
     onRunStep,
@@ -480,6 +484,7 @@ export function NodeDetailsPanel(props: NodeDetailsPanelProps) {
           onSubmit={(data) => handleCreate(data as Record<string, unknown>)}
           onHeaderContentChange={setHeaderContent}
           projectId={projectId}
+          projectName={projectName}
         />
       )
     }
@@ -493,6 +498,7 @@ export function NodeDetailsPanel(props: NodeDetailsPanelProps) {
           onClose,
           onHeaderContentChange: setHeaderContent,
           projectId,
+          projectName,
         })}
       </Flex>
     )

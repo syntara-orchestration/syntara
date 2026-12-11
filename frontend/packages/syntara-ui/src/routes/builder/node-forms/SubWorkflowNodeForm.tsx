@@ -74,12 +74,14 @@ function normalizeWorkflowId(workflowId: string): string | null {
 function ChildExecutionPermissionPreview({
   workflowId,
   projectId,
+  projectName,
   isVersionView,
   selectedSchemaError,
   hasEligibleTrigger,
 }: Readonly<{
   workflowId: string
   projectId: string | undefined
+  projectName: string | null
   isVersionView: boolean
   selectedSchemaError: unknown
   hasEligibleTrigger: boolean | undefined
@@ -120,9 +122,17 @@ function ChildExecutionPermissionPreview({
 
   return (
     <StackItem>
-      <Alert variant="info" isInline title="You may not be able to run executions in this project">
-        This advisory checks your execution permission for the selected child workflow's project. The user or service
-        account that runs the parent workflow may have different permissions; configuration and saving remain available.
+      <Alert
+        variant="info"
+        isInline
+        title={
+          projectName
+            ? `You do not have permission to run workflows in the “${projectName}” project`
+            : 'You do not have permission to run workflows in this project'
+        }
+      >
+        You can still configure this step and save the parent workflow. The user or service account that runs the parent
+        may have different permissions.
       </Alert>
     </StackItem>
   )
@@ -393,6 +403,7 @@ export function SubWorkflowNodeForm({
   initialData,
   onHeaderContentChange,
   projectId,
+  projectName,
 }: BaseNodeFormProps<SubWorkflowFormData>) {
   const isVersionView = useIsVersionView()
   const methods = useForm<SubWorkflowFormValues>({
@@ -480,6 +491,7 @@ export function SubWorkflowNodeForm({
       <ChildExecutionPermissionPreview
         workflowId={workflowId}
         projectId={projectId}
+        projectName={projectName ?? null}
         isVersionView={isVersionView}
         selectedSchemaError={invocation.selectedSchemaError}
         hasEligibleTrigger={

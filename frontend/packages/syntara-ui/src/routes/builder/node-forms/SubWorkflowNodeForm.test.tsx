@@ -6,9 +6,13 @@ import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { useProjectStore } from '../../../stores/useProjectStore'
+
 import { SubWorkflowNodeForm } from './SubWorkflowNodeForm'
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), listWorkflows: vi.fn(), workflowQuery: vi.fn(), useCanI: vi.fn() }))
+const projectPermissionAlertTitle = 'You do not have permission to run workflows in the “Deployments” project'
+const genericProjectPermissionAlertTitle = 'You do not have permission to run workflows in this project'
 
 vi.mock('../../../client', () => ({
   workflowFetchClient: { GET: mocks.get },
@@ -81,6 +85,7 @@ async function selectChildWorkflow(user: ReturnType<typeof userEvent.setup>) {
 describe('SubWorkflowNodeForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useProjectStore.setState({ selectedProjectId: 'project-1', selectedProjectName: 'Deployments' })
     mocks.listWorkflows.mockResolvedValue({
       data: {
         resources: [
@@ -480,9 +485,15 @@ describe('SubWorkflowNodeForm', () => {
     const { container } = renderForm({
       initialData: { name: 'Call child', workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' },
       onSubmit,
+      projectName: 'Deployments',
     })
 
-    expect(await screen.findByText('You may not be able to run executions in this project')).toBeInTheDocument()
+    expect(await screen.findByText(projectPermissionAlertTitle)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'You can still configure this step and save the parent workflow. The user or service account that runs the parent may have different permissions.'
+      )
+    ).toBeInTheDocument()
     expect(mocks.useCanI).toHaveBeenCalledWith('run', 'execution', {
       resourceProject: 'project-1',
       enabled: true,
@@ -499,7 +510,7 @@ describe('SubWorkflowNodeForm', () => {
 
     await screen.findByRole('textbox', { name: 'host' })
 
-    expect(screen.queryByText('You may not be able to run executions in this project')).not.toBeInTheDocument()
+    expect(screen.queryByText(projectPermissionAlertTitle)).not.toBeInTheDocument()
     expect(screen.queryByText('Unable to verify execution permission')).not.toBeInTheDocument()
   })
 
@@ -507,7 +518,7 @@ describe('SubWorkflowNodeForm', () => {
     mocks.useCanI.mockReturnValue({ allowed: false, isChecking: true, isError: false })
     renderForm({ initialData: { workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' } })
 
-    expect(screen.queryByText('You may not be able to run executions in this project')).not.toBeInTheDocument()
+    expect(screen.queryByText(projectPermissionAlertTitle)).not.toBeInTheDocument()
   })
 
   it('does not treat a failed permission check as a denial and allows retrying', async () => {
@@ -517,9 +528,20 @@ describe('SubWorkflowNodeForm', () => {
     renderForm({ initialData: { workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' } })
 
     expect(screen.getByText('Unable to verify execution permission')).toBeInTheDocument()
-    expect(screen.queryByText('You may not be able to run executions in this project')).not.toBeInTheDocument()
+    expect(screen.queryByText(projectPermissionAlertTitle)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(refetch).toHaveBeenCalledOnce()
+  })
+
+  it('uses generic project wording when the selected project display name is unavailable', async () => {
+    mocks.useCanI.mockReturnValue({ allowed: false, isChecking: false, isError: false })
+    useProjectStore.setState({ selectedProjectId: 'another-project', selectedProjectName: 'Another project' })
+    renderForm({
+      initialData: { workflow_id: 'workflow-1', trigger_node_id: 'sub-trigger-1' },
+      projectName: null,
+    })
+
+    expect(await screen.findByText(genericProjectPermissionAlertTitle)).toBeInTheDocument()
   })
 
   it('shows a warning when the selected workflow is no longer eligible', async () => {

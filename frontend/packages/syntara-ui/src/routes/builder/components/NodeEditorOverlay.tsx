@@ -27,6 +27,7 @@ type NodeEditorOverlayProps = {
   workflowMetadata?: WorkflowMetadata
   onRunStep?: () => void
   onNodeAdded?: () => void
+  projectName?: string | null
 }
 
 export const NodeEditorOverlay = memo(function NodeEditorOverlay(props: NodeEditorOverlayProps) {
@@ -49,6 +50,7 @@ export const NodeEditorOverlay = memo(function NodeEditorOverlay(props: NodeEdit
     workflowMetadata,
     onRunStep,
     onNodeAdded,
+    projectName,
   } = props
 
   const stepDocKey = resolveStepDocKey({ mode, nodeTypeId, nodeSubtypeId, selectedNode })
@@ -79,6 +81,7 @@ export const NodeEditorOverlay = memo(function NodeEditorOverlay(props: NodeEdit
           onConnect={onConnect}
           onClose={onClose}
           projectId={projectId}
+          projectName={projectName}
           onNavigateToNode={onNavigateToNode}
           onAddStep={onAddStep}
           docLink={stepDocLink}
