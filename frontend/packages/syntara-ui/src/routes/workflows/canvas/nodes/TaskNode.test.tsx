@@ -2,6 +2,8 @@ import type { TaskActivity } from '@syntara/contracts'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { AGENTIC_TEST_CREDENTIAL_ID } from '../../../../test/agenticTestFixtures'
+
 vi.mock('@xyflow/react', async () => {
   const actual = await vi.importActual('@xyflow/react')
   return {
@@ -78,6 +80,7 @@ describe('TaskActivityDetails', () => {
       id: 'task-4',
       name: 'Incident Triage Agent',
       parameters: {
+        credential_id: AGENTIC_TEST_CREDENTIAL_ID,
         model: 'claude-3-sonnet',
         prompt: 'Analyze the data and provide insights',
         tool_selection_strategy: 'SELECTED',
@@ -171,6 +174,7 @@ describe('TaskActivityDetails', () => {
       id: 'task-9',
       name: 'Task Agent with Model',
       parameters: {
+        credential_id: AGENTIC_TEST_CREDENTIAL_ID,
         model: 'claude-3-opus',
         prompt: 'Analyze these files',
         tool_selection_strategy: 'SELECTED',

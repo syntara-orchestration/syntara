@@ -1,5 +1,7 @@
 """Tests for credentialId field on executor configs (T055)."""
 
+import pytest
+
 from syntara.workflow_core.models import (
     AAPJobTemplateExecutorParameters,
     AgenticExecutorParameters,
@@ -55,9 +57,11 @@ class TestAgenticExecutorParametersCredentialId:
         dumped = config.model_dump(by_alias=True)
         assert dumped["credential_id"] == "550e8400-e29b-41d4-a716-446655440000"
 
-    def test_backward_compat_without_credential_id(self) -> None:
-        config = AgenticExecutorParameters.model_validate({"prompt": "Hello"})
-        assert config.credential_id is None
+    def test_missing_credential_id_rejected(self) -> None:
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            AgenticExecutorParameters.model_validate({"prompt": "Hello"})
 
 
 class TestAAPJobTemplateExecutorParametersCredentialId:

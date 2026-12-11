@@ -55696,14 +55696,7 @@
             "description": "UUID of the LLMModel record identifying the provider integration and model."
           },
           "credential_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Credential Id",
             "description": "Syntara credential UUID for LLM provider authentication"
           },
@@ -55784,7 +55777,8 @@
         },
         "type": "object",
         "required": [
-          "prompt"
+          "prompt",
+          "credential_id"
         ],
         "title": "AgenticExecutorParameters",
         "description": "Parameters for agentic executor."
