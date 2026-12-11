@@ -8,6 +8,7 @@
  * - UI-4: Create form validation errors
  * - UI-13: Zero-role creation allowed
  */
+
 import { type Page, test, expect, toAppUrl } from './fixtures'
 import {
   createTestServiceAccount,
@@ -16,6 +17,7 @@ import {
   goToServiceAccountsList,
 } from './helpers/service-accounts'
 import { buildUniqueName } from './helpers/workflows'
+import { getAuthToken } from './utils/api'
 
 const SERVICE_ACCOUNTS_URL = '/system-administration/access-management/service-accounts'
 
@@ -231,13 +233,13 @@ test.describe('UI-3: Create Service Account — Form and One-Time Secret Modal',
     await expect(modal).toBeVisible()
 
     // Verify form fields are present
-    await expect(modal.getByRole('button', { name: 'Select a project' })).toBeVisible()
+    await expect(modal.getByRole('button', { name: /^(Global|Select a project)$/ })).toBeVisible()
     await expect(modal.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible()
     await expect(modal.getByRole('textbox', { name: 'Description', exact: true })).toBeVisible()
 
     // Fill form: project first, then name and description
     // Project Select menu is portaled to document body (PatternFly default)
-    await modal.getByRole('button', { name: 'Select a project' }).click()
+    await modal.getByRole('button', { name: /^(Global|Select a project)$/ }).click()
     await app.getByRole('option', { name: 'default', exact: true }).click()
 
     await modal.getByRole('textbox', { name: 'Name', exact: true }).fill(saName)
@@ -278,7 +280,7 @@ test.describe('UI-4: Create Service Account — Validation Errors', () => {
     const modal = app.getByRole('dialog')
 
     // Select a project so only name is missing
-    await modal.getByRole('button', { name: 'Select a project' }).click()
+    await modal.getByRole('button', { name: /^(Global|Select a project)$/ }).click()
     await app.getByRole('option', { name: 'default', exact: true }).click()
 
     // Submit without filling name
@@ -290,22 +292,40 @@ test.describe('UI-4: Create Service Account — Validation Errors', () => {
     await modal.getByRole('button', { name: 'Cancel' }).click()
   })
 
-  test('shows validation error when project is not selected', async ({ app }) => {
-    await goToServiceAccountsList(app)
-    await app.getByRole('button', { name: 'Create service account' }).click()
-
-    const modal = app.getByRole('dialog')
-
-    // Fill name but don't select project
-    await modal.getByRole('textbox', { name: 'Name', exact: true }).fill('valid-name')
-
-    // Submit without selecting project
-    await modal.getByRole('button', { name: 'Create service account' }).click()
-
-    // The error text "Select a project" appears as helper text below the select (distinct from the button text)
-    await expect(modal.getByText('Select a project')).toHaveCount(2)
-
-    await modal.getByRole('button', { name: 'Cancel' }).click()
+  test('creates a global service account without selecting a project', async ({ app }) => {
+    const name = buildUniqueName('global-sa')
+    let id: string | undefined
+    try {
+      await goToServiceAccountsList(app)
+      await app.getByRole('button', { name: 'Create service account' }).click()
+      const modal = app.getByRole('dialog')
+      await expect(modal.getByRole('button', { name: 'Global', exact: true })).toBeVisible()
+      await modal.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+      const created = app.waitForResponse(
+        (res) => new URL(res.url()).pathname === '/api/v1/service_accounts' && res.request().method() === 'POST'
+      )
+      await modal.getByRole('button', { name: 'Create service account' }).click()
+      const response = await created
+      expect(response.status()).toBe(201)
+      const account = (await response.json()) as { id: string; project_id: string | null }
+      id = account.id
+      expect(account.project_id).toBeNull()
+      await modal.getByLabel('I have saved the credentials').check()
+      await modal.getByRole('button', { name: 'Proceed to assignments' }).click()
+      await app.getByRole('tab', { name: 'Details', exact: true }).click()
+      await expect(app.getByText('Global', { exact: true })).toBeVisible()
+      await goToServiceAccountsList(app)
+      await filterServiceAccountByName(app, name)
+      await expect(app.getByRole('row').filter({ hasText: name }).getByText('Global', { exact: true })).toBeVisible()
+    } finally {
+      if (id) {
+        const token = await getAuthToken(app)
+        const deleted = await app.request.delete(toAppUrl(`/api/v1/service_accounts/${id}`), {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        expect(deleted.status()).toBe(204)
+      }
+    }
   })
 
   test('shows validation error for invalid name format', async ({ app }) => {
@@ -315,7 +335,7 @@ test.describe('UI-4: Create Service Account — Validation Errors', () => {
     const modal = app.getByRole('dialog')
 
     // Select project
-    await modal.getByRole('button', { name: 'Select a project' }).click()
+    await modal.getByRole('button', { name: /^(Global|Select a project)$/ }).click()
     await app.getByRole('option', { name: 'default', exact: true }).click()
 
     // Fill name with uppercase characters (invalid)
@@ -380,7 +400,7 @@ test.describe('UI-13: Create Service Account — Zero-Role Creation Allowed', ()
     const modal = app.getByRole('dialog')
 
     // Fill only required fields — no role assignment
-    await modal.getByRole('button', { name: 'Select a project' }).click()
+    await modal.getByRole('button', { name: /^(Global|Select a project)$/ }).click()
     await app.getByRole('option', { name: 'default', exact: true }).click()
     await modal.getByRole('textbox', { name: 'Name', exact: true }).fill(saName)
 

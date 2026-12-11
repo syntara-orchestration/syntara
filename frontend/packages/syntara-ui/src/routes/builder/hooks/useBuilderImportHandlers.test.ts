@@ -20,7 +20,7 @@ vi.mock('../../../utils/apiErrors', () => ({
 const mockPendingImport = {
   workflowDef: {
     name: 'Imported Workflow',
-    schema_version: '2.0.0' as const,
+    schema_version: '2.1.0' as const,
     workflow: { activities: [] },
     triggers: [],
   },

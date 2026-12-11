@@ -52,13 +52,14 @@ Each page area has a dedicated `use*Permissions` hook that aggregates multiple `
 | `useWorkflowPermissions`         | `routes/workflows/useWorkflowPermissions.ts`                                | toolbar create via `check_any_project` when no project selected; row update/delete/run (and duplicate create) with `workflow.project_id` when the kebab opens                                                                         |
 | `useCredentialPermissions`       | `routes/configuration/credentials/useCredentialPermissions.ts`              | create via `check_any_project` when no project selected; update/delete use `resourceProject` or system-scoped `can_i`. Detail page passes `enabled: false` until `project_id` is known. Per-row `resourceProject` in list table body. |
 | `useBuilderPermissions`          | `routes/builder/useBuilderPermissions.ts`                                   | create/update/delete/run with `resourceProject`; new workflows use `check_any_project` for create                                                                                                                                     |
+| `useExecutionTargetPermissions`  | `routes/execution-plane/useExecutionTargetPermissions.ts`                   | `execution_target:create`, `execution_target:update`, `execution_target:delete`                                                                                                                                                       |
 | `useCredentialDetailPermissions` | `routes/configuration/credentials/useCredentialDetailPermissions.ts`        | `workflow:read`                                                                                                                                                                                                                       |
 | `useSettingsPermissions`         | `routes/configuration/settings/useSettingsPermissions.ts`                   | `setting:read`, `setting:write`                                                                                                                                                                                                       |
 | `useAccessManagementPermissions` | `routes/access-management/useAccessManagementPermissions.ts`                | Hub + tabs: `can_i` (+ `check_any_project` for project/assignments/SA); Roles/Policies system-only                                                                                                                                    |
 | `useUserPermissions`             | `routes/access-management/useUserPermissions.ts`                            | `user:create`, `user:update`, `user:delete`, `admin:revocation:execute`                                                                                                                                                               |
 | `useGroupPermissions`            | `routes/access-management/useGroupPermissions.ts`                           | `group:create`, `group:update`, `group:delete`, `group:manage-members`                                                                                                                                                                |
 | `useProjectPermissions`          | `routes/access-management/useProjectPermissions.ts`                         | `project:create` (hub); update/delete require concrete `resourceProject` per row                                                                                                                                                      |
-| `useServiceAccountPermissions`   | `routes/access-management/service-accounts/useServiceAccountPermissions.ts` | create via `check_any_project` on hub; update/delete/rotate require concrete `resourceProject`                                                                                                                                        |
+| `useServiceAccountPermissions`   | `routes/access-management/service-accounts/useServiceAccountPermissions.ts` | create via `check_any_project` on hub; account actions use the owning project UUID or an explicit null for system scope                                                                                                               |
 | `useRolePermissions`             | `routes/access/useRolePermissions.ts`                                       | `role:create`, `role:update`, `role:delete`                                                                                                                                                                                           |
 | `useAssignmentPermissions`       | `routes/access/useAssignmentPermissions.ts`                                 | `role-assignment:assign`, `role-assignment:revoke`                                                                                                                                                                                    |
 | `useIdentityProviderPermissions` | `routes/access-management/authentication/useIdentityProviderPermissions.ts` | `identity-provider:create/update/delete/test`, `admin:revocation:execute`                                                                                                                                                             |
@@ -196,6 +197,12 @@ When `canEdit` is false, the builder:
 
 This is the correct pattern for editor-style pages where many controls are affected by a single permission. Use inline `DisabledWithTooltip` for pages with a small number of independent actions.
 
+### Service accounts in Webhook and EDA triggers
+
+With a workflow project selected, the picker lists readable accounts owned by that project and readable global accounts. **Create new service account** requires `service_account:create` for the selected project and creates an account owned by that project.
+
+With no project selected, **Create new service account** requires system-scoped `service_account:create` and creates a global account. Access Management also supports global creation.
+
 ## Cache Behavior
 
 - `staleTime: Infinity` on all `useCanI` queries — permissions are fetched once per session.
@@ -254,15 +261,28 @@ Backend defines `policy:create`, `policy:update`, `policy:delete`. The UI curren
 
 Integration permission gating uses `useIntegrationPermissions` hook checking `integration:create`, `integration:update`, `integration:delete`.
 
-| Action                      | Permission           | Implementation                                        |
-| --------------------------- | -------------------- | ----------------------------------------------------- |
-| Configure (create)          | `integration:create` | `DisabledWithTooltip` on list page + route guard      |
-| Edit integration            | `integration:update` | `DisabledWithTooltip` on detail toolbar + route guard |
-| Enable/disable integration  | `integration:update` | `Tooltip` on disabled `Switch`                        |
-| Validate integration        | `integration:update` | `isAriaDisabled` + `tooltipProps` on kebab action     |
-| Delete integration          | `integration:delete` | `isAriaDisabled` + `tooltipProps` on kebab action     |
-| Enable/disable tools/models | `integration:update` | `canUpdate` prop on tab checkboxes + save button      |
-| Refresh tools/models        | `integration:update` | `isAriaDisabled` on refresh button                    |
+| Action                      | Permission           | Implementation                                            |
+| --------------------------- | -------------------- | --------------------------------------------------------- |
+| Configure (create)          | `integration:create` | `DisabledWithTooltip` on list page + route guard          |
+| Edit integration            | `integration:update` | `DisabledWithTooltip` on detail toolbar + route guard     |
+| Enable/disable integration  | `integration:update` | `Tooltip` on disabled `Switch` (non–execution-plane only) |
+| Validate integration        | `integration:update` | `isAriaDisabled` + `tooltipProps` on kebab action         |
+| Delete integration          | `integration:delete` | `isAriaDisabled` + `tooltipProps` on kebab action         |
+| Enable/disable tools/models | `integration:update` | `canUpdate` prop on tab checkboxes + save button          |
+| Refresh tools/models        | `integration:update` | `isAriaDisabled` on refresh button                        |
+
+**Note**: Execution plane infrastructure (`openshift`) integrations have independent business rules (not permissions): the Delete kebab action is omitted on list and detail views regardless of `integration:delete`, and enable/disable is not offered — the list State column and detail State field show a static Enabled/Disabled label with an explanatory tooltip instead of a `Switch`. The other three integration types still use the permission gating above.
+
+### Execution Plane — gated
+
+Execution target permission gating uses `useExecutionTargetPermissions` checking `execution_target:read`, `execution_target:create`, `execution_target:update`, and `execution_target:delete`. List/detail read access is gated by nav/`requiredPermissions` (`execution_target:read`); viewer/user are denied the route entirely. Workflow editors without `execution_target:read` can still edit workflows, but Script affinity **Required target** is disabled with an access explanation and the targets list is not requested.
+
+| Action                           | Permission                | Implementation                                           |
+| -------------------------------- | ------------------------- | -------------------------------------------------------- |
+| Script Required target affinity  | `execution_target:read`   | Option disabled + inline warning; list query not mounted |
+| Empty-state configure CTA        | `execution_target:create` | Hidden when `canCreate` is false                         |
+| Delete execution target (list)   | `execution_target:delete` | `isAriaDisabled` + `tooltipProps` on kebab action        |
+| Delete execution target (detail) | `execution_target:delete` | `isAriaDisabled` + `tooltipProps` on header kebab action |
 
 ### Settings — minor UX gap
 

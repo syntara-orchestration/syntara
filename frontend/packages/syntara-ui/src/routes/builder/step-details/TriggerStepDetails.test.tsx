@@ -88,6 +88,19 @@ describe('TriggerStepDetails Component', () => {
     vi.restoreAllMocks()
   })
 
+  it.each([TriggerTypeEnum.WEBHOOK_TRIGGER, TriggerTypeEnum.EDA_TRIGGER])(
+    'forwards the workflow project when editing a %s trigger',
+    (type) => {
+      const projectId = 'saved-workflow-project'
+      const trigger = { id: 'trigger', type, name: 'Trigger', parameters: { webhook_path: 'event' } }
+      const formSpy = vi.spyOn(TriggerStepFormModule, 'TriggerStepForm')
+
+      render(<TriggerStepDetails trigger={trigger} triggerIndex={0} onClose={mockOnClose} projectId={projectId} />)
+
+      expect(formSpy.mock.lastCall?.[0].projectId).toBe(projectId)
+    }
+  )
+
   describe('Manual Trigger', () => {
     it('renders TriggerStepForm with manual trigger data', () => {
       const trigger = {

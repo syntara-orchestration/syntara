@@ -40,8 +40,8 @@ def _make_mock_version() -> MagicMock:
     v.workflow_id = uuid4()
     v.version = 1
     v.status = "published"
-    v.schema_version = "2.0.0"
-    v.workflow_definition = {"schema_version": "2.0.0", "name": "test"}
+    v.schema_version = "2.1.0"
+    v.workflow_definition = {"schema_version": "2.1.0", "name": "test"}
     v.name = None
     v.publish_name = None
     v.change_description = None
