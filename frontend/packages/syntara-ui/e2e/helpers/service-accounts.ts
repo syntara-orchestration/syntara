@@ -2,6 +2,7 @@ import { expect, type Page, toAppUrl } from '../fixtures'
 import { isSkipWebServerForPlaywrightTests } from '../playwrightWebServerEnv'
 import { apiRequest, createServiceAccountViaApi, deleteServiceAccountViaApi } from '../utils/api'
 
+import { pickFromPortaledMenu } from './portaled-menu'
 import { buildUniqueName } from './workflows'
 
 const SERVICE_ACCOUNTS_URL = '/system-administration/access-management/service-accounts'
@@ -89,10 +90,14 @@ export async function createServiceAccountViaUI(
   const modal = app.getByRole('dialog')
   await expect(modal).toBeVisible()
 
-  // Select project — menu is portaled to document body (PatternFly default)
+  // Select project — menu is portaled to document body (PatternFly default).
+  // The project list loads with the modal and the modal re-renders on state
+  // changes, so use the gated/retriable pick rather than a raw open+click.
   const projectToggle = modal.getByRole('button', { name: /Select a project|^default$/ })
-  await projectToggle.click()
-  await app.getByRole('option', { name: projectName, exact: true }).click()
+  await expect(projectToggle).toBeEnabled({ timeout: 15_000 })
+  await pickFromPortaledMenu(app, projectToggle, (menuPage) =>
+    menuPage.getByRole('option', { name: projectName, exact: true }).click({ timeout: 10_000 })
+  )
   await expect(modal.getByRole('button', { name: projectName, exact: true })).toBeVisible()
 
   // Fill name
