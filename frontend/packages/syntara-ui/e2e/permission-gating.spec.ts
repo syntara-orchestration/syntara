@@ -33,6 +33,7 @@ import {
   createCredentialViaApi,
   createGroupViaApi,
   createIdentityProviderViaApi,
+  createProjectViaApi,
   createServiceAccountViaApi,
   createUserViaApi,
   deleteCredentialViaApi,
@@ -275,6 +276,40 @@ test.describe('Permission gating — Access Management tabs', () => {
 
     for (const tab of ALL_AM_TABS) {
       await expect(app.getByRole('tab', { name: tab })).toBeVisible()
+    }
+  })
+
+  test('project admin can open the service account assignment form only in Project scope', async ({
+    app,
+    projectAdminApp,
+    roleSetup,
+  }) => {
+    let projectId: string | undefined
+    let userId: string | undefined
+    try {
+      if (roleSetup) {
+        const project = await createProjectViaApi(app, buildUniqueName('assignment-scope'))
+        projectId = project.id
+        const credentials = { username: buildUniqueName('project-assigner'), password: generatePassword() }
+        const user = await createUserViaApi(app, credentials)
+        if (!user) throw new Error('Could not create the project assigner')
+        userId = user.id
+        const grant = await apiRequest(app, 'post', `/projects/${project.id}/role_assignments`, {
+          data: { principal_id: user.id, role_name: 'project-admin' },
+        })
+        expect(grant.status()).toBe(201)
+        await loginAsUser(projectAdminApp, credentials)
+      }
+      await projectAdminApp.goto(toAppUrl(`${AM_URL}/assignments`))
+      await projectAdminApp.getByRole('button', { name: 'Add assignment' }).click()
+      const dialog = projectAdminApp.getByRole('dialog')
+      await dialog.getByRole('button', { name: 'Principal type', exact: true }).click()
+      await projectAdminApp.getByRole('option', { name: 'Service Account' }).click()
+      await expect(dialog.getByPlaceholder('Select a project...')).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Scope', exact: true })).toHaveCount(0)
+    } finally {
+      if (projectId) await deleteProjectViaApi(app, projectId)
+      if (userId) await deleteUserViaApi(app, userId)
     }
   })
 
