@@ -20,7 +20,14 @@ on:
 
 concurrency:
   group: openapi-breaking-changes-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
+  # Concurrency is decided when the run is created, before the job-level
+  # guard can skip label events. A run started by a label other than the
+  # override must not cancel an in-flight detection run: its only job then
+  # skips, skipped jobs read as success, and the cancelled check never
+  # re-runs. Such runs queue behind the in-flight run and skip harmlessly.
+  # Real events and override-label toggles still cancel: their results
+  # should supersede the previous run.
+  cancel-in-progress: ${{ !(github.event.action == 'labeled' || github.event.action == 'unlabeled') || github.event.label.name == 'breaking-change-approved' }}
 
 permissions:
   contents: read
