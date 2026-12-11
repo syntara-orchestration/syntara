@@ -9,7 +9,6 @@ import {
   filterRestrictedEntries,
   gatePaletteEntries,
   gatePaletteEntry,
-  stepTypeBlockedTooltip,
 } from './stepTypePaletteGating'
 
 function kind(overrides: Partial<NodeKind> & { kind: string }): NodeKind {
@@ -136,9 +135,9 @@ describe('gatePaletteEntries', () => {
     ])
   })
 
-  it('attaches the permission-denied tooltip to blocked entries', () => {
+  it.each([true, false, undefined])('shows scope-aware copy on a blocked entry (project-scoped: %s)', (scope) => {
     const kinds = registry(
-      kind({ kind: 'script', can_write: false, blocked_by: scriptDeny }),
+      kind({ kind: 'script', can_write: false, blocked_by: { ...scriptDeny, is_project_scoped: scope } }),
       kind({ kind: 'http_request' }),
       kind({ kind: 'agentic' })
     )
@@ -147,7 +146,9 @@ describe('gatePaletteEntries', () => {
 
     expect(gated[0]).toMatchObject({
       isDisabled: true,
-      restrictionTooltip: "You don't have permission to write Script steps.",
+      restrictionTooltip: scope
+        ? "Your assigned policies don't allow you to write one or more steps in this project."
+        : "Your assigned policies don't allow you to write one or more steps.",
     })
     expect(gated[1].isDisabled).toBeUndefined()
   })
@@ -205,11 +206,5 @@ describe('filterRestrictedEntries', () => {
       entries: [entry],
       restrictedCount: 0,
     })
-  })
-})
-
-describe('stepTypeBlockedTooltip', () => {
-  it('names the step type only, never the policy or scope (AC-3.g, R11)', () => {
-    expect(stepTypeBlockedTooltip(scriptDeny)).toBe("You don't have permission to write Script steps.")
   })
 })

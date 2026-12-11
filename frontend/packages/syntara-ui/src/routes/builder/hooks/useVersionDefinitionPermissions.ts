@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-import { formatStepTypeLabels } from '../../../utils/nodeKindDenials'
+import { blockedStepTypesMessage } from '../../../utils/nodeKindDenials'
 import { getStepTypesFromDefinition, useStepTypePermissions } from '../../workflows/useStepTypePermissions'
 
 export function useVersionDefinitionPermissions(
@@ -21,7 +21,10 @@ export function useVersionDefinitionPermissions(
   if (isError) permissionMessage = 'Unable to check the selected version step types. Retry the permission check.'
   else if (isChecking) permissionMessage = 'Checking the selected version step types.'
   else if (permissions.blockedStepTypes.length > 0) {
-    permissionMessage = `Blocked step types: ${formatStepTypeLabels(permissions.blockedStepTypes)}.`
+    permissionMessage = blockedStepTypesMessage(
+      permissions.blockedStepTypes.map(({ label }) => label),
+      permissions.isProjectScoped
+    )
   }
 
   return {
@@ -29,6 +32,7 @@ export function useVersionDefinitionPermissions(
     isChecking,
     isError,
     blockedStepTypes: permissions.blockedStepTypes,
+    isProjectScoped: permissions.isProjectScoped,
     permissionMessage,
     retry: permissions.retry,
   }

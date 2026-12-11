@@ -421,9 +421,18 @@ not prevent saving or publishing an otherwise permitted draft.
 
 Denied writes return HTTP 403 `NODE_KIND_WRITE_DENIED` with `blocked_step_types`
 containing `kind`, `label`, `reason`, and `project`. The detail names the attempted
-operation. An explicit deny uses `reason: "explicit_deny"`; a missing grant uses
-`reason: "no_matching_allow"`. Policy names and scopes appear only in denial
-audit events, together with the caller, kind, operation and evaluated project.
+operation. An explicit deny uses `reason: "explicit_deny"`. A missing grant uses
+`reason: "no_matching_allow"`.
+
+The `GET /step_types` response includes `blocked_by.is_project_scoped` for each
+blocked type. The flag is `true` when at least one policy statement denies the
+type and every denying statement applies only in the requested project. A
+step-type denial when importing as a new workflow includes a top-level
+`is_project_scoped` flag in the 403 response. That flag is `true` only when every
+blocked type meets the same condition. Denial audit events record individual
+policy names and scopes along with the caller, kind, operation, and evaluated
+project.
+
 Missing or failing policy evaluation blocks writes. Service accounts and
 certificate-authenticated callers follow these service-layer checks too.
 Startup installation of built-in workflows writes models directly and is exempt.

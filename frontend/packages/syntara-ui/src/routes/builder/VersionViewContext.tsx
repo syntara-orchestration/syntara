@@ -36,9 +36,10 @@ export function getStepFormReadOnlyReason(options: {
   canEdit: boolean
   isBuiltin: boolean
   hasBlockedStepTypes: boolean
+  isProjectScoped?: boolean
   editTooltip: string
 }): ReactNode {
   if (options.canEdit) return false
   if (options.isBuiltin || !options.hasBlockedStepTypes) return options.editTooltip
-  return <StepTypesReadOnlyReason />
+  return <StepTypesReadOnlyReason isProjectScoped={options.isProjectScoped} />
 }

@@ -364,6 +364,7 @@ __all__ = (
     "WorkflowContext",
     "WorkflowContextInputs",
     "WorkflowCreate",
+    "WorkflowCreateForbiddenProblemDetail",
     "WorkflowCreateLabels",
     "WorkflowCreateWorkflowDefinitionType1",
     "WorkflowDefinition",

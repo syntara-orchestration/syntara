@@ -21,7 +21,7 @@ import { builderVersionViewHasTitleRowExtras } from './builderWorkflowPageHeader
 import { EditWorkflowDetailsPopover } from './EditWorkflowDetailsPopover'
 import { PublishWorkflowDialog } from './PublishWorkflowDialog'
 import type { BuilderPermissions } from './useBuilderPermissions'
-import type { PendingImportData } from './useWorkflowImportExport'
+import type { GetImportRefusal, PendingImportData } from './useWorkflowImportExport'
 
 type BuilderToolbarContentProps = Readonly<{
   isLiveRunActive?: boolean
@@ -51,7 +51,7 @@ type BuilderToolbarContentProps = Readonly<{
   onUnpublish: () => void
   onDuplicate: () => void
   onPendingImport: (data: PendingImportData) => void
-  getImportRefusal?: (data: PendingImportData) => string | null
+  getImportRefusal?: GetImportRefusal
   triggers?: { id: string; name?: string }[]
   isBuiltin: boolean
   isAddStepPanelOpen: boolean
@@ -295,7 +295,7 @@ function BuilderEditorTitleSlot({
           <WorkflowPublishStatusBadge publishedVersionId={publishedVersionId} currentVersionId={currentVersionId} />
         </FlexItem>
       )}
-      {(builderPermissions.canEdit || isBuiltin) && (
+      {(!isNew || builderPermissions.canEdit || isBuiltin) && (
         <FlexItem flex={{ default: 'flexNone' }}>{ProjectSelector}</FlexItem>
       )}
     </Flex>
@@ -352,7 +352,7 @@ export type BuilderWorkflowPageHeaderProps = Readonly<{
   isRestoreDisabled?: boolean
   restoreTooltip?: string
   onPendingImport: (data: PendingImportData) => void
-  getImportRefusal?: (data: PendingImportData) => string | null
+  getImportRefusal?: GetImportRefusal
   isStepEditorOpen?: boolean
 }>
 
@@ -511,6 +511,7 @@ export function BuilderWorkflowPageHeader({
         permissionCheckError={builderPermissions.stepTypePermissionError}
         permissionCheckLoading={builderPermissions.stepTypePermissionLoading}
         blockedStepTypes={builderPermissions.blockedStepTypes}
+        isProjectScoped={builderPermissions.isProjectScoped}
         onRetryPermissionCheck={retryStepTypePermissions ? () => detachPromise(retryStepTypePermissions()) : undefined}
         onPublish={(publishName, description) => {
           onPublish(publishName, description, publishDialog.close)

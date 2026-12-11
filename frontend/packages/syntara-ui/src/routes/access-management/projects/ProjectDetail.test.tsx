@@ -216,7 +216,7 @@ describe('ProjectDetail', () => {
     expect(screen.queryByText('Delete project?')).not.toBeInTheDocument()
   })
 
-  it('formats the project name and blocked step labels when deletion is denied', async () => {
+  it('shows the project-scoped permission alert when deletion is denied', async () => {
     const user = userEvent.setup()
     const deleteMutate = vi.fn()
     vi.mocked(accessClient.useMutation).mockReturnValue({ mutate: deleteMutate, isPending: false })
@@ -228,13 +228,14 @@ describe('ProjectDetail', () => {
     await user.click(screen.getByRole('button', { name: 'Delete project' }))
     const callbacks = deleteMutate.mock.calls[0][1] as { onError: (error: unknown) => void; onSettled: () => void }
     const detail =
-      "This project includes workflows with Wait steps, but your assigned policies don't allow you to write them."
+      "One or more workflows contain step types that your assigned policies don't allow you to edit in this project."
     act(() => {
       callbacks.onError({
         cause: {
           code: 'NODE_KIND_WRITE_DENIED',
           title: 'Step types not allowed',
           detail: "You can't delete project: Wait (write denied).",
+          is_project_scoped: true,
           blocked_step_types: [{ kind: 'wait', label: 'Wait', reason: 'explicit_deny' }],
         },
       })
@@ -242,7 +243,9 @@ describe('ProjectDetail', () => {
     })
 
     expect(screen.getByText('Cannot delete project "Alpha Project"')).toBeInTheDocument()
-    expect(screen.getByText(detail)).toBeInTheDocument()
+    expect(screen.getByText(detail, { exact: false })).toBeInTheDocument()
+    const permissionsLink = screen.getByRole('link', { name: 'Check your permissions' })
+    expect(permissionsLink).toHaveAttribute('href', '/my-profile/permissions')
     expect(screen.queryByText('Delete project?')).not.toBeInTheDocument()
     expect(routerTestState.navigate).not.toHaveBeenCalled()
   })

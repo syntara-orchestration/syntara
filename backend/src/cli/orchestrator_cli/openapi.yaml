@@ -11,7 +11,7 @@
 openapi: 3.1.0
 info:
   title: Syntara API
-  version: 1.5.0
+  version: 1.6.0
   description: A distributed multi-agent workflow orchestration system
 servers:
   - url: /api/v1
@@ -25414,7 +25414,7 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/WorkflowWriteForbiddenProblemDetail'
+                $ref: '#/components/schemas/WorkflowCreateForbiddenProblemDetail'
         '404':
           description: Not Found
           content:
@@ -28947,6 +28947,12 @@ components:
           title: Denied Project
           description: Project of the denying statement or missing grant
           default: ''
+        is_project_scoped:
+          anyOf:
+            - type: boolean
+            - type: 'null'
+          title: Is Project Scoped
+          description: Whether every matching step-type write deny is scoped to the evaluated project.
     WhoCanRequest:
       type: object
       title: WhoCanRequest
@@ -32806,6 +32812,10 @@ components:
               type: array
             - type: 'null'
           title: Blocked Step Types
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
       type: object
       required:
         - type
@@ -35389,6 +35399,88 @@ components:
               result:
                 value: 42
               status: completed
+    WorkflowCreateForbiddenProblemDetail:
+      properties:
+        type:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Type
+          description: URI reference identifying the problem type
+          examples:
+            - https://api.example.com/errors/llm-error
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Title
+          description: Short, human-readable summary of the problem
+          examples:
+            - LLM Service Unavailable
+        detail:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Detail
+          description: Human-readable explanation specific to this occurrence
+          examples:
+            - 'OpenRouter API returned error: rate limit exceeded. Please try again in a few moments.'
+        code:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Code
+          description: Machine-readable error code for programmatic handling
+          examples:
+            - RATE_LIMIT_EXCEEDED
+        retryable:
+          type: boolean
+          title: Retryable
+          description: Whether this error can be retried by creating a new invocation
+          examples:
+            - true
+        instance:
+          anyOf:
+            - type: string
+              maxLength: 2048
+            - type: 'null'
+          title: Instance
+          description: Optional URI reference identifying the specific occurrence
+          examples:
+            - /invocations/550e8400-e29b-41d4-a716-446655440000
+        blocked_step_types:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/BlockedStepType'
+              type: array
+            - type: 'null'
+          title: Blocked Step Types
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
+      type: object
+      required:
+        - type
+        - title
+        - detail
+        - code
+        - retryable
+      title: WorkflowCreateForbiddenProblemDetail
+      description: Forbidden response for workflow creation and import.
+      examples:
+        - code: RATE_LIMIT_EXCEEDED
+          detail: OpenRouter API rate limit exceeded. Please try again in a few moments.
+          instance: /invocations/550e8400-e29b-41d4-a716-446655440000
+          retryable: true
+          title: LLM Rate Limit Exceeded
+          type: https://api.example.com/errors/llm-error
+        - code: STREAM_TIMEOUT
+          detail: LLM streaming timed out after 30 seconds
+          instance: /invocations/550e8400-e29b-41d4-a716-446655440000
+          retryable: true
+          title: Streaming Timeout
+          type: https://api.example.com/errors/timeout-error
     WorkflowRead:
       type: object
       title: WorkflowRead
@@ -37602,15 +37694,7 @@ components:
     StepTypeBlockedBy:
       type: object
       title: StepTypeBlockedBy
-      description: |
-        The Blocked step type shape shared with the P5 save denial.
-
-        Names the step type only: policy names and scopes are recorded in audit
-        events, never shown to the caller (AC-3.g, R11).
-
-        Attributes:
-            kind: The step type identifier.
-            label: Human-readable step type label.
+      description: A step type the caller cannot author in the requested project.
       properties:
         kind:
           type: string
@@ -37618,6 +37702,10 @@ components:
         label:
           type: string
           title: Label
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
       required:
         - kind
         - label

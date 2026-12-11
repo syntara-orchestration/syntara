@@ -26,7 +26,7 @@ def _result(*, allowed=False, denied=False, identifier="", policies=None) -> Aut
 def test_forbidden_schema_preserves_required_error_fields():
     schema = WorkflowWriteForbiddenProblemDetail.model_json_schema()
     assert set(schema["required"]) == {"type", "title", "detail", "code", "retryable"}
-    assert "blocked_step_types" in schema["properties"]
+    assert {"blocked_step_types", "is_project_scoped"} <= schema["properties"].keys()
 
 
 def test_long_step_type_denial_still_returns_a_problem_response():
@@ -64,6 +64,49 @@ def test_missing_allow_has_no_policy_attribution():
     assert denial.blocked.reason == "no_matching_allow"
     assert denial.blocked.project == "payments"
     assert node_kind_denial("script", "payments", _result(allowed=True)) is None
+
+
+@pytest.mark.parametrize(
+    ("second_scope", "second_project", "is_project_scoped"),
+    [("project", "payments", True), ("any", None, False), ("project", None, False), (None, None, False)],
+)
+@pytest.mark.parametrize("operation", ["import workflow", "save workflow", "delete project"])
+async def test_write_denial_qualifies_only_when_every_denied_type_is_project_scoped(
+    operation: str, second_scope: str | None, second_project: str | None, *, is_project_scoped: bool
+) -> None:
+    db = AsyncMock()
+    db.scalar.return_value = "payments"
+    user = User(id=uuid4(), username="author")
+    results = []
+    for identifier, scope, project in [("script", "project", "payments"), ("wait", second_scope, second_project)]:
+        if scope is None:
+            results.append(_result())
+            continue
+        result = _result(
+            denied=True,
+            identifier=identifier,
+            policies=[{"name": identifier, "scope": scope, "project": project}],
+        )
+        result.denying_statements = (identifier,)
+        results.append(result)
+    with (
+        patch("syntara.workflows.node_permissions.authorize", AsyncMock(side_effect=results)),
+        patch("syntara.workflows.node_permissions.AuditEventDispatcher.dispatch"),
+        pytest.raises(NodeKindWriteDeniedError) as raised,
+    ):
+        await check_node_kind_write_permission(
+            db,
+            MagicMock(),
+            user,
+            [{"nodes": [{"type": "script"}, {"type": "wait"}]}],
+            project_id=uuid4(),
+            operation=operation,
+        )
+    request = Request({"type": "http", "scheme": "https", "server": ("test", 443), "path": "/workflows", "headers": []})
+    response = node_kind_write_denied_handler(request, raised.value)
+    body = json.loads(bytes(response.body))
+    assert body["is_project_scoped"] is is_project_scoped
+    assert ("in this project" in body["detail"]) is is_project_scoped
 
 
 @pytest.mark.parametrize("kind", sorted(NODE_KINDS))

@@ -12,6 +12,7 @@ import { useProjectSelector } from '../../hooks/useProjectSelector'
 import { useAlerts } from '../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../stores/useWorkflowStore'
 import { detachPromise } from '../../utils/detachPromise'
+import { accessClient } from '../access/accessClient'
 import { transformExecutionStatusFilter } from '../executions/executionFilters'
 import { getStepTypePermissionMessage, useStepTypePermissions } from '../workflows/useStepTypePermissions'
 
@@ -66,6 +67,7 @@ function useEditorPermissions({
       stepTypePermissionError: stepTypePermissions.isError,
       stepTypePermissionLoading: stepTypePermissions.isChecking,
       blockedStepTypes: stepTypePermissions.blockedStepTypes.map((stepType) => stepType.label),
+      isProjectScoped: stepTypePermissions.isProjectScoped,
       retryStepTypePermissions: stepTypePermissions.retry,
       tooltips: builderTooltips,
     }),
@@ -107,6 +109,52 @@ function useExecutionVersionFilter(
   return { executionsByVersion, handleOpenRunHistory }
 }
 
+function useSavedProjectName(
+  projectId: string | undefined,
+  selectedProject: ReturnType<typeof useProjectSelector>['selectedProject']
+) {
+  const selectedName = selectedProject?.id === projectId ? selectedProject?.name?.trim() : undefined
+  const { data, isPending } = accessClient.useQuery(
+    'get',
+    '/projects/{project_id}',
+    { params: { path: { project_id: projectId ?? '' } } },
+    { enabled: !!projectId && !selectedName, retry: false }
+  )
+  const fallback = projectId && isPending ? undefined : 'Project name unavailable'
+  return selectedName || data?.name?.trim() || fallback
+}
+
+function useBuilderProject({
+  workflow,
+  isNew,
+  initialProjectId,
+}: Pick<BuilderContentProps, 'workflow' | 'isNew' | 'initialProjectId'>) {
+  const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
+  // A new workflow arrives with the project chosen in BuilderNew's picker (R18), and an
+  // existing one keeps its project, so the toolbar only shows the project. The selector
+  // remains as a fallback for a new workflow opened without a project.
+  const fixedProjectId = isNew ? initialProjectId : (workflow?.project_id ?? undefined)
+  const { selectedProject, selectedProjectName, stableProjectId, ProjectSelector } = useProjectSelector({
+    requireProject: isNew,
+    initialProjectId: fixedProjectId,
+    hasValidationError: saveAttemptedWithoutProject,
+    onProjectSelect: () => setSaveAttemptedWithoutProject(false),
+    isDisabled: !isNew || !!fixedProjectId,
+    clearSelectionOnMount: isNew && !fixedProjectId,
+  })
+  const existingProjectName = useSavedProjectName(isNew ? undefined : fixedProjectId, selectedProject)
+  const projectName = isNew ? selectedProjectName : existingProjectName
+  const projectDisplay =
+    !isNew || fixedProjectId ? (
+      <Content component={ContentVariants.p} className={styles.projectDisplay}>
+        Project: {projectName ?? '…'}
+      </Content>
+    ) : (
+      ProjectSelector
+    )
+  return { projectDisplay, selectedProject, stableProjectId, setSaveAttemptedWithoutProject }
+}
+
 export function useBuilderSession({
   workflow,
   isNew,
@@ -124,28 +172,11 @@ export function useBuilderSession({
   )
   const [searchParams, setSearchParams] = useSearchParams()
   const { showSuccess, showError } = useAlerts()
-  const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
-  // A new workflow arrives with the project chosen in BuilderNew's picker (R18), and an
-  // existing one keeps its project, so the toolbar only shows the project. The selector
-  // remains as a fallback for a new workflow opened without a project.
-  const fixedProjectId = isNew ? initialProjectId : (workflow?.project_id ?? undefined)
-  const { selectedProject, selectedProjectName, stableProjectId, ProjectSelector } = useProjectSelector({
-    requireProject: isNew,
-    initialProjectId: fixedProjectId,
-    hasValidationError: saveAttemptedWithoutProject,
-    onProjectSelect: () => setSaveAttemptedWithoutProject(false),
-    isDisabled: !isNew || !!fixedProjectId,
-    clearSelectionOnMount: isNew && !fixedProjectId,
+  const { projectDisplay, selectedProject, stableProjectId, setSaveAttemptedWithoutProject } = useBuilderProject({
+    workflow,
+    isNew,
+    initialProjectId,
   })
-  const projectDisplay =
-    !isNew || fixedProjectId ? (
-      <Content component={ContentVariants.p} className={styles.projectDisplay}>
-        Project: {selectedProjectName ?? '…'}
-      </Content>
-    ) : (
-      ProjectSelector
-    )
-
   const queryClient = useQueryClient()
   const reactFlowInstance = useReactFlow()
   const nodesInitialized = useNodesInitialized()

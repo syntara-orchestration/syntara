@@ -110,13 +110,17 @@ async def _add_deny(db: AsyncSession, user: User, *, scope: str, project: Projec
     clear_authz_cache()
 
 
-def _assert_denied(response: Response, project: Project, operation: str = "create") -> None:
+def _assert_denied(
+    response: Response, project: Project, operation: str = "create", *, is_project_scoped: bool = False
+) -> None:
     assert response.status_code == 403, response.text
     body = response.json()
     assert body["code"] == "NODE_KIND_WRITE_DENIED"
-    assert body["detail"] == f"You can't {DENIED_OPERATION[operation]}: Script (write denied)."
+    qualifier = " because of step-type permissions in this project" if is_project_scoped else ""
+    assert body["detail"] == f"You can't {DENIED_OPERATION[operation]}{qualifier}: Script (write denied)."
     assert body["status"] == 403
     assert body["retryable"] is False
+    assert body["is_project_scoped"] is is_project_scoped
     blocked = body["blocked_step_types"]
     assert {"kind": "script", "label": "Script", "reason": "explicit_deny", "project": project.name} in blocked
     assert {entry["kind"] for entry in blocked} == {"script"}
@@ -235,7 +239,7 @@ async def test_write_path_is_refused_with_blocked_step_types_and_saves_nothing(
     await _add_deny(db, author, scope=mode, project=project)
     response = await _write(base_client, operation, workflow_id, project)
 
-    _assert_denied(response, project, operation)
+    _assert_denied(response, project, operation, is_project_scoped=mode == "project")
     assert await _snapshot(base_client, workflow_id) == before
     project_read = await base_client.get(f"{PROJECTS_URL}/{project.id}")
     assert project_read.status_code == 200, project_read.text
@@ -268,7 +272,7 @@ async def test_write_path_succeeds_without_an_applicable_deny(
             WORKFLOWS_URL,
             json={"name": "elsewhere", "project_id": str(other.id), "workflow_definition": _script_definition()},
         )
-        _assert_denied(blocked, other)
+        _assert_denied(blocked, other, is_project_scoped=True)
 
     response = await _write(base_client, operation, workflow_id, project)
 
@@ -317,7 +321,7 @@ async def test_published_only_script_still_blocks_unpublish_and_delete(
     await _add_deny(db, author, scope=mode, project=project)
     response = await _write(base_client, operation, workflow_id, project)
 
-    _assert_denied(response, project, operation)
+    _assert_denied(response, project, operation, is_project_scoped=mode == "project")
     assert await _snapshot(base_client, workflow_id) == before
     assert await db.get(Project, project.id) is not None
     # Control: the deny does not trip on the draft, so a wait-only save still goes through.
@@ -422,7 +426,7 @@ async def test_admin_and_project_admin_roles_do_not_lift_a_project_deny(
         json={"name": "admin-new", "project_id": str(project.id), "workflow_definition": _script_definition()},
     )
 
-    _assert_denied(response, project)
+    _assert_denied(response, project, is_project_scoped=True)
     other = await _project(db, "unrestricted")
     allowed = await admin_client.post(
         WORKFLOWS_URL,

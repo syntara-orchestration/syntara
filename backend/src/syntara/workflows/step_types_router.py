@@ -93,19 +93,11 @@ def _category(kind: str) -> str:
 
 
 class StepTypeBlockedBy(SQLModel):
-    """The Blocked step type shape shared with the P5 save denial.
-
-    Names the step type only: policy names and scopes are recorded in audit
-    events, never shown to the caller (AC-3.g, R11).
-
-    Attributes:
-        kind: The step type identifier.
-        label: Human-readable step type label.
-
-    """
+    """A step type the caller cannot author in the requested project."""
 
     kind: str
     label: str
+    is_project_scoped: bool = False
 
 
 class StepTypePermissionRead(SQLModel):
@@ -140,16 +132,6 @@ async def _project_name(db: AsyncSession, project_id: UUID) -> str:
     return project.name
 
 
-def _blocked_by(kind: str) -> StepTypeBlockedBy:
-    """Build the Blocked step type for one denied kind.
-
-    Treats ``allowed == False`` as blocked even when ``denied`` is false or
-    ``denied_by`` is empty: the absence of a matching allow blocks the kind too.
-    Policy attribution stays in audit events, not in the response (R11).
-    """
-    return StepTypeBlockedBy(kind=kind, label=node_kind_display_label(kind))
-
-
 async def _step_type_verdicts(
     db: AsyncSession,
     evaluator: AuthzEvaluator,
@@ -177,16 +159,24 @@ async def _step_type_verdicts(
                 resource_project=project_name,
                 user_labels=user.labels,
                 user_metadata=user.authz_metadata,
+                include_denying_statements=True,
             ),
             effective_policies=effective,
             groups=groups,
         )
+        blocked_by = None
+        if not result.allowed:
+            blocked_by = StepTypeBlockedBy(
+                kind=kind,
+                label=node_kind_display_label(kind),
+                is_project_scoped=result.is_project_scoped_denial(project_name),
+            )
         entries.append(
             StepTypePermissionRead(
                 kind=kind,
                 category=_category(kind),
                 can_write=result.allowed,
-                blocked_by=None if result.allowed else _blocked_by(kind),
+                blocked_by=blocked_by,
             )
         )
     return entries

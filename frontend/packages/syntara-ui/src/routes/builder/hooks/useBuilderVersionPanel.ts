@@ -5,7 +5,7 @@ import { useDialogState } from '../../../hooks/useDialogState'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import { detachPromise } from '../../../utils/detachPromise'
-import { formatStepTypeLabels } from '../../../utils/nodeKindDenials'
+import { stepTypeProjectQualifier } from '../../../utils/nodeKindDenials'
 import type { BuilderAction } from '../builderReducer'
 
 import { useBuilderVersionHistory } from './useBuilderVersionHistory'
@@ -22,8 +22,16 @@ function getRestoreTooltip(permissions: VersionDefinitionPermissions) {
   if (permissions.isChecking || permissions.isError || !permissions.blockedStepTypes.length) {
     return permissions.permissionMessage || undefined
   }
-  const stepTypes = formatStepTypeLabels(permissions.blockedStepTypes)
-  return `You can’t restore this version because you don’t have permission to edit ${stepTypes} steps.`
+  const qualifier = stepTypeProjectQualifier(permissions.isProjectScoped)
+  return `You can’t restore this version because you don’t have permission to edit one or more steps${qualifier}.`
+}
+
+function publishDialogTooltip(canEdit: boolean, permissions: VersionDefinitionPermissions) {
+  if (!canEdit) return 'You do not have permission to publish this workflow.'
+  if (permissions.isChecking || permissions.isError || !permissions.blockedStepTypes.length) {
+    return permissions.permissionMessage
+  }
+  return `Your assigned policies don't allow you to edit one or more steps${stepTypeProjectQualifier(permissions.isProjectScoped)}.`
 }
 
 function buildPublishDialogProps(options: {
@@ -41,9 +49,8 @@ function buildPublishDialogProps(options: {
     permissionCheckError: publishPermissions.isError,
     permissionCheckLoading: publishPermissions.isChecking,
     blockedStepTypes: publishPermissions.blockedStepTypes.map((type) => type.label),
-    editTooltip: canEdit
-      ? publishPermissions.permissionMessage
-      : 'You do not have permission to publish this workflow.',
+    isProjectScoped: publishPermissions.isProjectScoped,
+    editTooltip: publishDialogTooltip(canEdit, publishPermissions),
     onRetryPermissionCheck: publishPermissions.retry,
     onPublish: (publishName?: string, description?: string) => {
       if (canPublish && versionPublishDialog.item != null) {
@@ -78,6 +85,7 @@ function buildRestoreDialogProps(options: {
     permissionCheckError: restorePermissions.isError,
     permissionCheckLoading: restorePermissions.isChecking,
     blockedStepTypes: restorePermissions.blockedStepTypes.map((type) => type.label),
+    isProjectScoped: restorePermissions.isProjectScoped,
     onRetryPermissionCheck: restorePermissions.retry,
     onClose: restoreDialog.close,
     onConfirm: () => {
@@ -86,9 +94,14 @@ function buildRestoreDialogProps(options: {
   }
 }
 
-function editDialogTooltip(canEdit: boolean, canEditSelected: boolean, permissionMessage: string): string | undefined {
-  if (canEditSelected) return undefined
-  return canEdit ? permissionMessage : 'You do not have permission to edit this workflow.'
+function editDialogTooltip(canEdit: boolean, permissions: VersionDefinitionPermissions): string | undefined {
+  if (!canEdit) return 'You do not have permission to edit this workflow.'
+  if (permissions.canAuthor) return undefined
+  if (permissions.isChecking || permissions.isError || !permissions.blockedStepTypes.length) {
+    return permissions.permissionMessage
+  }
+  const qualifier = stepTypeProjectQualifier(permissions.isProjectScoped)
+  return `You can’t save this version’s name or description because you don’t have permission to edit one or more steps${qualifier}.`
 }
 
 function buildEditDialogProps(options: {
@@ -110,7 +123,7 @@ function buildEditDialogProps(options: {
       editVersionDialog.close()
     },
     canEdit: canEditSelected,
-    editTooltip: editDialogTooltip(canEdit, canEditSelected, editPermissions.permissionMessage),
+    editTooltip: editDialogTooltip(canEdit, editPermissions),
     permissionCheckError: editPermissions.isError,
     onRetryPermissionCheck: editPermissions.retry,
     initialName: editVersionDialog.item?.name,

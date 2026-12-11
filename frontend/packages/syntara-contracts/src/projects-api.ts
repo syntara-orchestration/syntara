@@ -431,6 +431,11 @@ export interface components {
       instance?: string | null
       /** Blocked Step Types */
       blocked_step_types?: components['schemas']['BlockedStepType'][] | null
+      /**
+       * Is Project Scoped
+       * @default false
+       */
+      is_project_scoped?: boolean
     }
     /**
      * ProjectCreate

@@ -4,7 +4,8 @@ import { workflowClient } from '../../../client'
 import { useStepTypesQuery } from '../../../hooks/useStepTypesQuery'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
-import { extractNodeKindDenials, isNodeKindWriteDeniedError } from '../../../utils/nodeKindDenials'
+import { areStepTypeDenialsProjectScoped } from '../../../utils/nodeKindDenials'
+import { getStepTypeWriteDenialAlert } from '../../../utils/stepTypeWriteDenialAlert'
 import {
   STEP_TYPE_PERMISSIONS_LOADING_MESSAGE,
   STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP,
@@ -27,17 +28,6 @@ type UseForkWorkflowOptions = {
 const FORK_DENIED_TITLE = 'Cannot fork workflow'
 
 type PendingFork = BlockedFork & { kinds: string[] }
-
-function forkErrorAlert(err: unknown): { title: string; description: string } {
-  if (!isNodeKindWriteDeniedError(err)) return { title: 'Fork failed', description: getErrorMessage(err) }
-  const labels = extractNodeKindDenials(err).map(({ label }) => label)
-  return {
-    title: FORK_DENIED_TITLE,
-    description: labels.length
-      ? `You don't have permission to write these step types: ${labels.join(', ')}.`
-      : getErrorMessage(err),
-  }
-}
 
 /**
  * Fork a run's definition as a new workflow in its project.
@@ -73,7 +63,12 @@ export function useForkWorkflow({ workflowDefinition, workflowName, projectId }:
 
         return result?.id
       } catch (err: unknown) {
-        showError(forkErrorAlert(err))
+        showError(
+          getStepTypeWriteDenialAlert(err, FORK_DENIED_TITLE, 'run') ?? {
+            title: 'Fork failed',
+            description: getErrorMessage(err),
+          }
+        )
         return undefined
       }
     },
@@ -96,8 +91,8 @@ export function useForkWorkflow({ workflowDefinition, workflowName, projectId }:
       const kinds = blocked.map(({ kind }) => kind)
       setPendingFork({
         kinds,
-        labels: blocked.map(({ label }) => label),
         losesAllTriggers: forkLosesAllTriggers(workflowDefinition, kinds),
+        isProjectScoped: areStepTypeDenialsProjectScoped(blocked),
       })
       return undefined
     }

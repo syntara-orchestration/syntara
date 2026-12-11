@@ -1,4 +1,5 @@
 import type { BlockedStepType, NodeKind } from '../../hooks/useStepTypesQuery'
+import { areStepTypeDenialsProjectScoped, stepTypeWriteDeniedMessage } from '../../utils/nodeKindDenials'
 
 /** Minimal palette entry shape the gate needs — a registry step type or one of its subtypes. */
 export type GateablePaletteEntry = {
@@ -18,42 +19,12 @@ export type PaletteEntryGate = {
   restrictedCount: number
 }
 
-/**
- * Tooltip shown on a palette entry the caller may not add.
- *
- * The prototype sentence, naming the step type only: policy names and scopes
- * belong in audit events, never in caller-facing copy (AC-3.g, R11).
- */
-export function stepTypeBlockedTooltip(blockedBy: BlockedStepType): string {
-  return `You don't have permission to write ${blockedBy.label} steps.`
-}
-
-/**
- * Message shown when pasting or duplicating a blocked step type on the canvas
- * is refused. Same wording as the palette tooltip for the blocked kind.
- */
-export function stepTypeBlockedMessage(blockedBy: BlockedStepType): string {
-  return stepTypeBlockedTooltip(blockedBy)
-}
-
-/**
- * The same message for several blocked step types at once, so the caller sees
- * every type in one pass: "Script", "Script and Approval", "Script, Approval and Email".
- */
-export function stepTypesBlockedMessage(blocked: readonly BlockedStepType[]): string {
-  const labels = blocked.map(({ label }) => label)
-  const joined = labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}` : labels.join('')
-  return `You don't have permission to write ${joined} steps.`
-}
-
 /** Message shown when a canvas action is refused because the permissions are still loading. */
 export const STEP_TYPE_PERMISSIONS_LOADING_MESSAGE = 'Step type permissions are still loading. Try again in a moment.'
 
 /** Tooltip shown on every entry when the permissions endpoint is unavailable. */
 export const STEP_TYPE_PERMISSIONS_UNAVAILABLE_TOOLTIP =
   'Step type permissions could not be loaded. Ask an administrator to check the server.'
-
-const RESTRICTED_CATEGORY_TOOLTIP = 'You don’t have permission to write any step types in this category.'
 
 /**
  * Tooltip shown on every entry when no project is selected.
@@ -143,13 +114,20 @@ export function gatePaletteEntries<T extends GateablePaletteEntry>(
     if (!gate.isBlocked) return gatedEntry
 
     if (!isUnavailable && entry.subtypes?.length) {
-      return { ...gatedEntry, isRestrictedCategory: true, restrictionTooltip: RESTRICTED_CATEGORY_TOOLTIP }
+      const denials = entry.subtypes.map(({ id }) => nodeKindByKind.get(id)?.blocked_by)
+      return {
+        ...gatedEntry,
+        isRestrictedCategory: true,
+        restrictionTooltip: stepTypeWriteDeniedMessage(areStepTypeDenialsProjectScoped(denials)),
+      }
     }
 
     return {
       ...gatedEntry,
       isDisabled: true,
-      restrictionTooltip: gate.blockedBy ? stepTypeBlockedTooltip(gate.blockedBy) : unavailableTooltip,
+      restrictionTooltip: gate.blockedBy
+        ? stepTypeWriteDeniedMessage(gate.blockedBy.is_project_scoped === true)
+        : unavailableTooltip,
     }
   })
 }

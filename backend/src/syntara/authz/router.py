@@ -107,6 +107,11 @@ class CanIResponse(SQLModel):
     denied_by: str = Field(title=None, description="Name of the deny policy (empty if allowed)")
     denied_scope: str = Field(default="", title=None, description="Scope of the denying policy statement")
     denied_project: str = Field(default="", title=None, description="Project of the denying statement or missing grant")
+    is_project_scoped: bool | None = Field(
+        default=None,
+        title=None,
+        description="Whether every matching step-type write deny is scoped to the evaluated project.",
+    )
 
 
 class WhoCanRequest(BasePaginatedRequest):
@@ -797,6 +802,7 @@ async def _enforce_who_can_permission(
         "Evaluates the current user's effective policies to determine if a specific action is allowed on a resource."
     ),
     response_description="Authorization decision",
+    response_model_exclude_none=True,
 )
 async def can_i(
     body: CanIRequest,
@@ -819,6 +825,12 @@ async def can_i(
 
     """
     resource_project = await _resolve_project_input(db, body.resource_project)
+    check_step_type_scope = (
+        body.resource_type == "step_type"
+        and body.action == "write"
+        and bool(resource_project)
+        and not body.check_any_project
+    )
 
     result = await authorize(
         db,
@@ -832,6 +844,7 @@ async def can_i(
             resource_metadata=body.resource_metadata,
             resource_project=resource_project,
             check_any_project=body.check_any_project,
+            include_denying_statements=check_step_type_scope,
             user_labels=current_user.labels,
             user_metadata=current_user.authz_metadata,
         ),
@@ -858,6 +871,9 @@ async def can_i(
         denied_by=str(statement.get("policy_name", result.denied_by)),
         denied_scope=statement.get("scope", ""),
         denied_project=(statement.get("project") or "") if result.denied_by else resource_project,
+        is_project_scoped=(
+            result.is_project_scoped_denial(resource_project) if check_step_type_scope and not result.allowed else None
+        ),
     )
 
 

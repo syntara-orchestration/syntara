@@ -45,7 +45,7 @@ info:
     Available node types and their configuration schemas are defined in the
     [Node Type Catalog](./catalog/node_type_catalog.json). Individual node schemas
     (config and result) are in the `executors/`, `control-nodes/`, and `triggers/` directories.
-  version: 2.0.0
+  version: 2.1.0
   contact:
     name: Syntara Team
 servers:
@@ -130,7 +130,7 @@ paths:
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/WorkflowWriteForbiddenProblemDetail'
+                $ref: '#/components/schemas/WorkflowCreateForbiddenProblemDetail'
         '404':
           $ref: '../../base/shared-resources.openapi.yaml#/components/responses/NotFoundError'
         '409':
@@ -983,6 +983,10 @@ components:
               type: array
             - type: 'null'
           title: Blocked Step Types
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
       type: object
       required:
         - type
@@ -992,6 +996,89 @@ components:
         - retryable
       title: WorkflowWriteForbiddenProblemDetail
       description: Standard forbidden response with optional step-type denial details.
+      examples:
+        - code: RATE_LIMIT_EXCEEDED
+          detail: OpenRouter API rate limit exceeded. Please try again in a few moments.
+          instance: /invocations/550e8400-e29b-41d4-a716-446655440000
+          retryable: true
+          title: LLM Rate Limit Exceeded
+          type: https://api.example.com/errors/llm-error
+        - code: STREAM_TIMEOUT
+          detail: LLM streaming timed out after 30 seconds
+          instance: /invocations/550e8400-e29b-41d4-a716-446655440000
+          retryable: true
+          title: Streaming Timeout
+          type: https://api.example.com/errors/timeout-error
+
+    WorkflowCreateForbiddenProblemDetail:
+      properties:
+        type:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Type
+          description: URI reference identifying the problem type
+          examples:
+            - https://api.example.com/errors/llm-error
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Title
+          description: Short, human-readable summary of the problem
+          examples:
+            - LLM Service Unavailable
+        detail:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Detail
+          description: Human-readable explanation specific to this occurrence
+          examples:
+            - 'OpenRouter API returned error: rate limit exceeded. Please try again in a few moments.'
+        code:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Code
+          description: Machine-readable error code for programmatic handling
+          examples:
+            - RATE_LIMIT_EXCEEDED
+        retryable:
+          type: boolean
+          title: Retryable
+          description: Whether this error can be retried by creating a new invocation
+          examples:
+            - true
+        instance:
+          anyOf:
+            - type: string
+              maxLength: 2048
+            - type: 'null'
+          title: Instance
+          description: Optional URI reference identifying the specific occurrence
+          examples:
+            - /invocations/550e8400-e29b-41d4-a716-446655440000
+        blocked_step_types:
+          anyOf:
+            - items:
+                $ref: '#/components/schemas/BlockedStepType'
+              type: array
+            - type: 'null'
+          title: Blocked Step Types
+        is_project_scoped:
+          type: boolean
+          title: Is Project Scoped
+          default: false
+      type: object
+      required:
+        - type
+        - title
+        - detail
+        - code
+        - retryable
+      title: WorkflowCreateForbiddenProblemDetail
+      description: Forbidden response for workflow creation and import.
       examples:
         - code: RATE_LIMIT_EXCEEDED
           detail: OpenRouter API rate limit exceeded. Please try again in a few moments.

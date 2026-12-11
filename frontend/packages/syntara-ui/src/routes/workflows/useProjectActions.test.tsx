@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderHook, waitFor } from '@testing-library/react'
+import { render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { AlertMessage } from '../../providers/alerts/AlertContext'
+import { createTestRouter } from '../../test/createTestRouter'
 import { accessClient } from '../access/accessClient'
 import type { ProjectRead } from '../access/types'
 
@@ -52,7 +54,7 @@ function createWrapper() {
 
 describe('useProjectActions', () => {
   const mockShowSuccess = vi.fn()
-  const mockShowError = vi.fn()
+  const mockShowError = vi.fn<(alert: AlertMessage) => void>()
   const mockOnRefetch = vi.fn()
 
   beforeEach(() => {
@@ -159,12 +161,13 @@ describe('useProjectActions', () => {
       error: {
         code: 'NODE_KIND_WRITE_DENIED',
         title: 'Step types not allowed',
-        detail: "You can't delete project: Script (write denied).",
+        detail: "You can't delete project because of step-type permissions in this project: Script (write denied).",
+        is_project_scoped: true,
         blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
       },
       title: 'Cannot delete project "Test Project"',
       description:
-        "This project includes workflows with Script steps, but your assigned policies don't allow you to write them.",
+        "One or more workflows contain step types that your assigned policies don't allow you to edit in this project.",
     },
     {
       error: new Error('Request failed', {
@@ -181,8 +184,7 @@ describe('useProjectActions', () => {
         },
       }),
       title: 'Cannot delete project "Test Project"',
-      description:
-        "This project includes workflows with Script, Wait steps, but your assigned policies don't allow you to write them.",
+      description: "One or more workflows contain step types that your assigned policies don't allow you to edit.",
     },
     {
       error: new Error('Permission denied'),
@@ -195,16 +197,11 @@ describe('useProjectActions', () => {
       description: 'Failed to delete project "Test Project": Unrelated permission error',
     },
     {
-      error: { code: 'NODE_KIND_WRITE_DENIED', blocked_step_types: [null, { label: 42 }] },
-      title: 'Delete failed',
-      description: 'Failed to delete project "Test Project": An unexpected error occurred',
+      error: { cause: { code: 'NODE_KIND_WRITE_DENIED' } },
+      title: 'Cannot delete project "Test Project"',
+      description: "One or more workflows contain step types that your assigned policies don't allow you to edit.",
     },
-    {
-      error: { cause: { code: 'NODE_KIND_WRITE_DENIED', detail: 'Original denial detail' } },
-      title: 'Delete failed',
-      description: 'Failed to delete project "Test Project": Original denial detail',
-    },
-  ])('formats structured denials and preserves other errors: $description', ({ error, title, description }) => {
+  ])('formats structured denials and preserves other errors: $description', async ({ error, title, description }) => {
     vi.mocked(accessClient.useMutation).mockReturnValue({
       mutate: vi.fn((_params: unknown, callbacks?: { onError?: (error: unknown) => void }) => {
         callbacks?.onError?.(error)
@@ -224,7 +221,17 @@ describe('useProjectActions', () => {
 
     result.current.handleDeleteProject(mockProject())
 
-    expect(mockShowError).toHaveBeenCalledWith({ title, description })
+    if (title.startsWith('Cannot delete project')) {
+      expect(mockShowError.mock.lastCall?.[0].title).toBe(title)
+      const { container } = render(mockShowError.mock.lastCall?.[0].description, { wrapper: createTestRouter() })
+      expect(await screen.findByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+        'href',
+        '/my-profile/permissions'
+      )
+      expect(container).toHaveTextContent(`${description} Check your permissions.`)
+    } else {
+      expect(mockShowError).toHaveBeenCalledWith({ title, description })
+    }
     expect(mockShowSuccess).not.toHaveBeenCalled()
     expect(mockOnRefetch).not.toHaveBeenCalled()
   })
