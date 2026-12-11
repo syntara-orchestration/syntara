@@ -156,6 +156,7 @@ async def update_service_account(
     service_account = await service.update_service_account(
         service_account_id,
         project_id=request.project_id,
+        clear_project="project_id" in request.model_fields_set and request.project_id is None,
         name=request.name,
         description=request.description,
     )
