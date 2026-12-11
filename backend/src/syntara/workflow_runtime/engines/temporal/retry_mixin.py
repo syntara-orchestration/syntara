@@ -10,27 +10,30 @@ from typing import Any, cast
 from temporalio import workflow
 from temporalio.exceptions import ApplicationError
 
-from syntara.core.exceptions import SafeValueError
-from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
-from syntara.workflow_core.models import ActivityName, ConvergeStrategy, LoopState, NodeType
-from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
-from syntara.workflow_runtime.engines.temporal.constants import (
-    DEFAULT_ACTIVITY_TIMEOUT_SECONDS,
-    RESTORABLE_SOURCE_STATUSES,
-    is_converge_timeout_reason,
-)
-from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
-    approval_temporal_activity_id,
-    loop_body_temporal_activity_id,
-    loop_control_activity_id,
-    loop_index_chain,
-    loop_iteration_path,
-    retry_loop_record_activity_id,
-    strip_loop_iteration_suffixes,
-)
-from syntara.workflows.models.activity_execution import ActivityStatus
-from syntara.workflows.utils.loop_body_nodes import collect_loop_bodies
-from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
+# Passed through for the reason given in dynamic_workflow.py: a module the
+# sandbox reloads per run is never freed.
+with workflow.unsafe.imports_passed_through():
+    from syntara.core.exceptions import SafeValueError
+    from syntara.workflow_core.graph import ActivityNode, WorkflowGraph
+    from syntara.workflow_core.models import ActivityName, ConvergeStrategy, LoopState, NodeType
+    from syntara.workflow_core.utils.namespace_resolver import NamespaceResolver
+    from syntara.workflow_runtime.engines.temporal.constants import (
+        DEFAULT_ACTIVITY_TIMEOUT_SECONDS,
+        RESTORABLE_SOURCE_STATUSES,
+        is_converge_timeout_reason,
+    )
+    from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import (
+        approval_temporal_activity_id,
+        loop_body_temporal_activity_id,
+        loop_control_activity_id,
+        loop_index_chain,
+        loop_iteration_path,
+        retry_loop_record_activity_id,
+        strip_loop_iteration_suffixes,
+    )
+    from syntara.workflows.models.activity_execution import ActivityStatus
+    from syntara.workflows.utils.loop_body_nodes import collect_loop_bodies
+    from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
 
 #: Node types a retry executes rather than restores from the source run.
 #:
