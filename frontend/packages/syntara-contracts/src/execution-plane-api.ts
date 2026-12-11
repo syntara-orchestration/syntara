@@ -415,12 +415,12 @@ export interface components {
       /**
        * Id
        * Format: uuid
-       * @description Primary key of this EP work item, equal to work.execute.payload.work_item_id supplied at creation. Use it to read or cancel this item and correlate completion or credential callbacks. Syntara uses ActivityExecution.id; runtime_context.execution_id identifies its containing execution.
+       * @description Primary key of this EP work item, equal to work.execute.payload.work_item_id supplied at creation. Use it to read or cancel this item and correlate completion or credential callbacks. Syntara normally uses ActivityExecution.id directly and runtime_context to correlate loop iterations; runtime_context.execution_id identifies the containing execution.
        */
       id: string
       /**
        * Runtime Context
-       * @description Optional caller-defined JSON object, defaulting to {}. Stored once, unencrypted, on the work item and passed to the plugin as context.runtime_context; also returned in work-item reads, completion notifications, and workload credential-resolution commands. Do not include secrets. Syntara supplies project_id (Project.id), workflow_id (Workflow.id), execution_id (the containing Execution.id), and temporal_activity_id (the full Temporal activity identity, including any loop-iteration suffix); EP does not require these keys. These values do not authorize access, select placement, identify the work item, or control its lifecycle. List filters runtime_context[key]=value match exact JSON strings at literal top-level keys; an empty value checks key existence and multiple keys use AND.
+       * @description Optional caller-defined JSON object, defaulting to {}. Stored once, unencrypted, on the work item and passed to the plugin as context.runtime_context; also returned in work-item reads, completion notifications, workload credential-resolution commands, and partial-result callbacks. Do not include secrets. Syntara supplies project_id (Project.id), workflow_id (Workflow.id), execution_id (the containing Execution.id), and temporal_activity_id (the full Temporal activity identity, including any loop-iteration suffix). Syntara uses execution_id and temporal_activity_id to correlate activity callbacks, including loop iterations. EP does not require these keys. These values do not authorize access, select placement, identify the work item, or control its lifecycle. List filters runtime_context[key]=value match exact JSON strings at literal top-level keys; an empty value checks key existence and multiple keys use AND.
        */
       runtime_context?: {
         [key: string]: unknown

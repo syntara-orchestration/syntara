@@ -7,10 +7,12 @@ Two layers of scrubbing:
 """
 
 import json
+import re
 from collections.abc import Collection
 from typing import Any
 
 REDACTED = "[REDACTED]"
+_TEMPLATE_FIELD_PATTERN = re.compile(r"{{\s*([A-Za-z_][A-Za-z0-9_]*)\s*}}")
 
 MIN_SECRET_LENGTH = 4
 
@@ -28,14 +30,22 @@ _INTERNAL_CREDENTIAL_KEYS = frozenset(
 def _build_credential_keys() -> frozenset[str]:
     """Derive scrub keys from GA credential type injector definitions.
 
-    Automatically covers all injector extra_vars keys from preseed types,
-    so new credential types don't need manual additions here.
+    Only injector outputs backed by secret inputs are scrubbed by key name.
+    This avoids redacting ordinary workflow fields such as ``username`` or
+    ``auth_type`` merely because a credential type also uses those names.
     """
     from syntara.credentials.lib.preseed import GA_CREDENTIAL_TYPES  # noqa: PLC0415
 
     keys: set[str] = set(_INTERNAL_CREDENTIAL_KEYS)
     for type_def in GA_CREDENTIAL_TYPES:
-        keys.update(type_def["injectors"].get("extra_vars", {}).keys())
+        secret_inputs = {
+            field["id"]
+            for field in type_def["inputs"].get("fields", [])
+            if field.get("secret") is True and isinstance(field.get("id"), str)
+        }
+        for output_key, value in type_def["injectors"].get("extra_vars", {}).items():
+            if isinstance(value, str) and secret_inputs.intersection(_TEMPLATE_FIELD_PATTERN.findall(value)):
+                keys.add(output_key)
     return frozenset(keys)
 
 

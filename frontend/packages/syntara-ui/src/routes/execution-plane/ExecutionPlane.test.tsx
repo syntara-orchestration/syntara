@@ -147,7 +147,6 @@ describe('ExecutionPlane', () => {
     render(<ExecutionPlane />, { wrapper })
 
     await user.click(await screen.findByRole('button', { name: 'Actions for Staging OpenShift' }))
-
     expect(screen.getByRole('menuitem', { name: /Edit execution target/i })).toHaveAttribute(
       'href',
       '/execution-plane/et-002/edit'

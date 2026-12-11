@@ -49,7 +49,9 @@ async function openExecutionDetail(app: Page, executionId: string): Promise<void
 
 /** Open the retry actions dropdown. */
 async function openRetryActionsMenu(app: Page): Promise<void> {
-  await app.getByRole('button', { name: 'Retry' }).click()
+  // Prefer the split-menu test id over getByRole('button', { name: 'Retry' }),
+  // which also matches the plain "Retry run" full-rerun button.
+  await app.getByTestId('retry-run-menu-toggle').click()
   // Execution permission checks resolve asynchronously; avoid clicking the
   // menu item while it is still aria-disabled during the check.
   await expect(app.getByTestId('retry-from-failure-button')).toBeEnabled()
@@ -173,7 +175,9 @@ test.describe('Retry from failure', { tag: '@local-only' }, () => {
         Number.parseFloat(window.getComputedStyle(element).borderTopWidth)
       )
       expect(retryPlanCardBorderWidth).toBe(1)
-      await expect(app.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+      await expect(
+        app.getByRole('navigation', { name: 'Run details views' }).getByRole('link', { name: 'Details' })
+      ).toHaveAttribute('aria-current', 'page')
       await expect(panel.getByRole('button', { name: 'Retry 2 steps' })).toBeVisible()
       await expect(app.getByRole('button', { name: 'Copy to editor' })).toBeVisible()
       await expect(app.getByRole('button', { name: 'Back to editor' })).toBeVisible()
@@ -251,7 +255,7 @@ test.describe('Retry from failure', { tag: '@local-only' }, () => {
       await stubWorkflowEditPermission(app, true)
       await app.setViewportSize({ width: 1600, height: 1000 })
       await openExecutionDetail(app, FAILED_EXECUTION_ID)
-      await app.getByRole('tab', { name: 'Details' }).click()
+      await app.getByRole('navigation', { name: 'Run details views' }).getByRole('link', { name: 'Details' }).click()
 
       // Give the code editor the same vertical space shown in the retry prototype.
       const detailsPanelSplitter = app.getByRole('separator', { name: 'Resize canvas and details panel' })
@@ -260,11 +264,16 @@ test.describe('Retry from failure', { tag: '@local-only' }, () => {
       }
       await expect(detailsPanelSplitter).toHaveAttribute('aria-valuenow', '88')
 
-      await app.getByRole('row', { name: /Second Step/ }).click()
+      await app
+        .getByRole('list', { name: 'Activity list' })
+        .getByRole('listitem', { name: /Second Step/ })
+        .click()
       await openRetryActionsMenu(app)
       await app.getByTestId('retry-from-failure-button').click()
 
-      await expect(app.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+      await expect(
+        app.getByRole('navigation', { name: 'Run details views' }).getByRole('link', { name: 'Details' })
+      ).toHaveAttribute('aria-current', 'page')
       // The run header and selected step details each show their elapsed time.
       await expect(app.getByText(/^Elapsed time:/)).toHaveCount(2)
       await expect(app.getByText(/"language": "bash"/, { exact: false })).toBeVisible()
@@ -401,7 +410,9 @@ test.describe('Retry from failure', { tag: '@local-only' }, () => {
 
       const panel = app.getByRole('complementary', { name: 'Retry run from failure review' })
       await expect(panel).toBeVisible()
-      await expect(app.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+      await expect(
+        app.getByRole('navigation', { name: 'Run details views' }).getByRole('link', { name: 'Details' })
+      ).toHaveAttribute('aria-current', 'page')
       await expect(app.getByText('Workflow edit permission is required to override retry inputs.')).toBeVisible()
       await expect(app.getByRole('button', { name: 'Edit parameters for retry' })).toHaveCount(0)
       await panel.getByTestId('retry-from-failure-confirm').click()

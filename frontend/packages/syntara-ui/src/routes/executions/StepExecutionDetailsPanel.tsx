@@ -25,7 +25,6 @@ import { useMemo, useState, type ComponentType } from 'react'
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynErrorState } from '../../components/states/SynErrorState'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
-import { useElapsedTime } from '../../hooks/useElapsedTime'
 import { extractAAPJobUrl, isAAPNodeType } from '../../utils/aapJobUrl'
 import { capitalize } from '../../utils/capitalize'
 import { formatElapsedTime } from '../../utils/dateUtils'
@@ -322,20 +321,23 @@ export function StepExecutionDetailsPanel({
   const approvalAudit = useMemo(() => extractApprovalAudit(outputData), [outputData])
   const usedTools = useMemo(() => extractUsedTools(outputData), [outputData])
 
-  const stepStarted = stepState?.startedAt ?? null
-  const stepCompleted = stepState?.completedAt ?? null
-  const stepIsRunning = stepState?.status === 'running'
+  const startedAt = stepState?.startedAt ?? null
+  const completedAt = stepState?.completedAt ?? null
+  const startedAtMs = startedAt ? Date.parse(startedAt) : Number.NaN
+  const completedAtMs = completedAt ? Date.parse(completedAt) : Number.NaN
+  const stepElapsedLabel =
+    Number.isFinite(startedAtMs) && Number.isFinite(completedAtMs)
+      ? formatElapsedTime(Math.max(0, completedAtMs - startedAtMs))
+      : undefined
   const stepIsFailed = stepState?.status === 'failed'
-  const { elapsedMs } = useElapsedTime(stepStarted, stepCompleted, stepIsRunning)
-  const stepElapsedLabel = elapsedMs === undefined ? undefined : formatElapsedTime(elapsedMs)
   const retryMarkers = getRetryActivityMarkers(stepState, replayBaselineAt, stepType)
 
   return (
     <Stack className={styles.contentContainer}>
       <StepDetailsHeader
         stepName={stepName}
-        stepStarted={stepStarted}
-        stepCompleted={stepCompleted}
+        stepStarted={startedAt}
+        stepCompleted={completedAt}
         stepElapsedLabel={stepElapsedLabel}
         status={stepState?.status}
         nodeType={stepType}
