@@ -91,14 +91,16 @@ vi.mock('./useBuilderVersionHistory', () => ({
 
 let mockBlockedStepTypes: { kind: string; label: string }[] = []
 let mockIsProjectScoped = false
+let mockIsChecking = false
+let mockIsError = false
 vi.mock('../../workflows/useStepTypePermissions', () => ({
   getStepTypesFromDefinition: () => [],
   useStepTypePermissions: () => ({
     canAuthor: mockBlockedStepTypes.length === 0,
     blockedStepTypes: mockBlockedStepTypes,
     isProjectScoped: mockIsProjectScoped,
-    isChecking: false,
-    isError: false,
+    isChecking: mockIsChecking,
+    isError: mockIsError,
     retry: vi.fn().mockResolvedValue(undefined),
   }),
 }))
@@ -132,6 +134,8 @@ describe('useBuilderVersionPanel', () => {
   beforeEach(() => {
     mockBlockedStepTypes = []
     mockIsProjectScoped = false
+    mockIsChecking = false
+    mockIsError = false
     vi.clearAllMocks()
     mockIsDirty = false
     mockIsViewingVersion = false
@@ -336,6 +340,54 @@ describe('useBuilderVersionPanel', () => {
     })
 
     expect(result.current.versionSidePanel.publishDialog.isOpen).toBe(true)
+  })
+
+  it.each([true, false])('uses a concise publish tooltip with project scope %s', (isProjectScoped) => {
+    mockBlockedStepTypes = [
+      { kind: 'script', label: 'Script' },
+      { kind: 'http_request', label: 'HTTP Request' },
+    ]
+    mockIsProjectScoped = isProjectScoped
+    const { result } = renderHook(() => useBuilderVersionPanel(createParams()))
+
+    act(() => result.current.versionSidePanel.onPublishVersion(2))
+
+    const qualifier = isProjectScoped ? ' in this project' : ''
+    expect(result.current.versionSidePanel.publishDialog.editTooltip).toBe(
+      `Your assigned policies don't allow you to edit one or more steps${qualifier}.`
+    )
+  })
+
+  it.each([
+    {
+      status: 'checking',
+      isChecking: true,
+      isError: false,
+      tooltip: 'Checking the selected version step types.',
+    },
+    {
+      status: 'error',
+      isChecking: false,
+      isError: true,
+      tooltip: 'Unable to check the selected version step types. Retry the permission check.',
+    },
+  ])('keeps the permission-check $status tooltip', ({ isChecking, isError, tooltip }) => {
+    mockBlockedStepTypes = [{ kind: 'script', label: 'Script' }]
+    mockIsChecking = isChecking
+    mockIsError = isError
+    const { result } = renderHook(() => useBuilderVersionPanel(createParams()))
+
+    act(() => result.current.versionSidePanel.onPublishVersion(2))
+
+    expect(result.current.versionSidePanel.publishDialog.editTooltip).toBe(tooltip)
+  })
+
+  it('keeps the workflow-level publish permission tooltip', () => {
+    const { result } = renderHook(() => useBuilderVersionPanel(createParams({ canEdit: false })))
+
+    expect(result.current.versionSidePanel.publishDialog.editTooltip).toBe(
+      'You do not have permission to publish this workflow.'
+    )
   })
 
   it('onEditVersion opens edit dialog with version data', () => {
