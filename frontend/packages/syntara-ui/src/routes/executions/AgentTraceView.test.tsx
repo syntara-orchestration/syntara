@@ -186,7 +186,12 @@ describe('AgentTraceView', () => {
     })
 
     const { container } = render(<AgentTraceView agentTrace={trace} />)
-    await waitFor(() => expect(screen.getByRole('code')).toHaveTextContent('"incident_id": "INC-4520"'))
+    await waitFor(() => {
+      const code = screen.getByRole('code')
+      expect(code).toHaveTextContent('"incident_id": "INC-4520"')
+      // Wait for lazy Shiki highlighting before axe runs and the component unmounts.
+      expect(code.querySelector('mark[style*="color"]')).toBeInTheDocument()
+    })
     const results = await axe(container)
     expect(results).toHaveNoViolations()
   })
