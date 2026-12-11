@@ -62,7 +62,7 @@ _ensure-env:
 # --- Code quality ---
 
 check-agent-skill-links: ## Verify Claude skills link to canonical .agents skills
-	@python3 .github/scripts/check-agent-skill-links.py
+	@cd .github/scripts && npm run check:agent-skill-links
 
 format: ## Format both codebases
 	$(MAKE) -C backend format
