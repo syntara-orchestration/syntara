@@ -121,6 +121,32 @@ def _build_condition_approval_rejoin_graph() -> WorkflowGraph:
     return WorkflowGraph(backend)
 
 
+def _build_mutual_defer_graph() -> WorkflowGraph:
+    """Build: trigger -> (cond_a, cond_b) -> shared false-port join -> converge.
+
+    Both conditions route "true" away from the shared join node on their
+    respective "false" ports, so shared is unreachable once both complete.
+    """
+    backend = InMemoryGraphBackend()
+    backend.add_node("trigger", {"id": "trigger", "type": "manual_trigger", "parameters": {}})
+    backend.add_node("cond_a", {"id": "cond_a", "type": "condition", "parameters": {"expr": "true"}})
+    backend.add_node("cond_b", {"id": "cond_b", "type": "condition", "parameters": {"expr": "true"}})
+    backend.add_node("a_taken", {"id": "a_taken", "type": "script", "parameters": {}})
+    backend.add_node("b_taken", {"id": "b_taken", "type": "script", "parameters": {}})
+    backend.add_node("shared", {"id": "shared", "type": "script", "parameters": {}})
+    backend.add_node("conv", {"id": "conv", "type": "converge", "parameters": {"strategy": "all"}})
+    backend.add_edge("trigger", "cond_a", None)
+    backend.add_edge("trigger", "cond_b", None)
+    backend.add_edge("cond_a", "a_taken", {"from_port": "true"})
+    backend.add_edge("cond_a", "shared", {"from_port": "false"})
+    backend.add_edge("cond_b", "b_taken", {"from_port": "true"})
+    backend.add_edge("cond_b", "shared", {"from_port": "false"})
+    backend.add_edge("a_taken", "conv", None)
+    backend.add_edge("b_taken", "conv", None)
+    backend.add_edge("shared", "conv", None)
+    return WorkflowGraph(backend)
+
+
 def _build_linear_graph() -> WorkflowGraph:
     """Build: trigger -> node_a -> node_b (linear chain)."""
     backend = InMemoryGraphBackend()
@@ -274,6 +300,23 @@ class TestSkipPropagation:
         _run_schedule_successors(wf, "approval", graph, pending)
 
         assert "shared" in pending, "approved branch must still reach the shared downstream node"
+
+    def test_unreachable_join_marked_skipped_when_both_conditions_defer(self) -> None:
+        """Unreachable join must be skipped when two conditions both route away from it."""
+        wf = _make_workflow()
+        graph = _build_mutual_defer_graph()
+        wf.resolver.set_namespace("trigger", {})
+        pending: dict[str, asyncio.Task[Any]] = {}
+
+        wf.resolver.set_namespace("cond_a", {"result": True})
+        wf.node_control_data["cond_a"] = {"next_port": "true"}
+        _run_schedule_successors(wf, "cond_a", graph, pending)
+
+        wf.resolver.set_namespace("cond_b", {"result": True})
+        wf.node_control_data["cond_b"] = {"next_port": "true"}
+        _run_schedule_successors(wf, "cond_b", graph, pending)
+
+        assert "shared" in wf.skipped_nodes
 
 
 # ---------------------------------------------------------------------------

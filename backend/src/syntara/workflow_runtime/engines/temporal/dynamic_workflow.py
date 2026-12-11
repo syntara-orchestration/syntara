@@ -1003,9 +1003,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 other_preds = [
                     pred_id for pred_id in graph.get_predecessors(skipped_successor) if pred_id != condition_node_id
                 ]
-                if other_preds and not all(
-                    pred_id in self.skipped_nodes or pred_id in self.failed_nodes for pred_id in other_preds
-                ):
+                if other_preds and not self._all_predecessors_terminal(other_preds):
                     continue
                 self.skipped_nodes.add(skipped_successor)
                 workflow.logger.info(f"Node {skipped_successor} marked as skipped (on non-taken port '{edge_port}')")
