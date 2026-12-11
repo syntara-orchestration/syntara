@@ -181,6 +181,22 @@ describe('ExecutionsTableBody - Waiting For Input Badge', () => {
     ])
 
     expect(screen.getByText('Waiting for input')).toBeInTheDocument()
+    expect(screen.queryByText('Paused')).not.toBeInTheDocument()
+  })
+
+  it('shows Paused status when paused without pending input', () => {
+    renderTable([
+      {
+        id: 'exec-5',
+        workflow_id: 'wf-1',
+        status: 'paused',
+        input_pending: false,
+        completed_at: null,
+        project_id: 'project-1',
+      },
+    ])
+
+    expect(screen.getByText('Paused')).toBeInTheDocument()
   })
 
   it('does not show "Waiting for input" badge when input_pending is false', () => {

@@ -1,6 +1,7 @@
 import { Content, ContentVariants, Flex, FlexItem, Truncate } from '@patternfly/react-core'
 import { RhUiBanIcon, RhUiRedoIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Tr } from '@patternfly/react-table'
+import { ExecutionStatusEnum } from '@syntara/contracts'
 import type { ExecutionsAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -157,6 +158,8 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
   const retryable = isExecutionRetryable(execution.status, execution.mode)
   const cancellable = isExecutionCancellable(execution.status)
   const hasActions = retryable || cancellable
+  // The "Waiting for input" badge already explains a paused run, so skip the redundant "Paused" label
+  const hideStatusLabel = execution.status === ExecutionStatusEnum.PAUSED && execution.input_pending
 
   return (
     <Tr>
@@ -176,7 +179,7 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
       </Td>
       <Td dataLabel="Status">
         <Flex gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsCenter' }}>
-          {execution.status && (
+          {execution.status && !hideStatusLabel && (
             <FlexItem>
               <StatusLabel status={execution.status} />
             </FlexItem>
