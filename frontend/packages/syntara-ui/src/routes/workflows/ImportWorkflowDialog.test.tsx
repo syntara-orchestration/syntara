@@ -165,6 +165,44 @@ describe('ImportWorkflowDialog', () => {
     expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('Imported workflow')
   })
 
+  it('updates the workflow name when the uploaded file is replaced', async () => {
+    const user = userEvent.setup()
+    const firstDefinition = {
+      schema_version: '2.0.0',
+      name: 'First imported workflow',
+      triggers: [{ id: 't1', type: 'webhook' }],
+      nodes: [{ id: 'n1', type: 'action' }],
+      edges: [{ from: 't1', to: 'n1' }],
+    }
+    const secondDefinition = {
+      schema_version: '2.0.0',
+      name: 'Second imported workflow',
+      triggers: [{ id: 't2', type: 'webhook' }],
+      nodes: [{ id: 'n2', type: 'action' }],
+      edges: [{ from: 't2', to: 'n2' }],
+    }
+
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    await user.upload(
+      getFileUploadInput(),
+      new File([JSON.stringify(firstDefinition)], 'first-workflow.json', { type: 'application/json' })
+    )
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('First imported workflow')
+    })
+
+    await user.upload(
+      getFileUploadInput(),
+      new File([JSON.stringify(secondDefinition)], 'second-workflow.json', { type: 'application/json' })
+    )
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Workflow name/i)).toHaveValue('Second imported workflow')
+    })
+  })
+
   it('does not overwrite a manually entered workflow name when a file is uploaded', async () => {
     const user = userEvent.setup()
     const customName = 'My custom workflow name'
