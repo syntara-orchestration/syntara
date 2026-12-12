@@ -105,14 +105,6 @@ export default {
     }
 
     /**
-     * Check whether a JSX child node carries text content -- either literal
-     * text or dynamic expressions that likely resolve to text.
-     */
-    function isTextBearing(child) {
-      return hasLiteralText(child) || hasDynamicContent(child)
-    }
-
-    /**
      * Check whether a JSX child is a nested JSX element.
      */
     function isJSXElement(child) {
