@@ -53657,7 +53657,7 @@
               }
             ],
             "title": "Credential Id",
-            "description": "Syntara credential UUID for LLM provider authentication. Optional on API payloads for backward compatibility; publish validation requires a non-empty value via the agentic executor JSON Schema (executors/agentic.schema.json)."
+            "description": "Syntara credential UUID for LLM provider authentication"
           },
           "credential_bindings": {
             "type": "array",
@@ -53739,7 +53739,7 @@
           "prompt"
         ],
         "title": "AgenticExecutorParameters",
-        "description": "Parameters for agentic executor.\n\nOpenAPI types credential_id as optional so existing clients and draft saves remain valid.\nWorkflow publish validation enforces credential_id through executors/agentic.schema.json."
+        "description": "Parameters for agentic executor."
       },
       "IntegrationConnectionConfig": {
         "properties": {
