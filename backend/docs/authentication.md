@@ -533,7 +533,15 @@ If an existing deployment still has `email=NULL` on the builtin admin, the next 
 
 If the password file is not configured or missing, the application still starts but logs a warning — the admin user will be created without a password (unable to log in locally).
 
+On every startup, if the bootstrap `admin` user already exists, seeding stores an Argon2id marker of the mounted password file in the user's `preferences` (key `bootstrap_admin_secret_fingerprint`). The password is rewritten from the secret **only** when that marker no longer verifies against the current file contents (for example a redeploy mounted a new K8s secret), the mounted secret passes complexity validation, and the secret is not a previously recorded deployment value (rollback protection via `bootstrap_admin_secret_markers_history`). When the marker still matches the mounted secret, CLI/API password changes are left intact. Rows created before marker tracking have no stored value: seeding records one when the stored admin `password_hash` already verifies against the mounted secret, and otherwise leaves a valid Argon2 password unchanged so pre-upgrade operator changes are not reverted — use `tools/set_admin_password.py` or `automation-orchestrator-admin reset-password` with the current secret to realign manually. When `password_hash` is `NULL` (admin created before a password file was mounted) or not a usable Argon2 digest, the next seed run with a readable mounted secret installs that password and persists the marker. Legacy HMAC markers from earlier releases are upgraded to Argon2id on the next matching seed run. A resync revokes sessions, increments `token_version`, and emits a `password_reset` audit event (handlers are registered in the seed CLI the same way as the API lifespan), matching `automation-orchestrator-admin reset-password`. The seed CLI validates `APP_SECRET_ENCRYPTION_KEY` at startup like the API (not required for `python -m syntara.seed --list`).
+
+> **Trust boundary**: API guards restrict built-in admin **password** changes to the admin itself (see Built-in Admin Protection below), but **seed resync** is a separate path when `APP_BOOTSTRAP_ADMIN_AUTO_RESYNC` is true (default): anyone who can change the contents of `APP_ADMIN_PASSWORD_PATH` (write to the mounted secret, or patch/update the Kubernetes `Secret` that backs the mount) can install a **new** credential on the next seed run that includes `authz` in the explicit seeder set (or a full seed) when the deployment fingerprint no longer matches, which revokes all admin refresh sessions. Partial runs such as `--only builtin_workflows` still execute the `authz` dependency for baseline groups and assignments but do not perform that password rewrite. Set `APP_BOOTSTRAP_ADMIN_AUTO_RESYNC=false` for installs that realign only via `automation-orchestrator-admin reset-password`. Rollback detection only suppresses **previously seen** secret values, not arbitrary new ones. Deployment fingerprints are keyed HMAC digests stored in `preferences`, not additional Argon2 login hashes; a bounded history list retains prior fingerprints for rollback detection only. Treat the password file mount as **read-only** at runtime and limit secret RBAC to principals that need **get** (not update/patch). Seeding follows symlinks only when the resolved regular file stays inside the mount directory (Kubernetes ``..data`` layout); symlinks that escape the mount are rejected.
+
+> **Follow-up (deploy pipeline)**: A dedicated post-deploy seeder or init Job (see internal Tier B proposal) can narrow password sync to explicit rollout steps instead of any `authz` seed invocation.
+
 > **Recommended**: Run `make secrets-generate` before first startup to create the password file.
+
+> **Upgrading after a stale bootstrap password:** If an install already has a bootstrap `admin` row with a valid Argon2 `password_hash` but no deployment marker (typical when a failed deployment ran before marker tracking), seeding on upgrade will not overwrite that hash automatically so operator-changed passwords are preserved. Before logging in with the current mounted secret, realign once: `cat /run/secrets/admin-password | automation-orchestrator-admin reset-password --username admin --password-stdin`, or pipe the same secret through `tools/set_admin_password.py`.
 
 ### Built-in Admin Protection
 
@@ -543,7 +551,8 @@ The built-in admin user (identified by `is_builtin=True`) has special protection
 |--------|--------------|-------|
 | **Modify username / first_name / last_name** | Nobody | `AdminModifyError` (403) |
 | **Modify email** | Only the admin itself | `AdminModifyError` (403) for non-self |
-| **Change password** | Only the admin itself | `AdminModifyError` (403) for non-self |
+| **Change password (API / UI)** | Only the admin itself | `AdminModifyError` (403) for non-self |
+| **Change password (deployment secret)** | Holder of write access to `APP_ADMIN_PASSWORD_PATH` | Not an API action — new secret values can be applied on seed resync (see trust boundary above) |
 | **Disable** (`is_enabled=false`) | Only the admin itself, and only when at least one other enabled user exists in the admins group | `AdminModifyError` (403) for non-self; `AdminDisableNoOtherAdminsError` (403) if no other enabled admins |
 | **Re-enable** (`is_enabled=true`) | Any admin user | Always allowed |
 | **Delete** | Nobody | `AdminDeleteError` (403) |
@@ -608,7 +617,7 @@ If `APP_ADMIN_PASSWORD` is not set, `generate_secrets.sh` creates a random 24-by
 cat .secrets/admin-password
 ```
 
-> **Important**: The admin password is hashed on first creation. If the database already has an `admin` user with a password set, the seed will not overwrite it. To change the password, use the `PATCH /users/{id}` endpoint or reset the database.
+> **Important**: The admin password is hashed on first creation. For an existing `admin` user, seeding does not overwrite the live password unless the mounted secret file changes to a **new** value (see Bootstrap Admin User above). Operator-initiated changes use `PATCH /users/{id}` (self) or `automation-orchestrator-admin reset-password`.
 
 ## Identity Providers (OIDC)
 

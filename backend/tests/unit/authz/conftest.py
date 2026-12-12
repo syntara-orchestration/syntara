@@ -4,9 +4,12 @@ Provides helpers to evaluate the authz.rego policy via regopy without any
 database or API dependencies.
 """
 
+from collections.abc import Generator
 from typing import Any
+from unittest.mock import patch
 
 import pytest
+from pydantic import SecretStr
 
 from syntara.authz.evaluator import evaluate_policy_input
 
@@ -113,3 +116,16 @@ def policies_for_role(role_name: str) -> list[dict[str, Any]]:
         for stmt in resolve_builtin_policy_statements(policy_name):
             result.append({**stmt, "name": policy_name})
     return result
+
+
+_BOOTSTRAP_TEST_ENCRYPTION_KEY = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+
+
+@pytest.fixture(autouse=True)
+def _bootstrap_secret_fingerprint_encryption_key() -> Generator[None]:
+    """Legacy HMAC marker upgrades require APP_SECRET_ENCRYPTION_KEY in unit tests."""
+    with patch(
+        "syntara.core.config.base.get_encryption_key",
+        return_value=SecretStr(_BOOTSTRAP_TEST_ENCRYPTION_KEY),
+    ):
+        yield

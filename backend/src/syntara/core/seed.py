@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 
-from syntara.core.seed_context import strict_mode_context_var
+from syntara.core.seed_context import explicit_seeders_context_var, strict_mode_context_var
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -153,7 +153,8 @@ async def run_seeders(
 
     logger.info("seed.run.start", seeders=[s.name for s in ordered], strict=strict)
 
-    token = strict_mode_context_var.set(strict)
+    strict_token = strict_mode_context_var.set(strict)
+    explicit_token = explicit_seeders_context_var.set(frozenset(only) if only else None)
     try:
         for seeder in ordered:
             logger.info("seed.run.seeder", name=seeder.name)
@@ -161,7 +162,8 @@ async def run_seeders(
                 await seeder.func(session)
             logger.info("seed.run.seeder.done", name=seeder.name)
     finally:
-        strict_mode_context_var.reset(token)
+        explicit_seeders_context_var.reset(explicit_token)
+        strict_mode_context_var.reset(strict_token)
 
     logger.info("seed.run.complete", count=len(ordered))
 

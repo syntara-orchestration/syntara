@@ -10,7 +10,7 @@ import pytest
 
 from syntara.core import seed as seed_module
 from syntara.core.seed import SeederRegistration, run_seeders
-from syntara.core.seed_context import strict_mode_context_var
+from syntara.core.seed_context import explicit_seeders_context_var, strict_mode_context_var
 from syntara.seed.__main__ import _build_parser, _main, main
 from syntara.workflows.exceptions import ScheduledTriggerSyncError
 
@@ -26,6 +26,24 @@ def _session_factory() -> object:
         yield MagicMock()
 
     return _factory
+
+
+class TestRunSeedersExplicitSeedersContext:
+    """``run_seeders(only=...)`` exposes explicit seeder names to domain seeders."""
+
+    @pytest.mark.asyncio
+    async def test_explicit_seeders_visible_and_reset_after(self) -> None:
+        seen: list[frozenset[str] | None] = []
+
+        async def probe(_session: AsyncSession) -> None:
+            seen.append(explicit_seeders_context_var.get())
+
+        registration = SeederRegistration(name="probe", func=probe, description="probe")
+        with patch.object(seed_module, "_SEEDERS", [registration]):
+            await run_seeders(_session_factory(), only=["probe"])
+
+        assert seen == [frozenset({"probe"})]
+        assert explicit_seeders_context_var.get() is None
 
 
 class TestRunSeedersStrict:
@@ -178,6 +196,40 @@ class TestSeedCliExitCode:
                 main()
 
         mock_stop.assert_awaited_once()
+
+
+class TestSeedCliAuditRegistration:
+    """Seed CLI registers audit handlers so security events persist during seeding."""
+
+    @pytest.mark.asyncio
+    async def test_main_registers_audit_handlers_after_startup(self) -> None:
+        with (
+            patch("syntara.seed.__main__.start_audit_subsystems") as mock_start,
+            patch("syntara.core.config.base.validate_encryption_key_at_startup") as mock_validate_key,
+            patch(
+                "syntara.audit.registration.discover_and_register_all_handlers",
+            ) as mock_register,
+            patch("syntara.seed.__main__.stop_audit_subsystems", new_callable=AsyncMock),
+            patch.object(seed_module, "run_seeders", new_callable=AsyncMock),
+        ):
+            await _main(_build_parser().parse_args([]))
+
+        mock_start.assert_called_once()
+        mock_validate_key.assert_called_once()
+        mock_register.assert_called_once()
+
+    def test_list_seeders_skips_encryption_key_validation(self) -> None:
+        with (
+            patch("syntara.seed.__main__.start_audit_subsystems") as mock_start,
+            patch("syntara.core.config.base.validate_encryption_key_at_startup") as mock_validate_key,
+            patch("syntara.seed.__main__._print_registered_seeders") as mock_print,
+            patch("sys.argv", ["syntara.seed", "--list"]),
+        ):
+            main()
+
+        mock_print.assert_called_once()
+        mock_start.assert_not_called()
+        mock_validate_key.assert_not_called()
 
 
 class TestSeedCliLifecycleFailures:

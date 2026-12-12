@@ -6,7 +6,12 @@ only creates groups, the default project, the admin user, and role
 assignments (which reference roles by name).
 """
 
+import hashlib
+import hmac
+import os
+import stat
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
 
 import structlog
@@ -20,6 +25,10 @@ from syntara.authz.models.project import Project
 from syntara.core.config.base import get_settings
 from syntara.core.models import User
 from syntara.core.models.group import Group, user_groups
+from syntara.core.seed_context import explicit_seeders_context_var
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -27,6 +36,14 @@ BOOTSTRAP_ADMIN_USERNAME = "admin"
 BOOTSTRAP_ADMIN_FIRST_NAME = "Administrator"
 # Placeholder only — operators should change this after install (self email update is allowed).
 BOOTSTRAP_ADMIN_EMAIL = "admin@example.com"
+_BOOTSTRAP_SECRET_FINGERPRINT_PREF = "bootstrap_admin_secret_fingerprint"  # noqa: S105
+_BOOTSTRAP_SECRET_MARKERS_HISTORY_PREF = "bootstrap_admin_secret_markers_history"  # noqa: S105
+_BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE = b"syntara-bootstrap-admin-secret-v1"
+_MAX_BOOTSTRAP_SECRET_MARKERS_HISTORY = 10
+_SEED_RESET_ACTOR_USERNAME = "bootstrap-seed"
+_SEED_RESET_ACTOR_SOURCE = "seed"
+_ARGON2_MARKER_PREFIX = "$argon2"
+_KEYED_FINGERPRINT_HEX_LEN = 64
 
 
 def _is_duplicate_email_error(exc: IntegrityError) -> bool:
@@ -286,7 +303,12 @@ async def _seed_assignments_and_admin(
     existing_admin_user = await session.exec(select(User).where(User.username == BOOTSTRAP_ADMIN_USERNAME))
     admin_user = existing_admin_user.one_or_none()
     if not admin_user:
-        password_hash = _read_admin_password_hash()
+        secret_password = _read_admin_password_plain()
+        password_hash = None
+        if secret_password is not None:
+            from syntara.auth.passwords import hash_password  # noqa: PLC0415
+
+            password_hash = hash_password(secret_password)
         # Assign placeholder email after insert so a taken address cannot fail create.
         admin_user = User(
             id=uuid4(),
@@ -299,11 +321,18 @@ async def _seed_assignments_and_admin(
         )
         session.add(admin_user)
         await session.flush()
+        if secret_password is not None:
+            await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
         await try_set_bootstrap_admin_email(session, admin_user)
         logger.info("Bootstrap admin user created", user_id=str(admin_user.id), email=admin_user.email)
-    elif admin_user.email is None:
-        # Existing installs seeded before AAP-87627 had email=NULL in JWTs.
-        if await try_set_bootstrap_admin_email(session, admin_user):
+    else:
+        # Rewrite the stored hash only when the mounted secret file changes (or
+        # once for legacy rows whose hash never matched the current secret).
+        # When the fingerprint is unchanged, leave operator CLI/API password
+        # changes intact.
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin_user)
+        # Existing installs seeded before the placeholder email had email=NULL in JWTs.
+        if admin_user.email is None and await try_set_bootstrap_admin_email(session, admin_user):
             logger.info(
                 "Backfilled bootstrap admin email placeholder",
                 user_id=str(admin_user.id),
@@ -317,15 +346,381 @@ async def _seed_assignments_and_admin(
     await session.commit()
 
 
-def _read_admin_password_hash() -> str | None:
-    """Read the admin password from the configured file and return its hash.
+async def _install_bootstrap_password_from_mounted_secret(
+    session: AsyncSession,
+    admin_user: User,
+    secret_password: str,
+    *,
+    reason: str,
+) -> None:
+    """Write the mounted deployment secret to the bootstrap admin (with reset side effects)."""
+    if not _bootstrap_admin_secret_complexity_ok(secret_password):
+        logger.warning(
+            "Bootstrap admin password resync skipped — mounted secret does not meet complexity "
+            "requirements. Update the secret file or run 'automation-orchestrator-admin reset-password'.",
+            user_id=str(admin_user.id),
+        )
+        return
+    await _record_bootstrap_password_resync_security_effects(session, admin_user, secret_password)
+    logger.info(
+        "Resynced bootstrap admin password from current secret",
+        user_id=str(admin_user.id),
+        reason=reason,
+    )
+
+
+def _bootstrap_password_resync_enabled() -> bool:
+    """Return whether seeding may rewrite the bootstrap admin password_hash."""
+    settings = get_settings()
+    if not settings.bootstrap_admin_auto_resync:
+        return False
+    explicit = explicit_seeders_context_var.get()
+    if explicit is None:
+        return True
+    return "authz" in explicit
+
+
+async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR0911
+    session: AsyncSession,
+    admin_user: User,
+) -> None:
+    """Align bootstrap admin password when the deployment secret changes."""
+    secret_password = _read_admin_password_plain()
+    if secret_password is None:
+        return
+
+    password_writes_enabled = _bootstrap_password_resync_enabled()
+    stored_marker = _get_bootstrap_secret_fingerprint(admin_user)
+
+    if stored_marker is None:
+        if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
+            await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
+            return
+        # No API path sets password_hash to NULL; treat it as never seeded (e.g. secret absent
+        # on first deploy) rather than a deliberate operator password.
+        if admin_user.password_hash is None:
+            if password_writes_enabled:
+                await _install_bootstrap_password_from_mounted_secret(
+                    session,
+                    admin_user,
+                    secret_password,
+                    reason="never_seeded",
+                )
+            return
+        if not _bootstrap_admin_password_hash_is_usable(admin_user.password_hash):
+            if password_writes_enabled:
+                await _install_bootstrap_password_from_mounted_secret(
+                    session,
+                    admin_user,
+                    secret_password,
+                    reason="malformed_password_hash",
+                )
+            return
+        logger.warning(
+            "Bootstrap admin password does not match the mounted secret and no deployment "
+            "fingerprint is stored; leaving the password unchanged. Sync with "
+            "tools/set_admin_password.py or automation-orchestrator-admin reset-password.",
+            user_id=str(admin_user.id),
+        )
+        return
+
+    if _bootstrap_secret_marker_matches(secret_password, stored_marker):
+        if not _is_keyed_bootstrap_secret_fingerprint(stored_marker):
+            await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
+        return
+
+    # Legacy HMAC markers become invalid when APP_SECRET_ENCRYPTION_KEY rotates, but the
+    # mounted secret (and login hash) may be unchanged — refresh the marker only.
+    if _bootstrap_admin_password_verifies(secret_password, admin_user.password_hash):
+        await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
+        return
+
+    if _mounted_secret_matches_marker_history(secret_password, admin_user):
+        logger.warning(
+            "Mounted bootstrap secret matches a previously recorded deployment secret; "
+            "skipping automatic password resync. Realign manually with "
+            "tools/set_admin_password.py or automation-orchestrator-admin reset-password "
+            "if this rollback is intentional.",
+            user_id=str(admin_user.id),
+        )
+        return
+
+    if not password_writes_enabled:
+        logger.debug(
+            "Bootstrap admin password resync skipped — authz was not in the explicit seed set "
+            "or automatic resync is disabled",
+            user_id=str(admin_user.id),
+        )
+        return
+
+    await _install_bootstrap_password_from_mounted_secret(
+        session,
+        admin_user,
+        secret_password,
+        reason="deployment_secret_changed",
+    )
+
+
+async def _record_bootstrap_password_resync_security_effects(
+    session: AsyncSession,
+    admin_user: User,
+    secret_password: str,
+) -> None:
+    """Mirror reset-password side effects: revoke sessions, bump token_version, audit."""
+    from syntara.audit.context_managers import actor_context  # noqa: PLC0415
+    from syntara.audit.dispatcher import AuditEventDispatcher  # noqa: PLC0415
+    from syntara.audit.emitter import AuditActorContext  # noqa: PLC0415
+    from syntara.auth.audit.account_management import PasswordResetEvent  # noqa: PLC0415
+    from syntara.auth.passwords import hash_password  # noqa: PLC0415
+    from syntara.auth.session import create_session_store  # noqa: PLC0415
+    from syntara.core.models.principal import PrincipalType  # noqa: PLC0415
+
+    store = create_session_store(session)
+    revoked_count = await store.revoke_all_for_user(admin_user.id)
+
+    audit_event = PasswordResetEvent(
+        actor_username=_SEED_RESET_ACTOR_USERNAME,
+        actor_source=_SEED_RESET_ACTOR_SOURCE,
+        target_username=admin_user.username,
+        sessions_revoked=revoked_count,
+    )
+
+    previous_marker = _get_bootstrap_secret_fingerprint(admin_user)
+    if previous_marker is not None:
+        _append_marker_to_history(admin_user, previous_marker)
+
+    with actor_context(
+        actor=AuditActorContext(
+            actor_id=None,
+            actor_username=_SEED_RESET_ACTOR_USERNAME,
+            actor_type=PrincipalType.USER,
+        )
+    ):
+        admin_user.password_hash = hash_password(secret_password)
+        _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+        await session.flush()
+        await store.increment_token_version(admin_user.id)
+        try:
+            AuditEventDispatcher.dispatch(audit_event, cast("Session", session))
+        except Exception:
+            logger.exception(
+                "Audit dispatch failed for bootstrap admin password resync",
+                user_id=str(admin_user.id),
+            )
+
+
+def _keyed_bootstrap_secret_fingerprint(plain: str) -> str:
+    """Keyed deployment fingerprint (not an Argon2 password verifier)."""
+    from syntara.core.config.base import get_encryption_key  # noqa: PLC0415
+
+    key_material = get_encryption_key().get_secret_value().encode() + _BOOTSTRAP_SECRET_FINGERPRINT_PURPOSE
+    return hmac.new(key_material, plain.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _legacy_bootstrap_secret_fingerprint(plain: str) -> str:
+    """Alias for upgrades from earlier keyed-fingerprint naming."""
+    return _keyed_bootstrap_secret_fingerprint(plain)
+
+
+def _is_keyed_bootstrap_secret_fingerprint(stored: str) -> bool:
+    if stored.startswith(_ARGON2_MARKER_PREFIX):
+        return False
+    return len(stored) == _KEYED_FINGERPRINT_HEX_LEN and all(ch in "0123456789abcdef" for ch in stored)
+
+
+def _is_stored_deployment_marker(entry: str) -> bool:
+    return entry.startswith(_ARGON2_MARKER_PREFIX) or _is_keyed_bootstrap_secret_fingerprint(entry)
+
+
+def _bootstrap_secret_marker(plain: str) -> str:
+    """Return the canonical keyed fingerprint for the mounted bootstrap secret."""
+    return _keyed_bootstrap_secret_fingerprint(plain)
+
+
+def _bootstrap_secret_marker_matches(plain: str, stored: str) -> bool:
+    """Return whether *stored* matches the current mounted bootstrap secret."""
+    if stored.startswith(_ARGON2_MARKER_PREFIX):
+        return _bootstrap_admin_password_verifies(plain, stored)
+    if _is_keyed_bootstrap_secret_fingerprint(stored):
+        return hmac.compare_digest(stored, _keyed_bootstrap_secret_fingerprint(plain))
+    return False
+
+
+def _get_bootstrap_secret_fingerprint(admin_user: User) -> str | None:
+    """Read the fingerprint of the secret that last seeded the bootstrap admin."""
+    value = admin_user.preferences.get(_BOOTSTRAP_SECRET_FINGERPRINT_PREF)
+    return value if isinstance(value, str) else None
+
+
+def _set_bootstrap_secret_fingerprint(admin_user: User, secret_password: str) -> None:
+    """Persist which deployment secret last aligned the bootstrap admin password."""
+    admin_user.preferences = {
+        **admin_user.preferences,
+        _BOOTSTRAP_SECRET_FINGERPRINT_PREF: _bootstrap_secret_marker(secret_password),
+    }
+
+
+async def _persist_bootstrap_secret_marker(
+    session: AsyncSession,
+    admin_user: User,
+    secret_password: str,
+) -> None:
+    """Write the deployment-secret marker under the bootstrap-seed audit actor."""
+    from syntara.audit.context_managers import actor_context  # noqa: PLC0415
+    from syntara.audit.emitter import AuditActorContext  # noqa: PLC0415
+    from syntara.core.models.principal import PrincipalType  # noqa: PLC0415
+
+    with actor_context(
+        actor=AuditActorContext(
+            actor_id=None,
+            actor_username=_SEED_RESET_ACTOR_USERNAME,
+            actor_type=PrincipalType.USER,
+        )
+    ):
+        _set_bootstrap_secret_fingerprint(admin_user, secret_password)
+        await session.flush()
+
+
+def _get_bootstrap_secret_markers_history(admin_user: User) -> list[str]:
+    """Return prior deployment fingerprints retained for rollback detection."""
+    raw = admin_user.preferences.get(_BOOTSTRAP_SECRET_MARKERS_HISTORY_PREF)
+    if not isinstance(raw, list):
+        return []
+    return [entry for entry in raw if isinstance(entry, str) and _is_stored_deployment_marker(entry)]
+
+
+def _append_marker_to_history(admin_user: User, marker: str) -> None:
+    """Remember a superseded deployment-secret marker (bounded list)."""
+    if not _is_stored_deployment_marker(marker):
+        return
+    history = _get_bootstrap_secret_markers_history(admin_user)
+    if marker in history:
+        return
+    trimmed = [*history, marker][-_MAX_BOOTSTRAP_SECRET_MARKERS_HISTORY:]
+    admin_user.preferences = {
+        **admin_user.preferences,
+        _BOOTSTRAP_SECRET_MARKERS_HISTORY_PREF: trimmed,
+    }
+
+
+def _mounted_secret_matches_marker_history(secret_password: str, admin_user: User) -> bool:
+    """Return True when the mounted secret reverts to a previously recorded deployment."""
+    return any(
+        _bootstrap_secret_marker_matches(secret_password, marker)
+        for marker in _get_bootstrap_secret_markers_history(admin_user)
+    )
+
+
+def _bootstrap_admin_secret_complexity_ok(password: str) -> bool:
+    from syntara.auth.passwords import validate_password_complexity  # noqa: PLC0415
+
+    try:
+        validate_password_complexity(password)
+    except ValueError:
+        return False
+    return True
+
+
+def _bootstrap_admin_password_verifies(plain: str, stored_hash: str | None) -> bool:
+    """Return whether *stored_hash* matches the bootstrap secret plaintext."""
+    if stored_hash is None:
+        return False
+    from argon2.exceptions import InvalidHashError  # noqa: PLC0415
+
+    from syntara.auth.passwords import verify_password  # noqa: PLC0415
+
+    try:
+        return verify_password(plain, stored_hash)
+    except InvalidHashError:
+        return False
+
+
+def _bootstrap_admin_password_hash_is_usable(stored_hash: str | None) -> bool:
+    """Return whether *stored_hash* is a well-formed Argon2 digest suitable for login."""
+    if stored_hash is None:
+        return False
+    from argon2 import PasswordHasher  # noqa: PLC0415
+    from argon2.exceptions import InvalidHashError  # noqa: PLC0415
+
+    try:
+        PasswordHasher().check_needs_rehash(stored_hash)
+    except InvalidHashError:
+        return False
+    return True
+
+
+def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | None:  # noqa: C901, PLR0911
+    """Return the regular file to read for the configured admin password path.
+
+    Kubernetes and similar secret mounts expose each key as a symlink into a
+    ``..data`` directory. Resolve when the configured path is a symlink,
+    but reject targets that escape the mount directory (path traversal).
+    """
+    if not path.exists():
+        logger.warning("Admin password file not found", path=configured_path)
+        return None
+    try:
+        file_stat = os.lstat(path)
+    except OSError:
+        logger.warning("Admin password file is not readable", path=configured_path)
+        return None
+
+    read_path = path
+    if stat.S_ISLNK(file_stat.st_mode):
+        try:
+            read_path = path.resolve(strict=True)
+        except OSError:
+            logger.warning("Admin password symlink target is not readable", path=configured_path)
+            return None
+        anchor = path.parent.resolve()
+        try:
+            data_root = (anchor / "..data").resolve(strict=True)
+        except OSError:
+            logger.warning(
+                "Admin password mount is missing the ..data directory",
+                path=configured_path,
+            )
+            return None
+        if not read_path.is_relative_to(anchor):
+            logger.warning(
+                "Admin password symlink resolves outside the mount directory",
+                path=configured_path,
+            )
+            return None
+        if not read_path.is_relative_to(data_root):
+            logger.warning(
+                "Admin password symlink must resolve under the ..data directory",
+                path=configured_path,
+            )
+            return None
+        try:
+            target_stat = os.lstat(read_path)
+        except OSError:
+            logger.warning("Admin password file is not readable", path=configured_path)
+            return None
+        if not stat.S_ISREG(target_stat.st_mode):
+            logger.warning(
+                "Admin password path must resolve to a regular file",
+                path=configured_path,
+            )
+            return None
+    elif not stat.S_ISREG(file_stat.st_mode):
+        logger.warning(
+            "Admin password path must be a regular file",
+            path=configured_path,
+        )
+        return None
+
+    return read_path
+
+
+def _read_admin_password_plain() -> str | None:
+    """Read the bootstrap admin password from the configured file.
 
     Returns ``None`` (with a warning) if the path is not configured or the
     file is empty, so that the application can still start without a
     password file — the admin user just won't be able to log in locally.
     """
-    from syntara.auth.passwords import hash_password  # noqa: PLC0415
-
     settings = get_settings()
     password_path = settings.admin_password_path
     if not password_path:
@@ -336,11 +731,15 @@ def _read_admin_password_hash() -> str | None:
         return None
 
     path = Path(password_path)
-    if not path.exists():
-        logger.warning("Admin password file not found", path=password_path)
+    read_path = _admin_password_file_for_read(path, password_path)
+    if read_path is None:
         return None
 
-    password = path.read_text().strip()
+    try:
+        password = read_path.read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        logger.warning("Admin password file is not readable", path=password_path)
+        return None
     if not password:
         logger.warning("Admin password file is empty", path=password_path)
         return None
@@ -356,4 +755,14 @@ def _read_admin_password_hash() -> str | None:
             path=password_path,
         )
 
+    return password
+
+
+def _read_admin_password_hash() -> str | None:
+    """Return an Argon2 hash of the configured bootstrap admin password."""
+    from syntara.auth.passwords import hash_password  # noqa: PLC0415
+
+    password = _read_admin_password_plain()
+    if password is None:
+        return None
     return hash_password(password)

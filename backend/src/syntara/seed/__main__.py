@@ -8,6 +8,10 @@ Usage::
     uv run python -m syntara.seed --only builtin_workflows --strict
     uv run python -m syntara.seed --list       # show registered seeders
 
+``--list`` does not require ``APP_SECRET_ENCRYPTION_KEY``. Actual seed runs
+validate that key at startup (same as the API) because bootstrap admin secret
+markers and legacy-marker upgrades depend on it.
+
 Operational contract
 --------------------
 All seeders are **idempotent**: once the initial seed has populated the
@@ -20,7 +24,9 @@ Schedules for built-in scheduled workflows. Two caveats on that re-run:
 use the current release (an older build re-publishes old definitions as new
 versions), and it includes its
 ``authz`` dependency, which re-asserts the seeded baseline — e.g. a
-revoked role assignment is recreated. When Temporal is unreachable the
+revoked role assignment is recreated. That dependency run does **not**
+rewrite the bootstrap admin password unless ``authz`` appears in the
+``--only`` list (or you run a full seed). When Temporal is unreachable the
 schedule sync logs a warning and the command still exits 0 by default;
 pass ``--strict`` to abort on the first built-in seeding error and exit
 non-zero, including validation, database, and schedule sync errors.
@@ -78,20 +84,28 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _print_registered_seeders() -> None:
+    from syntara.core.seed import get_seeders  # noqa: PLC0415
+
+    seeders = get_seeders(include_optional=True)
+    for s in seeders:
+        opt = " (optional)" if s.optional else ""
+        deps = f" [depends: {', '.join(s.depends_on)}]" if s.depends_on else ""
+        print(f"  {s.name}{opt}{deps} -- {s.description}")  # noqa: T201
+
+
 async def _main(args: argparse.Namespace) -> None:
     failed = False
     try:
         start_audit_subsystems()
-        from syntara.core.database.session import AsyncSessionLocal  # noqa: PLC0415
-        from syntara.core.seed import get_seeders, run_seeders  # noqa: PLC0415
+        from syntara.core.config.base import validate_encryption_key_at_startup  # noqa: PLC0415
 
-        if args.list_seeders:
-            seeders = get_seeders(include_optional=True)
-            for s in seeders:
-                opt = " (optional)" if s.optional else ""
-                deps = f" [depends: {', '.join(s.depends_on)}]" if s.depends_on else ""
-                print(f"  {s.name}{opt}{deps} -- {s.description}")  # noqa: T201
-            return
+        validate_encryption_key_at_startup()
+        from syntara.audit.registration import discover_and_register_all_handlers  # noqa: PLC0415
+
+        discover_and_register_all_handlers()
+        from syntara.core.database.session import AsyncSessionLocal  # noqa: PLC0415
+        from syntara.core.seed import run_seeders  # noqa: PLC0415
 
         await run_seeders(
             AsyncSessionLocal,
@@ -122,6 +136,9 @@ def main() -> None:
     """Parse arguments and run seeders."""
     parser = _build_parser()
     args = parser.parse_args()
+    if args.list_seeders:
+        _print_registered_seeders()
+        return
     try:
         asyncio.run(_main(args))
     except Exception:  # noqa: BLE001 — CLI boundary; _main logs before shutdown.

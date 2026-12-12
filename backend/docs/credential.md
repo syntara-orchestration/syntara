@@ -212,7 +212,13 @@ The key rotation CLI re-encrypts all stored credentials from an old encryption k
 
 4. **Update `APP_SECRET_ENCRYPTION_KEY`** to the new key.
 
-5. **Restart the API server.**
+5. **Restart the API server** (and rerun database seeding if your deploy command runs
+   ``python -m syntara.seed`` before the API). Upgrades from releases that stored
+   legacy HMAC bootstrap secret markers in ``users.preferences`` will refresh those
+   markers to Argon2id when the mounted admin password still matches the login hash;
+   the built-in admin password is not reset in that case. If the mounted K8s admin
+   secret and the login hash both still match the pre-rotation deployment, no
+   bootstrap password change occurs.
 
 ### CLI Options
 
