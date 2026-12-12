@@ -16,6 +16,7 @@ import pytest
 from temporalio.exceptions import ApplicationError
 
 from syntara.workflow_runtime.engines.temporal.activities.agentic_activity import execute_agentic_activity
+from tests.fixtures.agentic_executor_parameters import minimal_agentic_activity_config
 from tests.fixtures.temporal import CompleteAsyncError
 
 
@@ -77,11 +78,11 @@ class TestAgenticActivityExecution:
     @pytest.mark.asyncio
     async def test_invokes_agent_orchestrator(self, mock_agent_client) -> None:
         """Test that agentic activity invokes Agent Orchestrator asynchronously."""
-        input_config = {
-            "prompt": "Research and calculate the answer",
-            "agent": "syntara-agent://default",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Research and calculate the answer",
+            agent="syntara-agent://default",
+            llm_model_id="550e8400-e29b-41d4-a716-446655440000",
+        )
 
         with pytest.raises(CompleteAsyncError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -92,11 +93,11 @@ class TestAgenticActivityExecution:
     @pytest.mark.asyncio
     async def test_parameter_mapping_to_agent_orchestrator(self, mock_agent_client) -> None:
         """Test that parameters are correctly mapped from config to Agent Orchestrator."""
-        input_config = {
-            "prompt": "Research and calculate the answer",
-            "agent": "syntara-agent://default",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Research and calculate the answer",
+            agent="syntara-agent://default",
+            llm_model_id="550e8400-e29b-41d4-a716-446655440000",
+        )
 
         with pytest.raises(CompleteAsyncError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -116,11 +117,11 @@ class TestAgenticActivityExecution:
     @pytest.mark.asyncio
     async def test_invokes_agent_and_gets_result(self, mock_agent_client) -> None:
         """Test that activity invokes agent async and returns metadata."""
-        input_config = {
-            "prompt": "Research and calculate the answer",
-            "agent": "syntara-agent://default",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Research and calculate the answer",
+            agent="syntara-agent://default",
+            llm_model_id="550e8400-e29b-41d4-a716-446655440000",
+        )
 
         with pytest.raises(CompleteAsyncError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -141,10 +142,9 @@ class TestAgenticActivityErrorHandling:
             "Agent Orchestrator unavailable"
         )
 
-        input_config = {
-            "prompt": "Test prompt",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Test prompt", llm_model_id="550e8400-e29b-41d4-a716-446655440000"
+        )
 
         with pytest.raises(ApplicationError) as exc_info:
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -163,10 +163,9 @@ class TestAgenticActivityErrorHandling:
             "Invocation timed out", code=ErrorCode.TIMEOUT
         )
 
-        input_config = {
-            "prompt": "Test prompt",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Test prompt", llm_model_id="550e8400-e29b-41d4-a716-446655440000"
+        )
 
         with pytest.raises(ApplicationError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -176,10 +175,9 @@ class TestAgenticActivityErrorHandling:
         """Test that async invocation succeeds even if agent will fail later."""
         mock_agent_client.invoke_agent_async.return_value = "inv_error"
 
-        input_config = {
-            "prompt": "Test prompt",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Test prompt", llm_model_id="550e8400-e29b-41d4-a716-446655440000"
+        )
 
         with pytest.raises(CompleteAsyncError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -194,10 +192,7 @@ class TestAgenticActivityEdgeCases:
     @pytest.mark.asyncio
     async def test_rejects_empty_prompt(self) -> None:
         """Test that empty prompts are rejected."""
-        input_config = {
-            "prompt": "",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(prompt="", llm_model_id="550e8400-e29b-41d4-a716-446655440000")
 
         with pytest.raises(ApplicationError) as exc_info:
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -206,10 +201,9 @@ class TestAgenticActivityEdgeCases:
     @pytest.mark.asyncio
     async def test_rejects_whitespace_only_prompt(self) -> None:
         """Test that whitespace-only prompts are rejected."""
-        input_config = {
-            "prompt": "   \t\n  ",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="   \t\n  ", llm_model_id="550e8400-e29b-41d4-a716-446655440000"
+        )
 
         with pytest.raises(ApplicationError) as exc_info:
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -222,10 +216,9 @@ class TestAgenticActivityTimeoutConfiguration:
     @pytest.mark.asyncio
     async def test_uses_default_timeout_when_not_specified(self, mock_agent_client) -> None:
         """Test that default timeout (300s) is used when not specified in config."""
-        input_config = {
-            "prompt": "Test prompt",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Test prompt", llm_model_id="550e8400-e29b-41d4-a716-446655440000"
+        )
 
         with pytest.raises(CompleteAsyncError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -235,11 +228,9 @@ class TestAgenticActivityTimeoutConfiguration:
     @pytest.mark.asyncio
     async def test_uses_custom_timeout_when_specified(self, mock_agent_client) -> None:
         """Test that custom timeout is accepted."""
-        input_config = {
-            "prompt": "Test prompt",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-            "timeout": 600,
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Test prompt", llm_model_id="550e8400-e29b-41d4-a716-446655440000", timeout=600
+        )
 
         with pytest.raises(CompleteAsyncError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -253,10 +244,9 @@ class TestAgenticActivityInputEdgeCases:
     @pytest.mark.asyncio
     async def test_handles_empty_input(self) -> None:
         """Test that activity handles config with just required fields."""
-        input_config = {
-            "prompt": "Static prompt with no variables",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Static prompt with no variables", llm_model_id="550e8400-e29b-41d4-a716-446655440000"
+        )
 
         with pytest.raises(CompleteAsyncError):
             await execute_agentic_activity(input_config, None, project_id=str(uuid4()))
@@ -264,10 +254,9 @@ class TestAgenticActivityInputEdgeCases:
     @pytest.mark.asyncio
     async def test_concurrent_invocations_use_separate_clients(self) -> None:
         """Test that concurrent invocations can execute without interference."""
-        input_config = {
-            "prompt": "Test prompt",
-            "llm_model_id": "550e8400-e29b-41d4-a716-446655440000",
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Test prompt", llm_model_id="550e8400-e29b-41d4-a716-446655440000"
+        )
 
         # All three invocations raise CompleteAsyncError on success
         results = await asyncio.gather(

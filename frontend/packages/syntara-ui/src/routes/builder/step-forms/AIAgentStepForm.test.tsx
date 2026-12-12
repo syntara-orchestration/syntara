@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { credentialsClient, integrationsClient } from '../../../client'
+import { credentialsClient } from '../../../client'
 import { useFileStorageStatus } from '../../../hooks/useFileStorageStatus'
 import { useFileUploadWithProgress } from '../../../hooks/useFileUploadWithProgress'
+import { AGENTIC_TEST_CREDENTIAL_ID } from '../../../test/agenticTestFixtures'
 import { useAllProjects, useSelectableProjects } from '../../access/useAllProjects'
 import { useIntegrationPermissions } from '../../configuration/integrations/useIntegrationPermissions'
 
@@ -100,6 +101,20 @@ vi.mock('../components/file-upload/FileUpload', () => ({
   ),
 }))
 
+vi.mock('../components/LLMModelSelector', () => ({
+  LLMModelSelector: ({ value, projectId }: { value?: { llm_model_id: string }; projectId?: string }) => (
+    <span data-testid="llm-model-selector" data-project-id={projectId ?? ''}>
+      {value?.llm_model_id ?? ''}
+    </span>
+  ),
+}))
+
+vi.mock('../components/LLMCredentialStatus', () => ({
+  LLMCredentialStatus: ({ credentialId }: { credentialId?: string }) => (
+    <span data-testid="llm-credential-status">{credentialId ?? ''}</span>
+  ),
+}))
+
 vi.mock('../../configuration/integrations/useIntegrationPermissions', () => ({
   useIntegrationPermissions: vi.fn(() => ({
     canCreate: true,
@@ -139,6 +154,11 @@ vi.mock('../components/ExpandableCodeEditor', () => ({
     />
   ),
 }))
+
+const validAgentInitialData = {
+  llm_model_id: 'model-1',
+  credential_id: AGENTIC_TEST_CREDENTIAL_ID,
+} as const
 
 describe('AIAgentStepForm', () => {
   const mockOnSubmit = vi.fn()
@@ -185,19 +205,15 @@ describe('AIAgentStepForm', () => {
     expect(screen.getByLabelText('Tools')).toBeInTheDocument()
   })
 
-  it('submits form even with empty prompt (permissive schema)', async () => {
+  it('does not submit when prompt is empty', async () => {
     const user = userEvent.setup()
-    renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', llm_model_id: 'model-1' }} />)
+    renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', ...validAgentInitialData }} />)
 
     await user.type(screen.getByPlaceholderText(/Enter agent name/i), 'Test Agent')
     fireEvent.submit(screen.getByTestId('ai-agent-step-form'))
 
     await waitFor(() => {
-      expect(mockOnSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'Test Agent',
-        })
-      )
+      expect(mockOnSubmit).not.toHaveBeenCalled()
     })
   })
 
@@ -323,7 +339,7 @@ describe('AIAgentStepForm', () => {
       <AIAgentStepForm
         onSubmit={mockOnSubmit}
         projectId="project-789"
-        initialData={{ name: 'Agent', llm_model_id: 'model-1', prompt: 'Do stuff' }}
+        initialData={{ name: 'Agent', prompt: 'Do stuff', ...validAgentInitialData }}
       />
     )
 
@@ -360,7 +376,7 @@ describe('AIAgentStepForm', () => {
       <AIAgentStepForm
         onSubmit={mockOnSubmit}
         projectId="project-789"
-        initialData={{ name: 'Agent', llm_model_id: 'model-1', prompt: 'Do stuff' }}
+        initialData={{ name: 'Agent', prompt: 'Do stuff', ...validAgentInitialData }}
       />
     )
 
@@ -394,7 +410,7 @@ describe('AIAgentStepForm', () => {
       <AIAgentStepForm
         onSubmit={mockOnSubmit}
         projectId="project-789"
-        initialData={{ name: 'Agent', llm_model_id: 'model-1', prompt: 'Do stuff' }}
+        initialData={{ name: 'Agent', prompt: 'Do stuff', ...validAgentInitialData }}
       />
     )
 
@@ -426,7 +442,7 @@ describe('AIAgentStepForm', () => {
       <AIAgentStepForm
         onSubmit={mockOnSubmit}
         projectId="project-789"
-        initialData={{ name: 'Agent', llm_model_id: 'model-1', prompt: 'Do stuff' }}
+        initialData={{ name: 'Agent', prompt: 'Do stuff', ...validAgentInitialData }}
       />
     )
 
@@ -460,7 +476,7 @@ describe('AIAgentStepForm', () => {
 
     it('submits form with valid JSON object in response schema', async () => {
       const user = userEvent.setup()
-      renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', llm_model_id: 'model-1' }} />)
+      renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', ...validAgentInitialData }} />)
 
       // Fill fields
       await user.type(screen.getByPlaceholderText(/Enter agent name/i), 'Test Agent')
@@ -481,7 +497,7 @@ describe('AIAgentStepForm', () => {
 
     it('rejects non-object response schema', async () => {
       const user = userEvent.setup()
-      renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', llm_model_id: 'model-1' }} />)
+      renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', ...validAgentInitialData }} />)
 
       // Fill fields
       await user.type(screen.getByPlaceholderText(/Enter agent name/i), 'Test Agent')
@@ -855,9 +871,10 @@ describe('AIAgentStepForm', () => {
           onSubmit={mockOnSubmit}
           initialData={{
             name: 'Agent',
-            llm_model_id: 'model-1',
+            prompt: 'Run tools',
             tool_selection_strategy: 'ALL',
             tool_selections: [],
+            ...validAgentInitialData,
           }}
         />
       )
@@ -928,23 +945,15 @@ describe('AIAgentStepForm', () => {
       expect(useAllEnabledMcpIntegrations).toHaveBeenCalledWith('proj-abc')
     })
 
-    it('passes projectId to the LLM integrations query when projectId is provided', () => {
+    it('passes projectId to the LLM model selector when projectId is provided', () => {
       renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} projectId="proj-abc" />)
-      expect(integrationsClient.useQuery).toHaveBeenCalledWith('get', '/integrations', {
-        params: {
-          query: { integration_type: 'llm_provider', enabled: true, project_id: 'proj-abc' },
-        },
-      })
+      expect(screen.getByTestId('llm-model-selector')).toHaveAttribute('data-project-id', 'proj-abc')
     })
 
-    it('does not include project_id in integration queries when projectId is omitted', () => {
+    it('does not pass projectId to the LLM model selector when projectId is omitted', () => {
       renderWithHeader(<AIAgentStepForm onSubmit={mockOnSubmit} />)
       expect(useAllEnabledMcpIntegrations).toHaveBeenCalledWith(undefined)
-      expect(integrationsClient.useQuery).toHaveBeenCalledWith('get', '/integrations', {
-        params: {
-          query: { integration_type: 'llm_provider', enabled: true },
-        },
-      })
+      expect(screen.getByTestId('llm-model-selector')).toHaveAttribute('data-project-id', '')
     })
   })
 
@@ -982,7 +991,7 @@ describe('AIAgentStepForm', () => {
     it('has no accessibility violations after submitting with response schema (excluding known PatternFly Tabs issue)', async () => {
       const user = userEvent.setup()
       const { container } = renderWithHeader(
-        <AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', llm_model_id: 'model-1' }} />
+        <AIAgentStepForm onSubmit={mockOnSubmit} initialData={{ name: '', ...validAgentInitialData }} />
       )
 
       // Fill fields

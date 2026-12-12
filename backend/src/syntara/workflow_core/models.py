@@ -522,7 +522,8 @@ class AgenticExecutorParameters(CredentialBindingsMixin, TemplateAwareBaseModel,
         default=None,
         description="UUID of the LLMModel record identifying the provider integration and model.",
     )
-    credential_id: str = Field(
+    credential_id: str | None = Field(
+        default=None,
         description="Syntara credential UUID for LLM provider authentication",
     )
     file_ids: list[str] = Field(

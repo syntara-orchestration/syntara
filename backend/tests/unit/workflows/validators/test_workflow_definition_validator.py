@@ -154,7 +154,7 @@ class TestCredentialBindings:
         ("node_type", "parameters"),
         [
             ("http_request", {"method": "GET", "url": "https://example.com"}),
-            ("agentic", {"prompt": "Say hello"}),
+            ("agentic", {"prompt": "Say hello", "credential_id": "550e8400-e29b-41d4-a716-446655440000"}),
             ("approval", {}),
             ("aap_job_template", {"job_template_id": 1}),
             ("aap_workflow_job_template", {"workflow_job_template_id": 1}),

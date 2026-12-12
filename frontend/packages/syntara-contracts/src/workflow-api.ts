@@ -1752,6 +1752,9 @@ export interface components {
     /**
      * AgenticExecutorParameters
      * @description Parameters for agentic executor.
+     *
+     *     OpenAPI types credential_id as optional so existing clients and draft saves remain valid.
+     *     Workflow publish validation enforces credential_id through executors/agentic.schema.json.
      */
     AgenticExecutorParameters: {
       /**
@@ -1768,9 +1771,9 @@ export interface components {
       llm_model_id?: string | null
       /**
        * Credential Id
-       * @description Syntara credential UUID for LLM provider authentication
+       * @description Syntara credential UUID for LLM provider authentication. Optional on API payloads for backward compatibility; publish validation requires a non-empty value via the agentic executor JSON Schema (executors/agentic.schema.json).
        */
-      credential_id: string
+      credential_id?: string | null
       /**
        * Credential Bindings
        * @description Host-side recipe-to-credential bindings for Execution Plane dispatch.
