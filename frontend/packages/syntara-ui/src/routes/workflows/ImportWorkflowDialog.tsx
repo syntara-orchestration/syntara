@@ -10,7 +10,7 @@ import {
 } from '@patternfly/react-core'
 import type { V2WorkflowDefinition } from '@syntara/contracts'
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { workflowFetchClient } from '../../client'
 import { SynFileField } from '../../components/forms/SynFileField'
@@ -70,6 +70,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
+  const lastPrefilledNameRef = useRef<string | null>(null)
 
   const { selectedProjectId, ProjectSelector } = useProjectSelector({
     requireProject: true,
@@ -85,6 +86,7 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
     },
     onClose: () => {
       setSaveAttemptedWithoutProject(false)
+      lastPrefilledNameRef.current = null
       onClose()
     },
   })
@@ -99,7 +101,12 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
         if (getValues('file') !== file || typeof parsed.name !== 'string') return
         const normalizedName = normalizeImportedWorkflowName(parsed.name)
         if (normalizedName.length === 0) return
-        if (getValues('name').trim().length > 0) return
+
+        const currentName = getValues('name')
+        const canPrefill = currentName.trim().length === 0 || currentName === lastPrefilledNameRef.current
+        if (!canPrefill) return
+
+        lastPrefilledNameRef.current = normalizedName
         setValue('name', normalizedName, { shouldValidate: true })
       })
     )
