@@ -10,7 +10,7 @@ import pytest
 
 from syntara.core import seed as seed_module
 from syntara.core.seed import SeederRegistration, run_seeders
-from syntara.core.seed_context import strict_mode_context_var
+from syntara.core.seed_context import explicit_seeders_context_var, strict_mode_context_var
 from syntara.seed.__main__ import _build_parser, _main, main
 from syntara.workflows.exceptions import ScheduledTriggerSyncError
 
@@ -26,6 +26,24 @@ def _session_factory() -> object:
         yield MagicMock()
 
     return _factory
+
+
+class TestRunSeedersExplicitSeedersContext:
+    """``run_seeders(only=...)`` exposes explicit seeder names to domain seeders."""
+
+    @pytest.mark.asyncio
+    async def test_explicit_seeders_visible_and_reset_after(self) -> None:
+        seen: list[frozenset[str] | None] = []
+
+        async def probe(_session: AsyncSession) -> None:
+            seen.append(explicit_seeders_context_var.get())
+
+        registration = SeederRegistration(name="probe", func=probe, description="probe")
+        with patch.object(seed_module, "_SEEDERS", [registration]):
+            await run_seeders(_session_factory(), only=["probe"])
+
+        assert seen == [frozenset({"probe"})]
+        assert explicit_seeders_context_var.get() is None
 
 
 class TestRunSeedersStrict:

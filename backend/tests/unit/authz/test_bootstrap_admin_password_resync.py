@@ -13,10 +13,12 @@ from syntara.audit.emitter import AuditActorContext, actor_context_var
 from syntara.auth.audit.account_management import PasswordResetEvent
 from syntara.auth.passwords import verify_password
 from syntara.authz.seed import (
+    _ARGON2_MARKER_PREFIX,
     BOOTSTRAP_ADMIN_FIRST_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
     _bootstrap_admin_password_verifies,
     _bootstrap_secret_marker,
+    _bootstrap_secret_marker_matches,
     _legacy_bootstrap_secret_fingerprint,
     _maybe_resync_bootstrap_admin_password_from_secret,
     _persist_bootstrap_secret_marker,
@@ -98,10 +100,11 @@ async def test_record_bootstrap_password_resync_flush_runs_under_seed_actor() ->
     assert seen_actor.actor_username == "bootstrap-seed"
 
 
-def test_bootstrap_secret_marker_is_argon2_and_verifiable() -> None:
+def test_bootstrap_secret_marker_is_keyed_fingerprint_not_argon2() -> None:
     marker = _bootstrap_secret_marker(_TEST_PASSWORD)
-    assert marker.startswith("$argon2")
-    assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, marker)
+    assert not marker.startswith(_ARGON2_MARKER_PREFIX)
+    assert len(marker) == 64
+    assert _bootstrap_secret_marker_matches(_TEST_PASSWORD, marker)
 
 
 def test_bootstrap_admin_password_verifies_rejects_invalid_hash() -> None:
@@ -278,15 +281,9 @@ async def test_maybe_resync_refreshes_marker_when_hash_verifies_after_legacy_hma
     wrong_key = "feedbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
     with patch(
         "syntara.core.config.base.get_encryption_key",
-        return_value=SecretStr(_TEST_ENCRYPTION_KEY),
-    ):
-        legacy_marker = _legacy_bootstrap_secret_fingerprint(_TEST_PASSWORD)
-
-    with patch(
-        "syntara.core.config.base.get_encryption_key",
         return_value=SecretStr(wrong_key),
     ):
-        assert legacy_marker != _legacy_bootstrap_secret_fingerprint(_TEST_PASSWORD)
+        stale_marker = _legacy_bootstrap_secret_fingerprint(_TEST_PASSWORD)
 
     admin = User(
         id=uuid4(),
@@ -296,7 +293,7 @@ async def test_maybe_resync_refreshes_marker_when_hash_verifies_after_legacy_hma
         is_enabled=True,
         is_builtin=True,
         password_hash=stored_hash,
-        preferences={"bootstrap_admin_secret_fingerprint": legacy_marker},
+        preferences={"bootstrap_admin_secret_fingerprint": stale_marker},
     )
     session = AsyncMock()
     mock_effects = AsyncMock()
@@ -316,8 +313,8 @@ async def test_maybe_resync_refreshes_marker_when_hash_verifies_after_legacy_hma
 
 
 @pytest.mark.asyncio
-async def test_maybe_resync_upgrades_legacy_hmac_marker_to_argon2() -> None:
-    """Legacy HMAC preferences markers are rewritten to Argon2 without resync."""
+async def test_maybe_resync_leaves_matching_keyed_marker_unchanged() -> None:
+    """Keyed deployment fingerprints that still match must not resync the password."""
     from syntara.auth.passwords import hash_password
 
     stored_hash = hash_password(_TEST_PASSWORD)
@@ -350,9 +347,41 @@ async def test_maybe_resync_upgrades_legacy_hmac_marker_to_argon2() -> None:
 
     mock_effects.assert_not_awaited()
     assert admin.password_hash == stored_hash
+    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == legacy_marker
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_upgrades_argon2_marker_to_keyed_fingerprint() -> None:
+    """Argon2 preference markers from earlier releases upgrade to keyed fingerprints."""
+    from syntara.auth.passwords import hash_password
+
+    stored_hash = hash_password(_TEST_PASSWORD)
+    argon2_marker = hash_password(_TEST_PASSWORD)
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+        preferences={"bootstrap_admin_secret_fingerprint": argon2_marker},
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=_TEST_PASSWORD),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
     upgraded = admin.preferences["bootstrap_admin_secret_fingerprint"]
-    assert upgraded.startswith("$argon2")
-    assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, upgraded)
+    assert not upgraded.startswith(_ARGON2_MARKER_PREFIX)
+    assert _bootstrap_secret_marker_matches(_TEST_PASSWORD, upgraded)
 
 
 def test_read_admin_password_plain_reads_kubernetes_style_symlink(tmp_path) -> None:
@@ -397,6 +426,77 @@ def test_read_admin_password_plain_returns_none_when_read_fails(tmp_path) -> Non
         patch("pathlib.Path.read_text", side_effect=OSError("stale mount")),
     ):
         assert _read_admin_password_plain() is None
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_skips_password_write_when_auto_resync_disabled() -> None:
+    """Hardened installs may disable automatic password rewrites from the mounted secret."""
+    old_secret = "BootstrapOldSec1!"  # noqa: S105
+    new_secret = "BootstrapNewSec1!"  # noqa: S105
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash="existing-hash",  # noqa: S106
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(old_secret),
+        },
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    mock_settings = MagicMock()
+    mock_settings.bootstrap_admin_auto_resync = False
+    with (
+        patch("syntara.authz.seed.get_settings", return_value=mock_settings),
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_skips_password_write_when_authz_not_in_explicit_seed_set() -> None:
+    """Partial seed runs that pull authz in as a dependency must not resync credentials."""
+    from syntara.core.seed_context import explicit_seeders_context_var
+
+    old_secret = "BootstrapOldSec1!"  # noqa: S105
+    new_secret = "BootstrapNewSec1!"  # noqa: S105
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash="existing-hash",  # noqa: S106
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(old_secret),
+        },
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    token = explicit_seeders_context_var.set(frozenset({"builtin_workflows"}))
+    try:
+        with (
+            patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
+            patch(
+                "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+                mock_effects,
+            ),
+        ):
+            await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+        mock_effects.assert_not_awaited()
+    finally:
+        explicit_seeders_context_var.reset(token)
 
 
 def test_read_admin_password_plain_reads_regular_file(tmp_path) -> None:

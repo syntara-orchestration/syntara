@@ -14,3 +14,10 @@ from contextvars import ContextVar
 # Set by run_seeders for the duration of a seed pass. Seeders that can degrade
 # gracefully (e.g. a Temporal sync) read it to decide whether to raise instead.
 strict_mode_context_var: ContextVar[bool] = ContextVar("seed_strict_mode", default=False)
+
+# Names from ``run_seeders(..., only=[...])`` as entered on the CLI (not transitive deps).
+# ``None`` means a full seed pass (all registered seeders).
+explicit_seeders_context_var: ContextVar[frozenset[str] | None] = ContextVar(
+    "seed_explicit_seeders",
+    default=None,
+)
