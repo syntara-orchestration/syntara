@@ -232,11 +232,6 @@ export const NAV_ITEMS: TNavigationItem[] = [
             routePermission: { action: 'update', resourceType: 'user' },
           },
           {
-            label: 'Transfer Identity',
-            path: AppRoute.AccessManagement.TransferIdentity,
-            hidden: true,
-          },
-          {
             label: 'User Detail',
             path: AppRoute.AccessManagement.UserDetail,
             hidden: true,

@@ -1,8 +1,8 @@
 /**
- * Self-Service Identity E2E Tests (UI-20, UI-21, UI-22, UI-23)
+ * Identity E2E Tests (UI-21, UI-22, UI-23)
  *
  * Critical paths covered:
- * - Connect Flow (UI-20): federated user sees linked/unlinked providers, Connect link
+ * - Identity list (UI-20): federated user sees linked/unlinked providers without linking controls
  * - Disconnect Flow (UI-21): federated user disconnects one of multiple identities
  * - Last Identity Block (UI-22): cannot disconnect sole sign-in identity
  * - Duplicate Identity Error (UI-23): error when linking an already-linked identity
@@ -27,8 +27,8 @@ import {
   mockAuthProviders,
 } from './utils/mockData'
 
-test.describe('Connect Flow (UI-20)', () => {
-  test('federated user sees linked identity and Connect for unlinked provider', async ({ app }) => {
+test.describe('Identity list (UI-20)', () => {
+  test('federated user sees linked and unlinked providers without linking controls', async ({ app }) => {
     await mockUserIdentities(app, FEDERATED_USER_ID, {
       resources: [federatedUserIdentity],
     })
@@ -51,12 +51,9 @@ test.describe('Connect Flow (UI-20)', () => {
     await expect(unlinkedRow).toBeVisible()
     await expect(unlinkedRow.getByText('Not connected')).toBeVisible()
 
-    // Connect action is available in the kebab menu for the unlinked provider
-    const kebabButton = unlinkedRow.getByRole('button', { name: 'Identity actions' })
-    await kebabButton.click()
-    const connectItem = app.getByRole('menuitem', { name: 'Connect identity' })
-    await expect(connectItem).toBeVisible()
-    await expect(connectItem).not.toHaveAttribute('aria-disabled', 'true')
+    // Identity-linking actions are not available for an unlinked provider.
+    await expect(unlinkedRow.getByRole('button', { name: 'Identity actions' })).not.toBeAttached()
+    await expect(app.getByRole('button', { name: 'Transfer identity' })).not.toBeAttached()
   })
 })
 

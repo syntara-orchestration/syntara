@@ -80,9 +80,6 @@ vi.mock('../routes/access-management/users/UserDetail', () => ({
 }))
 vi.mock('../routes/access-management/users/MyProfile', () => ({ MyProfile: () => <div>MyProfile</div> }))
 vi.mock('../routes/access-management/users/EditUser', () => ({ EditUser: () => <div>EditUser</div> }))
-vi.mock('../routes/access-management/users/TransferIdentityWizard', () => ({
-  TransferIdentityWizard: () => <div>TransferIdentityWizard</div>,
-}))
 vi.mock('../routes/access-management/groups/GroupDetail', () => ({
   GroupDetail: () => <div>GroupDetail</div>,
   GroupDetailAssignmentsTabRoute: () => <div>GroupDetailAssignmentsTabRoute</div>,
@@ -144,7 +141,6 @@ const lazyRouteNames = [
   'UserDetailTabRoute',
   'MyProfile',
   'EditUser',
-  'TransferIdentityWizard',
   'GroupDetail',
   'GroupDetailAssignmentsTabRoute',
   'GroupDetailDetailsTabRoute',

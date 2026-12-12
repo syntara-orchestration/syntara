@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Query, Request, status
+from fastapi import Depends, Query, Request, Response, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.audit.decorators import audit
@@ -22,6 +22,9 @@ from syntara.authz.role_assignment_router import (
     list_sub_resource_assignments,
 )
 from syntara.authz.services.role_assignment_service import RoleAssignmentService
+from syntara.core.api_deprecation import (
+    add_identity_linking_deprecation_notice,
+)
 from syntara.core.database.session import get_db
 from syntara.core.models import User
 from syntara.core.models.base.query_params import BaseListParams
@@ -443,10 +446,12 @@ async def attach_user_identity(
     request: UserIdentityAttach,
     service: Annotated[UserIdentityService, Depends(get_identity_service)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    response: Response,
 ) -> UserIdentityRead:
     """Attach a federated identity from another user to this user."""
     result = await service.attach_identity(request.identity_id, user_id)
     await db.commit()
+    add_identity_linking_deprecation_notice(response)
     return result
 
 

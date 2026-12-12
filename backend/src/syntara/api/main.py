@@ -476,6 +476,7 @@ app.add_middleware(
     allow_credentials=_settings.cors_allow_credentials,
     allow_methods=_settings.cors_allow_methods,
     allow_headers=_settings.cors_allow_headers,
+    expose_headers=["Link", "X-API-Deprecation-Notice"],
 )
 
 # Register stale token rejection middleware.
