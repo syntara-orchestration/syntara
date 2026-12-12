@@ -15,6 +15,7 @@ from syntara.authz.seed import (
     BOOTSTRAP_ADMIN_FIRST_NAME,
     BOOTSTRAP_ADMIN_USERNAME,
     _bootstrap_secret_marker,
+    _bootstrap_secret_marker_matches,
     _seed_assignments_and_admin,
     try_set_bootstrap_admin_email,
 )
@@ -190,7 +191,7 @@ async def test_seed_adopts_mounted_secret_when_admin_password_hash_is_null() -> 
     assert admin.password_hash is not None
     assert verify_password(_BOOTSTRAP_TEST_PASSWORD, admin.password_hash)
     marker = admin.preferences["bootstrap_admin_secret_fingerprint"]
-    assert verify_password(_BOOTSTRAP_TEST_PASSWORD, marker)
+    assert _bootstrap_secret_marker_matches(_BOOTSTRAP_TEST_PASSWORD, marker)
 
 
 @pytest.mark.asyncio
@@ -246,7 +247,7 @@ async def test_seed_skips_password_resync_when_hash_verifies_secret() -> None:
 
     assert admin.password_hash == stored_hash
     marker = admin.preferences["bootstrap_admin_secret_fingerprint"]
-    assert verify_password(_BOOTSTRAP_TEST_PASSWORD, marker)
+    assert _bootstrap_secret_marker_matches(_BOOTSTRAP_TEST_PASSWORD, marker)
 
 
 @pytest.mark.asyncio
@@ -317,7 +318,7 @@ async def test_seed_resyncs_when_deployment_secret_fingerprint_changes() -> None
 
     assert admin.password_hash is not None
     assert verify_password(new_secret, admin.password_hash)
-    assert verify_password(new_secret, admin.preferences["bootstrap_admin_secret_fingerprint"])
+    assert _bootstrap_secret_marker_matches(new_secret, admin.preferences["bootstrap_admin_secret_fingerprint"])
     mock_store.revoke_all_for_user.assert_awaited_once_with(admin.id)
     mock_store.increment_token_version.assert_awaited_once_with(admin.id)
     mock_dispatch.assert_called_once()
