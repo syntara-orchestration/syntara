@@ -26,6 +26,9 @@ class AgenticNode:
         id (str): Unique identifier for the node within the workflow
         type_ (Literal['agentic']):
         parameters (AgenticExecutorParameters): Parameters for agentic executor.
+
+            OpenAPI types credential_id as optional so existing clients and draft saves remain valid.
+            Workflow publish validation enforces credential_id through executors/agentic.schema.json.
         name (None | str | Unset): Human-readable name for the node
         description (None | str | Unset): Human-readable description of the node purpose
         outputs (AgenticNodeOutputsType0 | None | Unset): Output extraction mapping

@@ -37,7 +37,9 @@ def agentic_schema() -> dict[str, Any]:
         common: dict[str, Any] = json.load(f)
     common_id = common.get("$id", "../common-definitions.schema.json")
     resource = DRAFT202012.create_resource(common)
-    registry: Registry[Any] = Registry().with_resource(common_id, resource)
+    registry: Registry[Any] = (
+        Registry().with_resource(common_id, resource).with_resource("../common-definitions.schema.json", resource)
+    )
     schema["_registry"] = registry
     return schema
 
