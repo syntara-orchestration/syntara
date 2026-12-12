@@ -610,7 +610,7 @@ def _bootstrap_admin_password_hash_is_usable(stored_hash: str | None) -> bool:
     return True
 
 
-def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | None:  # noqa: PLR0911
+def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | None:  # noqa: C901, PLR0911
     """Return the regular file to read for the configured admin password path.
 
     Kubernetes and similar secret mounts expose each key as a symlink into a
@@ -634,7 +634,14 @@ def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | No
             logger.warning("Admin password symlink target is not readable", path=configured_path)
             return None
         anchor = path.parent.resolve()
-        data_root = anchor / "..data"
+        try:
+            data_root = (anchor / "..data").resolve(strict=True)
+        except OSError:
+            logger.warning(
+                "Admin password mount is missing the ..data directory",
+                path=configured_path,
+            )
+            return None
         if not read_path.is_relative_to(anchor):
             logger.warning(
                 "Admin password symlink resolves outside the mount directory",
