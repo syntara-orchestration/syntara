@@ -8,6 +8,7 @@ activity references and invalid namespace scopes.
 import re
 from typing import Any
 
+from syntara.workflow_core.models import iter_workflow_triggers
 from syntara.workflows.models.validation_finding import ValidationCategory, ValidationFinding, ValidationSeverity
 from syntara.workflows.utils.loop_body_nodes import collect_loop_bodies
 
@@ -23,7 +24,8 @@ BUILTIN_SCOPES: frozenset[str] = frozenset(
 )
 
 _SKIP_FIELDS_BY_NODE_TYPE: dict[str, frozenset[str]] = {
-    "script": frozenset({"code"}),
+    "script_python": frozenset({"code"}),
+    "script_bash": frozenset({"code"}),
 }
 
 
@@ -111,7 +113,7 @@ def check_template_expressions(
     findings: list[ValidationFinding] = []
 
     all_elements = [
-        *workflow_definition.get("triggers", []),
+        *iter_workflow_triggers(workflow_definition),
         *workflow_definition.get("nodes", []),
     ]
     for element in all_elements:

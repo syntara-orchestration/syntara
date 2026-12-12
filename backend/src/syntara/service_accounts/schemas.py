@@ -28,7 +28,7 @@ class ServiceAccountCreate(SQLModel):
         max_length=2000,
         description="Optional description of the service account's purpose",
     )
-    project_id: UUID = Field(description="Project to create the service account in")
+    project_id: UUID | None = Field(default=None, description="Owning project, or null for a global service account")
 
 
 class ServiceAccountUpdate(SQLModel):
@@ -60,7 +60,7 @@ class ServiceAccountRead(UserReferenceFieldsMixin, SQLModel):
     name: str
     description: str | None = None
     status: ServiceAccountStatus
-    project_id: UUID
+    project_id: UUID | None
     project_name: str | None = None
     last_authenticated_at: datetime | None = None
     created_by: UserReference | UUID | str | None = Field(
@@ -77,6 +77,9 @@ class ServiceAccountRead(UserReferenceFieldsMixin, SQLModel):
 class ServiceAccountListParams(BaseListParams):
     """Query parameters for listing service accounts."""
 
+    available_for_project: UUID | None = Field(
+        default=None, description="Return readable accounts owned by this project, plus readable global accounts"
+    )
     status: ServiceAccountStatus | None = Field(default=None, description="Filter by status")
     name: str | None = Field(default=None, description="Filter by name")
 

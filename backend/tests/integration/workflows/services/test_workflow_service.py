@@ -6,6 +6,8 @@ Tests use real database fixtures to test actual database interactions.
 
 import base64
 import json
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,12 +18,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from syntara.authz.exceptions import BuiltinProtectionError
+from syntara.authz.engine import clear_authz_cache
+from syntara.authz.exceptions import AuthorizationDeniedError, BuiltinProtectionError
 from syntara.authz.models.project import Project
 from syntara.core.exceptions import SafeValueError
 from syntara.core.models import User
 from syntara.credentials.models.credential import Credential
 from syntara.credentials.models.credential_type import CredentialType
+from syntara.integrations.models.integration import Integration, IntegrationType
+from syntara.integrations.models.integration_configuration import AAPConfiguration, OpenShiftConfiguration
+from syntara.service_accounts.models.service_account import ServiceAccount
 from syntara.workflows.exceptions import (
     BuiltinWorkflowDeleteError,
     BuiltinWorkflowModifyError,
@@ -42,6 +48,8 @@ from syntara.workflows.models.validation_finding import (
 from syntara.workflows.models.webhook_trigger import WebhookTrigger
 from syntara.workflows.models.webhook_trigger_service_account import WebhookTriggerServiceAccount
 from syntara.workflows.services.workflow_service import WorkflowConvertResourceMixin, WorkflowService
+
+pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
 
 
 def _valid_result() -> ValidationResult:
@@ -134,7 +142,7 @@ class TestWorkflowServiceBase:
         version_id: UUID | None = None,
         workflow_id: UUID | None = None,
         version: int = 1,
-        schema_version: str = "2.0.0",
+        schema_version: str = "2.1.0",
         workflow_definition: dict[str, Any] | None = None,
         created_by: UUID | None = None,
         change_description: str = "Initial version",
@@ -155,7 +163,7 @@ class TestWorkflowServiceBase:
     def _create_minimal_workflow_definition(self) -> dict[str, Any]:
         """Create a minimal valid V2 workflow definition."""
         return {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             "name": "test-workflow",
             "description": "Test workflow",
             "triggers": [
@@ -169,9 +177,8 @@ class TestWorkflowServiceBase:
                 {
                     "id": "task1",
                     "name": "Task 1",
-                    "type": "script",
+                    "type": "script_python",
                     "parameters": {
-                        "language": "python",
                         "code": "print('hello')",
                     },
                 }
@@ -312,7 +319,7 @@ class TestWorkflowServiceCreateWorkflow(TestWorkflowServiceBase):
 
             assert version.workflow_id == workflow.id
             assert version.version == 1
-            assert version.schema_version == "2.0.0"
+            assert version.schema_version == "2.1.0"
             assert version.workflow_definition == workflow_definition
             assert version.created_by == test_user.id
             assert version.change_description == "Initial version"
@@ -721,7 +728,7 @@ class TestWorkflowServiceCreateVersion(TestWorkflowServiceBase):
             assert result is not None
             assert result.workflow_id == workflow.id
             assert result.version == 2
-            assert result.schema_version == "2.0.0"
+            assert result.schema_version == "2.1.0"
             assert result.workflow_definition == new_definition
             assert result.change_description == "Updated description"
             assert result.created_by == test_user.id
@@ -1496,6 +1503,40 @@ class TestPublishWorkflowVersion(TestWorkflowServiceBase):
     """Test publish_workflow_version method."""
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("trigger_type", ["webhook_trigger", "eda_trigger"])
+    async def test_publish_rechecks_new_global_binding(
+        self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID, trigger_type: str
+    ) -> None:
+        account = ServiceAccount(name="global-bot", project_id=None, created_by=test_user.id)
+        test_db_session.add(account)
+        await test_db_session.flush()
+        evaluator = MagicMock()
+        evaluator.evaluate.return_value = {"allow": True}
+        service = WorkflowService(test_db_session, test_user, opa_client=evaluator)
+        definition = self._create_workflow_definition()
+        definition["triggers"][0].update(
+            type=trigger_type,
+            parameters={"webhook_path": "build-trigger", "authorized_service_account_ids": [str(account.id)]},
+        )
+        with patch("syntara.workflows.services.workflow_service.workflow_validator", _mock_validator_valid()):
+            workflow, _, _ = await service.create_workflow(
+                name="publish-global",
+                project_id=test_project_id,
+                workflow_definition=definition,
+                description=None,
+                labels={},
+            )
+            evaluator.evaluate.return_value = {"allow": False, "deny": True}
+            clear_authz_cache()
+            with pytest.raises(AuthorizationDeniedError):
+                await service.publish_workflow_version(workflow_id=workflow.id, version=1)
+            assert workflow.published_version_id is None
+            evaluator.evaluate.return_value = {"allow": True}
+            clear_authz_cache()
+            _, published, _ = await service.publish_workflow_version(workflow_id=workflow.id, version=1)
+            assert workflow.published_version_id == published.id
+
+    @pytest.mark.asyncio
     async def test_publish_version_success(
         self, test_db_session: AsyncSession, test_user: User, test_project_id: UUID
     ) -> None:
@@ -1993,7 +2034,7 @@ def _workflow_definition_with_credential(credential_id: str | None = None) -> di
         node["parameters"]["credential_id"] = credential_id
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "description": "test workflow",
         "triggers": [{"id": "trigger-1", "name": "Manual", "type": "manual", "config": {}}],
         "nodes": [node],
@@ -2253,7 +2294,7 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_workflow_definition_with_credential(credential_id=cred_id),
             created_by=test_user.id,
             change_description="Initial",
@@ -2296,7 +2337,7 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_workflow_definition_with_credential(),
             created_by=test_user.id,
             change_description="Initial",
@@ -2338,7 +2379,7 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_workflow_definition_with_credential(),
             created_by=test_user.id,
             change_description="Initial",
@@ -2382,7 +2423,7 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
             id=uuid4(),
             workflow_id=workflow.id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_workflow_definition_with_credential(),
             created_by=test_user.id,
             change_description="Initial",
@@ -2400,6 +2441,209 @@ class TestCredentialProjectScopeValidation(TestWorkflowServiceBase):
                     version=1,
                     workflow_definition=inline_def,
                 )
+
+
+class TestInfrastructureCredentialReservation(TestWorkflowServiceBase):
+    """The management credential of an OpenShift integration is reserved for the platform.
+
+    These tests use the real query against Postgres: the unit tests mock the
+    ``find_infrastructure_credential_ids`` session calls, so a regression in the
+    SQL predicate would otherwise go unnoticed.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _initialize_runtime_settings(
+        self, override_runtime_settings: Callable[..., AbstractContextManager[object]]
+    ) -> Iterator[None]:
+        """Service-level tests never start the app, which normally initialises the settings cache."""
+        with override_runtime_settings():
+            yield
+
+    @pytest.fixture
+    async def project_id(self, test_db_session: AsyncSession) -> UUID:
+        """Create the project the workflows belong to."""
+        project = Project(name=f"infra-cred-{uuid4().hex[:6]}")
+        test_db_session.add(project)
+        await test_db_session.flush()
+        return project.id
+
+    @pytest.fixture
+    async def cred_type(self, test_db_session: AsyncSession) -> CredentialType:
+        """Create a bearer-token credential type."""
+        ct = CredentialType(
+            name=f"infra-type-{uuid4().hex[:6]}",
+            description="test",
+            inputs={"fields": [], "required": []},
+            injectors={"extra_vars": {}, "env": {}, "file": {}},
+            managed=False,
+        )
+        test_db_session.add(ct)
+        await test_db_session.flush()
+        return ct
+
+    @pytest.fixture
+    async def credential(
+        self,
+        test_db_session: AsyncSession,
+        test_user: User,
+        project_id: UUID,
+        cred_type: CredentialType,
+    ) -> Credential:
+        """Create a project credential that an integration will reserve."""
+        cred = Credential(
+            name=f"infra-cred-{uuid4().hex[:6]}",
+            credential_type_id=cred_type.id,
+            project_id=project_id,
+            created_by=test_user.id,
+            labels={},
+        )
+        test_db_session.add(cred)
+        await test_db_session.flush()
+        return cred
+
+    @pytest.fixture
+    async def openshift_integration(
+        self, test_db_session: AsyncSession, credential: Credential, sample_ca_cert: str
+    ) -> Integration:
+        """Create an OpenShift integration that reserves *credential* as its management credential."""
+        integration = Integration(
+            name=f"ocp-{uuid4().hex[:6]}",
+            integration_type=IntegrationType.OPENSHIFT,
+            configuration=OpenShiftConfiguration(
+                integration_type="openshift",
+                base_url="https://api.ocp.example.com:6443",
+                ca_certificate=sample_ca_cert,
+            ),
+            management_credential_id=credential.id,
+            enabled=True,
+            created_by=credential.created_by,
+            updated_by=credential.created_by,
+        )
+        test_db_session.add(integration)
+        await test_db_session.flush()
+        return integration
+
+    @pytest.fixture
+    async def aap_integration(self, test_db_session: AsyncSession, credential: Credential) -> Integration:
+        """Create a non-infrastructure integration using *credential* as its management credential."""
+        integration = Integration(
+            name=f"aap-{uuid4().hex[:6]}",
+            integration_type=IntegrationType.ANSIBLE_AUTOMATION_PLATFORM,
+            configuration=AAPConfiguration(
+                integration_type="ansible_automation_platform", base_url="https://gw.example.com"
+            ),
+            management_credential_id=credential.id,
+            enabled=True,
+            created_by=credential.created_by,
+            updated_by=credential.created_by,
+        )
+        test_db_session.add(integration)
+        await test_db_session.flush()
+        return integration
+
+    @staticmethod
+    def _allow_evaluator() -> MagicMock:
+        evaluator = MagicMock()
+        evaluator.evaluate = MagicMock(
+            return_value={"allow": True, "deny": False, "matched_policy": "", "denial_reason": "", "denied_by": ""}
+        )
+        return evaluator
+
+    @pytest.mark.asyncio
+    async def test_create_workflow_rejects_reserved_credential(
+        self,
+        test_db_session: AsyncSession,
+        test_user: User,
+        project_id: UUID,
+        credential: Credential,
+        openshift_integration: Integration,
+    ) -> None:
+        """A workflow cannot bind the OpenShift integration's management credential."""
+        service = WorkflowService(test_db_session, test_user, opa_client=self._allow_evaluator())
+        wf_def = _workflow_definition_with_credential(credential_id=str(credential.id))
+
+        with (
+            patch(_PATCH_VALIDATOR, _mock_validator_valid()),
+            patch(_PATCH_PROJECT_ALIVE, new_callable=AsyncMock),
+            patch("syntara.workflows.services.workflow_service.WebhookTriggerService", _mock_webhook_service()),
+            pytest.raises(SafeValueError, match="reserved for platform infrastructure"),
+        ):
+            await service.create_workflow(
+                name=f"reserved-cred-{uuid4().hex[:6]}",
+                description=None,
+                labels={},
+                workflow_definition=wf_def,
+                project_id=project_id,
+            )
+
+    @pytest.mark.asyncio
+    async def test_create_workflow_allows_credential_reserved_by_other_integration_types(
+        self,
+        test_db_session: AsyncSession,
+        test_user: User,
+        project_id: UUID,
+        credential: Credential,
+        aap_integration: Integration,
+    ) -> None:
+        """Only infrastructure integration types reserve a credential; AAP does not."""
+        service = WorkflowService(test_db_session, test_user, opa_client=self._allow_evaluator())
+        wf_def = _workflow_definition_with_credential(credential_id=str(credential.id))
+
+        with (
+            patch(_PATCH_VALIDATOR, _mock_validator_valid()),
+            patch(_PATCH_PROJECT_ALIVE, new_callable=AsyncMock),
+            patch("syntara.workflows.services.workflow_service.WebhookTriggerService", _mock_webhook_service()),
+        ):
+            workflow, _version, _ = await service.create_workflow(
+                name=f"unreserved-cred-{uuid4().hex[:6]}",
+                description=None,
+                labels={},
+                workflow_definition=wf_def,
+                project_id=project_id,
+            )
+        assert workflow is not None
+
+    @pytest.mark.asyncio
+    async def test_new_version_rejects_reserved_credential_even_when_unchanged(
+        self,
+        test_db_session: AsyncSession,
+        test_user: User,
+        project_id: UUID,
+        credential: Credential,
+        openshift_integration: Integration,
+    ) -> None:
+        """The reservation check is not diff-based: keeping the same credential is still rejected."""
+        wf_def = _workflow_definition_with_credential(credential_id=str(credential.id))
+        workflow = Workflow(
+            id=uuid4(),
+            name=f"reserved-update-{uuid4().hex[:6]}",
+            description=None,
+            labels={},
+            current_version=1,
+            created_by=test_user.id,
+            is_enabled=False,
+            project_id=project_id,
+        )
+        v1 = WorkflowVersion(
+            id=uuid4(),
+            workflow_id=workflow.id,
+            version=1,
+            schema_version="2.0.0",
+            workflow_definition=wf_def,
+            created_by=test_user.id,
+            change_description="Initial",
+        )
+        test_db_session.add(workflow)
+        test_db_session.add(v1)
+        await test_db_session.flush()
+
+        service = WorkflowService(test_db_session, test_user, opa_client=self._allow_evaluator())
+
+        with (
+            patch(_PATCH_VALIDATOR, _mock_validator_valid()),
+            pytest.raises(SafeValueError, match="reserved for platform infrastructure"),
+        ):
+            await service.create_workflow_version(workflow, wf_def, "no change to credential")
 
 
 class TestBuiltinWorkflowGuards(TestWorkflowServiceBase):
