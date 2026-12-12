@@ -20,19 +20,27 @@ Usage:
     payload = token_service.decode_token(access_token, token_type="access")
 """
 
+from __future__ import annotations
+
 import base64
 import secrets
 import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
-from uuid import UUID
+from typing import TYPE_CHECKING, Any
 
 import jwt
 import structlog
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from sqlalchemy import func
+from sqlmodel import select
+
+if TYPE_CHECKING:
+    from uuid import UUID
+
+    from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.auth.exceptions import InvalidTokenError, TokenExpiredError
 from syntara.core.config.base import get_settings
@@ -41,6 +49,12 @@ from syntara.core.models.principal import PrincipalType
 logger = structlog.stdlib.get_logger(__name__)
 
 JWT_ALGORITHM = "ES256"
+
+
+async def get_database_time(db: AsyncSession) -> datetime:
+    """Return the PostgreSQL transaction timestamp used to issue auth tokens."""
+    result = await db.exec(select(func.now()))
+    return result.one()
 
 
 @dataclass
@@ -442,6 +456,7 @@ class TokenService:
         credential_id: UUID | str | None = None,
         *,
         principal_type: PrincipalType = PrincipalType.USER,
+        issued_at: datetime | None = None,
     ) -> str:
         """Create a JWT access token.
 
@@ -457,12 +472,13 @@ class TokenService:
             token_version: Token version counter for stale token detection
             credential_id: SA credential UUID embedded in the JWT for per-credential revocation
             principal_type: Principal type — PrincipalType.USER or PrincipalType.SERVICE_ACCOUNT
+            issued_at: Optional shared database timestamp for distributed-clock consistency
 
         Returns:
             Encoded JWT string
 
         """
-        now = datetime.now(UTC)
+        now = issued_at if issued_at is not None else datetime.now(UTC)
         is_service_account = principal_type == PrincipalType.SERVICE_ACCOUNT
 
         lifetime_minutes = (
@@ -536,17 +552,20 @@ class TokenService:
 
         return token
 
-    def create_refresh_token(self, user_id: UUID | str) -> tuple[str, str, datetime]:
+    def create_refresh_token(
+        self, user_id: UUID | str, *, issued_at: datetime | None = None
+    ) -> tuple[str, str, datetime]:
         """Create a JWT refresh token.
 
         Args:
             user_id: User UUID (stored in 'sub' claim)
+            issued_at: Optional shared database timestamp for distributed-clock consistency
 
         Returns:
             Tuple of (encoded JWT string, JTI, expiration datetime)
 
         """
-        now = datetime.now(UTC)
+        now = issued_at if issued_at is not None else datetime.now(UTC)
         exp = now + timedelta(hours=self._settings.jwt_refresh_token_lifetime_hours)
         jti = secrets.token_urlsafe(16)
 
