@@ -1,4 +1,4 @@
-import { Tab } from '@patternfly/react-core'
+import { Button, Tab } from '@patternfly/react-core'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -81,6 +81,75 @@ describe('SynListPanel', () => {
     )
     expect(screen.getByRole('search', { name: 'Filters' })).toBeInTheDocument()
     expect(screen.getByRole('grid')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['data', {}],
+    ['loading', { isPending: true }],
+    ['empty', { isEmpty: true }],
+    ['filtered empty', { isEmpty: true, hasActiveFilters: true }],
+    ['error', { error: new Error('Failed to load') }],
+  ])('keeps the supplied footer available in the %s state', (_state, viewProps) => {
+    renderPanel(
+      <SynListPanel footer={<Button>Save</Button>}>
+        <SynListPanelView {...baseViewProps()} {...viewProps} toolbar={minimalToolbar} body={minimalTable} />
+      </SynListPanel>
+    )
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeVisible()
+  })
+
+  it('allows the caller to handle footer actions', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    renderPanel(
+      <SynListPanel footer={<Button onClick={onSave}>Save</Button>}>
+        <SynListPanelView {...baseViewProps()} toolbar={minimalToolbar} body={minimalTable} />
+      </SynListPanel>
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the no-footer layout when a conditional footer is false', () => {
+    const { asFragment: withoutFooterFragment, unmount } = renderPanel(<SynListPanel>List content</SynListPanel>)
+    const expected = withoutFooterFragment()
+    unmount()
+
+    const { asFragment } = renderPanel(<SynListPanel footer={false}>List content</SynListPanel>)
+    expect(asFragment()).toEqual(expected)
+  })
+
+  it('has no accessibility violations with a footer', async () => {
+    const { container } = renderPanel(
+      <SynListPanel footer={<Button>Save</Button>}>
+        <SynListPanelView {...baseViewProps()} toolbar={minimalToolbar} body={minimalTable} />
+      </SynListPanel>
+    )
+
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('keeps the footer visible when the panel is scrollable', () => {
+    renderPanel(
+      <SynListPanel footer={<Button>Save</Button>} isScrollable>
+        <SynListPanelView {...baseViewProps()} toolbar={minimalToolbar} body={minimalTable} />
+      </SynListPanel>
+    )
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeVisible()
+    expect(screen.getByRole('grid')).toBeInTheDocument()
+  })
+
+  it('applies a custom className to the underlying panel', () => {
+    const { container } = renderPanel(
+      <SynListPanel className="custom-panel-class" footer={<Button>Save</Button>}>
+        <SynListPanelView {...baseViewProps()} toolbar={minimalToolbar} body={minimalTable} />
+      </SynListPanel>
+    )
+
+    expect(container.querySelector('.custom-panel-class')).toBeInTheDocument()
   })
 })
 

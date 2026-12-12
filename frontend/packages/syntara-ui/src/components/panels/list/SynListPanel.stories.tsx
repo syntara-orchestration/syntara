@@ -16,7 +16,12 @@ import {
   SynListPanelToolbar,
   SynListPanelView,
 } from './SynListPanel'
-import { KitchenSinkListStory, ResourceActionsOverflowMenu, TabbedListStory } from './SynListPanel.stories.helpers'
+import {
+  KitchenSinkListStory,
+  ResourceActionsOverflowMenu,
+  TabbedListStory,
+  TabbedListWithFooterStory,
+} from './SynListPanel.stories.helpers'
 
 const FILTER_DEFINITIONS = [
   {
@@ -99,7 +104,7 @@ const meta: Meta<typeof SynListPanel> = {
         component:
           'Compound component that composes `SynPanel`, toolbar, and table into a consistent list view.\n\n' +
           '**Sub-components:**\n' +
-          '- `SynListPanel` — pure layout wrapper; always full-height and scrollable\n' +
+          '- `SynListPanel` — full-height layout wrapper with an optional pinned footer\n' +
           '- `SynListPanelView` — owns the state machine; toolbar is hidden during initial load\n' +
           '- `SynListPanelToolbar` — wraps `FilterBar` with an actions slot at the trailing end\n' +
           '- `SynListPanelTable` — scrollable, captioned table with optional pagination footer; swap in `SynListPanelSkeletonTbody` during background refetches\n' +
@@ -443,6 +448,23 @@ export const TabbedList: Story = {
   parameters: {
     tanstack: {
       router: {
+        path: '/group/resources/members',
+      },
+    },
+  },
+}
+
+/** A scrollable tabbed list with panel actions pinned beneath it. */
+export const TabbedListWithFooter: StoryObj<{ listState: 'data' | 'loading' | 'empty' | 'error' }> = {
+  args: { listState: 'data' },
+  argTypes: {
+    listState: { control: 'select', options: ['data', 'loading', 'empty', 'error'] },
+  },
+  render: ({ listState }) => <TabbedListWithFooterStory listState={listState} />,
+  parameters: {
+    tanstack: {
+      router: {
+        route: { path: '/group/resources/$tab' },
         path: '/group/resources/members',
       },
     },
