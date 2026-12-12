@@ -74,6 +74,7 @@ def _wf(
     wf._retry_selected_failure_paths = {}
     wf._retry_restorable_cache = None
     wf._runtime_settings = {}
+    wf._detached_nodes = set()
     return wf
 
 
