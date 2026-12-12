@@ -539,6 +539,8 @@ On every startup, if the bootstrap `admin` user already exists, seeding stores a
 
 > **Recommended**: Run `make secrets-generate` before first startup to create the password file.
 
+> **Upgrading after a stale bootstrap password:** If an install already has a bootstrap `admin` row with a valid Argon2 `password_hash` but no deployment marker (typical when a failed deployment ran before marker tracking), seeding on upgrade will not overwrite that hash automatically so operator-changed passwords are preserved. Before logging in with the current mounted secret, realign once: `cat /run/secrets/admin-password | automation-orchestrator-admin reset-password --username admin --password-stdin`, or pipe the same secret through `tools/set_admin_password.py`.
+
 ### Built-in Admin Protection
 
 The built-in admin user (identified by `is_builtin=True`) has special protection rules enforced at the API level:

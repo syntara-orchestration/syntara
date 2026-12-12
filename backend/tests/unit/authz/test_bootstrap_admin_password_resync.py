@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -355,13 +356,15 @@ async def test_maybe_resync_upgrades_legacy_hmac_marker_to_argon2() -> None:
 
 
 def test_read_admin_password_plain_reads_kubernetes_style_symlink(tmp_path) -> None:
-    """Secret mounts expose the key as a symlink under the same directory."""
-    data_dir = tmp_path / "..data"
-    data_dir.mkdir()
-    real_file = data_dir / "admin-password"
+    """Secret mounts expose the key as a symlink through a timestamped ..data target."""
+    timestamp_dir = tmp_path / "..2026_12_09_12_00_00"
+    timestamp_dir.mkdir()
+    real_file = timestamp_dir / "admin-password"
     real_file.write_text(_TEST_PASSWORD, encoding="utf-8")
+    data_link = tmp_path / "..data"
+    data_link.symlink_to(timestamp_dir, target_is_directory=True)
     symlink_path = tmp_path / "admin-password"
-    symlink_path.symlink_to(real_file)
+    symlink_path.symlink_to(Path("..data") / "admin-password")
 
     mock_settings = MagicMock()
     mock_settings.admin_password_path = str(symlink_path)
