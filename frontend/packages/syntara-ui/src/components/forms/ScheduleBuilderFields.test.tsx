@@ -1,9 +1,17 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { ScheduleBuilderFields } from './ScheduleBuilderFields'
+
+function ControlledScheduleBuilderFields() {
+  const [value, setValue] = useState('')
+  const [timezone, setTimezone] = useState('America/New_York')
+
+  return <ScheduleBuilderFields value={value} onChange={setValue} timezone={timezone} onTimezoneChange={setTimezone} />
+}
 
 describe('ScheduleBuilderFields', () => {
   it('renders all schedule fields', () => {
@@ -98,8 +106,16 @@ describe('ScheduleBuilderFields', () => {
 
   it('calls onTimezoneChange when timezone is selected', async () => {
     const onTimezoneChange = vi.fn()
+    const onChange = vi.fn()
     const user = userEvent.setup()
-    render(<ScheduleBuilderFields timezone="UTC" onTimezoneChange={onTimezoneChange} />)
+    render(
+      <ScheduleBuilderFields
+        value="R/2024-01-15T10:00:00+00:00/P3D"
+        timezone="UTC"
+        onChange={onChange}
+        onTimezoneChange={onTimezoneChange}
+      />
+    )
 
     await user.click(screen.getByRole('button', { name: 'UTC' }))
     await user.type(screen.getByPlaceholderText('Filter timezones'), 'America/New_York')
@@ -107,6 +123,7 @@ describe('ScheduleBuilderFields', () => {
     await user.click(option)
 
     expect(onTimezoneChange).toHaveBeenCalledWith('America/New_York')
+    expect(onChange).toHaveBeenCalledWith('R/2024-01-15T10:00:00-05:00/P3D')
   })
 
   it('renders multi-unit interval count', () => {
@@ -264,14 +281,39 @@ describe('ScheduleBuilderFields', () => {
     expect(screen.getByText('If this field is left empty, the schedule will not have an end date.')).toBeInTheDocument()
   })
 
-  it('calls onChange with a non-empty interval when no start date is set', async () => {
+  it('keeps an empty end date valid when the timezone changes after setting the start date and time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2026, 10, 24, 12))
+      const user = userEvent.setup()
+      render(<ControlledScheduleBuilderFields />)
+
+      await user.type(screen.getByLabelText('Start date'), '2026-12-01')
+      await user.click(screen.getByLabelText('Start time'))
+      await user.click(await screen.findByRole('menuitem', { name: '9:30 AM' }))
+
+      await user.click(screen.getByRole('button', { name: 'America/New_York' }))
+      await user.type(screen.getByPlaceholderText('Filter timezones'), 'America/Chicago')
+      await user.click(await screen.findByRole('option', { name: 'America/Chicago' }))
+
+      expect(screen.getByRole('button', { name: 'America/Chicago' })).toBeInTheDocument()
+      expect(screen.getByLabelText('End date', { selector: 'input' })).toHaveValue('')
+      expect(screen.queryByText('End date must be on or after the start date.')).not.toBeInTheDocument()
+      expect(
+        screen.getByText('If this field is left empty, the schedule will not have an end date.')
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText('Start date')).toHaveValue('2026-12-01')
+      expect(screen.getByLabelText('Start time')).toHaveValue('9:30 AM')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not emit schedule data before a user action when the value is empty', () => {
     const onChange = vi.fn()
     render(<ScheduleBuilderFields onChange={onChange} />)
 
-    await waitFor(() => {
-      expect(onChange).toHaveBeenCalled()
-      expect(onChange.mock.calls.at(-1)?.[0]).toMatch(/^R1\/\d{4}-\d{2}-\d{2}/)
-    })
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('has no accessibility violations when end date is invalid', async () => {
