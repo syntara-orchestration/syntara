@@ -82,8 +82,12 @@ Items enforced by ESLint at **error** level are omitted -- ESLint is the source 
 
 - `formState.isSubmitting` → use `isPending` (`no-restricted-syntax`)
 - `aria-label` on `<span>` → `no-restricted-syntax`
-- Nested React component definitions → `syntara/no-nested-component-definitions` (for PatternFly `toggle` / similar props use a module-scoped child and pass data as props; see coding-standards §18)
-- Hardcoded documentation URLs → `syntara/no-hardcoded-doc-urls`
+- Nested React component definitions → `@ansible/no-nested-component-definitions` (for PatternFly `toggle` / similar props use a module-scoped child and pass data as props; see coding-standards §18)
+- Hardcoded documentation URLs → `@ansible/no-hardcoded-doc-urls`
+- Hardcoded API prefixes → `@ansible/no-hardcoded-api-prefix`
+- Unapproved HTTP clients and direct `fetch` / `XMLHttpRequest` usage → `@ansible/no-unapproved-http-client`
+- Missing explanations on ESLint disable directives warn via `@eslint-community/eslint-comments/require-description`
+- Barrel files in `src/` → `@ansible/no-barrel-files`
 - `// TODO` / `// FIXME` comments → `no-warning-comments` (warn, not error -- surfaced as a lint warning, does not block CI)
 - Native `<select>` / `<FormSelect>` → `no-restricted-syntax`
 - Non-null assertions (`!`) on nullable types → `@typescript-eslint/no-non-null-assertion`
@@ -94,7 +98,7 @@ Items enforced by ESLint at **error** level are omitted -- ESLint is the source 
 - `Page` imported directly from `@playwright/test` in E2E files → E2E `no-restricted-imports`
 - `waitForLoadState('networkidle')` in E2E tests → E2E `no-restricted-syntax`
 - Unnecessary `useEffect` patterns → `reactYouMightNotNeedAnEffect/*` (warn)
-- Raw `fetch()` / `XMLHttpRequest` / axios → `syntara/no-raw-http-calls` (does not catch `window.fetch` or `globalThis.fetch`)
+- Raw `fetch()` / `XMLHttpRequest` / axios → `@ansible/no-unapproved-http-client` (does not catch `window.fetch` or `globalThis.fetch`)
 - `useQueryState` with a string literal instead of `{ title, onRetry }` → `no-restricted-syntax`
 - Destructive raw `Modal` confirmations (static delete/remove/cancel-style title plus a danger button) → `syntara/prefer-confirmation-dialog`; other confirmations still need manual review (see item 6)
 - Missing page title in route page components → `syntara/require-page-title` (render `<SynPageTitle segments={[...]} />` as the first child of `<SynPage>`)
@@ -129,7 +133,7 @@ The items below cover patterns ESLint **cannot** catch:
 24. **New routes must set `requiredPermissions` and/or `routePermission`** -- every route with access requirements needs permission fields in `navigationItems.tsx`; create/edit routes need a `routePermission` for `ProtectedRoute` guard (see [`docs/permissions-rbac.md`](docs/permissions-rbac.md))
 25. **New write actions must use `DisabledWithTooltip` + permission hook** -- never expose ungated create/edit/delete buttons; use a domain `use*Permissions` hook and `permissionTooltip()` for copy (see [`docs/permissions-rbac.md`](docs/permissions-rbac.md))
 26. **New permission-gated features need mock handlers** -- add role-aware responses in `packages/syntara-mock-api/src/handlers.ts` `can_i` block for all 4 roles (admin, viewer, auditor, user) and E2E tests in `permission-gating.spec.ts`
-27. **`SynPageHeader` must get `docLink={useDocLink('key')}`** -- hardcoded docs URLs are ESLint (`syntara/no-hardcoded-doc-urls`); still verify the header receives the hook result and new keys land in `docsUrls.json` (see [`.agents/skills/frontend-coding-standards/SKILL.md`](../.agents/skills/frontend-coding-standards/SKILL.md) §24)
+27. **`SynPageHeader` must get `docLink={useDocLink('key')}`** -- hardcoded docs URLs are ESLint (`@ansible/no-hardcoded-doc-urls`); still verify the header receives the hook result and new keys land in `docsUrls.json` (see [`.agents/skills/frontend-coding-standards/SKILL.md`](../.agents/skills/frontend-coding-standards/SKILL.md) §24)
 28. **No `new Date()` in mock API seed data** -- ESLint enforced in `syntara-mock-api`'s `eslint.config.js` for `src/resources/` and `src/utils/`; seed data must use deterministic timestamps from `mockDates.ts`, never `new Date()`. Dynamic timestamps cause visual regression baselines to go stale across CI runs because rendered dates change daily
 29. **No new `forwardRef`** -- React 19 passes `ref` as a regular prop; accept `ref` on the props type instead of wrapping with `forwardRef` (see [`.agents/skills/frontend-coding-standards/SKILL.md`](../.agents/skills/frontend-coding-standards/SKILL.md) §38)
 30. **Prefer ref callback cleanup functions** -- when attaching DOM listeners or observers, return a cleanup from the ref callback instead of pairing `useRef` + `useEffect` (see [`.agents/skills/frontend-coding-standards/SKILL.md`](../.agents/skills/frontend-coding-standards/SKILL.md) §38)
