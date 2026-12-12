@@ -215,6 +215,8 @@ describe('ValidationBanner', () => {
     render(<ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} source="save" />)
 
     expect(screen.getByText('Saved with 1 issue')).toBeInTheDocument()
+    expect(screen.getByText('Missing required field "interval"')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /alert details/i })).not.toBeInTheDocument()
   })
 
   it('uses Saved with warnings for warning-only findings', () => {
@@ -223,6 +225,35 @@ describe('ValidationBanner', () => {
     render(<ValidationBanner errors={errors} dismissed={false} dispatch={mockDispatch} source="save" />)
 
     expect(screen.getByText('Saved with 1 warning')).toBeInTheDocument()
+    expect(screen.getByText('Unused credential')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /alert details/i })).not.toBeInTheDocument()
+  })
+
+  it('shows save-time step findings without requiring alert expansion', () => {
+    const onNavigateToStep = vi.fn()
+    const errors: ValidationError[] = [
+      {
+        message: 'Step "Script" is unreachable from any trigger',
+        nodeId: 'script1',
+        nodeName: 'Script',
+        severity: 'error',
+      },
+    ]
+
+    render(
+      <ValidationBanner
+        errors={errors}
+        dismissed={false}
+        dispatch={mockDispatch}
+        onNavigateToStep={onNavigateToStep}
+        source="save"
+      />
+    )
+
+    expect(screen.getByText('Saved with 1 issue')).toBeInTheDocument()
+    expect(screen.getByText('Step "Script" is unreachable from any trigger')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Script' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /alert details/i })).not.toBeInTheDocument()
   })
 
   it('dispatches DISMISS_VALIDATION_BANNER when close button is clicked', async () => {

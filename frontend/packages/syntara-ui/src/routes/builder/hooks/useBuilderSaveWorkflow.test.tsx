@@ -5,6 +5,7 @@ import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
 import { expectStringContaining } from '../../../test/test-helpers'
 import { detachPromise } from '../../../utils/detachPromise'
+import { takePendingSaveValidationFindings } from '../utils/pendingSaveValidationFindings'
 
 import type { UseBuilderSaveWorkflowParams } from './useBuilderSaveWorkflow'
 import { useBuilderSaveWorkflow } from './useBuilderSaveWorkflow'
@@ -85,6 +86,7 @@ function buildParams(overrides: Partial<UseBuilderSaveWorkflowParams> = {}): Use
 describe('useBuilderSaveWorkflow', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
     useWorkflowStore.setState({
       currentWorkflow: minimalWorkflow({
         workflow: {
@@ -500,6 +502,47 @@ describe('useBuilderSaveWorkflow', () => {
     await expect(result.current()).resolves.toBe(true)
     expect(showWarning).toHaveBeenCalledWith(expect.objectContaining({ title: 'Workflow created with warnings' }))
     expect(onSaveWithValidationIssues).toHaveBeenCalledOnce()
+  })
+
+  it('stashes inline validation findings for rehydrate after create navigation', async () => {
+    const onValidationFindings = vi.fn()
+    const createWorkflow = vi.fn((...args: Parameters<CreateWorkflow>) => {
+      detachPromise(
+        args[1]?.onSuccess?.(
+          createResponse({
+            id: 'new-wf-id',
+            has_validation_issues: true,
+            validation_result: {
+              is_valid: false,
+              error_count: 1,
+              warning_count: 0,
+              findings: [
+                {
+                  severity: 'error',
+                  category: 'orphaned_node',
+                  message: "Node 'script3' is unreachable from any trigger",
+                  node_id: 'script3',
+                },
+              ],
+            },
+          })
+        )
+      )
+    }) as MockedFunction<CreateWorkflow>
+
+    const { result } = renderHook(() => useBuilderSaveWorkflow(buildParams({ createWorkflow, onValidationFindings })))
+
+    await expect(result.current()).resolves.toBe(true)
+
+    expect(onValidationFindings).not.toHaveBeenCalled()
+    expect(takePendingSaveValidationFindings('new-wf-id')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          message: 'Step "Orphan Script" is unreachable from any trigger',
+          nodeId: 'script3',
+        }),
+      ])
+    )
   })
 })
 

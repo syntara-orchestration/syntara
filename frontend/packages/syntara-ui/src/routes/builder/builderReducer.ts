@@ -2,7 +2,7 @@ import type { Node } from '@xyflow/react'
 
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
-import { initWorkflowRunPanelState } from './builderReducerInitRunPanel'
+import { applyInitWorkflowState } from './builderReducerInitWorkflow'
 import type { FlowPosition } from './types'
 
 export type ValidationSeverity = 'error' | 'warning'
@@ -113,6 +113,8 @@ export type BuilderAction =
         initialViewVersion?: number | null
         /** Keep pinned run panel when INIT races copy-to-editor on the same mount. */
         preserveMostRecentRun?: boolean
+        /** Save-time findings to restore after create navigates to the edit route. */
+        pendingSaveValidationErrors?: ValidationError[]
       }
     }
   | { type: 'SET_VALIDATION_ERRORS'; payload: ValidationError[]; source?: ValidationSource }
@@ -482,40 +484,8 @@ export function builderReducer(state: BuilderState, action: BuilderAction): Buil
         ...state,
         mostRecentRunPanelOpen: false,
       }
-    case 'INIT_WORKFLOW': {
-      // SECURITY: Reset all UI state when initializing a new workflow
-      // Prevents stale UI state (selected nodes, open panels) from persisting across workflow changes
-      const runPanel = initWorkflowRunPanelState(state, action.payload.preserveMostRecentRun)
-      return {
-        ...state,
-        // Reset workflow metadata
-        workflowName: action.payload.name,
-        workflowDescription: action.payload.description,
-        // Reset UI state to prevent stale selections/panels from previous workflow
-        selectedNode: null,
-        stepEditorMode: null,
-        stepEditorStepTypeId: null,
-        stepEditorStepSubtypeId: null,
-        addStepPanelOpen: false,
-        detailsOpen: false,
-        historyCardOpen: false,
-        versionHistoryOpen: action.payload.initialViewVersion != null,
-        viewingVersion: action.payload.initialViewVersion ?? null,
-        selectedTriggerIndex: 0,
-        ...runPanel,
-        validationErrors: [],
-        validationBannerDismissed: false,
-        validationSource: null,
-        // Reset edge connection context
-        sourceNodeId: null,
-        targetNodeId: null,
-        edgeIdToReplace: null,
-        sourceHandle: undefined,
-        targetHandle: undefined,
-        replacementNodeId: null,
-        newNodeDesiredPosition: null,
-      }
-    }
+    case 'INIT_WORKFLOW':
+      return applyInitWorkflowState(state, action.payload)
     default:
       return state
   }

@@ -30,6 +30,7 @@ import {
   selectProjectIfRequired,
   clickAddConnectedStep,
   fillCodeEditor,
+  waitForUIReady,
 } from './helpers/workflows'
 import { ensureProject } from './utils/api'
 
@@ -230,9 +231,13 @@ test.describe('Schedule Trigger — UI-19', () => {
         await selectProjectIfRequired(app)
         await app.getByPlaceholder('Workflow name').fill(wfName)
         await app.getByRole('button', { name: 'Save workflow' }).click()
-        await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/)
+        await expect(app).toHaveURL(/workflow-builder\/(?!new\b).+/, { timeout: 30_000 })
+        await waitForUIReady(app)
 
-        await expect(app.getByText('Continuous Trigger')).toBeVisible({ timeout: 10_000 })
+        // Scope to canvas: save-validation banner can expose the same trigger name as a link.
+        await expect(app.locator('.react-flow').getByText('Continuous Trigger', { exact: true })).toBeVisible({
+          timeout: 30_000,
+        })
       } finally {
         await deleteWorkflow(app, wfName)
       }

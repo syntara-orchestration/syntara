@@ -88,6 +88,7 @@ export function ValidationBanner({
   const variant = hasErrors ? 'danger' : 'warning'
   const count = errors.length
   const title = bannerTitle(count, hasErrors, source)
+  const showDetailsExpanded = source === 'save'
 
   if (errors.length === 0 || dismissed) return null
 
@@ -97,7 +98,7 @@ export function ValidationBanner({
       <Alert
         variant={variant}
         isInline
-        isExpandable
+        isExpandable={!showDetailsExpanded}
         title={title}
         actionClose={<AlertActionCloseButton onClose={() => dispatch({ type: 'DISMISS_VALIDATION_BANNER' })} />}
       >
