@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { FlowNodeType } from '../../../../constants/nodeTypes'
+import { AGENTIC_TEST_CREDENTIAL_ID } from '../../../../test/agenticTestFixtures'
 
 import { TaskReversedStepComponent } from './TaskReversedNode'
 
@@ -75,6 +76,7 @@ describe('TaskReversedStepComponent', () => {
         id: 'task-reversed-2',
         name: 'AI Task',
         parameters: {
+          credential_id: AGENTIC_TEST_CREDENTIAL_ID,
           prompt: 'Do something smart',
           model: 'claude-3-sonnet',
         },

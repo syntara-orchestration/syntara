@@ -20,7 +20,7 @@ from pydantic import ValidationError
 from referencing import Registry
 from referencing.jsonschema import DRAFT202012
 
-from syntara.workflow_core.models import AgenticExecutorParameters
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 SCHEMA_DIR = Path(__file__).resolve().parents[3] / "src" / "syntara" / "schemas" / "workflows" / "v2"
 VALID_UUID = "550e8400-e29b-41d4-a716-446655440000"
@@ -37,7 +37,9 @@ def agentic_schema() -> dict[str, Any]:
         common: dict[str, Any] = json.load(f)
     common_id = common.get("$id", "../common-definitions.schema.json")
     resource = DRAFT202012.create_resource(common)
-    registry: Registry[Any] = Registry().with_resource(common_id, resource)
+    registry: Registry[Any] = (
+        Registry().with_resource(common_id, resource).with_resource("../common-definitions.schema.json", resource)
+    )
     schema["_registry"] = registry
     return schema
 
@@ -58,7 +60,7 @@ class TestInvalidToolSelectionErrorHandling:
     def test_selected_strategy_with_empty_tools_rejected_by_pydantic(self) -> None:
         """Pydantic cross-field validation rejects SELECTED with no tools."""
         with pytest.raises(ValidationError, match=r"tool_selections.*must not be empty"):
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="test",
                 tool_selection_strategy="SELECTED",
                 tool_selections=[],
@@ -67,7 +69,7 @@ class TestInvalidToolSelectionErrorHandling:
     def test_none_strategy_with_tools_rejected_by_pydantic(self) -> None:
         """Pydantic cross-field validation rejects NONE with tool selections."""
         with pytest.raises(ValidationError, match=r"tool_selections.*must be empty"):
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="test",
                 tool_selection_strategy="NONE",
                 tool_selections=[VALID_UUID],
@@ -76,7 +78,7 @@ class TestInvalidToolSelectionErrorHandling:
     def test_all_strategy_with_tools_rejected_by_pydantic(self) -> None:
         """Pydantic cross-field validation rejects ALL with tool selections."""
         with pytest.raises(ValidationError, match=r"tool_selections.*must be empty"):
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="test",
                 tool_selection_strategy="ALL",
                 tool_selections=[VALID_UUID],
@@ -85,7 +87,7 @@ class TestInvalidToolSelectionErrorHandling:
     def test_invalid_tool_uuid_rejected_with_index(self) -> None:
         """Invalid tool UUID error includes the array index and value."""
         with pytest.raises(ValidationError, match=r"tool_selections\[1\].*bad-id") as exc_info:
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="test",
                 tool_selection_strategy="SELECTED",
                 tool_selections=[VALID_UUID, "bad-id"],
@@ -94,13 +96,13 @@ class TestInvalidToolSelectionErrorHandling:
 
     def test_selected_strategy_requires_tools_in_json_schema(self, agentic_schema: dict[str, Any]) -> None:
         """JSON Schema enforces tool_selections when strategy is SELECTED."""
-        config = {"prompt": "test", "tool_selection_strategy": "SELECTED"}
+        config = {"prompt": "test", "credential_id": VALID_UUID, "tool_selection_strategy": "SELECTED"}
         with pytest.raises(jsonschema.ValidationError):
             _validate_params(config, agentic_schema)
 
     def test_valid_selected_config_accepted(self) -> None:
         """Valid SELECTED config with tool UUIDs passes all validation."""
-        config = AgenticExecutorParameters(
+        config = make_agentic_executor_parameters(
             prompt="test",
             tool_selection_strategy="SELECTED",
             tool_selections=[VALID_UUID],
@@ -115,7 +117,7 @@ class TestMalformedSchemaErrorHandling:
     def test_schema_with_ref_rejected_with_clear_message(self) -> None:
         """$ref in response_schema produces actionable error (SSRF prevention)."""
         with pytest.raises(ValidationError, match=r"response_schema.*\$ref") as exc_info:
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="test",
                 responseSchema={
                     "type": "object",
@@ -129,7 +131,7 @@ class TestMalformedSchemaErrorHandling:
     def test_schema_with_redos_rejected_with_clear_message(self) -> None:
         """ReDoS-vulnerable pattern produces actionable error."""
         with pytest.raises(ValidationError, match=r"response_schema.*unsafe|quantifier") as exc_info:
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="test",
                 responseSchema={
                     "type": "object",
@@ -142,7 +144,7 @@ class TestMalformedSchemaErrorHandling:
     def test_invalid_schema_structure_rejected(self) -> None:
         """Schema with invalid Draft-07 type value is rejected."""
         with pytest.raises(ValidationError, match="response_schema"):
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="test",
                 responseSchema={"type": "not_a_valid_type"},
             )
@@ -157,13 +159,13 @@ class TestMalformedSchemaErrorHandling:
             },
             "required": ["summary"],
         }
-        config = AgenticExecutorParameters(prompt="test", responseSchema=schema)
+        config = make_agentic_executor_parameters(prompt="test", responseSchema=schema)
         assert config.response_schema == schema
 
     def test_error_message_includes_schema_detail(self) -> None:
         """Error from invalid schema includes specific validation failure."""
         with pytest.raises(ValidationError) as exc_info:
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="test",
                 responseSchema={"type": "not_a_valid_type"},
             )
@@ -178,7 +180,7 @@ class TestEndToEndConfigValidation:
     def test_multiple_validation_errors_caught(self) -> None:
         """Config with multiple issues is caught at the first validation failure."""
         with pytest.raises(ValidationError):
-            AgenticExecutorParameters(
+            make_agentic_executor_parameters(
                 prompt="bad\0prompt",
                 tool_selection_strategy="SELECTED",
                 tool_selections=[],
@@ -187,7 +189,7 @@ class TestEndToEndConfigValidation:
 
     def test_valid_full_config_passes(self) -> None:
         """Complete valid agentic config passes all validation."""
-        config = AgenticExecutorParameters(
+        config = make_agentic_executor_parameters(
             prompt="Analyze the data and provide insights",
             agent="data-analyzer",
             credential_id=VALID_UUID,

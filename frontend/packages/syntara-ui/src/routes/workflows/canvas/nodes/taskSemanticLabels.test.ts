@@ -1,6 +1,8 @@
 import { ExecutorTypeEnum, type TaskActivity } from '@syntara/contracts'
 import { describe, expect, it } from 'vitest'
 
+import { AGENTIC_TEST_CREDENTIAL_ID } from '../../../../test/agenticTestFixtures'
+
 import { getTaskSemanticLabels } from './taskSemanticLabels'
 
 function makeTask(
@@ -60,6 +62,7 @@ describe('getTaskSemanticLabels', () => {
       type: ExecutorTypeEnum.AGENTIC,
       parameters: {
         agent: 'default-agent',
+        credential_id: AGENTIC_TEST_CREDENTIAL_ID,
         prompt: JSON.stringify({
           __type: 'connector',
           connectorId: 'ansible-automation-platform',

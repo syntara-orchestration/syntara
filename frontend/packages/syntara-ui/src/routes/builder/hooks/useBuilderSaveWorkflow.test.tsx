@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach, type MockedFunction } from 'vites
 
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 import type { WorkflowDefinition } from '../../../stores/workflowStoreTypes'
+import { AGENTIC_TEST_CREDENTIAL_ID } from '../../../test/agenticTestFixtures'
 import { expectStringContaining } from '../../../test/test-helpers'
 import { detachPromise } from '../../../utils/detachPromise'
 
@@ -587,6 +588,7 @@ describe('tool selection sync from backend', () => {
               type: 'agentic',
               name: 'Agent',
               parameters: {
+                credential_id: AGENTIC_TEST_CREDENTIAL_ID,
                 tool_selections: ['tool-a', 'tool-b', 'tool-c'],
                 tool_selection_strategy: 'SELECTED',
               },
@@ -619,6 +621,7 @@ describe('tool selection sync from backend', () => {
                   {
                     id: 'node-1',
                     parameters: {
+                      credential_id: AGENTIC_TEST_CREDENTIAL_ID,
                       tool_selections: ['tool-a', 'tool-c'],
                       tool_selection_strategy: 'SELECTED',
                     },
@@ -654,6 +657,7 @@ describe('tool selection sync from backend', () => {
               type: 'agentic',
               name: 'Agent',
               parameters: {
+                credential_id: AGENTIC_TEST_CREDENTIAL_ID,
                 tool_selections: ['tool-a'],
                 tool_selection_strategy: 'SELECTED',
               },
@@ -713,6 +717,7 @@ describe('tool selection sync from backend', () => {
               type: 'agentic',
               name: 'Agent',
               parameters: {
+                credential_id: AGENTIC_TEST_CREDENTIAL_ID,
                 tool_selections: ['tool-a', 'stale-tool'],
                 tool_selection_strategy: 'SELECTED',
               },
@@ -746,6 +751,7 @@ describe('tool selection sync from backend', () => {
               type: 'agentic',
               name: 'Agent',
               parameters: {
+                credential_id: AGENTIC_TEST_CREDENTIAL_ID,
                 tool_selections: ['tool-a', 'tool-b'],
                 tool_selection_strategy: 'SELECTED',
               },
@@ -779,6 +785,7 @@ describe('tool selection sync from backend', () => {
                   {
                     id: 'node-1',
                     parameters: {
+                      credential_id: AGENTIC_TEST_CREDENTIAL_ID,
                       tool_selections: ['tool-a', 'tool-b'],
                       tool_selection_strategy: 'SELECTED',
                     },
@@ -810,6 +817,7 @@ describe('tool selection sync from backend', () => {
               type: 'agentic',
               name: 'Agent',
               parameters: {
+                credential_id: AGENTIC_TEST_CREDENTIAL_ID,
                 tool_selections: ['tool-a', 'stale-tool'],
                 tool_selection_strategy: 'SELECTED',
               },

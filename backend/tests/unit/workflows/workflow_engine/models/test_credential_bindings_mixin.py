@@ -8,12 +8,12 @@ import pytest
 from syntara.workflow_core.models import (
     AAPJobTemplateExecutorParameters,
     AAPWorkflowJobTemplateExecutorParameters,
-    AgenticExecutorParameters,
     APIExecutorParameters,
     ApprovalNodeParameters,
     HTTPMethod,
     PythonScriptExecutorParameters,
 )
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 
 @pytest.mark.parametrize(
@@ -24,7 +24,7 @@ from syntara.workflow_core.models import (
             "script_python",
         ),
         (lambda: APIExecutorParameters(method=HTTPMethod.GET), "http_request"),
-        (lambda: AgenticExecutorParameters(prompt="test"), "agentic"),
+        (lambda: make_agentic_executor_parameters(prompt="test"), "agentic"),
         (ApprovalNodeParameters, "approval"),
         (lambda: AAPJobTemplateExecutorParameters(job_template_id=1), "aap_job_template"),
         (lambda: AAPWorkflowJobTemplateExecutorParameters(workflow_job_template_id=1), "aap_workflow_job_template"),

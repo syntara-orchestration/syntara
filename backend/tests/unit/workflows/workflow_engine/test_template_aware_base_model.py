@@ -8,10 +8,10 @@ import pytest
 from pydantic import Field, ValidationError
 
 from syntara.workflow_core.models import (
-    AgenticExecutorParameters,
     PythonScriptExecutorParameters,
     TemplateAwareBaseModel,
 )
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 
 class _IntModel(TemplateAwareBaseModel):
@@ -45,7 +45,7 @@ class TestTemplateAwareBaseModel:
 
     def test_multiple_fields_with_mixed_values(self) -> None:
         """Test multiple fields can mix literal and template values."""
-        config = AgenticExecutorParameters(
+        config = make_agentic_executor_parameters(
             prompt="Analyze this data",  # Literal string
             agent="${input.agent}",  # Template string
         )

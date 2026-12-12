@@ -19,6 +19,7 @@ import pytest
 from syntara.workflow_runtime.engines.temporal.activities.agentic_activity import (
     execute_agentic_activity,
 )
+from tests.fixtures.agentic_executor_parameters import minimal_agentic_activity_config
 from tests.fixtures.temporal import CompleteAsyncError
 
 
@@ -58,9 +59,7 @@ class TestAgenticActivityWorkflowContextMetadata:
     ) -> None:
         """Test that workflow_id, activity_id, activity_name, execution_id are passed in metadata."""
         execution_id = str(uuid4())
-        input_config = {
-            "prompt": "Test prompt",
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test prompt")
 
         with (
             patch(
@@ -99,9 +98,7 @@ class TestAgenticActivityWorkflowContextMetadata:
         """Test that callback_url is included in metadata when execution_id is provided."""
         execution_id = str(uuid4())
         callback_url = "https://example.com/signal/callback-test"
-        input_config = {
-            "prompt": "Test prompt",
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test prompt")
 
         with (
             patch(
@@ -136,9 +133,7 @@ class TestAgenticActivityWorkflowContextMetadata:
         self, mock_agent_client: AsyncMock, mock_activity_info: MagicMock
     ) -> None:
         """Test that callback_url is not included when execution_id is empty."""
-        input_config = {
-            "prompt": "Test prompt",
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test prompt")
 
         with (
             patch(
@@ -166,9 +161,7 @@ class TestAgenticActivityWorkflowContextMetadata:
         """Test that request_id is included in metadata when provided."""
         execution_id = str(uuid4())
         request_id = "req-" + str(uuid4())
-        input_config = {
-            "prompt": "Test prompt",
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test prompt")
 
         with (
             patch(
@@ -201,9 +194,7 @@ class TestAgenticActivityWorkflowContextMetadata:
     ) -> None:
         """Test that request_id is not included in metadata when None."""
         execution_id = str(uuid4())
-        input_config = {
-            "prompt": "Test prompt",
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test prompt")
 
         with (
             patch(
@@ -238,6 +229,7 @@ class TestAgenticActivityWorkflowContextMetadata:
         request_id = "req-test-123"
         input_config = {
             "prompt": "Test prompt",
+            "credential_id": "550e8400-e29b-41d4-a716-446655440000",
             "credentialId": "550e8400-e29b-41d4-a716-446655440000",
             "_resolved_credentials": {
                 "credential_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -291,10 +283,7 @@ class TestAgenticActivityWorkflowContextMetadata:
         """Test that context metadata is combined with response_schema."""
         execution_id = str(uuid4())
         schema = {"type": "object", "properties": {"result": {"type": "string"}}}
-        input_config = {
-            "prompt": "Test prompt",
-            "responseSchema": schema,
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test prompt", responseSchema=schema)
 
         with (
             patch(
@@ -331,9 +320,7 @@ class TestAgenticActivityWorkflowContextMetadata:
     async def test_workflow_context_with_direct_invocation(self, mock_agent_client: AsyncMock) -> None:
         """Test that fallback values are used when activity.info() raises RuntimeError."""
         execution_id = str(uuid4())
-        input_config = {
-            "prompt": "Test prompt",
-        }
+        input_config = minimal_agentic_activity_config(prompt="Test prompt")
 
         with (
             patch(
@@ -371,6 +358,7 @@ class TestAgenticActivityWorkflowContextMetadata:
         schema: dict[str, Any] = {"type": "string"}
         input_config = {
             "prompt": "Complete test",
+            "credential_id": "550e8400-e29b-41d4-a716-446655440000",
             "responseSchema": schema,
             "credentialId": "cred-123",
             "_resolved_credentials": {
@@ -428,10 +416,9 @@ class TestAgenticActivityIntegrationConnections:
         """integration_connections are serialized into agent_metadata."""
         integration_id = "550e8400-e29b-41d4-a716-446655440001"
         credential_id = "550e8400-e29b-41d4-a716-446655440002"
-        input_config = {
-            "prompt": "Test prompt",
-            "integration_connections": [{"integration_id": integration_id, "credential_id": credential_id}],
-        }
+        input_config = minimal_agentic_activity_config(
+            integration_connections=[{"integration_id": integration_id, "credential_id": credential_id}],
+        )
 
         with (
             patch(
@@ -468,7 +455,7 @@ class TestAgenticActivityIntegrationConnections:
                 "credential_id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
             },
         ]
-        input_config = {"prompt": "Test", "integration_connections": connections}
+        input_config = minimal_agentic_activity_config(integration_connections=connections)
 
         with (
             patch(
@@ -491,7 +478,7 @@ class TestAgenticActivityIntegrationConnections:
         self, mock_agent_client: AsyncMock, mock_activity_info: MagicMock
     ) -> None:
         """integration_connections key is absent from metadata when not configured."""
-        input_config = {"prompt": "Test prompt"}
+        input_config = minimal_agentic_activity_config()
 
         with (
             patch(
@@ -519,11 +506,9 @@ class TestAgenticActivityToolSelection:
     ) -> None:
         """tool_selection_strategy and tool_selections are injected into agent_metadata."""
         tool_id = "550e8400-e29b-41d4-a716-446655440001"
-        input_config = {
-            "prompt": "Test prompt",
-            "tool_selection_strategy": "SELECTED",
-            "tool_selections": [tool_id],
-        }
+        input_config = minimal_agentic_activity_config(
+            prompt="Test prompt", tool_selection_strategy="SELECTED", tool_selections=[tool_id]
+        )
 
         with (
             patch(
@@ -545,7 +530,7 @@ class TestAgenticActivityToolSelection:
     @pytest.mark.asyncio
     async def test_all_strategy_in_metadata(self, mock_agent_client: AsyncMock, mock_activity_info: MagicMock) -> None:
         """ALL strategy is propagated; tool_selections is absent (not needed for ALL)."""
-        input_config = {"prompt": "Test prompt", "tool_selection_strategy": "ALL"}
+        input_config = minimal_agentic_activity_config(tool_selection_strategy="ALL")
 
         with (
             patch(
@@ -569,7 +554,7 @@ class TestAgenticActivityToolSelection:
         self, mock_agent_client: AsyncMock, mock_activity_info: MagicMock
     ) -> None:
         """Neither key appears in metadata when tool_selection_strategy is absent."""
-        input_config = {"prompt": "Test prompt"}
+        input_config = minimal_agentic_activity_config()
 
         with (
             patch(

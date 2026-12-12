@@ -24,22 +24,27 @@ T = TypeVar("T", bound="AgenticExecutorParameters")
 class AgenticExecutorParameters:
     """Parameters for agentic executor.
 
-    Attributes:
-        prompt (str): Prompt template for the agent
-        agent (None | str | Unset):
-        llm_model_id (None | str | Unset): UUID of the LLMModel record identifying the provider integration and model.
-        credential_id (None | str | Unset): Syntara credential UUID for LLM provider authentication
-        credential_bindings (list[CredentialBinding] | Unset): Host-side recipe-to-credential bindings for Execution
-            Plane dispatch.
-        file_ids (list[str] | Unset): File IDs for agent context
-        response_schema (AgenticExecutorParametersResponseSchemaType0 | None | str | Unset): JSON Schema for structured
-            output. When defined, agent output conforms to this schema.
-        integration_connections (list[IntegrationConnectionConfig] | None | Unset): Per-integration execution
-            credentials. Each entry overrides the management credential for that integration. Integrations not listed fall
-            back to their management credential.
-        tool_selection_strategy (AgenticExecutorParametersToolSelectionStrategyType0 | None | Unset): ALL (all enabled
-            tools), NONE (no tools), or SELECTED (specific tools from tool_selections)
-        tool_selections (list[str] | Unset): Tool UUIDs to make available when tool_selection_strategy is SELECTED
+    OpenAPI types credential_id as optional so existing clients and draft saves remain valid.
+    Workflow publish validation enforces credential_id through executors/agentic.schema.json.
+
+        Attributes:
+            prompt (str): Prompt template for the agent
+            agent (None | str | Unset):
+            llm_model_id (None | str | Unset): UUID of the LLMModel record identifying the provider integration and model.
+            credential_id (None | str | Unset): Syntara credential UUID for LLM provider authentication. Optional on API
+                payloads for backward compatibility; publish validation requires a non-empty value via the agentic executor JSON
+                Schema (executors/agentic.schema.json).
+            credential_bindings (list[CredentialBinding] | Unset): Host-side recipe-to-credential bindings for Execution
+                Plane dispatch.
+            file_ids (list[str] | Unset): File IDs for agent context
+            response_schema (AgenticExecutorParametersResponseSchemaType0 | None | str | Unset): JSON Schema for structured
+                output. When defined, agent output conforms to this schema.
+            integration_connections (list[IntegrationConnectionConfig] | None | Unset): Per-integration execution
+                credentials. Each entry overrides the management credential for that integration. Integrations not listed fall
+                back to their management credential.
+            tool_selection_strategy (AgenticExecutorParametersToolSelectionStrategyType0 | None | Unset): ALL (all enabled
+                tools), NONE (no tools), or SELECTED (specific tools from tool_selections)
+            tool_selections (list[str] | Unset): Tool UUIDs to make available when tool_selection_strategy is SELECTED
     """
 
     prompt: str

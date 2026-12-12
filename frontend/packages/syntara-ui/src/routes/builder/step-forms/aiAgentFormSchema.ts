@@ -2,6 +2,21 @@ import { z } from 'zod'
 
 import { stepSettingsSchema } from './shared/stepSettingsSchema'
 
+function requireTrimmedNonEmpty(
+  value: string | undefined,
+  path: 'prompt' | 'llm_model_id' | 'credential_id',
+  message: string,
+  ctx: z.RefinementCtx
+) {
+  if (!value?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [path],
+      message,
+    })
+  }
+}
+
 /**
  * Zod schema for the AI Agent step form.
  * Single source of truth for shape and client-side validation.
@@ -19,6 +34,10 @@ export const aiAgentFormSchema = z
     settings: stepSettingsSchema.optional(),
   })
   .superRefine((data, ctx) => {
+    requireTrimmedNonEmpty(data.prompt, 'prompt', 'Prompt is required', ctx)
+    requireTrimmedNonEmpty(data.llm_model_id, 'llm_model_id', 'Select a model', ctx)
+    requireTrimmedNonEmpty(data.credential_id, 'credential_id', 'Select a credential', ctx)
+
     const v = data.responseSchema?.trim()
     if (!v) return
 

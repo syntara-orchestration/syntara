@@ -68,9 +68,9 @@ export function LLMSection({ isVersionView, projectId }: LLMSectionProps) {
           <Alert variant="warning" isInline isPlain title={staleModelWarning} />
         </StackItem>
       )}
-      {watchedLlmModelId ? (
-        <StackItem>
-          <FormGroup label="Credential" labelHelp={stepHelp.aiCredential} fieldId="agent-credential">
+      <StackItem>
+        <FormGroup label="Credential" isRequired labelHelp={stepHelp.aiCredential} fieldId="agent-credential">
+          {watchedLlmModelId ? (
             <LLMCredentialStatus
               modelSelected
               credentialId={watchedCredentialId}
@@ -78,9 +78,15 @@ export function LLMSection({ isVersionView, projectId }: LLMSectionProps) {
               isDisabled={isVersionView}
               projectId={projectId}
             />
-          </FormGroup>
-        </StackItem>
-      ) : null}
+          ) : (
+            <FormHelperText>
+              <HelperText>
+                <HelperTextItem>Select a model to configure the LLM credential.</HelperTextItem>
+              </HelperText>
+            </FormHelperText>
+          )}
+        </FormGroup>
+      </StackItem>
     </>
   )
 }

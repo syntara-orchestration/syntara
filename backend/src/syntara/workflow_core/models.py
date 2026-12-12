@@ -557,8 +557,9 @@ class AgenticExecutorParameters(CredentialBindingsMixin, TemplateAwareBaseModel,
     @classmethod
     def validate_uuid_fields(cls, v: str | None, info: ValidationInfo) -> str | None:
         """Validate that UUID fields are valid UUIDs or template expressions."""
-        if v is not None:
-            validate_uuid_or_template(v, info.field_name or "unknown")
+        if v is None:
+            return v
+        validate_uuid_or_template(v, info.field_name or "unknown")
         return v
 
     @field_validator("tool_selections")

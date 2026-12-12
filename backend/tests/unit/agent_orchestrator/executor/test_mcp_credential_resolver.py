@@ -23,6 +23,7 @@ from syntara.agent_orchestrator.models import InvocationStatus
 from syntara.agent_orchestrator.models.context_data import InvocationContextData, InvocationMetadata
 from syntara.agent_orchestrator.services.orchestration_service import OrchestrationService
 from syntara.workflow_core.models import IntegrationConnectionConfig
+from tests.fixtures.agentic_executor_parameters import make_agentic_executor_parameters
 
 
 def _make_executor(mock_session: MagicMock | None = None) -> InvocationExecutor:
@@ -130,46 +131,36 @@ class TestIntegrationConnectionConfig:
         assert conn.credential_id == "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 
     def test_agentic_executor_config_accepts_integration_connections(self) -> None:
-        from syntara.workflow_core.models import AgenticExecutorParameters
-
-        config = AgenticExecutorParameters.model_validate(
-            {
-                "prompt": "Test",
-                "integration_connections": [
-                    {
-                        "integration_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-                        "credential_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-                    }
-                ],
-            }
+        config = make_agentic_executor_parameters(
+            prompt="Test",
+            integration_connections=[
+                {
+                    "integration_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                    "credential_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                }
+            ],
         )
         assert config.integration_connections is not None
         assert len(config.integration_connections) == 1
         assert config.integration_connections[0].integration_id == "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 
     def test_agentic_executor_config_without_integration_connections(self) -> None:
-        from syntara.workflow_core.models import AgenticExecutorParameters
-
-        config = AgenticExecutorParameters.model_validate({"prompt": "Test"})
+        config = make_agentic_executor_parameters(prompt="Test")
         assert config.integration_connections is None
 
     def test_agentic_executor_config_with_multiple_connections(self) -> None:
-        from syntara.workflow_core.models import AgenticExecutorParameters
-
-        config = AgenticExecutorParameters.model_validate(
-            {
-                "prompt": "Test",
-                "integration_connections": [
-                    {
-                        "integration_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-                        "credential_id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
-                    },
-                    {
-                        "integration_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-                        "credential_id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
-                    },
-                ],
-            }
+        config = make_agentic_executor_parameters(
+            prompt="Test",
+            integration_connections=[
+                {
+                    "integration_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                    "credential_id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                },
+                {
+                    "integration_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                    "credential_id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+                },
+            ],
         )
         assert config.integration_connections is not None
         assert len(config.integration_connections) == 2
