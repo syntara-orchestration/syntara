@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 2,
+  "pr": {
+    "number": 123,
+    "title": "Example multi-source change",
+    "branch": "example/multi-source",
+    "headSha": "0123456789abcdef0123456789abcdef01234567",
+    "url": { "label": "PR #123", "url": "https://github.com/example/project/pull/123" }
+  },
+  "sources": [
+    {
+      "id": "source.diff",
+      "kind": "pull-request-diff",
+      "identity": "Current pull request diff",
+      "retrievalStatus": "complete",
+      "evidence": "Read the changed files and commit at the recorded head.",
+      "requirementIds": ["requirement.changed-behavior"],
+      "links": []
+    },
+    {
+      "id": "source.record",
+      "kind": "issue-record",
+      "identity": "Selected behavior record 27",
+      "retrievalStatus": "partial",
+      "evidence": "The description was retrieved.",
+      "requirementIds": ["requirement.saved-state"],
+      "links": [{ "label": "Selected record", "url": "https://example.org/records/27" }],
+      "gap": "The requested change history was not available."
+    },
+    {
+      "id": "source.tool-resource",
+      "kind": "configured-tool-resource",
+      "identity": "Selected resource resource-9",
+      "retrievalStatus": "unavailable",
+      "evidence": "The current session has no callable tool for this resource.",
+      "requirementIds": [],
+      "links": [],
+      "gap": "The requested resource could not be resolved in this session."
+    },
+    {
+      "id": "source.denied-document",
+      "kind": "document",
+      "identity": "Selected restricted design document",
+      "retrievalStatus": "blocked",
+      "evidence": "The available tool returned an access-denied result.",
+      "requirementIds": [],
+      "links": [],
+      "gap": "The user does not have access to this document in the current session."
+    },
+    {
+      "id": "source.uncertain-tool",
+      "kind": "configured-tool",
+      "identity": "Selected tool response 31",
+      "retrievalStatus": "unknown",
+      "evidence": "The tool call ended before a result could be confirmed.",
+      "requirementIds": [],
+      "links": [],
+      "gap": "The retrieval outcome could not be determined."
+    }
+  ],
+  "sections": [
+    {
+      "title": "Behavior checks",
+      "checks": [
+        {
+          "id": "behavior.first",
+          "text": "Open the changed page and confirm the updated behavior.",
+          "links": [],
+          "criteriaMapping": ["requirement.changed-behavior"],
+          "state": { "kind": "self-contained", "evidence": "No persisted state is required." }
+        },
+        {
+          "id": "behavior.second",
+          "text": "Save the value and reload the page.",
+          "links": [{ "label": "Selected behavior record", "url": "https://example.org/records/27" }],
+          "criteriaMapping": ["requirement.saved-state"],
+          "state": { "kind": "self-contained", "evidence": "No persisted state is required." }
+        },
+        {
+          "id": "behavior.third",
+          "text": "Confirm invalid input is rejected.",
+          "links": [],
+          "criteriaMapping": ["requirement.changed-behavior"],
+          "state": { "kind": "self-contained", "evidence": "No persisted state is required." }
+        },
+        {
+          "id": "behavior.fourth",
+          "text": "Confirm the saved value remains visible.",
+          "links": [],
+          "criteriaMapping": ["requirement.saved-state"],
+          "state": { "kind": "self-contained", "evidence": "No persisted state is required." }
+        }
+      ]
+    }
+  ],
+  "execution": {
+    "schemaVersion": 2,
+    "runtime": {
+      "headSha": "0123456789abcdef0123456789abcdef01234567",
+      "identity": "Local app running from the selected pull request head.",
+      "evidence": "The branch, build identity, and local app readiness were checked."
+    },
+    "checks": {
+      "behavior.first": { "kind": "ui", "prerequisites": [] },
+      "behavior.second": { "kind": "ui", "prerequisites": [] },
+      "behavior.third": { "kind": "ui", "prerequisites": [] },
+      "behavior.fourth": { "kind": "ui", "prerequisites": [] }
+    },
+    "prerequisites": {},
+    "requirements": {
+      "requirement.changed-behavior": {
+        "text": "The changed behavior is available and invalid input is rejected.",
+        "basis": "inferred-from-diff",
+        "sourceIds": ["source.diff"],
+        "checkIds": ["behavior.first", "behavior.third"]
+      },
+      "requirement.saved-state": {
+        "text": "The selected value remains saved after reload.",
+        "basis": "formal",
+        "sourceIds": ["source.record"],
+        "checkIds": ["behavior.second", "behavior.fourth"]
+      }
+    },
+    "sourceGaps": [
+      { "sourceId": "source.record", "reason": "The requested change history was not available." },
+      { "sourceId": "source.tool-resource", "reason": "The requested resource could not be resolved in this session." },
+      {
+        "sourceId": "source.denied-document",
+        "reason": "The user does not have access to this document in the current session."
+      },
+      { "sourceId": "source.uncertain-tool", "reason": "The retrieval outcome could not be determined." }
+    ]
+  }
+}

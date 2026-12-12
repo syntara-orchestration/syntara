@@ -1,0 +1,21 @@
+{
+  "name": "@syntara/syn",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0 <25",
+    "npm": ">=10 <13"
+  },
+  "scripts": {
+    "check": "npm run lint && npm run typecheck && npm run knip && npm test",
+    "lint": "eslint . --max-warnings=0",
+    "test": "node --import tsx --test test/**/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "knip": "knip"
+  },
+  "dependencies": {
+    "yaml": "2.8.1",
+    "zod": "4.6.7"
+  }
+}

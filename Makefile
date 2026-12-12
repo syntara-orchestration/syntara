@@ -2,17 +2,18 @@ SHELL := /bin/bash
 
 .PHONY: help install format lint test test-all typecheck dev gen-contracts \
        services-up services-down services-logs secrets db-migrate db-seed admin-password setup sync \
-       pre-commit-install docs-serve docs-build
+       pre-commit-install docs-serve docs-build syn
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 # --- Development workflow ---
 
-install: ## Install backend and frontend dependencies
+install: ## Install repository dependencies
 	$(MAKE) -C backend install
 	cd frontend && npm ci
 	cd .github/scripts && npm ci
+	cd packages && npm ci
 	$(MAKE) pre-commit-install
 
 pre-commit-install: ## Install pre-commit hooks
@@ -59,12 +60,21 @@ _ensure-env:
 		echo "Created backend/.env from .env.example"; \
 	fi
 
+# --- Local tooling ---
+
+syn: ## Run the repository syn CLI; pass arguments with ARGS="..."
+	@command -v node >/dev/null 2>&1 || { echo "syn requires Node >=22.13.0 <25; install a supported version" >&2; exit 64; }
+	@node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit((major === 22 && minor >= 13) || major === 23 || major === 24 ? 0 : 1)' || { echo "syn requires Node >=22.13.0 <25; current: $$(node --version 2>/dev/null || echo none)" >&2; exit 64; }
+	@test -f packages/node_modules/tsx/dist/loader.mjs || { echo "QA tooling dependencies are missing; run: npm ci --prefix packages" >&2; exit 64; }
+	@node --import ./packages/node_modules/tsx/dist/loader.mjs packages/syn/src/syn-cli.ts $(ARGS)
+
 # --- Code quality ---
 
-format: ## Format both codebases
+format: ## Format backend, frontend, scripts, and tooling
 	$(MAKE) -C backend format
 	cd frontend && npm run format
 	npm --prefix .github/scripts run format
+	npm --prefix packages run format
 
 lint: ## Lint both codebases
 	$(MAKE) -C backend lint
