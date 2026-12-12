@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from syntara.aap.audit.aap_resource_access import AAPResourceAccessEvent
-from syntara.aap.exceptions import AAPNotConfiguredError
+from syntara.aap.exceptions import AAPCredentialNotAuthorizedError, AAPNotConfiguredError
 from syntara.aap.models.responses import (
     AAPCredential,
     AAPExecutionEnvironment,
@@ -23,6 +23,7 @@ from syntara.aap.models.responses import (
 )
 from syntara.aap.router import router
 from syntara.aap.services.aap_proxy_service import AAPProxyService
+from syntara.core.exception_registry import register_exceptions
 from syntara.core.models import User
 
 
@@ -255,6 +256,11 @@ class TestCredentialUsedForAudit:
 
         assert _credential_used_for_audit("AAPNotConfiguredError") is False
 
+    def test_credential_not_authorized_is_false(self) -> None:
+        from syntara.aap.router import _credential_used_for_audit
+
+        assert _credential_used_for_audit("AAPCredentialNotAuthorizedError") is False
+
     def test_auth_and_upstream_errors_are_true(self) -> None:
         from syntara.aap.router import _credential_used_for_audit
 
@@ -285,3 +291,28 @@ class TestCredentialUsedForAudit:
         assert isinstance(event, AAPResourceAccessEvent)
         assert event.credential_used is False
         assert event.error_type == "AAPNotConfiguredError"
+
+    @pytest.mark.asyncio
+    async def test_endpoint_records_false_when_credential_not_authorized(
+        self, app: FastAPI, mock_service: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Local permission denial before decryption must record credential_used=False."""
+        captured: list[AAPResourceAccessEvent] = []
+        monkeypatch.setattr(
+            "syntara.aap.router.AuditEventDispatcher.dispatch",
+            captured.append,
+        )
+        mock_service.list_organizations.side_effect = AAPCredentialNotAuthorizedError(
+            "User is not authorized to use credential"
+        )
+        register_exceptions(app)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/proxies/aap/organizations")
+
+        assert response.status_code == 403
+        assert len(captured) == 1
+        event = captured[0]
+        assert isinstance(event, AAPResourceAccessEvent)
+        assert event.credential_used is False
+        assert event.error_type == "AAPCredentialNotAuthorizedError"

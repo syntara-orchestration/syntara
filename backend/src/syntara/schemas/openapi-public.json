@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.5.0",
+    "version": "1.5.1",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -164,7 +164,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -400,7 +400,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -663,7 +663,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -899,7 +899,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -1162,7 +1162,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -1398,7 +1398,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -1651,7 +1651,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -1904,7 +1904,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -2140,7 +2140,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",
@@ -2377,7 +2377,7 @@
               ],
               "title": "Credential Id"
             },
-            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nCredential must be of type \"Ansible Automation Platform\".\n"
+            "description": "Optional Syntara credential ID for Ansible Automation Platform Controller authentication.\nIf omitted, the selected integration's management credential is used.\nThe caller must have credential:use permission on the selected credential,\nincluding when the management credential is used by default.\nCredential must be of type \"Ansible Automation Platform\".\n"
           },
           {
             "in": "query",

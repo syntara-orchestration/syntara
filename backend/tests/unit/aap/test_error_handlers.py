@@ -9,12 +9,14 @@ from starlette.responses import JSONResponse
 from syntara.aap.error_handlers import (
     aap_authentication_error_handler,
     aap_connection_error_handler,
+    aap_credential_not_authorized_handler,
     aap_not_configured_handler,
     aap_upstream_error_handler,
 )
 from syntara.aap.exceptions import (
     AAPAuthenticationError,
     AAPConnectionError,
+    AAPCredentialNotAuthorizedError,
     AAPNotConfiguredError,
     AAPUpstreamError,
 )
@@ -62,6 +64,22 @@ class TestAAPConnectionErrorHandler:
         body = _parse_body(response)
         assert body["code"] == "AAP_CONNECTION_ERROR"
         assert body["retryable"] is True
+
+
+class TestAAPCredentialNotAuthorizedHandler:
+    """Tests for aap_credential_not_authorized_handler."""
+
+    def test_returns_403(self) -> None:
+        exc = AAPCredentialNotAuthorizedError("Not authorized")
+        response = aap_credential_not_authorized_handler(_mock_request(), exc)
+        assert response.status_code == 403
+
+    def test_response_body_has_problem_details(self) -> None:
+        exc = AAPCredentialNotAuthorizedError("Not authorized")
+        response = aap_credential_not_authorized_handler(_mock_request(), exc)
+        body = _parse_body(response)
+        assert body["code"] == "AAP_CREDENTIAL_NOT_AUTHORIZED"
+        assert body["retryable"] is False
 
 
 class TestAAPAuthenticationErrorHandler:

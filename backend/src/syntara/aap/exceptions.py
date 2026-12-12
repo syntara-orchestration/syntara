@@ -14,6 +14,11 @@ class AAPConnectionError(SyntaraError):
     """Cannot connect to AAP Controller (network error, timeout)."""
 
 
+@fastapi_exception(handler="syntara.aap.error_handlers.aap_credential_not_authorized_handler")
+class AAPCredentialNotAuthorizedError(SyntaraError):
+    """Caller lacks credential:use permission for the selected AAP credential."""
+
+
 @fastapi_exception(handler="syntara.aap.error_handlers.aap_authentication_error_handler")
 class AAPAuthenticationError(SyntaraError):
     """AAP returned 401/403 — invalid token or credentials."""
