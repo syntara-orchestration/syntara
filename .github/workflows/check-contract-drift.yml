@@ -4,7 +4,7 @@ name: Check Contract Drift
 on:
   pull_request:
   push:
-    branches: [devel, early-access]
+    branches: [devel, early-access, 'fix/week-of-*']
   workflow_dispatch:
 
 permissions:
@@ -42,6 +42,15 @@ jobs:
             echo "No contract drift detected."
           else
             echo "::error::Generated contracts are out of date. Run 'make gen-contracts' and commit the result."
+            echo ""
+            echo "Why this matters:"
+            echo "- Additive changes (new endpoints, new fields) make the new types available to UI developers"
+            echo "- Breaking changes (removed or changed fields) cause TypeScript errors or runtime failures in the UI"
+            echo "- Keeping contracts in sync prevents drift between the backend API and frontend types"
+            echo ""
+            echo "To fix: run 'make gen-contracts' from the repo root and commit the regenerated files in this PR."
+            echo "If regeneration produces no diff, the spec change has no type impact and this check passes"
+            echo "automatically — no PR-body exception is needed."
             git diff --stat frontend/packages/syntara-contracts/src/
             git diff frontend/packages/syntara-contracts/src/
             exit 1

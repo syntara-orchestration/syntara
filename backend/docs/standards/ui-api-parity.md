@@ -81,26 +81,14 @@ In the monorepo, backend spec changes and frontend contract updates land in **on
 | Check | When | Severity |
 |-------|------|----------|
 | Pre-commit `backend-check-openapi-breaking` | `openapi.yaml` changed | **Blocking** — breaking changes on the current major version are always blocked; see override paths below |
-| `check-contract-regeneration.py` | PR touches `backend/src/syntara/schemas/openapi.yaml` (via `ci-backend.yml`) | **Informational** — posts a PR comment if contracts were not regenerated; does not fail the job |
-| `openapi-breaking-changes` CI job | Same trigger | **Blocking** — fails on unresolved breaking changes; posts breaking-change analysis as a PR comment |
+| `OpenAPI Breaking Changes` workflow | PR touches `backend/src/syntara/schemas/openapi.yaml` (shared `ansible/actions` oasdiff workflow) | **Blocking** — fails on unresolved breaking changes; posts breaking-change analysis as a PR comment |
+| `Check Contract Drift` workflow | Every PR | **Blocking** — regenerates contracts from the spec and fails if the generated types are stale |
 
-The contract regeneration job runs only when the PR changes `backend/**` (see `ci-backend.yml` path filters).
-
-**Scripts:** `backend/scripts/openapi/check-contract-regeneration.py`, `backend/scripts/openapi/check-breaking-changes.py`
+**Scripts:** `backend/scripts/openapi/check-breaking-changes.py`
 
 ## Exception Mechanism
 
-Two exception markers can be added to the PR description for cases where the standard workflow does not apply:
-
-### Skipping contract regeneration
-
-```
-no-contract-regen: <justification>
-```
-
-Use when a spec change has no impact on generated types — for example, updating endpoint descriptions, adding examples, or changing metadata. Minimum 10 characters of justification required. The legacy alias `no-ui-pr:` is also accepted.
-
-**Severity:** Informational (does not block merge). CI still posts a notice acknowledging the exception.
+Contract regeneration has no exception marker. The `Check Contract Drift` workflow regenerates the contracts and diffs them, so type-neutral spec changes (descriptions, examples, metadata) pass automatically — no PR-body annotation is needed.
 
 ### Breaking changes and versioning
 
@@ -127,22 +115,19 @@ Multiple layers detect when contracts fall out of sync with the backend spec:
 | Layer | Trigger | Behavior |
 |-------|---------|----------|
 | Pre-commit hook `backend-api-spec-drift` | Backend `.py` files changed | Compares committed spec to live FastAPI schema; **blocking** in CI via the `pre-commit` job |
-| CI `check-contract-regeneration.py` | PR touching `openapi.yaml` | Posts warning if contracts not regenerated (informational) |
-| Scheduled workflow `check-contract-drift.yml` | Weekly (Tuesday 9:00 AM EST) | Regenerates contracts, auto-files GitHub Issue if drift detected |
+| `Check Contract Drift` workflow (`check-contract-drift.yml`) | Every PR, and pushes to `devel`/`early-access` | Regenerates contracts from the spec and **blocks** the PR if the generated types are stale |
 | `make api-spec-drift` | Manual | Compares committed spec against generated spec with detailed diff |
-
-The scheduled workflow auto-closes drift issues when the drift is resolved.
 
 ## Quick Reference
 
 | Rule | Enforced By | Exception |
 |------|-------------|-----------|
 | Use typed API clients only | ESLint `syntara/no-raw-http-calls` | `eslint-disable-next-line` with justification |
-| Regenerate contracts when spec changes | CI warning + weekly drift check | `no-contract-regen: <justification>` in PR description |
+| Regenerate contracts when spec changes | `Check Contract Drift` CI workflow (regenerates and diffs) | None needed — type-neutral spec changes pass automatically |
 | Breaking changes blocked in place | Pre-commit + `openapi-breaking-changes` CI job | `breaking-change-approved` label (privileged), or route to a new major version at a new path |
 | Every spec change updates `info.version` | Pre-commit + `openapi-breaking-changes` CI job | N/A — a version update is always required |
 | WebSocket is read-only streaming | Convention (see [WebSocket Standards](websocket.md)) | N/A — REST is the complete CRUD interface |
-| Backend + frontend changes in one PR | CI warning if contracts stale | `no-contract-regen: <justification>` for spec-only changes |
+| Backend + frontend changes in one PR | `Check Contract Drift` CI workflow | N/A — regeneration with no diff means no frontend change is needed |
 
 ## Key File Locations
 
@@ -154,6 +139,5 @@ The scheduled workflow auto-closes drift issues when the drift is resolved.
 | Contract generation scripts | `frontend/packages/syntara-contracts/package.json` (`gen:local:*`) |
 | Backend domain sub-specs | `backend/src/syntara/schemas/` (see `gen:local:*` for paths) |
 | Bundled spec (generated) | `backend/src/syntara/schemas/openapi.yaml` |
-| Contract regeneration check | `backend/scripts/openapi/check-contract-regeneration.py` |
 | Breaking changes check | `backend/scripts/openapi/check-breaking-changes.py` |
 | Drift detection workflow | `.github/workflows/check-contract-drift.yml` |
