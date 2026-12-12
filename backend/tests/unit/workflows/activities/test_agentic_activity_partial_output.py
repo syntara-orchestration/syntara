@@ -19,6 +19,7 @@ from syntara.workflow_runtime.engines.temporal.activities.common import (
     HEARTBEAT_PARTIAL_OUTPUT_KEY,
     HEARTBEAT_STOP_MONITOR,
 )
+from tests.fixtures.agentic_executor_parameters import AGENTIC_TEST_CREDENTIAL_ID
 from tests.fixtures.temporal import CompleteAsyncError
 
 
@@ -54,6 +55,7 @@ def mock_activity_info() -> MagicMock:
 def base_input_config() -> dict[str, Any]:
     return {
         "prompt": "Analyze this incident",
+        "credential_id": AGENTIC_TEST_CREDENTIAL_ID,
         "agent": "generic",
         "model": "test-model",
     }
