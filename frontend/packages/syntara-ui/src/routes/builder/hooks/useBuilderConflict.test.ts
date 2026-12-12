@@ -104,7 +104,6 @@ describe('useBuilderConflict', () => {
     mockGetState.mockReturnValue({
       edges: [],
       nodePositions: {},
-      _positionsUserModified: false,
     })
     mockBuildWorkflowDefinition.mockReturnValue({ built: true })
     mockWorkflowFetchClientPOST.mockResolvedValue({

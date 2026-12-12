@@ -23,7 +23,6 @@ vi.mock('../../../stores/useWorkflowStore', () => ({
       isDirty: false,
       edges: [],
       nodePositions: {},
-      _positionsUserModified: false,
       markClean: mockMarkClean,
     })),
   },
@@ -271,7 +270,6 @@ describe('usePublishWorkflow', () => {
       isDirty: true,
       edges: [{ id: 'e1' }],
       nodePositions: { n1: { x: 10, y: 20 } },
-      _positionsUserModified: true,
       markClean: mockMarkClean,
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
@@ -315,7 +313,6 @@ describe('usePublishWorkflow', () => {
       isDirty: true,
       edges: [],
       nodePositions: {},
-      _positionsUserModified: false,
       markClean: mockMarkClean,
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 
@@ -345,7 +342,6 @@ describe('usePublishWorkflow', () => {
       isDirty: false,
       edges: [],
       nodePositions: {},
-      _positionsUserModified: false,
       markClean: mockMarkClean,
     } as unknown as ReturnType<typeof useWorkflowStore.getState>)
 

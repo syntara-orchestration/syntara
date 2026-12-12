@@ -122,7 +122,6 @@ export const useWorkflowStoreActions = () => {
     batchRemoveNodesAndEdges: state.batchRemoveNodesAndEdges,
     batchAddActivitiesAndEdges: state.batchAddActivitiesAndEdges,
     updateNodePositions: state.updateNodePositions,
-    clearNodePositions: state.clearNodePositions,
   }
 }
 
