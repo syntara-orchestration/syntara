@@ -70,7 +70,7 @@ _PLUGIN_SEEDS = (
         "aap-job.yaml",
         "RELATED_IMAGE_AO_AAP_JOB",
         "quay.io/aap/ansible-automation-platform/ao-aap-job-rhel9:devel",
-        None,
+        "aap-job-resolved-execution.json",
     ),
 )
 

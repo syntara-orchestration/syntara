@@ -8,10 +8,11 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import structlog
-from execution_plane_client.commands.work import WorkExecute, WorkloadInvocation
+from execution_plane_client.commands.work import ResolvedExecution, WorkExecute, WorkloadInvocation
 from execution_plane_client.models.work_item import WorkItemStatus
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
+from pydantic import ValidationError as PydanticValidationError
 from sqlmodel import col, select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -28,6 +29,7 @@ from syntara.execution_plane.registry.bindings import legacy_credential_bindings
 from syntara.execution_plane.registry.repository import (
     execution_plane_plugin_credential_recipe_ids,
     execution_plane_plugin_input_schema,
+    execution_plane_plugin_supports_revision,
     get_execution_plane_plugin,
 )
 from syntara.execution_plane.utils import execution_plane_work_item_id
@@ -45,6 +47,8 @@ from syntara.workflows.models.execution import Execution
 
 if TYPE_CHECKING:
     from execution_plane_client.protocol import MessageEnvelope
+
+    from syntara.execution_plane.registry.models import ExecutionPlanePlugin
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -89,9 +93,10 @@ def _workload_inputs(input_config: dict[str, Any]) -> dict[str, Any]:
 
 def _build_invocation(
     input_config: dict[str, Any],
-    step_identity: str,
+    step_revision_id: str,
     credential_recipe_ids: tuple[str, ...],
     input_schema: dict[str, Any] | None = None,
+    resolved_execution: ResolvedExecution | None = None,
 ) -> dict[str, Any]:
     """Build the versioned SDK request before AO freezes it for activity retries."""
     explicit_bindings = input_config.get(_CREDENTIAL_BINDINGS_FIELD)
@@ -122,9 +127,10 @@ def _build_invocation(
     ):
         inputs["max_output_bytes"] = max_output_bytes
     return {
-        "step_revision_id": step_identity,
+        "step_revision_id": step_revision_id,
         "inputs": inputs,
         "credential_bindings": credential_bindings,
+        **({"resolved_execution": resolved_execution} if resolved_execution is not None else {}),
         "timeout_seconds": int(
             input_config.get(
                 ENGINE_TIMEOUT_SECONDS_KEY,
@@ -132,6 +138,35 @@ def _build_invocation(
             )
         ),
     }
+
+
+def _compiled_execution(
+    plugin_name: str,
+    plugin: ExecutionPlanePlugin,
+) -> tuple[str, ResolvedExecution | None]:
+    """Resolve the registered compiled step revision when one is available."""
+    step_identity = plugin.step_identity
+    if plugin.resolved_execution is None:
+        if plugin_name == "aap-job":
+            msg = "AAP job Action has no compiled binding registered in AO"
+            raise ApplicationError(msg, type="ConfigError", non_retryable=True)
+        return step_identity, None
+
+    try:
+        resolved_execution = ResolvedExecution.model_validate(plugin.resolved_execution)
+    except PydanticValidationError as error:
+        msg = f"Execution Plane plugin '{plugin_name}' has an invalid compiled binding"
+        raise ApplicationError(msg, type="ConfigError", non_retryable=True) from error
+
+    bindings = resolved_execution.bindings
+    if (
+        len(bindings) != 1
+        or bindings[0].step_identity != step_identity
+        or not execution_plane_plugin_supports_revision(plugin, bindings[0].step_revision_id)
+    ):
+        msg = f"Execution Plane plugin '{plugin_name}' has no matching compiled binding"
+        raise ApplicationError(msg, type="ConfigError", non_retryable=True)
+    return bindings[0].step_revision_id, resolved_execution
 
 
 def _validation_error_path(error: JsonSchemaValidationError) -> str:
@@ -362,7 +397,7 @@ async def _dispatch_to_ep(
             msg = f"No Execution Plane plugin is registered for Action '{plugin_name}'"
             raise ApplicationError(msg, type="ConfigError", non_retryable=True)
         image = plugin.image_reference
-        step_identity = plugin.step_identity
+        step_revision_id, resolved_execution = _compiled_execution(plugin_name, plugin)
         try:
             input_schema = execution_plane_plugin_input_schema(plugin)
             credential_recipe_ids = await execution_plane_plugin_credential_recipe_ids(session, plugin)
@@ -386,7 +421,13 @@ async def _dispatch_to_ep(
             work_item_id=work_item_id,
             runtime_context=runtime_context,
             invocation=WorkloadInvocation.model_validate(
-                _build_invocation(input_config, step_identity, credential_recipe_ids, input_schema)
+                _build_invocation(
+                    input_config,
+                    step_revision_id,
+                    credential_recipe_ids,
+                    input_schema,
+                    resolved_execution,
+                )
             ),
             image=image,
             selectors=selectors,
