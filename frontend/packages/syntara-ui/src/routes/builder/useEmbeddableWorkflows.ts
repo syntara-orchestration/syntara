@@ -1,7 +1,7 @@
 /**
- * Lists workflows that can be embedded into the current workflow (SDP R16).
+ * Lists workflows that can be embedded into the current workflow.
  *
- * Scope (V1, agreed): same project as the parent, with at least one published version.
+ * Scope: same project as the parent, with at least one published version.
  * Unlike Reference mode, Embed does NOT require a Subworkflow Trigger — any published
  * workflow in the project is embeddable. The current workflow is excluded.
  *

@@ -198,7 +198,7 @@ class TestParseNodeSettings:
         assert settings.timeout == 120
 
     def test_sub_workflow_rejects_retry_policy(self) -> None:
-        """Sub-workflow steps do not support retry_policy (per SDP R6)."""
+        """Sub-workflow steps do not support retry_policy."""
         with pytest.raises(ValidationError):
             _parse_node_settings("sub_workflow", {"retry_policy": {"max_retries": 2}})
 
