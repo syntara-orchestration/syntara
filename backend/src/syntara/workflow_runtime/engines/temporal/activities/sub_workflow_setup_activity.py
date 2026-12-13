@@ -73,9 +73,8 @@ async def authorize_child_invocation(
     ``ApplicationError``; transient evaluator or database errors propagate unchanged
     so Temporal retries them instead of treating the failure as a grant.
 
-    For scheduled parents the propagated identity is the workflow author
-    (AAP-95035); authorizing the author is a V1 decision pending Product/Security
-    review (tracked under AAP-91266).
+    For scheduled parent workflows, the propagated identity is the workflow author;
+    authorizing the author is a v1 decision pending Product/Security review.
     """
     from sqlmodel import select  # noqa: PLC0415
 

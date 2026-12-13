@@ -5,8 +5,7 @@ execution's project, before any child Execution is created. These tests exercise
 ``SubWorkflowSetupActivity.run`` against the real alembic-built schema and verify the
 actual database state after rejection.
 
-Scope: project isolation ONLY. Execute-permission (RBAC, AC-3) is out of scope and
-tracked under AAP-91266.
+Scope: project isolation ONLY. Execute-permission (RBAC) is out of scope.
 """
 
 from __future__ import annotations

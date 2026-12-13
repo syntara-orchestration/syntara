@@ -93,7 +93,6 @@ export function outputFieldsFromSchema(
       const pathString = path.join('.')
       const isRequired = parentRequired && required.includes(name)
 
-      // If this property has nested properties, recurse
       if (isRecord(property.properties) && Object.keys(property.properties).length > 0) {
         if (Object.hasOwn(mapping, pathString)) {
           return [

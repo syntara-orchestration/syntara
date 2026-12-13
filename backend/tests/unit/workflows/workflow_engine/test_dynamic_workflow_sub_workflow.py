@@ -1,4 +1,4 @@
-"""Unit tests for Sub-workflow (Reference Mode) POC — ANSTRAT-2347.
+"""Unit tests for Sub-workflow (Reference Mode).
 
 Covers:
 - SubWorkflowSetupActivity: depth limit, missing params, invalid workflow_id,
@@ -49,9 +49,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_setup_activity() -> SubWorkflowSetupActivity:
@@ -132,9 +130,7 @@ def _mock_session_factory(*sessions: AsyncMock) -> MagicMock:
     return MagicMock(return_value=ctx)
 
 
-# ---------------------------------------------------------------------------
 # SubWorkflowSetupActivity tests
-# ---------------------------------------------------------------------------
 
 
 class TestPendingNodeCancellationPatch:
@@ -506,9 +502,7 @@ class TestSetupActivityRegistration:
         assert defn.name == ActivityName.SUB_WORKFLOW
 
 
-# ---------------------------------------------------------------------------
 # OrchestratorWorkflow dispatch tests
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(autouse=True)
@@ -744,9 +738,7 @@ class TestSubWorkflowDispatch:
                 await wf._execute_sub_workflow_node(node, {})
 
 
-# ---------------------------------------------------------------------------
-# ChildWorkflowError handling - Temporal-level child failures (D1-D3)
-# ---------------------------------------------------------------------------
+# ChildWorkflowError handling - Temporal-level child failures
 
 
 def _make_child_workflow_error(cause: Exception) -> ChildWorkflowError:
@@ -951,9 +943,7 @@ class TestChildWorkflowErrorHandling:
         assert persisted["status"] == "failed"
 
 
-# ---------------------------------------------------------------------------
 # Setup activity — disabled-workflow error
-# ---------------------------------------------------------------------------
 
 
 class TestSetupActivityDisabledWorkflow:
@@ -1007,9 +997,7 @@ class TestSetupActivityDisabledWorkflow:
         assert exc_info.value.non_retryable
 
 
-# ---------------------------------------------------------------------------
 # Model / enum registration tests
-# ---------------------------------------------------------------------------
 
 
 class TestSubWorkflowModels:
@@ -1097,7 +1085,7 @@ def _init_from_metadata(metadata: dict[str, Any], execution_id: str = "exec") ->
 class TestIdentityPropagation:
     """Carry the top-level initiator's created_by_user_id into the runtime unchanged.
 
-    AAP-95035: the value survives parent -> child -> grandchild nesting.
+    The value survives parent -> child -> grandchild nesting.
     """
 
     def test_created_by_user_id_extracted_from_metadata(self) -> None:
