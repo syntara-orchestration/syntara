@@ -80,9 +80,7 @@ class _FakeHost:
     ) -> tuple[object | None, bool]:
         return (None, False)
 
-    async def _resolve_replayed_timestamps(
-        self, _metadata: object, _handle: object
-    ) -> dict[str, dict[str, object]]:
+    async def _resolve_replayed_timestamps(self, _metadata: object, _handle: object) -> dict[str, dict[str, object]]:
         return {}
 
     async def _publish_patches_and_emit_telemetry(self, *_a: object, **_k: object) -> None:

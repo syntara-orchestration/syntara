@@ -25,7 +25,6 @@ from uuid import UUID, uuid4, uuid5
 import pytest
 from sqlmodel import select
 from syntara.workflow_runtime.engines.temporal.activities.script_activity import execute_script_activity
-from syntara.workflow_runtime.utils.workflow_metadata import build_workflow_metadata
 from temporalio import activity
 from temporalio.api.enums.v1 import EventType
 from temporalio.exceptions import ApplicationError
@@ -44,6 +43,7 @@ from syntara.workflow_runtime.engines.temporal.activities.sub_workflow_setup_act
 from syntara.workflow_runtime.engines.temporal.activities.subworkflow_trigger import subworkflow_trigger
 from syntara.workflow_runtime.engines.temporal.dynamic_workflow import OrchestratorWorkflow
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import TemporalExecutionService
+from syntara.workflow_runtime.utils.workflow_metadata import build_workflow_metadata
 from syntara.workflows.models.execution import Execution
 from syntara.workflows.models.workflow import Workflow
 from syntara.workflows.models.workflow_version import WorkflowVersion

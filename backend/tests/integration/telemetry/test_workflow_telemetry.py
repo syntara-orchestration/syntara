@@ -29,12 +29,12 @@ from syntara.workflow_core.models import (
     NodeType,
     WorkflowTerminalStatus,
 )
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 from syntara.workflows.audit.execution_completed import WorkflowCompletedEvent
 from syntara.workflows.audit.node_execution import NodeExecutedEvent
 from syntara.workflows.audit.subworkflow_invocation_completed import SubWorkflowInvocationCompletedEvent
 from syntara.workflows.models.execution import ExecutionMode, ExecutionStatus
-from syntara.workflow_runtime.engines.temporal.services.activity_sync_service import ActivitySyncService
-from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionMonitorMetadata
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import async_sessionmaker

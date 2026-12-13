@@ -163,7 +163,6 @@ class WorkflowDefinition:
         from ..models.aap_job_template_node import AAPJobTemplateNode
         from ..models.aap_workflow_job_template_node import AAPWorkflowJobTemplateNode
         from ..models.agentic_node import AgenticNode
-        from ..models.approval_node import ApprovalNode
         from ..models.bash_script_node import BashScriptNode
         from ..models.condition_node import ConditionNode
         from ..models.converge_node import ConvergeNode

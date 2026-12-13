@@ -332,9 +332,7 @@ export function StepExecutionDetailsPanel({
   const retryMarkers = getRetryActivityMarkers(stepState, replayBaselineAt, stepType)
 
   const isSubWorkflowStep = stepType === ActivityTypeEnum.SUB_WORKFLOW
-  const subWorkflowChild = isSubWorkflowStep
-    ? extractSubWorkflowChild(stepState?.runtimeMetadata, outputData)
-    : null
+  const subWorkflowChild = isSubWorkflowStep ? extractSubWorkflowChild(stepState?.runtimeMetadata, outputData) : null
 
   return (
     <Stack className={styles.contentContainer}>

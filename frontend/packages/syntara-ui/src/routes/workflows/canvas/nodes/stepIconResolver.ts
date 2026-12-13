@@ -58,7 +58,12 @@ export function getCanvasStepIconDescriptor(
     const triggerIndex = parseTriggerIndex(node.id) ?? 0
     const triggerType =
       currentWorkflow?.triggers?.[triggerIndex]?.type ?? (node.data as { triggerType?: string }).triggerType
-    return (triggerType ? TRIGGER_ICON_MAP[triggerType] : undefined) ?? { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
+    return (
+      (triggerType ? TRIGGER_ICON_MAP[triggerType] : undefined) ?? {
+        icon: stepMetadata.trigger.icon,
+        id: RegistryStepId.TRIGGER_MANUAL,
+      }
+    )
   }
 
   if (node.type === 'condition') {
