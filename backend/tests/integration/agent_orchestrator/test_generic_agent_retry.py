@@ -7,6 +7,8 @@ makes LLM calls through the retry decorator.
 # ruff: noqa: ANN401, TRY003, EM101
 
 import asyncio
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import uuid4
@@ -18,6 +20,24 @@ from langchain_core.messages import HumanMessage
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
 from syntara.agent_orchestrator.models.agent_state import AgentState
 from syntara.audit.emitter import AuditActorContext
+from tests.fixtures.settings import FakeSettingsCache
+
+
+@pytest.fixture(autouse=True)
+def _ensure_runtime_settings(  # type: ignore[misc]
+    override_runtime_settings: Callable[..., AbstractContextManager[FakeSettingsCache]],
+) -> None:
+    """Seed the process-global runtime SettingsCache for every test here.
+
+    These tests drive ``GenericAgent._execute`` directly, which calls
+    ``get_runtime_settings()``. Nothing in this module initialises the runtime
+    cache, so previously the tests only passed when another test (e.g. one
+    entering the app lifespan) happened to seed the process-global singleton
+    first in the same xdist worker. Overriding it here makes each test
+    self-contained regardless of worker scheduling.
+    """
+    with override_runtime_settings():
+        yield
 
 
 @pytest.fixture
