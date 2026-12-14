@@ -547,10 +547,17 @@ class GenericAgent(BaseAgent):
             parsed_output, raw_message = self._unpack_structured_response(structured_response)
             _enforce_raw_response_size(raw_message, max_response_bytes)
 
-            # Resolve the schema-valid structured response using the same
-            # candidates as the post-tool-loop extraction path.
+            # Same candidate resolution as the post-tool-loop extraction path:
+            # the sole tool-call arguments, then the json_mode parse, then a
+            # JSON object embedded in the raw message text. A parsed body that
+            # violates the schema (an empty object when the schema requires
+            # properties) must fail the step instead of silently completing it
+            # — with or without tool calls on the response. A forced
+            # structured-output tool call that could not be recovered is
+            # treated the same way when nothing was parsed at all.
             forced_tool_call = raw_message is not None and bool(raw_message.tool_calls)
-            candidate = self._resolve_extraction_candidate(parsed_output, raw_message, None, response_schema)
+            raw_text = raw_message.text if raw_message is not None else None
+            candidate = self._resolve_extraction_candidate(parsed_output, raw_message, raw_text, response_schema)
             if candidate is None and (parsed_output is not None or forced_tool_call):
                 self._fail_toolless_structured_output(ctx, raw_message)
             if candidate is not None:
@@ -814,6 +821,21 @@ class GenericAgent(BaseAgent):
 
         return candidate if GenericAgent._matches_response_schema(candidate, response_schema) else None
 
+    @staticmethod
+    def _is_degenerate(output: object, response_schema: dict[str, Any]) -> bool:
+        """Check whether ``output`` is a dict sharing none of the schema's declared properties.
+
+        A schema without a ``required`` array makes ``{}`` a valid instance, so
+        schema validation alone can't distinguish a real-but-sparse answer from
+        an empty one. Comparing keys against ``properties`` catches the empty
+        case without rejecting a legitimately empty optional-everything answer
+        any more aggressively than "no overlap with the schema at all".
+        """
+        properties = response_schema.get("properties")
+        if not isinstance(output, dict) or not isinstance(properties, dict) or not properties:
+            return False
+        return not (output.keys() & properties.keys())
+
     def _resolve_extraction_candidate(
         self,
         parsed_output: object,
@@ -827,19 +849,27 @@ class GenericAgent(BaseAgent):
         a JSON object embedded in the answer text (object-rooted — see
         ``_json_payload_matching_schema``). Gateways that force the structured
         result into a tool call can empty the message content, so a later
-        candidate often rescues an unusable earlier one.
+        candidate often rescues an unusable earlier one. A json_mode parse that
+        is schema-valid only because the schema has no ``required`` fields (an
+        empty object, or one sharing none of the schema's properties) is
+        treated as unusable too, so it doesn't outrank a populated candidate
+        later in the chain.
 
         Used by both structured paths: the post-tool-loop extraction passes the
-        tool-loop's final answer as ``current_answer``; the toolless path passes
-        ``None``, skipping the text candidate (its answer text only exists as
-        the json_mode parse).
+        tool-loop's final answer as ``current_answer``; the toolless path
+        passes the raw message text, so a json_mode parse failure can still be
+        recovered from the text the provider actually returned.
         """
         if raw_message is not None and raw_message.tool_calls:
             tool_call_output = self._tool_call_output_matching_schema(raw_message, response_schema)
             if tool_call_output is not None:
                 return tool_call_output, "tool_call_args"
 
-        if parsed_output is not None and self._matches_response_schema(parsed_output, response_schema):
+        if (
+            parsed_output is not None
+            and self._matches_response_schema(parsed_output, response_schema)
+            and not self._is_degenerate(parsed_output, response_schema)
+        ):
             return parsed_output, "json_mode"
 
         if isinstance(current_answer, str):

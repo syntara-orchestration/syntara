@@ -67,6 +67,22 @@ def server_info_schema() -> dict[str, Any]:
     }
 
 
+@pytest.fixture
+def schema_without_required() -> dict[str, Any]:
+    """JSON Schema with no ``required`` array, so ``{}`` satisfies it.
+
+    Mirrors real-world ``response_schema`` configs (the field is optional),
+    where an empty object is schema-valid but still a degenerate answer.
+    """
+    return {
+        "type": "object",
+        "properties": {
+            "route": {"type": "string"},
+            "confidence": {"type": "number"},
+        },
+    }
+
+
 def _make_record_side_effect() -> Callable[..., Coroutine[Any, Any, Any]]:
     async def _side_effect(_recorder: object, fn: Callable[..., Any], *, model: object = None) -> Any:  # noqa: ANN401
         return await fn()
@@ -381,6 +397,72 @@ class TestGenericAgentStructuredOutputNoTools:
             },
         ]
 
+    @pytest.mark.asyncio
+    async def test_execute_structured_recovers_via_text_when_json_mode_parse_is_empty(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """Regression (Defect 2): the toolless path must try text recovery.
+
+        A gateway can return the real answer in the message content trailed by a
+        stray empty object (``json.loads`` on the whole string fails, but the
+        leading object is complete). ``json_mode`` parses to ``{}``, which fails
+        ``server_info_schema`` (it has ``required``) — before the fix,
+        ``_execute_structured`` passed ``current_answer=None``, so the text
+        candidate was never attempted and the step raised
+        ``StructuredOutputValidationError`` despite the real answer being intact
+        in ``raw_message.text``.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        answer_payload = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        raw_message = AIMessage(
+            content=f"{json.dumps(answer_payload)}{{}}",
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == answer_payload
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
+
+    @pytest.mark.asyncio
+    async def test_execute_structured_degenerate_json_mode_does_not_outrank_text(
+        self, mock_llm: MagicMock, sample_state: AgentState, schema_without_required: dict[str, Any]
+    ) -> None:
+        """Regression (Defect 1 + 2, toolless path): a real-world gateway repro.
+
+        With no ``required`` array, ``{}`` is schema-valid, so before the fix it
+        wins at ``json_mode`` and the step completes green with
+        ``result.content: {}`` while the real answer sits unused in the message
+        text — the "agents complete with content: {}" symptom from the ticket.
+        """
+        sample_state["response_schema"] = schema_without_required
+
+        answer_payload = {"route": "auto_patch", "confidence": 0.95}
+        raw_message = AIMessage(
+            content=f"{json.dumps(answer_payload)}{{}}",
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == answer_payload
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
+
 
 class TestStructuredOutputSystemPrompt:
     """Test that structured output uses the configurable system prompt."""
@@ -651,6 +733,50 @@ class TestGenericAgentStructuredOutputWithTools:
         sample_state["response_schema"] = server_info_schema
 
         answer_payload = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        standard_message = AIMessage(
+            content=f"{json.dumps(answer_payload)}{{}}",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        extraction_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            return_value={"raw": extraction_raw, "parsed": {}, "parsing_error": None}
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == answer_payload
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
+
+    @pytest.mark.asyncio
+    async def test_extraction_degenerate_json_mode_does_not_outrank_text(
+        self, mock_llm: MagicMock, sample_state: AgentState, schema_without_required: dict[str, Any]
+    ) -> None:
+        """Regression (Defect 1): the tool loop's real answer beats an empty reformat.
+
+        This is the ticket's own reproduction: a schema with no ``required``
+        array makes ``{}`` a schema-valid candidate, so before the fix it won
+        at ``json_mode`` and the tool loop's real, populated answer (available
+        as ``text_parse``) was never consulted — the step completed green with
+        ``result.content: {}``.
+        """
+        sample_state["response_schema"] = schema_without_required
+
+        answer_payload = {"route": "auto_patch", "confidence": 0.95}
         standard_message = AIMessage(
             content=f"{json.dumps(answer_payload)}{{}}",
             response_metadata={"model": "gpt-4"},
@@ -1089,3 +1215,28 @@ class TestJsonPayloadExtractionHelpers:
         schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
         assert GenericAgent._json_payload_matching_schema("no json here", schema) is None
         assert GenericAgent._json_payload_matching_schema('{"b": 1}', schema) is None
+
+
+class TestIsDegenerate:
+    """A schema-valid candidate that shares none of the schema's keys is degenerate."""
+
+    def test_empty_dict_against_schema_with_properties_is_degenerate(self) -> None:
+        schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}}
+        assert GenericAgent._is_degenerate({}, schema) is True
+
+    def test_dict_with_unrelated_keys_is_degenerate(self) -> None:
+        schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}}
+        assert GenericAgent._is_degenerate({"unrelated": 1}, schema) is True
+
+    def test_dict_with_a_schema_key_is_not_degenerate(self) -> None:
+        schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "number"}}}
+        assert GenericAgent._is_degenerate({"a": "x"}, schema) is False
+
+    def test_non_dict_output_is_not_degenerate(self) -> None:
+        schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}}
+        assert GenericAgent._is_degenerate("not-a-dict", schema) is False
+        assert GenericAgent._is_degenerate(None, schema) is False
+
+    def test_schema_without_properties_is_never_degenerate(self) -> None:
+        # No declared properties means there is nothing to compare keys against.
+        assert GenericAgent._is_degenerate({}, {"type": "object"}) is False
