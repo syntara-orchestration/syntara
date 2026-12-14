@@ -23,12 +23,13 @@ from uuid import UUID, uuid4, uuid5
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Sequence
 
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+    from sqlmodel.ext.asyncio.session import AsyncSession
+
     from syntara.authz.evaluator import AuthzEvaluator
 
 import pytest
-from syntara.workflow_runtime.engines.temporal.activities.script_activity import (
-    execute_script_activity,
-)
+from sqlalchemy.exc import IntegrityError
 from temporalio import activity
 from temporalio.api.enums.v1 import EventType
 from temporalio.client import WorkflowExecutionDescription, WorkflowFailureError, WorkflowHandle
@@ -37,8 +38,17 @@ from temporalio.exceptions import CancelledError as TemporalCancelledError
 from temporalio.service import RPCError, RPCStatusCode
 from temporalio.worker import Replayer, Worker
 
+from syntara.authz.models.project import Project
+from syntara.core.models.user import User
 from syntara.workflow_core.models import ActivityName, SubWorkflowOutput
 from syntara.workflow_runtime.engines.temporal.activities.converge import converge
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_cancellation_activity import (
+    cancel_execution_plane_work_activity,
+)
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import (
+    execute_bash_script_activity,
+    execute_python_script_activity,
+)
 from syntara.workflow_runtime.engines.temporal.activities.loop import loop
 from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
 from syntara.workflow_runtime.engines.temporal.activities.runtime_settings_activity import (
@@ -61,6 +71,9 @@ from syntara.workflow_runtime.engines.temporal.services.activity_sync_registry i
 from syntara.workflow_runtime.engines.temporal.services.temporal_execution_service import (
     TemporalExecutionService,
 )
+from syntara.workflows.models.execution import Execution, ExecutionStatus
+from syntara.workflows.models.workflow import Workflow
+from syntara.workflows.models.workflow_version import WorkflowVersion
 
 _CHILD_WF_ID = uuid4()
 _CHILD_VERSION_ID = uuid4()
@@ -69,13 +82,94 @@ _PARENT_WORKFLOW_ID = uuid4()
 _CHILD_CREATED_BY = uuid4()
 _PARENT_EXECUTION_ID = str(uuid4())
 _PARENT_USER_ID = str(uuid4())
+
+# Feature-local EP real-DB bridge identifiers (ANSTRAT-2347).
+_BRIDGE_USER_ID = uuid4()
+_BRIDGE_WF_ID = uuid4()
+_BRIDGE_VER_ID = uuid4()
+_REAL_DB: dict[str, Any] = {"factory": None}
 _CHILD_HTTP_RETRY_ATTEMPTS: list[int] = []
-_WORKER_REPLAY_SCRIPT_CALLS: list[str] = []
 _WORKER_REPLAY_WAIT_SECONDS = 60
 
 _TASK_QUEUE = "sub-wf-integration"
 _WORKFLOW_RESULT_TIMEOUT = 30
-_HOLD_CHILD_SCRIPT = "hold-for-nested-cancellation-test"
+_HOLD_CHILD_SCRIPT = "echo hold-for-nested-cancellation-test"
+
+import tests.fixtures.fake_execution_plane as _fake_ep  # noqa: E402
+
+
+def _script_code_from_payload(payload: dict[str, Any]) -> str:
+    """Extract the script code the fake EP is about to run (mirror of the fixture)."""
+    if "invocation" in payload:
+        return str(payload["invocation"]["inputs"].get("code") or "")
+    return str(payload.get("input_config", {}).get("code") or "")
+
+
+class _ScriptObserver:
+    """Feature-local fake-EP interceptor (ANSTRAT-2347).
+
+    Records every *raw* EP script submission attempt and, for selected codes,
+    holds the EP work genuinely in flight (before the script runs) so a
+    cancellation reaches in-flight work rather than a merely-withheld callback.
+    Raw submissions are intentionally kept distinct from child-workflow starts,
+    unique EP work items and persisted ActivityExecution rows, so the harness's
+    work_item_id dedup cannot mask a production replay/duplicate-dispatch regression.
+    """
+
+    def __init__(self) -> None:
+        self.submissions: list[str] = []  # one entry per raw EP submission attempt
+        self._started: dict[str, asyncio.Event] = {}
+        self._release: dict[str, asyncio.Event] = {}
+
+    def gate(self, code: str) -> tuple[asyncio.Event, asyncio.Event]:
+        """Register a hold gate for a script code; returns (started, release)."""
+        started, release = asyncio.Event(), asyncio.Event()
+        self._started[code] = started
+        self._release[code] = release
+        return started, release
+
+    def submission_count(self, code: str) -> int:
+        return sum(1 for c in self.submissions if c == code)
+
+
+@pytest.fixture
+def script_observer(monkeypatch: pytest.MonkeyPatch) -> _ScriptObserver:
+    """Install the feature-local fake-EP script interceptor for this test."""
+    observer = _ScriptObserver()
+    original = _fake_ep.execute_fixture_script
+
+    async def _observed(payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        code = _script_code_from_payload(payload)
+        observer.submissions.append(code)
+        started = observer._started.get(code)
+        release = observer._release.get(code)
+        if started is not None and release is not None:
+            started.set()
+            await release.wait()  # hold EP work in flight before the script runs
+        return await original(payload)
+
+    monkeypatch.setattr(_fake_ep, "execute_fixture_script", _observed)
+    return observer
+
+
+@pytest.fixture
+def _ep_cancellation_acknowledged(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Acknowledge EP bulk-cancellation in-process (ANSTRAT-2347, feature-local).
+
+    The in-process harness runs no EP service, so the production cancellation
+    cleanup activity's HTTP client is replaced with an async no-op. The genuine
+    cancellation path -- orchestrator node-task cancellation -- is exercised
+    unchanged; only the best-effort EP network call is stubbed, exactly as the
+    repository already does for EP deletion via ``ep_deletion_acknowledged``.
+    """
+    from unittest.mock import AsyncMock
+
+    import syntara.execution_plane.cancellation as _cancellation
+
+    client = AsyncMock()
+    client.__aenter__.return_value = client
+    client.cancel_work_items.return_value = None
+    monkeypatch.setattr(_cancellation, "ExecutionPlaneHttpClient", lambda *_a, **_k: client)
 
 
 def _count_activity_scheduled_events(history: list[Any], activity_id: str) -> int:
@@ -98,32 +192,6 @@ async def _retrying_child_http_activity(
         error_message = "transient child HTTP failure"
         raise ApplicationError(error_message, non_retryable=False)
     return {"output": {"status_code": 200, "body": {"ok": True}}}
-
-
-@activity.defn(name=ActivityName.SCRIPT)
-async def _worker_replay_script_activity(
-    input_config: dict[str, Any],
-    output_config: dict[str, str] | None,
-) -> dict[str, Any]:
-    """Record child business work while preserving normal script behavior."""
-    code_text = str(input_config.get("code") or "")
-    workflow_id = activity.info().workflow_id or ""
-    is_child_script = workflow_id.startswith("worker-replay-child-")
-    if is_child_script:
-        _WORKER_REPLAY_SCRIPT_CALLS.append(code_text)
-    if code_text == "child-business-operation":
-        return {"output": {"return_code": 0, "stdout": code_text, "stderr": ""}}
-    return await execute_script_activity(input_config, output_config)
-
-
-@activity.defn(name=ActivityName.SCRIPT)
-async def _counting_script_activity(
-    input_config: dict[str, Any],
-    output_config: dict[str, str] | None,
-) -> dict[str, Any]:
-    """Track business activity execution while preserving normal script behavior."""
-    _WORKER_REPLAY_SCRIPT_CALLS.append(str(input_config.get("code") or ""))
-    return await execute_script_activity(input_config, output_config)
 
 
 @activity.defn(name=ActivityName.WAIT)
@@ -154,29 +222,6 @@ async def _wait_for_temporal_event(handle: WorkflowHandle[Any, Any], event_type:
     await asyncio.wait_for(wait_until_event_is_recorded(), timeout=10)
 
 
-class _ControlledScriptGate:
-    """Gate used to hold a nested leaf workflow until a cancellation is issued."""
-
-    started = asyncio.Event()
-    release = asyncio.Event()
-
-
-class _ParallelScriptGate:
-    """Independent gates for two concurrent child executions."""
-
-    alpha_started = asyncio.Event()
-    beta_started = asyncio.Event()
-    alpha_release = asyncio.Event()
-    beta_release = asyncio.Event()
-
-
-def _reset_parallel_script_gates() -> None:
-    _ParallelScriptGate.alpha_started = asyncio.Event()
-    _ParallelScriptGate.beta_started = asyncio.Event()
-    _ParallelScriptGate.alpha_release = asyncio.Event()
-    _ParallelScriptGate.beta_release = asyncio.Event()
-
-
 class _DenyThirdInvocationEvaluator:
     """Allow the first two levels, then deny the grandchild invocation."""
 
@@ -199,55 +244,6 @@ class _DenyThirdInvocationEvaluator:
         return {"allow": True, "deny": False, "matched_policy": "nested-test-allow"}
 
 
-def _reset_controlled_script_gate() -> tuple[asyncio.Event, asyncio.Event]:
-    """Reset the leaf-script gate for one cancellation test."""
-    _ControlledScriptGate.started = asyncio.Event()
-    _ControlledScriptGate.release = asyncio.Event()
-    return _ControlledScriptGate.started, _ControlledScriptGate.release
-
-
-@activity.defn(name=ActivityName.SCRIPT)
-async def _controlled_script_activity(
-    input_config: dict[str, Any],
-    _output_config: dict[str, str] | None,
-) -> dict[str, Any]:
-    """Hold the nested leaf open until its test cancels an ancestor workflow."""
-    code = input_config.get("code")
-    if code == _HOLD_CHILD_SCRIPT:
-        _ControlledScriptGate.started.set()
-        while not _ControlledScriptGate.release.is_set():
-            activity.heartbeat()
-            try:
-                await asyncio.wait_for(_ControlledScriptGate.release.wait(), timeout=0.05)
-            except TimeoutError:
-                continue
-    return {"output": {"return_code": 0, "stdout": str(code or ""), "stderr": ""}}
-
-
-@activity.defn(name=ActivityName.SCRIPT)
-async def _parallel_controlled_script_activity(
-    input_config: dict[str, Any],
-    _output_config: dict[str, str] | None,
-) -> dict[str, Any]:
-    """Hold either parallel child independently until its test releases it."""
-    code = input_config.get("code")
-    gate_by_code = {
-        "hold-alpha": (_ParallelScriptGate.alpha_started, _ParallelScriptGate.alpha_release),
-        "hold-beta": (_ParallelScriptGate.beta_started, _ParallelScriptGate.beta_release),
-    }
-    gate = gate_by_code.get(code) if isinstance(code, str) else None
-    if gate is not None:
-        started, release = gate
-        started.set()
-        while not release.is_set():
-            activity.heartbeat()
-            try:
-                await asyncio.wait_for(release.wait(), timeout=0.05)
-            except TimeoutError:
-                continue
-    return {"output": {"return_code": 0, "stdout": str(code or ""), "stderr": ""}}
-
-
 @activity.defn(name=ActivityName.CANCEL_APPROVAL)
 async def _noop_cancel_approval_activity(_execution_id: str) -> dict[str, Any]:
     return {}
@@ -263,15 +259,16 @@ async def _noop_cancel_agentic_activity(
 
 
 _CHILD_WORKFLOW_DEF: dict[str, Any] = {
-    "schema_version": "2.0.0",
+    "name": "child",
+    "schema_version": "2.1.0",
     "triggers": [
         {"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}},
     ],
     "nodes": [
         {
             "id": "child_script",
-            "type": "script",
-            "parameters": {"language": "bash", "code": "echo child_executed"},
+            "type": "script_bash",
+            "parameters": {"code": "echo child_executed"},
         },
     ],
     "edges": [
@@ -280,15 +277,16 @@ _CHILD_WORKFLOW_DEF: dict[str, Any] = {
 }
 
 _FAILING_CHILD_WORKFLOW_DEF: dict[str, Any] = {
-    "schema_version": "2.0.0",
+    "name": "child",
+    "schema_version": "2.1.0",
     "triggers": [
         {"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}},
     ],
     "nodes": [
         {
             "id": "child_script",
-            "type": "script",
-            "parameters": {"language": "bash", "code": "exit 1"},
+            "type": "script_bash",
+            "parameters": {"code": "exit 1"},
         },
     ],
     "edges": [
@@ -300,6 +298,7 @@ _FAILING_CHILD_WORKFLOW_DEF: dict[str, Any] = {
 def _parent_workflow_def() -> dict[str, Any]:
     """Build the parent workflow definition with a sub_workflow node."""
     return {
+        "name": "parent",
         "schema_version": "2.0.0",
         "triggers": [
             {"id": "trigger", "type": "manual_trigger", "parameters": {}},
@@ -324,6 +323,7 @@ def _parent_workflow_def() -> dict[str, Any]:
 def _recursive_child_workflow_def() -> dict[str, Any]:
     """Build a child definition that recursively invokes its own published entry point."""
     return {
+        "name": "child",
         "schema_version": "2.0.0",
         "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
         "nodes": [
@@ -361,17 +361,19 @@ def _composed_child_workflow_def(
     if next_child_id is None:
         if fail_leaf:
             trigger_parameters["output_mapping"] = {"marker": "${child_script.stdout_json.marker}"}
-            script_parameters = {"language": "bash", "code": "exit 1"}
+            script_type, script_parameters = "script_bash", {"code": "exit 1"}
         elif leaf_script_code is not None:
             trigger_parameters["output_mapping"] = {"marker": "${child_script.stdout_json.marker}"}
-            script_parameters = {"language": "bash", "code": leaf_script_code}
+            script_type, script_parameters = "script_bash", {"code": leaf_script_code}
         else:
             trigger_parameters["output_mapping"] = {"marker": "${child_script.stdout_json.marker}"}
-            script_parameters = {
-                "language": "python",
-                "code": 'import json\nprint(json.dumps({"marker": "${child_trigger.marker}"}))',
-            }
-        nodes = [{"id": "child_script", "type": "script", "parameters": script_parameters}]
+            script_type, script_parameters = (
+                "script_python",
+                {
+                    "code": 'import json\nprint(json.dumps({"marker": "${child_trigger.marker}"}))',
+                },
+            )
+        nodes = [{"id": "child_script", "type": script_type, "parameters": script_parameters}]
         edges = [{"from": "child_trigger", "to": "child_script"}]
     else:
         trigger_parameters["output_mapping"] = {"marker": "${call_child.outputs.marker}"}
@@ -389,7 +391,8 @@ def _composed_child_workflow_def(
         edges = [{"from": "child_trigger", "to": "call_child"}]
 
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
+        "name": "child",
         "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": trigger_parameters}],
         "nodes": nodes,
         "edges": edges,
@@ -420,15 +423,15 @@ def _nested_parent_workflow_def(
         else "print('downstream-ran')"
     )
     return {
-        "schema_version": "2.0.0",
+        "name": "parent",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             call_a,
             {
                 "id": "consume_nested",
-                "type": "script",
+                "type": "script_python",
                 "parameters": {
-                    "language": "python",
                     "code": downstream_code,
                 },
             },
@@ -464,6 +467,227 @@ class _MockExecResult:
 _CAPTURED_ADDS: list[Any] = []
 
 
+# --- ANSTRAT-2347 feature-local EP real-DB bridge ---------------------------
+# The EP script dispatch activity resolves Execution.project_id/workflow_id from
+# the real test DB (temporal_env repoints AsyncSessionLocal at test_db_session_factory).
+# This module drives the sub-workflow setup through in-memory mock sessions, so the
+# child Execution rows it creates never reach that DB. The bridge mirrors each child
+# Execution (plus its FK parents and its parent Execution) into the real DB on commit,
+# so EP dispatch and completion resolve them. In-memory child-def resolution and the
+# _CAPTURED_ADDS assertions are left unchanged.
+def _as_uuid(value: object) -> UUID:
+    return value if isinstance(value, UUID) else UUID(str(value))
+
+
+async def _bridge_ensure_user(session: AsyncSession, user_id: UUID | str) -> None:
+    uid = _as_uuid(user_id)
+    if await session.get(User, uid) is None:
+        session.add(User(id=uid, username=f"bridge-{uid.hex}", first_name="bridge"))
+        await session.flush()
+
+
+async def _bridge_ensure_project(session: AsyncSession, project_id: UUID | str) -> None:
+    pid = _as_uuid(project_id)
+    if await session.get(Project, pid) is None:
+        session.add(Project(id=pid, name=f"bridge-project-{pid.hex[:12]}"))
+        await session.flush()
+
+
+async def _bridge_ensure_workflow(session: AsyncSession, workflow_id: UUID | str, mock_wf: object) -> None:
+    wid = _as_uuid(workflow_id)
+    if await session.get(Workflow, wid) is not None:
+        return
+    created_by = getattr(mock_wf, "created_by", None) or _BRIDGE_USER_ID
+    project_id = getattr(mock_wf, "project_id", None) or _CHILD_PROJECT_ID
+    name = getattr(mock_wf, "name", None) or f"bridge-wf-{wid.hex[:12]}"
+    await _bridge_ensure_user(session, created_by)
+    await _bridge_ensure_project(session, project_id)
+    session.add(Workflow(id=wid, name=name, created_by=_as_uuid(created_by), project_id=_as_uuid(project_id)))
+    await session.flush()
+
+
+async def _bridge_ensure_version(
+    session: AsyncSession, version_id: UUID | str, workflow_id: UUID | str, mock_ver: object
+) -> None:
+    vid = _as_uuid(version_id)
+    if await session.get(WorkflowVersion, vid) is not None:
+        return
+    definition = getattr(mock_ver, "workflow_definition", None) or {
+        "schema_version": "2.1.0",
+        "name": "child",
+        "triggers": [],
+        "nodes": [],
+        "edges": [],
+    }
+    number = getattr(mock_ver, "version", None) or 1
+    session.add(
+        WorkflowVersion(
+            id=vid,
+            workflow_id=_as_uuid(workflow_id),
+            version=number,
+            schema_version="2.1.0",
+            workflow_definition=definition,
+            created_by=_BRIDGE_USER_ID,
+        )
+    )
+    await session.flush()
+
+
+async def _bridge_ensure_execution(
+    session: AsyncSession,
+    execution_id: UUID | str,
+    *,
+    workflow_id: UUID,
+    version_id: UUID,
+    project_id: UUID | str,
+    created_by: UUID | str,
+    status: ExecutionStatus,
+) -> None:
+    eid = _as_uuid(execution_id)
+    if await session.get(Execution, eid) is not None:
+        return
+    await _bridge_ensure_user(session, created_by)
+    session.add(
+        Execution(
+            id=eid,
+            workflow_id=workflow_id,
+            workflow_version_id=version_id,
+            project_id=_as_uuid(project_id),
+            created_by=_as_uuid(created_by),
+            updated_by=_as_uuid(created_by),
+            status=status,
+            temporal_workflow_id=f"bridge-{eid.hex[:12]}",
+        )
+    )
+    await session.flush()
+
+
+async def _bridge_persist_execution(execution: object, wf_map: dict[str, Any], ver_map: dict[str, Any]) -> None:
+    """Mirror one child Execution (+ FK parents + parent Execution) into the real DB."""
+    if _REAL_DB["factory"] is None:
+        return
+    status = getattr(execution, "status", None) or ExecutionStatus.RUNNING
+    created_by = getattr(execution, "created_by", None) or _BRIDGE_USER_ID
+    workflow_id = _as_uuid(execution.workflow_id)
+    version_id = _as_uuid(execution.workflow_version_id)
+    project_id = getattr(execution, "project_id", None) or _CHILD_PROJECT_ID
+    # Race-safe: concurrent siblings may insert a shared Workflow/Version/User
+    # simultaneously; on IntegrityError the losing writer retries and finds the
+    # committed rows. This keeps the setup activity's commit succeeding (no
+    # Temporal retry, so the child Execution is never captured twice).
+    for _attempt in range(3):
+        try:
+            async with _REAL_DB["factory"]() as session:
+                if await session.get(Execution, _as_uuid(execution.id)) is not None:
+                    return
+                await _bridge_ensure_workflow(session, workflow_id, wf_map.get(str(workflow_id)))
+                await _bridge_ensure_version(session, version_id, workflow_id, ver_map.get(str(version_id)))
+                await _bridge_ensure_execution(
+                    session,
+                    execution.id,
+                    workflow_id=workflow_id,
+                    version_id=version_id,
+                    project_id=project_id,
+                    created_by=created_by,
+                    status=status,
+                )
+                await session.commit()
+            return
+        except IntegrityError:
+            continue
+
+
+async def _bridge_seed_parent_execution(
+    execution_id: UUID | str, workflow_def: dict[str, Any], metadata: object
+) -> None:
+    """Seed the top-level parent Execution with its REAL definition.
+
+    Parent-script completion resolution loads Execution.workflow_version and
+    validates the stored definition to find the running node, so the parent
+    Execution must carry the actual parent workflow definition (not a stub).
+    """
+    if _REAL_DB["factory"] is None:
+        return
+    project_id: Any = _CHILD_PROJECT_ID
+    if isinstance(metadata, dict):
+        workflow_context = metadata.get("workflow_context") or {}
+        candidate = (workflow_context.get("workflow") or {}).get("project_id")
+        if candidate:
+            project_id = candidate
+    schema_version = workflow_def.get("schema_version", "2.1.0") if isinstance(workflow_def, dict) else "2.1.0"
+    async with _REAL_DB["factory"]() as session:
+        eid = _as_uuid(execution_id)
+        if await session.get(Execution, eid) is not None:
+            return
+        await _bridge_ensure_user(session, _BRIDGE_USER_ID)
+        await _bridge_ensure_project(session, project_id)
+        wf_id, ver_id = uuid4(), uuid4()
+        session.add(
+            Workflow(
+                id=wf_id,
+                name=f"bridge-parent-{wf_id.hex[:12]}",
+                created_by=_BRIDGE_USER_ID,
+                project_id=_as_uuid(project_id),
+            )
+        )
+        await session.flush()
+        session.add(
+            WorkflowVersion(
+                id=ver_id,
+                workflow_id=wf_id,
+                version=1,
+                schema_version=schema_version,
+                workflow_definition=workflow_def,
+                created_by=_BRIDGE_USER_ID,
+            )
+        )
+        await session.flush()
+        session.add(
+            Execution(
+                id=eid,
+                workflow_id=wf_id,
+                workflow_version_id=ver_id,
+                project_id=_as_uuid(project_id),
+                created_by=_BRIDGE_USER_ID,
+                updated_by=_BRIDGE_USER_ID,
+                status=ExecutionStatus.RUNNING,
+                temporal_workflow_id=f"bridge-parent-{eid.hex[:12]}",
+            )
+        )
+        await session.commit()
+
+
+@pytest.fixture(autouse=True)
+async def _ep_real_db_bridge(
+    test_db_session_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[None]:
+    """Expose the real test DB to the EP bridge, seed FK parents, and mirror the parent Execution."""
+    _REAL_DB["factory"] = test_db_session_factory
+    async with test_db_session_factory() as session:
+        await _bridge_ensure_user(session, _BRIDGE_USER_ID)
+        await _bridge_ensure_user(session, _CHILD_CREATED_BY)
+        await _bridge_ensure_user(session, _PARENT_USER_ID)
+        await _bridge_ensure_project(session, _CHILD_PROJECT_ID)
+        await session.commit()
+
+    original_start = TemporalExecutionService.start_workflow
+
+    async def _start_workflow_with_parent_seed(
+        self: TemporalExecutionService, *args: object, **kwargs: object
+    ) -> object:
+        workflow_def = kwargs.get("workflow_def") if "workflow_def" in kwargs else (args[0] if args else None)
+        execution_id = kwargs.get("execution_id")
+        if workflow_def is not None and execution_id is not None:
+            await _bridge_seed_parent_execution(execution_id, workflow_def, kwargs.get("workflow_metadata"))
+        return await original_start(self, *args, **kwargs)
+
+    monkeypatch.setattr(TemporalExecutionService, "start_workflow", _start_workflow_with_parent_seed)
+    try:
+        yield
+    finally:
+        _REAL_DB["factory"] = None
+
+
 def _captured_child_execution_ids(parent_execution_id: str) -> set[UUID]:
     """Return captured child IDs for one parent, ignoring other background executions."""
     child_execution_ids: set[UUID] = set()
@@ -493,6 +717,9 @@ class _MockSession:
         self._child_workflow = child_workflow
         self._child_version = child_version
         self._workflow_resolution_started = False
+        self._pending_execs: list[Any] = []
+        self._wf_map: dict[str, Any] = {str(child_workflow.id): child_workflow} if child_workflow is not None else {}
+        self._ver_map: dict[str, Any] = {str(child_version.id): child_version} if child_version is not None else {}
 
     async def exec(self, _query: object) -> _MockExecResult:
         """Return next pre-configured result."""
@@ -520,11 +747,16 @@ class _MockSession:
         return None
 
     def add(self, _obj: object) -> None:
-        """Record the object for assertions (previously a no-op)."""
+        """Record for assertions and queue Executions for real-DB write-through."""
         _CAPTURED_ADDS.append(_obj)
+        if isinstance(_obj, Execution):
+            self._pending_execs.append(_obj)
 
     async def commit(self) -> None:
-        """No-op."""
+        """Mirror queued child Executions into the real test DB (EP dispatch needs them)."""
+        pending, self._pending_execs = self._pending_execs, []
+        for execution in pending:
+            await _bridge_persist_execution(execution, self._wf_map, self._ver_map)
 
 
 def _parent_workflow_metadata(execution_id: str = _PARENT_EXECUTION_ID) -> dict[str, Any]:
@@ -638,7 +870,9 @@ def _build_activities(child_def: dict[str, Any] | None = None) -> Sequence[Calla
     return [
         manual_trigger,
         subworkflow_trigger,
-        execute_script_activity,
+        execute_python_script_activity,
+        execute_bash_script_activity,
+        cancel_execution_plane_work_activity,
         converge,
         fetch_workflow_runtime_settings,
         setup.run,
@@ -652,6 +886,8 @@ class _ChildMapSession(_MockSession):
         super().__init__()
         self._workflows = workflows
         self._versions = versions
+        self._wf_map = dict(workflows)
+        self._ver_map = dict(versions)
 
     async def get(self, model: type, _id: object) -> object | None:
         model_name = model.__name__
@@ -699,7 +935,6 @@ def _child_workflow_record(
 def _build_activities_for_children(
     child_records: dict[str, tuple[Any, Any]],
     *,
-    script_activity: Callable[..., Any] = execute_script_activity,
     evaluator: AuthzEvaluator | None = None,
 ) -> Sequence[Callable[..., Any]]:
     workflows = {workflow_id: records[0] for workflow_id, records in child_records.items()}
@@ -717,7 +952,9 @@ def _build_activities_for_children(
     return [
         manual_trigger,
         subworkflow_trigger,
-        script_activity,
+        execute_python_script_activity,
+        execute_bash_script_activity,
+        cancel_execution_plane_work_activity,
         converge,
         fetch_workflow_runtime_settings,
         setup.run,
@@ -759,13 +996,14 @@ def _parent_workflow_def_with_sibling_children(
                 {"id": "join_children", "type": "converge", "parameters": {}},
                 {
                     "id": "after_children",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "echo fanout joined"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo fanout joined"},
                 },
             ]
         )
     return {
-        "schema_version": "2.0.0",
+        "name": "parent",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": nodes,
         "edges": edges,
@@ -775,7 +1013,8 @@ def _parent_workflow_def_with_sibling_children(
 def _child_workflow_def_with_declared_outputs() -> dict[str, Any]:
     """Child workflow that maps nested public outputs from a script result."""
     return {
-        "schema_version": "2.0.0",
+        "name": "child",
+        "schema_version": "2.1.0",
         "triggers": [
             {
                 "id": "child_trigger",
@@ -805,9 +1044,8 @@ def _child_workflow_def_with_declared_outputs() -> dict[str, Any]:
         "nodes": [
             {
                 "id": "child_script",
-                "type": "script",
+                "type": "script_python",
                 "parameters": {
-                    "language": "python",
                     "code": (
                         "import json\n"
                         "print(json.dumps({'url': 'https://example.test/release', "
@@ -823,7 +1061,8 @@ def _child_workflow_def_with_declared_outputs() -> dict[str, Any]:
 def _child_workflow_def_after_removing_release_url() -> dict[str, Any]:
     """A compatible child implementation change that no longer declares ``release.url``."""
     return {
-        "schema_version": "2.0.0",
+        "name": "child",
+        "schema_version": "2.1.0",
         "triggers": [
             {
                 "id": "child_trigger",
@@ -849,9 +1088,8 @@ def _child_workflow_def_after_removing_release_url() -> dict[str, Any]:
         "nodes": [
             {
                 "id": "child_script",
-                "type": "script",
+                "type": "script_python",
                 "parameters": {
-                    "language": "python",
                     "code": (
                         "import json\n"
                         "print(json.dumps({'url': 'https://example.test/release', "
@@ -875,7 +1113,8 @@ def _parent_workflow_def_with_downstream(downstream_code: str | None = None) -> 
             ' "child_workflow_version": "${sub_wf_node.child_workflow_version}"}))'
         )
     return {
-        "schema_version": "2.0.0",
+        "name": "parent",
+        "schema_version": "2.1.0",
         "triggers": [
             {"id": "trigger", "type": "manual_trigger", "parameters": {}},
         ],
@@ -891,9 +1130,8 @@ def _parent_workflow_def_with_downstream(downstream_code: str | None = None) -> 
             },
             {
                 "id": "downstream_script",
-                "type": "script",
+                "type": "script_python",
                 "parameters": {
-                    "language": "python",
                     "code": downstream_code,
                 },
             },
@@ -1214,6 +1452,8 @@ class TestSubWorkflowLifecycle:
             "execution_id",
             "activity_outputs",
             "activity_inputs",
+            "failed_activity_inputs",
+            "failed_activity_occurrences",
             "completed_activities",
             "completed_nodes",
             "detached_nodes",
@@ -1363,6 +1603,7 @@ class TestSubWorkflowDownstreamOutputConsumption:
 def _parent_workflow_def_with_failing_child() -> dict[str, Any]:
     """Parent workflow where the sub-workflow node targets a failing child."""
     return {
+        "name": "parent",
         "schema_version": "2.0.0",
         "triggers": [
             {"id": "trigger", "type": "manual_trigger", "parameters": {}},
@@ -1387,7 +1628,8 @@ def _parent_workflow_def_with_failing_child() -> dict[str, Any]:
 def _parent_workflow_def_child_failure_with_downstream() -> dict[str, Any]:
     """Parent with a failing sub-workflow followed by a downstream node."""
     return {
-        "schema_version": "2.0.0",
+        "name": "parent",
+        "schema_version": "2.1.0",
         "triggers": [
             {"id": "trigger", "type": "manual_trigger", "parameters": {}},
         ],
@@ -1403,8 +1645,8 @@ def _parent_workflow_def_child_failure_with_downstream() -> dict[str, Any]:
             },
             {
                 "id": "downstream_script",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo should_not_run"},
+                "type": "script_bash",
+                "parameters": {"code": "echo should_not_run"},
             },
         ],
         "edges": [
@@ -1417,7 +1659,8 @@ def _parent_workflow_def_child_failure_with_downstream() -> dict[str, Any]:
 def _parent_workflow_def_child_failure_cof() -> dict[str, Any]:
     """Parent with a failing sub-workflow that has continue_on_failure=true."""
     return {
-        "schema_version": "2.0.0",
+        "name": "parent",
+        "schema_version": "2.1.0",
         "triggers": [
             {"id": "trigger", "type": "manual_trigger", "parameters": {}},
         ],
@@ -1434,8 +1677,8 @@ def _parent_workflow_def_child_failure_cof() -> dict[str, Any]:
             },
             {
                 "id": "downstream_script",
-                "type": "script",
-                "parameters": {"language": "bash", "code": "echo ran_after_failure"},
+                "type": "script_bash",
+                "parameters": {"code": "echo ran_after_failure"},
             },
         ],
         "edges": [
@@ -1611,15 +1854,18 @@ class TestSubWorkflowSiblingInvocations:
         ]
         assert len(child_executions) == 2
 
+    @pytest.mark.usefixtures("_ep_cancellation_acknowledged")
     async def test_cancelling_one_parallel_child_leaves_its_running_sibling_intact(
         self,
         temporal_env: object,
+        script_observer: _ScriptObserver,
     ) -> None:
         from temporalio.testing import WorkflowEnvironment
 
         assert isinstance(temporal_env, WorkflowEnvironment)
         _CAPTURED_ADDS.clear()
-        _reset_parallel_script_gates()
+        alpha_started, alpha_release = script_observer.gate("echo hold-alpha")
+        beta_started, beta_release = script_observer.gate("echo hold-beta")
         parent_execution_id = str(uuid4())
         child_alpha_id, child_beta_id = str(uuid4()), str(uuid4())
         child_ids = {"call_alpha": child_alpha_id, "call_beta": child_beta_id}
@@ -1630,13 +1876,14 @@ class TestSubWorkflowSiblingInvocations:
                 child_alpha_id,
                 "parallel-alpha",
                 {
-                    "schema_version": "2.0.0",
+                    "name": "child",
+                    "schema_version": "2.1.0",
                     "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
                     "nodes": [
                         {
                             "id": "hold_alpha",
-                            "type": "script",
-                            "parameters": {"language": "bash", "code": "hold-alpha"},
+                            "type": "script_bash",
+                            "parameters": {"code": "echo hold-alpha"},
                         },
                     ],
                     "edges": [{"from": "child_trigger", "to": "hold_alpha"}],
@@ -1646,13 +1893,14 @@ class TestSubWorkflowSiblingInvocations:
                 child_beta_id,
                 "parallel-beta",
                 {
-                    "schema_version": "2.0.0",
+                    "name": "child",
+                    "schema_version": "2.1.0",
                     "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
                     "nodes": [
                         {
                             "id": "hold_beta",
-                            "type": "script",
-                            "parameters": {"language": "bash", "code": "hold-beta"},
+                            "type": "script_bash",
+                            "parameters": {"code": "echo hold-beta"},
                         },
                     ],
                     "edges": [{"from": "child_trigger", "to": "hold_beta"}],
@@ -1667,7 +1915,6 @@ class TestSubWorkflowSiblingInvocations:
             activities=[
                 *_build_activities_for_children(
                     child_records,
-                    script_activity=_parallel_controlled_script_activity,
                 ),
                 _noop_cancel_approval_activity,
                 _noop_cancel_agentic_activity,
@@ -1686,8 +1933,8 @@ class TestSubWorkflowSiblingInvocations:
             try:
                 await asyncio.wait_for(
                     asyncio.gather(
-                        _ParallelScriptGate.alpha_started.wait(),
-                        _ParallelScriptGate.beta_started.wait(),
+                        alpha_started.wait(),
+                        beta_started.wait(),
                     ),
                     timeout=10,
                 )
@@ -1720,14 +1967,14 @@ class TestSubWorkflowSiblingInvocations:
                 assert beta_description.status is not None
                 assert beta_description.status.name == "RUNNING"
 
-                _ParallelScriptGate.beta_release.set()
+                beta_release.set()
                 result: dict[str, Any] = await asyncio.wait_for(
                     parent_handle.result(),
                     timeout=_WORKFLOW_RESULT_TIMEOUT,
                 )
             finally:
-                _ParallelScriptGate.alpha_release.set()
-                _ParallelScriptGate.beta_release.set()
+                alpha_release.set()
+                beta_release.set()
 
         assert result["status"] == "completed_with_errors"
         assert result["activity_outputs"]["call_alpha"]["child_status"] == "cancelled"
@@ -1850,12 +2097,17 @@ class TestNestedSubWorkflowComposition:
             == 3
         )
 
-    async def test_parent_cancellation_reaches_an_in_flight_grandchild(self, temporal_env: object) -> None:
+    @pytest.mark.usefixtures("_ep_cancellation_acknowledged")
+    async def test_parent_cancellation_reaches_an_in_flight_grandchild(
+        self,
+        temporal_env: object,
+        script_observer: _ScriptObserver,
+    ) -> None:
         from temporalio.testing import WorkflowEnvironment
 
         assert isinstance(temporal_env, WorkflowEnvironment)
         _CAPTURED_ADDS.clear()
-        script_started, release_script = _reset_controlled_script_gate()
+        script_started, release_script = script_observer.gate(_HOLD_CHILD_SCRIPT)
         parent_execution_id = str(uuid4())
         workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
         child_records = {
@@ -1883,7 +2135,6 @@ class TestNestedSubWorkflowComposition:
             activities=[
                 *_build_activities_for_children(
                     child_records,
-                    script_activity=_controlled_script_activity,
                 ),
                 _noop_cancel_approval_activity,
                 _noop_cancel_agentic_activity,
@@ -1939,17 +2190,19 @@ class TestNestedSubWorkflowComposition:
         ("failure_policy", "expected_status"),
         [("stop", "failed"), ("continue", "completed_with_errors")],
     )
+    @pytest.mark.usefixtures("_ep_cancellation_acknowledged")
     async def test_grandchild_cancellation_preserves_nested_step_and_parent_continuation_semantics(
         self,
         temporal_env: object,
         failure_policy: str,
         expected_status: str,
+        script_observer: _ScriptObserver,
     ) -> None:
         from temporalio.testing import WorkflowEnvironment
 
         assert isinstance(temporal_env, WorkflowEnvironment)
         _CAPTURED_ADDS.clear()
-        script_started, release_script = _reset_controlled_script_gate()
+        script_started, release_script = script_observer.gate(_HOLD_CHILD_SCRIPT)
         parent_execution_id = str(uuid4())
         workflow_a_id, workflow_b_id, workflow_c_id = (str(uuid4()) for _ in range(3))
         child_records = {
@@ -1977,7 +2230,6 @@ class TestNestedSubWorkflowComposition:
             activities=[
                 *_build_activities_for_children(
                     child_records,
-                    script_activity=_controlled_script_activity,
                 ),
                 _noop_cancel_approval_activity,
                 _noop_cancel_agentic_activity,
@@ -2256,6 +2508,7 @@ class TestSubWorkflowChildFailure:
 
         child_workflow_id = str(uuid4())
         child_workflow_def = {
+            "name": "child",
             "schema_version": "2.0.0",
             "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
             "nodes": [
@@ -2284,6 +2537,7 @@ class TestSubWorkflowChildFailure:
         ]
         parent_execution_id = str(uuid4())
         parent_workflow_def = {
+            "name": "parent",
             "schema_version": "2.0.0",
             "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
             "nodes": [
@@ -2357,13 +2611,14 @@ class TestSubWorkflowTimeouts:
         assert isinstance(temporal_env, WorkflowEnvironment)
         _CAPTURED_ADDS.clear()
         child_workflow_def = {
-            "schema_version": "2.0.0",
+            "name": "child",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "child_script",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "sleep 30"},
+                    "type": "script_bash",
+                    "parameters": {"code": "sleep 30"},
                     "settings": {"timeout": 30},
                 }
             ],
@@ -2407,10 +2662,11 @@ class TestSubWorkflowTimeouts:
 def _foreach_parent_def() -> dict[str, Any]:
     """Parent: manual trigger -> for_each over two items -> sub_workflow body -> complete."""
     return {
-        "schema_version": "2.0.0",
+        "name": "parent",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
-            {"id": "loop_node", "type": "loop", "parameters": {"type": "for_each", "items": ["a", "b"]}},
+            {"id": "loop_node", "type": "loop", "parameters": {"type": "for_each", "items": '["a", "b"]'}},
             {
                 "id": "sub_wf_node",
                 "type": "sub_workflow",
@@ -2420,7 +2676,7 @@ def _foreach_parent_def() -> dict[str, Any]:
                     "input_mapping": {},
                 },
             },
-            {"id": "after_loop", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+            {"id": "after_loop", "type": "script_bash", "parameters": {"code": "echo done"}},
         ],
         "edges": [
             {"from": "trigger", "to": "loop_node"},
@@ -2433,11 +2689,12 @@ def _foreach_parent_def() -> dict[str, Any]:
 def _nested_foreach_parent_def() -> dict[str, Any]:
     """Build a parent with a Sub-workflow step inside nested for_each loops."""
     return {
-        "schema_version": "2.0.0",
+        "name": "parent",
+        "schema_version": "2.1.0",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
-            {"id": "outer_loop", "type": "loop", "parameters": {"type": "for_each", "items": ["outer-a", "outer-b"]}},
-            {"id": "inner_loop", "type": "loop", "parameters": {"type": "for_each", "items": ["inner-x", "inner-y"]}},
+            {"id": "outer_loop", "type": "loop", "parameters": {"type": "for_each", "items": '["outer-a", "outer-b"]'}},
+            {"id": "inner_loop", "type": "loop", "parameters": {"type": "for_each", "items": '["inner-x", "inner-y"]'}},
             {
                 "id": "sub_wf_node",
                 "type": "sub_workflow",
@@ -2447,7 +2704,7 @@ def _nested_foreach_parent_def() -> dict[str, Any]:
                     "input_mapping": {"marker": "${loop.item}"},
                 },
             },
-            {"id": "after_nested_loops", "type": "script", "parameters": {"language": "bash", "code": "echo done"}},
+            {"id": "after_nested_loops", "type": "script_bash", "parameters": {"code": "echo done"}},
         ],
         "edges": [
             {"from": "trigger", "to": "outer_loop"},
@@ -2480,6 +2737,8 @@ def _recording_session_factory(
     class _RecordingMockSession(_MockSession):
         def add(self, obj: object) -> None:
             created.append(obj)
+            if isinstance(obj, Execution):
+                self._pending_execs.append(obj)
 
     call_count = 0
 
@@ -2520,7 +2779,8 @@ class TestSubWorkflowForEachLifecycle:
         activities: list[Callable[..., Any]] = [
             manual_trigger,
             subworkflow_trigger,
-            execute_script_activity,
+            execute_python_script_activity,
+            execute_bash_script_activity,
             fetch_workflow_runtime_settings,
             loop,
             setup.run,
@@ -2588,7 +2848,8 @@ class TestSubWorkflowForEachLifecycle:
         activities: list[Callable[..., Any]] = [
             manual_trigger,
             subworkflow_trigger,
-            execute_script_activity,
+            execute_python_script_activity,
+            execute_bash_script_activity,
             fetch_workflow_runtime_settings,
             loop,
             setup.run,
@@ -2644,22 +2905,26 @@ class TestSubWorkflowForEachLifecycle:
 class TestSubWorkflowWorkerRestart:
     """Verify Temporal replays an open parent/child chain on a replacement worker."""
 
-    async def test_replacement_worker_replays_child_while_parent_waits(self, temporal_env: object) -> None:
+    async def test_replacement_worker_replays_child_while_parent_waits(
+        self,
+        temporal_env: object,
+        script_observer: _ScriptObserver,
+    ) -> None:
         from temporalio.testing import WorkflowEnvironment
 
         assert isinstance(temporal_env, WorkflowEnvironment)
-        _WORKER_REPLAY_SCRIPT_CALLS.clear()
         _CAPTURED_ADDS.clear()
         parent_execution_id = str(uuid4())
         child_execution_id = uuid5(_SUB_WORKFLOW_NAMESPACE, f"{parent_execution_id}:sub_wf_node")
         child_definition = {
-            "schema_version": "2.0.0",
+            "name": "child",
+            "schema_version": "2.1.0",
             "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
             "nodes": [
                 {
                     "id": "child_business_step",
-                    "type": "script",
-                    "parameters": {"language": "bash", "code": "child-business-operation"},
+                    "type": "script_bash",
+                    "parameters": {"code": "echo child-business-operation"},
                 },
                 {
                     "id": "child_hold",
@@ -2680,7 +2945,7 @@ class TestSubWorkflowWorkerRestart:
             ),
         }
         activities: list[Callable[..., Any]] = [
-            *_build_activities_for_children(child_records, script_activity=_worker_replay_script_activity),
+            *_build_activities_for_children(child_records),
             _worker_replay_wait_activity,
             complete_wait,
         ]
@@ -2730,7 +2995,7 @@ class TestSubWorkflowWorkerRestart:
                 assert "sub_wf_node" not in parent_completed_nodes
                 assert "child_business_step" in child_completed_nodes
                 assert "child_hold" not in child_completed_nodes
-                assert _WORKER_REPLAY_SCRIPT_CALLS == ["child-business-operation"]
+                assert script_observer.submissions == ["echo child-business-operation"]
 
                 await parent_handle.cancel()
                 with pytest.raises(WorkflowFailureError) as parent_failure:
