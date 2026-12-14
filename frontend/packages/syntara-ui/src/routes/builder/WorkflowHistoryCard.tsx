@@ -12,7 +12,6 @@ import {
   StackItem,
   Title,
   TitleSizes,
-  Truncate,
 } from '@patternfly/react-core'
 import { RhUiCloseIcon, RhUiHistoryIcon, RhUiRedoIcon } from '@patternfly/react-icons'
 import type { ExecutionsAPI } from '@syntara/contracts'
@@ -27,7 +26,6 @@ import { SynPanel } from '../../components/layout/SynPanel'
 import { SynEmptyStateFilter } from '../../components/states/SynEmptyStateFilter'
 import type { KebabAction } from '../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
-import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import type { PaginationFooterProps } from '../../components/table/PaginationFooter'
 import { PaginationFooter } from '../../components/table/PaginationFooter'
@@ -52,6 +50,7 @@ import { formatHistoryDateTime, getDateGroupLabel } from './historyDateUtils'
 import { HistoryListItemLink } from './HistoryListItemLink'
 import { executionDetailHref, getClearFiltersHandler, workflowVersionHref } from './hooks/historyRowModel'
 import styles from './WorkflowHistoryCard.module.css'
+import { ExecutionHistoryCompactMeta, ExecutionHistoryLegacyMeta } from './WorkflowHistoryExecutionMeta'
 
 type Execution = ExecutionsAPI.components['schemas']['ExecutionRead']
 
@@ -78,6 +77,25 @@ type ExecutionHistoryRowProps = {
   execution: Execution
   onSelect: () => void
   isSelected?: boolean
+  qolLayout?: boolean
+}
+
+function ExecutionHistoryStatusRow({
+  status,
+  approvalPending,
+  isTestRun,
+}: Readonly<{
+  status?: Execution['status']
+  approvalPending?: boolean
+  isTestRun: boolean
+}>) {
+  return (
+    <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }} flexWrap={{ default: 'wrap' }}>
+      {status && <StatusLabel status={status} />}
+      <ApprovalPendingBadge approvalPending={approvalPending} />
+      {isTestRun && <SynLabel color="purple">Test run</SynLabel>}
+    </Flex>
+  )
 }
 
 function HistoryRowRetryAction({ execution }: Readonly<{ execution: Execution }>) {
@@ -128,7 +146,7 @@ function HistoryRowRetryAction({ execution }: Readonly<{ execution: Execution }>
   )
 }
 
-export function ExecutionHistoryRow({ execution, onSelect, isSelected }: ExecutionHistoryRowProps) {
+export function ExecutionHistoryRow({ execution, onSelect, isSelected, qolLayout = false }: ExecutionHistoryRowProps) {
   const isRunning = execution.status === 'running'
   const startedAtValue = execution.created_at ?? null
   const { elapsedMs } = useElapsedTime(startedAtValue, execution.completed_at, isRunning)
@@ -148,6 +166,9 @@ export function ExecutionHistoryRow({ execution, onSelect, isSelected }: Executi
   const rowLabel = runIdLabel ? `${dateLabel}, ${runIdLabel}` : dateLabel
 
   /* v8 ignore start -- phantom branches from compiled JSX props/ternaries in history row layout */
+  const rowStackClass = qolLayout ? `${styles.historyRowStack} ${styles.historyRowStackQol}` : styles.historyRowStack
+  const kebabClass = qolLayout ? `${styles.historyRowKebab} ${styles.historyRowKebabQol}` : styles.historyRowKebab
+
   return (
     // eslint-disable-next-line syntara/prefer-pf-list-components -- SimpleListItem renders a <button> wrapper, causing invalid nested interactive elements (https://github.com/patternfly/patternfly-react/issues/11368)
     <li className={`pf-v6-c-simple-list__item ${styles.historyRowItem}`}>
@@ -159,7 +180,7 @@ export function ExecutionHistoryRow({ execution, onSelect, isSelected }: Executi
         aria-label={rowLabel}
         className={styles.historyRowOverlay}
       />
-      <Stack className={styles.historyRowStack}>
+      <Stack className={rowStackClass}>
         <FlexItem className={styles.historyRowTitle}>
           {execution.created_at && (
             <Content component={ContentVariants.p} className={styles.historyRowDatetime}>
@@ -167,41 +188,37 @@ export function ExecutionHistoryRow({ execution, onSelect, isSelected }: Executi
             </Content>
           )}
         </FlexItem>
-        <Stack className={styles.historyMetaStack}>
-          <Content component={ContentVariants.small} className={styles.historyRowMeta}>
-            {elapsedLabel}
+        {qolLayout ? (
+          <ExecutionHistoryCompactMeta
+            elapsedLabel={elapsedLabel}
+            runIdLabel={runIdLabel}
+            versionHref={versionHref}
+            versionName={execution.workflow_version_name}
+            versionCreatedAt={execution.workflow_version_created_at}
+          />
+        ) : (
+          <ExecutionHistoryLegacyMeta
+            elapsedLabel={elapsedLabel}
+            runIdLabel={runIdLabel}
+            versionHref={versionHref}
+            versionName={execution.workflow_version_name}
+            versionCreatedAt={execution.workflow_version_created_at}
+            retriedFromExecutionId={execution.retried_from_execution_id}
+          />
+        )}
+        {qolLayout && execution.retried_from_execution_id && (
+          <Content component={ContentVariants.small} className={`${styles.historyRowMeta} ${styles.retriedFrom}`}>
+            {`Retried from: ${execution.retried_from_execution_id.slice(0, TRUNCATED_ID_LENGTH)}`}
           </Content>
-          {runIdLabel && (
-            <Content component={ContentVariants.small} className={styles.historyRowMeta}>
-              {runIdLabel}
-            </Content>
-          )}
-          {versionHref && (
-            <Content component={ContentVariants.small} className={styles.historyRowMeta}>
-              {'Version: '}
-              <SynLink to={versionHref} className={styles.historyRowRaised}>
-                {execution.workflow_version_name ? (
-                  <Truncate content={execution.workflow_version_name} />
-                ) : (
-                  <ExecutionTimestamp dateString={execution.workflow_version_created_at} />
-                )}
-              </SynLink>
-            </Content>
-          )}
-          {execution.retried_from_execution_id && (
-            <Content component={ContentVariants.small} className={`${styles.historyRowMeta} ${styles.retriedFrom}`}>
-              {`Retried from: ${execution.retried_from_execution_id.slice(0, TRUNCATED_ID_LENGTH)}`}
-            </Content>
-          )}
-        </Stack>
-        <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }} flexWrap={{ default: 'wrap' }}>
-          {execution.status && <StatusLabel status={execution.status} />}
-          <ApprovalPendingBadge approvalPending={execution.approval_pending} />
-          {isTestRun && <SynLabel color="purple">Test run</SynLabel>}
-        </Flex>
+        )}
+        <ExecutionHistoryStatusRow
+          status={execution.status}
+          approvalPending={execution.approval_pending}
+          isTestRun={isTestRun}
+        />
       </Stack>
       {retryable && (
-        <div className={styles.historyRowKebab}>
+        <div className={kebabClass}>
           <HistoryRowRetryAction execution={execution} />
         </div>
       )}
@@ -218,6 +235,8 @@ type WorkflowHistoryCardProps = {
   filters?: FilterConfig[]
   onFilterChange?: (filters: FilterConfig[]) => void
   paginationFooterProps?: PaginationFooterProps
+  /** Full-height docked panel layout when `workflow_builder_qol` is enabled. */
+  qolLayout?: boolean
 }
 
 export function WorkflowHistoryCard(props: WorkflowHistoryCardProps) {
@@ -229,6 +248,7 @@ export function WorkflowHistoryCard(props: WorkflowHistoryCardProps) {
     filters = [],
     onFilterChange,
     paginationFooterProps,
+    qolLayout = false,
   } = props
 
   const historyFilterFields = useMemo(
@@ -251,8 +271,9 @@ export function WorkflowHistoryCard(props: WorkflowHistoryCardProps) {
       </Content>
     )
   } else {
+    const listClass = qolLayout ? `${styles.simpleList} ${styles.simpleListQol}` : styles.simpleList
     executionListBody = (
-      <SimpleList isControlled={false} aria-label="Run history list" className={styles.simpleList}>
+      <SimpleList isControlled={false} aria-label="Run history list" className={listClass}>
         {groups.map(({ label, items }) => (
           <SimpleListGroup
             key={label}
@@ -268,6 +289,7 @@ export function WorkflowHistoryCard(props: WorkflowHistoryCardProps) {
                 execution={execution}
                 onSelect={() => onExecutionSelect(execution.id)}
                 isSelected={selectedExecutionId === execution.id}
+                qolLayout={qolLayout}
               />,
               <Divider key={`${execution.id}-divider`} component="li" />,
             ])}
@@ -281,28 +303,11 @@ export function WorkflowHistoryCard(props: WorkflowHistoryCardProps) {
     <SynPanel
       hasNoPadding
       isFullHeight
-      style={{
-        width: '20rem',
-        flexShrink: 0,
-      }}
+      className={styles.panelRoot}
+      {...(qolLayout ? { role: 'region', 'aria-label': 'Run history' } : {})}
     >
-      <Stack
-        style={{
-          height: '100%',
-          flex: 1,
-          minHeight: 0,
-          minWidth: 0,
-          maxHeight: '100%',
-          overflow: 'hidden',
-          width: '100%',
-        }}
-      >
-        <StackItem
-          style={{
-            flexShrink: 0,
-            padding: 'var(--pf-t--global--spacer--lg) var(--pf-t--global--spacer--md) var(--pf-t--global--spacer--md)',
-          }}
-        >
+      <Stack className={styles.panelStack}>
+        <StackItem className={styles.panelHeader}>
           <Flex
             justifyContent={{ default: 'justifyContentSpaceBetween' }}
             alignItems={{ default: 'alignItemsFlexStart' }}
@@ -331,7 +336,7 @@ export function WorkflowHistoryCard(props: WorkflowHistoryCardProps) {
         </StackItem>
 
         {onFilterChange && (
-          <StackItem style={{ flexShrink: 0, minWidth: 0, overflow: 'hidden' }}>
+          <StackItem className={qolLayout ? styles.filtersSection : undefined}>
             <FilterBar
               fieldDefinitions={historyFilterFields}
               filters={filters}
@@ -341,38 +346,12 @@ export function WorkflowHistoryCard(props: WorkflowHistoryCardProps) {
           </StackItem>
         )}
 
-        <div
-          style={{
-            position: 'relative',
-            flex: '1 1 auto',
-            minHeight: 0,
-            overflow: 'hidden',
-            borderRadius: 'var(--pf-t--global--border--radius--medium)',
-          }}
-        >
-          <div
-            style={{
-              minHeight: 0,
-              height: '100%',
-              overflow: 'auto',
-              width: '100%',
-              position: 'relative',
-            }}
-          >
-            {executionListBody}
-          </div>
-        </div>
+        <StackItem isFilled className={styles.scrollableBody}>
+          <div className={styles.scrollableBodyInner}>{executionListBody}</div>
+        </StackItem>
 
         {paginationFooterProps && (
-          <StackItem
-            style={{
-              flex: '0 0 auto',
-              width: '100%',
-              borderTop:
-                'var(--pf-t--global--border--width--divider--default) solid var(--pf-t--global--border--color--default)',
-              paddingBottom: 'var(--pf-t--global--spacer--sm)',
-            }}
-          >
+          <StackItem className={styles.paginationFooter}>
             <PaginationFooter {...paginationFooterProps} />
           </StackItem>
         )}
