@@ -76,7 +76,7 @@ function cleanMetadata(metadata: ActivityMetadata | undefined): ActivityMetadata
 }
 
 /** Get formId for add mode based on step type and subtype */
-function getAddModeFormId(
+export function getAddModeFormId(
   stepTypeId: string | null | undefined,
   stepSubtypeId: string | null | undefined
 ): string | undefined {
@@ -86,7 +86,7 @@ function getAddModeFormId(
       [RegistryStepId.ACTION_SCRIPT_PYTHON]: 'action-step-form',
       [RegistryStepId.ACTION_SCRIPT_BASH]: 'action-step-form',
       [RegistryStepId.ACTION_API]: 'action-step-form',
-      [RegistryStepId.SUB_WORKFLOW]: 'sub-workflow-step-form',
+      [RegistryStepId.SUB_WORKFLOW]: 'sub-workflow-node-form',
     }
     return actionFormMap[stepSubtypeId]
   }
