@@ -2,12 +2,10 @@ import {
   Dropdown,
   DropdownItem,
   DropdownList,
-  ExpandableSection,
   Flex,
   FlexItem,
   Label,
   MenuToggle,
-  SearchInput,
   Stack,
   StackItem,
   Title,
@@ -15,7 +13,6 @@ import {
 import { RhUiAddIcon, RhUiCloseIcon } from '@patternfly/react-icons'
 import { useMemo, useState } from 'react'
 
-import { SynPageBody } from '../../../components/layout/SynPage'
 import { SynPanel } from '../../../components/layout/SynPanel'
 import { useMockDataStore } from '../../../stores/useMockDataStore'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
@@ -24,9 +21,11 @@ import { parseTriggerIndex } from '../../../utils/triggerNodeIds'
 import type { WorkflowMetadata } from '../types/workflowMetadata'
 import { useIsVersionView } from '../VersionViewContext'
 
+import { useInputJsonFind } from './hooks/useInputJsonFind'
 import { useUpstreamSteps, type UpstreamStepInfo } from './hooks/useUpstreamSteps'
 import { InputEmptyState } from './InputEmptyState'
-import { InputStepContent, InputPanelStepSection } from './InputStepContent'
+import { InputPanelExpandableSections } from './InputPanelExpandableSections'
+import { JsonFindControl } from './JsonFindControl'
 import { MockDataEditor } from './MockDataEditor'
 import styles from './panels.module.css'
 import { StepEditorPanelExpandButton } from './StepEditorPanelExpandButton'
@@ -34,8 +33,7 @@ import { useStepEditorPanelLayoutContext } from './stepEditorPanelLayoutContextD
 import { getUpstreamStepDisplayName } from './utils/getUpstreamStepDisplayName'
 import { buildMockJsonSkeleton } from './utils/mockDataUtils'
 import { getTriggerInputSchemaFields } from './utils/triggerSchemaUtils'
-import { VariablesAndContextTree } from './VariablesAndContextTree'
-import { ViewToggle, type PanelView } from './ViewToggle'
+import { ViewToggle } from './ViewToggle'
 
 type InputPanelProps = {
   nodeId: string
@@ -112,6 +110,50 @@ function getInputMockSkeleton(
   const node = effectiveUpstream.find((n) => n.id === predecessorId)
   if (!node) return '{}'
   return buildMockJsonSkeleton(node.type, getTriggerInputSchemaFields(predecessorId, triggers))
+}
+
+type InputPanelMockEditorProps = {
+  editingPredecessorId: string
+  effectiveUpstream: UpstreamStepInfo[]
+  nodeInputMocks: Record<string, Record<string, unknown>> | undefined
+  executionData: Record<string, Record<string, unknown>> | null | undefined
+  upstreamOutputMocks: Record<string, Record<string, unknown>>
+  triggers: { id: string; parameters?: Record<string, unknown> }[] | undefined
+  nodeId: string
+  pinInputMock: (nodeId: string, predecessorId: string, data: Record<string, unknown>) => void
+  onClose: () => void
+}
+
+function InputPanelMockEditor({
+  editingPredecessorId,
+  effectiveUpstream,
+  nodeInputMocks,
+  executionData,
+  upstreamOutputMocks,
+  triggers,
+  nodeId,
+  pinInputMock,
+  onClose,
+}: Readonly<InputPanelMockEditorProps>) {
+  const editingNode = effectiveUpstream.find((n) => n.id === editingPredecessorId)
+  const existingMock = nodeInputMocks?.[editingPredecessorId]
+  const executionOrUpstreamData = executionData?.[editingPredecessorId] ?? upstreamOutputMocks[editingPredecessorId]
+  const dataToStringify = existingMock ?? executionOrUpstreamData
+  const initialJson = dataToStringify
+    ? JSON.stringify(dataToStringify, null, 2)
+    : getInputMockSkeleton(editingPredecessorId, effectiveUpstream, triggers)
+
+  return (
+    <MockDataEditor
+      predecessorName={getUpstreamStepDisplayName(editingNode ?? { id: editingPredecessorId, type: 'unknown' })}
+      initialJson={initialJson}
+      onPin={(parsed) => {
+        pinInputMock(nodeId, editingPredecessorId, parsed)
+        onClose()
+      }}
+      onCancel={onClose}
+    />
+  )
 }
 
 /** Track which upstream node sections are expanded, syncing when the upstream set changes. */
@@ -275,8 +317,6 @@ export function InputPanel({
 
   const hasUpstream = effectiveUpstream.length > 0
 
-  const [activeView, setActiveView] = useState<PanelView>('schema')
-  const [searchTerm, setSearchTerm] = useState('')
   const [expandedSections, setExpandedSections] = useExpandedSections(effectiveUpstream)
   const [isVarsSectionExpanded, setIsVarsSectionExpanded] = useState(false)
 
@@ -307,10 +347,27 @@ export function InputPanel({
     [executionData, effectiveUpstream, nodeInputMocks, upstreamOutputMocks]
   )
 
+  const {
+    activeView,
+    searchTerm,
+    handleSearchTermChange,
+    handleViewChange,
+    isUpstreamSectionExpanded,
+    toggleUpstreamSection,
+    jsonMatchStatus,
+    getUpstreamSectionMatchCount,
+    variablesSectionMatchCount,
+  } = useInputJsonFind({
+    effectiveUpstream,
+    mergedExecutionData,
+    expandedSections,
+    setExpandedSections,
+    workflowMetadata,
+    triggers,
+  })
+
   const isVersionView = useIsVersionView()
   const panelLayout = useStepEditorPanelLayoutContext()
-
-  const hasData = hasUpstream && mergedExecutionData != null && Object.keys(mergedExecutionData).length > 0
 
   function handleSetMockData(predecessorId: string) {
     setEditingPredecessorId(predecessorId)
@@ -322,23 +379,17 @@ export function InputPanel({
   }
 
   if (editingPredecessorId) {
-    const editingNode = effectiveUpstream.find((n) => n.id === editingPredecessorId)
-    const existingMock = nodeInputMocks?.[editingPredecessorId]
-    const executionOrUpstreamData = executionData?.[editingPredecessorId] ?? upstreamOutputMocks[editingPredecessorId]
-    const dataToStringify = existingMock ?? executionOrUpstreamData
-    const initialJson = dataToStringify
-      ? JSON.stringify(dataToStringify, null, 2)
-      : getInputMockSkeleton(editingPredecessorId, effectiveUpstream, triggers)
-
     return (
-      <MockDataEditor
-        predecessorName={getUpstreamStepDisplayName(editingNode ?? { id: editingPredecessorId, type: 'unknown' })}
-        initialJson={initialJson}
-        onPin={(parsed) => {
-          pinInputMock(nodeId, editingPredecessorId, parsed)
-          setEditingPredecessorId(null)
-        }}
-        onCancel={() => setEditingPredecessorId(null)}
+      <InputPanelMockEditor
+        editingPredecessorId={editingPredecessorId}
+        effectiveUpstream={effectiveUpstream}
+        nodeInputMocks={nodeInputMocks}
+        executionData={executionData}
+        upstreamOutputMocks={upstreamOutputMocks}
+        triggers={triggers}
+        nodeId={nodeId}
+        pinInputMock={pinInputMock}
+        onClose={() => setEditingPredecessorId(null)}
       />
     )
   }
@@ -352,7 +403,7 @@ export function InputPanel({
       panelMainBodyProps={{ className: styles.panelBodyFlex }}
     >
       <Stack hasGutter className={styles.fillMinHeight}>
-        {/* Row 1: Title, search, and view toggle */}
+        {/* Row 1: Title, expand, and view toggle */}
         <StackItem>
           <div className={styles.panelHeaderGrid}>
             <div className={styles.panelHeaderTitle}>
@@ -369,22 +420,9 @@ export function InputPanel({
                 />
               </div>
             )}
-            {hasData && (
-              <div className={styles.panelHeaderControls}>
-                <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapMd' }}>
-                  <FlexItem flex={{ default: 'flex_1' }}>
-                    <SearchInput
-                      placeholder="Search fields"
-                      value={searchTerm}
-                      onChange={(_event, value) => setSearchTerm(value)}
-                      onClear={() => setSearchTerm('')}
-                      aria-label="Search input fields"
-                    />
-                  </FlexItem>
-                  <FlexItem>
-                    <ViewToggle activeView={activeView} onChange={setActiveView} ariaLabel="Input view selection" />
-                  </FlexItem>
-                </Flex>
+            {hasUpstream && (
+              <div className={styles.viewToggleWrapper}>
+                <ViewToggle activeView={activeView} onChange={handleViewChange} ariaLabel="Input view selection" />
               </div>
             )}
           </div>
@@ -413,52 +451,37 @@ export function InputPanel({
           </StackItem>
         )}
         {hasUpstream && (
+          <StackItem>
+            <JsonFindControl
+              label={activeView === 'json' ? 'Find in input JSON' : 'Search fields'}
+              ariaLabel={activeView === 'json' ? 'Find in input JSON' : 'Search input fields'}
+              value={searchTerm}
+              onChange={handleSearchTermChange}
+              matchStatus={jsonMatchStatus}
+            />
+          </StackItem>
+        )}
+        {hasUpstream && (
           <StackItem isFilled className={styles.filledMinHeight}>
-            <SynPageBody className={styles.scrollableContent}>
-              {effectiveUpstream.map((upstreamNode) => {
-                const isExpanded = expandedSections[upstreamNode.id] ?? false
-                const hasPinnedMock = hasInputMock(nodeId, upstreamNode.id)
-
-                return (
-                  <ExpandableSection
-                    key={upstreamNode.id}
-                    toggleText={getUpstreamStepDisplayName(upstreamNode)}
-                    isIndented
-                    isExpanded={isExpanded}
-                    onToggle={(_event, expanded) =>
-                      setExpandedSections((prev) => ({ ...prev, [upstreamNode.id]: expanded }))
-                    }
-                    className={styles.sectionToggleText}
-                  >
-                    <InputPanelStepSection
-                      upstreamNode={upstreamNode}
-                      hasPinnedMock={hasPinnedMock}
-                      handleUnpinSingle={handleUnpinSingle}
-                    >
-                      <InputStepContent
-                        upstreamNode={upstreamNode}
-                        hasData={hasData}
-                        mergedExecutionData={mergedExecutionData}
-                        triggers={triggers}
-                        activeView={activeView}
-                        searchTerm={searchTerm}
-                        onRunPreviousSteps={onRunPreviousSteps}
-                        workflowId={workflowId}
-                      />
-                    </InputPanelStepSection>
-                  </ExpandableSection>
-                )
-              })}
-              <ExpandableSection
-                toggleText="Variables and context"
-                isIndented
-                isExpanded={isVarsSectionExpanded}
-                onToggle={(_event, expanded) => setIsVarsSectionExpanded(expanded)}
-                className={styles.sectionToggleText}
-              >
-                <VariablesAndContextTree workflowMetadata={workflowMetadata} />
-              </ExpandableSection>
-            </SynPageBody>
+            <InputPanelExpandableSections
+              effectiveUpstream={effectiveUpstream}
+              isUpstreamSectionExpanded={isUpstreamSectionExpanded}
+              toggleUpstreamSection={toggleUpstreamSection}
+              searchTerm={searchTerm}
+              getUpstreamSectionMatchCount={getUpstreamSectionMatchCount}
+              hasInputMock={hasInputMock}
+              handleUnpinSingle={handleUnpinSingle}
+              nodeId={nodeId}
+              mergedExecutionData={mergedExecutionData}
+              triggers={triggers}
+              activeView={activeView}
+              onRunPreviousSteps={onRunPreviousSteps}
+              workflowId={workflowId}
+              workflowMetadata={workflowMetadata}
+              variablesSectionMatchCount={variablesSectionMatchCount}
+              isVarsSectionExpanded={isVarsSectionExpanded}
+              setIsVarsSectionExpanded={setIsVarsSectionExpanded}
+            />
           </StackItem>
         )}
       </Stack>

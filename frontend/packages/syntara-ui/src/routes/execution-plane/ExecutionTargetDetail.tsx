@@ -32,7 +32,7 @@ import { SynErrorState } from '../../components/states/SynErrorState'
 import { useQueryState } from '../../components/states/useQueryState'
 import { SynDetailEditLink } from '../../components/SynDetailEditLink'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
-import { SynLink, TanStackRouterButtonLink } from '../../components/SynLink'
+import { SynLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { getErrorStatus } from '../../utils/apiErrors'
 import { detachPromise } from '../../utils/detachPromise'
@@ -137,14 +137,9 @@ function ExecutionTargetNotFound({ onRetry }: Readonly<{ onRetry: () => void }>)
       <EmptyStateBody>The execution target you are looking for does not exist or may have been deleted.</EmptyStateBody>
       <EmptyStateFooter>
         <EmptyStateActions>
-          <Button
-            variant="primary"
-            icon={<RhUiArrowLeftIcon />}
-            component={TanStackRouterButtonLink}
-            href={AppRoute.ExecutionPlane.Root}
-          >
+          <SynLink to={AppRoute.ExecutionPlane.Root} variant="primary" icon={<RhUiArrowLeftIcon />}>
             Back to Execution Plane
-          </Button>
+          </SynLink>
           <Button variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
             Retry
           </Button>

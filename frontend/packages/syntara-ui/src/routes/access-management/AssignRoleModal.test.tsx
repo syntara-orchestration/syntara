@@ -162,6 +162,7 @@ describe('AssignRoleModal', () => {
       principalType: RolePrincipalType
       principalId: string
       isOpen: boolean
+      canAssignSystem: boolean
     }> = {}
   ) {
     const view = render(
@@ -169,6 +170,7 @@ describe('AssignRoleModal', () => {
         principalType={props.principalType ?? 'user'}
         principalId={props.principalId ?? 'u1'}
         isOpen={props.isOpen ?? true}
+        canAssignSystem={props.canAssignSystem ?? true}
         onClose={mockOnClose}
         onSuccess={mockOnSuccess}
       />,
@@ -225,6 +227,13 @@ describe('AssignRoleModal', () => {
     it('does not render when isOpen is false', async () => {
       await renderModal({ isOpen: false })
       expect(screen.queryByText('Assign roles')).not.toBeInTheDocument()
+    })
+
+    it('hides System scope from callers without system assignment permission', async () => {
+      await renderModal({ canAssignSystem: false })
+
+      expect(screen.queryByText('Scope')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Select a project...' })).toBeInTheDocument()
     })
   })
 
@@ -631,17 +640,33 @@ describe('AssignRoleModal', () => {
     })
 
     it('hides scope selector for service_account', async () => {
-      await renderModal({ principalType: 'service_account', principalId: 'sa-1' })
+      await renderModal({ principalType: 'service_account', principalId: 'sa-1', canAssignSystem: false })
 
       // Scope form group should not be present
       expect(screen.queryByText('Scope')).not.toBeInTheDocument()
+    })
+
+    it('lets a system assigner switch from Project and grant a system role', async () => {
+      const user = userEvent.setup()
+      await renderModal({ principalType: 'service_account', principalId: 'sa-1', canAssignSystem: true })
+
+      expect(screen.getByRole('button', { name: 'Project' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Project' }))
+      await user.click(screen.getByRole('option', { name: 'System' }))
+      await user.click(screen.getByPlaceholderText('Search for roles...'))
+      await user.click(await screen.findByRole('option', { name: /viewer-role/i }))
+      await user.click(screen.getByRole('button', { name: 'Assign role' }))
+
+      await waitFor(() => {
+        expect(mockMutateAsync).toHaveBeenCalledWith({ body: { principal_id: 'sa-1', role_name: 'viewer-role' } })
+      })
     })
 
     it('assigns project SA role on submit', async () => {
       const user = userEvent.setup()
       mockMutateAsync.mockResolvedValue({})
 
-      await renderModal({ principalType: 'service_account', principalId: 'sa-1' })
+      await renderModal({ principalType: 'service_account', principalId: 'sa-1', canAssignSystem: false })
 
       // Select a project
       const projectToggle = screen.getByRole('button', { name: 'Select a project...' })

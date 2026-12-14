@@ -78,6 +78,7 @@ from syntara.workflows.services.workflow_diff import generate_change_summary
 from syntara.workflows.validators import (
     get_system_continue_on_failure,
     validate_workflow_references,
+    validate_workflow_service_accounts,
     workflow_validator,
 )
 
@@ -677,7 +678,12 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         await self._validate_credential_binding_recipes(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
         ref_findings = await validate_workflow_references(
-            self.session, workflow_definition, project_id, is_import=is_import
+            self.session,
+            workflow_definition,
+            project_id,
+            is_import=is_import,
+            user=self.user,
+            evaluator=self.opa_client,
         )
         if ref_findings:
             result = ValidationResult.from_findings([*result.findings, *ref_findings])
@@ -1244,15 +1250,24 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             )
 
         if workflow.project_id is not None:
+            previous_definition = None
             previous_cred_ids: set[str] | None = None
             if workflow.current_version is not None:
                 prev_version = await self._get_version_or_none(workflow.id, workflow.current_version)
                 if prev_version and prev_version.workflow_definition:
-                    previous_cred_ids = self._extract_credential_ids(prev_version.workflow_definition)
+                    previous_definition = prev_version.workflow_definition
+                    previous_cred_ids = self._extract_credential_ids(previous_definition)
             await self._validate_credential_project_scope(workflow_definition, workflow.project_id, previous_cred_ids)
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
-            ref_findings = await validate_workflow_references(self.session, workflow_definition, workflow.project_id)
+            ref_findings = await validate_workflow_references(
+                self.session,
+                workflow_definition,
+                workflow.project_id,
+                user=self.user,
+                evaluator=self.opa_client,
+                previous_definition=previous_definition,
+            )
             if ref_findings:
                 result = ValidationResult.from_findings([*result.findings, *ref_findings])
                 workflow.has_validation_issues = True
@@ -1380,6 +1395,20 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
 
         return workflow, current_version, validation_result
 
+    async def _validate_publish_account_bindings(self, workflow: Workflow, target: WorkflowVersion) -> None:
+        """Check bindings newly activated by publishing an already saved version."""
+        if workflow.project_id is None or workflow.published_version_id == target.id:
+            return
+        live_definition = await self._get_webhook_sync_definition(workflow.id, workflow, {})
+        await validate_workflow_service_accounts(
+            self.session,
+            target.workflow_definition,
+            workflow.project_id,
+            self.user,
+            self.opa_client,
+            previous_definition=live_definition,
+        )
+
     async def publish_workflow_version(  # noqa: C901, PLR0915
         self,
         workflow_id: UUID,
@@ -1412,6 +1441,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if not target_version:
             raise WorkflowVersionNotFoundError(workflow_id, version)
 
+        previous_definition = target_version.workflow_definition
         if workflow_definition is not None:
             target_version = await self._create_and_flush_version(
                 workflow, target_version, workflow_definition, change_description
@@ -1450,8 +1480,15 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             stale_tool_findings = await validate_workflow_references(
-                self.session, workflow_definition, workflow.project_id
+                self.session,
+                workflow_definition,
+                workflow.project_id,
+                user=self.user,
+                evaluator=self.opa_client,
+                previous_definition=previous_definition,
             )
+
+        await self._validate_publish_account_bindings(workflow, target_version)
 
         if workflow.published_version_id is not None and workflow.published_version_id != target_version.id:
             unpublish_event = WorkflowPublishEvent(

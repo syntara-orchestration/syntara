@@ -70,7 +70,7 @@ export function SaveWorkflowButton({
       }
       iconPosition="start"
     >
-      {isPending ? 'Saving...' : 'Save workflow'}
+      {isPending ? 'Saving...' : 'Save'}
     </Button>
   )
 

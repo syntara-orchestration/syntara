@@ -7,6 +7,7 @@ These are used by V2 workflow activities for config validation.
 import json
 import re
 import uuid
+from collections.abc import Iterator
 from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, ClassVar, Literal
 from urllib.parse import urlparse
@@ -184,6 +185,13 @@ class NodeType(str, Enum):
     INTERNAL_ACTIVITY = "internal_activity"
     SCRIPT_PYTHON = "script_python"
     SCRIPT_BASH = "script_bash"
+
+
+def iter_workflow_triggers(definition: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """Yield trigger objects while leaving malformed entries for schema validation."""
+    triggers = definition.get("triggers")
+    if isinstance(triggers, list):
+        yield from (trigger for trigger in triggers if isinstance(trigger, dict))
 
 
 def resolve_trigger_node(

@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { highlightText, highlightTextLines } from './highlightText'
+import { countTextMatches, formatMatchStatus, highlightText, highlightTextLines } from './highlightText'
+import styles from './highlightText.module.css'
 
 describe('highlightText', () => {
   it('returns original text when search term is empty', () => {
@@ -49,15 +50,39 @@ describe('highlightText', () => {
     expect(result).toBe('Hello World')
   })
 
-  it('applies orange background and inherits text color', () => {
+  it('uses highlight colors, dark text, and an underline', () => {
     const result = highlightText('Hello World', 'World')
     render(<>{result}</>)
 
     const mark = screen.getByText('World', { selector: 'mark' })
-    // Assert on the literal inline style rather than toHaveStyle(): getComputedStyle can't resolve
-    // var() (happy-dom does not perform real CSS cascade), so it isn't a meaningful check.
-    expect(mark.style.backgroundColor).toBe('var(--pf-t--global--color--nonstatus--orange--300)')
-    expect(mark.getAttribute('style')).toContain('color: inherit')
+    expect(mark).toHaveClass(styles.match)
+    expect(mark.getAttribute('style')).toBeNull()
+  })
+})
+
+describe('countTextMatches', () => {
+  it('returns 0 for an empty or whitespace term', () => {
+    expect(countTextMatches('completed', '')).toBe(0)
+    expect(countTextMatches('completed', '   ')).toBe(0)
+  })
+
+  it('counts case-insensitive literal matches, including regex characters', () => {
+    expect(countTextMatches('completed COMPLETED', 'com')).toBe(2)
+    expect(countTextMatches('Price: $100.00', '$100.')).toBe(1)
+    expect(countTextMatches('nope', 'com')).toBe(0)
+  })
+})
+
+describe('formatMatchStatus', () => {
+  it('stays quiet until there is a query', () => {
+    expect(formatMatchStatus('', 3)).toBeUndefined()
+    expect(formatMatchStatus('   ', 0)).toBeUndefined()
+  })
+
+  it('reports a count or no matches', () => {
+    expect(formatMatchStatus('com', 0)).toBe('No matches')
+    expect(formatMatchStatus('com', 1)).toBe('1 match')
+    expect(formatMatchStatus('com', 4)).toBe('4 matches')
   })
 })
 

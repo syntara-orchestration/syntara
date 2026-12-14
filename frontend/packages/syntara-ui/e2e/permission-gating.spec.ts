@@ -28,11 +28,13 @@ import {
 } from './helpers/execution-plane'
 import { openRowKebab } from './helpers/patternfly'
 import { buildUniqueName } from './helpers/workflows'
+import { createIntegrationViaApi, deleteIntegrationViaApi } from './seeds/resources'
 import {
   apiRequest,
   createCredentialViaApi,
   createGroupViaApi,
   createIdentityProviderViaApi,
+  createProjectViaApi,
   createServiceAccountViaApi,
   createUserViaApi,
   deleteCredentialViaApi,
@@ -278,6 +280,40 @@ test.describe('Permission gating — Access Management tabs', () => {
     }
   })
 
+  test('project admin can open the service account assignment form only in Project scope', async ({
+    app,
+    projectAdminApp,
+    roleSetup,
+  }) => {
+    let projectId: string | undefined
+    let userId: string | undefined
+    try {
+      if (roleSetup) {
+        const project = await createProjectViaApi(app, buildUniqueName('assignment-scope'))
+        projectId = project.id
+        const credentials = { username: buildUniqueName('project-assigner'), password: generatePassword() }
+        const user = await createUserViaApi(app, credentials)
+        if (!user) throw new Error('Could not create the project assigner')
+        userId = user.id
+        const grant = await apiRequest(app, 'post', `/projects/${project.id}/role_assignments`, {
+          data: { principal_id: user.id, role_name: 'project-admin' },
+        })
+        expect(grant.status()).toBe(201)
+        await loginAsUser(projectAdminApp, credentials)
+      }
+      await projectAdminApp.goto(toAppUrl(`${AM_URL}/assignments`))
+      await projectAdminApp.getByRole('button', { name: 'Add assignment' }).click()
+      const dialog = projectAdminApp.getByRole('dialog')
+      await dialog.getByRole('button', { name: 'Principal type', exact: true }).click()
+      await projectAdminApp.getByRole('option', { name: 'Service Account' }).click()
+      await expect(dialog.getByPlaceholder('Select a project...')).toBeVisible()
+      await expect(dialog.getByRole('button', { name: 'Scope', exact: true })).toHaveCount(0)
+    } finally {
+      if (projectId) await deleteProjectViaApi(app, projectId)
+      if (userId) await deleteUserViaApi(app, userId)
+    }
+  })
+
   test('auditor sees all AM tabs except Check access', async ({ auditorApp }) => {
     await auditorApp.goto(toAppUrl(`${AM_URL}/users`))
     await expect(auditorApp.getByRole('heading', { name: 'Access Management' })).toBeVisible()
@@ -449,7 +485,7 @@ test.describe('Permission gating — Workflow actions', () => {
       await viewerApp.goto(toAppUrl('/workflows'))
       await expect(viewerApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
-      const importButton = viewerApp.getByRole('button', { name: /Import workflow/i })
+      const importButton = viewerApp.getByTestId('page-header').getByRole('button', { name: /Import workflow/i })
       await expect(importButton).toBeVisible()
       await expect(importButton).toHaveAttribute('aria-disabled', 'true')
     } finally {
@@ -464,7 +500,7 @@ test.describe('Permission gating — Workflow actions', () => {
       await auditorApp.goto(toAppUrl('/workflows'))
       await expect(auditorApp.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible()
 
-      const importButton = auditorApp.getByRole('button', { name: /Import workflow/i })
+      const importButton = auditorApp.getByTestId('page-header').getByRole('button', { name: /Import workflow/i })
       await expect(importButton).toBeVisible()
       await expect(importButton).toHaveAttribute('aria-disabled', 'true')
     } finally {
@@ -964,6 +1000,65 @@ test.describe('Permission gating — Credential actions', () => {
       )
     } finally {
       await deleteCredentialViaApi(app, credential.id)
+    }
+  })
+})
+
+// ── Action gating — Integrations ─────────────────────────────────────────
+
+test.describe('Permission gating — Integration actions', () => {
+  test('admin: opens edit integration from list kebab', async ({ app }) => {
+    const token = await getAuthToken(app)
+    const integration = await createIntegrationViaApi(app, {
+      name: buildUniqueName('e2e-perm-integ'),
+      token: token ?? undefined,
+    })
+
+    try {
+      await app.goto(toAppUrl('/configuration/integrations'))
+      await expect(app.getByRole('heading', { level: 1, name: 'Integrations' })).toBeVisible()
+
+      const integRow = app
+        .getByRole('grid', { name: 'Integrations' })
+        .getByRole('row', { name: new RegExp(integration.name) })
+      await expect(integRow).toBeVisible({ timeout: 15_000 })
+      await openRowKebab(integRow, /Edit integration/i)
+
+      const editItem = app.getByRole('menuitem', { name: /Edit integration/i })
+      await expect(editItem).toHaveAttribute('href', new RegExp(`/configuration/integrations/${integration.id}/edit`))
+      await editItem.click()
+
+      await expect(app.getByRole('heading', { name: 'Edit integration' })).toBeVisible()
+    } finally {
+      await deleteIntegrationViaApi(app, integration.id)
+    }
+  })
+
+  test('viewer: edit integration row action is aria-disabled with tooltip', async ({ app, viewerApp }) => {
+    const token = await getAuthToken(app)
+    const integration = await createIntegrationViaApi(app, {
+      name: buildUniqueName('e2e-perm-integ'),
+      token: token ?? undefined,
+    })
+
+    try {
+      await viewerApp.goto(toAppUrl('/configuration/integrations'))
+      await expect(viewerApp.getByRole('heading', { level: 1, name: 'Integrations' })).toBeVisible()
+
+      const integRow = viewerApp
+        .getByRole('grid', { name: 'Integrations' })
+        .getByRole('row', { name: new RegExp(integration.name) })
+      await expect(integRow).toBeVisible({ timeout: 15_000 })
+      await openRowKebab(integRow, /Edit integration/i)
+
+      const editItem = viewerApp.getByRole('menuitem', { name: /Edit integration/i })
+      await expect(editItem).toHaveAttribute('aria-disabled', 'true')
+      await expect(editItem).not.toHaveAttribute('href', /.*/)
+
+      await editItem.hover()
+      await expect(viewerApp.getByRole('tooltip').filter({ hasText: 'integration:update' })).toBeVisible()
+    } finally {
+      await deleteIntegrationViaApi(app, integration.id)
     }
   })
 })
