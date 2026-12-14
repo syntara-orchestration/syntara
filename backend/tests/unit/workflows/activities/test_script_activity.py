@@ -111,6 +111,7 @@ def mock_activity_context() -> Generator[MagicMock, None, None]:
             AsyncMock(
                 return_value=SimpleNamespace(
                     name="script-bash",
+                    resolved_execution=None,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_plugin_manifest(),
@@ -175,6 +176,7 @@ class TestScriptActivityValidation:
             AsyncMock(
                 return_value=SimpleNamespace(
                     name="script-bash",
+                    resolved_execution=None,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_plugin_manifest(require_environment=True),
@@ -403,6 +405,7 @@ class TestScriptActivityDispatch:
                 AsyncMock(
                     return_value=SimpleNamespace(
                         name="script-bash",
+                        resolved_execution=None,
                         image_reference="quay.io/example/script-bash:test",
                         step_identity="syntara.script-bash.script-bash",
                         manifest=_plugin_manifest(),

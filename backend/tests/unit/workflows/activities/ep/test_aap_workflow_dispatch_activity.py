@@ -68,6 +68,7 @@ class _FakePluginSession:
 def _aap_plugin() -> SimpleNamespace:
     return SimpleNamespace(
         name="aap-workflow",
+        resolved_execution=None,
         image_reference="quay.io/example/aap-workflow:test",
         step_identity="syntara.aap-workflow.aap-workflow",
         manifest={

@@ -77,6 +77,7 @@ def ep_submission(
                 return_value=SimpleNamespace(
                     name="script-bash",
                     node_type=NodeType.SCRIPT_BASH,
+                    resolved_execution=None,
                     image_reference="quay.io/example/script-bash:test",
                     step_identity="syntara.script-bash.script-bash",
                     manifest=_PLUGIN_MANIFEST,
