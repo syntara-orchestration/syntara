@@ -16,7 +16,7 @@ import {
 } from './formPromptResponderStatus'
 import type { ResponderEligibilityStatus } from './useResponderEligibility'
 
-const EMPTY_RESPONDER_ISSUES: ResponderIssueCounts = { removed: 0, cannotRespond: 0, membershipUnverified: 0 }
+const EMPTY_RESPONDER_ISSUES: ResponderIssueCounts = { removed: 0, cannotRespond: 0 }
 
 export type ResponderPanelStatus = Readonly<{
   userIssueCounts: ResponderIssueCounts
@@ -52,6 +52,9 @@ export function getResponderPanelStatus(
   const getGroupValueIssue = (name: string) => classifyResponderGroup(name, eligibility)
   const userIssueCounts = summarizeResponderIssues(users, getUserValueIssue)
   const groupIssueCounts = summarizeResponderIssues(groups, getGroupValueIssue)
+  const unverifiedGroupCount = groups.filter(
+    (group) => !hasResponderTemplateExpression([group]) && eligibility.knownGroupNames.has(group)
+  ).length
   const hasIncompleteSource =
     (hasLiteralUsers && eligibility.completeness?.eligibleUsernames === false) ||
     (hasLiteralGroups && eligibility.completeness?.knownGroupNames === false)
@@ -66,7 +69,7 @@ export function getResponderPanelStatus(
     getUserValueIssue,
     getGroupValueIssue,
     userStatusHelperText: getResponderUsersSummary(userIssueCounts.cannotRespond),
-    groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts),
+    groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts.removed, unverifiedGroupCount),
     alertBody,
     verificationNote: hasLiteralConfiguredResponders && hasIncompleteSource ? RESPONDER_STATUS_UNVERIFIED_BODY : undefined,
   }

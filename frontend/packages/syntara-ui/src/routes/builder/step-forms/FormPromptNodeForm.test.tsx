@@ -343,7 +343,7 @@ describe('FormPromptNodeForm', () => {
       expect(screen.queryByText("Responder status couldn't be verified")).not.toBeInTheDocument()
     })
 
-    it('shows group membership as unverified instead of treating group existence as eligibility', () => {
+    it('keeps an existing group chip normal and explains that member eligibility is unverified', () => {
       renderFormPrompt(
         <FormPromptNodeForm
           onSubmit={mockOnSubmit}
@@ -358,7 +358,8 @@ describe('FormPromptNodeForm', () => {
       )
 
       expect(screen.queryByText('No eligible responders')).not.toBeInTheDocument()
-      expect(screen.getByText('operators (membership unverified)')).toBeInTheDocument()
+      expect(screen.getByText('operators')).toBeInTheDocument()
+      expect(screen.queryByText('operators (membership unverified)')).not.toBeInTheDocument()
       expect(screen.getByText('Membership eligibility has not been verified for 1 existing group.')).toBeInTheDocument()
     })
 

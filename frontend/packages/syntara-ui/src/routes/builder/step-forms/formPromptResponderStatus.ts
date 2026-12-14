@@ -1,4 +1,4 @@
-export type ResponderIssue = 'removed' | 'cannot-respond' | 'membership-unverified'
+export type ResponderIssue = 'removed' | 'cannot-respond'
 
 export type ResponderEligibility = Readonly<{
   eligibleUsernames: ReadonlySet<string>
@@ -13,7 +13,6 @@ export type ResponderEligibility = Readonly<{
 export type ResponderIssueCounts = Readonly<{
   removed: number
   cannotRespond: number
-  membershipUnverified: number
 }>
 
 const TEMPLATE_EXPRESSION_PATTERN = /\$\{[^}]+\}/
@@ -28,8 +27,7 @@ export function classifyResponderUser(name: string, eligibility: ResponderEligib
 }
 
 export function classifyResponderGroup(name: string, eligibility: ResponderEligibility): ResponderIssue | undefined {
-  if (TEMPLATE_EXPRESSION_PATTERN.test(name)) return undefined
-  if (eligibility.knownGroupNames.has(name)) return 'membership-unverified'
+  if (TEMPLATE_EXPRESSION_PATTERN.test(name) || eligibility.knownGroupNames.has(name)) return undefined
   return eligibility.completeness?.knownGroupNames === false ? undefined : 'removed'
 }
 
@@ -39,14 +37,12 @@ export function summarizeResponderIssues(
 ): ResponderIssueCounts {
   let removed = 0
   let cannotRespond = 0
-  let membershipUnverified = 0
   for (const name of names) {
     const issue = classify(name)
     if (issue === 'removed') removed += 1
     if (issue === 'cannot-respond') cannotRespond += 1
-    if (issue === 'membership-unverified') membershipUnverified += 1
   }
-  return { removed, cannotRespond, membershipUnverified }
+  return { removed, cannotRespond }
 }
 
 /** Existing groups are potential responders because member-level submit permission is not checked here. */
