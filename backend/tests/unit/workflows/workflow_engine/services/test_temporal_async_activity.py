@@ -1,5 +1,6 @@
 """Unit tests for async activity completion methods in TemporalExecutionService."""
 
+import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -76,6 +77,58 @@ class TestCompleteAsyncActivity:
 
         with pytest.raises(RPCError, match="connection refused"):
             await service.complete_async_activity("wf-123", "node-1", {"output": {}})
+
+
+class TestAsyncActivityHeartbeat:
+    """Tests for reading and writing async activity heartbeat details."""
+
+    @pytest.mark.asyncio
+    async def test_reads_heartbeat_details_from_pending_activity(self) -> None:
+        service, mock_client = _make_service()
+        pending_activity = Mock()
+        pending_activity.activity_id = "node-1"
+        payload = Mock()
+        payload.data = json.dumps({"partial_output": {"complete_percentage": 20}}).encode()
+        pending_activity.heartbeat_details.payloads = [payload]
+        description = Mock()
+        description.raw_description.pending_activities = [pending_activity]
+        workflow_handle = Mock()
+        workflow_handle.describe = AsyncMock(return_value=description)
+        mock_client.get_workflow_handle.return_value = workflow_handle
+
+        details = await service.get_async_activity_heartbeat_details("wf-123", "node-1")
+
+        assert details == {"partial_output": {"complete_percentage": 20}}
+        mock_client.get_workflow_handle.assert_called_once_with("wf-123")
+        workflow_handle.describe.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_heartbeats_async_activity_details(self) -> None:
+        service, mock_client = _make_service()
+        mock_handle = AsyncMock()
+        mock_client.get_async_activity_handle.return_value = mock_handle
+        details = {"partial_output": {"complete_percentage": 40}}
+
+        recorded = await service.heartbeat_async_activity("wf-123", "node-1", details)
+
+        assert recorded is True
+        mock_client.get_async_activity_handle.assert_called_once_with(
+            workflow_id="wf-123",
+            run_id=None,
+            activity_id="node-1",
+        )
+        mock_handle.heartbeat.assert_awaited_once_with(details)
+
+    @pytest.mark.asyncio
+    async def test_returns_false_when_async_activity_is_already_closed(self) -> None:
+        service, mock_client = _make_service()
+        mock_handle = AsyncMock()
+        mock_handle.heartbeat.side_effect = _make_rpc_error("activity not found")
+        mock_client.get_async_activity_handle.return_value = mock_handle
+
+        recorded = await service.heartbeat_async_activity("wf-123", "node-1", {})
+
+        assert recorded is False
 
 
 class TestFailAsyncActivity:

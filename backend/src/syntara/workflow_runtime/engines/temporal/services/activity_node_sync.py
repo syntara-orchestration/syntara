@@ -35,7 +35,7 @@ def _input_data_for_activity(
         return None
     if activity_name in input_data_map:
         return input_data_map[activity_name]
-    base_name = activity_name.split(_COMPOSITE_ITER_SEP)[0]
+    base_name = activity_name.split(_COMPOSITE_ITER_SEP, maxsplit=1)[0]
     return input_data_map.get(base_name)
 
 

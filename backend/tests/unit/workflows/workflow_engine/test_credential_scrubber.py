@@ -14,13 +14,20 @@ class TestScrubCredentials:
         data = {"auth_type": "bearer", "bearer_token": "sk-secret-123"}
         result = scrub_credentials(data)
         assert result["bearer_token"] == REDACTED
-        # auth_type is also scrubbed (derived from injector extra_vars)
-        assert result["auth_type"] == REDACTED
+        assert result["auth_type"] == "bearer"
+
+    def test_preserves_nonsecret_injector_fields_and_workflow_outputs(self) -> None:
+        data = {
+            "auth_type": "basic",
+            "username": "operator",
+            "output": {"username": "created-user", "status": "complete"},
+        }
+        assert scrub_credentials(data) == data
 
     def test_scrubs_basic_auth(self) -> None:
         data = {"basic_username": "admin", "basic_password": "secret"}
         result = scrub_credentials(data)
-        assert result["basic_username"] == REDACTED
+        assert result["basic_username"] == "admin"
         assert result["basic_password"] == REDACTED
 
     def test_scrubs_llm_keys(self) -> None:
@@ -43,7 +50,7 @@ class TestScrubCredentials:
         data = {"auth_type": "url", "secret_url": "https://hooks.slack.com/services/T/B/xxx"}
         result = scrub_credentials(data)
         assert result["secret_url"] == REDACTED
-        assert result["auth_type"] == REDACTED
+        assert result["auth_type"] == "url"
 
     def test_scrubs_resolved_credentials(self) -> None:
         data = {"_resolved_credentials": {"extra_vars": {"token": "secret"}}, "name": "test"}

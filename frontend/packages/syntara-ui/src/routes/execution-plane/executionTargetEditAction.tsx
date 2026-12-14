@@ -16,7 +16,7 @@ export function buildExecutionTargetEditAction(
   return {
     key: 'edit',
     title: <IconLabel icon={<RhUiEditIcon />}>Edit execution target</IconLabel>,
-    href: AppRoute.ExecutionPlane.Edit.replace(':executionTargetId', target.id),
+    to: AppRoute.ExecutionPlane.Edit.replace(':executionTargetId', target.id),
     isAriaDisabled: !permissions.canUpdate,
     tooltipProps: permissions.canUpdate ? undefined : { content: permissions.tooltips.update },
   }

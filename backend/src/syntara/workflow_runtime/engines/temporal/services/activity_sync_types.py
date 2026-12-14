@@ -25,17 +25,25 @@ class SyntheticActivityStarted:
 
 @dataclass
 class SyntheticPartialOutput:
-    """Partial output extracted from heartbeat details during describe() probing.
+    """Partial output snapshot extracted from heartbeat details during describe() probing.
 
-    Pushed into the queue after a SyntheticActivityStarted event, when the
-    activity's heartbeat contains HEARTBEAT_STOP_MONITOR with partial output
-    data (e.g. job_id, job_url). Written to the DB as early output_data
-    before the activity completes.
+    Pushed into the queue after a SyntheticActivityStarted event when the
+    activity reports a new partial-output snapshot. The latest snapshot is
+    written to output_data before the activity completes.
     """
 
     activity_id: str
     scheduled_event_id: int
     partial_output: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class DescribeProbeRequest:
+    """Register one activity for the monitor's shared describe() probe."""
+
+    activity_id: str
+    scheduled_event_id: int
+    wait_for_final_partial_result: bool
 
 
 @dataclass

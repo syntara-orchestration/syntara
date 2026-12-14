@@ -472,7 +472,7 @@ describe('RetryFromFailureSidePanel', () => {
       ]),
       activityTypeMap: new Map([
         ['fetch-inventory', 'script_python'],
-        ['call-api', 'script_bash'],
+        ['call-api', 'script_python'],
       ]),
       workflowEdges: [
         { source: 'fetch-inventory', target: 'process-inventory' },

@@ -143,6 +143,8 @@ class TestRolePolicyMapping:  # noqa: D101
         names = builtin_role_policy_names("execution-plane-callback")
         assert names == [
             "execution-plane-callback:complete:any",
+            "execution-plane-callback:agent-operation:any",
+            "execution-plane-callback:partial-result:any",
             "execution-plane-callback:resolve-credential-cluster:any",
             "execution-plane-callback:resolve-credential-workload:any",
         ]

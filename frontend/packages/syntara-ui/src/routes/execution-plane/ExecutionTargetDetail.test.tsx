@@ -148,7 +148,7 @@ describe('ExecutionTargetDetail', () => {
     )
   })
 
-  it('links to the edit page from Edit execution target', async () => {
+  it('links to the edit page from the Edit execution target action', async () => {
     render(<ExecutionTargetDetail />, { wrapper })
 
     expect(await screen.findByRole('link', { name: 'Edit execution target' })).toHaveAttribute(

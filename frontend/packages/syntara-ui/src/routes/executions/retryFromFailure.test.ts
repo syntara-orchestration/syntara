@@ -100,13 +100,13 @@ describe('getRetryPlanPoints', () => {
           ['fetch-inventory', 'Fetch inventory'],
           ['process-inventory', 'Process inventory'],
         ]),
-        new Map([['fetch-inventory', 'script_bash']])
+        new Map([['fetch-inventory', 'script_python']])
       )
     ).toEqual([
       {
         id: 'fetch-inventory',
         name: 'Fetch inventory',
-        typeLabel: 'Bash Script',
+        typeLabel: 'Python Script',
         stepCount: undefined,
         sanitizedFailedNodeNames: ['Process inventory'],
       },

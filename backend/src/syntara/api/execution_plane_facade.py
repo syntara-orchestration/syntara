@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 
 logger = structlog.stdlib.get_logger(__name__)
+_INVALID_EP_RESPONSE_DETAIL = "Invalid Execution Plane response"
 
 router = SyntaraRouter(prefix="/api/execution_plane/v1", tags=["Execution Plane"])
 _ACTIVE_WORK_ITEM_STATUSES: tuple[WorkItemStatus, ...] = (
@@ -68,7 +69,7 @@ _ACTIVE_WORK_ITEM_STATUSES: tuple[WorkItemStatus, ...] = (
 _TARGET_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"description": "Execution target or installed cluster not found"},
     409: {"description": "Cluster not ready or protected target lifecycle conflict"},
-    502: {"description": "Invalid Execution Plane response"},
+    502: {"description": _INVALID_EP_RESPONSE_DETAIL},
     503: {"description": "Execution Plane unavailable"},
 }
 
@@ -162,11 +163,11 @@ async def _target_client() -> AsyncIterator[ExecutionPlaneHttpClient]:
     except ExecutionPlaneRejectedError as exc:
         if exc.status_code in {404, 409, 422}:
             raise HTTPException(exc.status_code, exc.detail or str(exc)) from exc
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Invalid Execution Plane response") from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, _INVALID_EP_RESPONSE_DETAIL) from exc
     except ExecutionPlaneInvalidResponseError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Invalid Execution Plane response") from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, _INVALID_EP_RESPONSE_DETAIL) from exc
     except (ValidationError, KeyError, TypeError) as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Invalid Execution Plane response") from exc
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, _INVALID_EP_RESPONSE_DETAIL) from exc
 
 
 @router.post(
@@ -288,7 +289,7 @@ async def delete_execution_target(target_id: UUID) -> ExecutionTargetDeleteAccep
         "EP validates fields and operators. Keep filters, sort, and limit unchanged when following opaque cursors."
     ),
     responses={
-        502: {"description": "Invalid Execution Plane response"},
+        502: {"description": _INVALID_EP_RESPONSE_DETAIL},
         503: {"description": "Execution Plane unavailable"},
     },
 )
@@ -297,36 +298,16 @@ async def list_execution_targets(
     params: Annotated[ExecutionTargetListParams, Query()],
 ) -> ResourcesResponse[ExecutionTargetRead]:
     """Read registered execution targets from EP after AO permission checks."""
-    # Validate query params against EP metadata before forwarding
-    _validate_query_params(
-        request.query_params.multi_items(),
-        EXECUTION_TARGET_FILTERABLE_FIELDS,
+    return await _list_resources(
+        request,
+        params,
+        operation="execution_targets",
+        resource_model=ExecutionTargetRead,
+        filterable_fields=EXECUTION_TARGET_FILTERABLE_FIELDS,
+        sortable_fields=EXECUTION_TARGET_SORTABLE_FIELDS,
         supports_labels=True,
-    )
-    _validate_sort(params.sort, EXECUTION_TARGET_SORTABLE_FIELDS)
-
-    try:
-        async with ExecutionPlaneHttpClient() as client:
-            page = await _list_ep_resources(
-                client,
-                operation="execution_targets",
-                params=params,
-                query_params=request.query_params.multi_items(),
-            )
-        resources = [ExecutionTargetRead.model_validate(item) for item in page["resources"]]
-    except ExecutionPlaneUnavailableError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Execution Plane unavailable",
-        ) from exc
-    except ValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Invalid Execution Plane response") from exc
-    logger.info("Listed execution targets", count=len(resources))
-    return ResourcesResponse(
-        resources=resources,
-        next=page.get("next"),
-        prev=page.get("prev"),
-        total=page.get("total"),
+        supports_runtime_context=False,
+        log_message="Listed execution targets",
     )
 
 
@@ -343,7 +324,7 @@ async def list_execution_targets(
         "EP validates fields and operators. Keep filters, sort, and limit unchanged when following opaque cursors."
     ),
     responses={
-        502: {"description": "Invalid Execution Plane response"},
+        502: {"description": _INVALID_EP_RESPONSE_DETAIL},
         503: {"description": "Execution Plane unavailable"},
     },
 )
@@ -352,32 +333,59 @@ async def list_work_items(
     params: Annotated[WorkItemListParams, Query()],
 ) -> ResourcesResponse[WorkItemRead]:
     """Read work-item state from EP after AO permission checks."""
-    # Validate query params against EP metadata before forwarding
-    _validate_query_params(
-        request.query_params.multi_items(),
-        WORK_ITEM_FILTERABLE_FIELDS,
-        supports_labels=False,  # Work items don't have labels
+    return await _list_resources(
+        request,
+        params,
+        operation="work_items",
+        resource_model=WorkItemRead,
+        filterable_fields=WORK_ITEM_FILTERABLE_FIELDS,
+        sortable_fields=WORK_ITEM_SORTABLE_FIELDS,
+        supports_labels=False,
         supports_runtime_context=True,
+        log_message="Listed work items",
     )
-    _validate_sort(params.sort, WORK_ITEM_SORTABLE_FIELDS)
+
+
+async def _list_resources[ResourceT: (ExecutionTargetRead, WorkItemRead)](
+    request: Request,
+    params: EPListParams,
+    *,
+    operation: Literal["execution_targets", "work_items"],
+    resource_model: type[ResourceT],
+    filterable_fields: list[str],
+    sortable_fields: list[str],
+    supports_labels: bool,
+    supports_runtime_context: bool,
+    log_message: str,
+) -> ResourcesResponse[ResourceT]:
+    """Validate facade filters, fetch an EP page, and validate its resources."""
+    query_params = request.query_params.multi_items()
+    _validate_query_params(
+        query_params,
+        filterable_fields,
+        supports_labels=supports_labels,
+        supports_runtime_context=supports_runtime_context,
+    )
+    _validate_sort(params.sort, sortable_fields)
 
     try:
         async with ExecutionPlaneHttpClient() as client:
             page = await _list_ep_resources(
                 client,
-                operation="work_items",
+                operation=operation,
                 params=params,
-                query_params=request.query_params.multi_items(),
+                query_params=query_params,
             )
-        resources = [WorkItemRead.model_validate(item) for item in page["resources"]]
+        resources = [resource_model.model_validate(item) for item in page["resources"]]
     except ExecutionPlaneUnavailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Execution Plane unavailable",
         ) from exc
     except ValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Invalid Execution Plane response") from exc
-    logger.info("Listed work items", count=len(resources))
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_INVALID_EP_RESPONSE_DETAIL) from exc
+
+    logger.info(log_message, count=len(resources))
     return ResourcesResponse(
         resources=resources,
         next=page.get("next"),
@@ -406,11 +414,11 @@ async def _list_ep_resources(
             filters=filters,
         )
     except ExecutionPlaneInvalidResponseError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Invalid Execution Plane response") from exc
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_INVALID_EP_RESPONSE_DETAIL) from exc
     except ExecutionPlaneRejectedError as exc:
         if exc.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=exc.detail if exc.detail is not None else str(exc),
             ) from exc
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Invalid Execution Plane response") from exc
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_INVALID_EP_RESPONSE_DETAIL) from exc
