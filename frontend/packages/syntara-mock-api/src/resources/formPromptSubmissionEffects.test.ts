@@ -68,7 +68,9 @@ describe('applyMockFormPromptSubmissionEffects', () => {
       status: ExecutionStatusEnum.PAUSED,
       approval_pending: false,
       input_pending: true,
-      current_activities: [{ activity_name: 'layout_check', temporal_activity_id: 'layout_check-activity', iteration: null }],
+      current_activities: [
+        { activity_name: 'layout_check', temporal_activity_id: 'layout_check-activity', iteration: null },
+      ],
     })
     Object.assign(textareaPrompt, { status: 'submitted', response_data: { summary: 'Ready', details: 'Reviewed' } })
     Object.assign(textareaActivity, {
@@ -82,7 +84,9 @@ describe('applyMockFormPromptSubmissionEffects', () => {
       status: ExecutionStatusEnum.PAUSED,
       approval_pending: false,
       input_pending: true,
-      current_activities: [{ activity_name: 'collect_input', temporal_activity_id: 'collect_input-activity', iteration: null }],
+      current_activities: [
+        { activity_name: 'collect_input', temporal_activity_id: 'collect_input-activity', iteration: null },
+      ],
     })
     Object.assign(parallelPrompt, { status: 'submitted', response_data: { reason: 'Reviewed' } })
     Object.assign(remainingParallelPrompt, { status: 'pending' })

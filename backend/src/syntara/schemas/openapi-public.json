@@ -35111,6 +35111,28 @@
                   "type": "null"
                 }
               ],
+              "allOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "eq": {
+                      "type": "boolean",
+                      "title": "Equals",
+                      "description": "Exact match of input_pending (input_pending[eq]=true)"
+                    }
+                  }
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
               "title": "Input Pending"
             },
             "description": "Filter to executions waiting on an approval or form prompt response"

@@ -31,6 +31,23 @@ class ExecutionListParams(BaseListParams):
     input_pending: bool | None = Field(
         default=None,
         description="Filter to executions waiting on an approval or form prompt response",
+        schema_extra={
+            "json_schema_extra": {
+                "allOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "eq": {
+                                "type": "boolean",
+                                "title": "Equals",
+                                "description": "Exact match of input_pending (input_pending[eq]=true)",
+                            }
+                        },
+                    },
+                    {"anyOf": [{"type": "boolean"}, {"type": "null"}]},
+                ]
+            }
+        },
     )
 
 

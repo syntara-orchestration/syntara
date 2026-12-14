@@ -54,7 +54,9 @@ beforeEach(() => {
     status: ExecutionStatusEnum.PAUSED,
     approval_pending: false,
     input_pending: true,
-    current_activities: [{ activity_name: 'layout_check', temporal_activity_id: 'layout_check-activity', iteration: null }],
+    current_activities: [
+      { activity_name: 'layout_check', temporal_activity_id: 'layout_check-activity', iteration: null },
+    ],
   })
   Object.assign(prompt, {
     status: 'pending',

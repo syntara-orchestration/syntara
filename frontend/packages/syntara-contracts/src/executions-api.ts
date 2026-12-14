@@ -2646,7 +2646,16 @@ export interface operations {
         /** @description Include total count in response (expensive) */
         include_total?: components['parameters']['includeTotalParam']
         /** @description Filter to executions waiting on an approval or form prompt response */
-        input_pending?: boolean | null
+        input_pending?:
+          | ({
+              /**
+               * Equals
+               * @description Exact match of input_pending (input_pending[eq]=true)
+               */
+              eq?: boolean
+            } & (boolean | null))
+          | boolean
+          | null
       }
       header?: never
       path?: never
