@@ -283,7 +283,7 @@ async def test_non_looped_node_terminalizes_before_downstream(
         ActivityExecution(
             execution_id=exec_id,
             activity_name="downstream",
-            node_type="script",
+            node_type="script_python",
             temporal_activity_id="downstream",
             status=ActivityStatus.RUNNING,
         )
