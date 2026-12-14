@@ -2,11 +2,7 @@ import type { AuthzAPI, UsersAPI } from '@syntara/contracts'
 import { queryOptions } from '@tanstack/react-query'
 
 import { usersFetchClient } from '../../../client'
-import {
-  fetchAllPagesWithCompleteness,
-  MAX_PAGE_SIZE,
-  type FetchAllPagesResult,
-} from '../../../utils/fetchAllPages'
+import { fetchAllPagesWithCompleteness, MAX_PAGE_SIZE, type FetchAllPagesResult } from '../../../utils/fetchAllPages'
 import { accessFetchClient } from '../../access/accessClient'
 
 import type { ResponderEligibility } from './formPromptResponderStatus'

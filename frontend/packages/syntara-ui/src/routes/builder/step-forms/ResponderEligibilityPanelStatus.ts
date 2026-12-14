@@ -71,6 +71,7 @@ export function getResponderPanelStatus(
     userStatusHelperText: getResponderUsersSummary(userIssueCounts.cannotRespond),
     groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts.removed, unverifiedGroupCount),
     alertBody,
-    verificationNote: hasLiteralConfiguredResponders && hasIncompleteSource ? RESPONDER_STATUS_UNVERIFIED_BODY : undefined,
+    verificationNote:
+      hasLiteralConfiguredResponders && hasIncompleteSource ? RESPONDER_STATUS_UNVERIFIED_BODY : undefined,
   }
 }

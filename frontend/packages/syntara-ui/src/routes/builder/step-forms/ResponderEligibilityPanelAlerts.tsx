@@ -1,9 +1,6 @@
 import { Alert, Content, StackItem } from '@patternfly/react-core'
 
-import {
-  RESPONDER_ALERT_TITLE,
-  RESPONDER_STATUS_UNVERIFIED_TITLE,
-} from './formPromptResponderConstants'
+import { RESPONDER_ALERT_TITLE, RESPONDER_STATUS_UNVERIFIED_TITLE } from './formPromptResponderConstants'
 import type { ResponderPanelStatus } from './ResponderEligibilityPanelStatus'
 import stepFormStyles from './shared/stepFormStyles.module.css'
 

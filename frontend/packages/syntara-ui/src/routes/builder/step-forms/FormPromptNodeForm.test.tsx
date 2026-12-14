@@ -259,11 +259,7 @@ describe('FormPromptNodeForm', () => {
       )
 
       expect(screen.getByText('No eligible responders')).toBeInTheDocument()
-      expect(
-        screen.getByText(
-          'None of the configured responders can submit.'
-        )
-      ).toBeInTheDocument()
+      expect(screen.getByText('None of the configured responders can submit.')).toBeInTheDocument()
       expect(screen.getByText('2 assigned users can no longer respond to this form.')).toBeInTheDocument()
       expect(screen.getByText('1 assigned group was removed.')).toBeInTheDocument()
       expect(screen.getByText("inactive-user (can't respond)")).toBeInTheDocument()
@@ -271,10 +267,7 @@ describe('FormPromptNodeForm', () => {
     })
 
     it('shows unverified status and leaves users unmarked when who_can results are incomplete', () => {
-      const eligibility = projectResponderEligibility(
-        { items: [], isComplete: false },
-        { items: [], isComplete: true }
-      )
+      const eligibility = projectResponderEligibility({ items: [], isComplete: false }, { items: [], isComplete: true })
       mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
 
       renderFormPrompt(
@@ -297,10 +290,7 @@ describe('FormPromptNodeForm', () => {
     })
 
     it('shows a confirmed removed group when the user eligibility lookup is incomplete', () => {
-      const eligibility = projectResponderEligibility(
-        { items: [], isComplete: false },
-        { items: [], isComplete: true }
-      )
+      const eligibility = projectResponderEligibility({ items: [], isComplete: false }, { items: [], isComplete: true })
       mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
 
       renderFormPrompt(
@@ -321,10 +311,7 @@ describe('FormPromptNodeForm', () => {
     })
 
     it('shows a confirmed ineligible user when the group directory lookup is incomplete', () => {
-      const eligibility = projectResponderEligibility(
-        { items: [], isComplete: true },
-        { items: [], isComplete: false }
-      )
+      const eligibility = projectResponderEligibility({ items: [], isComplete: true }, { items: [], isComplete: false })
       mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
 
       renderFormPrompt(
