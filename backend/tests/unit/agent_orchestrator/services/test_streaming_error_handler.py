@@ -10,7 +10,12 @@ from uuid import uuid4
 
 import pytest
 
-from syntara.agent_orchestrator.exceptions import AgentTimeoutError, ToolDiscoveryError, ToolSelectionUnavailableError
+from syntara.agent_orchestrator.exceptions import (
+    AgentTimeoutError,
+    StructuredOutputValidationError,
+    ToolDiscoveryError,
+    ToolSelectionUnavailableError,
+)
 from syntara.agent_orchestrator.services.error_handler import (
     ERROR_TYPE_BASE_URI,
     classify_streaming_error,
@@ -221,6 +226,18 @@ def test_tool_discovery_not_misclassified_as_llm_network_error() -> None:
     assert "ConnectionError" not in (error.detail or "")
     assert "Tool Manager unavailable" not in (error.detail or "")
     assert "could not be discovered" in (error.detail or "")
+
+
+def test_structured_output_validation_classified_by_type() -> None:
+    """StructuredOutputValidationError gets a typed friendly detail, not the generic streaming fallback."""
+    exception = StructuredOutputValidationError(invocation_id=str(uuid4()))
+    error = classify_streaming_error(exception, uuid4())
+
+    assert error.code == "STRUCTURED_OUTPUT_VALIDATION_FAILED"
+    assert error.retryable is True
+    assert error.title == "Structured Output Validation Failed"
+    assert "did not match the response schema" in (error.detail or "")
+    assert error.code != "UNKNOWN_ERROR"
 
 
 def test_tool_selection_not_default_llm_streaming_error() -> None:

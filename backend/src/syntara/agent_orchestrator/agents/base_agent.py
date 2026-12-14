@@ -123,12 +123,22 @@ class BaseAgent(ABC):
             invocation_id: Invocation ID for error context
 
         Raises:
+            AgentOrchestratorError: Re-raised unchanged when the error already
+                carries a typed agent failure, so downstream consumers (failure
+                signals, error classification) can match on the specific type
             AgentTimeoutError: When the error is a timeout
             AgentConfigurationError: For configuration/validation errors
             AgentRateLimitError: When rate limits are detected
             AgentOrchestratorError: For all other errors
 
         """
+        # Typed agent failures (empty responses, schema-validation failures,
+        # tool discovery, ...) must keep their type through the agent boundary:
+        # the failure signal derives error_type from the exception class, and
+        # re-wrapping here would flatten them all into a generic error.
+        if isinstance(error, AgentOrchestratorError):
+            raise error
+
         # Handle timeout errors (orchestrator/LLM timeout — distinct from Temporal StartToClose)
         if isinstance(error, TimeoutError):
             msg = (

@@ -11,21 +11,26 @@ with the custom TLS protocol) and the ``ClientCertAuthMiddleware`` together.
 
 from __future__ import annotations
 
+import socket
 import ssl
 import threading
 import time
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 import uvicorn
-from starlette.applications import Starlette
+from fastapi import FastAPI, Request
 from starlette.responses import JSONResponse
-from starlette.routing import Route
 
 from syntara.auth.cert_middleware import ClientCertAuthMiddleware, _validate_client_cert
+from syntara.core.database.session import get_db
+from syntara.core.exception_registry import register_exceptions
+from syntara.core.models.user_schemas import UserListResponse
 from syntara.core.tls.protocol import TLSH11Protocol
+from syntara.users.users_router import get_user_service
+from syntara.users.users_router import router as users_router
 from tests.fixtures.tls import generate_ca, generate_service_cert
 from tests.integration.core.tls.conftest import _health
 
@@ -37,7 +42,7 @@ if TYPE_CHECKING:
 
 pytestmark = [pytest.mark.integration]
 
-_ALLOWED_CNS = frozenset({"backend.orchestrator.svc", "worker.orchestrator.svc"})
+_ALLOWED_CNS = frozenset({"backend.ao.svc", "worker.ao.svc", "execution-plane-callback.ao.svc"})
 
 
 # ---------------------------------------------------------------------------
@@ -52,7 +57,10 @@ def neg_certs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     ca_key, ca_cert = generate_ca(certs_dir)
 
     backend_cert, backend_key = generate_service_cert(
-        certs_dir, ca_key, ca_cert, common_name="backend.orchestrator.svc", filename="backend"
+        certs_dir, ca_key, ca_cert, common_name="backend.ao.svc", filename="backend"
+    )
+    execution_plane_cert, execution_plane_key = generate_service_cert(
+        certs_dir, ca_key, ca_cert, common_name="execution-plane-callback.ao.svc", filename="execution-plane-callback"
     )
     rogue_cert, rogue_key = generate_service_cert(
         certs_dir, ca_key, ca_cert, common_name="rogue-service", filename="rogue"
@@ -62,6 +70,8 @@ def neg_certs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
         "ca": certs_dir / "ca.pem",
         "backend_cert": backend_cert,
         "backend_key": backend_key,
+        "execution_plane_cert": execution_plane_cert,
+        "execution_plane_key": execution_plane_key,
         "rogue_cert": rogue_cert,
         "rogue_key": rogue_key,
     }
@@ -73,6 +83,11 @@ def _protected(request: Request) -> JSONResponse:
     return JSONResponse({"error": "authentication required"}, status_code=401)
 
 
+class _StubUsersService:
+    async def list_users_cursor(self, **_kwargs: object) -> UserListResponse:
+        return UserListResponse(resources=[])
+
+
 @pytest.fixture(scope="module")
 def neg_server(neg_certs: dict[str, Path]) -> Generator[str, None, None]:
     """Start a uvicorn HTTPS server with TLS protocol + ClientCertAuthMiddleware.
@@ -80,12 +95,17 @@ def neg_server(neg_certs: dict[str, Path]) -> Generator[str, None, None]:
     Uses TLSH11Protocol to inject peercert into ASGI scope, and
     ClientCertAuthMiddleware with a CN allowlist for application-layer validation.
     """
-    inner_app = Starlette(
-        routes=[
-            Route("/health", _health),
-            Route("/api/v1/test", _protected),
-        ],
-    )
+    inner_app = FastAPI()
+    inner_app.add_route("/health", _health, methods=["GET"])
+    inner_app.add_route("/api/v1/test", _protected, methods=["GET"])
+    inner_app.include_router(users_router, prefix="/api/v1")
+
+    async def _stub_db() -> AsyncMock:
+        return AsyncMock()
+
+    inner_app.dependency_overrides[get_db] = _stub_db
+    inner_app.dependency_overrides[get_user_service] = lambda: _StubUsersService()
+    register_exceptions(inner_app)
 
     mock_settings = MagicMock()
     mock_settings.s2s_tls_enabled = True
@@ -95,37 +115,42 @@ def neg_server(neg_certs: dict[str, Path]) -> Generator[str, None, None]:
     with patch("syntara.auth.cert_middleware.get_settings", return_value=mock_settings):
         app = ClientCertAuthMiddleware(inner_app)
 
-    config = uvicorn.Config(
-        app,
-        host="127.0.0.1",
-        port=0,
-        log_level="warning",
-        ssl_certfile=str(neg_certs["backend_cert"]),
-        ssl_keyfile=str(neg_certs["backend_key"]),
-        ssl_ca_certs=str(neg_certs["ca"]),
-        ssl_cert_reqs=ssl.CERT_OPTIONAL,
-        http=TLSH11Protocol,
-    )
-    server = uvicorn.Server(config)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
+        server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server_socket.bind(("127.0.0.1", 0))
+        server_socket.listen()
+        server_port = server_socket.getsockname()[1]
 
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
+        config = uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=0,
+            log_level="warning",
+            ssl_certfile=str(neg_certs["backend_cert"]),
+            ssl_keyfile=str(neg_certs["backend_key"]),
+            ssl_ca_certs=str(neg_certs["ca"]),
+            ssl_cert_reqs=ssl.CERT_OPTIONAL,
+            http=TLSH11Protocol,
+        )
+        server = uvicorn.Server(config)
 
-    for _ in range(200):
-        if server.started:
-            break
-        time.sleep(0.05)
-    else:
-        msg = "Negative-test mTLS server did not start within 10s"
-        raise TimeoutError(msg)
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [server_socket]}, daemon=True)
+        thread.start()
 
-    actual_port = server.servers[0].sockets[0].getsockname()[1]
-    base_url = f"https://127.0.0.1:{actual_port}"
+        for _ in range(200):
+            if server.started:
+                break
+            time.sleep(0.05)
+        else:
+            msg = "Negative-test mTLS server did not start within 10s"
+            raise TimeoutError(msg)
 
-    yield base_url
+        base_url = f"https://127.0.0.1:{server_port}"
 
-    server.should_exit = True
-    thread.join(timeout=5)
+        yield base_url
+
+        server.should_exit = True
+        thread.join(timeout=5)
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +181,37 @@ class TestNEG1WrongCN:
 
         assert resp.status_code == 200
         body = resp.json()
-        assert body["cn"] == "backend.orchestrator.svc"
+        assert body["cn"] == "backend.ao.svc"
+
+
+class TestExecutionPlaneCallbackCertificateScope:
+    """The EP callback certificate must not authenticate as an unrestricted AO service."""
+
+    def test_execution_plane_cert_cannot_access_admin_user_endpoint(
+        self, neg_server: str, neg_certs: dict[str, Path]
+    ) -> None:
+        ctx = ssl.create_default_context(cafile=str(neg_certs["ca"]))
+        ctx.load_cert_chain(
+            certfile=str(neg_certs["execution_plane_cert"]), keyfile=str(neg_certs["execution_plane_key"])
+        )
+
+        with httpx.Client(verify=ctx) as client:
+            resp = client.get(f"{neg_server}/api/v1/users")
+
+        assert resp.status_code == 401
+        assert resp.json()["code"] == "AUTHENTICATION_REQUIRED"
+
+    def test_internal_service_cert_can_access_admin_user_endpoint(
+        self, neg_server: str, neg_certs: dict[str, Path]
+    ) -> None:
+        ctx = ssl.create_default_context(cafile=str(neg_certs["ca"]))
+        ctx.load_cert_chain(certfile=str(neg_certs["backend_cert"]), keyfile=str(neg_certs["backend_key"]))
+
+        with httpx.Client(verify=ctx) as client:
+            resp = client.get(f"{neg_server}/api/v1/users")
+
+        assert resp.status_code == 200
+        assert resp.json()["resources"] == []
 
     def test_validate_client_cert_extracts_cn_without_allowlist_check(self) -> None:
         """Unit-level: _validate_client_cert returns CN (allowlist is checked by middleware)."""

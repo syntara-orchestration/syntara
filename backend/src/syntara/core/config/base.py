@@ -21,13 +21,15 @@ import warnings
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Self
+from typing import Annotated, Any, Self
 from urllib.parse import urlparse
 
 from pydantic import (
+    AnyUrl,
     Field,
     HttpUrl,
     SecretStr,
+    UrlConstraints,
     computed_field,
     field_validator,
     model_validator,
@@ -743,8 +745,10 @@ class ServerSettings(BaseSettings):
         default_factory=list,
         description="Hostnames that integration base_url fields are permitted to use "
         "despite resolving to private or loopback IPs (e.g. add 'localhost' to allow a "
-        "local MCP server). Cloud metadata endpoints are always blocked regardless of "
-        "this allowlist. Set via APP_INTEGRATION_URL_ALLOWED_HOSTS as a JSON array.",
+        "local MCP server). The in-cluster Kubernetes API hostnames are always allowed "
+        "when running inside a cluster and need no entry here. Cloud metadata endpoints "
+        "are always blocked regardless of this allowlist. Set via "
+        "APP_INTEGRATION_URL_ALLOWED_HOSTS as a JSON array.",
     )
 
 
@@ -1596,17 +1600,6 @@ class WorkflowEngineSettings(BaseSettings):
         ge=1024,
     )
 
-    # SECURITY: Script nodes execute arbitrary user-supplied code (bash/Python)
-    # directly in the Temporal worker process without additional sandboxing. Enabling this
-    # grants any user with workflow:create + execution:run permissions the ability
-    # to run arbitrary commands on the worker infrastructure, with access to all
-    # environment variables.
-    # Enabling Script Node is not recommended for production deployments.
-    script_nodes_enabled: bool = Field(
-        default=False,
-        description="Enable Script node execution in workflows (Developer Preview)",
-    )
-
     agent_orchestrator_base_url: HttpUrl = Field(  # type: ignore[assignment]
         default="http://localhost:8000/api/v1",
         description="Base URL for Agent Orchestrator API",
@@ -1872,6 +1865,14 @@ class MetricsSettings(BaseSettings):
 # =============================================================================
 
 
+# An https-only URL: rejects http:// and malformed values at settings load,
+# where plain HttpUrl would accept both schemes.
+HttpsUrl = Annotated[AnyUrl, UrlConstraints(allowed_schemes=["https"])]
+
+
+_MISSING_EP_API_URL = AnyUrl("https://execution-plane.invalid")
+
+
 class WorkflowClientSettings(BaseSettings):
     """Workflow API client configuration settings.
 
@@ -1908,6 +1909,36 @@ class WorkflowClientSettings(BaseSettings):
         default=30.0,
         description="Per-attempt timeout to prevent unbounded wait times (applies to initial + all retries)",
         gt=0,
+    )
+
+    ep_api_url: HttpsUrl = Field(
+        default=_MISSING_EP_API_URL,
+        description="Base URL for the independently deployed Execution Plane API. "
+        "Must be configured before service startup; must be https and requires "
+        "S2S TLS (APP_S2S_TLS_ENABLED).",
+    )
+
+    ep_cluster_reconciliation_interval_seconds: float = Field(
+        default=300.0,
+        description="Seconds between integration-backed EP cluster reconciliation cycles",
+        gt=0,
+    )
+
+    ep_cancellation_reconciliation_interval_seconds: float = Field(
+        default=1800.0,
+        description="Seconds between fallback EP cancellation reconciliation cycles",
+        gt=0,
+    )
+
+    ep_request_timeout_seconds: float = Field(
+        default=10.0,
+        description="Per-request timeout for AO to EP HTTP operations.",
+        gt=0,
+    )
+
+    ep_callback_service_cn: str = Field(
+        default="execution-plane-callback.ao.svc",
+        description="mTLS service identity permitted to deliver EP completion events.",
     )
 
     @model_validator(mode="after")
@@ -2191,6 +2222,26 @@ def get_settings() -> Settings:
 
     """
     return Settings()
+
+
+def validate_execution_plane_settings(settings: Settings | None = None) -> Settings:
+    """Require complete Execution Plane configuration before service startup.
+
+    This is deliberately separate from ``Settings`` construction so importing models
+    or development tools does not require a deployment environment.
+    """
+    settings = settings or get_settings()
+    if settings.ep_api_url == _MISSING_EP_API_URL:
+        msg = "APP_EP_API_URL is required: the Execution Plane is a mandatory Automation Orchestrator dependency."
+        raise RuntimeError(msg)
+    if not settings.s2s_tls_enabled:
+        msg = (
+            "ep_api_url is configured but S2S TLS is disabled: the Execution Plane "
+            "transport would send the service bearer token over an unverified channel. "
+            "Set APP_S2S_TLS_ENABLED=true with the S2S certificate paths."
+        )
+        raise RuntimeError(msg)
+    return settings
 
 
 def validate_encryption_key_at_startup() -> None:

@@ -1,5 +1,6 @@
 import { Button, Content, ContentVariants, Form, FormGroup, Title } from '@patternfly/react-core'
 import { IntegrationTypeEnum } from '@syntara/contracts'
+import type { ReactElement } from 'react'
 import { useWatch, type UseFormSetValue } from 'react-hook-form'
 
 import { SynFormField } from '../../../../components/forms/SynFormField'
@@ -7,7 +8,6 @@ import { CredentialSelector } from '../../../builder/components/CredentialSelect
 import { integrationHelp } from '../integrationFieldHelp'
 import {
   CREDENTIAL_TYPES_BY_INTEGRATION,
-  getIntegrationCredentialLabel,
   getKafkaCredentialTypes,
   isIntegrationCredentialRequired,
 } from '../integrationFilters'
@@ -15,15 +15,67 @@ import {
 import type { IntegrationFormData } from './integrationFormSchema'
 import styles from './WizardSteps.module.css'
 
-const STEP_DESCRIPTION: Record<string, string> = {
-  [IntegrationTypeEnum.MCP_SERVER]:
-    'This credential is used to discover resources for this integration. Workflow credentials are configured separately in the workflow builder. Test the connection to discover available resources for this integration.',
-  [IntegrationTypeEnum.LLM_PROVIDER]:
-    'This credential is used to verify that the LLM provider is reachable and the API key is valid. Workflow credentials are configured separately in the workflow builder.',
-  [IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]:
-    'This credential is used to verify that the Ansible Automation Platform is reachable and the token is valid. Workflow credentials are configured separately in the workflow builder.',
-  [IntegrationTypeEnum.KAFKA]:
-    'This credential is used for integration connection checks. Workflow credentials are configured separately in the workflow builder.',
+type CredentialStepCopy = {
+  title: string
+  description: string
+  fieldLabel: string
+  placeholder: string
+  labelHelp: ReactElement
+}
+
+function getCredentialStepCopy(integrationTypeValue: string): CredentialStepCopy {
+  if (integrationTypeValue === IntegrationTypeEnum.LLM_PROVIDER) {
+    return {
+      title: 'Connection credential',
+      description:
+        'This credential is used to verify that the LLM provider is reachable and the API key is valid. Workflow credentials are configured separately in the workflow builder.',
+      fieldLabel: 'Health check credential',
+      placeholder: 'Select a credential',
+      labelHelp: integrationHelp.healthCheckCredential,
+    }
+  }
+
+  if (integrationTypeValue === IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM) {
+    return {
+      title: 'Connection credential',
+      description:
+        'This credential is used to verify that the Ansible Automation Platform is reachable and the token is valid. Workflow credentials are configured separately in the workflow builder.',
+      fieldLabel: 'Health check credential',
+      placeholder: 'Select a credential',
+      labelHelp: integrationHelp.healthCheckCredential,
+    }
+  }
+
+  if (integrationTypeValue === IntegrationTypeEnum.OPENSHIFT) {
+    return {
+      title: 'Authentication',
+      description:
+        'Use a service account token to authenticate to the cluster API. Credentials are stored encrypted in the platform credential store.',
+      fieldLabel: 'Service account token',
+      placeholder: 'Select or create a credential',
+      labelHelp: integrationHelp.serviceAccountToken,
+    }
+  }
+
+  if (integrationTypeValue === IntegrationTypeEnum.KAFKA) {
+    return {
+      title: 'Health check credential',
+      description:
+        'This credential is used for integration connection checks. Workflow credentials are configured separately in the workflow builder.',
+      fieldLabel: 'Health check credential',
+      placeholder: 'Select a credential',
+      labelHelp: integrationHelp.healthCheckCredential,
+    }
+  }
+
+  return {
+    title: 'Connection credential',
+    description:
+      'This credential is used to discover resources for this integration. Workflow credentials are configured separately in the workflow builder. Test the connection to discover available resources for this integration.',
+    fieldLabel: 'Health check credential',
+    placeholder: 'Select a credential',
+    labelHelp: integrationHelp.healthCheckCredential,
+  }
 }
 
 type CredentialStepProps = Readonly<{
@@ -51,7 +103,7 @@ export function CredentialStep({
     useWatch<IntegrationFormData, 'configuration.security_protocol'>({ name: 'configuration.security_protocol' }) ??
     'SASL_SSL'
   const isRequired = isIntegrationCredentialRequired(integrationTypeValue, protocol)
-  const credentialLabel = getIntegrationCredentialLabel(integrationTypeValue)
+  const copy = getCredentialStepCopy(integrationTypeValue)
   const isTestDisabled = (isRequired && !credentialId) || isTesting || Boolean(credentialError)
   const compatibleTypeNames =
     integrationTypeValue === IntegrationTypeEnum.KAFKA
@@ -61,18 +113,18 @@ export function CredentialStep({
   return (
     <>
       <Title headingLevel="h2" size="lg" className={styles.stepTitle}>
-        {credentialLabel}
+        {copy.title}
       </Title>
       <Content component={ContentVariants.p} className={styles.stepDescription}>
-        {STEP_DESCRIPTION[integrationTypeValue] ?? STEP_DESCRIPTION[IntegrationTypeEnum.MCP_SERVER]}
+        {copy.description}
       </Content>
       <Form className={styles.stepForm}>
         <SynFormField<IntegrationFormData, 'management_credential_id'>
           name="management_credential_id"
-          label={credentialLabel}
+          label={copy.fieldLabel}
           fieldId="credential-select"
           isRequired={isRequired}
-          labelHelp={integrationHelp.healthCheckCredential}
+          labelHelp={copy.labelHelp}
           hideFormGroupLabel
           hideFooter
         >
@@ -84,12 +136,12 @@ export function CredentialStep({
                 onCredentialChange()
               }}
               compatibleTypeNames={compatibleTypeNames}
-              label={credentialLabel}
+              label={copy.fieldLabel}
               fieldId="credential-select"
               isRequired={isRequired}
               allowCreate
-              placeholder="Select a credential"
-              labelHelp={integrationHelp.healthCheckCredential}
+              placeholder={copy.placeholder}
+              labelHelp={copy.labelHelp}
               hint={tlsMode ? `TLS mode: ${tlsMode}` : undefined}
               errorMessage={credentialError}
             />

@@ -22,7 +22,7 @@ def _wait_definition(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -
     """Build a workflow definition with the standard trigger wired to the given nodes."""
     return {
         "name": "nodes",
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "triggers": [
             {"id": "trigger", "type": "manual_trigger", "parameters": {}},
         ],
@@ -79,9 +79,8 @@ def test_wait_node_downstream_executes_after_wait(syntara_api: SyntaraApiRegistr
                 {
                     "id": "after_wait",
                     "name": "After Wait",
-                    "type": "script",
+                    "type": "script_bash",
                     "parameters": {
-                        "language": "bash",
                         "code": 'echo "Executed after wait"',
                     },
                 },

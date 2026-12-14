@@ -5,7 +5,7 @@ import { useWorkflowStore } from '../../../stores/useWorkflowStore'
 /**
  * Integration tests for loop node functionality.
  * Tests the complete flow of loop node creation, edge generation, and positioning.
- * Updated to use v2 activity shapes (type: 'loop' with config, type: 'script' with config).
+ * Updated to use v2 activity shapes (type: 'loop' with config, type: 'script_python' with config).
  */
 describe('Loop Node Integration Tests', () => {
   beforeEach(() => {
@@ -21,7 +21,7 @@ describe('Loop Node Integration Tests', () => {
       const store = useWorkflowStore.getState()
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for loop node creation',
         triggers: [],
@@ -39,10 +39,10 @@ describe('Loop Node Integration Tests', () => {
       }
 
       const genericActivity = {
-        type: 'script' as const,
+        type: 'script_python' as const,
         id: genericId,
         name: '',
-        parameters: { language: 'python' as const, code: '' },
+        parameters: { code: '' },
         metadata: { __isGeneric: true },
       }
 
@@ -79,7 +79,7 @@ describe('Loop Node Integration Tests', () => {
       const store = useWorkflowStore.getState()
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for loop edges',
         triggers: [],
@@ -125,7 +125,7 @@ describe('Loop Node Integration Tests', () => {
       const store = useWorkflowStore.getState()
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for multiple loop nodes',
         triggers: [],
@@ -143,16 +143,16 @@ describe('Loop Node Integration Tests', () => {
         parameters: { type: 'for_each' as const, items: 'input.items' },
       }
       const task1 = {
-        type: 'script' as const,
+        type: 'script_python' as const,
         id: task1Id,
         name: 'Task 1',
-        parameters: { language: 'python' as const, code: '' },
+        parameters: { code: '' },
       }
       const task2 = {
-        type: 'script' as const,
+        type: 'script_python' as const,
         id: task2Id,
         name: 'Task 2',
-        parameters: { language: 'python' as const, code: '' },
+        parameters: { code: '' },
       }
 
       const edges = [
@@ -250,7 +250,7 @@ describe('Loop Node Integration Tests', () => {
       const store = useWorkflowStore.getState()
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for atomic updates',
         triggers: [],
@@ -266,10 +266,10 @@ describe('Loop Node Integration Tests', () => {
         parameters: { type: 'for_each' as const, items: 'input.items' },
       }
       const genericActivity = {
-        type: 'script' as const,
+        type: 'script_python' as const,
         id: 'task_1',
         name: '',
-        parameters: { language: 'python' as const, code: '' },
+        parameters: { code: '' },
       }
 
       const edges = [
@@ -303,22 +303,22 @@ describe('Loop Node Integration Tests', () => {
         parameters: { type: 'for_each' as const, items: 'input.items' },
       }
       const task1 = {
-        type: 'script' as const,
+        type: 'script_python' as const,
         id: task1Id,
         name: 'Task 1',
-        parameters: { language: 'python' as const, code: '' },
+        parameters: { code: '' },
       }
       const task2 = {
-        type: 'script' as const,
+        type: 'script_python' as const,
         id: task2Id,
         name: 'Task 2',
-        parameters: { language: 'python' as const, code: '' },
+        parameters: { code: '' },
       }
       const task3 = {
-        type: 'script' as const,
+        type: 'script_python' as const,
         id: task3Id,
         name: 'Task 3',
-        parameters: { language: 'python' as const, code: '' },
+        parameters: { code: '' },
       }
 
       const initialEdges = [
@@ -353,7 +353,7 @@ describe('Loop Node Integration Tests', () => {
       ]
 
       store.setWorkflow({
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: 'Test Workflow',
         description: 'Test workflow for loop edge reconnection',
         triggers: [],

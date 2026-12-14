@@ -6,28 +6,40 @@ import { SynPageBody } from '../../../../components/layout/SynPage'
 
 import { useStepFormTabBar } from './useStepFormTabBar'
 
-type StepFormTabsLayoutProps = {
+type StepFormTabKey = 'parameters' | 'execution' | 'settings'
+
+type StepFormTabsLayoutProps = Readonly<{
   parametersContent: ReactNode
+  /** When provided, inserts an Execution tab between Parameters and Settings. */
+  executionContent?: ReactNode
   settingsContent?: ReactNode
   /** When true, the Settings tab is not rendered. Use for step types with no configurable settings (e.g. condition, switch). */
   hideSettingsTab?: boolean
-}
+}>
 
-export function StepFormTabsLayout({ parametersContent, settingsContent, hideSettingsTab }: StepFormTabsLayoutProps) {
+export function StepFormTabsLayout({
+  parametersContent,
+  executionContent,
+  settingsContent,
+  hideSettingsTab,
+}: StepFormTabsLayoutProps) {
   const contentId = useId()
-  const [activeTabKey, setActiveTabKey] = useState<number>(0)
+  const [activeTabKey, setActiveTabKey] = useState<StepFormTabKey>('parameters')
   const tabBarAction = useStepFormTabBar()
+  const showExecutionTab = executionContent !== undefined
+  const showSettingsTab = !hideSettingsTab && settingsContent !== undefined
 
   return (
     <Stack hasGutter style={{ height: '100%', minHeight: 0, flex: 1 }}>
       <StackItem>
         <Flex justifyContent={{ default: 'justifyContentSpaceBetween' }} alignItems={{ default: 'alignItemsCenter' }}>
           <FlexItem>
-            <Tabs activeKey={activeTabKey} onSelect={(_event, key) => setActiveTabKey(Number(key))}>
-              <Tab eventKey={0} title="Parameters" tabContentId={`${contentId}-parameters`} />
-              {!hideSettingsTab && settingsContent !== undefined && (
-                <Tab eventKey={1} title="Settings" tabContentId={`${contentId}-settings`} />
+            <Tabs activeKey={activeTabKey} onSelect={(_event, key) => setActiveTabKey(key as StepFormTabKey)}>
+              <Tab eventKey="parameters" title="Parameters" tabContentId={`${contentId}-parameters`} />
+              {showExecutionTab && (
+                <Tab eventKey="execution" title="Execution" tabContentId={`${contentId}-execution`} />
               )}
+              {showSettingsTab && <Tab eventKey="settings" title="Settings" tabContentId={`${contentId}-settings`} />}
             </Tabs>
           </FlexItem>
           {tabBarAction && <FlexItem>{tabBarAction}</FlexItem>}
@@ -36,12 +48,32 @@ export function StepFormTabsLayout({ parametersContent, settingsContent, hideSet
       <SynPageBody>
         <Stack hasGutter>
           <StackItem>
-            <TabContent id={`${contentId}-parameters`} eventKey={0} activeKey={activeTabKey} aria-label="Parameters">
-              {activeTabKey === 0 && parametersContent}
+            <TabContent
+              id={`${contentId}-parameters`}
+              eventKey="parameters"
+              activeKey={activeTabKey}
+              aria-label="Parameters"
+            >
+              {activeTabKey === 'parameters' && parametersContent}
             </TabContent>
-            {!hideSettingsTab && settingsContent !== undefined && (
-              <TabContent id={`${contentId}-settings`} eventKey={1} activeKey={activeTabKey} aria-label="Settings">
-                {activeTabKey === 1 && settingsContent}
+            {showExecutionTab && (
+              <TabContent
+                id={`${contentId}-execution`}
+                eventKey="execution"
+                activeKey={activeTabKey}
+                aria-label="Execution"
+              >
+                {activeTabKey === 'execution' && executionContent}
+              </TabContent>
+            )}
+            {showSettingsTab && (
+              <TabContent
+                id={`${contentId}-settings`}
+                eventKey="settings"
+                activeKey={activeTabKey}
+                aria-label="Settings"
+              >
+                {activeTabKey === 'settings' && settingsContent}
               </TabContent>
             )}
           </StackItem>

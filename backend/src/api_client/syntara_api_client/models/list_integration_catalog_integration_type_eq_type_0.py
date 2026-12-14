@@ -6,6 +6,7 @@ class ListIntegrationCatalogIntegrationTypeEqType0(str, Enum):
     KAFKA = "kafka"
     LLM_PROVIDER = "llm_provider"
     MCP_SERVER = "mcp_server"
+    OPENSHIFT = "openshift"
 
     def __str__(self) -> str:
         return str(self.value)

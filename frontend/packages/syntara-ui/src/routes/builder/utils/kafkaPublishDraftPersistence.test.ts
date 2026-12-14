@@ -51,7 +51,7 @@ describe('Kafka Publish draft persistence', () => {
   it('does not copy Kafka draft metadata onto other action types', () => {
     const saved = saveNode({
       id: 'script',
-      type: ActivityTypeEnum.SCRIPT,
+      type: ActivityTypeEnum.SCRIPT_PYTHON,
       parameters: { language: 'python', code: 'print("hello")' },
       metadata: { __kafkaPublishPayloadDraft: '{"result":' },
     })

@@ -1,7 +1,7 @@
 """Resource deletion must preserve project boundaries, recovery evidence, and API errors."""
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -205,8 +205,13 @@ async def test_drained_workflow_delete_endpoint_releases_tracked_source(auth_cli
     # Scheduled-trigger cleanup is separate from event source retirement.
     cleanup = Mock()
     monkeypatch.setattr(WorkflowService, "_schedule_trigger_deletion", cleanup)
+    # Execution Plane cleanup is a live HTTP dependency; this test covers AO-side
+    # retirement, so acknowledge the deletion intent without reaching EP.
+    scheduled = AsyncMock()
+    monkeypatch.setattr("syntara.workflows.services.workflow_service.delete_execution_plane_work_items", scheduled)
     response = await auth_client.delete(f"/api/v1/workflows/{context.snapshot.workflow_id}")
     assert response.status_code == 204, response.text
+    scheduled.assert_awaited_once_with(owner_field="workflow_id", owner_id=context.snapshot.workflow_id)
     async with context.session_factory() as session:
         assert await session.get(Workflow, context.snapshot.workflow_id) is None
         assert await session.get(EventSubscription, context.snapshot.subscription_id) is None

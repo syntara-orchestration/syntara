@@ -218,7 +218,7 @@ export function convertYamlToWorkflow(
       workflow_id: id,
       workflow_definition: workflowDefinition,
       version: 1,
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       status: WorkflowVersionStatusEnum.DRAFT,
       created_by: createdByRef,
       created_at: mockDate.daysAgo3,

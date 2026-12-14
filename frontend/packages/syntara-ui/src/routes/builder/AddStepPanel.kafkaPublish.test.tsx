@@ -22,7 +22,7 @@ describe('Kafka Publish action selection', () => {
     StepRegistry.clear()
   })
 
-  it('shows Kafka Publish inside Action before REST API and Script', async () => {
+  it('shows Kafka Publish inside Action before REST API and script steps', async () => {
     const user = userEvent.setup()
     const { container } = render(<AddStepPanel onClose={vi.fn()} onSelectStep={vi.fn()} />)
 
@@ -37,11 +37,14 @@ describe('Kafka Publish action selection', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
       'Kafka Publish',
       'REST API',
-      'Script',
+      'Python Script',
+      'Bash Script',
     ])
     const kafkaOption = screen.getByRole('button', { name: 'Kafka Publish' })
     expect(within(kafkaOption).getByText('Publish a structured message to a Kafka topic.')).toBeInTheDocument()
-    expect(screen.getByText('Developer Preview')).toBeInTheDocument()
+    // Upstream removed the option-list Developer Preview label for script steps;
+    // the Kafka panel must not resurrect it here.
+    expect(screen.queryByText('Developer Preview')).not.toBeInTheDocument()
     expect(await axe(container)).toHaveNoViolations()
   })
 
@@ -69,7 +72,7 @@ describe('Kafka Publish action selection', () => {
     expect(onSelectStep).toHaveBeenLastCalledWith(RegistryStepId.ACTION, RegistryStepId.ACTION_API)
 
     await user.click(screen.getByRole('button', { name: 'Action' }))
-    await user.click(screen.getByRole('button', { name: 'Script' }))
-    expect(onSelectStep).toHaveBeenLastCalledWith(RegistryStepId.ACTION, RegistryStepId.ACTION_SCRIPT)
+    await user.click(screen.getByRole('button', { name: 'Python Script' }))
+    expect(onSelectStep).toHaveBeenLastCalledWith(RegistryStepId.ACTION, RegistryStepId.ACTION_SCRIPT_PYTHON)
   })
 })

@@ -49,7 +49,9 @@ class IntegrationCatalogListParams(BaseListParams):
         "returns only global integrations.",
         schema_extra={"json_schema_extra": {"x-query-param": True}},
     )
-    integration_type: Literal["mcp_server", "llm_provider", "ansible_automation_platform", "kafka"] | None = Field(
+    integration_type: (
+        Literal["mcp_server", "llm_provider", "ansible_automation_platform", "kafka", "openshift"] | None
+    ) = Field(
         default=None,
         description="Filter by integration type",
         schema_extra={"json_schema_extra": _equality_filter_schema},

@@ -1,5 +1,4 @@
 import type { IntegrationsAPI } from '@syntara/contracts'
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -8,8 +7,13 @@ import {
   getProviderHint,
   getResourceNoun,
   getTotalResourceCount,
+  isExecutionPlaneInfrastructure,
   isLLMProvider,
 } from './integrationUtils'
+
+type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
+
+const OPENSHIFT_CA_CERTIFICATE = '-----BEGIN CERTIFICATE-----\n...'
 
 const integrationDefaults: IntegrationRead = {
   id: 'int-1',
@@ -55,6 +59,37 @@ describe('integrationUtils', () => {
 
     it('returns false for ansible_automation_platform integration', () => {
       expect(isLLMProvider(buildIntegration({ integration_type: 'ansible_automation_platform' }))).toBe(false)
+    })
+  })
+
+  describe('isExecutionPlaneInfrastructure', () => {
+    it('returns true for openshift integration', () => {
+      expect(
+        isExecutionPlaneInfrastructure(
+          buildIntegration({
+            integration_type: 'openshift',
+            configuration: {
+              integration_type: 'openshift',
+              base_url: 'https://api.openshift.example.com',
+              ca_certificate: OPENSHIFT_CA_CERTIFICATE,
+            },
+          })
+        )
+      ).toBe(true)
+    })
+
+    it('returns false for mcp_server integration', () => {
+      expect(isExecutionPlaneInfrastructure(buildIntegration())).toBe(false)
+    })
+
+    it('returns false for llm_provider integration', () => {
+      expect(isExecutionPlaneInfrastructure(buildLLMIntegration())).toBe(false)
+    })
+
+    it('returns false for ansible_automation_platform integration', () => {
+      expect(
+        isExecutionPlaneInfrastructure(buildIntegration({ integration_type: 'ansible_automation_platform' }))
+      ).toBe(false)
     })
   })
 

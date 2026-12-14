@@ -163,6 +163,7 @@ def test_regenerated_v1_client_preserves_the_original_enum_filter() -> None:
         IntegrationType.MCP_SERVER,
         IntegrationType.LLM_PROVIDER,
         IntegrationType.ANSIBLE_AUTOMATION_PLATFORM,
+        IntegrationType.OPENSHIFT,
     }
 
 

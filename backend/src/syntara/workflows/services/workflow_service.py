@@ -42,12 +42,21 @@ from syntara.eventstreams.adapters.subscribe_parameters import (
 )
 from syntara.eventstreams.audit.subscription_lifecycle import EventSubscriptionLifecycleEvent
 from syntara.eventstreams.services.subscription_service import EventSubscriptionService
+from syntara.execution_plane.deletion import delete_execution_plane_work_items
+from syntara.execution_plane.registry.repository import (
+    execution_plane_plugin_credential_recipe_ids,
+    get_execution_plane_plugin_by_node_type,
+)
+from syntara.integrations.lib.infrastructure_credentials import (
+    INFRASTRUCTURE_CREDENTIAL_MESSAGE,
+    find_infrastructure_credential_ids,
+)
 from syntara.integrations.models.integration import Integration, IntegrationType
 from syntara.integrations.models.integration_configuration import KafkaConfiguration
 from syntara.integrations.services.integration_service import IntegrationService
 from syntara.metrics.dependencies import get_metrics_recorder
 from syntara.metrics.types import ComponentLabel, MetricType
-from syntara.workflow_core.models import NodeType
+from syntara.workflow_core.models import TEMPLATE_PATTERN, NodeType
 from syntara.workflows.audit.workflow_lifecycle import WorkflowAction, WorkflowLifecycleEvent
 from syntara.workflows.audit.workflow_version import (
     WorkflowVersionCreatedEvent,
@@ -251,7 +260,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         if current_version:
             try:
                 stored_normalized = WorkflowDefinition.model_validate(current_version.workflow_definition).model_dump(
-                    exclude_defaults=True
+                    mode="json", exclude_defaults=True
                 )
             except Exception:  # noqa: BLE001
                 stored_normalized = current_version.workflow_definition
@@ -418,19 +427,27 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             )
 
     @staticmethod
-    def _extract_credential_ids(workflow_definition: dict[str, Any]) -> set[str]:
-        """Return the set of credential UUIDs referenced in workflow node parameters.
-
-        Extracts from:
-        - node.parameters.credential_id (HTTP request, AAP, etc.)
-        - node.parameters.integration_connections[].credential_id (Task Agent)
-        """
+    def _extract_trigger_credential_ids(workflow_definition: dict[str, Any]) -> set[str]:
+        """Return the set of credential UUIDs referenced by event-subscribe trigger parameters."""
         cred_ids: set[str] = set()
         for trigger in workflow_definition.get("triggers", []):
             if trigger.get("type") != NodeType.EVENT_SUBSCRIBE_TRIGGER:
                 continue
             if cred_id := trigger.get("parameters", {}).get("credential_id"):
                 cred_ids.add(cred_id)
+        return cred_ids
+
+    @staticmethod
+    def _extract_credential_ids(workflow_definition: dict[str, Any]) -> set[str]:
+        """Return the set of credential UUIDs referenced in workflow nodes and triggers.
+
+        Extracts from:
+        - trigger.parameters.credential_id (event-subscribe triggers)
+        - node.parameters.credential_id (HTTP request, AAP, etc.)
+        - node.parameters.integration_connections[].credential_id (Task Agent)
+        - node.parameters.credential_bindings[].credential_ref
+        """
+        cred_ids: set[str] = WorkflowService._extract_trigger_credential_ids(workflow_definition)
         for node in workflow_definition.get("nodes", []):
             params = node.get("parameters", {})
             if cred_id := params.get("credential_id"):
@@ -438,6 +455,16 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             for conn in params.get("integration_connections") or []:
                 if cred_id := conn.get("credential_id"):
                     cred_ids.add(cred_id)
+            for binding in params.get("credential_bindings") or []:
+                if not isinstance(binding, dict):
+                    logger.warning(
+                        "Invalid credential binding shape",
+                        node_id=node.get("id"),
+                        binding_type=type(binding).__name__,
+                    )
+                    continue
+                if cred_id := binding.get("credential_ref"):
+                    cred_ids.add(str(cred_id))
         return cred_ids
 
     async def validate_event_subscribe_access(self, parameters: dict[str, Any], project_id: UUID) -> None:
@@ -534,6 +561,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             if missing or wrong_project:
                 msg = "One or more credential references are invalid or belong to a different project."
                 raise SafeValueError(msg)
+
+            if await find_infrastructure_credential_ids(self.session, [row[0] for row in rows]):
+                raise SafeValueError(INFRASTRUCTURE_CREDENTIAL_MESSAGE)
 
             exemptions = (previous_credential_ids or set()) - changed_kafka_credentials(
                 workflow_definition, previous_definition
@@ -706,6 +736,33 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         else:
             visible_scope = read_scope
         return await IntegrationService.resolve_visible_integration_ids(self.session, visible_scope)
+
+    async def _validate_credential_binding_recipes(self, workflow_definition: dict[str, Any]) -> None:
+        """Reject concrete binding recipes that the node plugin cannot request."""
+        for node in workflow_definition.get("nodes", []):
+            bindings = (node.get("parameters") or {}).get("credential_bindings") or []
+            if not bindings:
+                continue
+            node_name = node.get("name") or node.get("id") or "unknown"
+            plugin = await get_execution_plane_plugin_by_node_type(self.session, node.get("type"))
+            if plugin is None:
+                msg = f"Node '{node_name}' has credential bindings but no registered Execution Plane plugin."
+                raise SafeValueError(msg)
+            try:
+                recipe_ids = await execution_plane_plugin_credential_recipe_ids(self.session, plugin)
+            except ValueError as error:
+                msg = f"Node '{node_name}' has an invalid Execution Plane plugin contract: {error}"
+                raise SafeValueError(msg) from error
+            for binding in bindings:
+                recipe_id = binding.get("credential_recipe_id") if isinstance(binding, dict) else None
+                if (
+                    isinstance(recipe_id, str)
+                    and recipe_id
+                    and recipe_id not in recipe_ids
+                    and not TEMPLATE_PATTERN.search(recipe_id)
+                ):
+                    msg = f"Node '{node_name}' binds unreachable credential recipe '{recipe_id}'."
+                    raise SafeValueError(msg)
 
     async def _check_credential_use_permission(
         self,
@@ -900,6 +957,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         await self._validate_credential_project_scope(
             workflow_definition, project_id, allow_incomplete_subscriptions=True, allow_incomplete_publish=True
         )
+        await self._validate_credential_binding_recipes(workflow_definition)
         await self._validate_no_secret_url_conflicts(workflow_definition)
         ref_findings = await validate_workflow_references(
             self.session, workflow_definition, project_id, is_import=is_import, allow_incomplete_subscriptions=True
@@ -1484,6 +1542,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                 allow_incomplete_publish=True,
                 previous_definition=previous_definition,
             )
+            await self._validate_credential_binding_recipes(workflow_definition)
             await self._validate_no_secret_url_conflicts(workflow_definition)
             ref_findings = await validate_workflow_references(
                 self.session, workflow_definition, workflow.project_id, allow_incomplete_subscriptions=True
@@ -1655,6 +1714,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             {binding[-1] for binding in kafka_bindings(previous_definition or {})},
             previous_definition=previous_definition,
         )
+        await self._validate_credential_binding_recipes(definition)
         await self._validate_no_secret_url_conflicts(definition)
         return await validate_workflow_references(self.session, definition, workflow.project_id)
 
@@ -2073,6 +2133,8 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         # retained evidence or recovery dependencies. RESTRICT remains the backstop.
         subscription_service = EventSubscriptionService(self.session, self.user)
         await subscription_service.assert_workflow_not_bound(workflow_id, workflow.name)
+
+        await delete_execution_plane_work_items(owner_field="workflow_id", owner_id=workflow_id)
 
         # Explicit cleanup retained so trigger deletion is logged individually
         # (delete_triggers_for_workflow logs each removal); DB CASCADE would also
