@@ -20,7 +20,7 @@ jobs:
       && github.event.comment.user.type != 'Bot'
       && contains(github.event.comment.body, '/run-e2e-ui-tests')
       && contains(fromJson('["OWNER","MEMBER"]'), github.event.comment.author_association)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Get PR metadata
         id: pr
