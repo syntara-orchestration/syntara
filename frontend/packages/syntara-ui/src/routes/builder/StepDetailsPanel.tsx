@@ -355,7 +355,7 @@ export function StepDetailsPanel(props: StepDetailsPanelProps) {
   const menuActions = useStepMenuActions({
     nodeId: nodeId ?? 'unknown',
     stepCategory: stepMenuCategory,
-    triggerIndex: isTriggerNode ? triggerIndex : undefined,
+    triggerIndex,
     disabled: getNodeDisabledState(node),
   })
   const panelMenuActions = buildPanelMenuActions(mode, node, menuActions, onClose)
