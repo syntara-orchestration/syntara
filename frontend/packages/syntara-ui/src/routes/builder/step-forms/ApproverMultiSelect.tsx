@@ -17,7 +17,7 @@ import {
   Tooltip,
 } from '@patternfly/react-core'
 import { RhUiCloseIcon, RhUiErrorIcon, RhUiWarningIcon } from '@patternfly/react-icons'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynSelect } from '../../../components/SynSelect'
@@ -42,25 +42,32 @@ function renderSelectedChip(
   issue: ResponderIssue | undefined,
   onClose: (event: React.MouseEvent) => void
 ) {
-  if (!issue) {
-    return (
-      <SynLabel key={chip.key} color="blue" onClose={onClose}>
-        {chip.label}
-      </SynLabel>
-    )
-  }
-
+  const removeButtonLabel = issue ? getResponderRemoveAriaLabel(chip.label) : `Close ${chip.label}`
   return (
-    <Tooltip key={chip.key} content={getResponderIssueTooltip(issue)} trigger="mouseenter focus">
-      <SynLabel
-        color="grey"
-        icon={<RhUiWarningIcon aria-hidden />}
-        onClose={onClose}
-        closeBtnAriaLabel={getResponderRemoveAriaLabel(chip.label)}
-      >
-        {chip.label} {getResponderIssueSuffix(issue)}
-      </SynLabel>
-    </Tooltip>
+    <SynLabel
+      key={chip.key}
+      color={issue ? 'grey' : 'blue'}
+      icon={issue ? <RhUiWarningIcon aria-hidden /> : undefined}
+      onClose={onClose}
+      closeBtn={
+        <Tooltip
+          content={issue ? getResponderIssueTooltip(issue) : ''}
+          trigger={issue ? 'mouseenter focus' : 'manual'}
+          isVisible={issue ? undefined : false}
+        >
+          <Button
+            type="button"
+            variant="plain"
+            hasNoPadding
+            onClick={onClose}
+            aria-label={removeButtonLabel}
+            icon={<RhUiCloseIcon />}
+          />
+        </Tooltip>
+      }
+    >
+      {issue ? `${chip.label} ${getResponderIssueSuffix(issue)}` : chip.label}
+    </SynLabel>
   )
 }
 
@@ -82,6 +89,18 @@ type ApproverMultiSelectProps<T extends SelectableItem> = Readonly<{
   statusHelperText?: string
 }>
 
+function StatusHelperText({ id, text }: Readonly<{ id: string; text: string }>) {
+  return (
+    <FormHelperText>
+      <HelperText>
+        <HelperTextItem id={id} role="status" aria-live="polite">
+          {text}
+        </HelperTextItem>
+      </HelperText>
+    </FormHelperText>
+  )
+}
+
 export function ApproverMultiSelect<T extends SelectableItem>({
   value,
   onChange,
@@ -102,6 +121,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
   const [isOpen, setIsOpen] = useState(false)
   const [filterValue, setFilterValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const statusHelperTextId = `${useId()}-status`
   const selectedValues = useMemo(() => value ?? [], [value])
 
   const handleSelect = useCallback(
@@ -188,6 +208,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
         <TextInputGroup isPlain isDisabled={isLoading}>
           <TextInputGroupMain
             value={filterValue}
+            inputProps={statusHelperText ? { 'aria-describedby': statusHelperTextId } : undefined}
             onChange={(_event, val) => {
               setFilterValue(val)
               if (!isOpen) setIsOpen(true)
@@ -242,6 +263,8 @@ export function ApproverMultiSelect<T extends SelectableItem>({
       selectedChips,
       handleRemoveSelection,
       getValueIssue,
+      statusHelperText,
+      statusHelperTextId,
     ]
   )
 
@@ -285,13 +308,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
           <HelperTextItem>{helperText}</HelperTextItem>
         </HelperText>
       </FormHelperText>
-      {statusHelperText && (
-        <FormHelperText>
-          <HelperText>
-            <HelperTextItem>{statusHelperText}</HelperTextItem>
-          </HelperText>
-        </FormHelperText>
-      )}
+      {statusHelperText && <StatusHelperText id={statusHelperTextId} text={statusHelperText} />}
     </>
   )
 }

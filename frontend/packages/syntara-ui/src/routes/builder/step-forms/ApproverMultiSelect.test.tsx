@@ -124,11 +124,44 @@ describe('ApproverMultiSelect', () => {
 
       const invalidChip = screen.getByText('Bob (removed)')
       expect(invalidChip).toBeInTheDocument()
-      await user.hover(invalidChip)
+      await user.hover(screen.getByRole('button', { name: 'Remove responder Bob' }))
       expect(await screen.findByText('This responder is no longer in the directory.')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Remove responder Bob' }))
       expect(onChange).toHaveBeenCalledWith([])
+    })
+
+    it('preserves focus on the remove button when responder status changes', () => {
+      const { rerender } = render(<ApproverMultiSelect<TestItem> {...defaultProps} value={['Bob']} />)
+      const removeButton = screen.getByRole('button', { name: 'Close Bob' })
+      removeButton.focus()
+
+      rerender(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          getValueIssue={(value) => (value === 'Bob' ? 'cannot-respond' : undefined)}
+        />
+      )
+
+      const updatedRemoveButton = screen.getByRole('button', { name: 'Remove responder Bob' })
+      expect(updatedRemoveButton).toBe(removeButton)
+      expect(updatedRemoveButton).toHaveFocus()
+    })
+
+    it('associates status summaries with the picker and announces them politely', () => {
+      render(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          statusHelperText="1 assigned user can no longer respond to this form."
+        />
+      )
+
+      const input = screen.getByRole('textbox')
+      const statusSummary = screen.getByRole('status')
+      expect(input).toHaveAttribute('aria-describedby', statusSummary.id)
+      expect(statusSummary).toHaveAttribute('aria-live', 'polite')
     })
 
     it('allows removing custom value chips', async () => {
@@ -184,7 +217,7 @@ describe('ApproverMultiSelect', () => {
           getValueIssue={(value) => (value === 'Bob' ? 'cannot-respond' : undefined)}
         />
       )
-      await user.hover(screen.getByText("Bob (can't respond)"))
+      await user.hover(screen.getByRole('button', { name: 'Remove responder Bob' }))
 
       const results = await axe(container)
       expect(results).toHaveNoViolations()
