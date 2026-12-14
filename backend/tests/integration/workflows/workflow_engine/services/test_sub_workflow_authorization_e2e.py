@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4, uuid5
 
 import pytest
-from syntara.workflow_runtime.engines.temporal.activities.script_activity import execute_script_activity
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import execute_bash_script_activity
 from temporalio.worker import Worker
 
 from syntara.workflow_runtime.engines.temporal.activities.manual_trigger import manual_trigger
@@ -78,9 +78,10 @@ class _StubEvaluator:
 
 def _child_def(trigger_id: str = "child_trigger") -> dict[str, Any]:
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
+        "name": "child",
         "triggers": [{"id": trigger_id, "type": "subworkflow_trigger", "parameters": {}}],
-        "nodes": [{"id": "child_script", "type": "script", "parameters": {"language": "bash", "code": "echo ok"}}],
+        "nodes": [{"id": "child_script", "type": "script_bash", "parameters": {"code": "echo ok"}}],
         "edges": [{"from": trigger_id, "to": "child_script"}],
     }
 
@@ -97,7 +98,7 @@ async def _create_published_child(session: AsyncSession, *, created_by: UUID, pr
             id=version_id,
             workflow_id=workflow_id,
             version=1,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_child_def(),
             created_by=created_by,
         )
@@ -125,6 +126,7 @@ def _parent_def(child_wf_id: UUID, *, continue_on_failure: bool | None = None) -
         node["settings"] = {"continue_on_failure": continue_on_failure}
     return {
         "schema_version": "2.0.0",
+        "name": "parent",
         "triggers": [{"id": "trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [node],
         "edges": [{"from": "trigger", "to": _NODE_ID}],
@@ -185,7 +187,7 @@ async def _run_parent(
     activities: list[Callable[..., Any]] = [
         manual_trigger,
         subworkflow_trigger,
-        execute_script_activity,
+        execute_bash_script_activity,
         fetch_workflow_runtime_settings,
         setup.run,
     ]
@@ -304,7 +306,7 @@ async def test_parent_reference_to_removed_trigger_fails_without_child_execution
             id=new_version_id,
             workflow_id=child_wf_id,
             version=2,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_child_def("retained_trigger"),
             created_by=test_user.id,
         )
