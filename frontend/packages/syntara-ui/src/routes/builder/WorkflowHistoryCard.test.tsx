@@ -479,6 +479,12 @@ describe('ExecutionHistoryRow', () => {
     expect(screen.getByText('Waiting for input')).toBeInTheDocument()
   })
 
+  it('hides the status label when a paused run is waiting on input', () => {
+    renderRow({ ...baseExecution, status: 'paused', input_pending: true })
+    expect(screen.queryByTestId('status-label')).not.toBeInTheDocument()
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
+  })
+
   it('does not render input pending badge when input_pending is false', () => {
     const execution: Execution = { ...baseExecution, input_pending: false }
     renderRow(execution)

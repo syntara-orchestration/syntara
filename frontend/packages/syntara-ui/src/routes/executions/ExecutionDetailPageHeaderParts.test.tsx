@@ -642,6 +642,17 @@ describe('ExecutionDetailPageHeaderParts', () => {
     expect(screen.getByText('Waiting for input')).toBeInTheDocument()
   })
 
+  it('shows only the waiting for input badge when a paused run is waiting on input', () => {
+    render(<ExecutionDetailTitleRowAddons execution={{ status: 'paused', input_pending: true } as never} />)
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
+    expect(screen.queryByText('Paused')).not.toBeInTheDocument()
+  })
+
+  it('shows Paused when a paused run is not waiting on input', () => {
+    render(<ExecutionDetailTitleRowAddons execution={{ status: 'paused', input_pending: false } as never} />)
+    expect(screen.getByText('Paused')).toBeInTheDocument()
+  })
+
   it('links the retried-from label to the source execution', () => {
     const execution = {
       status: 'running' as const,

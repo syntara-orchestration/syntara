@@ -8,7 +8,7 @@
  * - Panel and run history card are mutually exclusive
  * - Viewer role cannot approve or reject (permission gating)
  * - UI-28: Self-contained — create workflow with approval node, run, verify execution shows
- *   "Paused" status and "Waiting for approval" activity indicator
+ *   "Waiting for input" (not "Paused") and the "Waiting for input" activity indicator
  * - UI-30: Self-contained — reject a pending approval and verify execution terminates
  */
 import { test, expect, toAppUrl } from '../fixtures'
@@ -187,7 +187,7 @@ test.describe('Approval Side Panel', () => {
   })
 
   test.describe('self-contained', () => {
-    test('UI-28: execution shows Paused status and Waiting for approval indicator', async ({ app }) => {
+    test('UI-28: execution shows Waiting for input instead of Paused', async ({ app }) => {
       test.slow()
       const localApprovalName = buildUniqueName('review-gate')
       const localWorkflowName = buildUniqueName('e2e-approval-panel')
@@ -233,13 +233,12 @@ test.describe('Approval Side Panel', () => {
 
         await app.goto(toAppUrl(`/executions/${localExecutionId}`))
         await expect(app.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 })
-        await expect(app.getByTestId('execution-status-badge').getByText(/^(Paused|Running)$/)).toBeVisible({
-          timeout: 30_000,
-        })
         await expect(app.getByTestId('input-pending-badge').getByText('Waiting for input')).toBeVisible({
           timeout: 30_000,
         })
-        await expect(app.getByRole('img', { name: 'Waiting for approval' })).toBeVisible({ timeout: 30_000 })
+        // The badge replaces the redundant "Paused" status label in the header
+        await expect(app.getByTestId('page-header').getByText('Paused', { exact: true })).toHaveCount(0)
+        await expect(app.getByRole('img', { name: 'Waiting for input' })).toBeVisible({ timeout: 30_000 })
         await expect(app.getByRole('button', { name: 'Review approval' })).toBeVisible({ timeout: 30_000 })
       } finally {
         await deleteWorkflowViaApi(app, localWorkflowId)

@@ -27,6 +27,7 @@ import {
 import panelStyles from './ExecutionDetailsPanel.module.css'
 import styles from './ExecutionDetailsPanelHeader.module.css'
 import { StatusLabel } from './ExecutionStatus'
+import { isStatusLabelRedundant } from './executionStatusConstants'
 
 export type ViewMode = 'overview' | 'details'
 
@@ -138,9 +139,11 @@ function HeaderMetadata({
           {execution.status && (
             <FlexItem>
               <Flex gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsCenter' }}>
-                <FlexItem>
-                  <StatusLabel status={execution.status} />
-                </FlexItem>
+                {!isStatusLabelRedundant(execution.status, execution.input_pending) && (
+                  <FlexItem>
+                    <StatusLabel status={execution.status} />
+                  </FlexItem>
+                )}
                 {execution.input_pending && (
                   <FlexItem>
                     <InputPendingBadge inputPending={execution.input_pending} />

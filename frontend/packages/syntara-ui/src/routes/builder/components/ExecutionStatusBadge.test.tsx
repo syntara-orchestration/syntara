@@ -88,7 +88,7 @@ describe('ExecutionStatusBadge', () => {
   it('renders waiting status with warning border for approval nodes', () => {
     render(<ExecutionStatusBadge status="waiting" />)
 
-    const badge = screen.getByLabelText('Waiting for approval')
+    const badge = screen.getByLabelText('Waiting for input')
     const style = badge.getAttribute('style') ?? ''
     expect(style).toContain('border-color: var(--pf-t--global--color--status--warning--default)')
     expect(style).toContain('border-style: solid')

@@ -1,7 +1,6 @@
 import { Content, ContentVariants, Flex, FlexItem, Truncate } from '@patternfly/react-core'
 import { RhUiBanIcon, RhUiRedoIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Tr } from '@patternfly/react-table'
-import { ExecutionStatusEnum } from '@syntara/contracts'
 import type { ExecutionsAPI } from '@syntara/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -21,6 +20,7 @@ import { useCanI } from '../../hooks/useCanI'
 import { detachPromise } from '../../utils/detachPromise'
 import type { ProjectRead } from '../access/types'
 import { StatusLabel } from '../builder/ExecutionStatus'
+import { isStatusLabelRedundant } from '../builder/executionStatusConstants'
 import { useExecutionWebSocket } from '../workflows/hooks/useExecutionWebSocket'
 
 import { isExecutionCancellable } from './executionCancellable'
@@ -158,8 +158,7 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
   const retryable = isExecutionRetryable(execution.status, execution.mode)
   const cancellable = isExecutionCancellable(execution.status)
   const hasActions = retryable || cancellable
-  // The "Waiting for input" badge already explains a paused run, so skip the redundant "Paused" label
-  const hideStatusLabel = execution.status === ExecutionStatusEnum.PAUSED && execution.input_pending
+  const hideStatusLabel = isStatusLabelRedundant(execution.status, execution.input_pending)
 
   return (
     <Tr>

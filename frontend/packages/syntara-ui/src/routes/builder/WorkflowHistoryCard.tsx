@@ -48,6 +48,7 @@ import { useRetryExecution } from '../executions/useRetryExecution'
 import type { ExecutionMetadata } from '../workflows/stores/useExecutionStore'
 
 import { StatusLabel } from './ExecutionStatus'
+import { isStatusLabelRedundant } from './executionStatusConstants'
 import { formatHistoryDateTime, getDateGroupLabel } from './historyDateUtils'
 import { HistoryListItemLink } from './HistoryListItemLink'
 import { executionDetailHref, getClearFiltersHandler, workflowVersionHref } from './hooks/historyRowModel'
@@ -195,7 +196,9 @@ export function ExecutionHistoryRow({ execution, onSelect, isSelected }: Executi
           )}
         </Stack>
         <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }} flexWrap={{ default: 'wrap' }}>
-          {execution.status && <StatusLabel status={execution.status} />}
+          {execution.status && !isStatusLabelRedundant(execution.status, execution.input_pending) && (
+            <StatusLabel status={execution.status} />
+          )}
           <InputPendingBadge inputPending={execution.input_pending} />
           {isTestRun && <SynLabel color="purple">Test run</SynLabel>}
         </Flex>

@@ -1,9 +1,17 @@
-import { ActivityTypeEnum, type ExecutionsAPI } from '@syntara/contracts'
+import { ActivityTypeEnum, ExecutionStatusEnum, type ExecutionsAPI } from '@syntara/contracts'
 
 import { capitalize } from '../../utils/capitalize'
 import type { ActivityStatus } from '../workflows/execution/types'
 
 type ExecutionStatus = ExecutionsAPI.components['schemas']['ExecutionStatus']
+
+/**
+ * A paused run that is waiting on an approval or form already shows the "Waiting for input"
+ * badge, so views skip the redundant "Paused" status label.
+ */
+export function isStatusLabelRedundant(status: ExecutionStatus | null | undefined, inputPending?: boolean): boolean {
+  return status === ExecutionStatusEnum.PAUSED && Boolean(inputPending)
+}
 
 export const executionStatusDisplayLabels: Record<ExecutionStatus, string> = {
   pending: 'Pending',
@@ -28,7 +36,7 @@ const statusColors: Record<ExecutionStatus, string> = {
 export const activityStatusDisplayLabels: Record<ActivityStatus, string> = {
   pending: 'Pending',
   running: 'Running',
-  waiting: 'Waiting for approval',
+  waiting: 'Waiting for input',
   completed: 'Successful',
   failed: 'Failed',
   retrying: 'Retrying',
@@ -38,13 +46,9 @@ export const activityStatusDisplayLabels: Record<ActivityStatus, string> = {
 
 /** User-visible activity status text (badges, list row aria-labels). */
 export function getActivityStatusDisplayLabel(status: ActivityStatus, nodeType?: string): string {
-  if (status === 'waiting') {
-    if (nodeType === ActivityTypeEnum.FORM_PROMPT) {
-      return 'Waiting for input'
-    }
-    if (nodeType === ActivityTypeEnum.WAIT) {
-      return 'Running'
-    }
+  // Wait steps sit in "waiting" while their timer runs; show them as running
+  if (status === 'waiting' && nodeType === ActivityTypeEnum.WAIT) {
+    return 'Running'
   }
   return activityStatusDisplayLabels[status] ?? capitalize(status)
 }

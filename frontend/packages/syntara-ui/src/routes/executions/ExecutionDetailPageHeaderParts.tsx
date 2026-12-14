@@ -7,6 +7,7 @@ import { SynLabel } from '../../components/labels/SynLabel'
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import { StatusLabel } from '../builder/ExecutionStatus'
+import { isStatusLabelRedundant } from '../builder/executionStatusConstants'
 import { RunHistoryToggleButton } from '../builder/RunHistoryToggleButton'
 
 import { ApprovalActionButtons } from './ApprovalActionButtons'
@@ -45,7 +46,7 @@ export function ExecutionDetailTitleRowAddons({ execution }: Readonly<{ executio
   }
   return (
     <>
-      {execution.status ? (
+      {execution.status && !isStatusLabelRedundant(execution.status, execution.input_pending) ? (
         <FlexItem data-testid="execution-status-badge">
           <StatusLabel status={execution.status} />
         </FlexItem>
