@@ -5,11 +5,11 @@ name: CI Frontend
 
 on:
   pull_request:
-    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*']
+    branches: [devel, early-access, 'feature/*', 'feature/**/*', 'feat/*', 'feat/**/*', 'fix/week-of-*']
   merge_group:
     branches: [devel, early-access]
   push:
-    branches: [devel, early-access]
+    branches: [devel, early-access, 'fix/week-of-*']
   schedule:
     # Daily E2E run with Currents reporting at 2 AM UTC
     - cron: '0 2 * * *'

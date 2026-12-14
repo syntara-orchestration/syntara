@@ -9,7 +9,12 @@ from collections.abc import Callable
 from typing import NamedTuple
 from uuid import UUID
 
-from syntara.agent_orchestrator.exceptions import AgentTimeoutError, ToolDiscoveryError, ToolSelectionUnavailableError
+from syntara.agent_orchestrator.exceptions import (
+    AgentTimeoutError,
+    StructuredOutputValidationError,
+    ToolDiscoveryError,
+    ToolSelectionUnavailableError,
+)
 from syntara.core.models.error import ErrorData
 
 # Base URI for error types
@@ -86,6 +91,21 @@ def _classify_by_exception_type(exception: Exception, instance: str | None) -> E
             ),
             code="TOOL_DISCOVERY_FAILED",
             retryable=False,
+            instance=instance,
+        )
+
+    if isinstance(exception, StructuredOutputValidationError):
+        return ErrorData(
+            type=f"{ERROR_TYPE_BASE_URI}/structured-output-validation-error",
+            title="Structured Output Validation Failed",
+            detail=(
+                "The AI model returned a response that did not match the response schema. "
+                "Try re-running the step or adjusting the schema or prompt."
+            ),
+            code="STRUCTURED_OUTPUT_VALIDATION_FAILED",
+            # Gateways return the structured result as a tool call only
+            # intermittently, so a re-run often parses cleanly.
+            retryable=True,
             instance=instance,
         )
 

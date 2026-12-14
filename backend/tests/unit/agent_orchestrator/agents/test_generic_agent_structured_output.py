@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langgraph.graph import END
+
+from syntara.agent_orchestrator.services.orchestration_service import OrchestrationService
 from syntara.audit.emitter import AuditActorContext
 
 if TYPE_CHECKING:
@@ -15,10 +19,11 @@ if TYPE_CHECKING:
 from uuid import uuid4
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
+from syntara.agent_orchestrator.exceptions import AgentOrchestratorError
 from syntara.agent_orchestrator.models.agent_state import AgentState
 
 
@@ -99,7 +104,7 @@ class TestGenericAgentStructuredOutputNoTools:
 
         assert result_state["result"] is not None
         assert result_state["result"]["content"] == parsed_output
-        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "native"
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "json_mode"
         mock_llm.with_structured_output.assert_called_with(server_info_schema, method="json_mode", include_raw=True)
 
     @pytest.mark.asyncio
@@ -212,6 +217,170 @@ class TestGenericAgentStructuredOutputNoTools:
             },
         ]
 
+    @pytest.mark.asyncio
+    async def test_execute_structured_uses_tool_call_arguments_when_parsed_content_is_empty(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """A tool-call response can carry the structured output for a toolless agent."""
+        sample_state["response_schema"] = server_info_schema
+
+        tool_call_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        raw_message = AIMessage(
+            content="{}",
+            tool_calls=[{"id": "structured-output", "name": "json_schema", "args": tool_call_output}],
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == tool_call_output
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "tool_call_args"
+        # The stored message must not keep the gateway's tool calls: routing
+        # sends any such message to the ToolNode, which has no matching tool
+        # for a toolless agent and would re-enter the agent in a dispatch loop.
+        final_messages = result_state["messages"]
+        assert len(final_messages) == 1
+        final_message = final_messages[0]
+        assert isinstance(final_message, AIMessage)
+        assert not final_message.tool_calls
+        assert isinstance(final_message.content, str)
+        assert json.loads(final_message.content) == tool_call_output
+
+    @pytest.mark.asyncio
+    async def test_execute_structured_recovered_state_routes_to_end(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """The graph's routing predicate sends the recovered state to END, not TOOLS.
+
+        Regression test for the tool-dispatch loop: the toolless structured
+        path used to store the gateway's tool-call message, and
+        ``_should_call_tools`` routed it to the ToolNode, re-entering the agent
+        with no matching tool registered.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        tool_call_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        raw_message = AIMessage(
+            content="{}",
+            tool_calls=[{"id": "structured-output", "name": "json_schema", "args": tool_call_output}],
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        service = OrchestrationService(llm=MagicMock(spec=ChatOpenAI), context_manager_planner=MagicMock())
+        assert service._should_call_tools(result_state) == END
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_execute_structured_rejects_invalid_tool_call_arguments(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """A schema-empty tool-call response must fail instead of completing."""
+        sample_state["response_schema"] = server_info_schema
+
+        raw_message = AIMessage(
+            content="{}",
+            tool_calls=[{"id": "structured-output", "name": "json_schema", "args": {}}],
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            with pytest.raises(AgentOrchestratorError, match="Structured output did not match the response schema"):
+                await agent.execute_as_node(sample_state)
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_execute_structured_rejects_empty_parsed_content_without_tool_calls(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """A schema-violating parse without any tool call must also fail the step.
+
+        Covers gateways that return an empty object as message content directly,
+        with no structured-output tool call to recover arguments from.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        raw_message = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(return_value={"raw": raw_message, "parsed": {}, "parsing_error": None})
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            with pytest.raises(AgentOrchestratorError, match="Structured output did not match the response schema"):
+                await agent.execute_as_node(sample_state)
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_execute_structured_recovers_on_retry_after_validation_failure(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """A schema-violating parse is retried — the gateway quirk is intermittent."""
+        sample_state["response_schema"] = server_info_schema
+
+        valid_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        invalid_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+        )
+        valid_raw = AIMessage(
+            content='{"hostname":"server-01"}',
+            usage_metadata={"input_tokens": 90, "output_tokens": 30, "total_tokens": 120},
+        )
+        responses = [
+            {"raw": invalid_raw, "parsed": {}, "parsing_error": None},
+            {"raw": valid_raw, "parsed": valid_output, "parsing_error": None},
+        ]
+        mock_structured_llm = MagicMock()
+        mock_structured_llm.ainvoke = AsyncMock(side_effect=responses)
+        mock_llm.with_structured_output.return_value = mock_structured_llm
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == valid_output
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "json_mode"
+        assert mock_structured_llm.ainvoke.await_count == 2
+        # Both attempts billed the provider — one token entry per attempt.
+        assert result_state["llm_token_usage_log"] == [
+            {
+                "input_tokens": 80,
+                "output_tokens": 20,
+                "usage_details": {"input_tokens": 80, "output_tokens": 20, "total_tokens": 100},
+            },
+            {
+                "input_tokens": 90,
+                "output_tokens": 30,
+                "usage_details": {"input_tokens": 90, "output_tokens": 30, "total_tokens": 120},
+            },
+        ]
+
 
 class TestStructuredOutputSystemPrompt:
     """Test that structured output uses the configurable system prompt."""
@@ -299,7 +468,7 @@ class TestGenericAgentStructuredOutputWithTools:
 
         assert result_state["result"] is not None
         assert result_state["result"]["content"] == extracted_output
-        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "native"
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "json_mode"
         # Case A: tools present → standard tool-loop path (bind_tools), then extraction.
         mock_llm.bind_tools.assert_called()
         # Standard tool-loop call (100+50) + extraction call (40+15)
@@ -394,6 +563,441 @@ class TestGenericAgentStructuredOutputWithTools:
             },
         ]
 
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_extraction_rejects_empty_parsed_content(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """A schema-violating extraction parse must fail the step, not complete empty.
+
+        The tool-loop answer holds plain prose (no recoverable JSON), and the
+        extraction response parses to an empty object without any tool call.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        standard_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        extraction_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            return_value={"raw": extraction_raw, "parsed": {}, "parsing_error": None}
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            with pytest.raises(AgentOrchestratorError, match="Structured output did not match the response schema"):
+                await agent.execute_as_node(sample_state)
+
+    @pytest.mark.asyncio
+    async def test_extraction_recovers_tool_call_arguments(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """The structured result arriving as a tool call is recovered after the tool loop."""
+        sample_state["response_schema"] = server_info_schema
+
+        standard_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        tool_call_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        extraction_raw = AIMessage(
+            content="{}",
+            tool_calls=[{"id": "structured-output", "name": "json_schema", "args": tool_call_output}],
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            return_value={"raw": extraction_raw, "parsed": {}, "parsing_error": None}
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == tool_call_output
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "tool_call_args"
+
+    @pytest.mark.asyncio
+    async def test_extraction_recovers_json_payload_from_answer_text(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """The tool-loop answer's JSON payload is recovered when extraction returns empty.
+
+        The model writes the answer as text and the gateway mangles the extraction
+        call into an empty object, so the text is parsed as a last resort.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        answer_payload = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        standard_message = AIMessage(
+            content=f"{json.dumps(answer_payload)}{{}}",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        extraction_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            return_value={"raw": extraction_raw, "parsed": {}, "parsing_error": None}
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == answer_payload
+        assert result_state["result"]["structured_output_metadata"]["fallback_strategy_used"] == "text_parse"
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_extraction_retry_preserves_billed_tokens_from_failed_attempts(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """Every billed call — including failed retry attempts — lands in the token log.
+
+        The tool loop and the extraction call are both billed on the failing
+        attempt; the successful retry must report all four entries.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        standard_first = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        standard_second = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 110, "output_tokens": 60, "total_tokens": 170},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(side_effect=[standard_first, standard_second])
+
+        valid_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        extraction_invalid_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        extraction_valid_raw = AIMessage(
+            content='{"hostname":"server-01"}',
+            usage_metadata={"input_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            side_effect=[
+                {"raw": extraction_invalid_raw, "parsed": {}, "parsing_error": None},
+                {"raw": extraction_valid_raw, "parsed": valid_output, "parsing_error": None},
+            ]
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == valid_output
+        # One entry per billed call: tool-loop + extraction on the failed
+        # attempt, then tool-loop + extraction on the successful retry.
+        assert result_state["llm_token_usage_log"] == [
+            {
+                "input_tokens": 100,
+                "output_tokens": 50,
+                "usage_details": {"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+            },
+            {
+                "input_tokens": 40,
+                "output_tokens": 15,
+                "usage_details": {"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+            },
+            {
+                "input_tokens": 110,
+                "output_tokens": 60,
+                "usage_details": {"input_tokens": 110, "output_tokens": 60, "total_tokens": 170},
+            },
+            {
+                "input_tokens": 50,
+                "output_tokens": 20,
+                "usage_details": {"input_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+            },
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_extraction_retry_replays_node_entry_messages(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """A retry replays the node-entry conversation, not the failed attempt's final message.
+
+        The tool loop replaces state["messages"] with its final AIMessage before
+        the extraction failure raises; replaying that stale message makes the
+        retry answer against its own prior answer (and drops the mid-loop tool
+        history on re-entries) instead of the original request.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        attempt_one_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        attempt_two_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 110, "output_tokens": 60, "total_tokens": 170},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(side_effect=[attempt_one_message, attempt_two_message])
+
+        valid_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        extraction_invalid_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        extraction_valid_raw = AIMessage(
+            content='{"hostname":"server-01"}',
+            usage_metadata={"input_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            side_effect=[
+                {"raw": extraction_invalid_raw, "parsed": {}, "parsing_error": None},
+                {"raw": extraction_valid_raw, "parsed": valid_output, "parsing_error": None},
+            ]
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == valid_output
+
+        # The retry's request must be rebuilt from the node-entry conversation:
+        # system + human prompt only, without the failed attempt's AIMessage.
+        second_call_messages = mock_llm.bind_tools.return_value.ainvoke.call_args_list[1].args[0]
+        assert not any(isinstance(message, AIMessage) for message in second_call_messages)
+        assert len(second_call_messages) == 2
+
+    @pytest.mark.asyncio
+    async def test_extraction_skipped_on_intermediate_tool_round(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """Extraction must not run while the model is still calling tools.
+
+        Intermediate tool-loop rounds carry preamble text plus tool calls and
+        route to the ToolNode; extracting there would parse the preamble against
+        the schema, fail validation for schemas with required fields, and bill
+        a useless extraction call per round.
+        """
+        sample_state["response_schema"] = server_info_schema
+
+        standard_message = AIMessage(
+            content="Let me look up the server details.",
+            tool_calls=[{"id": "call-1", "name": "test_tool", "args": {"query": "server-01"}}],
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock()
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        mock_extraction_llm.ainvoke.assert_not_called()
+        # The tool-call message is preserved so the graph routes to the ToolNode.
+        assert result_state["messages"][-1] is standard_message
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("fast_retry_settings")
+    async def test_extraction_retry_preserves_mid_loop_tool_history(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """A retry on a re-entered node replays the full tool-loop conversation.
+
+        The node-entry conversation of a graph re-entry carries the tool-call
+        history (AIMessage with tool_calls followed by its ToolMessage); the
+        restore must preserve it so the retry replays a request the provider
+        accepts, instead of the failed attempt's final answer message.
+        """
+        sample_state["response_schema"] = server_info_schema
+        tool_call_message = AIMessage(
+            content="",
+            tool_calls=[{"id": "call-0", "name": "test_tool", "args": {"query": "server-01"}}],
+        )
+        tool_result_message = ToolMessage(content="tool result", tool_call_id="call-0")
+        sample_state["messages"] = [
+            HumanMessage(content="Extract server information"),
+            tool_call_message,
+            tool_result_message,
+        ]
+
+        attempt_one_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        attempt_two_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 110, "output_tokens": 60, "total_tokens": 170},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(side_effect=[attempt_one_message, attempt_two_message])
+
+        valid_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        extraction_invalid_raw = AIMessage(
+            content="{}",
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        extraction_valid_raw = AIMessage(
+            content='{"hostname":"server-01"}',
+            usage_metadata={"input_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            side_effect=[
+                {"raw": extraction_invalid_raw, "parsed": {}, "parsing_error": None},
+                {"raw": extraction_valid_raw, "parsed": valid_output, "parsing_error": None},
+            ]
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        assert result_state["result"] is not None
+        assert result_state["result"]["content"] == valid_output
+
+        # The retry's request replays the node-entry tool-loop conversation:
+        # system, human prompt, the tool call, and its result — without the
+        # failed attempt's final AIMessage.
+        second_call_messages = mock_llm.bind_tools.return_value.ainvoke.call_args_list[1].args[0]
+        assert len(second_call_messages) == 4
+        assert isinstance(second_call_messages[2], AIMessage)
+        assert second_call_messages[2] is tool_call_message
+        assert isinstance(second_call_messages[3], ToolMessage)
+        assert second_call_messages[3] is tool_result_message
+        assert attempt_one_message not in second_call_messages
+
+    @pytest.mark.asyncio
+    async def test_node_token_log_returns_delta_not_channel_value(
+        self, mock_llm: MagicMock, sample_state: AgentState, server_info_schema: dict[str, Any]
+    ) -> None:
+        """The returned token log is a delta: the state graph merges it with operator.add.
+
+        Calling execute_as_node directly bypasses the graph's reducer, so token
+        tests cannot catch an append-versus-overwrite regression that would
+        double-count entries on tool-loop re-entries. The returned log must
+        contain only entries billed during this node execution; the channel
+        value from earlier executions is merged in by the reducer.
+        """
+        sample_state["response_schema"] = server_info_schema
+        # Channel value from a hypothetical earlier node execution.
+        incoming_entry = {
+            "input_tokens": 70,
+            "output_tokens": 10,
+            "usage_details": {"input_tokens": 70, "output_tokens": 10, "total_tokens": 80},
+        }
+        sample_state["llm_token_usage_log"] = [dict(incoming_entry)]
+
+        standard_message = AIMessage(
+            content="The server hostname is server-01 and IP is 192.168.1.10",
+            response_metadata={"model": "gpt-4"},
+            usage_metadata={"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+        )
+        mock_llm.bind_tools.return_value.ainvoke = AsyncMock(return_value=standard_message)
+
+        valid_output = {"hostname": "server-01", "ip": "192.168.1.10", "status": "active"}
+        extraction_raw = AIMessage(
+            content='{"hostname":"server-01"}',
+            usage_metadata={"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+        )
+        mock_extraction_llm = MagicMock()
+        mock_extraction_llm.ainvoke = AsyncMock(
+            return_value={"raw": extraction_raw, "parsed": valid_output, "parsing_error": None}
+        )
+        mock_llm.with_structured_output.return_value = mock_extraction_llm
+
+        mock_tool = MagicMock()
+        mock_tool.name = "test_tool"
+
+        agent = GenericAgent(llm=mock_llm, available_tools=[mock_tool])
+        with patch("syntara.agent_orchestrator.agents.generic_agent.record_llm_call") as mock_record:
+            mock_record.side_effect = _make_record_side_effect()
+            result_state = await agent.execute_as_node(sample_state)
+
+        # The node returns only its own delta — the incoming entry must not be
+        # repeated, or the operator.add merge would double-count it.
+        assert result_state["llm_token_usage_log"] == [
+            {
+                "input_tokens": 100,
+                "output_tokens": 50,
+                "usage_details": {"input_tokens": 100, "output_tokens": 50, "total_tokens": 150},
+            },
+            {
+                "input_tokens": 40,
+                "output_tokens": 15,
+                "usage_details": {"input_tokens": 40, "output_tokens": 15, "total_tokens": 55},
+            },
+        ]
+
+        # Simulate the state graph's operator.add merge: each billed call is
+        # counted exactly once across the whole invocation.
+        merged_log = [incoming_entry, *result_state["llm_token_usage_log"]]
+        assert len(merged_log) == 3
+
 
 class TestGenericAgentTokenTracking:
     """Test token usage tracking with structured output."""
@@ -426,7 +1030,7 @@ class TestGenericAgentTokenTracking:
         result = result_state["result"]
         assert result is not None
         assert result["content"] == parsed_output
-        assert result["structured_output_metadata"]["fallback_strategy_used"] == "native"
+        assert result["structured_output_metadata"]["fallback_strategy_used"] == "json_mode"
         assert result_state["llm_token_usage_log"] == [
             {
                 "input_tokens": 120,
@@ -447,3 +1051,41 @@ class TestGenericAgentTokenTracking:
         parsed, raw_out = GenericAgent._unpack_structured_response({"hostname": "x"})
         assert parsed == {"hostname": "x"}
         assert raw_out is None
+
+
+class TestJsonPayloadExtractionHelpers:
+    """Test recovery of JSON payloads embedded in answer text."""
+
+    def test_json_object_substrings_bare_object(self) -> None:
+        assert GenericAgent._json_object_substrings('{"a": 1}') == ['{"a": 1}']
+
+    def test_json_object_substrings_prose_wrapped(self) -> None:
+        text = 'Here is the answer: {"a": {"b": 2}} — enjoy'
+        assert GenericAgent._json_object_substrings(text) == ['{"a": {"b": 2}}']
+
+    def test_json_object_substrings_trailing_empty_object(self) -> None:
+        # Gateways that force structured output into a tool call can leave a
+        # stray empty object after the model's answer.
+        assert GenericAgent._json_object_substrings('{"a": 1}{}') == ['{"a": 1}', "{}"]
+
+    def test_json_object_substrings_braces_inside_strings(self) -> None:
+        assert GenericAgent._json_object_substrings('{"a": "} not a brace"}') == ['{"a": "} not a brace"}']
+
+    def test_json_object_substrings_no_objects(self) -> None:
+        assert GenericAgent._json_object_substrings("plain text, no braces") == []
+        assert GenericAgent._json_object_substrings("") == []
+
+    def test_json_payload_matching_schema_recovers_first_valid(self) -> None:
+        schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
+        assert GenericAgent._json_payload_matching_schema('{"a": "x"}{}', schema) == {"a": "x"}
+
+    def test_json_payload_matching_schema_skips_invalid_candidates(self) -> None:
+        schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
+        # The first object misses the required field; the second satisfies it.
+        text = '{"b": 1} {"a": "x"}'
+        assert GenericAgent._json_payload_matching_schema(text, schema) == {"a": "x"}
+
+    def test_json_payload_matching_schema_returns_none_when_nothing_matches(self) -> None:
+        schema: dict[str, Any] = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
+        assert GenericAgent._json_payload_matching_schema("no json here", schema) is None
+        assert GenericAgent._json_payload_matching_schema('{"b": 1}', schema) is None
