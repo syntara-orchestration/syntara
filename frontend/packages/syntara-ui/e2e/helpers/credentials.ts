@@ -10,6 +10,7 @@ import {
   listCredentialsByName,
 } from '../utils/api'
 
+import { pickFromPortaledMenu } from './portaled-menu'
 import { buildUniqueName, selectFirstProject } from './workflows'
 
 /** PatternFly SelectOption descriptions are included in the option accessible name. */
@@ -25,13 +26,39 @@ export function credentialTypeOptionName(typeName: string): RegExp {
  * clicking the toggle button to open the menu, then clicking the desired
  * option. The menu is portaled to the document body (PatternFly default),
  * so options are queried from the page rather than the modal container.
+ *
+ * Two races have produced hard failures in CI, both worked around here:
+ *
+ * 1. `/credential_types` may still be in flight when the caller opens the
+ *    modal. Clicking the toggle then opens a menu whose list is empty or
+ *    remounts when the data lands, concurrently selecting `types[0]` and
+ *    re-rendering the open form.
+ * 2. A modal re-render while the menu is open can corrupt the portaled
+ *    menu's accessibility state (https://github.com/patternfly/patternfly-react/issues/12751): the
+ *    menu stays painted but role+name lookups never resolve again, so an
+ *    unbounded click starves the whole test budget.
+ *
+ * The helper therefore gates on the type list being loaded before opening,
+ * and makes the open→pick sequence bounded and retriable: a raced attempt
+ * is closed and reopened instead of starved. A fresh open rebuilds a
+ * healthy menu.
  */
+const CREDENTIAL_TYPE_PICK_TIMEOUT_MS = 10_000
+
 export async function selectCredentialType(container: Locator, typeName: string): Promise<void> {
   const page = container.page()
-  await container.getByRole('button', { name: 'Credential type', exact: true }).click()
-  const option = page.getByRole('option', { name: credentialTypeOptionName(typeName) })
-  await option.waitFor({ state: 'visible', timeout: 10_000 })
-  await option.click()
+  const typeToggle = container.getByRole('button', { name: 'Credential type', exact: true })
+
+  // Race 1 gate: interactive and loaded before the menu is opened.
+  await expect(typeToggle).toBeVisible()
+  await expect(typeToggle).toBeEnabled({ timeout: 15_000 })
+  await expect(typeToggle).not.toContainText('Loading types', { timeout: 15_000 })
+
+  await pickFromPortaledMenu(page, typeToggle, (menuPage) =>
+    menuPage
+      .getByRole('option', { name: credentialTypeOptionName(typeName) })
+      .click({ timeout: CREDENTIAL_TYPE_PICK_TIMEOUT_MS })
+  )
 }
 
 /** Secret fields use `aria-label` on the input (password role is not always `textbox`). */
@@ -73,8 +100,9 @@ export async function ensureInlineCredentialProjectSelected(modal: Locator, page
   await expect(projectToggle).not.toContainText('Loading projects', { timeout: 20_000 })
 
   if (projectName) {
-    await projectToggle.click()
-    await page.getByRole('option', { name: projectName, exact: true }).click()
+    await pickFromPortaledMenu(page, projectToggle, (menuPage) =>
+      menuPage.getByRole('option', { name: projectName, exact: true }).click({ timeout: 10_000 })
+    )
     await expect(projectToggle).toContainText(projectName, { timeout: 15_000 })
     return
   }
@@ -82,17 +110,16 @@ export async function ensureInlineCredentialProjectSelected(modal: Locator, page
   const label = (await projectToggle.textContent()) ?? ''
   if (!label.includes('Select a project')) return
 
-  await projectToggle.click()
-
-  const preferred = page.getByRole('option', { name: /^default(\s|$)/ })
-  if ((await preferred.count()) > 0) {
-    await preferred.click()
-    return
-  }
-
-  const realOptions = page.getByRole('option').filter({ hasNotText: /Create project|View more/i })
-  await realOptions.first().waitFor({ state: 'visible', timeout: 15_000 })
-  await realOptions.first().click()
+  await pickFromPortaledMenu(page, projectToggle, async (menuPage) => {
+    const preferred = menuPage.getByRole('option', { name: /^default(\s|$)/ })
+    if ((await preferred.count()) > 0) {
+      await preferred.click({ timeout: 10_000 })
+      return
+    }
+    const realOptions = menuPage.getByRole('option').filter({ hasNotText: /Create project|View more/i })
+    await realOptions.first().waitFor({ state: 'visible', timeout: 15_000 })
+    await realOptions.first().click({ timeout: 10_000 })
+  })
 
   await expect(projectToggle).not.toContainText('Select a project', { timeout: 15_000 })
 }
