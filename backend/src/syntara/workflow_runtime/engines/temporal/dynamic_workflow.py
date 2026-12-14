@@ -1546,10 +1546,14 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             del self.loop_body_map[node_id]
             self.loop_state.pop(node_id, None)
             self.loop_iteration_results.pop(node_id, None)
-            # A node detached by an ANY converge in this iteration must not be
-            # treated as already resolved in the next one — node IDs are reused
-            # across iterations, and a fresh occurrence deserves its own race.
+            # A node detached by an ANY converge, or skipped (e.g. via
+            # continue-on-failure), in this iteration must not be treated as
+            # already resolved in the next one — node IDs are reused across
+            # iterations, and a fresh occurrence deserves its own race/schedule
+            # instead of being silently dropped by `_should_skip_successor`'s
+            # global `skipped_nodes` membership check.
             self._detached_nodes.discard(node_id)
+            self.skipped_nodes.discard(node_id)
 
         workflow.logger.info(f"Cleared {len(loop_body_nodes)} loop body nodes from tracking for loop {loop_id}")
 

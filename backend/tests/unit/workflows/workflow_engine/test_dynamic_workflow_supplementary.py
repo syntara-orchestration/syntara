@@ -911,6 +911,22 @@ class TestClearLoopBodyEdgeCases:
 
         assert "slow" not in wf._detached_nodes
 
+    def test_clear_loop_body_discards_skipped_nodes(self) -> None:
+        """A node skipped in one iteration must get its own race in the next.
+
+        Node IDs are reused across iterations, so leaving a prior iteration's
+        skip in ``skipped_nodes`` would make ``_should_skip_successor`` drop a
+        fresh occurrence of the same node in every later iteration, silently
+        truncating the loop body instead of stalling it.
+        """
+        wf = _make_workflow()
+        wf.loop_body_map["skipped_after_cof"] = "loop_1"
+        wf.skipped_nodes.add("skipped_after_cof")
+
+        wf._clear_loop_body("loop_1")
+
+        assert "skipped_after_cof" not in wf.skipped_nodes
+
 
 class TestLoopStillIteratingConverge:
     """A loop routing to 'iterate' must not count as terminal or successful."""
