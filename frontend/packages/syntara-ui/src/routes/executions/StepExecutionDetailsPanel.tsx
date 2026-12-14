@@ -311,12 +311,14 @@ export function StepExecutionDetailsPanel({
 }: Readonly<StepExecutionDetailsPanelProps>) {
   const [activeTab, setActiveTab] = useState<'io' | 'agent-steps'>('io')
   const isAgenticStep = stepType === ActivityTypeEnum.AGENTIC
-  const { inputData, outputData, isLoading, error, refetch } = useStepExecutionDetails(
-    stepId,
-    executionId,
-    stepState?.status,
-    stepState?.iteration
-  )
+  const {
+    inputData,
+    outputData: queriedOutputData,
+    isLoading,
+    error,
+    refetch,
+  } = useStepExecutionDetails(stepId, executionId, stepState?.status, stepState?.iteration)
+  const outputData = stepState?.outputData ?? queriedOutputData
 
   const approvalAudit = useMemo(() => extractApprovalAudit(outputData), [outputData])
   const usedTools = useMemo(() => extractUsedTools(outputData), [outputData])

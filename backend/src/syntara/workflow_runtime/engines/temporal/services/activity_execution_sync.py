@@ -33,7 +33,14 @@ class ActivityExecutionSyncMixin:
     @staticmethod
     def _merge_output(initial: dict[str, Any] | None, queried: dict[str, Any]) -> dict[str, Any]:
         """Merge heartbeat partial output with workflow-queried output."""
-        return {**initial, **queried} if initial else queried
+        if not initial:
+            return queried
+
+        merged = {**initial, **queried}
+        for key, value in initial.items():
+            if merged[key] is None:
+                merged[key] = value
+        return merged
 
     async def _fetch_completed_activity_output(
         self,

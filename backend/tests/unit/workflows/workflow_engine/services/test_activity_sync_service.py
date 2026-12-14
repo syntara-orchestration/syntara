@@ -6084,6 +6084,26 @@ class TestQueryActivityIoOutputMerge:
         assert output_data["status"] == "completed"
 
     @pytest.mark.asyncio
+    async def test_null_queried_fields_preserve_partial_output(self) -> None:
+        mock_handle = AsyncMock()
+        mock_handle.query.side_effect = [
+            {},
+            {"job_id": None, "job_url": None, "status": "failed"},
+        ]
+        initial_partial = {"job_id": 20, "job_url": "https://aap.example.com/jobs/20"}
+        activity_data: dict[str, Any] = {"status": ActivityStatus.FAILED}
+
+        _, output_data = await self.service._query_activity_io(
+            mock_handle, "my-activity", activity_data, initial_partial
+        )
+
+        assert output_data == {
+            "job_id": 20,
+            "job_url": "https://aap.example.com/jobs/20",
+            "status": "failed",
+        }
+
+    @pytest.mark.asyncio
     async def test_no_partial_output_returns_queried_output_only(self) -> None:
         mock_handle = AsyncMock()
         mock_handle.query.side_effect = [

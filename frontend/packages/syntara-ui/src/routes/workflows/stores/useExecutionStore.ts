@@ -93,6 +93,7 @@ function mergeActivityStates(
           startedAt: existingState.startedAt ?? incomingState.startedAt,
           completedAt: existingState.completedAt ?? incomingState.completedAt,
           errorDetails: existingState.errorDetails ?? incomingState.errorDetails,
+          outputData: incomingState.outputData ?? existingState.outputData,
           iteration: incomingState.iteration ?? existingState.iteration,
         })
       }

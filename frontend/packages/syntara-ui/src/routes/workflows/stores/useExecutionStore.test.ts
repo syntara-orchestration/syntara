@@ -1016,6 +1016,39 @@ describe('useExecutionStore', () => {
   })
 
   describe('mergeActivityStates', () => {
+    it('preserves streamed output when an equal-rank REST refresh has no output', () => {
+      useExecutionStore.getState().setExecution(
+        createMockExecution({
+          activities: [
+            {
+              activity_id: 'aap_job',
+              status: 'running',
+              error_details: null,
+              output_data: { job_id: 20, job_url: 'https://aap.example.com/jobs/20' },
+              started_at: '2025-12-10T15:00:05Z',
+              completed_at: null,
+            },
+          ],
+        })
+      )
+
+      useExecutionStore.getState().setActivityExecutions([
+        {
+          activity_id: 'aap_job',
+          status: 'running',
+          error_details: null,
+          output_data: null,
+          started_at: '2025-12-10T15:00:05Z',
+          completed_at: null,
+        },
+      ])
+
+      expect(useExecutionStore.getState().activityStates.get('aap_job')?.outputData).toEqual({
+        job_id: 20,
+        job_url: 'https://aap.example.com/jobs/20',
+      })
+    })
+
     it('rejects incoming activity with lower status rank', () => {
       const execution = createMockExecution({
         activities: [
