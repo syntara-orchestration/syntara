@@ -88,6 +88,8 @@ export function createButtonEdgePlaceholderNode(params: {
     data: {},
     draggable: false,
     selectable: false,
+    // React Flow adds pointer events to the wrapper when the canvas handles node clicks.
+    style: { pointerEvents: 'none' },
   }
 }
 

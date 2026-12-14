@@ -55,6 +55,7 @@ describe('processMultiHandleNode', () => {
     expect(opts.placeholderNodesToAdd[0].position).toEqual({ x: 300, y: 170 })
     expect(opts.placeholderNodesToAdd[1].id).toBe('placeholder-cond-1-false')
     expect(opts.placeholderNodesToAdd[1].position).toEqual({ x: 300, y: 230 })
+    expect(opts.placeholderNodesToAdd.map((node) => node.style?.pointerEvents)).toEqual(['none', 'none'])
   })
 
   it('skips handles that are already connected', () => {
