@@ -236,7 +236,7 @@ test.describe('Approval Side Panel', () => {
         await expect(app.getByTestId('execution-status-badge').getByText(/^(Paused|Running)$/)).toBeVisible({
           timeout: 30_000,
         })
-        await expect(app.getByTestId('approval-status-badge').getByText('Pending approval')).toBeVisible({
+        await expect(app.getByTestId('input-pending-badge').getByText('Waiting for input')).toBeVisible({
           timeout: 30_000,
         })
         await expect(app.getByRole('img', { name: 'Waiting for approval' })).toBeVisible({ timeout: 30_000 })

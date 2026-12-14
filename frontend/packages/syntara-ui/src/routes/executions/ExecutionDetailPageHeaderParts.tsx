@@ -51,7 +51,7 @@ export function ExecutionDetailTitleRowAddons({ execution }: Readonly<{ executio
         </FlexItem>
       ) : null}
       {execution.input_pending ? (
-        <FlexItem data-testid="approval-status-badge">
+        <FlexItem data-testid="input-pending-badge">
           <InputPendingBadge inputPending={execution.input_pending} />
         </FlexItem>
       ) : null}

@@ -337,6 +337,11 @@ class ActivityExecutionStateMixin:
                 # if those earlier syncs missed it (e.g. query failure, race).
                 self._finalize_non_terminal_activities(execution, metadata.execution_id, failed_node_map)
 
+                # Every activity is terminal now, so recompute the pending flags; otherwise a
+                # run that ended while waiting would still be listed as waiting for input.
+                self._update_approval_pending_flag(execution, execution.activities)
+                self._update_input_pending_flag(execution, execution.activities)
+
                 await session.commit()
 
                 logger.info(

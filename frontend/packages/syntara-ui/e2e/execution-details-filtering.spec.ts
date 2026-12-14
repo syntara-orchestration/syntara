@@ -119,6 +119,7 @@ async function installStableApprovalActivityStatuses(app: Page, executionId: str
       activities?: ActivityRecord[]
       status?: string
       approval_pending?: boolean
+      input_pending?: boolean
     }
 
     const ts = '2024-01-15T10:00:00Z'
@@ -182,6 +183,7 @@ async function installStableApprovalActivityStatuses(app: Page, executionId: str
     body.activities = rewritten
     body.status = 'paused'
     body.approval_pending = true
+    body.input_pending = true
 
     await route.fulfill({ response, json: body })
   })

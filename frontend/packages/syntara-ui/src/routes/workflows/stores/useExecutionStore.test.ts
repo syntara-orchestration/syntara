@@ -631,6 +631,22 @@ describe('useExecutionStore', () => {
       expect(viz?.status).toBe('paused')
       expect(viz?.input_pending).toBe(true)
     })
+
+    it('defaults input_pending to false when the execution omits it', () => {
+      useExecutionStore.getState().setExecution(createMockExecution({ input_pending: undefined }))
+
+      expect(useExecutionStore.getState().visualization?.input_pending).toBe(false)
+    })
+
+    it('ignores a non-boolean input_pending patch value', () => {
+      useExecutionStore.getState().setExecution(createMockExecution({ input_pending: true }))
+
+      useExecutionStore
+        .getState()
+        .applyExecutionPatch([{ op: 'replace', path: '/input_pending', value: 'yes' }], 'event-9')
+
+      expect(useExecutionStore.getState().visualization?.input_pending).toBe(true)
+    })
   })
 
   describe('applyPatch', () => {

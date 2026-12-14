@@ -41,7 +41,7 @@ from syntara.workflow_runtime.engines.utils.timeout_messages import (
     build_timeout_error_message,
     format_timeout_friendly,
 )
-from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
+from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 
 
@@ -1819,6 +1819,43 @@ class TestExecutionStatusUpdates:
         assert execution.status == ExecutionStatus.FAILED
         assert execution.completed_at is not None
         assert execution.error_details == "Database connection timeout"
+        mock_session.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "event_type",
+        [EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED, EventType.EVENT_TYPE_WORKFLOW_EXECUTION_CANCELED],
+    )
+    async def test_terminal_status_clears_pending_flags_while_form_waiting(self, event_type: int) -> None:
+        """A run that ends while a form prompt waits must not stay listed as waiting for input."""
+        execution = self._create_mock_execution(self.execution_id, status="PAUSED")
+        execution.approval_pending = True
+        execution.input_pending = True
+        waiting_form = Mock(spec=ActivityExecution)
+        waiting_form.activity_name = "collect_details"
+        waiting_form.node_type = NodeType.FORM_PROMPT
+        waiting_form.status = ActivityStatus.WAITING
+        waiting_form.started_at = execution.created_at
+        execution.activities = [waiting_form]
+
+        mock_result = Mock()
+        mock_result.one_or_none.return_value = execution
+        mock_session = Mock()
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.commit = AsyncMock()
+        mock_session.rollback = AsyncMock()
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=None)
+        self.mock_session_factory.return_value = mock_session
+
+        event = self._create_workflow_event(event_type, event_id=100, failure_message="boom")
+        metadata = create_test_metadata(execution_id=self.execution_id)
+
+        await self.service._update_execution_status_from_event(metadata, event)
+
+        assert waiting_form.status in TERMINAL_ACTIVITY_STATUSES
+        assert execution.input_pending is False
+        assert execution.approval_pending is False
         mock_session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio

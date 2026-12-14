@@ -5,9 +5,9 @@ import { runWorkflowFromBuilder, waitForExecutionPaused } from '../helpers/workf
 import { buildUniqueName, createBasicWorkflowViaApi, openWorkflowInBuilder, deleteWorkflow } from '../helpers/workflows'
 
 /**
- * E2E Tests: Approval Pending Badge Display
+ * E2E Tests: Input Pending Badge Display (approval path)
  *
- * Verifies that the "Pending approval" badge appears in all three locations when an
+ * Verifies that the "Waiting for input" badge appears in all three locations when an
  * execution has a pending approval:
  * 1. Executions list table
  * 2. Workflow run history panel
@@ -55,13 +55,15 @@ async function applyPendingApprovalStatusFilter(app: Page): Promise<void> {
   await app.getByRole('option', { name: 'Status' }).click()
 
   await filterToolbar.getByRole('button', { name: 'Filter by status' }).click()
-  await app.getByRole('option', { name: 'Pending approval' }).click()
+  await app.getByRole('option', { name: 'Waiting for input' }).click()
 }
 
-test.describe('Approval Pending Badge', () => {
+test.describe('Input Pending Badge', () => {
   test.skip(!process.env['SYNTARA_E2E_HAS_TEMPORAL_WORKER'], 'Temporal worker unavailable (globalSetup probe)')
 
-  test('shows "Pending approval" badge in all three locations when execution has pending approval', async ({ app }) => {
+  test('shows "Waiting for input" badge in all three locations when execution has pending approval', async ({
+    app,
+  }) => {
     let workflowName: string | undefined
 
     try {
@@ -74,7 +76,7 @@ test.describe('Approval Pending Badge', () => {
       // ===================================================================
       // We're already on the execution detail page from createPendingApproval
       const pageHeader = app.getByTestId('page-header')
-      const badgeInDetail = pageHeader.getByText('Pending approval')
+      const badgeInDetail = pageHeader.getByText('Waiting for input')
       await expect(badgeInDetail).toBeVisible({ timeout: 5_000 })
 
       // ===================================================================
@@ -94,7 +96,7 @@ test.describe('Approval Pending Badge', () => {
       // PF6 SimpleList in grouped mode does not apply aria-label to any
       // role="list" element, so confirm the panel via its heading instead.
       await expect(app.getByRole('heading', { name: 'Run History' })).toBeVisible({ timeout: 5_000 })
-      const badgeInHistory = app.getByText('Pending approval')
+      const badgeInHistory = app.getByText('Waiting for input')
       await expect(badgeInHistory).toBeVisible({ timeout: 15_000 })
 
       // ===================================================================
@@ -109,19 +111,18 @@ test.describe('Approval Pending Badge', () => {
 
       // Find the row with our execution ID and verify badge is visible
       const executionRow = executionsTable.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
-      const badgeInList = executionRow.getByText('Pending approval')
+      const badgeInList = executionRow.getByText('Waiting for input')
 
       await expect(badgeInList).toBeVisible({ timeout: 5_000 })
 
-      // Verify the badge appears alongside the "Paused" status
-      const pausedStatus = executionRow.getByText('Paused')
-      await expect(pausedStatus).toBeVisible()
+      // The list hides the redundant "Paused" label when the badge is shown
+      await expect(executionRow.getByText('Paused', { exact: true })).toHaveCount(0)
 
       // ===================================================================
-      // VERIFICATION: Filter by "Pending approval" via Status filter
+      // VERIFICATION: Filter by "Waiting for input" via Status filter
       // ===================================================================
       await applyPendingApprovalStatusFilter(app)
-      await expect(app).toHaveURL(/approval_pending=true/)
+      await expect(app).toHaveURL(/input_pending=true/)
       await expect(badgeInList).toBeVisible()
     } finally {
       // Cleanup: Delete the workflow
@@ -131,7 +132,7 @@ test.describe('Approval Pending Badge', () => {
     }
   })
 
-  test('does NOT show "Pending approval" badge when execution has no pending approvals', async ({ app }) => {
+  test('does NOT show "Waiting for input" badge when execution has no pending approvals', async ({ app }) => {
     let workflowName: string | undefined
 
     try {
@@ -155,10 +156,10 @@ test.describe('Approval Pending Badge', () => {
       // longer than this test's CI budget, so wait only for the detail page.
       await expect(app.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 10_000 })
 
-      // Verify the "Pending approval" badge does NOT appear in the execution detail header.
+      // Verify the "Waiting for input" badge does NOT appear in the execution detail header.
       // This must be true regardless of whether the execution succeeded or failed,
       // because this workflow has NO approval node.
-      await expect(app.getByTestId('approval-status-badge')).toHaveCount(0)
+      await expect(app.getByTestId('input-pending-badge')).toHaveCount(0)
 
       // Navigate to executions list
       await app.goto('/executions')
@@ -171,9 +172,9 @@ test.describe('Approval Pending Badge', () => {
       // First ensure the row exists in the table (our execution should be visible)
       await expect(executionRow).toBeVisible({ timeout: 10_000 })
 
-      // Then verify no "Pending approval" badge appears in that row
+      // Then verify no "Waiting for input" badge appears in that row
       // Use toHaveCount(0) which is more reliable for negative assertions than not.toBeAttached()
-      const pendingBadgeInRow = executionRow.getByText('Pending approval', { exact: true })
+      const pendingBadgeInRow = executionRow.getByText('Waiting for input', { exact: true })
       await expect(pendingBadgeInRow).toHaveCount(0)
     } finally {
       // Cleanup: Delete the workflow
