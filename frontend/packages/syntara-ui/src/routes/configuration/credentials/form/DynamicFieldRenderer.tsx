@@ -1,5 +1,4 @@
 import {
-  Button,
   InputGroup,
   InputGroupItem,
   MenuToggle,
@@ -17,6 +16,7 @@ import type { FieldPath } from 'react-hook-form'
 
 import { FieldHelpIcon } from '../../../../components/FieldHelpIcon'
 import { SynFormField } from '../../../../components/forms/SynFormField'
+import { SynButton } from '../../../../components/SynButton'
 import { SynSelect } from '../../../../components/SynSelect'
 import { ENCRYPTED_SENTINEL } from '../credentialConstants'
 
@@ -50,7 +50,7 @@ function dynamicFieldLabelHelp(label: string, helpText: string): ReactElement {
   const helpAriaLabel = `${label} help`
   return (
     <Popover bodyContent={helpText} aria-label={helpAriaLabel}>
-      <Button variant="plain" aria-label={helpAriaLabel} icon={<FieldHelpIcon />} />
+      <SynButton variant="plain" aria-label={helpAriaLabel} icon={<FieldHelpIcon />} />
     </Popover>
   )
 }
@@ -232,13 +232,13 @@ function SecretField({ field, isRequired, isEditMode, onSecretTouch }: Readonly<
               />
             </InputGroupItem>
             <InputGroupItem>
-              <Button
+              <SynButton
                 variant="control"
                 onClick={() => setShowSecret(!showSecret)}
                 aria-label={showSecret ? `Hide ${field.label} secret` : `Show ${field.label} secret`}
               >
                 {showSecret ? <RhUiViewOffIcon /> : <RhUiViewIcon />}
-              </Button>
+              </SynButton>
             </InputGroupItem>
           </InputGroup>
         )

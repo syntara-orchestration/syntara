@@ -33,7 +33,7 @@ type SynKebabMenuProps = Readonly<{
   'aria-label': string
   /** Called when the dropdown opens or closes. */
   onOpenChange?: (isOpen: boolean) => void
-  /** Compact page headers use sm menu toggles. */
+  /** Override compact menu toggle sizing when UX approves an exception. */
   toggleSize?: 'sm'
 }>
 
@@ -71,7 +71,7 @@ function KebabToggle({
       onClick={onToggle}
       isExpanded={isExpanded}
       aria-label={ariaLabel}
-      size={toggleSize}
+      size={toggleSize ?? 'sm'}
     >
       <RhUiEllipsisVerticalFillIcon />
     </MenuToggle>

@@ -1,4 +1,3 @@
-import { Button } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiImportIcon } from '@patternfly/react-icons'
 import type { WorkflowAPI } from '@syntara/contracts'
 import { useNavigate } from '@tanstack/react-router'
@@ -9,6 +8,7 @@ import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynListPanel } from '../../components/panels/list/SynListPanel'
+import { SynButton } from '../../components/SynButton'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
 import { SynLink } from '../../components/SynLink'
 import { SynPageTitle } from '../../components/SynPageTitle'
@@ -102,14 +102,14 @@ function WorkflowsPageToolbar({
     <>
       {showImportWorkflow && (
         <DisabledWithTooltip isDisabled={!canCreate} content={createTooltip}>
-          <Button
+          <SynButton
             variant="secondary"
             icon={<RhUiImportIcon />}
             isAriaDisabled={!canCreate}
             onClick={canCreate ? onImportClick : undefined}
           >
             Import workflow
-          </Button>
+          </SynButton>
         </DisabledWithTooltip>
       )}
       {showWorkflowActions && (
@@ -119,9 +119,9 @@ function WorkflowsPageToolbar({
               Create workflow
             </SynLink>
           ) : (
-            <Button variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
+            <SynButton variant="primary" icon={<RhUiAddIcon />} isAriaDisabled>
               Create workflow
-            </Button>
+            </SynButton>
           )}
         </DisabledWithTooltip>
       )}

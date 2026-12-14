@@ -1,4 +1,4 @@
-import { Badge, Button, Content, Truncate } from '@patternfly/react-core'
+import { Badge, Content, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiEditFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table'
 import type { Group } from '@syntara/contracts'
@@ -10,6 +10,7 @@ import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { IconLabel } from '../../components/IconLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../components/SynButton'
 import { SynKebabMenu, type KebabAction } from '../../components/SynKebabMenu'
 import { DateCell } from '../../components/table/DateCell'
 import { LinkCell } from '../../components/table/LinkCell'
@@ -142,14 +143,14 @@ export function GroupsTab() {
               clearAllFilters={handleClearAllFilters}
               actions={
                 <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-                  <Button
+                  <SynButton
                     variant="primary"
                     icon={<RhUiAddIcon />}
                     isAriaDisabled={!permissions.canCreate}
                     onClick={permissions.canCreate ? () => formDialog.open(null) : undefined}
                   >
                     Create group
-                  </Button>
+                  </SynButton>
                 </DisabledWithTooltip>
               }
             />

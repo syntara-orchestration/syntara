@@ -1,7 +1,8 @@
-import { Button, Icon } from '@patternfly/react-core'
+import { Icon } from '@patternfly/react-core'
 import { RhUiPublishIcon } from '@patternfly/react-icons'
 
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
+import { SynButton } from '../../components/SynButton'
 
 type PublishWorkflowButtonProps = Readonly<{
   canEdit: boolean
@@ -45,7 +46,7 @@ export function PublishWorkflowButton({
 
   return (
     <DisabledWithTooltip isDisabled={!canPublish} content={tooltipContent} position="bottom">
-      <Button
+      <SynButton
         variant="primary"
         isLoading={isVerifying}
         isAriaDisabled={!canPublish}
@@ -58,7 +59,7 @@ export function PublishWorkflowButton({
         iconPosition="start"
       >
         Publish workflow
-      </Button>
+      </SynButton>
     </DisabledWithTooltip>
   )
 }

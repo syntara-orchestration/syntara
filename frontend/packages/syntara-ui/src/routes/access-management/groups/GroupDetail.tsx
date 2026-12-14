@@ -1,6 +1,5 @@
 import {
   Badge,
-  Button,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -26,6 +25,7 @@ import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../components/panels/detail/SynDetailsPanel'
 import { SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
@@ -89,14 +89,14 @@ function GroupDetailToolbar({
   return (
     <>
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        <Button
+        <SynButton
           variant="primary"
           icon={<RhUiEditIcon />}
           isAriaDisabled={!permissions.canUpdate}
           onClick={permissions.canUpdate ? onEdit : undefined}
         >
           Edit group
-        </Button>
+        </SynButton>
       </DisabledWithTooltip>
       <SynKebabMenu
         actions={[

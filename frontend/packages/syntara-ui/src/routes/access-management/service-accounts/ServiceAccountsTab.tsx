@@ -1,4 +1,4 @@
-import { Button, Content, Switch, Truncate } from '@patternfly/react-core'
+import { Content, Switch, Truncate } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiEditFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import { useCallback, useMemo } from 'react'
@@ -9,6 +9,7 @@ import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { IconLabel } from '../../../components/IconLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../../components/SynButton'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
@@ -291,14 +292,14 @@ export function ServiceAccountsTab() {
               clearAllFilters={handleClearAllFilters}
               actions={
                 <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-                  <Button
+                  <SynButton
                     variant="primary"
                     icon={<RhUiAddIcon />}
                     isAriaDisabled={!permissions.canCreate}
                     onClick={permissions.canCreate ? () => createDialog.open(undefined) : undefined}
                   >
                     Create service account
-                  </Button>
+                  </SynButton>
                 </DisabledWithTooltip>
               }
             />

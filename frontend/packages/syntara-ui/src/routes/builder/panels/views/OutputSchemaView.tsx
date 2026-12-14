@@ -1,7 +1,8 @@
-import { Button, Label, TreeView, type TreeViewDataItem } from '@patternfly/react-core'
+import { Label, TreeView, type TreeViewDataItem } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import { useMemo } from 'react'
 
+import { SynButton } from '../../../../components/SynButton'
 import { highlightText } from '../../../../utils/highlightText'
 import styles from '../panels.module.css'
 import { formatLeafValue, isExpandable, isUrlValue, toTreeItemId } from '../utils/treeHelpers'
@@ -50,7 +51,7 @@ function buildReadOnlyTreeData(
       ),
       ...(isUrlValue(value) && {
         action: (
-          <Button
+          <SynButton
             variant="plain"
             component="a"
             href={value}
@@ -60,7 +61,7 @@ function buildReadOnlyTreeData(
             size="sm"
           >
             <RhUiExternalLinkIcon />
-          </Button>
+          </SynButton>
         ),
       }),
     }

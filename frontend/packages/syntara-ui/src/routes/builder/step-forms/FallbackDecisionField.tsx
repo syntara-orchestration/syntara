@@ -1,5 +1,4 @@
 import {
-  Button,
   FormGroup,
   HelperText,
   HelperTextItem,
@@ -15,6 +14,7 @@ import { useFormContext } from 'react-hook-form'
 
 import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { SynFormField } from '../../../components/forms/SynFormField'
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 import { useEffectiveContinueOnFailure } from '../hooks/useEffectiveContinueOnFailure'
 import { useIsVersionView } from '../VersionViewContext'
@@ -190,9 +190,9 @@ export function FallbackDecisionField() {
               {showDisabledGuidance ? (
                 <>
                   {' '}
-                  <Button variant="link" isInline type="button" onClick={handleEnableContinueOnFailure}>
+                  <SynButton variant="link" isInline type="button" onClick={handleEnableContinueOnFailure}>
                     {APPROVAL_FALLBACK_ENABLE_LINK}
-                  </Button>
+                  </SynButton>
                 </>
               ) : null}
             </HelperTextItem>

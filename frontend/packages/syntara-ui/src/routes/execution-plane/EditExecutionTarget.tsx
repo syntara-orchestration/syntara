@@ -1,4 +1,4 @@
-import { ActionGroup, Button, Form, Stack } from '@patternfly/react-core'
+import { ActionGroup, Form, Stack } from '@patternfly/react-core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useMemo, useRef } from 'react'
@@ -12,6 +12,7 @@ import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { SynErrorState } from '../../components/states/SynErrorState'
 import { useQueryState } from '../../components/states/useQueryState'
+import { SynButton } from '../../components/SynButton'
 import { SynPageTitle } from '../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../hooks/useDirtyFormGuard'
 import { useFormMutationErrorHandler } from '../../hooks/useFormMutationErrorHandler'
@@ -175,15 +176,15 @@ export function EditExecutionTarget() {
           isScrollable
           footer={
             <ActionGroup>
-              <Button
+              <SynButton
                 type="submit"
                 form="execution-target-edit-form"
                 isLoading={isSaving}
                 isDisabled={isSaving || !isDirty}
               >
                 Save execution target
-              </Button>
-              <Button
+              </SynButton>
+              <SynButton
                 variant="link"
                 onClick={
                   isSaving
@@ -195,7 +196,7 @@ export function EditExecutionTarget() {
                 isAriaDisabled={isSaving}
               >
                 Cancel
-              </Button>
+              </SynButton>
             </ActionGroup>
           }
           panelMainBodyProps={{ className: styles.panelBody }}

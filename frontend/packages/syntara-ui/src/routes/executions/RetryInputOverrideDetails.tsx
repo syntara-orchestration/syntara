@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Flex,
@@ -13,6 +12,7 @@ import {
   TitleSizes,
 } from '@patternfly/react-core'
 
+import { SynButton } from '../../components/SynButton'
 import { ExpandableCodeEditor } from '../builder/components/ExpandableCodeEditor'
 
 import styles from './RetryInputOverrideDetails.module.css'
@@ -130,24 +130,24 @@ export function RetryInputOverrideDetails({
           justifyContent={{ default: 'justifyContentFlexEnd' }}
         >
           <FlexItem>
-            <Button
+            <SynButton
               variant="primary"
               onClick={saveDraft}
               isDisabled={isDisabled || Boolean(error ?? parseResult.error)}
             >
               Save parameters for retry
-            </Button>
+            </SynButton>
           </FlexItem>
           <FlexItem>
-            <Button variant="secondary" onClick={() => onCancel(target.id)} isDisabled={isDisabled}>
+            <SynButton variant="secondary" onClick={() => onCancel(target.id)} isDisabled={isDisabled}>
               Cancel
-            </Button>
+            </SynButton>
           </FlexItem>
           {hasSavedOverride && (
             <FlexItem>
-              <Button variant="link" onClick={resetDraft} isDisabled={isDisabled}>
+              <SynButton variant="link" onClick={resetDraft} isDisabled={isDisabled}>
                 Reset parameters
-              </Button>
+              </SynButton>
             </FlexItem>
           )}
         </Flex>

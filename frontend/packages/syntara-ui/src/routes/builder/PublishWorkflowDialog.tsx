@@ -1,10 +1,11 @@
-import { Button, Content, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Content, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { format } from 'date-fns'
 import { useEffect } from 'react'
 
 import { SynForm } from '../../components/forms/SynForm'
 import { SynTextAreaField } from '../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../components/forms/SynTextField'
+import { SynButton } from '../../components/SynButton'
 import { useSynForm } from '../../hooks/useSynForm'
 
 import { publishWorkflowSchema } from './publishWorkflowSchema'
@@ -65,7 +66,7 @@ export function PublishWorkflowDialog({ isOpen, isPublishing, onClose, onPublish
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           type="submit"
           form="publish-workflow-form"
@@ -73,10 +74,10 @@ export function PublishWorkflowDialog({ isOpen, isPublishing, onClose, onPublish
           isDisabled={isPublishing}
         >
           Publish workflow
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPublishing}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPublishing}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

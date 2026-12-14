@@ -1,10 +1,11 @@
-import { Button, Content, Form } from '@patternfly/react-core'
+import { Content, Form } from '@patternfly/react-core'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { useState } from 'react'
 import { fn } from 'storybook/test'
 import { z } from 'zod'
 
 import { useSynForm } from '../../hooks/useSynForm'
+import { SynButton } from '../SynButton'
 
 import styles from './formStories.module.css'
 import { SynFileField } from './SynFileField'
@@ -48,9 +49,9 @@ function FileFieldDemo({
         />
       </SynForm>
       {showError && (
-        <Button type="button" variant="secondary" onClick={handleSubmit(fn())}>
+        <SynButton type="button" variant="secondary" onClick={handleSubmit(fn())}>
           Trigger validation
-        </Button>
+        </SynButton>
       )}
     </Form>
   )

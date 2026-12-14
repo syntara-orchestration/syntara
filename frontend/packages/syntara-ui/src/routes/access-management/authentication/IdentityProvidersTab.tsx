@@ -1,5 +1,4 @@
 import {
-  Button,
   EmptyState,
   EmptyStateActions,
   EmptyStateBody,
@@ -22,6 +21,7 @@ import { DisabledWithTooltip } from '../../../components/DisabledWithTooltip'
 import { IconLabel } from '../../../components/IconLabel'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { ProviderIcon } from '../../../components/ProviderIcon'
+import { SynButton } from '../../../components/SynButton'
 import { SynKebabMenu, type KebabAction } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
 import { useCursorPagination } from '../../../hooks/useCursorPagination'
@@ -131,13 +131,13 @@ function NoProvidersEmptyState({
           <AddProviderButton permissions={permissions} />
           {showAapButton && (
             <DisabledWithTooltip isDisabled={!permissions.canCreate} content={permissions.tooltips.create}>
-              <Button
+              <SynButton
                 variant="secondary"
                 isAriaDisabled={!permissions.canCreate}
                 onClick={permissions.canCreate ? onAapSetup : undefined}
               >
                 Add Ansible Automation Platform
-              </Button>
+              </SynButton>
             </DisabledWithTooltip>
           )}
         </EmptyStateActions>

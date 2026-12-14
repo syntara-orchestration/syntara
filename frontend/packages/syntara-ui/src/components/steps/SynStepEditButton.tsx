@@ -1,4 +1,6 @@
-import { Button, Tooltip } from '@patternfly/react-core'
+import { Tooltip } from '@patternfly/react-core'
+
+import { SynButton } from '../SynButton'
 
 import styles from './SynStepEditButton.module.css'
 
@@ -13,7 +15,7 @@ export function SynStepEditButton(
 
   return (
     <Tooltip content="Edit step">
-      <Button
+      <SynButton
         variant="secondary"
         size="sm"
         aria-label={accessibleName}
@@ -25,7 +27,7 @@ export function SynStepEditButton(
         onMouseDown={(event) => event.stopPropagation()}
       >
         Edit
-      </Button>
+      </SynButton>
     </Tooltip>
   )
 }

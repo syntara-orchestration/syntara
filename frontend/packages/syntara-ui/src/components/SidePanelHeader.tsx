@@ -1,6 +1,8 @@
-import { Button, Flex, FlexItem, Icon, Title, TitleSizes } from '@patternfly/react-core'
+import { Flex, FlexItem, Icon, Title, TitleSizes } from '@patternfly/react-core'
 import { RhUiCloseIcon } from '@patternfly/react-icons'
 import type { ReactNode } from 'react'
+
+import { SynButton } from './SynButton'
 
 type SidePanelHeaderProps = Readonly<{
   /** The title text displayed in the panel header. */
@@ -31,11 +33,11 @@ export function SidePanelHeader({ title, onClose, closeAriaLabel = 'Close', icon
         </Flex>
       </FlexItem>
       <FlexItem>
-        <Button variant="plain" onClick={onClose} aria-label={closeAriaLabel}>
+        <SynButton variant="plain" onClick={onClose} aria-label={closeAriaLabel}>
           <Icon>
             <RhUiCloseIcon />
           </Icon>
-        </Button>
+        </SynButton>
       </FlexItem>
     </Flex>
   )

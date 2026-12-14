@@ -1,11 +1,51 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
+
+import type { ShikiTokenLines } from '../../components/details/shiki-service'
 
 import type { AgentTrace } from './agentTraceTypes'
 import { extractAgentTrace } from './agentTraceTypes'
 import { AgentTraceView } from './AgentTraceView'
+
+const {
+  mockHighlightCode,
+  mockHighlightCodeSync,
+  mockIsShikiReady,
+  mockPreloadShiki,
+  mockLoadShikiService,
+  mockService,
+} = vi.hoisted(() => {
+  const mockHighlightCode = vi.fn<(source: string, language: string) => Promise<ShikiTokenLines>>()
+  const mockHighlightCodeSync = vi.fn<(source: string, language: string) => ShikiTokenLines>()
+  const mockIsShikiReady = vi.fn<() => boolean>()
+  const mockPreloadShiki = vi.fn<() => Promise<void>>()
+  const mockService = {
+    highlightCode: mockHighlightCode,
+    highlightCodeSync: mockHighlightCodeSync,
+    isShikiReady: mockIsShikiReady,
+    preloadShiki: mockPreloadShiki,
+  }
+
+  return {
+    mockHighlightCode,
+    mockHighlightCodeSync,
+    mockIsShikiReady,
+    mockPreloadShiki,
+    mockLoadShikiService: vi.fn<() => Promise<typeof mockService>>(),
+    mockService,
+  }
+})
+
+vi.mock('../../components/details/shiki-service-loader', () => ({
+  getLoadedShikiService: () => mockService,
+  loadShikiService: mockLoadShikiService,
+}))
+
+function createTokenLines(source: string): ShikiTokenLines {
+  return source.split('\n').map((line) => [{ content: line, style: {} }])
+}
 
 const sampleTrace: AgentTrace = {
   model: 'anthropic/claude-haiku-4.5',
@@ -51,6 +91,14 @@ const sampleTrace: AgentTrace = {
 }
 
 describe('AgentTraceView', () => {
+  beforeEach(() => {
+    mockPreloadShiki.mockResolvedValue(undefined)
+    mockHighlightCode.mockImplementation((source) => Promise.resolve(createTokenLines(source)))
+    mockHighlightCodeSync.mockImplementation((source) => createTokenLines(source))
+    mockIsShikiReady.mockReturnValue(true)
+    mockLoadShikiService.mockResolvedValue(mockService)
+  })
+
   it('renders header stats from trace data', () => {
     render(<AgentTraceView agentTrace={sampleTrace} />)
 
@@ -187,6 +235,7 @@ describe('AgentTraceView', () => {
 
     const { container } = render(<AgentTraceView agentTrace={trace} />)
     await waitFor(() => expect(screen.getByRole('code')).toHaveTextContent('"incident_id": "INC-4520"'))
+    await waitFor(() => expect(mockHighlightCodeSync).toHaveBeenCalled())
     const results = await axe(container)
     expect(results).toHaveNoViolations()
   })

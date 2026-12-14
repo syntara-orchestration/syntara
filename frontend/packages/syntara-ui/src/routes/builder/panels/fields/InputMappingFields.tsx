@@ -1,7 +1,8 @@
-import { Button, Flex, FlexItem, TextInput, Title } from '@patternfly/react-core'
+import { Flex, FlexItem, TextInput, Title } from '@patternfly/react-core'
 import { RhUiTrashIcon } from '@patternfly/react-icons'
 import { useCallback } from 'react'
 
+import { SynButton } from '../../../../components/SynButton'
 import { generateUUID } from '../../../../utils/generateUUID'
 import { EXPRESSION_FIELD_PLACEHOLDER } from '../utils/dragTypes'
 
@@ -76,7 +77,7 @@ function InputMappingFields({ mappings, onChange }: Readonly<InputMappingFieldsP
             />
           </FlexItem>
           <FlexItem>
-            <Button
+            <SynButton
               variant="plain"
               aria-label={`Remove input ${String(index + 1)}`}
               onClick={() => handleRemove(index)}
@@ -85,9 +86,9 @@ function InputMappingFields({ mappings, onChange }: Readonly<InputMappingFieldsP
           </FlexItem>
         </Flex>
       ))}
-      <Button variant="link" onClick={handleAdd}>
+      <SynButton variant="link" onClick={handleAdd}>
         Add input
-      </Button>
+      </SynButton>
     </div>
   )
 }

@@ -1,6 +1,7 @@
-import { Button, Content, ContentVariants, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
+import { Content, ContentVariants, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
 
 import { SynFormCancelButton } from '../../../components/forms/SynFormCancelButton'
+import { SynButton } from '../../../components/SynButton'
 import type { BaseStepFormProps } from '../registry/StepRegistry'
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -32,9 +33,9 @@ export function GenericStepForm({ onSubmit, onCancel, submitButtonText }: BaseSt
             <SynFormCancelButton onClick={onCancel} />
           </FlexItem>
           <FlexItem>
-            <Button variant="primary" onClick={handleSubmit}>
+            <SynButton variant="primary" onClick={handleSubmit}>
               {submitButtonText ?? 'Add Generic Step'}
-            </Button>
+            </SynButton>
           </FlexItem>
         </Flex>
       </StackItem>

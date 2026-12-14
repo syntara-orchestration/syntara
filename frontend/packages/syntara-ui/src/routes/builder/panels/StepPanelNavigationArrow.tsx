@@ -1,9 +1,10 @@
-import { Button, Dropdown, DropdownItem, DropdownList, Icon, MenuToggle, Tooltip } from '@patternfly/react-core'
+import { Dropdown, DropdownItem, DropdownList, Icon, MenuToggle, Tooltip } from '@patternfly/react-core'
 import type { MenuToggleElement } from '@patternfly/react-core'
 import { RhUiCaretLeftIcon, RhUiCaretRightIcon } from '@patternfly/react-icons'
 import { useCallback, useMemo, useState, type Ref } from 'react'
 
 import { IconLabel } from '../../../components/IconLabel'
+import { SynButton } from '../../../components/SynButton'
 import { renderStepIcon } from '../../workflows/canvas/nodes/renderStepIcon'
 
 import type { UpstreamStepInfo } from './hooks/useUpstreamSteps'
@@ -57,7 +58,7 @@ function SingleTargetArrow({ direction, step, onNavigate }: Readonly<SingleTarge
 
   return (
     <Tooltip content={stepName}>
-      <Button
+      <SynButton
         variant="plain"
         type="button"
         className={getArrowClassName(direction)}

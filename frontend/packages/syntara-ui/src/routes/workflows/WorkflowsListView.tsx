@@ -1,4 +1,3 @@
-import { Button } from '@patternfly/react-core'
 import { RhUiImportIcon } from '@patternfly/react-icons'
 import { Th, Thead, Tr, type ThProps } from '@patternfly/react-table'
 import type { WorkflowAPI } from '@syntara/contracts'
@@ -6,6 +5,7 @@ import type { WorkflowAPI } from '@syntara/contracts'
 import { DisabledWithTooltip } from '../../components/DisabledWithTooltip'
 import { SynListPanelTable, SynListPanelToolbar, SynListPanelView } from '../../components/panels/list/SynListPanel'
 import { SynEmptyStateNoData } from '../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../components/SynButton'
 import type { TableFooterProps } from '../../components/table/SynScrollableTableContainer'
 import type { FilterConfig, FilterFieldDefinition } from '../../types/filters'
 import type { ProjectRead } from '../access/types'
@@ -96,14 +96,14 @@ export function WorkflowsListView({
           secondaryActions={
             onImportWorkflow ? (
               <DisabledWithTooltip isDisabled={importWorkflowDisabled} content={importWorkflowTooltip}>
-                <Button
+                <SynButton
                   variant="secondary"
                   icon={<RhUiImportIcon />}
                   isAriaDisabled={importWorkflowDisabled}
                   onClick={importWorkflowDisabled ? undefined : onImportWorkflow}
                 >
                   Import workflow
-                </Button>
+                </SynButton>
               </DisabledWithTooltip>
             ) : undefined
           }

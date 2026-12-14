@@ -1,5 +1,4 @@
 import {
-  Button,
   Form,
   MenuToggle,
   type MenuToggleElement,
@@ -18,6 +17,7 @@ import { useWatch } from 'react-hook-form'
 import { SynForm } from '../../components/forms/SynForm'
 import { SynFormField } from '../../components/forms/SynFormField'
 import { SynTextField } from '../../components/forms/SynTextField'
+import { SynButton } from '../../components/SynButton'
 import { SynSelect } from '../../components/SynSelect'
 import { invalidateAuthzCaches } from '../../hooks/invalidateAuthzCaches'
 import type { UseSynFormReturn } from '../../hooks/useSynForm'
@@ -276,7 +276,7 @@ export function AddRoleDialog({ onClose, onSuccess, defaultScope, defaultProject
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           form="add-role-form"
           type="submit"
@@ -285,10 +285,10 @@ export function AddRoleDialog({ onClose, onSuccess, defaultScope, defaultProject
           icon={<RhUiAddIcon />}
         >
           Create role
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

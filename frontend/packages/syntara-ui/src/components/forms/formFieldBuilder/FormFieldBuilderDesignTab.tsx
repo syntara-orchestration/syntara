@@ -11,7 +11,7 @@ import {
 } from '@dnd-kit/core'
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { Alert, Button, Content, ContentVariants, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
+import { Alert, Content, ContentVariants, Flex, FlexItem, Stack, StackItem } from '@patternfly/react-core'
 import { RhUiAddIcon, RhUiGripVerticalFillIcon } from '@patternfly/react-icons'
 import type { FormDefinition } from '@syntara/contracts'
 import { useMemo, useState } from 'react'
@@ -21,6 +21,7 @@ import { FORM_DEFINITION_MAX_FIELDS, FORM_DEFINITION_MIN_FIELDS } from '../../..
 import { safeParseFormDefinition } from '../../../forms/formDefinitionSchema'
 import { FormFieldTypeEnum } from '../../../forms/formFieldTypeEnum'
 import { SynConfirmationDialog } from '../../dialogs/SynConfirmationDialog'
+import { SynButton } from '../../SynButton'
 
 import { createDefaultField } from './createDefaultField'
 import styles from './formFieldBuilder.module.css'
@@ -132,9 +133,14 @@ export function FormFieldBuilderDesignTab({
         </DndContext>
       </StackItem>
       <StackItem>
-        <Button variant="link" icon={<RhUiAddIcon />} isDisabled={isDisabled || atMaxFields} onClick={handleAddField}>
+        <SynButton
+          variant="link"
+          icon={<RhUiAddIcon />}
+          isDisabled={isDisabled || atMaxFields}
+          onClick={handleAddField}
+        >
           Add field
-        </Button>
+        </SynButton>
       </StackItem>
       <SynConfirmationDialog
         isOpen={pendingRemoveIndex !== null}

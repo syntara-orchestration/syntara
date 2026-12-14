@@ -1,5 +1,4 @@
 import {
-  Button,
   FormGroup,
   MenuToggle,
   type MenuToggleElement,
@@ -14,6 +13,7 @@ import React, { type ReactElement, useCallback, useMemo, useState } from 'react'
 
 import { integrationsClient } from '../../../client'
 import { SynLabel } from '../../../components/labels/SynLabel'
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 import { detachPromise } from '../../../utils/detachPromise'
 import { projectIdParam } from '../../../utils/queryParams'
@@ -198,9 +198,9 @@ export function IntegrationSelector({
       </SynSelect>
 
       {isError && (
-        <Button variant="link" size="sm" onClick={() => detachPromise(refetch())}>
+        <SynButton variant="link" size="sm" onClick={() => detachPromise(refetch())}>
           Retry loading integrations
-        </Button>
+        </SynButton>
       )}
     </FormGroup>
   )

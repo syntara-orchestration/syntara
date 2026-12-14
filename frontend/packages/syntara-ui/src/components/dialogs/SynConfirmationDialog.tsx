@@ -1,7 +1,8 @@
-import { Button, Checkbox, Modal, ModalBody, ModalFooter, ModalHeader, Stack, StackItem } from '@patternfly/react-core'
+import { Checkbox, Modal, ModalBody, ModalFooter, ModalHeader, Stack, StackItem } from '@patternfly/react-core'
 import { useState, type ReactNode } from 'react'
 
 import { useBlurOnOpen } from '../../hooks/useBlurOnOpen'
+import { SynButton } from '../SynButton'
 
 type SynConfirmationDialogProps = {
   /** Whether the dialog is open */
@@ -129,17 +130,17 @@ export function SynConfirmationDialog({
       <ModalHeader title={title} titleIconVariant={titleIconVariant} labelId={ariaLabelledby} />
       <ModalBody id={ariaDescribedby}>{body}</ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant={confirmVariant}
           onClick={onConfirm}
           isDisabled={isConfirmDisabled || confirmLoading}
           isLoading={confirmLoading}
         >
           {confirmLabel}
-        </Button>
-        <Button variant="link" onClick={onClose} isDisabled={confirmLoading}>
+        </SynButton>
+        <SynButton variant="link" onClick={onClose} isDisabled={confirmLoading}>
           {cancelLabel}
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

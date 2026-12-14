@@ -1,7 +1,6 @@
 import {
   ActionGroup,
   Badge,
-  Button,
   DescriptionList,
   Flex,
   FlexItem,
@@ -28,6 +27,7 @@ import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynDetailsPanel } from '../../../components/panels/detail/SynDetailsPanel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynDetailEditLink } from '../../../components/SynDetailEditLink'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
@@ -243,9 +243,14 @@ function ResourcesFooter({
 }: Readonly<{ isDirty: boolean; isSaving: boolean; onSave: () => void; saveLabel?: string }>) {
   return (
     <ActionGroup>
-      <Button variant="primary" onClick={isDirty ? onSave : undefined} isAriaDisabled={!isDirty} isLoading={isSaving}>
+      <SynButton
+        variant="primary"
+        onClick={isDirty ? onSave : undefined}
+        isAriaDisabled={!isDirty}
+        isLoading={isSaving}
+      >
         {saveLabel}
-      </Button>
+      </SynButton>
     </ActionGroup>
   )
 }

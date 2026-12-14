@@ -1,13 +1,4 @@
-import {
-  AlertActionLink,
-  Button,
-  Form,
-  FormGroup,
-  Modal,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
-} from '@patternfly/react-core'
+import { AlertActionLink, Form, FormGroup, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import type { V2WorkflowDefinition } from '@syntara/contracts'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
@@ -16,6 +7,7 @@ import { workflowFetchClient } from '../../client'
 import { SynFileField } from '../../components/forms/SynFileField'
 import { SynForm } from '../../components/forms/SynForm'
 import { SynTextField } from '../../components/forms/SynTextField'
+import { SynButton } from '../../components/SynButton'
 import { useProjectSelector } from '../../hooks/useProjectSelector'
 import { useSynForm } from '../../hooks/useSynForm'
 import { useAlerts } from '../../providers/alerts/AlertContext'
@@ -229,12 +221,18 @@ export function ImportWorkflowDialog({ isOpen, onClose, onSuccess }: ImportWorkf
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" type="submit" form="import-workflow-form" isDisabled={isSaving} isLoading={isSaving}>
+        <SynButton
+          variant="primary"
+          type="submit"
+          form="import-workflow-form"
+          isDisabled={isSaving}
+          isLoading={isSaving}
+        >
           Import workflow
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isSaving}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isSaving}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

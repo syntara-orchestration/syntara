@@ -1,7 +1,6 @@
 import {
   Alert,
   AlertActionLink,
-  Button,
   Content,
   EmptyState,
   EmptyStateActions,
@@ -25,6 +24,7 @@ import { AppRoute } from '../../../app/AppRoute'
 import { SynFormField } from '../../../components/forms/SynFormField'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
+import { SynButton } from '../../../components/SynButton'
 import { SynSelect } from '../../../components/SynSelect'
 import { detachPromise } from '../../../utils/detachPromise'
 import {
@@ -275,7 +275,7 @@ function NoExecutionTargetsGuidance({ canConfigure }: Readonly<{ canConfigure: b
       {canConfigure && (
         <EmptyStateFooter>
           <EmptyStateActions>
-            <Button
+            <SynButton
               variant="primary"
               icon={<RhUiAddIcon />}
               component="a"
@@ -285,7 +285,7 @@ function NoExecutionTargetsGuidance({ canConfigure }: Readonly<{ canConfigure: b
               aria-label="Configure execution target (opens in a new tab)"
             >
               Configure execution target
-            </Button>
+            </SynButton>
           </EmptyStateActions>
         </EmptyStateFooter>
       )}

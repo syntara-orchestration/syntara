@@ -1,6 +1,7 @@
-import { Button, EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
+import { EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
 import { RhUiArrowLeftIcon, RhUiErrorFillIcon, RhUiSyncIcon } from '@patternfly/react-icons'
 
+import { SynButton } from '../../../components/SynButton'
 import { SynLink } from '../../../components/SynLink'
 
 type ServiceAccountNotFoundStateProps = {
@@ -17,9 +18,9 @@ export function ServiceAccountNotFoundState({ backTo, onRetry }: Readonly<Servic
           <SynLink to={backTo} variant="primary" icon={<RhUiArrowLeftIcon />}>
             Back to service accounts
           </SynLink>
-          <Button variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
+          <SynButton variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
             Retry
-          </Button>
+          </SynButton>
         </EmptyStateActions>
       </EmptyStateFooter>
     </EmptyState>

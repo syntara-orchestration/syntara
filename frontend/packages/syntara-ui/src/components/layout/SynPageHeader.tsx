@@ -1,5 +1,4 @@
 import {
-  Button,
   CompassMainHeader,
   Flex,
   FlexItem,
@@ -12,6 +11,8 @@ import {
 } from '@patternfly/react-core'
 import { RhUiInformationIcon } from '@patternfly/react-icons'
 import { type ReactNode, use } from 'react'
+
+import { SynButton } from '../SynButton'
 
 import { SynPageBreadcrumbs, type AppBreadcrumbItem } from './SynPageBreadcrumbs'
 import { SynPageCompactContext } from './SynPageCompactContext'
@@ -38,7 +39,7 @@ export type SynPageHeaderProps = Readonly<{
    *
    * @example
    * // Correct: link cancel left, primary rightmost
-   * toolbar={<><Button variant="link">Cancel</Button><Button variant="primary">Save</Button></>}
+   * toolbar={<><SynButton variant="link">Cancel</SynButton><SynButton variant="primary">Save</SynButton></>}
    */
   toolbar?: ReactNode
   /** Optional content before the default title (e.g. provider icon). Ignored when `titleSlot` is set. */
@@ -64,7 +65,7 @@ export type SynPageHeaderProps = Readonly<{
 export function DocLinkButton({ href, compact }: Readonly<{ href: string; compact?: boolean }>) {
   return (
     <Tooltip content="View documentation">
-      <Button
+      <SynButton
         variant="plain"
         component="a"
         href={href}
@@ -72,7 +73,7 @@ export function DocLinkButton({ href, compact }: Readonly<{ href: string; compac
         rel="noopener noreferrer"
         aria-label="View documentation (opens in a new tab)"
         icon={<RhUiInformationIcon />}
-        size={compact === true ? 'sm' : undefined}
+        size={compact ? 'sm' : 'default'}
       />
     </Tooltip>
   )

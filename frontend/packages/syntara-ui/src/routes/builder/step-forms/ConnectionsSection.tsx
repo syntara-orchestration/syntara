@@ -1,7 +1,6 @@
 import {
   ActionList,
   ActionListItem,
-  Button,
   Content,
   ContentVariants,
   Divider,
@@ -15,6 +14,7 @@ import {
 import { RhUiCheckCircleIcon, RhUiWarningFillIcon } from '@patternfly/react-icons'
 import { Fragment, useMemo, useState } from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { CREDENTIAL_TYPES_BY_INTEGRATION } from '../../configuration/integrations/integrationFilters'
 import { CredentialSelector } from '../components/CredentialSelector'
 
@@ -127,12 +127,12 @@ function IntegrationConnectionRow({
           </Flex>
           {!isExpanded && (
             <FlexItem>
-              <Button variant="link" size="sm" onClick={onExpand}>
+              <SynButton variant="link" size="sm" onClick={onExpand}>
                 {connection ? 'Change' : 'Set up connection'}{' '}
                 <span className="pf-v6-u-screen-reader">
                   {connection ? 'credential for' : 'for'} {integration.name}
                 </span>
-              </Button>
+              </SynButton>
             </FlexItem>
           )}
         </Flex>
@@ -156,15 +156,15 @@ function IntegrationConnectionRow({
             <ActionList isIconList>
               {connection && (
                 <ActionListItem>
-                  <Button variant="link" isDanger onClick={handleRemove}>
+                  <SynButton variant="link" isDanger onClick={handleRemove}>
                     Remove <span className="pf-v6-u-screen-reader">credential for {integration.name}</span>
-                  </Button>
+                  </SynButton>
                 </ActionListItem>
               )}
               <ActionListItem>
-                <Button variant="link" onClick={onCollapse}>
+                <SynButton variant="link" onClick={onCollapse}>
                   Cancel <span className="pf-v6-u-screen-reader">setting up connection for {integration.name}</span>
-                </Button>
+                </SynButton>
               </ActionListItem>
             </ActionList>
           </StackItem>

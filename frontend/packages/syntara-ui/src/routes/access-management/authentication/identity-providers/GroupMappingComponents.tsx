@@ -1,5 +1,4 @@
 import {
-  Button,
   EmptyState,
   EmptyStateActions,
   EmptyStateBody,
@@ -28,6 +27,7 @@ import { SynFormField } from '../../../../components/forms/SynFormField'
 import { SynPanelContentStack } from '../../../../components/layout/SynPanelContentStack'
 import { SynEmptyStateFilter } from '../../../../components/states/SynEmptyStateFilter'
 import { SynEmptyStateNoData } from '../../../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../../../components/SynButton'
 import { SynDetailEditLink } from '../../../../components/SynDetailEditLink'
 import { SynScrollableTableContainer } from '../../../../components/table/SynScrollableTableContainer'
 import { useClientPagination } from '../../../../hooks/useClientPagination'
@@ -98,14 +98,14 @@ export function EmptyMappingState({ onTestSignIn, onAddManually }: Readonly<Empt
         <EmptyStateFooter>
           <EmptyStateActions>
             {onTestSignIn && (
-              <Button variant="primary" icon={<RhUiSyncIcon />} onClick={onTestSignIn}>
+              <SynButton variant="primary" icon={<RhUiSyncIcon />} onClick={onTestSignIn}>
                 Discover groups
-              </Button>
+              </SynButton>
             )}
             {onAddManually && (
-              <Button variant="secondary" onClick={onAddManually} icon={<RhUiAddIcon />}>
+              <SynButton variant="secondary" onClick={onAddManually} icon={<RhUiAddIcon />}>
                 Add manually
-              </Button>
+              </SynButton>
             )}
           </EmptyStateActions>
         </EmptyStateFooter>
@@ -151,9 +151,9 @@ export function AdvancedSection({ control, defaultExpression, idpType, rawClaims
                   </StackItem>
                   {defaultExpression && field.value !== defaultExpression && (
                     <StackItem>
-                      <Button variant="link" onClick={() => field.onChange(defaultExpression)}>
+                      <SynButton variant="link" onClick={() => field.onChange(defaultExpression)}>
                         Reset to default for {IDP_TYPE_PRESETS[idpType ?? '']?.label ?? 'this provider'}
-                      </Button>
+                      </SynButton>
                     </StackItem>
                   )}
                 </Stack>
@@ -275,9 +275,9 @@ export function MappingTable({
     <Stack hasGutter>
       {table}
       <StackItem>
-        <Button variant="link" icon={<RhUiAddIcon />} onClick={onAdd}>
+        <SynButton variant="link" icon={<RhUiAddIcon />} onClick={onAdd}>
           Add mapping
-        </Button>
+        </SynButton>
       </StackItem>
     </Stack>
   )
@@ -294,12 +294,12 @@ export function GroupMappingFormActions({ onAdd, onReDiscover, isListening }: Re
   return (
     <Split hasGutter>
       <SplitItem>
-        <Button variant="link" icon={<RhUiAddIcon />} onClick={onAdd}>
+        <SynButton variant="link" icon={<RhUiAddIcon />} onClick={onAdd}>
           Add mapping
-        </Button>
+        </SynButton>
       </SplitItem>
       <SplitItem>
-        <Button
+        <SynButton
           variant="link"
           onClick={onReDiscover}
           icon={<RhUiSyncIcon />}
@@ -307,7 +307,7 @@ export function GroupMappingFormActions({ onAdd, onReDiscover, isListening }: Re
           isDisabled={isListening}
         >
           {isListening ? 'Waiting for sign-in...' : 'Re-discover groups'}
-        </Button>
+        </SynButton>
       </SplitItem>
     </Split>
   )

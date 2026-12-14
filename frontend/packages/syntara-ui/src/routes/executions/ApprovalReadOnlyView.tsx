@@ -9,7 +9,6 @@
 
 import {
   Alert,
-  Button,
   Content,
   DescriptionList,
   DescriptionListDescription,
@@ -26,6 +25,7 @@ import type { Approval } from '@syntara/contracts'
 
 import { SynCodeBlock } from '../../components/details/SynCodeBlock'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SynButton } from '../../components/SynButton'
 import { lookupMapByApprovalNodeId } from '../approvals/approvalNodeId'
 import { ApprovalSummaryList } from '../approvals/ApprovalSummaryList'
 
@@ -90,9 +90,9 @@ export function ApprovalReadOnlyView({
             <FlexItem>
               <Title headingLevel="h2">{approvalDisplayName}</Title>
             </FlexItem>
-            <Button variant="link" onClick={onClose}>
+            <SynButton variant="link" onClick={onClose}>
               Close
-            </Button>
+            </SynButton>
           </Flex>
         </StackItem>
 

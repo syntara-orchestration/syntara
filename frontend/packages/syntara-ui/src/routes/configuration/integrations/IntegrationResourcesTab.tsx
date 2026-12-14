@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   DescriptionList,
@@ -21,6 +20,7 @@ import { integrationsClient } from '../../../client'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynPageBody } from '../../../components/layout/SynPage'
 import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../../components/SynButton'
 import { SynScrollableTableContainer } from '../../../components/table/SynScrollableTableContainer'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { getErrorMessage } from '../../../utils/apiErrors'
@@ -142,7 +142,7 @@ export function IntegrationResourcesTab({
               </Content>
             </ToolbarItem>
             <ToolbarItem>
-              <Button
+              <SynButton
                 variant="plain"
                 aria-label="Refresh resources"
                 icon={<RhUiSyncIcon />}

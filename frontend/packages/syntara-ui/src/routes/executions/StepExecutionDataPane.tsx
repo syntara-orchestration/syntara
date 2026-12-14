@@ -1,5 +1,4 @@
 import {
-  Button,
   EmptyState,
   EmptyStateBody,
   Flex,
@@ -14,6 +13,7 @@ import { RhUiCompressArrowsIcon, RhUiExpandArrowsIcon } from '@patternfly/react-
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { SynCodeBlock } from '../../components/details/SynCodeBlock'
+import { SynButton } from '../../components/SynButton'
 import { InputSchemaView } from '../builder/panels/views/InputSchemaView'
 import { InputTableView } from '../builder/panels/views/InputTableView'
 import { ViewToggle, type PanelView } from '../builder/panels/ViewToggle'
@@ -168,7 +168,7 @@ export function StepExecutionDataPane({
             {titleAction && <FlexItem>{titleAction}</FlexItem>}
             <FlexItem>
               <Tooltip content={layoutTooltipContent} trigger="manual" isVisible={layoutTooltipOpen}>
-                <Button
+                <SynButton
                   variant="plain"
                   aria-label={paneLayoutActionLabel}
                   aria-pressed={isPaneExpanded}

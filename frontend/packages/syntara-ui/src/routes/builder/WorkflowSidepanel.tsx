@@ -1,5 +1,4 @@
 import {
-  Button,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -19,6 +18,7 @@ import type { WorkflowAPI } from '@syntara/contracts'
 
 import { SynCodeBlock } from '../../components/details/SynCodeBlock'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SynButton } from '../../components/SynButton'
 
 type WorkflowWithVersion = WorkflowAPI.components['schemas']['WorkflowReadWithVersion']
 
@@ -48,11 +48,11 @@ export function WorkflowSidepanel(props: WorkflowSidepanelProps) {
               </Flex>
             </FlexItem>
             <FlexItem>
-              <Button variant="plain" onClick={props.onClose} aria-label="Close workflow details">
+              <SynButton variant="plain" onClick={props.onClose} aria-label="Close workflow details">
                 <Icon>
                   <RhUiCloseIcon />
                 </Icon>
-              </Button>
+              </SynButton>
             </FlexItem>
           </Flex>
         </StackItem>

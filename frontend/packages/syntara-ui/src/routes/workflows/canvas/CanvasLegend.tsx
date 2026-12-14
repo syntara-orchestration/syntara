@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Flex,
@@ -23,6 +22,7 @@ import { type ComponentType, type CSSProperties } from 'react'
 
 import AnsibleIcon from '../../../assets/ansible-automation-platform.svg?react'
 import { SynPanel } from '../../../components/layout/SynPanel'
+import { SynButton } from '../../../components/SynButton'
 import { AAP_STEP_IDS, RegistryStepId } from '../../../constants/registryStepIds'
 
 import { APPROVAL_BRANCH_TOKENS } from './nodes/common/approvalBranchTokens'
@@ -153,7 +153,7 @@ function CanvasLegendHeader(props: Readonly<{ regionId: string; hide: () => void
         </Title>
       </Flex>
       <FlexItem>
-        <Button
+        <SynButton
           variant="plain"
           aria-label="Close legend"
           onClick={close}

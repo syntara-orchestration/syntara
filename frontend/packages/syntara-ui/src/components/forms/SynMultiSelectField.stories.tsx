@@ -1,9 +1,10 @@
-import { Button, Form } from '@patternfly/react-core'
+import { Form } from '@patternfly/react-core'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { fn } from 'storybook/test'
 import { z } from 'zod'
 
 import { useSynForm } from '../../hooks/useSynForm'
+import { SynButton } from '../SynButton'
 
 import styles from './formStories.module.css'
 import { SynForm } from './SynForm'
@@ -50,9 +51,9 @@ function MultiSelectFieldDemo({
         />
       </SynForm>
       {showError && (
-        <Button type="button" variant="secondary" onClick={handleSubmit(fn())}>
+        <SynButton type="button" variant="secondary" onClick={handleSubmit(fn())}>
           Trigger validation
-        </Button>
+        </SynButton>
       )}
     </Form>
   )

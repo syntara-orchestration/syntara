@@ -5,7 +5,6 @@
  */
 
 import {
-  Button,
   Checkbox,
   Content,
   ContentVariants,
@@ -31,6 +30,7 @@ import type {
   ExpressionNode,
   LogicalOperator,
 } from '../../utils/expressions/types'
+import { SynButton } from '../SynButton'
 import { SynSelect } from '../SynSelect'
 
 import { ExpressionCondition } from './ExpressionCondition'
@@ -271,7 +271,7 @@ export function ExpressionGroup(props: ExpressionGroupProps) {
                 </FlexItem>
                 {onRemove && (
                   <FlexItem>
-                    <Button
+                    <SynButton
                       variant="plain"
                       isDanger
                       size="sm"
@@ -353,16 +353,16 @@ export function ExpressionGroup(props: ExpressionGroupProps) {
           <Flex spaceItems={{ default: 'spaceItemsSm' }}>
             <FlexItem>
               <Tooltip content="Adds a single row for a new field/operator/value comparison within the current group.">
-                <Button variant="secondary" size="sm" onClick={onAddCondition} icon={<RhUiAddIcon />}>
+                <SynButton variant="secondary" size="sm" onClick={onAddCondition} icon={<RhUiAddIcon />}>
                   Add condition
-                </Button>
+                </SynButton>
               </Tooltip>
             </FlexItem>
             <FlexItem>
               <Tooltip content='Creates a new nested logic container, allowing you to build multi-layered "And/Or" requirements.'>
-                <Button variant="secondary" size="sm" onClick={onAddGroup} icon={<RhUiAddIcon />}>
+                <SynButton variant="secondary" size="sm" onClick={onAddGroup} icon={<RhUiAddIcon />}>
                   Add group
-                </Button>
+                </SynButton>
               </Tooltip>
             </FlexItem>
           </Flex>

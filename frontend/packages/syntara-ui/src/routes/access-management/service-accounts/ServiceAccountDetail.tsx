@@ -1,4 +1,4 @@
-import { Button, DescriptionList, Switch, Tab, TabTitleText, Truncate } from '@patternfly/react-core'
+import { DescriptionList, Switch, Tab, TabTitleText, Truncate } from '@patternfly/react-core'
 import { RhUiCheckCircleIcon, RhUiEditIcon, RhUiMinusCircleIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
 import { createContext, use, useCallback, useMemo } from 'react'
@@ -19,6 +19,7 @@ import { SynPageHeader } from '../../../components/layout/SynPageHeader'
 import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../components/panels/detail/SynDetailsPanel'
 import { SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
@@ -118,14 +119,14 @@ function ServiceAccountToolbar({
         />
       </DisabledWithTooltip>
       <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
-        <Button
+        <SynButton
           variant="primary"
           icon={<RhUiEditIcon />}
           isAriaDisabled={!permissions.canUpdate}
           onClick={permissions.canUpdate ? onEdit : undefined}
         >
           Edit service account
-        </Button>
+        </SynButton>
       </DisabledWithTooltip>
       <SynKebabMenu
         actions={[

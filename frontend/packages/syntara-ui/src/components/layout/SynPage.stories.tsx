@@ -1,8 +1,9 @@
-import { Button, Content, StackItem } from '@patternfly/react-core'
+import { Content, StackItem } from '@patternfly/react-core'
 import type { Meta, StoryObj } from '@storybook/tanstack-react'
 import { fn } from 'storybook/test'
 
 import { SynErrorState } from '../states/SynErrorState'
+import { SynButton } from '../SynButton'
 
 import { SynPage, SynPageBody } from './SynPage'
 import { SynPageHeader } from './SynPageHeader'
@@ -54,7 +55,7 @@ export const FullListPageLayout: Story = {
   },
   render: () => (
     <SynPage>
-      <SynPageHeader title="Workflows" toolbar={<Button variant="primary">Create workflow</Button>} />
+      <SynPageHeader title="Workflows" toolbar={<SynButton variant="primary">Create workflow</SynButton>} />
       <SynPageBody>
         <SynPanel isFullHeight>
           <SynPanelContentStack variant="inset">
@@ -122,8 +123,8 @@ export const FullFormPageLayout: Story = {
         ]}
         toolbar={
           <>
-            <Button variant="link">Cancel</Button>
-            <Button variant="primary">Save</Button>
+            <SynButton variant="link">Cancel</SynButton>
+            <SynButton variant="primary">Save</SynButton>
           </>
         }
       />
@@ -148,7 +149,7 @@ export const ErrorPageLayout: Story = {
   },
   render: () => (
     <SynPage>
-      <SynPageHeader title="Workflows" toolbar={<Button variant="primary">Create workflow</Button>} />
+      <SynPageHeader title="Workflows" toolbar={<SynButton variant="primary">Create workflow</SynButton>} />
       <SynPageBody isCentered>
         <SynPanel isFullHeight>
           <SynErrorState message={{ detail: 'Connection timed out.', retryable: true }} onRetry={fn()} />

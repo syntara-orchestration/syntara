@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   EmptyState,
@@ -19,6 +18,7 @@ import { FilterBar } from '../../../../components/filters/FilterBar'
 import { SynPanelContentStack } from '../../../../components/layout/SynPanelContentStack'
 import { SynEmptyStateFilter } from '../../../../components/states/SynEmptyStateFilter'
 import { SynEmptyStateNoData } from '../../../../components/states/SynEmptyStateNoData'
+import { SynButton } from '../../../../components/SynButton'
 import { SynScrollableTableContainer } from '../../../../components/table/SynScrollableTableContainer'
 import type { FilterConfig, FilterFieldDefinition } from '../../../../types/filters'
 import { getIntegrationNameFilterDefinition } from '../integrationFilters'
@@ -145,14 +145,14 @@ function EnableModelsStep({
         {onTestConnection && (
           <EmptyStateFooter>
             <EmptyStateActions>
-              <Button
+              <SynButton
                 variant="primary"
                 icon={<RhUiConnectedIcon />}
                 onClick={isTestDisabled ? undefined : onTestConnection}
                 isAriaDisabled={isTestDisabled}
               >
                 Test connection
-              </Button>
+              </SynButton>
             </EmptyStateActions>
           </EmptyStateFooter>
         )}
@@ -166,9 +166,9 @@ function EnableModelsStep({
         <EmptyStateBody>{testResult.error ?? 'Unable to connect to the integration.'}</EmptyStateBody>
         <EmptyStateFooter>
           <EmptyStateActions>
-            <Button variant="primary" onClick={onTestConnection}>
+            <SynButton variant="primary" onClick={onTestConnection}>
               Retry connection
-            </Button>
+            </SynButton>
           </EmptyStateActions>
         </EmptyStateFooter>
       </EmptyState>

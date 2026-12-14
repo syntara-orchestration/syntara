@@ -1,10 +1,11 @@
-import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { useMemo, useState } from 'react'
 import { useWatch } from 'react-hook-form'
 
 import { SynForm } from '../../../components/forms/SynForm'
 import { SynFormField } from '../../../components/forms/SynFormField'
+import { SynButton } from '../../../components/SynButton'
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
 import type { UseSynFormReturn } from '../../../hooks/useSynForm'
 import { useSynForm } from '../../../hooks/useSynForm'
@@ -392,7 +393,7 @@ export function AssignProjectRoleModal({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           type="submit"
           form="assign-project-role-form"
@@ -401,10 +402,10 @@ export function AssignProjectRoleModal({
           icon={<RhUiAddIcon />}
         >
           Assign role
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

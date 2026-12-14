@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Flex,
@@ -18,6 +17,7 @@ import type React from 'react'
 
 import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SynButton } from '../../components/SynButton'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import {
   RunDetailsPanelExpandButton,
@@ -156,7 +156,7 @@ function HeaderMetadata({
           )}
           {onClosePanel && (
             <FlexItem>
-              <Button
+              <SynButton
                 variant="plain"
                 aria-label="Close run details panel"
                 onClick={onClosePanel}

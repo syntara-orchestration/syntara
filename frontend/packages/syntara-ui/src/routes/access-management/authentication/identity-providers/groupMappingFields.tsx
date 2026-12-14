@@ -1,5 +1,4 @@
 import {
-  Button,
   Divider,
   Content,
   MenuToggle,
@@ -24,6 +23,7 @@ import {
 } from 'react'
 import { Controller, useWatch, type Control } from 'react-hook-form'
 
+import { SynButton } from '../../../../components/SynButton'
 import { SynSelect } from '../../../../components/SynSelect'
 import { LinkCell } from '../../../../components/table/LinkCell'
 import { APP_TITLE } from '../../../../utils/appTitle'
@@ -303,7 +303,7 @@ export function MappingRow({
         </Td>
         {showActionColumn && (
           <Td isActionCell>
-            <Button
+            <SynButton
               variant="plain"
               aria-label={`Remove mapping ${index + 1}`}
               onClick={() => onRemove(index)}
@@ -339,7 +339,7 @@ export function MappingRow({
       </Td>
       {showActionColumn && (
         <Td isActionCell>
-          <Button
+          <SynButton
             variant="plain"
             aria-label={`Remove mapping ${index + 1}`}
             onClick={() => onRemove(index)}
@@ -402,7 +402,7 @@ export function EditMappingRow({
         />
       </Td>
       <Td isActionCell>
-        <Button
+        <SynButton
           variant="plain"
           aria-label={`Remove mapping ${index + 1}`}
           onClick={() => onRemove(index)}

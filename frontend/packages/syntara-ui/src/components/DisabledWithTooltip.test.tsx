@@ -1,4 +1,3 @@
-import { Button } from '@patternfly/react-core'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
@@ -7,12 +6,13 @@ import { axe } from 'vitest-axe'
 import { permissionTooltip } from '../hooks/permissionUtils'
 
 import { DisabledWithTooltip } from './DisabledWithTooltip'
+import { SynButton } from './SynButton'
 
 describe('DisabledWithTooltip', () => {
   it('renders children directly when not disabled', () => {
     render(
       <DisabledWithTooltip isDisabled={false} content="You need access">
-        <Button>Delete</Button>
+        <SynButton>Delete</SynButton>
       </DisabledWithTooltip>
     )
 
@@ -24,7 +24,7 @@ describe('DisabledWithTooltip', () => {
 
     render(
       <DisabledWithTooltip isDisabled content="You need workflow:delete permission">
-        <Button isAriaDisabled>Delete</Button>
+        <SynButton isAriaDisabled>Delete</SynButton>
       </DisabledWithTooltip>
     )
 
@@ -39,7 +39,7 @@ describe('DisabledWithTooltip', () => {
   it('has no accessibility violations when not disabled', async () => {
     const { container } = render(
       <DisabledWithTooltip isDisabled={false} content="tooltip text">
-        <Button>Action</Button>
+        <SynButton>Action</SynButton>
       </DisabledWithTooltip>
     )
 
@@ -49,7 +49,7 @@ describe('DisabledWithTooltip', () => {
   it('has no accessibility violations when disabled', async () => {
     const { container } = render(
       <DisabledWithTooltip isDisabled content="tooltip text">
-        <Button isAriaDisabled>Action</Button>
+        <SynButton isAriaDisabled>Action</SynButton>
       </DisabledWithTooltip>
     )
 
@@ -70,7 +70,7 @@ describe('DisabledWithTooltip', () => {
           </>
         }
       >
-        <Button isAriaDisabled>Save</Button>
+        <SynButton isAriaDisabled>Save</SynButton>
       </DisabledWithTooltip>
     )
 
@@ -84,7 +84,7 @@ describe('DisabledWithTooltip', () => {
 
     render(
       <DisabledWithTooltip isDisabled content="bottom tooltip" position="bottom">
-        <Button isAriaDisabled>Run</Button>
+        <SynButton isAriaDisabled>Run</SynButton>
       </DisabledWithTooltip>
     )
 

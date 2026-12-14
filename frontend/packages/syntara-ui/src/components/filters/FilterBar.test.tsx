@@ -1,4 +1,3 @@
-import { Button } from '@patternfly/react-core'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
@@ -6,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 import type { FilterConfig, FilterFieldDefinition, FilterType, FilterValue } from '../../types/filters'
 import { FilterTypeEnum } from '../../types/filters'
+import { SynButton } from '../SynButton'
 
 import type { FilterBarProps } from './FilterBar'
 import { FilterBar } from './FilterBar'
@@ -1963,8 +1963,8 @@ describe('FilterBar', () => {
       render(
         <FilterBar
           {...defaultProps}
-          toolbarItemsAfterFilters={<Button>Refresh</Button>}
-          toolbarEnd={<Button>Primary action</Button>}
+          toolbarItemsAfterFilters={<SynButton>Refresh</SynButton>}
+          toolbarEnd={<SynButton>Primary action</SynButton>}
         />
       )
 

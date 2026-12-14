@@ -1,8 +1,9 @@
-import { Alert, Button, FormGroup, FormHelperText, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
+import { Alert, FormGroup, FormHelperText, HelperText, HelperTextItem, StackItem } from '@patternfly/react-core'
 import { RhUiErrorIcon } from '@patternfly/react-icons'
 import { useState } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
+import { SynButton } from '../../../components/SynButton'
 import { LLMCredentialStatus } from '../components/LLMCredentialStatus'
 import { LLMModelSelector, type LLMModelSelection } from '../components/LLMModelSelector'
 
@@ -16,9 +17,9 @@ export function ToolsLoadError({ onRetry }: Readonly<{ onRetry: () => void }>) {
       <HelperText>
         <HelperTextItem variant="error" icon={<RhUiErrorIcon />}>
           Failed to load tools or integrations.{' '}
-          <Button variant="link" isInline onClick={onRetry}>
+          <SynButton variant="link" isInline onClick={onRetry}>
             Retry
-          </Button>
+          </SynButton>
         </HelperTextItem>
       </HelperText>
     </FormHelperText>

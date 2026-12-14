@@ -54,8 +54,13 @@ const TANSTACK_LINK_RESTRICTION = {
   message:
     'Use SynLink from components/SynLink instead of TanStack Link directly. SynLink provides consistent PatternFly styling.',
 }
+const PATTERNFLY_BUTTON_RESTRICTION = {
+  group: ['@patternfly/react-core'],
+  importNames: ['Button'],
+  message: 'Use SynButton from components/SynButton instead of PatternFly Button directly.',
+}
 const SHARED_RESTRICTED_IMPORT_OPTIONS = {
-  patterns: [...SHARED_RESTRICTED_IMPORT_PATTERNS, TANSTACK_LINK_RESTRICTION],
+  patterns: [...SHARED_RESTRICTED_IMPORT_PATTERNS, TANSTACK_LINK_RESTRICTION, PATTERNFLY_BUTTON_RESTRICTION],
 }
 const LINK_ALLOWED_RESTRICTED_IMPORT_OPTIONS = {
   patterns: SHARED_RESTRICTED_IMPORT_PATTERNS,
@@ -219,6 +224,7 @@ export default tseslint.config(
   // Keep the bridge-hook and internal-contract restrictions active in these files.
   {
     files: [
+      '**/components/SynButton.tsx',
       '**/components/SynLink.tsx',
       '**/components/layout/SynPageBreadcrumbs.tsx',
       '**/routes/builder/HistoryListItemLink.tsx',

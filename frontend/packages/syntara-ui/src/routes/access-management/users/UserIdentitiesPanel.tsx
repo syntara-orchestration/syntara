@@ -1,4 +1,4 @@
-import { Button, EmptyState, EmptyStateBody, Flex, FlexItem, StackItem, Truncate } from '@patternfly/react-core'
+import { EmptyState, EmptyStateBody, Flex, FlexItem, StackItem, Truncate } from '@patternfly/react-core'
 import { RhUiConnectedIcon, RhUiDisconnectedIcon, RhUiKeyIcon, RhUiLinkIcon } from '@patternfly/react-icons'
 import { Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table'
 import type { IdentityProvidersAPI } from '@syntara/contracts'
@@ -18,6 +18,7 @@ import { ProviderIcon } from '../../../components/ProviderIcon'
 import { SynEmptyStateFilter } from '../../../components/states/SynEmptyStateFilter'
 import { SynLoadingState } from '../../../components/states/SynLoadingState'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynLink } from '../../../components/SynLink'
 import { DateCell } from '../../../components/table/DateCell'
 import { SynScrollableTableContainer } from '../../../components/table/SynScrollableTableContainer'
@@ -428,9 +429,9 @@ export function UserIdentitiesPanel({
                     Transfer identity
                   </SynLink>
                 ) : (
-                  <Button variant="primary" icon={<RhUiLinkIcon />} isAriaDisabled>
+                  <SynButton variant="primary" icon={<RhUiLinkIcon />} isAriaDisabled>
                     Transfer identity
-                  </Button>
+                  </SynButton>
                 )}
               </DisabledWithTooltip>
             </FlexItem>

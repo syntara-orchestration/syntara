@@ -1,5 +1,7 @@
-import { Button, Icon, Tooltip } from '@patternfly/react-core'
+import { Icon, Tooltip } from '@patternfly/react-core'
 import { RhUiHistoryIcon } from '@patternfly/react-icons'
+
+import { SynButton } from '../../components/SynButton'
 
 type RunHistoryToggleButtonProps = {
   onClick: () => void
@@ -9,7 +11,7 @@ type RunHistoryToggleButtonProps = {
 export function RunHistoryToggleButton({ onClick, isActive }: RunHistoryToggleButtonProps) {
   return (
     <Tooltip content="Run history">
-      <Button
+      <SynButton
         variant="plain"
         isClicked={isActive}
         onClick={onClick}

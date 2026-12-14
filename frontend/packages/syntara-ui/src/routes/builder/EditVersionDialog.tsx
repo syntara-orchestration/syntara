@@ -1,9 +1,10 @@
-import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { useEffect } from 'react'
 
 import { SynForm } from '../../components/forms/SynForm'
 import { SynTextAreaField } from '../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../components/forms/SynTextField'
+import { SynButton } from '../../components/SynButton'
 import { useSynForm } from '../../hooks/useSynForm'
 
 import { editVersionSchema } from './editVersionSchema'
@@ -67,12 +68,12 @@ export function EditVersionDialog({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" type="submit" form="edit-version-form" isLoading={isSaving} isDisabled={isSaving}>
+        <SynButton variant="primary" type="submit" form="edit-version-form" isLoading={isSaving} isDisabled={isSaving}>
           Save version
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isSaving}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isSaving}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

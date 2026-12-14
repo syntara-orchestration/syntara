@@ -1,8 +1,9 @@
-import { ActionList, ActionListItem, Button } from '@patternfly/react-core'
+import { ActionList, ActionListItem } from '@patternfly/react-core'
 import { RhUiAddSquareIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { EdgeLabelRenderer } from '@xyflow/react'
 import React from 'react'
 
+import { SynButton } from '../../../components/SynButton'
 import { useIsVersionView } from '../VersionViewContext'
 
 type EdgeActionsProps = {
@@ -48,14 +49,14 @@ export function EdgeActions(props: EdgeActionsProps) {
       >
         <ActionList isIconList>
           <ActionListItem>
-            <Button variant="control" onClick={onAddNode} title="Add step">
+            <SynButton variant="control" onClick={onAddNode} title="Add step">
               <RhUiAddSquareIcon />
-            </Button>
+            </SynButton>
           </ActionListItem>
           <ActionListItem>
-            <Button variant="control" onClick={onDelete} title="Delete edge">
+            <SynButton variant="control" onClick={onDelete} title="Delete edge">
               <RhUiTrashIcon />
-            </Button>
+            </SynButton>
           </ActionListItem>
         </ActionList>
       </div>

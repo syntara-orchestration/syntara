@@ -1,9 +1,10 @@
-import { Button, Content, ContentVariants, Form, FormGroup, Title } from '@patternfly/react-core'
+import { Content, ContentVariants, Form, FormGroup, Title } from '@patternfly/react-core'
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import type { ReactElement } from 'react'
 import type { UseFormSetValue } from 'react-hook-form'
 
 import { SynFormField } from '../../../../components/forms/SynFormField'
+import { SynButton } from '../../../../components/SynButton'
 import { CredentialSelector } from '../../../builder/components/CredentialSelector'
 import { integrationHelp } from '../integrationFieldHelp'
 import { CREDENTIAL_REQUIRED_TYPES, CREDENTIAL_TYPES_BY_INTEGRATION } from '../integrationFilters'
@@ -120,14 +121,14 @@ export function CredentialStep({
           )}
         </SynFormField>
         <FormGroup fieldId="test-connection">
-          <Button
+          <SynButton
             variant="secondary"
             onClick={isTestDisabled ? undefined : onTestConnection}
             isLoading={isTesting}
             isAriaDisabled={isTestDisabled}
           >
             Test connection
-          </Button>
+          </SynButton>
         </FormGroup>
       </Form>
     </>

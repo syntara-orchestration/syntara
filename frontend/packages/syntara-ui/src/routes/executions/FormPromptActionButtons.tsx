@@ -1,4 +1,4 @@
-import { Button } from '@patternfly/react-core'
+import { SynButton } from '../../components/SynButton'
 
 type FormPromptActionButtonsProps = Readonly<{
   isLoading?: boolean
@@ -9,13 +9,13 @@ type FormPromptActionButtonsProps = Readonly<{
 export function FormPromptActionButtons({ isLoading, isDisabled, onRespondClick }: FormPromptActionButtonsProps) {
   const disabled = isLoading || isDisabled
   return (
-    <Button
+    <SynButton
       variant="primary"
       isLoading={isLoading}
       isAriaDisabled={disabled}
       onClick={disabled ? undefined : onRespondClick}
     >
       Respond to prompt
-    </Button>
+    </SynButton>
   )
 }

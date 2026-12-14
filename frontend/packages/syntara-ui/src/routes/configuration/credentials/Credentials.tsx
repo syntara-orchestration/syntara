@@ -1,4 +1,4 @@
-import { Button, StackItem } from '@patternfly/react-core'
+import { StackItem } from '@patternfly/react-core'
 import { RhUiAddIcon } from '@patternfly/react-icons'
 import { Th, Thead, Tr } from '@patternfly/react-table'
 import { useCallback, useMemo, useState } from 'react'
@@ -13,6 +13,7 @@ import { SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS } from '../../../components/lay
 import { SynPanelContentStack } from '../../../components/layout/SynPanelContentStack'
 import { SynEmptyStateFilter } from '../../../components/states/SynEmptyStateFilter'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { SynScrollableTableContainer } from '../../../components/table/SynScrollableTableContainer'
 import { builtinProjectTooltip } from '../../../hooks/permissionUtils'
@@ -55,9 +56,9 @@ function CredentialPageToolbar({ permissions, isBuiltinProject, onCreateClick }:
   const tooltip = isBuiltinProject ? builtinProjectTooltip('create a credential') : permissions.tooltips.create
   return (
     <DisabledWithTooltip isDisabled={!canCreate} content={tooltip}>
-      <Button variant="primary" size="sm" icon={<RhUiAddIcon />} isAriaDisabled={!canCreate} onClick={onCreateClick}>
+      <SynButton variant="primary" icon={<RhUiAddIcon />} isAriaDisabled={!canCreate} onClick={onCreateClick}>
         Create credential
-      </Button>
+      </SynButton>
     </DisabledWithTooltip>
   )
 }

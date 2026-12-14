@@ -1,7 +1,8 @@
-import { Button, HelperText, HelperTextItem, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { HelperText, HelperTextItem, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 import { useCallback, useMemo, useState } from 'react'
 
 import { executionsClient } from '../../../client'
+import { SynButton } from '../../../components/SynButton'
 import { useBlurOnOpen } from '../../../hooks/useBlurOnOpen'
 import { useAlerts } from '../../../providers/alerts/AlertContext'
 import { schemaToTemplateJson } from '../../../utils/jsonSchemaTemplate'
@@ -243,12 +244,12 @@ export function RunWorkflowModal({
         )}
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" onClick={handleConfirm}>
+        <SynButton variant="primary" onClick={handleConfirm}>
           Run
-        </Button>
-        <Button variant="link" onClick={onClose}>
+        </SynButton>
+        <SynButton variant="link" onClick={onClose}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

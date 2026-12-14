@@ -1,7 +1,6 @@
 import {
   Alert,
   AlertActionCloseButton,
-  Button,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
@@ -11,6 +10,8 @@ import {
   StackItem,
 } from '@patternfly/react-core'
 import { useMemo } from 'react'
+
+import { SynButton } from '../../components/SynButton'
 
 import type { BuilderAction, ValidationError, ValidationSource } from './builderReducer'
 import { lookupFormFieldLabel } from './utils/validation/mapFrontendValidationErrorsToBanner'
@@ -108,9 +109,9 @@ export function ValidationBanner({
             <DescriptionListGroup key={`${group.nodeId ?? 'global'}-${group.displayKey}`}>
               <DescriptionListTerm>
                 {group.nodeId && group.displayKey !== 'Workflow' && onNavigateToStep ? (
-                  <Button variant="link" isInline onClick={() => onNavigateToStep(group.nodeId ?? '')}>
+                  <SynButton variant="link" isInline onClick={() => onNavigateToStep(group.nodeId ?? '')}>
                     {group.displayKey}
-                  </Button>
+                  </SynButton>
                 ) : (
                   group.displayKey
                 )}

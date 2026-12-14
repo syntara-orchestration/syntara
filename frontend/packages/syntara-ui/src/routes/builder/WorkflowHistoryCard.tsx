@@ -1,5 +1,4 @@
 import {
-  Button,
   Content,
   ContentVariants,
   Divider,
@@ -24,6 +23,7 @@ import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBad
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { SynEmptyStateFilter } from '../../components/states/SynEmptyStateFilter'
+import { SynButton } from '../../components/SynButton'
 import type { KebabAction } from '../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
@@ -326,11 +326,11 @@ export function WorkflowHistoryCard(props: WorkflowHistoryCardProps) {
               </Stack>
             </FlexItem>
             <FlexItem>
-              <Button variant="plain" onClick={onClose} aria-label="Close run history">
+              <SynButton variant="plain" onClick={onClose} aria-label="Close run history">
                 <Icon>
                   <RhUiCloseIcon />
                 </Icon>
-              </Button>
+              </SynButton>
             </FlexItem>
           </Flex>
         </StackItem>

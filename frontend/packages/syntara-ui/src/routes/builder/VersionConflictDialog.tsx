@@ -1,5 +1,6 @@
-import { Button, Content, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
+import { Content, List, ListItem, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
 
+import { SynButton } from '../../components/SynButton'
 import { useBlurOnOpen } from '../../hooks/useBlurOnOpen'
 
 import { formatHistoryDateTime } from './historyDateUtils'
@@ -122,20 +123,20 @@ export function VersionConflictDialog({
         </List>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           onClick={() => onSaveAsNewest(conflictAction)}
           isDisabled={isLoading}
           isLoading={isLoading}
         >
           {copy.primaryLabel}
-        </Button>
-        <Button variant="secondary" onClick={() => onDuplicate(conflictAction)} isDisabled={isLoading}>
+        </SynButton>
+        <SynButton variant="secondary" onClick={() => onDuplicate(conflictAction)} isDisabled={isLoading}>
           {copy.duplicateLabel}
-        </Button>
-        <Button variant="link" onClick={onRefreshToLatest} isDisabled={isLoading}>
+        </SynButton>
+        <SynButton variant="link" onClick={onRefreshToLatest} isDisabled={isLoading}>
           Refresh to latest
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

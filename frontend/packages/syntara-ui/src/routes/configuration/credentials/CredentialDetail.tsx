@@ -1,4 +1,4 @@
-import { Badge, Button, DescriptionList, Switch, Tab } from '@patternfly/react-core'
+import { Badge, DescriptionList, Switch, Tab } from '@patternfly/react-core'
 import {
   RhUiCheckCircleIcon,
   RhUiEditIcon,
@@ -22,6 +22,7 @@ import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../components/panels
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { SynLoadingState } from '../../../components/states/SynLoadingState'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynPageTitle } from '../../../components/SynPageTitle'
@@ -194,17 +195,11 @@ function CredentialDetailToolbar({
         />
       </DisabledWithTooltip>
       <DisabledWithTooltip isDisabled={updateDisabled} content={tooltips.update}>
-        <Button
-          variant="primary"
-          size="sm"
-          icon={<RhUiEditIcon />}
-          isAriaDisabled={updateDisabled}
-          onClick={onEditClick}
-        >
+        <SynButton variant="primary" icon={<RhUiEditIcon />} isAriaDisabled={updateDisabled} onClick={onEditClick}>
           Edit credential
-        </Button>
+        </SynButton>
       </DisabledWithTooltip>
-      <SynKebabMenu actions={kebabActions} aria-label="Credential actions" toggleSize="sm" />
+      <SynKebabMenu actions={kebabActions} aria-label="Credential actions" />
     </>
   )
 }

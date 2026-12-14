@@ -1,5 +1,4 @@
 import {
-  Button,
   Flex,
   FlexItem,
   Form,
@@ -28,6 +27,7 @@ import { SynPanelContentStack } from '../../../components/layout/SynPanelContent
 import { SynEmptyStateFilter } from '../../../components/states/SynEmptyStateFilter'
 import { SynEmptyStateNoData } from '../../../components/states/SynEmptyStateNoData'
 import { useQueryState } from '../../../components/states/useQueryState'
+import { SynButton } from '../../../components/SynButton'
 import type { KebabAction } from '../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { LinkCell } from '../../../components/table/LinkCell'
@@ -174,7 +174,7 @@ function AddToGroupModal({
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <SynButton
           variant="primary"
           type="submit"
           form="add-to-group-form"
@@ -183,10 +183,10 @@ function AddToGroupModal({
           icon={<RhUiAddIcon />}
         >
           Add to group
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )
@@ -346,14 +346,14 @@ export function UserGroupsPanel({ userId }: Readonly<UserGroupsPanelProps>) {
                 isDisabled={!groupPermissions.canManageMembers}
                 content={groupPermissions.tooltips.manageMembers}
               >
-                <Button
+                <SynButton
                   variant="primary"
                   icon={<RhUiAddIcon />}
                   isAriaDisabled={!groupPermissions.canManageMembers}
                   onClick={groupPermissions.canManageMembers ? () => setAddModalOpen(true) : undefined}
                 >
                   Add to group
-                </Button>
+                </SynButton>
               </DisabledWithTooltip>
             </FlexItem>
           </Flex>

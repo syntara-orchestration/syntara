@@ -1,5 +1,4 @@
 import {
-  Button,
   LabelGroup,
   MenuToggle,
   TextInputGroup,
@@ -10,6 +9,7 @@ import { RhUiCloseIcon } from '@patternfly/react-icons'
 import type { Ref, RefObject } from 'react'
 
 import { SynLabel } from '../../components/labels/SynLabel'
+import { SynButton } from '../../components/SynButton'
 
 type PolicySelectToggleProps = {
   toggleRef: Ref<HTMLButtonElement>
@@ -81,7 +81,7 @@ export function PolicySelectToggle({
         </TextInputGroupMain>
         {selected.length > 0 && (
           <TextInputGroupUtilities>
-            <Button
+            <SynButton
               variant="plain"
               onClick={(e) => {
                 e.stopPropagation()
@@ -90,7 +90,7 @@ export function PolicySelectToggle({
               aria-label="Clear all selected policies"
             >
               <RhUiCloseIcon />
-            </Button>
+            </SynButton>
           </TextInputGroupUtilities>
         )}
       </TextInputGroup>

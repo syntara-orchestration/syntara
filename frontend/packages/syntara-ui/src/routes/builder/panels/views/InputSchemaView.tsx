@@ -1,7 +1,8 @@
-import { Button, Label, TreeView, type TreeViewDataItem } from '@patternfly/react-core'
+import { Label, TreeView, type TreeViewDataItem } from '@patternfly/react-core'
 import { RhUiExternalLinkIcon } from '@patternfly/react-icons'
 import { useCallback, useMemo } from 'react'
 
+import { SynButton } from '../../../../components/SynButton'
 import { canvasNodeIdForExpression, tryBuildExpression } from '../../../../utils/expressions/templateBuilder'
 import { highlightText } from '../../../../utils/highlightText'
 import { CopyExpressionAction, DraggableTreeLeaf } from '../components/DraggableTreeLeaf'
@@ -60,7 +61,7 @@ function buildTreeData(
       action: (
         <>
           {isUrlValue(value) && (
-            <Button
+            <SynButton
               variant="plain"
               component="a"
               href={value}
@@ -70,7 +71,7 @@ function buildTreeData(
               size="sm"
             >
               <RhUiExternalLinkIcon />
-            </Button>
+            </SynButton>
           )}
           {expression && <CopyExpressionAction expressionText={expression} />}
         </>

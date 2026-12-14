@@ -1,5 +1,4 @@
 import {
-  Button,
   Form,
   FormHelperText,
   HelperText,
@@ -21,6 +20,7 @@ import { identityProvidersClient } from '../../../../client'
 import { SynForm } from '../../../../components/forms/SynForm'
 import { SynFormField } from '../../../../components/forms/SynFormField'
 import { SynTextField } from '../../../../components/forms/SynTextField'
+import { SynButton } from '../../../../components/SynButton'
 import { SynSelect } from '../../../../components/SynSelect'
 import { useBlurOnOpen } from '../../../../hooks/useBlurOnOpen'
 import { useSynForm } from '../../../../hooks/useSynForm'
@@ -262,12 +262,12 @@ export function AAPSetupModal({ isOpen, onClose, onSuccess }: Readonly<AAPSetupM
         </Form>
       </ModalBody>
       <ModalFooter>
-        <Button variant="primary" type="submit" form="aap-setup-form" isDisabled={isPending} isLoading={isPending}>
+        <SynButton variant="primary" type="submit" form="aap-setup-form" isDisabled={isPending} isLoading={isPending}>
           Add provider
-        </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={isPending}>
+        </SynButton>
+        <SynButton variant="link" onClick={handleClose} isDisabled={isPending}>
           Cancel
-        </Button>
+        </SynButton>
       </ModalFooter>
     </Modal>
   )

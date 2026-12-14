@@ -1,5 +1,7 @@
-import { Button, Icon, Tooltip } from '@patternfly/react-core'
+import { Icon, Tooltip } from '@patternfly/react-core'
 import { RhUiCompressArrowsIcon, RhUiExpandArrowsIcon } from '@patternfly/react-icons'
+
+import { SynButton } from '../../../components/SynButton'
 
 import {
   STEP_EDITOR_SECTION_ACTION_LABELS,
@@ -34,7 +36,7 @@ export function StepEditorPanelExpandButton({
 
   return (
     <Tooltip content={actionLabel} position="top-end" enableFlip={false}>
-      <Button
+      <SynButton
         size="sm"
         variant="plain"
         aria-label={actionLabel}

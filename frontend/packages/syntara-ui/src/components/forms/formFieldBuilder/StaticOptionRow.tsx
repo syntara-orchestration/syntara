@@ -1,12 +1,13 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Button, Flex, FlexItem, Stack, StackItem, TextInput } from '@patternfly/react-core'
+import { Flex, FlexItem, Stack, StackItem, TextInput } from '@patternfly/react-core'
 import { RhUiGripVerticalFillIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import type { FormDefinition } from '@syntara/contracts'
 import { useId } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
 import { labelToValueName, slugifyLabelToValueNameBase } from '../../../forms/labelToValueName'
+import { SynButton } from '../../SynButton'
 import { SynFormField } from '../SynFormField'
 import { SynTextField } from '../SynTextField'
 
@@ -73,7 +74,7 @@ export function StaticOptionRow({
         alignItems={{ default: 'alignItemsFlexStart' }}
       >
         <FlexItem>
-          <Button
+          <SynButton
             variant="plain"
             className={styles.staticOptionDragHandle}
             aria-label={`Reorder option ${optionIndex + 1}`}
@@ -82,20 +83,20 @@ export function StaticOptionRow({
             {...(isDisabled ? {} : attributes)}
           >
             <RhUiGripVerticalFillIcon />
-          </Button>
+          </SynButton>
         </FlexItem>
         <FlexItem grow={{ default: 'grow' }} className={styles.staticOptionFieldsColumn}>
           <div className={styles.staticOptionFields}>
             {canRemove && (
               <div className={styles.staticOptionRemove}>
-                <Button
+                <SynButton
                   variant="plain"
                   aria-label={`Remove option ${optionIndex + 1} for ${fieldLabel}`}
                   isDisabled={isDisabled}
                   onClick={onRemove}
                 >
                   <RhUiTrashIcon />
-                </Button>
+                </SynButton>
               </div>
             )}
             <Stack hasGutter>

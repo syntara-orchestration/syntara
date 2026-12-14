@@ -1,14 +1,7 @@
-import {
-  Button,
-  Content,
-  ContentVariants,
-  Flex,
-  FlexItem,
-  Progress,
-  ProgressSize,
-  Truncate,
-} from '@patternfly/react-core'
+import { Content, ContentVariants, Flex, FlexItem, Progress, ProgressSize, Truncate } from '@patternfly/react-core'
 import { RhUiDocumentFillIcon, RhUiDownloadIcon, RhUiTrashIcon } from '@patternfly/react-icons'
+
+import { SynButton } from '../../../../components/SynButton'
 
 import styles from './FileUploadItem.module.css'
 
@@ -105,7 +98,7 @@ function FileUploadItemActions({
       <Flex spaceItems={{ default: 'spaceItemsSm' }} alignItems={{ default: 'alignItemsCenter' }}>
         {showDownload && (
           <FlexItem>
-            <Button
+            <SynButton
               variant="plain"
               aria-label={downloadButtonAriaLabel}
               onClick={onDownload}
@@ -114,19 +107,19 @@ function FileUploadItemActions({
               isDisabled={isDownloading || isDeleting}
             >
               <RhUiDownloadIcon />
-            </Button>
+            </SynButton>
           </FlexItem>
         )}
         {showCancelDownload && (
           <FlexItem>
-            <Button variant="link" isInline onClick={onCancelDownload} aria-label={cancelDownloadAriaLabel}>
+            <SynButton variant="link" isInline onClick={onCancelDownload} aria-label={cancelDownloadAriaLabel}>
               Cancel
-            </Button>
+            </SynButton>
           </FlexItem>
         )}
         {showRemove && (
           <FlexItem>
-            <Button
+            <SynButton
               variant="plain"
               aria-label={removeButtonAriaLabel}
               onClick={onRemove}
@@ -135,7 +128,7 @@ function FileUploadItemActions({
               isDisabled={isDeleting}
             >
               <RhUiTrashIcon />
-            </Button>
+            </SynButton>
           </FlexItem>
         )}
       </Flex>

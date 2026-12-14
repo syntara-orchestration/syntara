@@ -1,4 +1,4 @@
-import { Button, EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
+import { EmptyState, EmptyStateActions, EmptyStateBody, EmptyStateFooter } from '@patternfly/react-core'
 import { RhUiArrowLeftIcon, RhUiSearchIcon, RhUiSyncIcon } from '@patternfly/react-icons'
 import { type IdentityProvidersAPI } from '@syntara/contracts'
 import { useNavigate, useParams } from '@tanstack/react-router'
@@ -16,6 +16,7 @@ import { SynPage, SynPageBody } from '../../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../../components/layout/SynPageHeader'
 import { SynPanel } from '../../../../components/layout/SynPanel'
 import { useQueryState } from '../../../../components/states/useQueryState'
+import { SynButton } from '../../../../components/SynButton'
 import { SynLink } from '../../../../components/SynLink'
 import { SynPageTitle } from '../../../../components/SynPageTitle'
 import { useDirtyFormGuard } from '../../../../hooks/useDirtyFormGuard'
@@ -245,9 +246,9 @@ function ProviderNotFound({ onRetry }: Readonly<{ onRetry: () => void }>) {
                 >
                   Back to identity providers
                 </SynLink>
-                <Button variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
+                <SynButton variant="link" icon={<RhUiSyncIcon />} onClick={onRetry}>
                   Retry
-                </Button>
+                </SynButton>
               </EmptyStateActions>
             </EmptyStateFooter>
           </EmptyState>

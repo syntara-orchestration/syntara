@@ -1,6 +1,5 @@
 import {
   Badge,
-  Button,
   EmptyState,
   EmptyStateActions,
   EmptyStateBody,
@@ -38,6 +37,7 @@ import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../../components/pan
 import { SynListPanelView } from '../../../../components/panels/list/SynListPanel'
 import { ProviderIcon } from '../../../../components/ProviderIcon'
 import { useQueryState } from '../../../../components/states/useQueryState'
+import { SynButton } from '../../../../components/SynButton'
 import { SynDetailEditLink } from '../../../../components/SynDetailEditLink'
 import type { KebabAction } from '../../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../../components/SynKebabMenu'
@@ -369,9 +369,9 @@ export function IdentityProviderDetail() {
               >
                 Back to identity providers
               </SynLink>
-              <Button variant="link" icon={<RhUiSyncIcon />} onClick={() => detachPromise(refetchProvider())}>
+              <SynButton variant="link" icon={<RhUiSyncIcon />} onClick={() => detachPromise(refetchProvider())}>
                 Retry
-              </Button>
+              </SynButton>
             </EmptyStateActions>
           </EmptyStateFooter>
         </EmptyState>

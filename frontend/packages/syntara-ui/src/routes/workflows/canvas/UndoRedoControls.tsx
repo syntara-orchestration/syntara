@@ -1,8 +1,9 @@
-import { Button, Flex, FlexItem, Icon, Tooltip } from '@patternfly/react-core'
+import { Flex, FlexItem, Icon, Tooltip } from '@patternfly/react-core'
 import { RhUiUndoIcon, RhUiRedoIcon } from '@patternfly/react-icons'
 import { Panel } from '@xyflow/react'
 
 import { SynPanel } from '../../../components/layout/SynPanel'
+import { SynButton } from '../../../components/SynButton'
 import { useWorkflowHistory } from '../../../stores/workflowStoreSelectors'
 
 const isMac = navigator.userAgent.includes('Mac')
@@ -18,7 +19,7 @@ export function UndoRedoControls() {
         <Flex role="toolbar" aria-label="Undo and redo" gap={{ default: 'gapNone' }}>
           <FlexItem>
             <Tooltip content={`Undo (${UNDO_SHORTCUT_LABEL})`}>
-              <Button
+              <SynButton
                 variant="plain"
                 isCircle
                 onClick={() => undo()}
@@ -34,7 +35,7 @@ export function UndoRedoControls() {
           </FlexItem>
           <FlexItem>
             <Tooltip content={`Redo (${REDO_SHORTCUT_LABEL})`}>
-              <Button
+              <SynButton
                 variant="plain"
                 isCircle
                 onClick={() => redo()}
