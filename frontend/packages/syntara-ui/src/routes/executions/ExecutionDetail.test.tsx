@@ -12,8 +12,8 @@ import { axe } from 'vitest-axe'
 
 import { executionsClient } from '../../client'
 import { FeatureFlagsProvider } from '../../providers/feature-flags-provider'
-import { toFeatureFlagKey } from '../../utils/feature-flags'
 import { capitalize } from '../../utils/capitalize'
+import { toFeatureFlagKey } from '../../utils/feature-flags'
 import { useExecutionWebSocket } from '../workflows/hooks/useExecutionWebSocket'
 import { useExecutionStore } from '../workflows/stores/useExecutionStore'
 
