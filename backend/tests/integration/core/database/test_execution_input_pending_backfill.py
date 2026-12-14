@@ -1,6 +1,6 @@
 """Integration tests for the executions.input_pending backfill.
 
-Tests the custom SQL from migration 5eb1da75e66a, which sets the new flag for
+Tests the custom SQL from migration 2a78b3c49c72, which sets the new flag for
 executions that already have an approval or form prompt step waiting.
 
 ``make check-migrations`` only round-trips migrations against an *empty*
