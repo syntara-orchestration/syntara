@@ -7,7 +7,19 @@ from uuid import UUID
 
 from temporalio.api.history.v1 import HistoryEvent
 
-from syntara.workflows.models.execution import ExecutionMode
+from syntara.workflows.models.execution import ExecutionMode, ExecutionStatus
+
+
+@dataclass(frozen=True)
+class ExecutionFlagChanges:
+    """Execution-level values changed by one activity sync pass.
+
+    Each attribute holds the new value when it changed, or None when it did not.
+    """
+
+    status: ExecutionStatus | None = None
+    approval_pending: bool | None = None
+    input_pending: bool | None = None
 
 
 @dataclass

@@ -130,8 +130,8 @@ async function installExecutionsListRoute(app: Page, workflowId: string) {
     if (status) {
       filtered = filtered.filter((execution) => execution.status === status)
     }
-    if (url.searchParams.get('approval_pending') === 'true') {
-      filtered = filtered.filter((execution) => (execution as { approval_pending?: boolean }).approval_pending === true)
+    if (url.searchParams.get('input_pending') === 'true') {
+      filtered = filtered.filter((execution) => (execution as { input_pending?: boolean }).input_pending === true)
     }
     const versionId = url.searchParams.get('workflow_version_id')
     if (versionId) {

@@ -2,11 +2,12 @@ import { Button, FlexItem } from '@patternfly/react-core'
 import type { ExecutionsAPI } from '@syntara/contracts'
 import type { ReactNode } from 'react'
 
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
+import { InputPendingBadge } from '../../components/labels/InputPendingBadge'
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynLink } from '../../components/SynLink'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import { StatusLabel } from '../builder/ExecutionStatus'
+import { isStatusLabelRedundant } from '../builder/executionStatusConstants'
 import { RunHistoryToggleButton } from '../builder/RunHistoryToggleButton'
 
 import { ApprovalActionButtons } from './ApprovalActionButtons'
@@ -45,14 +46,14 @@ export function ExecutionDetailTitleRowAddons({ execution }: Readonly<{ executio
   }
   return (
     <>
-      {execution.status ? (
+      {execution.status && !isStatusLabelRedundant(execution.status, execution.input_pending) ? (
         <FlexItem data-testid="execution-status-badge">
           <StatusLabel status={execution.status} />
         </FlexItem>
       ) : null}
-      {execution.approval_pending ? (
-        <FlexItem data-testid="approval-status-badge">
-          <ApprovalPendingBadge approvalPending={execution.approval_pending} />
+      {execution.input_pending ? (
+        <FlexItem data-testid="input-pending-badge">
+          <InputPendingBadge inputPending={execution.input_pending} />
         </FlexItem>
       ) : null}
       {execution.retried_from_execution_id ? (

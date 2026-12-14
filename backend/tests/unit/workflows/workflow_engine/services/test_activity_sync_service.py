@@ -35,12 +35,13 @@ from syntara.workflow_runtime.engines.temporal.services.activity_sync_service im
     SyntheticActivityStarted,
     SyntheticPartialOutput,
 )
+from syntara.workflow_runtime.engines.temporal.services.activity_sync_types import ExecutionFlagChanges
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import retry_loop_record_activity_id
 from syntara.workflow_runtime.engines.utils.timeout_messages import (
     build_timeout_error_message,
     format_timeout_friendly,
 )
-from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
+from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution, ExecutionStatus
 
 
@@ -1818,6 +1819,43 @@ class TestExecutionStatusUpdates:
         assert execution.status == ExecutionStatus.FAILED
         assert execution.completed_at is not None
         assert execution.error_details == "Database connection timeout"
+        mock_session.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "event_type",
+        [EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED, EventType.EVENT_TYPE_WORKFLOW_EXECUTION_CANCELED],
+    )
+    async def test_terminal_status_clears_pending_flags_while_form_waiting(self, event_type: int) -> None:
+        """A run that ends while a form prompt waits must not stay listed as waiting for input."""
+        execution = self._create_mock_execution(self.execution_id, status="PAUSED")
+        execution.approval_pending = True
+        execution.input_pending = True
+        waiting_form = Mock(spec=ActivityExecution)
+        waiting_form.activity_name = "collect_details"
+        waiting_form.node_type = NodeType.FORM_PROMPT
+        waiting_form.status = ActivityStatus.WAITING
+        waiting_form.started_at = execution.created_at
+        execution.activities = [waiting_form]
+
+        mock_result = Mock()
+        mock_result.one_or_none.return_value = execution
+        mock_session = Mock()
+        mock_session.exec = AsyncMock(return_value=mock_result)
+        mock_session.commit = AsyncMock()
+        mock_session.rollback = AsyncMock()
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=None)
+        self.mock_session_factory.return_value = mock_session
+
+        event = self._create_workflow_event(event_type, event_id=100, failure_message="boom")
+        metadata = create_test_metadata(execution_id=self.execution_id)
+
+        await self.service._update_execution_status_from_event(metadata, event)
+
+        assert waiting_form.status in TERMINAL_ACTIVITY_STATUSES
+        assert execution.input_pending is False
+        assert execution.approval_pending is False
         mock_session.commit.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -5758,6 +5796,128 @@ class TestUpdateApprovalPendingFlag:
 
         assert result is None
         assert execution.approval_pending is False
+
+
+class TestUpdateInputPendingFlag:
+    """Tests for _update_input_pending_flag method."""
+
+    def setup_method(self) -> None:
+        """Set up test fixtures."""
+        self.service = ActivitySyncService(
+            temporal_client=Mock(),
+            session_factory=Mock(),
+        )
+
+    def _make_execution(self, *, input_pending: bool = False) -> Mock:
+        execution = Mock(spec=Execution)
+        execution.input_pending = input_pending
+        execution.id = uuid4()
+        return execution
+
+    def _make_activity(self, node_type: str, status: ActivityStatus) -> Mock:
+        activity = Mock(spec=ActivityExecution)
+        activity.node_type = node_type
+        activity.status = status
+        return activity
+
+    @pytest.mark.parametrize("node_type", [NodeType.APPROVAL, NodeType.FORM_PROMPT])
+    def test_sets_true_when_human_input_step_waiting(self, node_type: NodeType) -> None:
+        """Flag should become True when an approval or form prompt activity is WAITING."""
+        execution = self._make_execution(input_pending=False)
+
+        result = self.service._update_input_pending_flag(
+            execution, [self._make_activity(node_type, ActivityStatus.WAITING)]
+        )
+
+        assert result is True
+        assert execution.input_pending is True
+
+    @pytest.mark.parametrize("node_type", [NodeType.APPROVAL, NodeType.FORM_PROMPT])
+    def test_sets_false_when_human_input_step_completed(self, node_type: NodeType) -> None:
+        """Flag should clear once the approval or form prompt activity is no longer WAITING."""
+        execution = self._make_execution(input_pending=True)
+
+        result = self.service._update_input_pending_flag(
+            execution, [self._make_activity(node_type, ActivityStatus.COMPLETED)]
+        )
+
+        assert result is False
+        assert execution.input_pending is False
+
+    def test_no_change_returns_none(self) -> None:
+        """Should return None when the flag already matches activity state."""
+        execution = self._make_execution(input_pending=True)
+
+        result = self.service._update_input_pending_flag(
+            execution, [self._make_activity(NodeType.FORM_PROMPT, ActivityStatus.WAITING)]
+        )
+
+        assert result is None
+        assert execution.input_pending is True
+
+    def test_wait_node_does_not_trigger_flag(self) -> None:
+        """Timed wait nodes pause the run but do not need a person, so the flag stays False."""
+        execution = self._make_execution(input_pending=False)
+
+        result = self.service._update_input_pending_flag(
+            execution, [self._make_activity(NodeType.WAIT, ActivityStatus.WAITING)]
+        )
+
+        assert result is None
+        assert execution.input_pending is False
+
+    def test_stays_true_while_one_of_parallel_steps_waiting(self) -> None:
+        """Flag should stay True while a form is waiting even after a parallel approval completes."""
+        execution = self._make_execution(input_pending=True)
+        activities = [
+            self._make_activity(NodeType.APPROVAL, ActivityStatus.COMPLETED),
+            self._make_activity(NodeType.FORM_PROMPT, ActivityStatus.WAITING),
+        ]
+
+        result = self.service._update_input_pending_flag(execution, activities)
+
+        assert result is None
+        assert execution.input_pending is True
+
+
+class TestUpdateExecutionFlags:
+    """Tests for _update_execution_flags combining status and pending flags."""
+
+    def setup_method(self) -> None:
+        """Set up test fixtures."""
+        self.service = ActivitySyncService(
+            temporal_client=Mock(),
+            session_factory=Mock(),
+        )
+
+    def _make_activity(self, node_type: str, status: ActivityStatus) -> Mock:
+        activity = Mock(spec=ActivityExecution)
+        activity.node_type = node_type
+        activity.status = status
+        return activity
+
+    def test_form_prompt_waiting_sets_input_pending_but_not_approval_pending(self) -> None:
+        """A waiting form prompt should report input_pending without touching approval_pending."""
+        execution = Mock(spec=Execution)
+        execution.id = uuid4()
+        execution.status = ExecutionStatus.RUNNING
+        execution.approval_pending = False
+        execution.input_pending = False
+        activity = self._make_activity(NodeType.FORM_PROMPT, ActivityStatus.WAITING)
+
+        changes = self.service._update_execution_flags(execution, [(activity, {})], [activity])
+
+        assert changes.input_pending is True
+        assert changes.approval_pending is None
+        assert execution.approval_pending is False
+
+    def test_no_updated_activities_returns_empty_changes(self) -> None:
+        """No activity updates means nothing to recompute."""
+        execution = Mock(spec=Execution)
+
+        changes = self.service._update_execution_flags(execution, [], [])
+
+        assert changes == ExecutionFlagChanges()
 
 
 class TestReconcileStaleExecutions:

@@ -15,7 +15,7 @@ export function useExecutionRunHistory(workflowId: string | undefined) {
     getFooterProps: getExecutionPaginationFooterProps,
   } = useCursorPagination({
     limit: 20,
-    transformFilters: transformExecutionStatusFilter,
+    transformQueryFilters: transformExecutionStatusFilter,
     extraParams: executionExtraParams,
     defaultSort: { field: 'created_at', direction: 'desc' as const },
   })

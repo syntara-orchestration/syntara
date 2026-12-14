@@ -21,7 +21,7 @@ type ExecutionLike = {
   workflow_version_name?: string | null
   workflow_version_created_at?: string | null
   retried_from_execution_id?: string | null
-  approval_pending?: boolean | null
+  input_pending?: boolean | null
   execution_metadata?: ExecutionMetadata | null
 }
 
@@ -35,7 +35,7 @@ export type ExecutionHistoryRowModel = {
   retriedFromLabel: string | null
   status: string | null | undefined
   showTestRun: boolean
-  approvalPending: boolean | undefined
+  inputPending: boolean | undefined
 }
 
 export function buildExecutionHistoryRowModel(
@@ -62,7 +62,7 @@ export function buildExecutionHistoryRowModel(
       : null,
     status: execution.status,
     showTestRun: execution.execution_metadata?.mode === 'test',
-    approvalPending: execution.approval_pending ?? undefined,
+    inputPending: execution.input_pending ?? undefined,
   }
 }
 

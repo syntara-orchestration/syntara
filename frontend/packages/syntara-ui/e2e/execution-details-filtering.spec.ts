@@ -5,7 +5,7 @@
  * The panel has three filter fields:
  *   - Keyword (text search on activity name)
  *   - Type (select: Script, Condition, Approval, etc.)
- *   - Status (select: Successful, Failed, Waiting for approval, etc.)
+ *   - Status (select: Successful, Failed, Waiting for input, etc.)
  *
  * These filters are local state (not URL-driven) and operate on the
  * activity list rendered in the "Overview" tab of the execution details panel.
@@ -119,6 +119,7 @@ async function installStableApprovalActivityStatuses(app: Page, executionId: str
       activities?: ActivityRecord[]
       status?: string
       approval_pending?: boolean
+      input_pending?: boolean
     }
 
     const ts = '2024-01-15T10:00:00Z'
@@ -182,6 +183,7 @@ async function installStableApprovalActivityStatuses(app: Page, executionId: str
     body.activities = rewritten
     body.status = 'paused'
     body.approval_pending = true
+    body.input_pending = true
 
     await route.fulfill({ response, json: body })
   })
@@ -428,7 +430,7 @@ test.describe('Execution Details — Activity Filtering', { tag: '@pr-check' }, 
         .catch(() => false)
       expect(approvalReady, 'Approval activity not available').toBeTruthy()
       await expect(
-        app.getByRole('row', { name: /Production Deployment Approval/ }).getByText('Waiting for approval')
+        app.getByRole('row', { name: /Production Deployment Approval/ }).getByText('Waiting for input')
       ).toBeVisible({ timeout: 10_000 })
     })
 
@@ -444,18 +446,18 @@ test.describe('Execution Details — Activity Filtering', { tag: '@pr-check' }, 
       await expect(filterToolbar.getByRole('list', { name: 'Status' }).getByText('Successful')).toBeVisible()
     })
 
-    test('status filter: Waiting for approval shows only matching activities', async ({ app }) => {
+    test('status filter: Waiting for input shows only matching activities', async ({ app }) => {
       const filterToolbar = getActivityFilterToolbar(app)
       const rows = activityDataRows(app)
 
       await switchFieldSelector(app, 'Keyword', 'Status')
       await filterToolbar.getByRole('button', { name: 'Filter by status' }).click()
-      await app.getByRole('option', { name: 'Waiting for approval' }).click()
+      await app.getByRole('option', { name: 'Waiting for input' }).click()
 
       await expect(app.getByRole('row', { name: /Production Deployment Approval/ })).toBeVisible()
       await expect(app.getByRole('row', { name: /Staging Tests/ })).not.toBeVisible()
       await expect(rows).toHaveCount(1)
-      await expect(filterToolbar.getByRole('list', { name: 'Status' }).getByText('Waiting for approval')).toBeVisible()
+      await expect(filterToolbar.getByRole('list', { name: 'Status' }).getByText('Waiting for input')).toBeVisible()
     })
 
     test('selecting a new status option replaces the previous chip', async ({ app }) => {
@@ -470,9 +472,9 @@ test.describe('Execution Details — Activity Filtering', { tag: '@pr-check' }, 
       await expect(app.getByRole('row', { name: /Staging Tests/ })).toBeVisible()
 
       await filterToolbar.getByRole('button', { name: 'Successful', exact: true }).click()
-      await app.getByRole('option', { name: 'Waiting for approval' }).click()
+      await app.getByRole('option', { name: 'Waiting for input' }).click()
 
-      await expect(statusChipGroup.getByText('Waiting for approval')).toBeVisible()
+      await expect(statusChipGroup.getByText('Waiting for input')).toBeVisible()
       await expect(statusChipGroup.getByText('Successful')).not.toBeVisible()
       await expect(app.getByRole('row', { name: /Production Deployment Approval/ })).toBeVisible()
       await expect(app.getByRole('row', { name: /Staging Tests/ })).not.toBeVisible()

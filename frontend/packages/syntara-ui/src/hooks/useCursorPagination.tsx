@@ -23,8 +23,10 @@ type UseCursorPaginationOptions = {
   limit?: number
   /** Default filters from URL or other sources */
   defaultFilters?: FilterConfig[]
-  /** Optional transform for filter values before applying (e.g., string → boolean) */
+  /** Optional transform applied before filter state is written to the URL (e.g., string → boolean) */
   transformFilters?: (filters: FilterConfig[]) => FilterConfig[]
+  /** Optional transform applied only when building API query params; stored filters keep their UI keys. */
+  transformQueryFilters?: (filters: FilterConfig[]) => FilterConfig[]
   /**
    * Extra query params merged into every request (e.g., provider_id).
    * Do not pass `sort` here — use `defaultSort` / URL sort instead. When owned
@@ -95,7 +97,7 @@ export type UseCursorPaginationResult = {
  *
  * Handles:
  * - Cursor state management
- * - Filter state (via useFilterState) with optional transform
+ * - Filter state (via useFilterState), with optional transforms for stored values and API query params
  * - Sort state (via useSortState) merged into query params
  * - Optional PatternFly sortable headers via `columns`
  * - Query params building (filters + sort + cursor + limit + extras)
@@ -104,7 +106,15 @@ export type UseCursorPaginationResult = {
  * - Footer props for SynScrollableTableContainer
  */
 export function useCursorPagination(options: UseCursorPaginationOptions = {}): UseCursorPaginationResult {
-  const { limit = 20, defaultFilters, transformFilters, extraParams, defaultSort, columns = [] } = options
+  const {
+    limit = 20,
+    defaultFilters,
+    transformFilters,
+    transformQueryFilters,
+    extraParams,
+    defaultSort,
+    columns = [],
+  } = options
 
   const [cursor, setCursor] = useState<string | null>(null)
   const [page, setPage] = useState(1)
@@ -211,7 +221,8 @@ export function useCursorPagination(options: UseCursorPaginationOptions = {}): U
       ...extraParams,
     }
 
-    const filterParams = buildFilterParams(filters)
+    const queryFilters = transformQueryFilters ? transformQueryFilters(filters) : filters
+    const filterParams = buildFilterParams(queryFilters)
     Object.assign(params, filterParams)
 
     if (sortParam !== undefined) {
@@ -223,7 +234,7 @@ export function useCursorPagination(options: UseCursorPaginationOptions = {}): U
     }
 
     return params
-  }, [filters, cursor, perPage, extraParams, extraParamsChanged, sortParam, sortParamChanged])
+  }, [filters, cursor, perPage, extraParams, extraParamsChanged, sortParam, sortParamChanged, transformQueryFilters])
 
   const getFooterProps = useCallback(
     (data: PaginatedResponse | undefined): PaginationFooterProps => ({

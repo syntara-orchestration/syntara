@@ -86,7 +86,7 @@ class ActivityExecutionSynchronizer:
                 if execution:
                     execution.last_processed_event_id = metadata.last_processed_event_id
 
-                new_execution_status, approval_pending_changed = self.host._update_execution_flags(
+                flag_changes = self.host._update_execution_flags(
                     execution, updated_activities, list(existing_activities.values())
                 )
 
@@ -97,8 +97,7 @@ class ActivityExecutionSynchronizer:
                     metadata,
                     updated_activities,
                     timed_out_activities,
-                    new_execution_status=new_execution_status,
-                    approval_pending_changed=approval_pending_changed,
+                    flag_changes=flag_changes,
                     execution=execution,
                     new_iteration_activities=new_iteration_activities,
                 )

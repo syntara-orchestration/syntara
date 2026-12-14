@@ -16,7 +16,7 @@ import { RhUiCloseIcon } from '@patternfly/react-icons'
 import type { ExecutionsAPI } from '@syntara/contracts'
 import type React from 'react'
 
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
+import { InputPendingBadge } from '../../components/labels/InputPendingBadge'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { ExecutionTimestamp } from '../../components/table/ExecutionTimestamp'
 import {
@@ -27,6 +27,7 @@ import {
 import panelStyles from './ExecutionDetailsPanel.module.css'
 import styles from './ExecutionDetailsPanelHeader.module.css'
 import { StatusLabel } from './ExecutionStatus'
+import { isStatusLabelRedundant } from './executionStatusConstants'
 
 export type ViewMode = 'overview' | 'details'
 
@@ -44,7 +45,7 @@ type HeaderMetadataProps = {
     created_at?: string | null
     completed_at?: string | null
     status?: ExecutionStatus | null
-    approval_pending?: boolean
+    input_pending?: boolean
   }
   elapsedLabel?: string
   isRunning: boolean
@@ -138,12 +139,14 @@ function HeaderMetadata({
           {execution.status && (
             <FlexItem>
               <Flex gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsCenter' }}>
-                <FlexItem>
-                  <StatusLabel status={execution.status} />
-                </FlexItem>
-                {execution.approval_pending && (
+                {!isStatusLabelRedundant(execution.status, execution.input_pending) && (
                   <FlexItem>
-                    <ApprovalPendingBadge approvalPending={execution.approval_pending} />
+                    <StatusLabel status={execution.status} />
+                  </FlexItem>
+                )}
+                {execution.input_pending && (
+                  <FlexItem>
+                    <InputPendingBadge inputPending={execution.input_pending} />
                   </FlexItem>
                 )}
               </Flex>

@@ -21,7 +21,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 
 import { FilterBar } from '../../components/filters/FilterBar'
 import { IconLabel } from '../../components/IconLabel'
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
+import { InputPendingBadge } from '../../components/labels/InputPendingBadge'
 import { SynLabel } from '../../components/labels/SynLabel'
 import { SynPanel } from '../../components/layout/SynPanel'
 import { SynEmptyStateFilter } from '../../components/states/SynEmptyStateFilter'
@@ -48,6 +48,7 @@ import { useRetryExecution } from '../executions/useRetryExecution'
 import type { ExecutionMetadata } from '../workflows/stores/useExecutionStore'
 
 import { StatusLabel } from './ExecutionStatus'
+import { isStatusLabelRedundant } from './executionStatusConstants'
 import { formatHistoryDateTime, getDateGroupLabel } from './historyDateUtils'
 import { HistoryListItemLink } from './HistoryListItemLink'
 import { executionDetailHref, getClearFiltersHandler, workflowVersionHref } from './hooks/historyRowModel'
@@ -195,8 +196,10 @@ export function ExecutionHistoryRow({ execution, onSelect, isSelected }: Executi
           )}
         </Stack>
         <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }} flexWrap={{ default: 'wrap' }}>
-          {execution.status && <StatusLabel status={execution.status} />}
-          <ApprovalPendingBadge approvalPending={execution.approval_pending} />
+          {execution.status && !isStatusLabelRedundant(execution.status, execution.input_pending) && (
+            <StatusLabel status={execution.status} />
+          )}
+          <InputPendingBadge inputPending={execution.input_pending} />
           {isTestRun && <SynLabel color="purple">Test run</SynLabel>}
         </Flex>
       </Stack>

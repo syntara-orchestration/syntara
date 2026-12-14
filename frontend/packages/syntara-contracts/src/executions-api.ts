@@ -282,6 +282,12 @@ export interface components {
        */
       approval_pending?: boolean
       /**
+       * Input Pending
+       * @description Whether this execution is waiting on one or more approval or form prompt steps
+       * @default false
+       */
+      input_pending?: boolean
+      /**
        * Current Activities
        * @description Currently executing activities
        */
@@ -2639,6 +2645,17 @@ export interface operations {
         sort?: components['parameters']['sortParam']
         /** @description Include total count in response (expensive) */
         include_total?: components['parameters']['includeTotalParam']
+        /** @description Filter to executions waiting on an approval or form prompt response */
+        input_pending?:
+          | ({
+              /**
+               * Equals
+               * @description Exact match of input_pending (input_pending[eq]=true)
+               */
+              eq?: boolean
+            } & (boolean | null))
+          | boolean
+          | null
       }
       header?: never
       path?: never

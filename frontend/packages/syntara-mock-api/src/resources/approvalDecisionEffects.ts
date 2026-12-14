@@ -42,9 +42,11 @@ export function applyMockApprovalDecisionEffects(
     execution.updated_at = now
     const mutable = execution as {
       approval_pending?: boolean
+      input_pending?: boolean
       current_activities?: Array<unknown>
     }
     mutable.approval_pending = false
+    mutable.input_pending = false
     mutable.current_activities = []
   }
 

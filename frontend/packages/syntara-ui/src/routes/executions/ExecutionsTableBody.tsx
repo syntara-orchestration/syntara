@@ -8,7 +8,7 @@ import { useState } from 'react'
 
 import { AppRoute } from '../../app/AppRoute'
 import { IconLabel } from '../../components/IconLabel'
-import { ApprovalPendingBadge } from '../../components/labels/ApprovalPendingBadge'
+import { InputPendingBadge } from '../../components/labels/InputPendingBadge'
 import { ProjectGroupHeaderRow } from '../../components/ProjectGroupHeaderRow'
 import type { KebabAction } from '../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../components/SynKebabMenu'
@@ -20,6 +20,7 @@ import { useCanI } from '../../hooks/useCanI'
 import { detachPromise } from '../../utils/detachPromise'
 import type { ProjectRead } from '../access/types'
 import { StatusLabel } from '../builder/ExecutionStatus'
+import { isStatusLabelRedundant } from '../builder/executionStatusConstants'
 import { useExecutionWebSocket } from '../workflows/hooks/useExecutionWebSocket'
 
 import { isExecutionCancellable } from './executionCancellable'
@@ -41,7 +42,7 @@ type Execution = {
   workflow_version_name?: string | null
   workflow_version_created_at?: string | null
   status?: ExecutionStatus
-  approval_pending?: boolean
+  input_pending?: boolean
   mode?: string
   completed_at?: string | null
   created_at?: string
@@ -157,6 +158,7 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
   const retryable = isExecutionRetryable(execution.status, execution.mode)
   const cancellable = isExecutionCancellable(execution.status)
   const hasActions = retryable || cancellable
+  const hideStatusLabel = isStatusLabelRedundant(execution.status, execution.input_pending)
 
   return (
     <Tr>
@@ -176,14 +178,14 @@ function ExecutionRow({ execution }: Readonly<ExecutionRowProps>) {
       </Td>
       <Td dataLabel="Status">
         <Flex gap={{ default: 'gapSm' }} alignItems={{ default: 'alignItemsCenter' }}>
-          {execution.status && (
+          {execution.status && !hideStatusLabel && (
             <FlexItem>
               <StatusLabel status={execution.status} />
             </FlexItem>
           )}
-          {execution.approval_pending && (
+          {execution.input_pending && (
             <FlexItem>
-              <ApprovalPendingBadge approvalPending={execution.approval_pending} />
+              <InputPendingBadge inputPending={execution.input_pending} />
             </FlexItem>
           )}
         </Flex>

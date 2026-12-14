@@ -63,7 +63,7 @@ describe('CompactActivityList', () => {
     render(<CompactActivityList activityStates={approvalStates} activityOrder={approvalOrder} onRowClick={vi.fn()} />)
 
     const list = screen.getByRole('list', { name: 'Activity list' })
-    expect(within(list).getByRole('listitem', { name: 'Approve change, Waiting for approval' })).toBeInTheDocument()
+    expect(within(list).getByRole('listitem', { name: 'Approve change, Waiting for input' })).toBeInTheDocument()
   })
 
   it('uses Running label in row accessible name for waiting wait nodes', () => {

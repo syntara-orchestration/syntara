@@ -323,22 +323,28 @@ test.describe('Tasks — Form responses (API-created)', { tag: '@pr-check' }, ()
     }
   })
 
-  test('paused form step run is not treated as pending approval', async ({ app }) => {
+  test('paused form step run shows waiting for input', async ({ app }) => {
     let workflowId: string | undefined
     let executionId: string | undefined
 
     try {
-      const created = await createPendingFormPromptLight(app, 'e2e-no-approval-badge')
+      const created = await createPendingFormPromptLight(app, 'e2e-input-pending-badge')
       workflowId = created.workflowId
       executionId = created.executionId
 
       const token = (await getAuthToken(app)) ?? undefined
-      const resp = await apiRequest(app, 'get', `/executions/${executionId}`, { token })
-      const execution = (await resp.json()) as { approval_pending?: boolean }
-      expect(execution.approval_pending).toBeFalsy()
+      await expect(async () => {
+        const resp = await apiRequest(app, 'get', `/executions/${executionId}`, { token })
+        const execution = (await resp.json()) as { approval_pending?: boolean; input_pending?: boolean }
+        expect(execution.input_pending).toBe(true)
+        // approval_pending keeps its approval-only meaning for API consumers
+        expect(execution.approval_pending).toBeFalsy()
+      }).toPass({ timeout: 30_000 })
 
       await app.goto(toAppUrl(`/executions/${executionId}`))
-      await expect(app.getByTestId('page-header').getByText('Pending approval')).not.toBeVisible()
+      await expect(app.getByTestId('input-pending-badge').getByText('Waiting for input')).toBeVisible({
+        timeout: 15_000,
+      })
     } finally {
       if (workflowId && executionId) {
         await disposeFormPromptWorkflow(app, workflowId, executionId)

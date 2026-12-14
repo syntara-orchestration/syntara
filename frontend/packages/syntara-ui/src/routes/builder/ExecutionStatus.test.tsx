@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { ActivityStatusLabel, StatusLabel } from './ExecutionStatus'
-import { getActivityStatusDisplayLabel } from './executionStatusConstants'
+import { getActivityStatusDisplayLabel, isStatusLabelRedundant } from './executionStatusConstants'
 
 type ActivityStatus = ExecutionsAPI.components['schemas']['ActivityStatus']
 
@@ -23,14 +23,26 @@ describe('StatusLabel', () => {
   })
 })
 
+describe('isStatusLabelRedundant', () => {
+  it.each([
+    ['paused', true, true],
+    ['paused', false, false],
+    ['paused', undefined, false],
+    ['running', true, false],
+    [undefined, true, false],
+  ] as const)('status %s with input_pending %s -> %s', (status, inputPending, expected) => {
+    expect(isStatusLabelRedundant(status, inputPending)).toBe(expected)
+  })
+})
+
 describe('getActivityStatusDisplayLabel', () => {
   it('returns "Running" for waiting wait nodes', () => {
     expect(getActivityStatusDisplayLabel('waiting', 'wait')).toBe('Running')
   })
 
-  it('returns "Waiting for approval" for waiting non-wait nodes', () => {
-    expect(getActivityStatusDisplayLabel('waiting', 'approval')).toBe('Waiting for approval')
-    expect(getActivityStatusDisplayLabel('waiting')).toBe('Waiting for approval')
+  it('returns "Waiting for input" for waiting approval and untyped nodes', () => {
+    expect(getActivityStatusDisplayLabel('waiting', 'approval')).toBe('Waiting for input')
+    expect(getActivityStatusDisplayLabel('waiting')).toBe('Waiting for input')
   })
 
   it.each<[ActivityStatus, string]>([
@@ -62,9 +74,9 @@ describe('ActivityStatusLabel', () => {
     expect(screen.getByText('Successful')).toBeInTheDocument()
   })
 
-  it('renders "waiting" as "Waiting for approval" for non-wait nodes', () => {
+  it('renders "waiting" as "Waiting for input" for non-wait nodes', () => {
     render(<ActivityStatusLabel status="waiting" />)
-    expect(screen.getByText('Waiting for approval')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
   })
 
   it('renders "waiting" as "Running" for wait nodes', () => {
@@ -72,9 +84,9 @@ describe('ActivityStatusLabel', () => {
     expect(screen.getByText('Running')).toBeInTheDocument()
   })
 
-  it('renders "waiting" as "Waiting for approval" when nodeType is not wait', () => {
+  it('renders "waiting" as "Waiting for input" when nodeType is not wait', () => {
     render(<ActivityStatusLabel status="waiting" nodeType="approval" />)
-    expect(screen.getByText('Waiting for approval')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
   })
 
   it('renders "waiting" as "Waiting for input" for form prompt nodes', () => {
@@ -82,9 +94,9 @@ describe('ActivityStatusLabel', () => {
     expect(screen.getByText('Waiting for input')).toBeInTheDocument()
   })
 
-  it('renders "waiting" as "Waiting for approval" when nodeType is undefined', () => {
+  it('renders "waiting" as "Waiting for input" when nodeType is undefined', () => {
     render(<ActivityStatusLabel status="waiting" nodeType={undefined} />)
-    expect(screen.getByText('Waiting for approval')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
   })
 
   it('renders all activity statuses without errors', () => {

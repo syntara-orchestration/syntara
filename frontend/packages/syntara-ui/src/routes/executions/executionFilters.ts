@@ -76,7 +76,8 @@ export const getExecutionWorkflowFilterDefinition = (projectId?: string | null):
 
 /**
  * Returns filter definition for filtering executions by status.
- * Includes a synthetic "Pending approval" option that maps to approval_pending=true.
+ * Includes a synthetic "Waiting for input" option. The request transform maps it
+ * to input_pending=true while the UI and URL retain the status sentinel.
  *
  * @returns FilterFieldDefinition configured for status filtering with SELECT type
  *
@@ -90,11 +91,11 @@ export const getExecutionWorkflowFilterDefinition = (projectId?: string | null):
  * ```typescript
  * const filterDef = getExecutionStatusFilterDefinition()
  * // Generates query param: status=completed
- * // "Pending approval" → transformExecutionStatusFilter → approval_pending=true
+ * // "Waiting for input" → transformExecutionStatusFilter → input_pending=true
  * ```
  */
-/** Sentinel status value for runs awaiting approval (maps to approval_pending=true, not status=). */
-export const EXECUTION_STATUS_APPROVAL_PENDING = 'approval_pending'
+/** Sentinel status value for runs waiting on an approval or form prompt. */
+export const EXECUTION_STATUS_INPUT_PENDING = 'input_pending'
 
 const EXECUTION_STATUS_OPTIONS = [
   ...Object.values(ExecutionStatusEnum)
@@ -103,7 +104,7 @@ const EXECUTION_STATUS_OPTIONS = [
       value: status,
       label: executionStatusDisplayLabels[status],
     })),
-  { value: EXECUTION_STATUS_APPROVAL_PENDING, label: 'Pending approval' },
+  { value: EXECUTION_STATUS_INPUT_PENDING, label: 'Waiting for input' },
 ]
 
 export const getExecutionStatusFilterDefinition = (): FilterFieldDefinition => ({
@@ -115,13 +116,14 @@ export const getExecutionStatusFilterDefinition = (): FilterFieldDefinition => (
 })
 
 /**
- * Maps the synthetic "Pending approval" status selection to approval_pending=true.
- * Other status filters pass through unchanged.
+ * Maps the synthetic status sentinel to input_pending=true at request-build time.
+ * Keep the status key in filter state and the URL so the UI can restore its selection and label.
+ * Other filters pass through unchanged.
  */
 export const transformExecutionStatusFilter = (filters: FilterConfig[]): FilterConfig[] =>
   filters.flatMap((filter) =>
-    filter.key === 'status' && filter.value === EXECUTION_STATUS_APPROVAL_PENDING
-      ? [{ key: 'approval_pending', value: true }]
+    filter.key === 'status' && filter.value === EXECUTION_STATUS_INPUT_PENDING
+      ? [{ key: 'input_pending', value: true }]
       : [filter]
   )
 

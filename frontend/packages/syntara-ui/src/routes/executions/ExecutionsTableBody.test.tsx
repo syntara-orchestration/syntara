@@ -167,38 +167,54 @@ describe('ExecutionsTableBody - Run ID column', () => {
   })
 })
 
-describe('ExecutionsTableBody - Pending Approval Badge', () => {
-  it('shows "Pending approval" badge when approval_pending is true', () => {
+describe('ExecutionsTableBody - Waiting For Input Badge', () => {
+  it('shows "Waiting for input" badge when input_pending is true', () => {
     renderTable([
       {
         id: 'exec-1',
         workflow_id: 'wf-1',
         status: 'paused',
-        approval_pending: true,
+        input_pending: true,
         completed_at: null,
         project_id: 'project-1',
       },
     ])
 
-    expect(screen.getByText('Pending approval')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
+    expect(screen.queryByText('Paused')).not.toBeInTheDocument()
   })
 
-  it('does not show "Pending approval" badge when approval_pending is false', () => {
+  it('shows Paused status when paused without pending input', () => {
+    renderTable([
+      {
+        id: 'exec-5',
+        workflow_id: 'wf-1',
+        status: 'paused',
+        input_pending: false,
+        completed_at: null,
+        project_id: 'project-1',
+      },
+    ])
+
+    expect(screen.getByText('Paused')).toBeInTheDocument()
+  })
+
+  it('does not show "Waiting for input" badge when input_pending is false', () => {
     renderTable([
       {
         id: 'exec-2',
         workflow_id: 'wf-1',
         status: 'paused',
-        approval_pending: false,
+        input_pending: false,
         completed_at: null,
         project_id: 'project-1',
       },
     ])
 
-    expect(screen.queryByText('Pending approval')).not.toBeInTheDocument()
+    expect(screen.queryByText('Waiting for input')).not.toBeInTheDocument()
   })
 
-  it('does not show "Pending approval" badge when approval_pending is undefined', () => {
+  it('does not show "Waiting for input" badge when input_pending is undefined', () => {
     renderTable([
       {
         id: 'exec-3',
@@ -209,7 +225,7 @@ describe('ExecutionsTableBody - Pending Approval Badge', () => {
       },
     ])
 
-    expect(screen.queryByText('Pending approval')).not.toBeInTheDocument()
+    expect(screen.queryByText('Waiting for input')).not.toBeInTheDocument()
   })
 
   it('shows badge alongside Running status for parallel branch case', () => {
@@ -218,14 +234,14 @@ describe('ExecutionsTableBody - Pending Approval Badge', () => {
         id: 'exec-4',
         workflow_id: 'wf-1',
         status: 'running',
-        approval_pending: true,
+        input_pending: true,
         completed_at: null,
         project_id: 'project-1',
       },
     ])
 
     expect(screen.getByText('Running')).toBeInTheDocument()
-    expect(screen.getByText('Pending approval')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for input')).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {
@@ -234,7 +250,7 @@ describe('ExecutionsTableBody - Pending Approval Badge', () => {
         id: 'exec-1',
         workflow_id: 'wf-1',
         status: 'running',
-        approval_pending: true,
+        input_pending: true,
         completed_at: null,
         project_id: 'project-1',
       },
