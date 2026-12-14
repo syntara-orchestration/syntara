@@ -1,8 +1,15 @@
 import { type Page } from '../fixtures'
-import { test, expect } from '../fixtures'
-import { addApprovalStepWithBranch } from '../helpers/v2-steps'
-import { runWorkflowFromBuilder, waitForExecutionPaused } from '../helpers/workflow-run'
+import { test, expect, toAppUrl } from '../fixtures'
+import { runWorkflowFromBuilder } from '../helpers/workflow-run'
 import { buildUniqueName, createBasicWorkflowViaApi, openWorkflowInBuilder, deleteWorkflow } from '../helpers/workflows'
+import {
+  apiRequest,
+  createWorkflowViaApi,
+  deleteWorkflowViaApi,
+  getAuthToken,
+  pollPendingApprovalForExecution,
+  publishWorkflowViaApi,
+} from '../utils/api'
 
 /**
  * E2E Tests: Input Pending Badge Display (approval path)
@@ -16,35 +23,54 @@ import { buildUniqueName, createBasicWorkflowViaApi, openWorkflowInBuilder, dele
  * This tests the full flow: Database → API → WebSocket → UI
  */
 
+/** Temporal can be slow to reach the approval gate under CI load. */
+const APPROVAL_GATE_POLL_TIMEOUT = 90_000
+
 /**
- * Helper: Create a workflow with an approval node and run it to create a pending approval.
- * Returns workflow ID and execution ID for verification and cleanup.
+ * Helper: Create and publish an approval workflow through the API, run it, and wait
+ * until the backend reports the run as paused and waiting for input. Setting up via
+ * the API (rather than the builder UI) keeps the test focused on the badge and
+ * avoids racing the live page while Temporal reaches the approval gate.
  */
-async function createPendingApproval(
-  app: Page
-): Promise<{ workflowId: string; executionId: string; workflowName: string }> {
-  const workflowName = buildUniqueName('approval-badge-test')
-  const approvalName = buildUniqueName('approval')
+async function createPendingApproval(app: Page): Promise<{ workflowId: string; executionId: string }> {
+  const { id: workflowId, versionNumber } = await createWorkflowViaApi({
+    app,
+    name: buildUniqueName('approval-badge-test'),
+    triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
+    nodes: [
+      { id: 'approval_1', type: 'approval', name: buildUniqueName('approval'), parameters: {} },
+      { id: 'post_1', type: 'script_python', name: 'Post approval', parameters: { code: 'pass' } },
+    ],
+    edges: [
+      { from: 'trigger_1', to: 'approval_1' },
+      { from: 'approval_1', to: 'post_1', from_port: 'approved' },
+    ],
+  })
 
-  const { id } = await createBasicWorkflowViaApi(app, workflowName, 'Pre-approval step')
-  await openWorkflowInBuilder(app, workflowName, id)
-  const workflowId = app.url().match(/workflow-builder\/([^/?]+)/)?.[1]
-  if (!workflowId) throw new Error('Failed to extract workflow ID')
+  try {
+    await publishWorkflowViaApi(app, workflowId, versionNumber)
 
-  // Add approval node and save
-  await addApprovalStepWithBranch(app, approvalName)
-  await app.getByRole('button', { name: 'Save workflow' }).click()
-  await runWorkflowFromBuilder(app)
+    const token = (await getAuthToken(app)) ?? undefined
+    const resp = await apiRequest(app, 'post', '/executions', {
+      token,
+      data: { workflow_id: workflowId, trigger_node_id: 'trigger_1', use_published: true },
+    })
+    expect(resp.ok(), `POST /executions returned ${resp.status()}`).toBeTruthy()
+    const { id: executionId } = (await resp.json()) as { id: string }
 
-  // Extract execution ID from URL
-  const executionId = app.url().match(/executions\/([^/?]+)/)?.[1]
-  if (!executionId) throw new Error('Failed to extract execution ID')
+    await pollPendingApprovalForExecution(app, executionId, { token, timeout: APPROVAL_GATE_POLL_TIMEOUT })
+    await expect(async () => {
+      const execResp = await apiRequest(app, 'get', `/executions/${executionId}`, { token })
+      const execution = (await execResp.json()) as { status?: string; input_pending?: boolean }
+      expect(execution.status).toBe('paused')
+      expect(execution.input_pending).toBe(true)
+    }).toPass({ timeout: APPROVAL_GATE_POLL_TIMEOUT })
 
-  // Wait for execution to reach approval and pause
-  const reachedApproval = await waitForExecutionPaused(app)
-  expect(reachedApproval, 'Execution stayed Pending — Temporal worker may not be running').toBeTruthy()
-
-  return { workflowId, executionId, workflowName }
+    return { workflowId, executionId }
+  } catch (error) {
+    await deleteWorkflowViaApi(app, workflowId).catch(() => undefined)
+    throw error
+  }
 }
 
 async function applyPendingApprovalStatusFilter(app: Page): Promise<void> {
@@ -64,27 +90,25 @@ test.describe('Input Pending Badge', () => {
   test('shows "Waiting for input" badge in all three locations when execution has pending approval', async ({
     app,
   }) => {
-    let workflowName: string | undefined
+    test.slow()
+    const { workflowId, executionId } = await createPendingApproval(app)
 
     try {
-      const result = await createPendingApproval(app)
-      workflowName = result.workflowName
-      const { workflowId, executionId } = result
-
       // ===================================================================
       // LOCATION 1: Execution Detail Page Header
       // ===================================================================
-      // We're already on the execution detail page from createPendingApproval
+      await app.goto(toAppUrl(`/executions/${executionId}`))
+      await expect(app.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 })
       const pageHeader = app.getByTestId('page-header')
       const badgeInDetail = pageHeader.getByText('Waiting for input')
-      await expect(badgeInDetail).toBeVisible({ timeout: 5_000 })
+      await expect(badgeInDetail).toBeVisible({ timeout: 15_000 })
 
       // ===================================================================
       // LOCATION 2: Workflow Run History Panel
       // ===================================================================
       // Navigate back to the workflow builder
       await app.goto(`/workflow-builder/${workflowId}`)
-      await expect(app.getByPlaceholder('Workflow name')).toBeVisible({ timeout: 10_000 })
+      await expect(app.getByPlaceholder('Workflow name')).toBeVisible({ timeout: 30_000 })
 
       // Open the run history panel via the kebab menu
       const kebab = app.getByRole('button', { name: 'Workflow actions' })
@@ -107,7 +131,7 @@ test.describe('Input Pending Badge', () => {
 
       // Wait for the table to load
       const executionsTable = app.getByRole('grid', { name: 'Executions table' })
-      await expect(executionsTable).toBeVisible({ timeout: 15_000 })
+      await expect(executionsTable).toBeVisible({ timeout: 30_000 })
 
       // Find the row with our execution ID and verify badge is visible
       const executionRow = executionsTable.locator('tr', { has: app.getByText(executionId.slice(0, 8)) })
@@ -125,10 +149,7 @@ test.describe('Input Pending Badge', () => {
       await expect(app).toHaveURL(/status=input_pending/)
       await expect(badgeInList).toBeVisible()
     } finally {
-      // Cleanup: Delete the workflow
-      if (workflowName) {
-        await deleteWorkflow(app, workflowName)
-      }
+      await deleteWorkflowViaApi(app, workflowId)
     }
   })
 
