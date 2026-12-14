@@ -163,6 +163,7 @@ class WorkflowDefinition:
         from ..models.aap_job_template_node import AAPJobTemplateNode
         from ..models.aap_workflow_job_template_node import AAPWorkflowJobTemplateNode
         from ..models.agentic_node import AgenticNode
+        from ..models.approval_node import ApprovalNode
         from ..models.bash_script_node import BashScriptNode
         from ..models.condition_node import ConditionNode
         from ..models.converge_node import ConvergeNode
@@ -259,7 +260,7 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_6 = SubWorkflowNode.from_dict(data)
+                    nodes_item_type_6 = ApprovalNode.from_dict(data)
 
                     return nodes_item_type_6
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -267,7 +268,7 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_7 = ConditionNode.from_dict(data)
+                    nodes_item_type_7 = SubWorkflowNode.from_dict(data)
 
                     return nodes_item_type_7
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -275,7 +276,7 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_8 = SwitchNode.from_dict(data)
+                    nodes_item_type_8 = ConditionNode.from_dict(data)
 
                     return nodes_item_type_8
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -283,7 +284,7 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_9 = LoopNode.from_dict(data)
+                    nodes_item_type_9 = SwitchNode.from_dict(data)
 
                     return nodes_item_type_9
                 except (TypeError, ValueError, AttributeError, KeyError):
@@ -291,16 +292,24 @@ class WorkflowDefinition:
                 try:
                     if not isinstance(data, dict):
                         raise TypeError()
-                    nodes_item_type_10 = ConvergeNode.from_dict(data)
+                    nodes_item_type_10 = LoopNode.from_dict(data)
 
                     return nodes_item_type_10
                 except (TypeError, ValueError, AttributeError, KeyError):
                     pass
+                try:
+                    if not isinstance(data, dict):
+                        raise TypeError()
+                    nodes_item_type_11 = ConvergeNode.from_dict(data)
+
+                    return nodes_item_type_11
+                except (TypeError, ValueError, AttributeError, KeyError):
+                    pass
                 if not isinstance(data, dict):
                     raise TypeError()
-                nodes_item_type_11 = WaitNode.from_dict(data)
+                nodes_item_type_12 = WaitNode.from_dict(data)
 
-                return nodes_item_type_11
+                return nodes_item_type_12
 
             nodes_item = _parse_nodes_item(nodes_item_data)
 
