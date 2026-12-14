@@ -48,6 +48,16 @@ describe('SynTextAreaField', () => {
     expect(screen.getByText('Up to 2000 characters')).toBeInTheDocument()
   })
 
+  it('describes the textarea with its hint and marks it required', () => {
+    renderWithForm<FormData>({ schema, defaultValues: { description: '', notes: '' } }, ({ control }) => (
+      <SynTextAreaField name="notes" control={control} label="Notes" hint="Shown to reviewers" isRequired />
+    ))
+
+    const textarea = screen.getByRole('textbox', { name: /Notes/ })
+    expect(textarea).toHaveAccessibleDescription('Shown to reviewers')
+    expect(textarea).toHaveAttribute('aria-required', 'true')
+  })
+
   it('shows validation error on submit', async () => {
     const user = userEvent.setup()
     renderWithForm<FormData>({ schema, defaultValues: { description: '', notes: '' } }, ({ control, handleSubmit }) => (

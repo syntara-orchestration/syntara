@@ -166,12 +166,16 @@ export function FormFieldBuilderFieldDefaultEditor({
   }
 
   if (field.type === FormFieldTypeEnum.TEXT || field.type === FormFieldTypeEnum.EMAIL) {
+    const isMasked = uiKind === FormFieldUiKindEnum.MASKED_TEXT
     return (
       <SynTextField
         name={`fields.${index}.default`}
         control={control}
         label={FORM_FIELD_BUILDER_INITIAL_ANSWER_LABEL}
         fieldId={`${idPrefix}-default`}
+        type={isMasked ? 'password' : 'text'}
+        // Keep password managers from filling a saved password into the builder
+        autoComplete={isMasked ? 'new-password' : undefined}
         isDisabled={isDisabled}
         labelHelp={defaultValueLabelHelp}
         placeholder={examples.defaultValue}
