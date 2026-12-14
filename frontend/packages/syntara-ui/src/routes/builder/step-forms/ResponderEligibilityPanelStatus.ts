@@ -7,7 +7,7 @@ import {
 import {
   classifyResponderGroup,
   classifyResponderUser,
-  hasAnyEligibleResponder,
+  hasAnyPotentialResponder,
   hasResponderTemplateExpression,
   summarizeResponderIssues,
   type ResponderEligibility,
@@ -16,7 +16,7 @@ import {
 } from './formPromptResponderStatus'
 import type { ResponderEligibilityStatus } from './useResponderEligibility'
 
-const EMPTY_RESPONDER_ISSUES: ResponderIssueCounts = { removed: 0, cannotRespond: 0 }
+const EMPTY_RESPONDER_ISSUES: ResponderIssueCounts = { removed: 0, cannotRespond: 0, membershipUnverified: 0 }
 
 export type ResponderPanelStatus = Readonly<{
   userIssueCounts: ResponderIssueCounts
@@ -56,7 +56,7 @@ export function getResponderPanelStatus(
     (hasLiteralUsers && eligibility.completeness?.eligibleUsernames === false) ||
     (hasLiteralGroups && eligibility.completeness?.knownGroupNames === false)
   const alertBody =
-    hasConfiguredResponders && !hasAnyEligibleResponder(users, groups, eligibility)
+    hasConfiguredResponders && !hasAnyPotentialResponder(users, groups, eligibility)
       ? getResponderAlertBody()
       : undefined
 
@@ -66,7 +66,7 @@ export function getResponderPanelStatus(
     getUserValueIssue,
     getGroupValueIssue,
     userStatusHelperText: getResponderUsersSummary(userIssueCounts.cannotRespond),
-    groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts.removed),
+    groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts),
     alertBody,
     verificationNote: hasLiteralConfiguredResponders && hasIncompleteSource ? RESPONDER_STATUS_UNVERIFIED_BODY : undefined,
   }

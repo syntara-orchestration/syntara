@@ -295,7 +295,55 @@ describe('FormPromptNodeForm', () => {
       expect(screen.queryByText("unknown-user (can't respond)")).not.toBeInTheDocument()
     })
 
-    it('does not show the alert when an existing group remains eligible', () => {
+    it('shows a confirmed removed group when the user eligibility lookup is incomplete', () => {
+      const eligibility = projectResponderEligibility(
+        { items: [], isComplete: false },
+        { items: [], isComplete: true }
+      )
+      mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
+
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_groups: ['deleted-group'],
+          }}
+        />
+      )
+
+      expect(screen.getByText('deleted-group (removed)')).toBeInTheDocument()
+      expect(screen.getByText('1 assigned group was removed.')).toBeInTheDocument()
+      expect(screen.queryByText("Responder status couldn't be verified")).not.toBeInTheDocument()
+    })
+
+    it('shows a confirmed ineligible user when the group directory lookup is incomplete', () => {
+      const eligibility = projectResponderEligibility(
+        { items: [], isComplete: true },
+        { items: [], isComplete: false }
+      )
+      mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
+
+      renderFormPrompt(
+        <FormPromptNodeForm
+          onSubmit={mockOnSubmit}
+          projectId="project-1"
+          initialData={{
+            name: 'Form step',
+            form_definition: defaultFormDefinition,
+            responder_users: ['no-submit-user'],
+          }}
+        />
+      )
+
+      expect(screen.getByText("no-submit-user (can't respond)")).toBeInTheDocument()
+      expect(screen.getByText('1 assigned user can no longer respond to this form.')).toBeInTheDocument()
+      expect(screen.queryByText("Responder status couldn't be verified")).not.toBeInTheDocument()
+    })
+
+    it('shows group membership as unverified instead of treating group existence as eligibility', () => {
       renderFormPrompt(
         <FormPromptNodeForm
           onSubmit={mockOnSubmit}
@@ -310,6 +358,8 @@ describe('FormPromptNodeForm', () => {
       )
 
       expect(screen.queryByText('No eligible responders')).not.toBeInTheDocument()
+      expect(screen.getByText('operators (membership unverified)')).toBeInTheDocument()
+      expect(screen.getByText('Membership eligibility has not been verified for 1 existing group.')).toBeInTheDocument()
     })
 
     it('keeps preview control focusable with tooltip when the form definition is incomplete', async () => {

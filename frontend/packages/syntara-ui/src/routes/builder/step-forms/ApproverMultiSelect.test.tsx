@@ -131,6 +131,21 @@ describe('ApproverMultiSelect', () => {
       expect(onChange).toHaveBeenCalledWith([])
     })
 
+    it('marks existing groups as unverified until member eligibility is checked', async () => {
+      const user = userEvent.setup()
+      render(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          getValueIssue={(value) => (value === 'Bob' ? 'membership-unverified' : undefined)}
+        />
+      )
+
+      expect(screen.getByText('Bob (membership unverified)')).toBeInTheDocument()
+      await user.hover(screen.getByRole('button', { name: 'Remove responder Bob' }))
+      expect(await screen.findByText('Group membership eligibility has not been verified.')).toBeInTheDocument()
+    })
+
     it('preserves focus on the remove button when responder status changes', () => {
       const { rerender } = render(<ApproverMultiSelect<TestItem> {...defaultProps} value={['Bob']} />)
       const removeButton = screen.getByRole('button', { name: 'Close Bob' })
