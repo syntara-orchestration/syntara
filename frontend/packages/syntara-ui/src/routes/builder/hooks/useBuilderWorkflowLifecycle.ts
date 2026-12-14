@@ -82,7 +82,7 @@ export function useBuilderWorkflowLifecycle(options: {
       const resources = workflowsListResources ?? []
       const defaultName = getNextDefaultWorkflowName(resources)
       const newWorkflow: WorkflowDefinition = {
-        schema_version: '2.0.0',
+        schema_version: '2.1.0',
         name: defaultName,
         description: 'New workflow',
         workflow: {

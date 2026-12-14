@@ -68,6 +68,10 @@ from syntara.credentials.models.credential_type import CredentialType
 from syntara.files.file_manager import FileManager, get_file_manager
 from syntara.files.models import FILE_TERMINAL_STATUSES, FileStatus
 from syntara.integrations.adapters.llm_provider import _get_provider
+from syntara.integrations.lib.infrastructure_credentials import (
+    INFRASTRUCTURE_CREDENTIAL_MESSAGE,
+    find_infrastructure_credential_ids,
+)
 from syntara.integrations.lib.url_validation import validate_integration_configuration_no_ssrf
 from syntara.integrations.models.integration import Integration, IntegrationType
 from syntara.integrations.models.integration_configuration import LLMProviderConfiguration
@@ -864,6 +868,10 @@ class InvocationExecutor:
 
         for (cred_id_str, allowed_types), cred_uuid in zip(expected, cred_uuids, strict=True):
             self._check_credential(found.get(cred_uuid), cred_id_str, allowed_types, project_id)
+
+        async with self.get_async_session_context() as session:
+            if await find_infrastructure_credential_ids(session, cred_uuids):
+                raise CredentialResolutionError(INFRASTRUCTURE_CREDENTIAL_MESSAGE)
 
     @staticmethod
     def _collect_expected_credentials(meta: InvocationMetadata) -> list[tuple[str, frozenset[str]]]:

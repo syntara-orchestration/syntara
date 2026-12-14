@@ -4,9 +4,11 @@ Handles information queries and questions using LLM via OpenRouter.
 """
 
 import json as _json
-from typing import TYPE_CHECKING, Any, NamedTuple
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn
 from uuid import UUID
 
+import jsonschema
 import structlog
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool
@@ -22,7 +24,11 @@ from syntara.agent_orchestrator.audit.llm_interaction import (
     LLMInteractionStatus,
     LLMInteractionType,
 )
-from syntara.agent_orchestrator.exceptions import EmptyLLMResponseError
+from syntara.agent_orchestrator.exceptions import (
+    AgentOrchestratorError,
+    EmptyLLMResponseError,
+    StructuredOutputValidationError,
+)
 from syntara.agent_orchestrator.models import GenericAgentResponse
 from syntara.agent_orchestrator.models.agent_state import AgentState
 from syntara.agent_orchestrator.utils.keyword_association import annotate_tools_with_relevance
@@ -37,6 +43,23 @@ if TYPE_CHECKING:
     from langchain.messages import AnyMessage
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+@lru_cache(maxsize=64)
+def _compiled_schema_validator(schema_key: str) -> jsonschema.Draft7Validator:
+    """Compile a validator for the canonical JSON dump of a response schema."""
+    return jsonschema.Draft7Validator(_json.loads(schema_key))
+
+
+def _schema_validator(response_schema: dict[str, Any]) -> jsonschema.Draft7Validator:
+    """Return a compiled validator for ``response_schema``, cached across calls.
+
+    Validators are compiled per check site otherwise — several times per
+    structured response and once per embedded-JSON candidate — for a schema
+    that is identical within (and often across) node executions. The dict is
+    unhashable, so the canonical JSON dump is the cache key.
+    """
+    return _compiled_schema_validator(_json.dumps(response_schema, sort_keys=True))
 
 
 def _default_task_agent_prompt() -> str:
@@ -83,6 +106,14 @@ class GenericAgent(BaseAgent):
         super().__init__()
         self.llm: ChatOpenAI = llm
         self.available_tools = available_tools
+        # Token entries billed by retry attempts that ended in a validation
+        # failure. The instance lives for a single node execution (retries
+        # included), so the stash cannot leak across graph re-entries.
+        self._retry_billed_token_entries: list[dict[str, Any]] = []
+        # Conversation as it entered this node execution, captured on the first
+        # attempt. A retryable failure restores it so the retry replays the
+        # original request instead of the failed attempt's final message.
+        self._node_entry_messages: list[AnyMessage] | None = None
 
     @retry_with_backoff
     async def _execute(self, state: AgentState) -> AgentState:
@@ -100,6 +131,13 @@ class GenericAgent(BaseAgent):
         invocation_id = state["invocation_id"]
         execution_id = state.get("execution_id", None)
         request_id = state.get("request_id", None)
+
+        # Capture the node-entry conversation on the first attempt only:
+        # retry_with_backoff re-enters _execute with the same (mutated) state,
+        # so the snapshot must not be overwritten by a failed attempt's
+        # leftover messages.
+        if self._node_entry_messages is None:
+            self._node_entry_messages = list(state.get("messages") or [])
 
         # Emit START event
         AuditEventDispatcher.dispatch(
@@ -123,8 +161,18 @@ class GenericAgent(BaseAgent):
                 # Standard execution (with or without tools)
                 state = await self._execute_standard(state)
 
-                # Case A: Structured output with tools - run extraction step after tool loop
-                if response_schema and self.available_tools:
+                # Case A: Structured output with tools - run extraction after the
+                # FINAL tool-loop round only. Intermediate rounds carry preamble
+                # text plus tool calls and route to the ToolNode; extracting there
+                # would parse the preamble against the schema (failing validation
+                # for schemas with required fields) and bill a useless extraction
+                # call per round.
+                last_message = state["messages"][-1]
+                if (
+                    response_schema
+                    and self.available_tools
+                    and not (isinstance(last_message, AIMessage) and last_message.tool_calls)
+                ):
                     state = await self._extract_structured_output(state, response_schema)
 
             # Emit COMPLETED event
@@ -178,6 +226,38 @@ class GenericAgent(BaseAgent):
             activity_name=metadata.get("activity_name"),
         )
 
+    def _dispatch_llm_error(
+        self,
+        ctx: _InvocationContext,
+        interaction_type: LLMInteractionType,
+        error_type: str,
+        status: LLMInteractionStatus = LLMInteractionStatus.ERROR,
+        *,
+        tools_available: int | None = None,
+        response_schema_provided: bool | None = None,
+    ) -> None:
+        """Dispatch an ERROR (or EMPTY_RESPONSE) LLMInteractionEvent with the shared base fields."""
+        optional_fields: dict[str, Any] = {}
+        if tools_available is not None:
+            optional_fields["tools_available"] = tools_available
+        if response_schema_provided is not None:
+            optional_fields["response_schema_provided"] = response_schema_provided
+        AuditEventDispatcher.dispatch(
+            LLMInteractionEvent(
+                session_id=ctx.session_id,
+                invocation_id=ctx.invocation_id,
+                execution_id=ctx.execution_id,
+                request_id=ctx.request_id,
+                interaction_type=interaction_type,
+                model_name=getattr(self.llm, "model_name", "unknown"),
+                status=status,
+                error_type=error_type,
+                activity_id=ctx.activity_id,
+                activity_name=ctx.activity_name,
+                **optional_fields,
+            )
+        )
+
     async def _execute_standard(self, state: AgentState) -> AgentState:
         """Execute standard LLM call with tools.
 
@@ -223,19 +303,11 @@ class GenericAgent(BaseAgent):
         answer = str(result_message.text)
         if (not answer or not answer.strip()) and not result_message.tool_calls:
             # Emit EMPTY_RESPONSE event before raising
-            AuditEventDispatcher.dispatch(
-                LLMInteractionEvent(
-                    session_id=ctx.session_id,
-                    invocation_id=ctx.invocation_id,
-                    execution_id=ctx.execution_id,
-                    request_id=ctx.request_id,
-                    interaction_type=LLMInteractionType.STANDARD,
-                    model_name=getattr(self.llm, "model_name", "unknown"),
-                    status=LLMInteractionStatus.EMPTY_RESPONSE,
-                    error_type="EmptyLLMResponseError",
-                    activity_id=ctx.activity_id,
-                    activity_name=ctx.activity_name,
-                )
+            self._dispatch_llm_error(
+                ctx,
+                LLMInteractionType.STANDARD,
+                "EmptyLLMResponseError",
+                status=LLMInteractionStatus.EMPTY_RESPONSE,
             )
             raise EmptyLLMResponseError(invocation_id=str(ctx.invocation_id))
 
@@ -258,13 +330,16 @@ class GenericAgent(BaseAgent):
             )
         )
 
-        # Collect token usage from LLM response for post-LLM update
+        # Collect token usage from LLM response for post-LLM update. The state
+        # graph merges llm_token_usage_log with operator.add, so the value a
+        # node execution returns must hold only entries billed during that
+        # execution — earlier executions' entries already live in the channel.
+        # Entries stashed by failed retry attempts are merged back in here.
         token_entry = self._build_token_usage_entry(result_message)
-        token_log: list[dict[str, Any]] = [token_entry] if token_entry is not None else []
+        self._write_node_token_delta(state, [token_entry] if token_entry is not None else [])
 
         # Update AgentState
         state["messages"] = [result_message]
-        state["llm_token_usage_log"] = token_log
         response_metadata = normalize_response_metadata(
             result_message.response_metadata,
             usage_metadata=getattr(result_message, "usage_metadata", None),
@@ -313,55 +388,43 @@ class GenericAgent(BaseAgent):
                 model=getattr(self.llm, "model_name", None),
             )
             parsed_output, raw_message = self._unpack_structured_response(structured_response)
+
+            # Same candidate resolution as the post-tool-loop extraction path:
+            # the sole tool-call arguments, then the json_mode parse. A parsed
+            # body that violates the schema (an empty object when the schema
+            # requires properties) must fail the step instead of silently
+            # completing it — with or without tool calls on the response. A
+            # forced structured-output tool call that could not be recovered is
+            # treated the same way when nothing was parsed at all.
+            forced_tool_call = raw_message is not None and bool(raw_message.tool_calls)
+            candidate = self._resolve_extraction_candidate(parsed_output, raw_message, None, response_schema)
+            if candidate is None and (parsed_output is not None or forced_tool_call):
+                self._fail_toolless_structured_output(ctx, raw_message)
+            if candidate is not None:
+                parsed_output, strategy = candidate
+        except AgentOrchestratorError:
+            # Typed errors must propagate to the retry layer, not degrade to
+            # the standard-execution fallback below.
+            raise
         except Exception as e:  # noqa: BLE001
             # Emit ERROR event before fallback
-            AuditEventDispatcher.dispatch(
-                LLMInteractionEvent(
-                    session_id=ctx.session_id,
-                    invocation_id=ctx.invocation_id,
-                    execution_id=ctx.execution_id,
-                    request_id=ctx.request_id,
-                    interaction_type=LLMInteractionType.STRUCTURED_OUTPUT,
-                    model_name=getattr(self.llm, "model_name", "unknown"),
-                    status=LLMInteractionStatus.ERROR,
-                    tools_available=0,
-                    response_schema_provided=True,
-                    error_type=type(e).__name__,
-                    activity_id=ctx.activity_id,
-                    activity_name=ctx.activity_name,
-                )
+            self._dispatch_llm_error(
+                ctx,
+                LLMInteractionType.STRUCTURED_OUTPUT,
+                type(e).__name__,
+                tools_available=0,
+                response_schema_provided=True,
             )
             logger.warning("Structured output failed, falling back to standard execution", exc_info=True)
-            return await self._execute_standard(state)
+            state = await self._execute_standard(state)
+            self._mark_structured_fallback(state)
+            return state
 
         # include_raw=True returns parse failures as {parsed: None, raw: ...} instead of
         # raising — treat like the exception path: count billed tokens, then degrade to
         # standard execution (pre-include_raw behavior).
         if parsed_output is None:
-            AuditEventDispatcher.dispatch(
-                LLMInteractionEvent(
-                    session_id=ctx.session_id,
-                    invocation_id=ctx.invocation_id,
-                    execution_id=ctx.execution_id,
-                    request_id=ctx.request_id,
-                    interaction_type=LLMInteractionType.STRUCTURED_OUTPUT,
-                    model_name=getattr(self.llm, "model_name", "unknown"),
-                    status=LLMInteractionStatus.ERROR,
-                    tools_available=0,
-                    response_schema_provided=True,
-                    error_type="StructuredOutputParseError",
-                    activity_id=ctx.activity_id,
-                    activity_name=ctx.activity_name,
-                )
-            )
-            logger.warning("Structured output parse returned None, falling back to standard execution")
-            structured_token_entry = self._build_token_usage_entry(raw_message) if raw_message is not None else None
-            state = await self._execute_standard(state)
-            # _execute_standard replaces llm_token_usage_log — keep the billed structured call.
-            if structured_token_entry is not None:
-                fallback_log = list(state.get("llm_token_usage_log") or [])
-                state["llm_token_usage_log"] = [structured_token_entry, *fallback_log]
-            return state
+            return await self._fallback_to_standard_after_parse_failure(ctx, state, raw_message)
 
         # Emit SUCCESS event after successful structured output
         AuditEventDispatcher.dispatch(
@@ -375,15 +438,16 @@ class GenericAgent(BaseAgent):
                 status=LLMInteractionStatus.SUCCESS,
                 tools_available=0,  # No tools in structured mode
                 response_schema_provided=True,
-                fallback_strategy_used="native",
+                fallback_strategy_used=strategy,
                 activity_id=ctx.activity_id,
                 activity_name=ctx.activity_name,
             )
         )
 
         token_entry = self._build_token_usage_entry(raw_message) if raw_message is not None else None
-        state["llm_token_usage_log"] = [token_entry] if token_entry is not None else []
-        state["messages"] = [raw_message] if raw_message is not None else []
+        self._write_node_token_delta(state, [token_entry] if token_entry is not None else [])
+        if raw_message is not None:
+            state["messages"] = [self._routing_safe_message(raw_message, parsed_output)]
 
         result_dict = GenericAgentResponse(
             content=parsed_output,
@@ -392,9 +456,57 @@ class GenericAgent(BaseAgent):
                 usage_metadata=getattr(raw_message, "usage_metadata", None),
             ),
         ).model_dump(by_alias=True)
-        result_dict["structured_output_metadata"] = {"fallback_strategy_used": "native"}
+        result_dict["structured_output_metadata"] = {"fallback_strategy_used": strategy}
         state["result"] = result_dict
 
+        return state
+
+    def _fail_toolless_structured_output(self, ctx: _InvocationContext, raw_message: AIMessage | None) -> NoReturn:
+        """Emit the validation-error event, park billed tokens, and fail the step.
+
+        Called from inside the structured try block so the audit event fires
+        before the raise; the AgentOrchestratorError clause re-raises the typed
+        error past the broad fallback.
+        """
+        self._dispatch_llm_error(
+            ctx,
+            LLMInteractionType.STRUCTURED_OUTPUT,
+            "StructuredOutputValidationError",
+            tools_available=0,
+            response_schema_provided=True,
+        )
+        # The provider was billed for the failed attempt even though the node
+        # never returned — park the entry so the retry's success write reports
+        # every attempt's usage instead of only the final one.
+        failed_entry = self._build_token_usage_entry(raw_message) if raw_message is not None else None
+        if failed_entry is not None:
+            self._retry_billed_token_entries.append(failed_entry)
+        raise StructuredOutputValidationError(invocation_id=str(ctx.invocation_id))
+
+    async def _fallback_to_standard_after_parse_failure(
+        self, ctx: _InvocationContext, state: AgentState, raw_message: AIMessage | None
+    ) -> AgentState:
+        """Degrade a parsed-None structured response to standard execution.
+
+        ``include_raw=True`` returns parse failures as ``{parsed: None, ...}``
+        instead of raising: count the billed structured call, run the standard
+        path, and record that no structured strategy produced the result.
+        """
+        self._dispatch_llm_error(
+            ctx,
+            LLMInteractionType.STRUCTURED_OUTPUT,
+            "StructuredOutputParseError",
+            tools_available=0,
+            response_schema_provided=True,
+        )
+        logger.warning("Structured output parse returned None, falling back to standard execution")
+        structured_token_entry = self._build_token_usage_entry(raw_message) if raw_message is not None else None
+        state = await self._execute_standard(state)
+        # _execute_standard replaces llm_token_usage_log — keep the billed structured call.
+        if structured_token_entry is not None:
+            fallback_log = list(state.get("llm_token_usage_log") or [])
+            state["llm_token_usage_log"] = [structured_token_entry, *fallback_log]
+        self._mark_structured_fallback(state)
         return state
 
     async def _extract_structured_output(self, state: AgentState, response_schema: dict[str, Any]) -> AgentState:
@@ -406,6 +518,10 @@ class GenericAgent(BaseAgent):
 
         Returns:
             Updated state with structured content
+
+        Raises:
+            StructuredOutputValidationError: If the extraction response is parsed
+                but violates the schema and no recovery path produces valid content.
 
         """
         ctx = self._extract_context(state)
@@ -447,11 +563,39 @@ class GenericAgent(BaseAgent):
                 existing_log.append(token_entry)
                 state["llm_token_usage_log"] = existing_log
 
-            if parsed_output is None:
+            candidate = self._resolve_extraction_candidate(parsed_output, raw_message, current_answer, response_schema)
+
+            if candidate is None and parsed_output is None:
                 result_dict["structured_output_metadata"] = {"fallback_strategy_used": "none"}
                 return state
 
+            if candidate is None:
+                # Parsed but schema-violating with nothing to recover — the step
+                # must not complete with empty content. Raised inside the try;
+                # the AgentOrchestratorError clause below lets it propagate.
+                self._dispatch_llm_error(
+                    ctx,
+                    LLMInteractionType.EXTRACTION,
+                    "StructuredOutputValidationError",
+                    response_schema_provided=True,
+                )
+                # The tool loop and extraction call were both billed for this
+                # attempt. Their entries were written as this node execution's
+                # delta, which the next retry attempt overwrites — park them so
+                # the eventual success write reports every attempt's usage.
+                self._stash_node_token_delta(state)
+                # The tool loop also replaced the conversation with its final
+                # message; restore the node-entry messages so the retry replays
+                # the original request instead of a stale AIMessage.
+                self._restore_node_entry_messages(state)
+                # Raised inside the try so the audit event above is emitted first;
+                # the AgentOrchestratorError clause re-raises it past the fallback.
+                raise StructuredOutputValidationError(  # noqa: TRY301
+                    invocation_id=str(ctx.invocation_id)
+                )
+
             # Emit SUCCESS only when extraction produced usable structured output
+            resolved_output, strategy = candidate
             AuditEventDispatcher.dispatch(
                 LLMInteractionEvent(
                     session_id=ctx.session_id,
@@ -462,36 +606,28 @@ class GenericAgent(BaseAgent):
                     model_name=getattr(self.llm, "model_name", "unknown"),
                     status=LLMInteractionStatus.SUCCESS,
                     response_schema_provided=True,
-                    fallback_strategy_used="native",
+                    fallback_strategy_used=strategy,
                     activity_id=ctx.activity_id,
                     activity_name=ctx.activity_name,
                 )
             )
 
-            result_dict["content"] = parsed_output
-            result_dict["structured_output_metadata"] = {"fallback_strategy_used": "native"}
-            return state
+            result_dict["content"] = resolved_output
+            result_dict["structured_output_metadata"] = {"fallback_strategy_used": strategy}
+        except AgentOrchestratorError:
+            # Typed errors must propagate to the retry layer, not degrade to
+            # the keep-raw-text fallback below.
+            raise
         except Exception as e:  # noqa: BLE001
             # Emit ERROR event before fallback
-            AuditEventDispatcher.dispatch(
-                LLMInteractionEvent(
-                    session_id=ctx.session_id,
-                    invocation_id=ctx.invocation_id,
-                    execution_id=ctx.execution_id,
-                    request_id=ctx.request_id,
-                    interaction_type=LLMInteractionType.EXTRACTION,
-                    model_name=getattr(self.llm, "model_name", "unknown"),
-                    status=LLMInteractionStatus.ERROR,
-                    error_type=type(e).__name__,
-                    activity_id=ctx.activity_id,
-                    activity_name=ctx.activity_name,
-                )
-            )
+            self._dispatch_llm_error(ctx, LLMInteractionType.EXTRACTION, type(e).__name__)
             logger.warning("Structured output extraction failed, keeping raw text", exc_info=True)
             result_dict = state.get("result")
             if result_dict:
                 result_dict["structured_output_metadata"] = {"fallback_strategy_used": "none"}
             return state
+
+        return state
 
     @staticmethod
     def _unpack_structured_response(response: object) -> tuple[object, AIMessage | None]:
@@ -505,6 +641,191 @@ class GenericAgent(BaseAgent):
             raw = response.get("raw")
             return response.get("parsed"), raw if isinstance(raw, AIMessage) else None
         return response, None
+
+    @staticmethod
+    def _matches_response_schema(output: object, response_schema: dict[str, Any]) -> bool:
+        """Check whether structured output satisfies the configured schema."""
+        return _schema_validator(response_schema).is_valid(output)
+
+    @staticmethod
+    def _tool_call_output_matching_schema(raw_message: AIMessage, response_schema: dict[str, Any]) -> object | None:
+        """Return the sole tool-call arguments when they match the response schema."""
+        tool_calls = raw_message.tool_calls or []
+        if len(tool_calls) != 1:
+            return None
+
+        candidate = tool_calls[0].get("args")
+        if candidate is None:
+            return None
+
+        return candidate if GenericAgent._matches_response_schema(candidate, response_schema) else None
+
+    def _resolve_extraction_candidate(
+        self,
+        parsed_output: object,
+        raw_message: AIMessage | None,
+        current_answer: object,
+        response_schema: dict[str, Any],
+    ) -> tuple[object, str] | None:
+        """Return the first schema-valid structured-output candidate and its strategy.
+
+        Candidate order: the sole tool-call arguments, the json_mode parse, then
+        a JSON object embedded in the answer text (object-rooted — see
+        ``_json_payload_matching_schema``). Gateways that force the structured
+        result into a tool call can empty the message content, so a later
+        candidate often rescues an unusable earlier one.
+
+        Used by both structured paths: the post-tool-loop extraction passes the
+        tool-loop's final answer as ``current_answer``; the toolless path passes
+        ``None``, skipping the text candidate (its answer text only exists as
+        the json_mode parse).
+        """
+        if raw_message is not None and raw_message.tool_calls:
+            tool_call_output = self._tool_call_output_matching_schema(raw_message, response_schema)
+            if tool_call_output is not None:
+                return tool_call_output, "tool_call_args"
+
+        if parsed_output is not None and self._matches_response_schema(parsed_output, response_schema):
+            return parsed_output, "json_mode"
+
+        if isinstance(current_answer, str):
+            text_payload = self._json_payload_matching_schema(current_answer, response_schema)
+            if text_payload is not None:
+                return text_payload, "text_parse"
+
+        return None
+
+    @staticmethod
+    def _json_payload_matching_schema(text: str, response_schema: dict[str, Any]) -> object | None:
+        """Return the first JSON object embedded in ``text`` that satisfies the schema.
+
+        When a gateway forces the structured result into a tool call, the model's
+        answer often remains in the message text — as bare JSON, wrapped in prose,
+        or trailed by stray characters. Scanning balanced object substrings lets
+        any of those shapes be recovered before the step is failed.
+
+        Recovery is object-rooted: array- or primitive-rooted payloads are only
+        recovered when they make up the entire answer text, not from prose.
+        """
+        stripped = text.strip()
+        substrings = GenericAgent._json_object_substrings(text)
+        # A bare top-level JSON object makes the stripped text identical to the
+        # first substring — skip it so the payload is not parsed twice.
+        include_stripped = bool(stripped) and (not substrings or substrings[0] != stripped)
+        candidates: list[str] = ([stripped] if include_stripped else []) + substrings
+        for candidate in candidates:
+            try:
+                payload: object = _json.loads(candidate)
+            except ValueError:
+                continue
+            if GenericAgent._matches_response_schema(payload, response_schema):
+                return payload
+        return None
+
+    @staticmethod
+    def _json_object_substrings(text: str) -> list[str]:
+        """Extract balanced top-level ``{...}`` substrings, respecting string literals."""
+        substrings: list[str] = []
+        depth = 0
+        start = -1
+        index = 0
+        length = len(text)
+        while index < length:
+            char = text[index]
+            if char == '"':
+                index = GenericAgent._skip_json_string(text, index)
+                continue
+            if char == "{":
+                if depth == 0:
+                    start = index
+                depth += 1
+            elif char == "}" and depth > 0:
+                depth -= 1
+                if depth == 0 and start >= 0:
+                    substrings.append(text[start : index + 1])
+            index += 1
+        return substrings
+
+    @staticmethod
+    def _skip_json_string(text: str, start: int) -> int:
+        """Return the index just past the string literal beginning at ``start``."""
+        index = start + 1
+        length = len(text)
+        while index < length:
+            char = text[index]
+            if char == "\\":
+                index += 2
+                continue
+            if char == '"':
+                return index + 1
+            index += 1
+        return length
+
+    @staticmethod
+    def _mark_structured_fallback(state: AgentState) -> None:
+        """Record that no structured-output strategy produced the result content."""
+        result_dict = state.get("result")
+        if isinstance(result_dict, dict):
+            result_dict["structured_output_metadata"] = {"fallback_strategy_used": "none"}
+
+    def _write_node_token_delta(self, state: AgentState, entries: list[dict[str, Any]]) -> None:
+        """Write this node execution's billed-token entries to the state log.
+
+        ``llm_token_usage_log`` is a reducer-accumulated state field: the graph
+        merges whatever a node returns into the channel with ``operator.add``.
+        The written value must therefore contain only entries billed during
+        this node execution — earlier executions' entries already live in the
+        channel and would be double-counted if repeated here. Entries parked by
+        failed retry attempts are merged in and the stash cleared.
+        """
+        state["llm_token_usage_log"] = [*self._retry_billed_token_entries, *entries]
+        self._retry_billed_token_entries.clear()
+
+    @staticmethod
+    def _routing_safe_message(raw_message: AIMessage, parsed_output: object) -> AIMessage:
+        """Return the message to store for graph routing after structured output.
+
+        A gateway that forces the structured result into a tool call leaves
+        ``tool_calls`` on the raw message. The graph routes any message with
+        tool calls to the ToolNode, which has no matching tool for a toolless
+        agent — every recovered completion would dispatch a bogus tool call and
+        re-enter the agent for another billed structured call. The resolved
+        answer is therefore stored as plain JSON content with the tool calls
+        stripped, so the node routes to END.
+        """
+        if not raw_message.tool_calls:
+            return raw_message
+        return AIMessage(
+            content=_json.dumps(parsed_output),
+            response_metadata=raw_message.response_metadata,
+            usage_metadata=raw_message.usage_metadata,
+        )
+
+    def _stash_node_token_delta(self, state: AgentState) -> None:
+        """Park this execution's billed-token entries for the next retry attempt.
+
+        A validation failure raises after the provider was billed, and the
+        retry re-runs from a state whose token log the next attempt overwrites.
+        Moving the delta onto the instance keeps those entries available until
+        a terminal write merges them back via ``_write_node_token_delta``.
+        """
+        log = state.get("llm_token_usage_log") or []
+        if log:
+            self._retry_billed_token_entries.extend(log)
+            state["llm_token_usage_log"] = []
+
+    def _restore_node_entry_messages(self, state: AgentState) -> None:
+        """Restore the node-entry conversation for the next retry attempt.
+
+        The tool loop replaces ``state["messages"]`` with its final AIMessage,
+        so a retry would replay that stale message instead of the original
+        request — an AIMessage carrying tool calls without a following
+        ToolMessage is rejected by OpenAI-compatible endpoints, and even a
+        plain one drops the mid-loop tool history. Restoring the first-attempt
+        snapshot keeps retries semantically identical to the initial attempt.
+        """
+        if self._node_entry_messages is not None:
+            state["messages"] = list(self._node_entry_messages)
 
     @staticmethod
     def _build_token_usage_entry(result_message: AIMessage) -> dict[str, Any] | None:

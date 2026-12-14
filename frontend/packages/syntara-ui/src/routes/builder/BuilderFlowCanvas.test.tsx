@@ -1,4 +1,6 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { OnBeforeDelete } from '@xyflow/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -10,7 +12,10 @@ import { BuilderFlowCanvas } from './BuilderFlowCanvas'
 import { RETRY_LABEL_BASE_OFFSET, RETRY_LABEL_HEIGHT, RETRY_LABEL_LANE_GAP } from './retryPreviewLabelLayout'
 import type { EdgeType } from './utils/workflowToGraph'
 
-let latestReactFlowProps: Record<string, unknown> | null = null
+type CapturedReactFlowProps = {
+  onBeforeDelete?: OnBeforeDelete<NodeType, EdgeType>
+  nodes?: NodeType[]
+}
 
 const flowStore = vi.hoisted(() => ({
   state: {
@@ -19,13 +24,14 @@ const flowStore = vi.hoisted(() => ({
   },
   listeners: new Set<() => void>(),
   updateNodeInternals: vi.fn(),
+  latestReactFlowProps: null as CapturedReactFlowProps | null,
 }))
 
 vi.mock('@xyflow/react', async () => {
   const { useRef, useSyncExternalStore } = await import('react')
   return {
-    ReactFlow: (props: Record<string, unknown> & { children?: ReactNode }) => {
-      latestReactFlowProps = props
+    ReactFlow: (props: CapturedReactFlowProps & { children?: ReactNode }) => {
+      flowStore.latestReactFlowProps = props
       return <div data-testid="reactflow">{props.children}</div>
     },
     NodeToolbar: ({
@@ -125,8 +131,16 @@ describe('BuilderFlowCanvas', () => {
     flowStore.state = { transform: [0, 0, 1], nodes }
     flowStore.listeners.clear()
     flowStore.updateNodeInternals.mockClear()
-    latestReactFlowProps = null
+    flowStore.latestReactFlowProps = null
   })
+
+  function getOnBeforeDelete(): OnBeforeDelete<NodeType, EdgeType> {
+    const handler = flowStore.latestReactFlowProps?.onBeforeDelete
+    if (!handler) {
+      throw new Error('onBeforeDelete not set')
+    }
+    return handler
+  }
 
   it('renders the React Flow canvas shell', () => {
     render(<BuilderFlowCanvas {...defaultProps} />)
@@ -203,13 +217,15 @@ describe('BuilderFlowCanvas', () => {
           RETRY_LABEL_BASE_OFFSET + RETRY_LABEL_HEIGHT + RETRY_LABEL_LANE_GAP
       )
     ).toBe(true)
-    const renderedNodes = (
-      latestReactFlowProps as {
-        nodes: Array<{ id: string; data: Record<string, unknown>; ariaLabel?: string }>
-      }
-    ).nodes
+    const renderedNodes = flowStore.latestReactFlowProps?.nodes ?? []
     const originNode = renderedNodes.find((node) => node.id === 'retry-origin')
-    expect(originNode?.data.__retryPreviewOrigin).toBe(true)
+    const originData = originNode?.data
+    expect(
+      originData &&
+        typeof originData === 'object' &&
+        '__retryPreviewOrigin' in originData &&
+        originData.__retryPreviewOrigin === true
+    ).toBe(true)
     expect(originNode?.ariaLabel).toContain('retry origin')
     expect(renderedNodes.find((node) => node.id === 'trigger-0')?.ariaLabel ?? '').not.toContain('retains prior result')
   })
@@ -312,6 +328,54 @@ describe('BuilderFlowCanvas', () => {
     render(<BuilderFlowCanvas {...defaultProps} effectiveExecutionStatus="running" />)
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument()
+  })
+
+  it('allows edge-only deletion without opening the confirmation dialog', async () => {
+    render(<BuilderFlowCanvas {...defaultProps} />)
+
+    await expect(getOnBeforeDelete()({ nodes: [], edges: [edges[0]] })).resolves.toBe(true)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('blocks node deletion in read-only mode without opening the confirmation dialog', async () => {
+    render(<BuilderFlowCanvas {...defaultProps} isReadOnly />)
+
+    await expect(getOnBeforeDelete()({ nodes, edges: [] })).resolves.toBe(false)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows delete confirmation and resolves false when cancelled', async () => {
+    const user = userEvent.setup()
+    render(<BuilderFlowCanvas {...defaultProps} />)
+
+    let deletion: ReturnType<OnBeforeDelete<NodeType, EdgeType>> | undefined
+    act(() => {
+      deletion = getOnBeforeDelete()({ nodes, edges: [] })
+    })
+    if (!deletion) throw new Error('deletion not started')
+    const confirmationDialog = await screen.findByRole('dialog')
+    expect(within(confirmationDialog).getByRole('heading', { name: /Delete step\?/ })).toBeInTheDocument()
+    await user.click(within(confirmationDialog).getByRole('button', { name: 'Cancel' }))
+
+    await expect(deletion).resolves.toBe(false)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows delete confirmation and resolves true when confirmed', async () => {
+    const user = userEvent.setup()
+    render(<BuilderFlowCanvas {...defaultProps} />)
+
+    let deletion: ReturnType<OnBeforeDelete<NodeType, EdgeType>> | undefined
+    act(() => {
+      deletion = getOnBeforeDelete()({ nodes, edges: [] })
+    })
+    if (!deletion) throw new Error('deletion not started')
+    const confirmationDialog = await screen.findByRole('dialog')
+    expect(within(confirmationDialog).getByRole('heading', { name: /Delete step\?/ })).toBeInTheDocument()
+    await user.click(within(confirmationDialog).getByRole('button', { name: 'Delete' }))
+
+    await expect(deletion).resolves.toBe(true)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('has no accessibility violations in edit mode', async () => {

@@ -28,7 +28,7 @@ async def test_post_workflow_valid_definition(jwt_client: AsyncClient, test_proj
         "description": "A test workflow",
         "project_id": test_project_id,
         "workflow_definition": create_minimal_workflow_definition(
-            name="test-workflow", description="A test workflow", activity_id="task1", activity_type="script"
+            name="test-workflow", description="A test workflow", activity_id="task1", activity_type="script_python"
         ),
     }
 
@@ -55,7 +55,7 @@ async def test_post_workflow_invalid_definition(jwt_client: AsyncClient, test_pr
         "name": "invalid-workflow",
         "project_id": test_project_id,
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             # Missing required 'triggers', 'nodes', and 'edges' fields
         },
     }
@@ -159,7 +159,7 @@ async def test_post_workflow_missing_required_fields(jwt_client: AsyncClient, te
         "name": "incomplete-workflow",
         "project_id": test_project_id,
         "workflow_definition": {
-            "schema_version": "2.0.0",
+            "schema_version": "2.1.0",
             # Missing required 'triggers', 'nodes', and 'edges' fields
         },
     }
@@ -185,7 +185,7 @@ async def test_post_workflow_response_schema(jwt_client: AsyncClient, test_proje
             name="schema-test",
             description="Testing response schema",
             activity_id="test_activity",
-            activity_type="script",
+            activity_type="script_python",
         ),
     }
 

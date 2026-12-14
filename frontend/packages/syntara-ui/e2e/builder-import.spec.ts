@@ -13,16 +13,16 @@ import {
 
 function createImportFile(name: string): string {
   const definition = {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name,
     description: 'Imported workflow description',
     triggers: [{ id: 'trigger_1', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
     nodes: [
       {
         id: 'node_1',
-        type: 'script',
+        type: 'script_python',
         name: 'Imported step',
-        parameters: { language: 'python', code: 'print("imported")' },
+        parameters: { code: 'print("imported")' },
       },
     ],
     edges: [{ from: 'trigger_1', to: 'node_1' }],

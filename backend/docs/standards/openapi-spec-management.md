@@ -116,17 +116,19 @@ The only override for an in-place breaking change is the privileged `breaking-ch
 | Breaking change, no approval label | Blocked (`breaking_blocked`) |
 | Breaking change, `breaking-change-approved` label + minor increment | Allowed (`breaking_approved`) |
 
-### Privileged approval label (enforcement)
+### Privileged approval label (authorization)
 
-CI accepts the override when the PR has the `breaking-change-approved` label, but who may **apply** it is enforced by the **Breaking Change Label Guard** workflow (`.github/workflows/breaking-change-label-guard.yml`):
+CI accepts the override when the PR has the `breaking-change-approved` label. Authorization to add or remove it is enforced by `.github/workflows/approval-label-authorization.yml`, which calls the shared workflow in `ansible/actions` and checks the actor's active membership in `ansible/ansible-staff-eng-leads`.
 
-1. Create the label named exactly `breaking-change-approved`.
-2. When the label is added, the guard verifies the actor who added it is an active member of the `syntara-leads` team. If not, it **fails the check, removes the label, and posts a PR comment** explaining why.
-3. Team-membership lookups require a `read:org`-scoped token. Provision the `SYNTARA_LEADS_READ_TOKEN` secret (a fine-grained PAT or GitHub App token with organization **Members: read**). If it is missing, the guard **fails closed by failing the workflow run itself** (a configuration error); it does not remove the label or post a comment in that case, so making it a required status check (see #5) is what actually blocks the merge.
-4. After a lead applies the label to a failed PR, the OpenAPI Breaking Changes workflow re-runs on `labeled` / `unlabeled`. Re-run **(Backend) Check OpenAPI Breaking Changes** if that required check still shows the pre-label failure.
-5. Make **Breaking Change Label Guard** a required status check so an unauthorized label cannot merge during the window before the OpenAPI job re-runs.
+1. Use the label named exactly `breaking-change-approved`.
+2. When an authorized team member adds it, the workflow verifies the membership and records that verification in a follow-up comment. Unauthorized changes are reverted when possible, and the check reports whether the final label state is authorized.
+3. The caller needs the `ANSIBLE_ORG_MEMBERS_READ_ONLY_APP_CLIENT_ID` Actions variable and `ANSIBLE_ORG_MEMBERS_READ_ONLY_APP_PRIVATE_KEY` Actions secret. Ask an organization administrator to confirm that the Syntara repository can access them before relying on the workflow.
+4. Make the `approval-label-authorization` check a required status check, or include it in the `(Backend) Required Checks` aggregate. This prevents a PR from merging while the authorization workflow is still checking or reverting a label.
+5. After an authorized member applies the label to a failed PR, the OpenAPI Breaking Changes workflow re-runs on `labeled` / `unlabeled`. Re-run **(Backend) Check OpenAPI Breaking Changes** if that required check still shows the pre-label failure.
 
-GitHub has no native per-label permission; the label guard is the enforcement point. The contributor handbook for this process is in the [backend contributor guide](../../backend-contributing.md#breaking-change-override-process).
+The detection gate is coupled to the policy's label name by three locks: `openapi-breaking-changes.yml` passes `override-label: breaking-change-approved` explicitly to the shared ansible/actions workflow instead of relying on its default; the comment poster (`post-oasdiff-breaking-changes.ts`) fails if the detection results ever report a different label; and `TestOpenapiBreakingChangesWorkflow::test_pins_override_label_to_policy` asserts the workflow input. Changing the label name requires updating all of these together, along with the approval-label authorization workflow.
+
+GitHub has no native per-label permission; the shared authorization workflow enforces who may change this label. The contributor handbook for this process is in the [backend contributor guide](../../backend-contributing.md#breaking-change-override-process).
 
 ## CI Checks
 
@@ -136,7 +138,7 @@ Run `make api-spec-drift-all` locally to reproduce the same check.
 
 `make api-spec-validation` also runs in CI and validates spec conventions (see below).
 
-When `openapi.yaml` changes, CI also runs a contract regeneration check (informational): if `frontend/packages/syntara-contracts/src/` is not updated in the same PR, run `make gen-contracts` from the repo root and commit the result. For spec-only changes with no type impact, add `no-contract-regen: <justification>` to the PR description.
+Every PR is checked by the `Check Contract Drift` workflow (`.github/workflows/check-contract-drift.yml`): it regenerates `frontend/packages/syntara-contracts/src/` from the spec and fails the PR if the generated types are stale. Spec-only changes with no type impact pass automatically because regeneration produces no diff — no PR-body exception is needed.
 
 ## OpenAPI Sub-spec Conventions
 

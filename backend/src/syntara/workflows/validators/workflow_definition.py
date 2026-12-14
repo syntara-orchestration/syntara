@@ -515,10 +515,11 @@ class WorkflowValidator:
             workflow_definition: Workflow definition dictionary to validate
 
         Raises:
-            SafeValueError: If schema_version is not 2.0.0 or required fields are missing
+            SafeValueError: If schema_version is unsupported or required fields are missing
 
         """
         self._validate_schema_version(workflow_definition)
+        self._validate_script_node_schema_version(workflow_definition)
         self._validate_required_fields(workflow_definition)
         self._validate_definition_limits(workflow_definition)
         self._validate_against_schema(workflow_definition)
@@ -544,20 +545,35 @@ class WorkflowValidator:
             raise SafeValueError(msg)
 
     def _validate_schema_version(self, workflow_definition: dict[str, Any]) -> None:
-        """Validate schema version is 2.0.0.
+        """Validate schema version is a supported V2 version.
 
         Args:
             workflow_definition: Workflow definition dictionary
 
         Raises:
-            SafeValueError: If schema_version is not 2.0.0
+            SafeValueError: If schema_version is unsupported
 
         """
         schema_version = workflow_definition.get("schema_version")
-        if schema_version != "2.0.0":
+        if schema_version not in {"2.0.0", "2.1.0"}:
             msg = (
-                f"Unsupported schema_version: {schema_version}. Only V2 workflows (schema_version=2.0.0) are supported."
+                f"Unsupported schema_version: {schema_version}. "
+                "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
             )
+            raise SafeValueError(msg)
+
+    def _validate_script_node_schema_version(self, workflow_definition: dict[str, Any]) -> None:
+        """Reject split script nodes in legacy 2.0.0 definitions."""
+        if workflow_definition.get("schema_version") != "2.0.0":
+            return
+
+        script_node_types = {
+            node.get("type")
+            for node in workflow_definition.get("nodes", [])
+            if node.get("type") in {"script_python", "script_bash"}
+        }
+        if script_node_types:
+            msg = f"Node types {sorted(script_node_types)} require schema_version=2.1.0; current schema_version=2.0.0."
             raise SafeValueError(msg)
 
     def _validate_required_fields(self, workflow_definition: dict[str, Any]) -> None:
@@ -620,14 +636,14 @@ class WorkflowValidator:
         findings: list[ValidationFinding] = []
 
         schema_version = workflow_definition.get("schema_version")
-        if schema_version != "2.0.0":
+        if schema_version not in {"2.0.0", "2.1.0"}:
             findings.append(
                 ValidationFinding(
                     severity=ValidationSeverity.error,
                     category=ValidationCategory.schema_version,
                     message=(
                         f"Unsupported schema_version: {schema_version}. "
-                        "Only V2 workflows (schema_version=2.0.0) are supported."
+                        "Only V2 workflows (schema_version=2.0.0 or 2.1.0) are supported."
                     ),
                 )
             )

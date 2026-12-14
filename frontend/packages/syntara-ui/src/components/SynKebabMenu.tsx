@@ -10,6 +10,8 @@ export type KebabAction = {
   title?: React.ReactNode
   /** Callback fired when the item is clicked (ignored when `isAriaDisabled`). */
   onClick?: () => void
+  /** Route destination rendered as a navigation link. */
+  href?: string
   /** Render a visual divider instead of a clickable item. */
   isSeparator?: boolean
   /** Apply danger styling (red text). Automatically suppressed when `isAriaDisabled`. */
@@ -120,6 +122,7 @@ export function SynKebabMenu({ actions, 'aria-label': ariaLabel, onOpenChange }:
           return (
             <DropdownItem
               key={action.key}
+              to={action.href}
               isDanger={action.isDanger && !action.isAriaDisabled}
               isDisabled={action.isDisabled}
               isAriaDisabled={action.isAriaDisabled}

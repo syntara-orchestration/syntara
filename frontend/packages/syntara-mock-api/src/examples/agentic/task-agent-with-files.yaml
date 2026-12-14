@@ -1,5 +1,5 @@
 ---
-schema_version: '2.0.0'
+schema_version: '2.1.0'
 name: task-agent-file-context-demo
 description: Task Agent workflow with context files and tool selection for testing file upload UI
 metadata:
@@ -31,10 +31,9 @@ nodes:
         - 'a1b2c3d4-0001-0001-0001-000000000003'
 
   - id: generate_report
-    type: script
+    type: script_python
     name: Generate Report
     parameters:
-      language: python
       environment:
         INPUT_ANALYSIS: ${analyze_docs.output}
       code: |

@@ -17,7 +17,7 @@ class TestDeserializeWorkflowVersion:
         version.id = overrides.get("id", uuid4())
         version.workflow_id = overrides.get("workflow_id", uuid4())
         version.version = overrides.get("version", 1)
-        version.schema_version = overrides.get("schema_version", "2.0.0")
+        version.schema_version = overrides.get("schema_version", "2.1.0")
         version.workflow_definition = overrides.get("workflow_definition", {"nodes": []})
         version.change_description = overrides.get("change_description")
         version.name = overrides.get("name")
@@ -93,7 +93,7 @@ class TestDeserializeWorkflowVersion:
             id=vid,
             workflow_id=wfid,
             version=5,
-            workflow_definition={"schema_version": "2.0.0"},
+            workflow_definition={"schema_version": "2.1.0"},
             change_description="Some change",
             name="v5-release",
             created_by=uid,
@@ -110,8 +110,8 @@ class TestDeserializeWorkflowVersion:
         assert result["id"] == vid
         assert result["workflow_id"] == wfid
         assert result["version"] == 5
-        assert result["schema_version"] == "2.0.0"
-        assert result["workflow_definition"] == {"schema_version": "2.0.0"}
+        assert result["schema_version"] == "2.1.0"
+        assert result["workflow_definition"] == {"schema_version": "2.1.0"}
         assert result["change_description"] == "Some change"
         assert result["name"] == "v5-release"
         assert result["created_by"] == uid
@@ -135,7 +135,7 @@ class TestDeserializePublishTimestamps:
         version.id = overrides.get("id", uuid4())
         version.workflow_id = overrides.get("workflow_id", uuid4())
         version.version = overrides.get("version", 1)
-        version.schema_version = overrides.get("schema_version", "2.0.0")
+        version.schema_version = overrides.get("schema_version", "2.1.0")
         version.workflow_definition = overrides.get("workflow_definition", {"nodes": []})
         version.change_description = overrides.get("change_description")
         version.name = overrides.get("name")

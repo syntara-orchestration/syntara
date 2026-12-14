@@ -6,7 +6,7 @@ on:
   merge_group:
     branches: [devel, early-access]
   push:
-    branches: [devel, early-access]
+    branches: [devel, early-access, 'fix/week-of-*']
 
 permissions:
   contents: read

@@ -63,7 +63,7 @@ describe('Trigger Node Kebab Menu Delete', () => {
     // Setup workflow with a trigger
     const trigger = createManualTrigger('trigger-1')
     useWorkflowStore.getState().setWorkflow({
-      schema_version: '2.0.0' as const,
+      schema_version: '2.1.0' as const,
       name: 'Test',
       triggers: [trigger],
       workflow: { activities: [] },
@@ -86,7 +86,7 @@ describe('Trigger Node Kebab Menu Delete', () => {
     // Setup workflow with a trigger
     const trigger = createManualTrigger('trigger-1')
     useWorkflowStore.getState().setWorkflow({
-      schema_version: '2.0.0' as const,
+      schema_version: '2.1.0' as const,
       name: 'Test',
       triggers: [trigger],
       workflow: { activities: [] },
@@ -113,7 +113,7 @@ describe('Trigger Node Kebab Menu Delete', () => {
     const trigger1 = createManualTrigger('trigger-1')
     const trigger2 = createManualTrigger('trigger-2', true)
     useWorkflowStore.getState().setWorkflow({
-      schema_version: '2.0.0' as const,
+      schema_version: '2.1.0' as const,
       name: 'Test',
       triggers: [trigger1, trigger2],
       workflow: { activities: [] },
@@ -148,7 +148,7 @@ describe('Trigger Node Kebab Menu Delete', () => {
     // Setup workflow with a trigger
     const trigger = createManualTrigger('trigger-1')
     useWorkflowStore.getState().setWorkflow({
-      schema_version: '2.0.0' as const,
+      schema_version: '2.1.0' as const,
       name: 'Test',
       triggers: [trigger],
       workflow: { activities: [] },
@@ -176,7 +176,7 @@ describe('Trigger Node Kebab Menu Delete', () => {
     // Setup workflow with a trigger
     const trigger = createManualTrigger('trigger-1')
     useWorkflowStore.getState().setWorkflow({
-      schema_version: '2.0.0' as const,
+      schema_version: '2.1.0' as const,
       name: 'Test',
       triggers: [trigger],
       workflow: { activities: [] },

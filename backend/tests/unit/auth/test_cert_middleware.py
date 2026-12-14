@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
 import pytest
@@ -188,6 +189,22 @@ class TestClientCertAuthMiddleware:
         assert scope["state"]["is_cert_authenticated"] is True
         assert scope["state"]["cert_cn"] == "worker.ao.svc"
         app.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_execution_plane_cert_is_allowlisted_without_service_identity(self) -> None:
+        """The EP callback certificate is valid only for its scoped callback identity."""
+        with patch("syntara.auth.cert_middleware.get_settings") as mock:
+            mock.return_value.s2s_tls_enabled = True
+            mock.return_value.s2s_tls_cn_allowlist = ["worker.ao.svc", "execution-plane-callback.ao.svc"]
+            mock.return_value.s2s_tls_crl_path = None
+            middleware = ClientCertAuthMiddleware(AsyncMock())
+
+        scope = _make_scope(peercert=_make_peercert("execution-plane-callback.ao.svc"))
+        await middleware(scope, AsyncMock(), AsyncMock())
+
+        assert scope["state"]["is_cert_authenticated"] is False
+        assert scope["state"]["is_allowlisted_client_cert"] is True
+        assert scope["state"]["cert_cn"] == "execution-plane-callback.ao.svc"
 
     @pytest.mark.usefixtures("_tls_enabled")
     @pytest.mark.asyncio
@@ -435,6 +452,14 @@ class TestUserFromCert:
 class TestAllowlistDriftWarning:
     """Tests for startup warning when KNOWN_SERVICE_CNS ⊄ allowlist."""
 
+    def test_rejects_execution_plane_callback_cn_matching_internal_service_cn(
+        self,
+        override_settings: Callable[..., AbstractContextManager[object]],
+    ) -> None:
+        with override_settings(ep_callback_service_cn="backend.ao.svc", s2s_tls_enabled=True):
+            with pytest.raises(ValueError, match="Execution Plane callback CN must not match an internal service CN"):
+                ClientCertAuthMiddleware(AsyncMock())
+
     def test_warns_when_known_cns_missing_from_allowlist(self) -> None:
         with (
             patch("syntara.auth.cert_middleware.get_settings") as mock,
@@ -445,17 +470,37 @@ class TestAllowlistDriftWarning:
             mock.return_value.s2s_tls_crl_path = None
             ClientCertAuthMiddleware(AsyncMock())
         mock_logger.warning.assert_called_once()
-        assert "KNOWN_SERVICE_CNS entries missing" in mock_logger.warning.call_args[0][0]
+        assert "Service certificate CNs missing" in mock_logger.warning.call_args[0][0]
 
     def test_no_warning_when_all_known_cns_in_allowlist(self) -> None:
-        from syntara.core.models.principal import KNOWN_SERVICE_CNS
+        from syntara.core.models.principal import configured_service_cns
 
         with (
             patch("syntara.auth.cert_middleware.get_settings") as mock,
             patch("syntara.auth.cert_middleware.logger") as mock_logger,
         ):
             mock.return_value.s2s_tls_enabled = True
-            mock.return_value.s2s_tls_cn_allowlist = list(KNOWN_SERVICE_CNS)
+            mock.return_value.s2s_tls_cn_allowlist = list(configured_service_cns())
             mock.return_value.s2s_tls_crl_path = None
             ClientCertAuthMiddleware(AsyncMock())
         mock_logger.warning.assert_not_called()
+
+    def test_warns_when_configured_execution_plane_cn_missing_from_allowlist(
+        self,
+        override_settings: Callable[..., AbstractContextManager[object]],
+    ) -> None:
+        from syntara.core.models.principal import KNOWN_SERVICE_CNS
+
+        certificate_cn = "execution-plane.k8s.serviceaccount"
+        with (
+            override_settings(
+                ep_callback_service_cn=certificate_cn,
+                s2s_tls_enabled=True,
+                s2s_tls_cn_allowlist=list(KNOWN_SERVICE_CNS),
+                s2s_tls_crl_path=None,
+            ),
+            patch("syntara.auth.cert_middleware.logger") as mock_logger,
+        ):
+            ClientCertAuthMiddleware(AsyncMock())
+        mock_logger.warning.assert_called_once()
+        assert certificate_cn in mock_logger.warning.call_args.args[1]

@@ -55,7 +55,7 @@ type HeaderMetadataProps = {
   panelExpandControl?: RunDetailsPanelExpandControl
 }
 
-export function HeaderMetadata({
+function HeaderMetadata({
   execution,
   elapsedLabel,
   isRunning,
@@ -167,6 +167,16 @@ export function HeaderMetadata({
         </Flex>
       </FlexItem>
     </Flex>
+  )
+}
+
+type RunDetailsPanelHeaderProps = HeaderMetadataProps
+
+export function RunDetailsPanelHeader(props: Readonly<RunDetailsPanelHeaderProps>) {
+  return (
+    <StackItem className={panelStyles.header} data-testid="execution-details-panel-header">
+      <HeaderMetadata {...props} />
+    </StackItem>
   )
 }
 

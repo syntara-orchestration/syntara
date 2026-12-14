@@ -14,7 +14,7 @@ const processExistingWorkflowMock = vi.hoisted(() =>
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- stub ignores input; tests override via mockImplementationOnce
   vi.fn((_workflow: WorkflowWithVersion) => ({
     flattenedWorkflow: {
-      schema_version: '2.0.0',
+      schema_version: '2.1.0',
       name: 'processed',
       description: '',
       workflow: { activities: [] },
@@ -243,6 +243,50 @@ describe('useBuilderWorkflowLifecycle', () => {
       })
     })
     expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'INIT_WORKFLOW' }) as BuilderAction)
+  })
+
+  it('syncs INIT_WORKFLOW from workflow metadata when editing', async () => {
+    processExistingWorkflowMock.mockImplementationOnce((wf: WorkflowWithVersion) => ({
+      flattenedWorkflow: {
+        schema_version: '2.1.0',
+        name: wf.name,
+        description: wf.description ?? '',
+        workflow: { activities: [] },
+      },
+      generatedEdges: [] as EdgeConnection[],
+      initPayload: {
+        name: wf.name,
+        description: wf.description ?? wf.name ?? DEFAULT_WORKFLOW_NAME,
+      },
+    }))
+    const workflow = {
+      id: 'wf-1',
+      name: 'Named',
+      description: 'Desc',
+      is_enabled: true,
+      labels: { env: 'prod' },
+      version: { workflow_definition: {} },
+    } as unknown as WorkflowWithVersion
+    const dispatch = vi.fn()
+    renderHook(() =>
+      useBuilderWorkflowLifecycle(
+        createDeps({
+          isNew: false,
+          workflowId: 'wf-1',
+          workflow,
+          dispatch,
+        })
+      )
+    )
+    await waitFor(() => {
+      expect(dispatch).toHaveBeenCalledWith({
+        type: 'INIT_WORKFLOW',
+        payload: {
+          name: 'Named',
+          description: 'Desc',
+        },
+      })
+    })
   })
 
   it('dispatches SET_WORKFLOW_NAME when default name conflicts with list', async () => {
