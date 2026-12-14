@@ -171,7 +171,7 @@ make gen-contracts
 
 This updates `frontend/packages/syntara-contracts/src/` with types matching your schema changes.
 
-CI posts an informational warning if the spec changed but contracts were not regenerated. For spec-only changes with no type impact (descriptions, examples, metadata), add to the PR description: `no-contract-regen: <justification>`.
+CI enforces this via the `Check Contract Drift` workflow: it regenerates the contracts and fails the PR if they are stale. Spec-only changes with no type impact (descriptions, examples, metadata) pass automatically because regeneration produces no diff — no PR-body exception is needed.
 
 #### 2. Breaking Changes Check
 

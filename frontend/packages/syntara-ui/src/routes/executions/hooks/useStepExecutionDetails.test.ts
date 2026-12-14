@@ -12,13 +12,22 @@ import { useStepExecutionDetails } from './useStepExecutionDetails'
 // Mocks
 // ---------------------------------------------------------------------------
 
-type MockQueryResult = { data: unknown; isLoading: boolean; error: unknown; refetch: ReturnType<typeof vi.fn> }
+type MockQueryResult = {
+  data: unknown
+  isLoading: boolean
+  error: unknown
+  refetch: ReturnType<typeof vi.fn>
+}
+type MockQueryOptions = { enabled?: boolean; select?: (data: unknown) => unknown }
+type MockUseQuery = (method: string, path: string, params: unknown, options: MockQueryOptions) => MockQueryResult
 
-const mockUseQuery = vi.fn<() => MockQueryResult>()
+const mockUseQuery = vi.fn<MockUseQuery>()
+let mockQueryResult: MockQueryResult
 
 vi.mock('../../../client', () => ({
   executionsClient: {
-    useQuery: (...args: unknown[]) => mockUseQuery(...(args as [])),
+    useQuery: (method: string, path: string, params: unknown, options: MockQueryOptions) =>
+      mockUseQuery(method, path, params, options),
   },
   authMiddleware: { onRequest: vi.fn() },
   interfaceTagMiddleware: { onRequest: vi.fn() },
@@ -54,7 +63,14 @@ let mockRefetch: ReturnType<typeof vi.fn>
 beforeEach(() => {
   vi.clearAllMocks()
   mockRefetch = vi.fn().mockResolvedValue(undefined)
-  mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, error: null, refetch: mockRefetch })
+  mockQueryResult = { data: undefined, isLoading: false, error: null, refetch: mockRefetch }
+  mockUseQuery.mockImplementation((_method, _path, _params, options) => ({
+    ...mockQueryResult,
+    data:
+      mockQueryResult.data === undefined || !options.select
+        ? mockQueryResult.data
+        : options.select(mockQueryResult.data),
+  }))
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 })
 
@@ -65,7 +81,7 @@ beforeEach(() => {
 describe('useStepExecutionDetails', () => {
   describe('return values — data mapping', () => {
     it('returns null inputData and outputData when query has no data', () => {
-      mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, error: null, refetch: mockRefetch })
+      mockQueryResult = { data: undefined, isLoading: false, error: null, refetch: mockRefetch }
 
       const { result } = renderHook(() => useStepExecutionDetails('my_activity', 'exec-1'), {
         wrapper: makeWrapper(queryClient),
@@ -75,8 +91,13 @@ describe('useStepExecutionDetails', () => {
       expect(result.current.outputData).toBeNull()
     })
 
-    it('returns inputData and outputData from the first activity in the response', () => {
-      mockUseQuery.mockReturnValue({ data: mockActivityResponse, isLoading: false, error: null, refetch: mockRefetch })
+    it('returns fetched activity data for immediate display', () => {
+      mockQueryResult = {
+        data: mockActivityResponse,
+        isLoading: false,
+        error: null,
+        refetch: mockRefetch,
+      }
 
       const { result } = renderHook(() => useStepExecutionDetails('my_activity', 'exec-1'), {
         wrapper: makeWrapper(queryClient),

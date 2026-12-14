@@ -197,6 +197,37 @@ def override_runtime_settings() -> Callable[..., AbstractContextManager[FakeSett
 
 
 @pytest.fixture
+def ensure_runtime_settings() -> Generator[None, None, None]:
+    """Guarantee that the process-wide SettingsCache singleton is set.
+
+    GenericAgent and other runtime settings readers call
+    ``get_runtime_settings()``, which raises unless a cache was registered at
+    startup. In a full test session the test app's lifespan usually does that
+    first, but tests that construct agents directly must not depend on that
+    side effect: run in isolation, or in an xdist worker where no app-based
+    test has run yet, the singleton is unset and every agent call fails with
+    "SettingsCache has not been initialised".
+
+    Installs a FakeSettingsCache (seeded from SETTINGS_CATALOG defaults, like
+    the real cache) for the duration of the test when no cache is registered,
+    and restores the previous state afterwards. An already-initialised cache
+    is left untouched.
+    """
+    import syntara.settings.cache.settings_cache as _mod
+
+    original = _mod._runtime_settings
+    if original is not None:
+        yield
+        return
+
+    _mod._runtime_settings = FakeSettingsCache()  # type: ignore[assignment]
+    try:
+        yield
+    finally:
+        _mod._runtime_settings = original
+
+
+@pytest.fixture
 def fast_retry_settings(
     override_settings: Callable[..., AbstractContextManager[object]],
 ) -> Generator[None, None, None]:

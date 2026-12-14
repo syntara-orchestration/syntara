@@ -158,6 +158,7 @@ function UsedToolsSection({ tools }: Readonly<{ tools: UsedTool[] }>) {
 
 type StepContentAreaProps = Readonly<{
   stepId: string
+  executionId: string
   inputData: Record<string, unknown> | null
   outputData: Record<string, unknown> | null
   isLoading: boolean
@@ -171,6 +172,7 @@ type StepContentAreaProps = Readonly<{
 
 function StepContentArea({
   stepId,
+  executionId,
   inputData,
   outputData,
   isLoading,
@@ -229,6 +231,7 @@ function StepContentArea({
               <StepExecutionDataPane
                 title="Input parameters"
                 stepId={stepId}
+                executionId={executionId}
                 data={effectiveInputData}
                 view={inputView}
                 onViewChange={setInputView}
@@ -271,6 +274,7 @@ function StepContentArea({
             <StepExecutionDataPane
               title="Parameters"
               stepId={stepId}
+              executionId={executionId}
               data={inputData}
               view={inputView}
               onViewChange={setInputView}
@@ -286,6 +290,7 @@ function StepContentArea({
           <StepExecutionDataPane
             title="Output"
             stepId={stepId}
+            executionId={executionId}
             data={outputData}
             view={outputView}
             onViewChange={setOutputView}
@@ -373,6 +378,7 @@ export function StepExecutionDetailsPanel({
         <StepContentArea
           key={stepId}
           stepId={stepId}
+          executionId={executionId}
           inputData={inputData}
           outputData={outputData}
           isLoading={isLoading}
