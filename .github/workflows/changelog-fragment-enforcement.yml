@@ -5,7 +5,7 @@ name: "OpenAPI: Changelog Fragment Enforcement"
 
 on:
   pull_request:
-    branches: [devel, early-access]
+    branches: [devel, early-access, foundations]
     paths:
       - 'backend/src/syntara/schemas/openapi.yaml'
       - 'api_changelog/fragments/**'
