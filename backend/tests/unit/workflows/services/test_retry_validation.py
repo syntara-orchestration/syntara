@@ -1336,6 +1336,40 @@ async def test_validate_retry_rejects_override_when_version_missing() -> None:
 
 
 @pytest.mark.asyncio
+async def test_validate_retry_rejects_extra_vars_override_for_bound_variable() -> None:
+    """A retry may not re-add a literal for a variable bound to a credential.
+
+    The overlap is rejected at validation time with a clear message instead of
+    failing later inside the activity's config validation.
+    """
+    execution = _make_execution(ExecutionStatus.FAILED)
+    cred_id = str(uuid4())
+    nodes = [
+        {
+            "id": "step_2",
+            "type": "aap_job_template",
+            "parameters": {
+                "job_template_id": 8,
+                "extra_vars": {"other": "plain"},
+                "extra_var_credentials": {"var2": cred_id},
+            },
+        }
+    ]
+    session = _mock_session(
+        (execution, "one"),
+        ([_make_activity("step_2")], "all"),
+        ([_make_completed_activity("step_1")], "all"),
+        (_make_version(1, nodes=nodes), "one"),
+    )
+    verdict = await validate_retry_from_failure(
+        session, execution.id, ["step_2"], {"step_2": {"extra_vars": {"var2": "literal", "other": "keep"}}}
+    )
+    assert verdict.eligible is False
+    assert "bound to credentials" in (verdict.reason or "")
+    assert "var2" in (verdict.reason or "")
+
+
+@pytest.mark.asyncio
 async def test_validate_retry_rejects_override_for_node_without_parameters() -> None:
     """A node with no inputs in the retained version cannot take an override.
 

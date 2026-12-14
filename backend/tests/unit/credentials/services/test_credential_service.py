@@ -1628,6 +1628,34 @@ class TestFetchLatestExecutions:
         assert result == {}
 
 
+def test_extract_credential_node_names_includes_extra_var_credentials() -> None:
+    credential_id = uuid4()
+    definition = {
+        "nodes": [
+            {
+                "id": "aap_job",
+                "name": "Run survey JT",
+                "type": "aap_job_template",
+                "parameters": {
+                    "job_template_id": 8,
+                    "extra_var_credentials": {"var2": str(credential_id)},
+                },
+            },
+            {
+                "id": "other",
+                "name": "Other",
+                "type": "aap_job_template",
+                "parameters": {
+                    "job_template_id": 9,
+                    "extra_var_credentials": {"var2": str(uuid4())},
+                },
+            },
+        ]
+    }
+
+    assert _extract_credential_node_names(definition, str(credential_id)) == ["Run survey JT"]
+
+
 def test_extract_credential_node_names_includes_credential_bindings() -> None:
     credential_id = uuid4()
     definition = {

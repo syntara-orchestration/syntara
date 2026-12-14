@@ -202,4 +202,26 @@ describe('aapWorkflowTemplateSchema', () => {
     const result = aapWorkflowTemplateSchema.safeParse({ name: 'Incomplete Step' })
     expect(result.success).toBe(true)
   })
+
+  it('accepts valid credential binding rows', () => {
+    const result = aapWorkflowTemplateSchema.safeParse({
+      name: 'Test',
+      extra_var_credentials: [{ variable: 'var2', credentialId: 'cred-uuid-1' }],
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('rejects a bound variable that also has a literal in extra_vars', () => {
+    const result = aapWorkflowTemplateSchema.safeParse({
+      name: 'Test',
+      extra_vars: '{"var2": "literal-value"}',
+      extra_var_credentials: [{ variable: 'var2', credentialId: 'cred-uuid-1' }],
+    })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues.some((i) => i.message.includes('must not also have a literal in extra_vars'))).toBe(
+        true
+      )
+    }
+  })
 })

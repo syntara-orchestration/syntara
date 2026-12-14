@@ -415,6 +415,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
         - node.parameters.credential_id (HTTP request, AAP, etc.)
         - node.parameters.integration_connections[].credential_id (Task Agent)
         - node.parameters.credential_bindings[].credential_ref
+        - node.parameters.extra_var_credentials values (AAP bound variables)
+
+        Template expression values are not collected: they resolve at runtime
+        and the save-time scope check cannot look them up.
         """
         cred_ids: set[str] = set()
         for node in workflow_definition.get("nodes", []):
@@ -434,6 +438,9 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
                     continue
                 if cred_id := binding.get("credential_ref"):
                     cred_ids.add(str(cred_id))
+            for bound_value in (params.get("extra_var_credentials") or {}).values():
+                if isinstance(bound_value, str) and not TEMPLATE_PATTERN.search(bound_value):
+                    cred_ids.add(bound_value)
         return cred_ids
 
     async def _validate_credential_project_scope(

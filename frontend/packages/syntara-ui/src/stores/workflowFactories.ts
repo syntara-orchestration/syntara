@@ -248,6 +248,7 @@ export type AAPJobTemplateConfig = {
   instanceGroupId?: number
   instanceGroupName?: string
   labels?: string[] // AAP Controller label names (prompt-on-launch override, supports creating new labels)
+  extraVarCredentials?: Record<string, string> // extra_vars variable -> Syntara credential UUID
   useInputVariables?: boolean
 }
 
@@ -275,6 +276,7 @@ const aapConfigMapping: [keyof AAPJobTemplateConfig, string, 'truthy' | 'defined
   ['instanceGroupId', 'instance_group_id', 'defined'],
   ['instanceGroupName', 'instance_group_name', 'truthy'],
   ['labels', 'labels', 'truthy'],
+  ['extraVarCredentials', 'extra_var_credentials', 'truthy'],
   ['useInputVariables', 'use_input_variables', 'truthy'],
 ]
 
@@ -336,6 +338,7 @@ export type AAPWorkflowTemplateConfig = {
   tags?: string
   skip_tags?: string
   labels?: string[] // AAP Controller label names (prompt-on-launch override, supports creating new labels)
+  extra_var_credentials?: Record<string, string> // extra_vars variable -> Syntara credential UUID
   use_input_variables?: boolean
 }
 

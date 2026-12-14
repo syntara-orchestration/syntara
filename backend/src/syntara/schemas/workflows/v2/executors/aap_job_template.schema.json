@@ -69,6 +69,13 @@
         "description": "Extra variables to pass to the job (supports templating)",
         "additionalProperties": true
       },
+      "extra_var_credentials": {
+        "type": "object",
+        "description": "Map of extra_vars variable name to Syntara credential UUID. At launch the variable's value is resolved from the credential, so stored inputs, API responses and audit events only ever show it redacted. A bound variable must not also carry a literal value in extra_vars.",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
       "limit": {
         "type": "string",
         "description": "Limit job execution to specific hosts"

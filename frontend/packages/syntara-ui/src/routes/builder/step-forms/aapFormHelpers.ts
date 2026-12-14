@@ -102,12 +102,35 @@ function applyExtraVarsDefaults(
 ): void {
   if (!detail.ask_variables_on_launch || !detail.extra_vars || (getValues('extra_vars') && !templateChanged)) return
 
+  let parsed: unknown
   try {
-    const parsed = load(detail.extra_vars)
-    setValue('extra_vars', JSON.stringify(parsed, null, 2))
+    parsed = load(detail.extra_vars)
   } catch {
     setValue('extra_vars', detail.extra_vars)
+    return
   }
+  if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    parsed = withoutBoundVariables(parsed as Record<string, unknown>, getValues('extra_var_credentials'))
+    // Every default was bound: keep the field empty so no literal collides with a binding.
+    if (Object.keys(parsed as Record<string, unknown>).length === 0) return
+  }
+  setValue('extra_vars', JSON.stringify(parsed, null, 2))
+}
+
+/**
+ * Drop template default keys that the step binds to credentials: a bound
+ * variable's value comes from its credential, and a literal for the same key
+ * would be rejected by validation.
+ */
+function withoutBoundVariables(defaults: Record<string, unknown>, bindings: unknown): Record<string, unknown> {
+  if (!Array.isArray(bindings)) return defaults
+  const bound = new Set(
+    (bindings as { variable?: unknown }[])
+      .map((row) => (typeof row?.variable === 'string' ? row.variable.trim() : ''))
+      .filter(Boolean)
+  )
+  if (bound.size === 0) return defaults
+  return Object.fromEntries(Object.entries(defaults).filter(([key]) => !bound.has(key)))
 }
 
 function applyLabelsDefaults(

@@ -568,19 +568,42 @@ def _override_reason(
         if not supplied:
             # No-op override: nothing to check, and it must not fail the retry.
             continue
-        parameters = by_id.get(node_id, {}).get("parameters")
-        existing = set(parameters) if isinstance(parameters, dict) else set()
-        if not existing:
+        reason = _override_parameter_reason(node_id, supplied, by_id.get(node_id, {}).get("parameters"))
+        if reason:
+            return reason
+    return None
+
+
+def _override_parameter_reason(
+    node_id: str,
+    supplied: dict[str, Any],
+    parameters: Any,  # noqa: ANN401
+) -> str | None:
+    """Rejection reason for one node's supplied override, or None when valid.
+
+    An override may only change values of parameters the retained version
+    declares, and it may not re-introduce a literal for a variable bound to
+    a credential: the credential stays the single source for that variable.
+    """
+    existing = set(parameters) if isinstance(parameters, dict) else set()
+    if not existing:
+        return f"node {node_id} has no input parameters in the executed workflow version; overrides cannot add new ones"
+    unknown_params = sorted(key for key in supplied if key not in existing)
+    if unknown_params:
+        return (
+            f"input parameter overrides name keys that do not exist on node {node_id}: "
+            f"{', '.join(unknown_params)}; "
+            f"existing parameters are {', '.join(sorted(existing))}"
+        )
+    bound_vars: set[str] = set()
+    if isinstance(parameters, dict) and isinstance(parameters.get("extra_var_credentials"), dict):
+        bound_vars = set(parameters["extra_var_credentials"])
+    if bound_vars and isinstance(supplied.get("extra_vars"), dict):
+        overlapping = sorted(bound_vars & set(supplied["extra_vars"]))
+        if overlapping:
             return (
-                f"node {node_id} has no input parameters in the executed workflow version; "
-                "overrides cannot add new ones"
-            )
-        unknown_params = sorted(key for key in supplied if key not in existing)
-        if unknown_params:
-            return (
-                f"input parameter overrides name keys that do not exist on node {node_id}: "
-                f"{', '.join(unknown_params)}; "
-                f"existing parameters are {', '.join(sorted(existing))}"
+                f"input parameter overrides must not define values for variables "
+                f"bound to credentials on node {node_id}: {', '.join(overlapping)}"
             )
     return None
 

@@ -1,6 +1,7 @@
 """Tests for credential scrubber (T073)."""
 
 from syntara.workflow_core.utils.credential_scrubber import (
+    CREDENTIAL_KEYS,
     REDACTED,
     scrub_credential_values,
     scrub_credentials,
@@ -172,3 +173,15 @@ class TestScrubCredentialValues:
         result = scrub_credential_values(data, {"my-api-key-12345"})
         assert "my-api-key-12345" not in str(result)
         assert REDACTED in result["output"]["body"]["received_auth"]
+
+
+class TestSideChannelKeys:
+    """The extra_var binding side channel is a first-class credential channel."""
+
+    def test_side_channel_key_is_registered(self) -> None:
+        assert "_resolved_extra_var_credentials" in CREDENTIAL_KEYS
+
+    def test_scrubs_side_channel_key(self) -> None:
+        assert scrub_credentials({"_resolved_extra_var_credentials": {"var2": "s3cret-answer"}}) == {
+            "_resolved_extra_var_credentials": REDACTED
+        }

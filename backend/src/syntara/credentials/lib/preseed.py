@@ -1,6 +1,6 @@
 """Preseed GA managed credential types.
 
-Creates 5 managed credential types if they don't exist, updates them
+Creates the managed credential types if they don't exist, updates them
 in place if they do. Uses INSERT ... ON CONFLICT DO UPDATE for atomicity —
 safe under concurrent execution.
 
@@ -17,6 +17,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from syntara.credentials.models.credential_type import CredentialType
+from syntara.workflow_core.constants import (
+    SECRET_VALUE_CREDENTIAL_TYPE_NAME as SECRET_VALUE_TYPE_NAME,
+)
+from syntara.workflow_core.constants import (
+    SECRET_VALUE_INJECTOR_KEY,
+)
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -145,6 +151,28 @@ GA_CREDENTIAL_TYPES: list[dict[str, Any]] = [
                 "aap_password": "{{password}}",
                 "aap_oauth_token": "{{oauth_token}}",
             },
+            "env": {},
+            "file": {},
+        },
+    },
+    {
+        "name": SECRET_VALUE_TYPE_NAME,
+        "description": "A single secret value for binding to a workflow variable",
+        "inputs": {
+            "fields": [
+                {
+                    "id": "value",
+                    "label": "Secret Value",
+                    "type": "string",
+                    "secret": True,
+                    "help_text": "The secret value injected into a workflow variable bound to this credential",
+                    "placeholder": "Enter the secret value",
+                },
+            ],
+            "required": ["value"],
+        },
+        "injectors": {
+            "extra_vars": {SECRET_VALUE_INJECTOR_KEY: "{{value}}"},
             "env": {},
             "file": {},
         },

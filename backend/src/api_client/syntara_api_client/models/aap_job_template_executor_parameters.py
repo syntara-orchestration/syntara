@@ -11,6 +11,9 @@ from ..models.aap_verbosity import AAPVerbosity
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.aap_job_template_executor_parameters_extra_var_credentials import (
+        AAPJobTemplateExecutorParametersExtraVarCredentials,
+    )
     from ..models.aap_job_template_executor_parameters_extra_vars import AAPJobTemplateExecutorParametersExtraVars
     from ..models.credential_binding import CredentialBinding
 
@@ -39,6 +42,10 @@ class AAPJobTemplateExecutorParameters:
             inventory_id (int | None | Unset): Override default inventory by ID (mutually exclusive with inventory_name)
             inventory_name (None | str | Unset): Override default inventory by name (requires organization_name)
             extra_vars (AAPJobTemplateExecutorParametersExtraVars | Unset): Extra variables to pass to job/workflow job
+            extra_var_credentials (AAPJobTemplateExecutorParametersExtraVarCredentials | Unset): Map of extra_vars variable
+                name to Syntara credential UUID. At launch the variable's value is resolved from the credential, so stored
+                inputs, API responses and audit events only ever show it redacted. A bound variable must not also carry a
+                literal value in extra_vars.
             limit (None | str | Unset): Limit job execution to specific hosts
             tags (None | str | Unset): Ansible tags to run (comma-separated)
             skip_tags (None | str | Unset): Ansible tags to skip (comma-separated)
@@ -72,6 +79,7 @@ class AAPJobTemplateExecutorParameters:
     inventory_id: int | None | Unset = UNSET
     inventory_name: None | str | Unset = UNSET
     extra_vars: AAPJobTemplateExecutorParametersExtraVars | Unset = UNSET
+    extra_var_credentials: AAPJobTemplateExecutorParametersExtraVarCredentials | Unset = UNSET
     limit: None | str | Unset = UNSET
     tags: None | str | Unset = UNSET
     skip_tags: None | str | Unset = UNSET
@@ -137,6 +145,10 @@ class AAPJobTemplateExecutorParameters:
         extra_vars: dict[str, Any] | Unset = UNSET
         if not isinstance(self.extra_vars, Unset):
             extra_vars = self.extra_vars.to_dict()
+
+        extra_var_credentials: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.extra_var_credentials, Unset):
+            extra_var_credentials = self.extra_var_credentials.to_dict()
 
         limit: None | str | Unset
         if isinstance(self.limit, Unset):
@@ -262,6 +274,8 @@ class AAPJobTemplateExecutorParameters:
             field_dict["inventory_name"] = inventory_name
         if extra_vars is not UNSET:
             field_dict["extra_vars"] = extra_vars
+        if extra_var_credentials is not UNSET:
+            field_dict["extra_var_credentials"] = extra_var_credentials
         if limit is not UNSET:
             field_dict["limit"] = limit
         if tags is not UNSET:
@@ -299,6 +313,9 @@ class AAPJobTemplateExecutorParameters:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.aap_job_template_executor_parameters_extra_var_credentials import (
+            AAPJobTemplateExecutorParametersExtraVarCredentials,
+        )
         from ..models.aap_job_template_executor_parameters_extra_vars import AAPJobTemplateExecutorParametersExtraVars
         from ..models.credential_binding import CredentialBinding
 
@@ -373,6 +390,15 @@ class AAPJobTemplateExecutorParameters:
             extra_vars = UNSET
         else:
             extra_vars = AAPJobTemplateExecutorParametersExtraVars.from_dict(_extra_vars)
+
+        _extra_var_credentials = d.pop("extra_var_credentials", UNSET)
+        extra_var_credentials: AAPJobTemplateExecutorParametersExtraVarCredentials | Unset
+        if isinstance(_extra_var_credentials, Unset):
+            extra_var_credentials = UNSET
+        else:
+            extra_var_credentials = AAPJobTemplateExecutorParametersExtraVarCredentials.from_dict(
+                _extra_var_credentials
+            )
 
         def _parse_limit(data: object) -> None | str | Unset:
             if data is None:
@@ -557,6 +583,7 @@ class AAPJobTemplateExecutorParameters:
             inventory_id=inventory_id,
             inventory_name=inventory_name,
             extra_vars=extra_vars,
+            extra_var_credentials=extra_var_credentials,
             limit=limit,
             tags=tags,
             skip_tags=skip_tags,

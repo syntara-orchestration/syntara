@@ -211,6 +211,37 @@ describe('applyDefaultValues', () => {
       expect(mockSetValue).toHaveBeenCalledWith('extra_vars', expect.stringContaining('"baz": 42'))
     })
 
+    it('skips template default keys that are bound to credentials', () => {
+      const detail = {
+        ask_variables_on_launch: true,
+        extra_vars: 'var2: changeme\nregion: us',
+      }
+      mockGetValues.mockImplementation((name: string) =>
+        name === 'extra_var_credentials' ? [{ variable: 'var2', credentialId: 'cred-1' }] : undefined
+      )
+
+      applyDefaultValues(detail as never, false, mockGetValues as never, mockSetValue as never)
+
+      const call = mockSetValue.mock.calls.find(([name]) => name === 'extra_vars')
+      expect(call).toBeDefined()
+      const written = JSON.parse(call![1] as string) as Record<string, unknown>
+      expect(written).toEqual({ region: 'us' })
+    })
+
+    it('leaves extra_vars empty when every template default key is bound', () => {
+      const detail = {
+        ask_variables_on_launch: true,
+        extra_vars: 'var2: changeme',
+      }
+      mockGetValues.mockImplementation((name: string) =>
+        name === 'extra_var_credentials' ? [{ variable: 'var2', credentialId: 'cred-1' }] : undefined
+      )
+
+      applyDefaultValues(detail as never, false, mockGetValues as never, mockSetValue as never)
+
+      expect(mockSetValue).not.toHaveBeenCalledWith('extra_vars', expect.anything())
+    })
+
     it('preserves extra_vars as-is when YAML parsing fails', () => {
       const detail = {
         ask_variables_on_launch: true,

@@ -845,6 +845,28 @@ describe('workflowFactories', () => {
         expect(activity.parameters.diff_mode).toBe(true)
       })
 
+      it('maps extraVarCredentials to extra_var_credentials', () => {
+        const activity = createAAPJobTemplateActivity({
+          id: 'aap-1',
+          name: 'AAP Step',
+          jobTemplateId: 1,
+          config: { extraVarCredentials: { var2: 'cred-uuid-1' } },
+        })
+
+        expect(activity.parameters.extra_var_credentials).toEqual({ var2: 'cred-uuid-1' })
+      })
+
+      it('omits extra_var_credentials when the record is empty', () => {
+        const activity = createAAPJobTemplateActivity({
+          id: 'aap-2',
+          name: 'AAP Step',
+          jobTemplateId: 1,
+          config: { labels: ['x'] },
+        })
+
+        expect(activity.parameters).not.toHaveProperty('extra_var_credentials')
+      })
+
       it('includes integration_id when integrationId is set in config', () => {
         const activity = createAAPJobTemplateActivity({
           id: 'aap-1',
@@ -912,6 +934,17 @@ describe('workflowFactories', () => {
         expect(activity.type).toBe('aap_workflow_job_template')
         expect(activity.id).toBe('aap-wf-1')
         expect(activity.parameters.workflow_job_template_id).toBe(456)
+      })
+
+      it('copies extra_var_credentials from config', () => {
+        const activity = createAAPWorkflowTemplateActivity({
+          id: 'aap-wf-1',
+          name: 'Run Workflow',
+          workflowTemplateId: 456,
+          config: { extra_var_credentials: { var2: 'cred-uuid-1' } },
+        })
+
+        expect(activity.parameters.extra_var_credentials).toEqual({ var2: 'cred-uuid-1' })
       })
 
       it('creates an AAP workflow template activity with full config', () => {

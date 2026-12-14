@@ -1024,6 +1024,47 @@ def collect_scheduled_trigger_config_findings(
     return findings
 
 
+_AAP_NODE_TYPES_FOR_BINDINGS = frozenset({NodeType.AAP_JOB_TEMPLATE.value, NodeType.AAP_WORKFLOW_JOB_TEMPLATE.value})
+
+
+def _check_extra_var_credentials_conflicts(
+    workflow_definition: dict[str, Any],
+) -> list[ValidationFinding]:
+    """Reject variables that are bound to a credential and also carry a literal.
+
+    The credential is the single source for a bound variable's value; keeping a
+    literal alongside the binding would store it in cleartext in the definition
+    and defeat the credential's redaction guarantees.
+    """
+    findings: list[ValidationFinding] = []
+    for node in workflow_definition.get("nodes", []):
+        if not isinstance(node, dict) or node.get("type") not in _AAP_NODE_TYPES_FOR_BINDINGS:
+            continue
+        parameters = node.get("parameters")
+        if not isinstance(parameters, dict):
+            continue
+        bindings = parameters.get("extra_var_credentials")
+        extra_vars = parameters.get("extra_vars")
+        if not isinstance(bindings, dict) or not isinstance(extra_vars, dict):
+            continue
+        overlapping = sorted(set(bindings) & set(extra_vars))
+        if overlapping:
+            findings.append(
+                ValidationFinding(
+                    severity=ValidationSeverity.error,
+                    category=ValidationCategory.schema_violation,
+                    message=(
+                        f"extra_vars must not define values for variables bound to credentials: "
+                        f"{', '.join(overlapping)}. Remove the literal from extra_vars and store "
+                        "the value on the credential."
+                    ),
+                    node_id=node.get("id"),
+                    field_path="parameters",
+                )
+            )
+    return findings
+
+
 class WorkflowValidator:
     """Validator for V2 workflows and metadata.
 
@@ -1052,6 +1093,9 @@ class WorkflowValidator:
         node_ids = _extract_node_ids(workflow_definition)
         self._validate_graph_structure(workflow_definition, node_ids)
         self._validate_template_expressions(workflow_definition, node_ids)
+        binding_conflicts = _check_extra_var_credentials_conflicts(workflow_definition)
+        if binding_conflicts:
+            raise SafeValueError(binding_conflicts[0].message)
         scheduled_trigger_findings = collect_scheduled_trigger_config_findings(workflow_definition)
         if scheduled_trigger_findings:
             raise SafeValueError(scheduled_trigger_findings[0].message)
@@ -1227,6 +1271,9 @@ class WorkflowValidator:
                 )
             ]
             findings.extend(form_model_findings)
+
+        findings.extend(_check_extra_var_credentials_conflicts(workflow_definition))
+
         findings.extend(collect_scheduled_trigger_config_findings(workflow_definition))
 
         return _merge_form_field_findings_by_index(findings)

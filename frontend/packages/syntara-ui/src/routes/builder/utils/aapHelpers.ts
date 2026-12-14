@@ -210,6 +210,34 @@ function setExecutionEnvironmentFields(config: AAPJobTemplateConfig, data: AAPJo
   if (data.execution_environment) config.executionEnvironment = data.execution_environment
 }
 
+/**
+ * Convert credential-binding rows from the step form into the record shape the
+ * API stores. Rows missing a variable or a credential are dropped: the form
+ * allows incomplete steps, and the backend requires both halves.
+ */
+export function extraVarCredentialsRowsToRecord(
+  rows: { variable: string; credentialId: string }[] | undefined
+): Record<string, string> | undefined {
+  if (!rows || rows.length === 0) return undefined
+  const record: Record<string, string> = {}
+  for (const row of rows) {
+    const variable = row.variable?.trim()
+    if (variable && row.credentialId) record[variable] = row.credentialId
+  }
+  return Object.keys(record).length > 0 ? record : undefined
+}
+
+/**
+ * Convert a stored extra_var_credentials record into form rows, tolerating
+ * malformed stored values.
+ */
+export function extraVarCredentialsRecordToRows(value: unknown): { variable: string; credentialId: string }[] {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return []
+  return Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => typeof v === 'string' && v.length > 0)
+    .map(([variable, credentialId]) => ({ variable, credentialId: credentialId as string }))
+}
+
 function setExtraVarsField(config: AAPJobTemplateConfig, data: AAPJobTemplateFormData): void {
   if (!data.extra_vars) return
   const extraVars = parseExtraVars(data.extra_vars)
@@ -267,6 +295,8 @@ export function buildAAPConfig(data: AAPJobTemplateFormData): AAPJobTemplateConf
   setInventoryFields(config, data)
   setExecutionEnvironmentFields(config, data)
   setExtraVarsField(config, data)
+  const boundVars = extraVarCredentialsRowsToRecord(data.extra_var_credentials)
+  if (boundVars) config.extraVarCredentials = boundVars
   setVerbosityField(config, data)
   setCredentialFields(config, data)
   setLabelsField(config, data)
@@ -328,6 +358,8 @@ export function buildAAPWorkflowTemplateConfig(
   setWorkflowCredentialField(config, data)
   setWorkflowLabelsField(config, data)
   setWorkflowExtraVarsField(config, data)
+  const workflowBoundVars = extraVarCredentialsRowsToRecord(data.extra_var_credentials)
+  if (workflowBoundVars) config.extra_var_credentials = workflowBoundVars
   setWorkflowPromptOverrides(config, data)
 
   return Object.keys(config).length > 0 ? config : undefined

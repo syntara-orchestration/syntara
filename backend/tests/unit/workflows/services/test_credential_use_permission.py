@@ -207,6 +207,10 @@ class TestExtractCredentialIds:
             ({"credential_id": "cred-node"}, {"cred-node"}),
             ({"integration_connections": [{"credential_id": "cred-conn"}]}, {"cred-conn"}),
             ({"credential_bindings": [{"credential_ref": "cred-binding"}]}, {"cred-binding"}),
+            ({"extra_var_credentials": {"var2": "cred-bound-var"}}, {"cred-bound-var"}),
+            # Template expressions are resolved at runtime; the save-time DB scope
+            # check cannot resolve them, so they are not collected.
+            ({"extra_var_credentials": {"var2": "${trigger.cred}"}}, set()),
         ],
     )
     def test_extracts_each_reference_shape(self, node_parameters: dict[str, object], expected: set[str]) -> None:

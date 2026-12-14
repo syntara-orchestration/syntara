@@ -29,6 +29,10 @@ class TestInputHasCredentials:
         args = ["not-a-dict"]
         assert _input_has_credentials(args) is False
 
+    def test_detects_extra_var_credentials_side_channel(self) -> None:
+        args = [{"job_template_id": 8, "_resolved_extra_var_credentials": {"var2": "s3cret"}}]
+        assert _input_has_credentials(args) is True
+
 
 class TestCredentialOutputActivityInterceptor:
     """Tests for the activity interceptor."""

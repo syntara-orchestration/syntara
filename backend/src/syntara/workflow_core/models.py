@@ -711,6 +711,15 @@ class AAPResourceReferenceMixin(CredentialBindingsMixin, BaseModel):
         default_factory=dict,
         description="Extra variables to pass to job/workflow job",
     )
+    extra_var_credentials: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Map of extra_vars variable name to Syntara credential UUID. At launch the "
+            "variable's value is resolved from the credential, so stored inputs, API "
+            "responses and audit events only ever show it redacted. A bound variable "
+            "must not also carry a literal value in extra_vars."
+        ),
+    )
     limit: str | None = Field(
         default=None,
         description="Limit job execution to specific hosts",
@@ -740,6 +749,51 @@ class AAPResourceReferenceMixin(CredentialBindingsMixin, BaseModel):
         if v is not None:
             validate_uuid_or_template(v, info.field_name or "unknown")
         return v
+
+    @field_validator("extra_var_credentials")
+    @classmethod
+    def validate_extra_var_credentials(cls, v: object) -> object:
+        """Validate each binding value is a UUID or a template expression.
+
+        Non-dict values pass through untouched: whole-field template
+        expressions are resolved at execution time.
+        """
+        if not isinstance(v, dict):
+            return v
+        for var_name, credential_id in v.items():
+            stripped_name = str(var_name).strip()
+            if not stripped_name:
+                msg = "extra_var_credentials keys must be non-empty variable names"
+                raise SafeValueError(msg)
+            validate_uuid_or_template(credential_id, f"extra_var_credentials[{stripped_name}]")
+        return v
+
+    @model_validator(mode="after")
+    def validate_extra_var_credentials_source_of_truth(self) -> "AAPResourceReferenceMixin":
+        """Reject bound variables that also appear in extra_vars.
+
+        The credential is the single source for a bound variable's value; a literal
+        alongside the binding would be stored in cleartext in the workflow definition
+        and defeat the credential's redaction guarantees.
+
+        Skipped when either field arrived as a whole-field template expression:
+        the composition is only known after execution-time resolution.
+        """
+        # Declared dict types still admit whole-field template strings at
+        # runtime: the template-aware bypass skips type validation entirely.
+        bindings: object = self.extra_var_credentials
+        extra_vars: object = self.extra_vars
+        if not isinstance(bindings, dict) or not isinstance(extra_vars, dict):
+            return self
+        overlapping = set(bindings) & set(extra_vars)
+        if overlapping:
+            names = ", ".join(sorted(overlapping))
+            msg = (
+                f"extra_vars must not define values for variables bound to credentials: {names}. "
+                "Remove the literal from extra_vars and store the value on the credential."
+            )
+            raise SafeValueError(msg)
+        return self
 
     def _validate_id_or_name_reference(
         self,
