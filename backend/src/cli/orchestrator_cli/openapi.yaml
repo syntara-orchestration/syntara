@@ -11,7 +11,7 @@
 openapi: 3.1.0
 info:
   title: Syntara API
-  version: 1.9.0
+  version: 1.10.0
   description: A distributed multi-agent workflow orchestration system
 servers:
   - url: /api/v1
@@ -34680,6 +34680,9 @@ components:
         - kafka_retry_total
         - kafka_consume_duration_ms
         - kafka_trigger_duration_ms
+        - kafka_subscribe_stage_duration_ms
+        - kafka_subscribe_latency_ms
+        - kafka_subscribe_status
         - kafka_connect_duration_ms
         - kafka_credential_rotation_duration_ms
         - scheduled_trigger_fires_total

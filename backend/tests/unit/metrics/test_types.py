@@ -52,6 +52,9 @@ class TestMetricType:
             "KAFKA_RETRY",
             "KAFKA_CONSUME_DURATION",
             "KAFKA_TRIGGER_DURATION",
+            "KAFKA_SUBSCRIBE_STAGE_DURATION",
+            "KAFKA_SUBSCRIBE_LATENCY",
+            "KAFKA_SUBSCRIBE_STATUS",
             "KAFKA_CONNECT_DURATION",
             "KAFKA_CREDENTIAL_ROTATION_DURATION",
             # Workflow

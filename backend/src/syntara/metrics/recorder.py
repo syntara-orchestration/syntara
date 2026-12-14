@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 import structlog
 
 from syntara.core.exceptions import SafeValueError
-from syntara.metrics.kafka import KAFKA_METRIC_TYPES
+from syntara.metrics.kafka import KAFKA_METRIC_TYPES, KAFKA_PERF_METRIC_TYPES
 from syntara.metrics.prometheus import OrchestratorPrometheusMetrics
 from syntara.metrics.store import MetricsStore
 from syntara.metrics.types import ComponentLabel, MetricRecord, MetricsSummary, MetricType
@@ -189,6 +189,11 @@ class MetricsRecorder:
 
         """
         if not self._enabled:
+            return
+        # Only the new Subscribe instrumentation requires a perf-test capture.
+        # The worker writer follows the existing metrics.perf_test_mode epoch;
+        # legacy Kafka/Prometheus metrics retain their normal recording policy.
+        if metric_type in KAFKA_PERF_METRIC_TYPES and not self.kafka_observation_active:
             return
 
         metric_labels = labels or {}
@@ -368,6 +373,27 @@ class MetricsRecorder:
     ) -> None:
         """Dispatch metric to the appropriate Prometheus instrument."""
         p = self._prometheus
+
+        if metric_type == MetricType.KAFKA_SUBSCRIBE_STAGE_DURATION:
+            p.kafka_subscribe_stage_seconds.labels(
+                phase=labels.get("phase", "unknown"), result=labels.get("result", "unknown")
+            ).observe(value / 1000)
+            return
+        if metric_type == MetricType.KAFKA_SUBSCRIBE_LATENCY:
+            p.kafka_subscribe_latency_seconds.labels(
+                phase=labels.get("phase", "unknown"),
+                delivery_kind=labels.get("delivery_kind", "unknown"),
+                timestamp_type=labels.get("timestamp_type", "unknown"),
+            ).observe(value / 1000)
+            return
+        if metric_type == MetricType.KAFKA_SUBSCRIBE_STATUS:
+            p.kafka_subscribe_outcomes_total.labels(
+                phase=labels.get("phase", "unknown"),
+                outcome=labels.get("outcome", "unknown"),
+                delivery_kind=labels.get("delivery_kind", "unknown"),
+                path=labels.get("path", "unknown"),
+            ).inc(value)
+            return
 
         if metric_type in {
             MetricType.REQUEST_DURATION,

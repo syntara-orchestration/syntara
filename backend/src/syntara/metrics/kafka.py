@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from syntara.metrics.types import METRIC_CATEGORIES, MetricsCategoryType
+from syntara.metrics.types import METRIC_CATEGORIES, MetricsCategoryType, MetricType
 
 KAFKA_METRIC_TYPES = frozenset(METRIC_CATEGORIES[MetricsCategoryType.KAFKA])
+KAFKA_PERF_METRIC_TYPES = frozenset(
+    {MetricType.KAFKA_SUBSCRIBE_STAGE_DURATION, MetricType.KAFKA_SUBSCRIBE_LATENCY, MetricType.KAFKA_SUBSCRIBE_STATUS}
+)
 
 _SASL_MODES = {"PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"}
 _SIZE_BUCKETS = ((4096, "small"), (262_144, "typical"), (1_048_576, "large"))
