@@ -88,6 +88,27 @@ export const APPROVAL_FALLBACK_ENABLE_LINK = 'Enable continue on failure'
 export const APPROVAL_DECISION_WINDOW_HELP =
   'Enter the amount of time that approvers have to respond. If no approver responds within this window, the request expires and the approval step fails. Falls back to the system default if not set.'
 
+export const FORM_PROMPT_MESSAGE_HELP =
+  'Message shown above the form when the prompt is presented. Supports ${...} template expressions.'
+
+export const FORM_PROMPT_FALLBACK_DECISION_HELP =
+  "When the response window expires with Continue on failure enabled, choose which branch the failed step follows. Selecting Submitted path does not submit the form's initial answers or create response data."
+
+export const FORM_PROMPT_FALLBACK_ENABLED_HELPER =
+  'Determines the routing path when the prompt cannot complete (response window expired).'
+
+export const FORM_PROMPT_FALLBACK_ENABLE_LINK = 'Enable continue on failure'
+
+export const FORM_PROMPT_FALLBACK_TIMEOUT_WARNING =
+  "On timeout, the step fails and routes to the Submitted path without submitting the form's initial answers. response_data is null, so downstream references to its fields are empty."
+
+export const FORM_PROMPT_RESPONSE_WINDOW_HELP =
+  'How long the user has to submit the form before it expires. Falls back to the system default if not set.'
+
+export const FORM_PROMPT_SUBMIT_LABEL_HELP = 'Label on the submit button when the form is shown to responders.'
+
+export const FORM_PROMPT_SUCCESS_MESSAGE_HELP = 'Message shown after the responder successfully submits the form.'
+
 export const LOOP_ITEMS_HELP =
   'Enter an expression that resolves to a list of items, for example ${previous_step.server_list}. The loop will iterate once for each item in the list.'
 
