@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from syntara.core.models import User
 
 
+pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
+
+
 def _child_definition(trigger_ids: list[str], *, remove_t1_output: bool = False) -> dict[str, Any]:
     triggers = []
     for trigger_id in trigger_ids:
@@ -33,10 +36,10 @@ def _child_definition(trigger_ids: list[str], *, remove_t1_output: bool = False)
             }
         )
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
         "name": "dependency-consistency-child",
         "triggers": triggers,
-        "nodes": [{"id": "produce", "type": "script", "parameters": {"language": "bash", "code": "echo result"}}],
+        "nodes": [{"id": "produce", "type": "script_bash", "parameters": {"code": "echo result"}}],
         "edges": [{"from": trigger_id, "to": "produce"} for trigger_id in trigger_ids],
     }
 

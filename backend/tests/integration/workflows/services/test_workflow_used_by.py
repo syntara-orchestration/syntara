@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 _ALL_PROJECTS = AllowedProjectsResult(all_projects=True, project_ids=[])
 
 
+pytestmark = pytest.mark.usefixtures("ep_deletion_acknowledged")
+
+
 def _ref_node(child_id: UUID, index: int) -> dict[str, Any]:
     return {
         "id": f"sub_{index}",
