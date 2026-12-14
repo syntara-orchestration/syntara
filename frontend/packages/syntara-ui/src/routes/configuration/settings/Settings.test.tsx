@@ -51,10 +51,11 @@ vi.mock('@tanstack/react-query', async () => {
 })
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  const { MockLink } = await import('../../../test/setup')
+  const { MockLink, mockCreateLink } = await import('../../../test/setup')
   return {
     ...actual,
     Link: MockLink,
+    createLink: mockCreateLink,
     Outlet: SettingsCategoryTestOutlet,
     useNavigate: () => mockSetLocation,
     useRouterState: vi.fn((opts?: { select?: (s: { location: { pathname: string } }) => unknown }) => {

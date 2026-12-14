@@ -73,12 +73,15 @@ describe('useAllServiceAccounts', () => {
 
     expect(accessFetchClient.GET).toHaveBeenCalledWith('/service_accounts', {
       params: {
-        query: expect.objectContaining({ sort: 'name', project_id: 'project-123' }) as Record<string, unknown>,
+        query: expect.objectContaining({ sort: 'name', available_for_project: 'project-123' }) as Record<
+          string,
+          unknown
+        >,
       },
     })
   })
 
-  it('does not pass project_id when null', async () => {
+  it('keeps the unscoped lookup until a workflow project is selected', async () => {
     setupMock()
     const { result } = renderHook(() => useAllServiceAccounts(null), { wrapper })
 
@@ -92,7 +95,7 @@ describe('useAllServiceAccounts', () => {
       },
     })
     const call = JSON.stringify(vi.mocked(accessFetchClient.GET).mock.calls[0])
-    expect(call).not.toContain('project_id')
+    expect(call).not.toContain('available_for_project')
   })
 
   it('returns empty array initially while loading', () => {

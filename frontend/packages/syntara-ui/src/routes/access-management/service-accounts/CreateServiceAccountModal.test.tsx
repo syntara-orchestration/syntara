@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { useCanI } from '../../../hooks/useCanI'
 import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { accessClient } from '../../access/accessClient'
 import { useSelectableProjects } from '../../access/useAllProjects'
@@ -14,6 +15,8 @@ import { CreateServiceAccountModal } from './CreateServiceAccountModal'
 import { CREDENTIAL_EXPIRATION_HELP, DESCRIPTION_HELP, NAME_HELP, PROJECT_HELP } from './serviceAccountFieldHelpText'
 
 const FUTURE_DATE = format(addDays(new Date(), 30), 'yyyy-MM-dd')
+
+vi.mock('../../../hooks/useCanI', () => ({ useCanI: vi.fn() }))
 
 vi.mock('../../../client', () => ({
   authMiddleware: { onRequest: vi.fn() },
@@ -51,6 +54,11 @@ describe('CreateServiceAccountModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useCanI).mockImplementation((_action, _resource, options) => ({
+      allowed: options?.resourceProject === '550e8400-e29b-41d4-a716-446655440000',
+      isChecking: false,
+      isError: false,
+    }))
 
     vi.mocked(useSelectableProjects).mockReturnValue({
       projects: [
@@ -201,6 +209,40 @@ describe('CreateServiceAccountModal', () => {
         expect(screen.getByText('Credential expiration date is required')).toBeInTheDocument()
       })
       expect(mockCreateSAMutate).not.toHaveBeenCalled()
+    })
+
+    it('requires a project when the caller has only project create permission', async () => {
+      const user = userEvent.setup()
+      render(<CreateServiceAccountModal isOpen onClose={mockOnClose} onSuccess={mockOnSuccess} />, { wrapper })
+      await user.type(screen.getByRole('textbox', { name: /^Name/ }), 'project-bot')
+      await user.click(screen.getByRole('button', { name: 'Create service account' }))
+      expect(screen.getByRole('button', { name: 'Select a project' })).toBeVisible()
+      expect(screen.queryByText('Global')).not.toBeInTheDocument()
+      expect(mockCreateSAMutate).not.toHaveBeenCalled()
+    })
+
+    it('disables creation in a visible project without a create grant', async () => {
+      const user = userEvent.setup()
+      render(<CreateServiceAccountModal isOpen onClose={mockOnClose} onSuccess={mockOnSuccess} />, { wrapper })
+      await user.click(screen.getByRole('button', { name: 'Select a project' }))
+      await user.click(await screen.findByRole('option', { name: 'Project Beta' }))
+      expect(screen.getByRole('button', { name: 'Create service account' })).toBeDisabled()
+      expect(screen.getByText('Choose a project where you can create service accounts.')).toBeVisible()
+    })
+
+    it('creates a global account when a system creator leaves the project blank', async () => {
+      vi.mocked(useCanI).mockReturnValue({ allowed: true, isChecking: false, isError: false })
+      const user = userEvent.setup()
+      render(<CreateServiceAccountModal isOpen onClose={mockOnClose} onSuccess={mockOnSuccess} />, { wrapper })
+
+      expect(screen.getByRole('button', { name: 'Global' })).toBeVisible()
+      await user.type(screen.getByRole('textbox', { name: /^Name/ }), 'global-bot')
+      await user.click(screen.getByRole('button', { name: 'Create service account' }))
+      await waitFor(() => {
+        expect(mockCreateSAMutate.mock.calls[0]?.[0]).toMatchObject({
+          body: { name: 'global-bot', project_id: null },
+        })
+      })
     })
 
     it('calls create mutation with correct body on submit', async () => {
