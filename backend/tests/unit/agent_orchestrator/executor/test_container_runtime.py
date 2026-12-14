@@ -7,7 +7,7 @@ import json
 from importlib.resources import files
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -89,6 +89,15 @@ def _mock_submit_dependencies(monkeypatch: pytest.MonkeyPatch, client: object) -
 def test_container_runtime_requires_workflow_activity_context() -> None:
     assert runtime.container_runtime_enabled(_context())
     assert not runtime.container_runtime_enabled(InvocationContextData(execution_id=str(uuid4())))
+
+
+def test_agent_image_must_be_pinned_to_a_sha256_digest() -> None:
+    digest = "registry.example/agent@sha256:" + "a" * 64
+    assert runtime._validated_agent_image(digest) == digest
+    for image in ("registry.example/agent:latest", "registry.example/agent@sha256:bad", None):
+        with pytest.raises(ApplicationError) as error:
+            runtime._validated_agent_image(image)
+        assert error.value.type == "AgentRuntimeConfigError"
 
 
 @pytest.mark.parametrize(
@@ -220,6 +229,16 @@ async def test_submit_and_wait_validates_registered_plugin_and_input_schema(
         await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentRuntimeConfigError"
 
+    plugin = _plugin(image_reference="registry.example/ao-task-agent:mutable")
+    monkeypatch.setattr(runtime, "get_execution_plane_plugin", AsyncMock(return_value=plugin))
+    client = SimpleNamespace(submit_command=AsyncMock(), get_work_item=AsyncMock(), cancel_work_items=AsyncMock())
+    _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
+    monkeypatch.setattr(runtime, "get_execution_plane_plugin", AsyncMock(return_value=plugin))
+    with pytest.raises(ApplicationError) as error:
+        await runtime._submit_and_wait(invocation, ctx, {})
+    assert error.value.type == "AgentRuntimeConfigError"
+    client.submit_command.assert_not_awaited()
+
 
 @pytest.mark.asyncio
 async def test_submit_and_wait_translates_unavailable_and_non_conflict_rejection(
@@ -268,6 +287,36 @@ async def test_submit_and_wait_times_out_and_cancels_work(monkeypatch: pytest.Mo
         await runtime._submit_and_wait(invocation, ctx, {})
     assert error.value.type == "AgentRuntimeTimeout"
     client.cancel_work_items.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_timeout_cleanup_failure_is_logged_without_replacing_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ctx = _context(timeout=1)
+    invocation = _invocation()
+    work_id = execution_plane_work_item_id(UUID(ctx.execution_id or ""), ctx.activity_id or "")
+    client = SimpleNamespace(
+        submit_command=AsyncMock(
+            return_value=SimpleNamespace(resource=SimpleNamespace(kind="work_item", resource_id=work_id))
+        ),
+        get_work_item=AsyncMock(return_value={"status": "running"}),
+        cancel_work_items=AsyncMock(side_effect=RuntimeError("cancel unavailable")),
+    )
+    _mock_submit_dependencies(monkeypatch, _AsyncContext(client))
+    real_sleep = asyncio.sleep
+
+    async def expire(_duration: float) -> None:
+        await real_sleep(1.05)
+
+    monkeypatch.setattr(asyncio, "sleep", expire)
+    with patch.object(runtime.logger, "warning") as warning:
+        with pytest.raises(ApplicationError) as error:
+            await runtime._submit_and_wait(invocation, ctx, {})
+
+    assert error.value.type == "AgentRuntimeTimeout"
+    warning.assert_called_once()
+    assert warning.call_args.kwargs["work_item_id"] == str(work_id)
 
 
 @pytest.mark.asyncio

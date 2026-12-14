@@ -593,10 +593,11 @@ The builder edits nodes + edges directly in the Zustand store. On save, `buildWo
 
 ### Builder entry points
 
-| Route                           | File              | Purpose                |
-| ------------------------------- | ----------------- | ---------------------- |
-| `/workflow-builder/new`         | `BuilderNew.tsx`  | Create new workflow    |
-| `/workflow-builder/:workflowId` | `BuilderEdit.tsx` | Edit existing workflow |
+| Route                                         | File              | Purpose                                                      |
+| --------------------------------------------- | ----------------- | ------------------------------------------------------------ |
+| `/workflow-builder/new`                       | `BuilderNew.tsx`  | Create new workflow                                          |
+| `/workflow-builder/:workflowId`               | `BuilderEdit.tsx` | Edit existing workflow                                       |
+| `/workflow-builder/:workflowId/steps/:stepId` | `BuilderEdit.tsx` | Same editor with step panel open (deep link / shareable URL) |
 
 ### Load path: API → store → canvas
 
@@ -1093,6 +1094,7 @@ flowchart TB
   subgraph Routes["Route Entry Points"]
     R1["/workflow-builder/new"]
     R2["/workflow-builder/:workflowId"]
+    R3["/workflow-builder/:workflowId/steps/:stepId"]
   end
 
   subgraph Components["Component Hierarchy"]
@@ -1106,6 +1108,7 @@ flowchart TB
 
   R1 --> BN
   R2 --> BE
+  R3 --> BE
   BN --> BC
   BE --> BC
   BC --> RFP
@@ -1116,7 +1119,7 @@ flowchart TB
 - Separate components for new (`BuilderNew.tsx`) and edit (`BuilderEdit.tsx`) workflows.
 - `BuilderContent` component encapsulates all shared UI logic.
 - `BuilderFlow.tsx` handles workflow → graph conversion and legacy detection.
-- Routes: `/workflow-builder/new` (new) and `/workflow-builder/:workflowId` (edit).
+- Routes: `/workflow-builder/new` (new), `/workflow-builder/:workflowId` (edit), and `/workflow-builder/:workflowId/steps/:stepId` (edit with step panel open via URL).
 
 ---
 

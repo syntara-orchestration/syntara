@@ -45,6 +45,10 @@ spec:
       value: https://github.com/syntara-orchestration/syntara-execution-plane.git
     - name: ep-revision
       value: early-access
+    - name: ep-git-url
+      value: https://github.com/syntara-orchestration/syntara-execution-plane.git
+    - name: ep-revision
+      value: early-access
     - name: step-types-git-url
       value: https://github.com/syntara-orchestration/syntara-step-types.git
     - name: step-types-revision

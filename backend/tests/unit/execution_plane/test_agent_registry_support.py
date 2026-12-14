@@ -43,6 +43,17 @@ def test_plugin_revision_match_requires_exact_identity_and_revision() -> None:
     assert not repository.execution_plane_plugin_supports_revision(plugin, "sha256:revision-1")
 
 
+def test_aap_job_manifest_uses_seeded_integration_and_secrets() -> None:
+    action = seeder._load_manifest("aap-job.yaml", "aap-job")
+    integration = seeder._load_manifest("integration-aap.yaml", "aap", "IntegrationType")
+    recipe = seeder._load_manifest("credential-aap.yaml", "aap-credential", "CredentialRecipe")
+
+    assert action["spec"]["integrationType"] == integration["spec"]["id"]
+    assert recipe["spec"]["id"] == "syntara.aap.auth"
+    assert integration["spec"]["credentialTypes"] == [recipe["spec"]["id"]]
+    assert set(recipe["spec"]["secretFields"]) == {"token", "password", "aap_password", "aap_oauth_token"}
+
+
 def test_resolved_execution_manifest_is_optional_and_identity_checked(monkeypatch: pytest.MonkeyPatch) -> None:
     expected = "syntara.ao-task-agent.ao-task-agent"
     assert seeder._load_resolved_execution(None, expected) is None
@@ -136,7 +147,7 @@ async def test_plugin_seeder_persists_action_images_and_resolved_execution(monke
     assert isinstance(recipe_statement.rows, list)
     assert isinstance(plugin_statement.rows, list)
     assert [row["integration_type_id"] for row in integration_statement.rows] == ["syntara.aap"]
-    assert [row["credential_recipe_id"] for row in recipe_statement.rows] == ["syntara.aap.credential"]
+    assert [row["credential_recipe_id"] for row in recipe_statement.rows] == ["syntara.aap.auth"]
 
     assert {row["name"] for row in plugin_statement.rows} == {
         "script-python",

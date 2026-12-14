@@ -68,6 +68,7 @@ class _FakePluginSession:
 def _aap_plugin() -> SimpleNamespace:
     return SimpleNamespace(
         name="aap-workflow",
+        resolved_execution=None,
         image_reference="quay.io/example/aap-workflow:test",
         step_identity="syntara.aap-workflow.aap-workflow",
         manifest={
@@ -148,7 +149,7 @@ def mock_activity_context(monkeypatch: pytest.MonkeyPatch) -> Generator[MagicMoc
         patch.object(
             dispatch_module,
             "execution_plane_plugin_credential_recipe_ids",
-            AsyncMock(return_value=("syntara.aap.credential",)),
+            AsyncMock(return_value=("syntara.aap.auth",)),
         ),
         patch.object(
             dispatch_module,
@@ -333,7 +334,7 @@ class TestAAPWorkflowDispatch:
         bindings = invocation["credential_bindings"]
         assert bindings == [
             {
-                "credential_recipe_id": "syntara.aap.credential",
+                "credential_recipe_id": "syntara.aap.auth",
                 "credential_ref": "00000000-0000-0000-0000-000000000098",
             }
         ]
@@ -532,6 +533,35 @@ class TestAAPWorkflowDispatch:
         assert exc_info.value.type == "ExecutionPlaneProtocolError"
         assert exc_info.value.non_retryable is True
         assert "workflow_job_status" in str(exc_info.value.message)
+
+    @pytest.mark.asyncio
+    async def test_failed_result_accepts_nullable_job_identity_fields(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A launch failure may happen before AAP assigns a job ID or status."""
+        monkeypatch.setattr(
+            _FakeEPClient,
+            "responses",
+            [
+                {
+                    "status": "completed",
+                    "result": {
+                        "output": {
+                            "status": "failed",
+                            "error": "workflow launch rejected",
+                            "workflow_job_id": None,
+                            "workflow_job_status": None,
+                        }
+                    },
+                }
+            ],
+        )
+        with patch.object(aap_result_module, "emit_failed") as emit_failed:
+            with pytest.raises(ApplicationError) as exc_info:
+                await execute_aap_workflow_ep_activity(_valid_input_config(), None, EXECUTION_ID, "aap_node")
+
+        assert exc_info.value.type == "AAPWorkflowJobExecutionError"
+        emit_failed.assert_called_once()
+        assert emit_failed.call_args.kwargs["job_id"] is None
+        assert emit_failed.call_args.kwargs["job_status"] == "failed"
 
     @pytest.mark.asyncio
     async def test_terminal_work_item_failure_emits_audit_event(self, monkeypatch: pytest.MonkeyPatch) -> None:

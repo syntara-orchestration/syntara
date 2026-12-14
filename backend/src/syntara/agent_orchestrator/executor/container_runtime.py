@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import suppress
+import re
 from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
@@ -50,6 +50,18 @@ logger = structlog.stdlib.get_logger(__name__)
 _PLUGIN_NAME = "ao-task-agent"
 _STEP_IDENTITY = "syntara.ao-task-agent.ao-task-agent"
 _MAX_MODEL_CALLS = 8
+_DIGEST_PINNED_IMAGE = re.compile(r"[^@\s]+@sha256:[0-9a-f]{64}")
+
+
+def _validated_agent_image(image: object) -> str:
+    """Reject stale or mutable registry references before submitting agent work."""
+    if not isinstance(image, str) or _DIGEST_PINNED_IMAGE.fullmatch(image) is None:
+        raise ApplicationError(
+            "AO Task Agent Action image must use an immutable sha256 digest",
+            type="AgentRuntimeConfigError",
+            non_retryable=True,
+        )
+    return image
 
 
 def _work_item_error(status: str, result: object) -> ApplicationError | None:
@@ -331,7 +343,7 @@ async def _submit_and_wait(  # noqa: C901, PLR0912, PLR0915 -- keeps submit, rec
             raise ApplicationError(
                 "AO Task Agent Action is not registered in AO", type="AgentRuntimeConfigError", non_retryable=True
             )
-        image = plugin.image_reference
+        image = _validated_agent_image(plugin.image_reference)
         try:
             resolved_execution_model = ResolvedExecution.model_validate(plugin.resolved_execution)
         except PydanticValidationError as error:
@@ -411,8 +423,15 @@ async def _submit_and_wait(  # noqa: C901, PLR0912, PLR0915 -- keeps submit, rec
                     raise work_item_error
                 activity.heartbeat({"agent_runtime_work_item_id": str(work_item_id), "status": status})
                 await asyncio.sleep(min(1.0, max(0.0, deadline - asyncio.get_running_loop().time())))
-            with suppress(Exception):
+            try:
                 await client.cancel_work_items(selector=WorkItemSelector(work_item_ids=[work_item_id]))
+            except Exception as error:  # noqa: BLE001 -- cancellation is best effort after the original timeout.
+                logger.warning(
+                    "Failed to cancel AO Task Agent work after timeout",
+                    work_item_id=str(work_item_id),
+                    error_type=type(error).__qualname__,
+                    error=str(error),
+                )
             raise ApplicationError(
                 "AO Task Agent exceeded the step timeout", type="AgentRuntimeTimeout", non_retryable=True
             )
@@ -421,9 +440,16 @@ async def _submit_and_wait(  # noqa: C901, PLR0912, PLR0915 -- keeps submit, rec
             "Execution Plane is unavailable", type="ExecutionPlaneUnavailable", non_retryable=True
         ) from error
     except asyncio.CancelledError:
-        with suppress(Exception):
+        try:
             async with ExecutionPlaneHttpClient(timeout=settings.ep_request_timeout_seconds) as client:
                 await client.cancel_work_items(selector=WorkItemSelector(work_item_ids=[work_item_id]))
+        except Exception as error:  # noqa: BLE001 -- preserve Temporal cancellation when cleanup fails.
+            logger.warning(
+                "Failed to cancel AO Task Agent work after activity cancellation",
+                work_item_id=str(work_item_id),
+                error_type=type(error).__qualname__,
+                error=str(error),
+            )
         raise
 
 

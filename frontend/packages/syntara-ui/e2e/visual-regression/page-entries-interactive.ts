@@ -174,6 +174,8 @@ export async function openWorkflowKebab(page: Page, menuItemPattern: string | Re
 // syntara-mock-api/src/resources/workflows.ts), never from its position in that list —
 // so these stay correct even after `devel` merges in new example fixtures.
 const MOCK_WORKFLOW_ID = 'basic-conditional-demo'
+/** Node id from mock API `examples/basic/conditional-demo.yaml` (`Check Temperature` step). */
+const MOCK_BUILDER_STEP_NODE_ID = 'check_temperature'
 const MOCK_CONDITION_WORKFLOW_ID = 'condition-basic-condition-then-else'
 const MOCK_LOOP_WORKFLOW_ID = 'basic-loop-demo'
 const MOCK_AGENTIC_WORKFLOW_ID = 'agentic-simple-research'
@@ -341,6 +343,21 @@ export const oidcProviderWizardPages: PageEntry[] = [
 // Builder interaction states
 // ---------------------------------------------------------------------------
 export const builderInteractivePages: CanvasPageEntry[] = [
+  {
+    section: 'workflows',
+    name: 'builder-edit-step-deep-link',
+    perceptual: true,
+    maskCanvas: false,
+    path: AppRoute.WorkflowBuilder.Step.replace(':workflowId', MOCK_WORKFLOW_ID).replace(
+      ':stepId',
+      MOCK_BUILDER_STEP_NODE_ID
+    ),
+    waitFor: async (page) => {
+      await expect(page.locator('.react-flow')).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Run step', exact: true })).toBeVisible()
+    },
+  },
   {
     section: 'workflows',
     name: 'builder-edit-add-step-panel',

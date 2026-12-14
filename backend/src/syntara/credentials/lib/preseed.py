@@ -145,7 +145,7 @@ GA_CREDENTIAL_TYPES: list[dict[str, Any]] = [
                 "aap_username": "{{username}}",
                 "aap_password": _PASSWORD_TEMPLATE,
                 "aap_oauth_token": "{{oauth_token}}",
-                # Container step contract (syntara.aap.credential recipe): the
+                # Container step contract (syntara.aap.auth recipe): the
                 # dispatched AAP Workflow Action resolves authentication from
                 # token / username / password keys. Emitted alongside the
                 # aap_* keys so both the in-process executor and the
@@ -248,7 +248,7 @@ GA_CREDENTIAL_TYPES: list[dict[str, Any]] = [
             ],
             "required": ["url"],
         },
-        # extra_vars keys are auto-collected by credential_scrubber._build_credential_keys()
+        # Secret injector outputs are auto-collected by the credential scrubber.
         "injectors": {
             "extra_vars": {"auth_type": "url", "secret_url": "{{url}}"},
             "env": {},

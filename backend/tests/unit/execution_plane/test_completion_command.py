@@ -29,6 +29,7 @@ from syntara.execution_plane.commands.loop_correlation import correlate_loop_act
 from syntara.execution_plane.commands.partial_result import PartialResult
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.activities.ep import aap_job_result as aap_job_result_module
 from syntara.workflow_runtime.engines.temporal.activities.ep import aap_workflow_result as aap_result_module
 from syntara.workflow_runtime.engines.temporal.utils.loop_iteration_ids import strip_loop_iteration_suffixes
 from syntara.workflows.executions_router import get_temporal_execution_service
@@ -85,32 +86,6 @@ def completion(work_item_id: UUID, runtime_context: dict[str, object]):
         destination_id="syntara-orchestration",
         client_id="syntara-orchestration",
     )
-
-
-@pytest.mark.asyncio
-async def test_completion_command_returns_resource_state_detail(
-    callback: tuple[FastAPI, AsyncMock, MagicMock, Execution],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    app, _, _, _ = callback
-    work_item_id = uuid4()
-    message = completion(work_item_id, {"execution_id": str(uuid4()), "workflow_id": str(uuid4())})
-
-    async def reject_command(
-        _self: CompletionCommandHandler,
-        _message: MessageEnvelope,
-        _payload: object,
-        _context: AOCommandContext,
-    ) -> object:
-        raise CommandResourceStateError(CommandResourceStateReason.COMMAND_INELIGIBLE)
-
-    monkeypatch.setattr(CompletionCommandHandler, "handle", reject_command)
-
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
-        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
-
-    assert response.status_code == 409
-    assert response.json() == {"detail": str(CommandResourceStateReason.COMMAND_INELIGIBLE)}
 
 
 @pytest.mark.asyncio
@@ -185,6 +160,32 @@ def aap_completion(
         destination_id="syntara-orchestration",
         client_id="syntara-orchestration",
     )
+
+
+@pytest.mark.asyncio
+async def test_completion_command_returns_resource_state_detail(
+    callback: tuple[FastAPI, AsyncMock, MagicMock, Execution],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, _, _, _ = callback
+    work_item_id = uuid4()
+    message = completion(work_item_id, {"execution_id": str(uuid4()), "workflow_id": str(uuid4())})
+
+    async def reject_command(
+        _self: CompletionCommandHandler,
+        _message: MessageEnvelope,
+        _payload: object,
+        _context: AOCommandContext,
+    ) -> object:
+        raise CommandResourceStateError(CommandResourceStateReason.COMMAND_INELIGIBLE)
+
+    monkeypatch.setattr(CompletionCommandHandler, "handle", reject_command)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://ao") as client:
+        response = await client.post("/api/execution_plane/v1/commands", json=message.model_dump(mode="json"))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": str(CommandResourceStateReason.COMMAND_INELIGIBLE)}
 
 
 def _plugin_manifest() -> dict[str, object]:
@@ -1176,6 +1177,99 @@ async def test_aap_loop_completion_measures_duration_from_the_current_iteration(
     duration_ms = emit_completed.call_args.kwargs["duration_ms"]
     # Measured from the current iteration's start (~30s), not iteration 0 (~2h).
     assert timedelta(milliseconds=duration_ms) < timedelta(minutes=1)
+
+
+@pytest.mark.asyncio
+async def test_aap_job_callback_projects_result_and_emits_audit_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    from syntara.execution_plane.registry.seeder import _load_manifest
+
+    execution = _aap_execution()
+    resolution = SimpleNamespace(
+        execution=execution,
+        temporal_activity_id="aap_job",
+        node=SimpleNamespace(type=NodeType.AAP_JOB_TEMPLATE, parameters={"job_template_id": 21}, outputs=None),
+    )
+    plugin = SimpleNamespace(name="aap-job", manifest=_load_manifest("aap-job.yaml", "aap-job"))
+    monkeypatch.setattr(
+        command_completion,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=plugin),
+    )
+    temporal_service = AsyncMock()
+    handler = CompletionCommandHandler()
+    handler._resolution_strategy = SimpleNamespace(resolve=AsyncMock(return_value=resolution))
+
+    with (
+        patch.object(
+            handler,
+            "_aap_activity_started_at",
+            new=AsyncMock(return_value=datetime.now(UTC) - timedelta(seconds=2)),
+        ),
+        patch.object(aap_job_result_module, "emit_launched") as emit_launched,
+        patch.object(aap_job_result_module, "emit_completed") as emit_completed,
+    ):
+        delivered = await handler._complete_activity(
+            context=AOCommandContext(AsyncMock(), temporal_service),
+            work_id=uuid4(),
+            status=CompletionStatus.COMPLETED,
+            result={
+                "output": {
+                    "job_id": 19,
+                    "job_url": "https://aap.example.com/jobs/19",
+                    "job_status": "successful",
+                    "artifacts": {"result": "ready"},
+                }
+            },
+            runtime_context={
+                "aapEndpoint": "https://aap.example.com",
+                "aapJobTemplateId": 21,
+                "aapJobTemplateName": "Deploy",
+                "aapOutputConfig": None,
+            },
+        )
+
+    assert delivered
+    emit_launched.assert_called_once()
+    emit_completed.assert_called_once()
+    temporal_service.complete_async_activity.assert_awaited_once()
+    assert temporal_service.complete_async_activity.await_args.kwargs["result"]["output"]["job_id"] == 19
+
+
+@pytest.mark.asyncio
+async def test_aap_job_callback_failed_status_emits_audit_and_fails_activity(monkeypatch: pytest.MonkeyPatch) -> None:
+    from syntara.execution_plane.registry.seeder import _load_manifest
+
+    execution = _aap_execution()
+    resolution = SimpleNamespace(
+        execution=execution,
+        temporal_activity_id="aap_job",
+        node=SimpleNamespace(type=NodeType.AAP_JOB_TEMPLATE, parameters={"job_template_id": 21}, outputs=None),
+    )
+    plugin = SimpleNamespace(name="aap-job", manifest=_load_manifest("aap-job.yaml", "aap-job"))
+    monkeypatch.setattr(
+        command_completion,
+        "get_execution_plane_plugin_by_node_type",
+        AsyncMock(return_value=plugin),
+    )
+    temporal_service = AsyncMock()
+    handler = CompletionCommandHandler()
+    handler._resolution_strategy = SimpleNamespace(resolve=AsyncMock(return_value=resolution))
+
+    with (
+        patch.object(handler, "_aap_activity_started_at", new=AsyncMock(return_value=None)),
+        patch.object(aap_job_result_module, "emit_failed") as emit_failed,
+    ):
+        await handler._complete_activity(
+            context=AOCommandContext(AsyncMock(), temporal_service),
+            work_id=uuid4(),
+            status=CompletionStatus.COMPLETED,
+            result={"output": {"job_id": 19, "job_url": "https://aap.example.com/jobs/19", "job_status": "failed"}},
+            runtime_context={"aapEndpoint": "https://aap.example.com", "aapJobTemplateId": 21},
+        )
+
+    emit_failed.assert_called_once()
+    temporal_service.fail_async_activity.assert_awaited_once()
+    assert temporal_service.fail_async_activity.await_args.kwargs["error"].type == "AAPJobExecutionError"
 
 
 @pytest.mark.asyncio

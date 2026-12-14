@@ -31,6 +31,16 @@ from syntara.execution_plane.registry.repository import (
 )
 from syntara.execution_plane.utils import execution_plane_work_item_id
 from syntara.workflow_core.models import NodeType
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_job_result import (
+    emit_aap_job_terminal_failure,
+    project_aap_job_result,
+)
+from syntara.workflow_runtime.engines.temporal.activities.ep.aap_runtime_context import (
+    AAP_ENDPOINT_CONTEXT_KEY,
+    AAP_JOB_TEMPLATE_ID_CONTEXT_KEY,
+    AAP_JOB_TEMPLATE_NAME_CONTEXT_KEY,
+    AAP_OUTPUT_CONFIG_CONTEXT_KEY,
+)
 from syntara.workflow_runtime.engines.temporal.activities.ep.aap_workflow_result import (
     emit_aap_terminal_work_item_failure,
     project_aap_workflow_result,
@@ -163,15 +173,124 @@ class CompletionCommandHandler:
         ):
             return True
 
-        await self._deliver_generic_outcome(
-            plugin=plugin,
-            temporal_service=temporal_service,
-            temporal_workflow_id=temporal_workflow_id,
-            activity_id=temporal_activity_id,
-            status=status,
-            result=result,
-        )
+        if node_type is NodeType.AAP_JOB_TEMPLATE:
+            await self._deliver_aap_job_outcome(
+                context=context,
+                resolution=resolution,
+                plugin=plugin,
+                temporal_service=temporal_service,
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=temporal_activity_id,
+                status=status,
+                result=result,
+                runtime_context=runtime_context,
+            )
+        else:
+            await self._deliver_generic_outcome(
+                plugin=plugin,
+                temporal_service=temporal_service,
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=temporal_activity_id,
+                status=status,
+                result=result,
+            )
         return True
+
+    async def _deliver_aap_job_outcome(
+        self,
+        *,
+        context: AOCommandContext,
+        resolution: CompletionResolution,
+        plugin: ExecutionPlanePlugin,
+        temporal_service: "TemporalExecutionService",
+        temporal_workflow_id: str,
+        activity_id: str,
+        status: CompletionStatus,
+        result: dict[str, Any],
+        runtime_context: Mapping[str, object] | None,
+    ) -> None:
+        """Project callback-delivered AAP job results and preserve audit events."""
+        echoed_context = runtime_context or {}
+        raw_template_id = echoed_context.get(AAP_JOB_TEMPLATE_ID_CONTEXT_KEY)
+        template_id = (
+            raw_template_id if isinstance(raw_template_id, int) and not isinstance(raw_template_id, bool) else None
+        )
+        raw_template_name = echoed_context.get(AAP_JOB_TEMPLATE_NAME_CONTEXT_KEY)
+        template_name = raw_template_name if isinstance(raw_template_name, str) else None
+        raw_output_config = echoed_context.get(AAP_OUTPUT_CONFIG_CONTEXT_KEY)
+        output_config = raw_output_config if isinstance(raw_output_config, dict) else None
+        raw_base_url = echoed_context.get(AAP_ENDPOINT_CONTEXT_KEY)
+        base_url = raw_base_url if isinstance(raw_base_url, str) else ""
+        started_at = await self._aap_activity_started_at(context, resolution)
+        duration_ms = int((datetime.now(UTC) - started_at).total_seconds() * 1000) if started_at is not None else 0
+
+        if status is CompletionStatus.COMPLETED:
+            output_validation_error = await self._output_validation_error(plugin, result)
+            if output_validation_error is not None:
+                await temporal_service.fail_async_activity(
+                    temporal_workflow_id=temporal_workflow_id,
+                    activity_id=activity_id,
+                    error=output_validation_error,
+                )
+                return
+            raw_output = result.get("output")
+            if not isinstance(raw_output, dict):
+                error = ApplicationError(
+                    "Execution Plane result does not contain an output object",
+                    type="ExecutionPlaneProtocolError",
+                    non_retryable=True,
+                )
+                await temporal_service.fail_async_activity(
+                    temporal_workflow_id=temporal_workflow_id,
+                    activity_id=activity_id,
+                    error=error,
+                )
+                return
+            projection = project_aap_job_result(
+                raw_output,
+                execution_uuid=resolution.execution.id,
+                template_id=template_id,
+                template_name=template_name,
+                actor_id=resolution.execution.created_by,
+                base_url=base_url,
+                output_config=output_config,
+                duration_ms=duration_ms,
+            )
+            if projection.error is not None:
+                await temporal_service.fail_async_activity(
+                    temporal_workflow_id=temporal_workflow_id,
+                    activity_id=activity_id,
+                    error=projection.error,
+                )
+            else:
+                await temporal_service.complete_async_activity(
+                    temporal_workflow_id=temporal_workflow_id,
+                    activity_id=activity_id,
+                    result=projection.result_payload,
+                )
+            return
+
+        error = self._failure_error(status, result)
+        emit_aap_job_terminal_failure(
+            result,
+            execution_uuid=resolution.execution.id,
+            template_id=template_id,
+            actor_id=resolution.execution.created_by,
+            duration_ms=duration_ms,
+            cancelled=status is CompletionStatus.CANCELLED,
+            fallback_message=error.message,
+        )
+        if status is CompletionStatus.CANCELLED:
+            await temporal_service.report_cancellation_async_activity(
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=activity_id,
+            )
+        else:
+            await temporal_service.fail_async_activity(
+                temporal_workflow_id=temporal_workflow_id,
+                activity_id=activity_id,
+                error=error,
+            )
 
     async def _deliver_generic_outcome(
         self,
