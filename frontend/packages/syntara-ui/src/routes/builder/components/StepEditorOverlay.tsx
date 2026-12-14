@@ -30,7 +30,6 @@ type StepEditorOverlayProps = {
   workflowMetadata?: WorkflowMetadata
   onRunStep?: () => void
   onStepAdded?: () => void
-  onNodeAdded?: () => void
   validationErrors?: ValidationError[]
   onFormDefinitionCommitted?: (nodeId: string, formDefinition: FormDefinition) => void
   canEdit?: boolean
@@ -56,7 +55,6 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
     workflowMetadata,
     onRunStep,
     onStepAdded,
-    onNodeAdded,
     validationErrors,
     onFormDefinitionCommitted,
     canEdit = true,
@@ -107,7 +105,6 @@ export const StepEditorOverlay = memo(function StepEditorOverlay(props: StepEdit
             readOnly={isPanelReadOnly}
             readOnlyReason={readOnlyReason}
             onStepAdded={onStepAdded}
-            onNodeAdded={onNodeAdded}
             validationErrors={validationErrors}
             onFormDefinitionCommitted={onFormDefinitionCommitted}
           />

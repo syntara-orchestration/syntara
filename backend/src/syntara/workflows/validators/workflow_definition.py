@@ -414,7 +414,7 @@ def _check_form_prompt_node_findings(
         node_name = node.get("name") or node_id
 
         ports = outgoing_ports.get(node_id, set())
-        settings = node.get("settings", {})
+        settings = node.get("settings") or {}
         continue_on_failure = settings.get("continue_on_failure")
 
         # Error: fallback port exists but continue_on_failure is False (unreachable branch)

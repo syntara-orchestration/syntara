@@ -17,7 +17,7 @@ export type DateValueShape = {
   timezone?: string | null
 }
 
-const TIME_24_HOUR_PATTERN = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/
+const TIME_24_HOUR_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
 /** Check a date component with the same rules used to validate form submissions. */
 export function isValidDateComponentValue(component: DateComponentName, value: unknown): boolean {
