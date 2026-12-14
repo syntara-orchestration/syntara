@@ -247,6 +247,73 @@ describe('layoutEngine', () => {
       expect(task2?.position.y).toBe(250 - 40)
     })
 
+    it('re-anchors placeholder nodes to their relaid-out source node', () => {
+      mockNode.mockImplementation((id: string) => {
+        if (id === 'approval-1') return { x: 400, y: 200 }
+        return { x: 0, y: 0 }
+      })
+
+      const nodes: NodeType[] = [
+        {
+          id: 'approval-1',
+          type: 'approval',
+          position: { x: 0, y: 0 },
+          measured: { width: 300, height: 210 },
+          data: {},
+        },
+        // Stale placeholder: created when the node sat 200px to the left, and inside the
+        // 300px-wide node (over its header Edit control) under the old +200px rule.
+        {
+          id: 'placeholder-approval-1-rejected',
+          type: 'placeholder',
+          position: { x: 200, y: 30 },
+          data: {},
+        },
+        {
+          id: 'placeholder-approval-1',
+          type: 'placeholder',
+          position: { x: 200, y: 0 },
+          data: {},
+        },
+      ] as unknown as NodeType[]
+
+      const result = getLayoutedElements(nodes, [], { direction: 'LR' })
+
+      const approval = result.nodes.find((n) => n.id === 'approval-1')
+      expect(approval?.position).toEqual({ x: 400 - 150, y: 200 - 105 })
+
+      // Each placeholder follows its source node, past its right edge (300px, not the
+      // old fixed 200px) at the branch handle's height.
+      const rejected = result.nodes.find((n) => n.id === 'placeholder-approval-1-rejected')
+      expect(rejected?.position).toEqual({ x: 400 - 150 + 300, y: 200 - 105 + 30 })
+
+      const plain = result.nodes.find((n) => n.id === 'placeholder-approval-1')
+      expect(plain?.position).toEqual({ x: 400 - 150 + 300, y: 200 - 105 })
+    })
+
+    it('keeps an unanchored placeholder where it was', () => {
+      mockNode.mockImplementation(() => ({
+        x: 100,
+        y: 100,
+      }))
+
+      const nodes: NodeType[] = [
+        { id: 'task-1', type: 'task', position: { x: 0, y: 0 }, measured: { width: 200, height: 80 }, data: {} },
+        {
+          id: 'placeholder-switch-1-case_2',
+          type: 'placeholder',
+          position: { x: 999, y: 42 },
+          data: {},
+        },
+      ] as NodeType[]
+
+      const result = getLayoutedElements(nodes, [], { direction: 'TB' })
+
+      // A switch case port has no static handle offset, so the placeholder keeps its position.
+      const placeholder = result.nodes.find((n) => n.id === 'placeholder-switch-1-case_2')
+      expect(placeholder?.position).toEqual({ x: 999, y: 42 })
+    })
+
     it('positions multiple nodes in loop body', () => {
       mockNode.mockImplementation((id: string) => {
         if (id === 'loop-1') return { x: 100, y: 100 }
