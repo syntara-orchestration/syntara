@@ -19,7 +19,7 @@ type UseBuilderVersionPanelParams = {
   viewingVersion: number | null
   versionHistoryOpen: boolean
   dispatch: Dispatch<BuilderAction>
-  handleSaveWorkflow: () => Promise<boolean>
+  handleSaveWorkflow: (options?: { descriptionOverride?: string }) => Promise<boolean>
   workflowName: string
   expandAllEvent: EventTarget
   baseHandleToggleVersionHistory: () => void
@@ -30,6 +30,10 @@ type UseBuilderVersionPanelParams = {
   executedVersionNumbers: Map<number, string>
   onDuplicateVersion: (version: WorkflowVersion) => void
   onVersionUpdated?: (version: number) => void
+  /** Pending description popover draft that is not yet Applied to the workflow draft. */
+  getPendingDescriptionDraft?: () => string | null
+  onCommitPendingDescriptionDraft?: (description: string) => void
+  onDiscardPendingDescriptionDraft?: () => void
 }
 
 export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
@@ -50,6 +54,9 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     executedVersionNumbers,
     onDuplicateVersion,
     onVersionUpdated,
+    getPendingDescriptionDraft,
+    onCommitPendingDescriptionDraft,
+    onDiscardPendingDescriptionDraft,
   } = params
   const { isDirty } = useWorkflowStore()
   const { showSuccess, showError } = useAlerts()
@@ -135,46 +142,27 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     [searchParams, setSearchParams]
   )
 
-  const [pendingViewVersion, setPendingViewVersion] = useState<number | null>(null)
-  const handleSelectVersion = useCallback(
-    (version: number) => {
-      if (isDirty && !isViewingVersion) {
-        setPendingViewVersion(version)
-      } else {
-        dispatch({ type: 'SET_VIEWING_VERSION', payload: version })
-        setVersionParam(version)
-      }
-    },
-    [isDirty, isViewingVersion, dispatch, setVersionParam]
-  )
-
   const canRestoreCurrentVersion = isViewingVersion && viewedVersionDate != null && viewingVersion !== null
   const openRestoreDialogForCurrentVersion = canRestoreCurrentVersion
     ? () => restoreDialog.open({ version: viewingVersion, dateTime: viewedVersionDate })
     : undefined
 
-  const handleSaveBeforeView = useCallback(async (): Promise<boolean> => {
-    const versionToView = pendingViewVersion
-    const saved = await handleSaveWorkflow()
-    setPendingViewVersion(null)
-    if (saved && versionToView !== null) {
-      dispatch({ type: 'SET_VIEWING_VERSION', payload: versionToView })
-      setVersionParam(versionToView)
-    }
-    return saved
-  }, [pendingViewVersion, handleSaveWorkflow, dispatch, setVersionParam])
-
-  const handleViewWithoutSaving = useCallback(() => {
-    if (pendingViewVersion !== null) {
-      dispatch({ type: 'SET_VIEWING_VERSION', payload: pendingViewVersion })
-      setVersionParam(pendingViewVersion)
-    }
-    setPendingViewVersion(null)
-  }, [pendingViewVersion, dispatch, setVersionParam])
-
-  const handleCancelSaveBeforeView = useCallback(() => {
-    setPendingViewVersion(null)
-  }, [])
+  const {
+    pendingViewVersion,
+    handleSelectVersion,
+    handleSaveBeforeView,
+    handleViewWithoutSaving,
+    handleCancelSaveBeforeView,
+  } = usePendingVersionViewDialog({
+    isDirty,
+    isViewingVersion,
+    dispatch,
+    setVersionParam,
+    handleSaveWorkflow,
+    getPendingDescriptionDraft,
+    onCommitPendingDescriptionDraft,
+    onDiscardPendingDescriptionDraft,
+  })
 
   return {
     isViewingVersion,
@@ -247,3 +235,83 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
 
 export type UseBuilderVersionPanelReturn = ReturnType<typeof useBuilderVersionPanel>
 export type VersionSidePanelState = UseBuilderVersionPanelReturn['versionSidePanel']
+
+function usePendingVersionViewDialog({
+  isDirty,
+  isViewingVersion,
+  dispatch,
+  setVersionParam,
+  handleSaveWorkflow,
+  getPendingDescriptionDraft,
+  onCommitPendingDescriptionDraft,
+  onDiscardPendingDescriptionDraft,
+}: {
+  isDirty: boolean
+  isViewingVersion: boolean
+  dispatch: Dispatch<BuilderAction>
+  setVersionParam: (version: number) => void
+  handleSaveWorkflow: (options?: { descriptionOverride?: string }) => Promise<boolean>
+  getPendingDescriptionDraft?: () => string | null
+  onCommitPendingDescriptionDraft?: (description: string) => void
+  onDiscardPendingDescriptionDraft?: () => void
+}) {
+  const [pendingViewVersion, setPendingViewVersion] = useState<number | null>(null)
+
+  const handleSelectVersion = useCallback(
+    (version: number) => {
+      const hasPendingDescription = (getPendingDescriptionDraft?.() ?? null) !== null
+      if ((isDirty || hasPendingDescription) && !isViewingVersion) {
+        setPendingViewVersion(version)
+      } else {
+        dispatch({ type: 'SET_VIEWING_VERSION', payload: version })
+        setVersionParam(version)
+      }
+    },
+    [isDirty, isViewingVersion, dispatch, setVersionParam, getPendingDescriptionDraft]
+  )
+
+  const handleSaveBeforeView = useCallback(async (): Promise<boolean> => {
+    const versionToView = pendingViewVersion
+    const pendingDescription = getPendingDescriptionDraft?.() ?? null
+    if (pendingDescription !== null) {
+      onCommitPendingDescriptionDraft?.(pendingDescription)
+    }
+    const saved = await handleSaveWorkflow(
+      pendingDescription !== null ? { descriptionOverride: pendingDescription } : undefined
+    )
+    setPendingViewVersion(null)
+    if (saved && versionToView !== null) {
+      dispatch({ type: 'SET_VIEWING_VERSION', payload: versionToView })
+      setVersionParam(versionToView)
+    }
+    return saved
+  }, [
+    pendingViewVersion,
+    handleSaveWorkflow,
+    dispatch,
+    setVersionParam,
+    getPendingDescriptionDraft,
+    onCommitPendingDescriptionDraft,
+  ])
+
+  const handleViewWithoutSaving = useCallback(() => {
+    onDiscardPendingDescriptionDraft?.()
+    if (pendingViewVersion !== null) {
+      dispatch({ type: 'SET_VIEWING_VERSION', payload: pendingViewVersion })
+      setVersionParam(pendingViewVersion)
+    }
+    setPendingViewVersion(null)
+  }, [pendingViewVersion, dispatch, setVersionParam, onDiscardPendingDescriptionDraft])
+
+  const handleCancelSaveBeforeView = useCallback(() => {
+    setPendingViewVersion(null)
+  }, [])
+
+  return {
+    pendingViewVersion,
+    handleSelectVersion,
+    handleSaveBeforeView,
+    handleViewWithoutSaving,
+    handleCancelSaveBeforeView,
+  }
+}

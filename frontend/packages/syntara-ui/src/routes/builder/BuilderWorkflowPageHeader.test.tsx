@@ -53,30 +53,28 @@ vi.mock('../../providers/alerts/AlertContext', () => ({
   }),
 }))
 
-const workflowDescriptionMockSave = vi.hoisted(() => ({ payload: 'New Desc' }))
+const editDetailsMockSave = vi.hoisted(() => ({
+  name: 'Updated Name',
+  description: 'New Desc',
+}))
 
-vi.mock('./WorkflowDescriptionControl', () => ({
-  WorkflowDescriptionControl: ({
-    canEdit,
-    onSaveDescription,
+vi.mock('./EditWorkflowDetailsPopover', () => ({
+  EditWorkflowDetailsPopover: ({
+    name,
+    description,
+    onApply,
   }: {
-    canEdit: boolean
-    onSaveDescription: (description: string) => void
+    name: string
+    description: string
+    onApply: (name: string, description: string) => void
   }) => (
-    <>
-      <button type="button" aria-label="View workflow description">
-        View workflow description
-      </button>
-      {canEdit ? (
-        <button
-          type="button"
-          onClick={() => onSaveDescription(workflowDescriptionMockSave.payload)}
-          aria-label="Save description mock"
-        >
-          Save description mock
-        </button>
-      ) : null}
-    </>
+    <button
+      type="button"
+      aria-label="Edit workflow details"
+      onClick={() => onApply(editDetailsMockSave.name, editDetailsMockSave.description)}
+    >
+      Edit workflow details ({name}/{description})
+    </button>
   ),
 }))
 
@@ -134,6 +132,7 @@ describe('BuilderWorkflowPageHeader', () => {
       canRun: true,
       canDelete: true,
       isLoading: false,
+      isCheckingProjectPermissions: false,
       tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
     },
     publishDialogControls,
@@ -193,7 +192,7 @@ describe('BuilderWorkflowPageHeader', () => {
     const nameInput = screen.getByRole('textbox', { name: 'Workflow name' })
     expect(nameInput).toBeVisible()
     expect(nameInput).toHaveValue('Deploy app')
-    expect(screen.getByRole('button', { name: 'View workflow description' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit workflow details' })).toBeInTheDocument()
   })
 
   it('still shows the workflow name when the title row includes project and status controls', () => {
@@ -375,7 +374,7 @@ describe('BuilderWorkflowPageHeader', () => {
     expect(screen.queryByRole('button', { name: 'Cancel run' })).not.toBeInTheDocument()
   })
 
-  it('dispatches description changes via description control callback', async () => {
+  it('dispatches details changes via edit-details popover callback', async () => {
     const user = userEvent.setup()
     const dispatch = vi.fn()
     const markDirty = vi.fn()
@@ -390,34 +389,38 @@ describe('BuilderWorkflowPageHeader', () => {
       />
     )
 
-    await user.click(screen.getByRole('button', { name: 'Save description mock' }))
+    await user.click(screen.getByRole('button', { name: 'Edit workflow details' }))
 
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_WORKFLOW_NAME', payload: 'Updated Name' })
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_WORKFLOW_DESCRIPTION', payload: 'New Desc' })
     expect(markDirty).toHaveBeenCalled()
   })
 
-  it('does not dispatch when saved description is unchanged', async () => {
+  it('does not dispatch when edit-details values are unchanged', async () => {
     const user = userEvent.setup()
     const dispatch = vi.fn()
     const markDirty = vi.fn()
-    workflowDescriptionMockSave.payload = 'Old Desc'
+    editDetailsMockSave.name = 'Old Name'
+    editDetailsMockSave.description = 'Old Desc'
 
     try {
       render(
         <BuilderWorkflowPageHeader
           {...baseProps}
+          workflowName="Old Name"
           workflowDescription="Old Desc"
           dispatch={dispatch}
           markDirty={markDirty}
         />
       )
 
-      await user.click(screen.getByRole('button', { name: 'Save description mock' }))
+      await user.click(screen.getByRole('button', { name: 'Edit workflow details' }))
 
-      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_WORKFLOW_DESCRIPTION' }))
+      expect(dispatch).not.toHaveBeenCalled()
       expect(markDirty).not.toHaveBeenCalled()
     } finally {
-      workflowDescriptionMockSave.payload = 'New Desc'
+      editDetailsMockSave.name = 'Updated Name'
+      editDetailsMockSave.description = 'New Desc'
     }
   })
 
@@ -658,11 +661,10 @@ describe('BuilderWorkflowPageHeader', () => {
       expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'SET_WORKFLOW_NAME' }))
     })
 
-    it('hides description save control when read-only', () => {
+    it('hides edit-details control when read-only', () => {
       render(<BuilderWorkflowPageHeader {...baseProps} builderPermissions={readOnlyPermissions} />)
 
-      expect(screen.getByRole('button', { name: 'View workflow description' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Save description mock' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Edit workflow details' })).not.toBeInTheDocument()
     })
 
     it('hides project selector', () => {
@@ -753,7 +755,7 @@ describe('BuilderWorkflowPageHeader', () => {
     expect(screen.queryByText('Unpublished changes')).not.toBeInTheDocument()
   })
 
-  it('hides description controls in version view', () => {
+  it('hides edit-details controls in version view', () => {
     render(
       <BuilderWorkflowPageHeader
         {...baseProps}
@@ -764,8 +766,7 @@ describe('BuilderWorkflowPageHeader', () => {
       />
     )
 
-    expect(screen.queryByRole('button', { name: 'View workflow description' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save description mock' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit workflow details' })).not.toBeInTheDocument()
   })
 
   it('shows workflow name as page title heading in version view', () => {

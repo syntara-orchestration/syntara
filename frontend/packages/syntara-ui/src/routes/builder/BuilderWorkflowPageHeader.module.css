@@ -31,36 +31,47 @@
 }
 
 .titleSlotQolToolbar {
-  /* Hug controls — never flex-shrink inside the left pill. */
+  /* Hug metadata; max-width 100% so long titles can shrink inside the pill. */
   width: max-content;
-  min-width: auto;
+  min-width: 0;
   max-width: 100%;
 }
 
 .titleSlotQolToolbar .workflowName {
-  flex: 0 0 auto;
-  min-width: auto;
-  max-width: none;
+  flex: 0 1 auto;
+  min-width: 12ch;
+  max-width: 100%;
   width: auto;
+  overflow: hidden;
 }
 
 .titleSlotQolToolbar .workflowNameInsetInput {
   width: auto;
   min-width: 12ch;
-  max-width: none;
+  max-width: 100%;
   /* Flush name text to the pill start inset (matches trailing chevron inset). */
   --pf-v6-c-form-control--PaddingInlineStart--base: 0;
   --pf-v6-c-form-control__input--PaddingInlineStart: 0;
 }
 
 .titleSlotQolToolbar .workflowNameInsetInput > :global(input) {
-  /* Size the field to its text so the left pill is not flex-compressed. */
+  /* Size to the typed name; ellipsize only when the pill is width-constrained. */
   field-sizing: content;
   width: auto;
   min-width: 12ch;
+  max-width: 100%;
   padding-inline-start: 0;
-  overflow: visible;
-  text-overflow: clip;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Inset name lives on the pill surface — no nested focus box, only a light fill. */
+.titleSlotQolToolbar .workflowNameInsetInput:focus,
+.titleSlotQolToolbar .workflowNameInsetInput:focus-within,
+.titleSlotQolToolbar .workflowNameInsetInput:focus-visible {
+  outline: none;
+  box-shadow: none;
+  --pf-v6-c-form-control--BackgroundColor: var(--pf-t--global--background--color--action--plain--hover);
 }
 
 .titleSlotProjectItem {
@@ -68,6 +79,14 @@
   min-width: auto;
   max-width: none;
   width: auto;
+}
+
+/* When the details pill is width-capped, let the project value shrink/ellipsis. */
+.titleSlotQolToolbar .titleSlotProjectItem {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .titleSlotInsetDivider {
@@ -147,13 +166,53 @@
 }
 
 .projectExternalLabel {
-  display: inline-flex;
-  align-items: center;
+  display: inline;
   white-space: nowrap;
   color: var(--pf-t--global--text--color--subtle);
   font-size: var(--pf-t--global--font--size--body--default);
-  line-height: var(--pf-t--global--font--line-height--body);
+  line-height: 1;
   font-weight: var(--pf-t--global--font--weight--body--default);
+  margin-block: 0;
+  padding-block: 0;
+}
+
+.projectSavedPlainText {
+  display: inline;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: var(--pf-t--global--font--size--body--default);
+  line-height: 1;
+  margin-block: 0;
+  padding-block: 0;
+}
+
+.projectSavedPlainValue {
+  /* Hug the project name — do not use PF Truncate (its 6ch min-width leaves a trailing gap). */
+  display: inline;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pf-t--global--text--color--regular);
+  font-weight: var(--pf-t--global--font--weight--body--default);
+}
+
+.titleSlotQolToolbar .projectSavedPlainValue {
+  display: inline-block;
+  vertical-align: bottom;
+}
+
+/* PF Content defaults to block + vertical margin — keep the toolbar label flush. */
+.projectSelectorWithExternalLabel :global(.pf-v6-c-content),
+.titleSlotProjectItem :global(.pf-v6-c-content) {
+  display: inline;
+  margin-block: 0;
+  margin-inline: 0;
+  padding-block: 0;
+  line-height: 1;
+  max-width: none;
 }
 
 .projectSelectorWithExternalLabel {

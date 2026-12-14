@@ -1122,6 +1122,8 @@ flowchart TB
 - `BuilderFlow.tsx` handles workflow → graph conversion and legacy detection.
 - Routes: `/workflow-builder/new` (new), `/workflow-builder/:workflowId` (edit), and `/workflow-builder/:workflowId/steps/:stepId` (edit with step panel open via URL).
 
+When the `workflow_builder_qol` client feature flag is enabled, `BuilderContent` still owns save/run/permissions state, but the page shell is composed through `BuilderContentSynPage` → `BuilderContentSynPageColumns` → `BuilderContentCanvasStack`. That path hides the Compass page header during normal editing (a screen-reader `h1` remains), overlays `BuilderQolFloatingToolbar` on the canvas, and restores the Compass header for version view and live-run modes. With the flag off, the classic `BuilderWorkflowPageHeader` + canvas stack layout is unchanged. See [`docs/features/feature-flags.md`](./features/feature-flags.md) for enabling the flag locally.
+
 ---
 
 ## Where to Look for Common Changes

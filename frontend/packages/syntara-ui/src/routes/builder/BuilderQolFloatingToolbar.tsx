@@ -25,6 +25,26 @@ function readFlexGapPx(node: HTMLElement): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+/** Temporary max-content measure so shrinkable pills still stack on true content width. */
+function measureMaxContentWidth(el: HTMLElement): number {
+  const previous = {
+    width: el.style.width,
+    minWidth: el.style.minWidth,
+    maxWidth: el.style.maxWidth,
+    flex: el.style.flex,
+  }
+  el.style.width = 'max-content'
+  el.style.minWidth = 'max-content'
+  el.style.maxWidth = 'none'
+  el.style.flex = '0 0 auto'
+  const measured = el.offsetWidth
+  el.style.width = previous.width
+  el.style.minWidth = previous.minWidth
+  el.style.maxWidth = previous.maxWidth
+  el.style.flex = previous.flex
+  return measured
+}
+
 export function BuilderQolFloatingToolbar({
   onPublishClick,
   isCoveredByStepEditor = false,
@@ -46,6 +66,8 @@ export function BuilderQolFloatingToolbar({
     isViewingVersion,
     viewedVersionDate,
     viewedVersionStatus,
+    onPendingDescriptionChange,
+    pendingDescriptionResetKey,
   } = headerProps
 
   const toolbarRef = useRef<HTMLDivElement>(null)
@@ -70,8 +92,8 @@ export function BuilderQolFloatingToolbar({
       }
 
       const gap = readFlexGapPx(node)
-      // max-content pills: offsetWidth is the true side-by-side requirement.
-      const needed = left.offsetWidth + right.offsetWidth + gap
+      // Left can shrink in CSS; measure natural widths so long titles still trigger stack.
+      const needed = measureMaxContentWidth(left) + measureMaxContentWidth(right) + gap
       const toolbarRect = node.getBoundingClientRect()
       const rightRect = right.getBoundingClientRect()
       // Catch clipping by the canvas host even if width math rounds oddly.
@@ -127,6 +149,8 @@ export function BuilderQolFloatingToolbar({
       markDirty={markDirty}
       keepControlsOnOneRow
       builderDocLink={builderDocLink}
+      onPendingDescriptionChange={onPendingDescriptionChange}
+      pendingDescriptionResetKey={pendingDescriptionResetKey}
     />
   )
 
@@ -135,8 +159,6 @@ export function BuilderQolFloatingToolbar({
       ref={toolbarRef}
       className={isStacked ? `${styles.toolbarRow} ${styles.toolbarRowStacked}` : styles.toolbarRow}
       data-testid="builder-qol-floating-toolbar"
-      role="toolbar"
-      aria-label="Workflow builder"
       aria-hidden={isCoveredByStepEditor || undefined}
       inert={isCoveredByStepEditor || undefined}
     >
@@ -148,6 +170,8 @@ export function BuilderQolFloatingToolbar({
         className={`${styles.toolbarGroup} ${styles.toolbarGroupLeft}`}
         hasNoPadding
         data-testid="builder-qol-toolbar-left-pill"
+        role="group"
+        aria-label="Workflow details"
       >
         <div className={`${styles.toolbarGroupBody} ${styles.toolbarGroupBodyLeft}`}>{leftPanel}</div>
       </SynPanel>
@@ -159,6 +183,8 @@ export function BuilderQolFloatingToolbar({
         className={`${styles.toolbarGroup} ${styles.toolbarGroupRight}`}
         hasNoPadding
         data-testid="builder-qol-toolbar-right-pill"
+        role="group"
+        aria-label="Workflow actions"
       >
         <Flex
           className={`${styles.toolbarGroupBody} ${styles.toolbarGroupBodyRight}`}

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import { permissionTooltip } from '../../hooks/permissionUtils'
 import { useCanI } from '../../hooks/useCanI'
@@ -9,6 +9,11 @@ export type BuilderPermissions = {
   canRun: boolean
   canDelete: boolean
   isLoading: boolean
+  /**
+   * True while can_i refetches for a new project scope after grants were already
+   * resolved once. Editor stays editable on prior grants; Save should wait.
+   */
+  isCheckingProjectPermissions: boolean
   tooltips: {
     edit: string
     save: string
@@ -18,6 +23,13 @@ export type BuilderPermissions = {
     delete: string
     create: string
   }
+}
+
+type ResolvedCanI = {
+  canCreate: boolean
+  canUpdate: boolean
+  canDelete: boolean
+  canRun: boolean
 }
 
 /**
@@ -33,6 +45,10 @@ export type BuilderPermissions = {
  * For new workflows without a selected project yet, create uses
  * `checkAnyProject` so project-user/project-admin are not stuck read-only
  * before picking a project. Update/delete/run stay project-scoped only.
+ *
+ * After the first successful resolve, keep showing those grants while can_i
+ * refetches for a new project scope — otherwise picking a project on a new
+ * workflow flashes the whole builder back to read-only (safe-false) mid-edit.
  */
 export function useBuilderPermissions(
   isNew: boolean,
@@ -47,9 +63,27 @@ export function useBuilderPermissions(
   const { allowed: canDelete, isChecking: c3 } = useCanI('delete', 'workflow', scopedOptions)
   const { allowed: canRun, isChecking: c4 } = useCanI('run', 'execution', scopedOptions)
 
+  const isChecking = c1 || c2 || c3 || c4
+  const [lastResolved, setLastResolved] = useState<ResolvedCanI | null>(null)
+  if (!isChecking) {
+    const next = { canCreate, canUpdate, canDelete, canRun }
+    if (
+      lastResolved?.canCreate !== next.canCreate ||
+      lastResolved?.canUpdate !== next.canUpdate ||
+      lastResolved?.canDelete !== next.canDelete ||
+      lastResolved?.canRun !== next.canRun
+    ) {
+      setLastResolved(next)
+    }
+  }
+
+  const effective = isChecking && lastResolved ? lastResolved : { canCreate, canUpdate, canDelete, canRun }
+  // Initial load still reports loading; project-scope refetches do not.
+  const isLoading = isChecking && lastResolved === null
+  const isCheckingProjectPermissions = isChecking && lastResolved !== null
+
   return useMemo(() => {
-    const isLoading = c1 || c2 || c3 || c4
-    const rbacCanEdit = isNew ? canCreate : canUpdate
+    const rbacCanEdit = isNew ? effective.canCreate : effective.canUpdate
     const canEdit = isBuiltin ? false : rbacCanEdit
     const editTooltip = isNew
       ? permissionTooltip('create a workflow', 'workflow:create')
@@ -60,10 +94,11 @@ export function useBuilderPermissions(
 
     return {
       canEdit,
-      canCreate: isBuiltin ? false : canCreate,
-      canRun,
-      canDelete: isBuiltin ? false : canDelete,
+      canCreate: isBuiltin ? false : effective.canCreate,
+      canRun: effective.canRun,
+      canDelete: isBuiltin ? false : effective.canDelete,
       isLoading,
+      isCheckingProjectPermissions,
       tooltips: {
         edit: editTooltip,
         save: saveTooltip,
@@ -74,5 +109,14 @@ export function useBuilderPermissions(
         create: permissionTooltip('duplicate this workflow', 'workflow:create'),
       },
     }
-  }, [isNew, isBuiltin, canCreate, canUpdate, canDelete, canRun, c1, c2, c3, c4])
+  }, [
+    isNew,
+    isBuiltin,
+    effective.canCreate,
+    effective.canUpdate,
+    effective.canDelete,
+    effective.canRun,
+    isLoading,
+    isCheckingProjectPermissions,
+  ])
 }

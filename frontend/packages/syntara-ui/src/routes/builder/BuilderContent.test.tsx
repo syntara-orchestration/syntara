@@ -62,6 +62,7 @@ vi.mock('../../app/useUnsavedChanges', () => ({
   useUnsavedChanges: () => ({
     registerSaveHandler: vi.fn(),
     unregisterSaveHandler: vi.fn(),
+    registerDirtyCheck: vi.fn(() => () => {}),
     requestNavigation: mockRequestNavigation,
   }),
 }))
@@ -82,6 +83,7 @@ const mockBuilderPermissions = vi.hoisted(() => ({
   canRun: true,
   canDelete: true,
   isLoading: false,
+  isCheckingProjectPermissions: false,
   tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
 }))
 
@@ -362,7 +364,7 @@ describe('BuilderContent', () => {
         workflowId: 'workflow-1',
       })
 
-      expect(screen.queryByRole('toolbar', { name: 'Workflow builder' })).not.toBeInTheDocument()
+      expect(screen.queryByTestId('builder-qol-floating-toolbar')).not.toBeInTheDocument()
     })
 
     it('does not render the floating toolbar when the flag has an invalid value', async () => {
@@ -372,7 +374,7 @@ describe('BuilderContent', () => {
         workflowId: 'workflow-1',
       })
 
-      expect(screen.queryByRole('toolbar', { name: 'Workflow builder' })).not.toBeInTheDocument()
+      expect(screen.queryByTestId('builder-qol-floating-toolbar')).not.toBeInTheDocument()
     })
 
     it('renders the floating toolbar when the flag is enabled', async () => {
@@ -382,7 +384,9 @@ describe('BuilderContent', () => {
         workflowId: 'workflow-1',
       })
 
-      expect(screen.getByRole('toolbar', { name: 'Workflow builder' })).toBeInTheDocument()
+      expect(screen.getByTestId('builder-qol-floating-toolbar')).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'Workflow details' })).toBeInTheDocument()
+      expect(screen.getByRole('group', { name: 'Workflow actions' })).toBeInTheDocument()
     })
 
     it('has no accessibility violations for the QoL composed layout', async () => {
@@ -390,6 +394,14 @@ describe('BuilderContent', () => {
         workflow: mockWorkflow,
         isNew: false,
         workflowId: 'workflow-1',
+      })
+
+      await waitFor(() => {
+        expect(screen.getByTestId('builder-qol-floating-toolbar')).toBeInTheDocument()
+      })
+      // Floating toolbar ResizeObserver + permission queries settle after first paint.
+      await waitFor(() => {
+        expect(screen.getByRole('group', { name: 'Workflow actions' })).toBeInTheDocument()
       })
 
       expect(await axe(container)).toHaveNoViolations()
@@ -713,7 +725,12 @@ describe('BuilderContent', () => {
 
     it('applies workflow description from header description control', { timeout: 15_000 }, async () => {
       const user = userEvent.setup()
-      await renderBuilder({ workflow: mockWorkflow, isNew: false, workflowId: 'workflow-1' })
+      // QoL header mounts WorkflowDescriptionControl; classic uses Edit workflow details instead.
+      await renderBuilderWithStoredFeatureFlag('true', {
+        workflow: mockWorkflow,
+        isNew: false,
+        workflowId: 'workflow-1',
+      })
       await waitFor(() => {
         expect(screen.getByPlaceholderText('Workflow name')).toHaveValue('Test Workflow')
       })

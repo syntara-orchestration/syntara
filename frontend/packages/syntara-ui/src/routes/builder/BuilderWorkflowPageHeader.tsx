@@ -265,6 +265,8 @@ export type BuilderWorkflowPageHeaderProps = Readonly<{
   showCompassPageHeader?: boolean
   /** Shared publish dialog state (QoL floating toolbar + document title chrome). */
   publishDialogControls: BuilderPublishDialogControls
+  onPendingDescriptionChange?: (pendingDescription: string | null) => void
+  pendingDescriptionResetKey?: number
 }>
 
 /**
@@ -296,6 +298,7 @@ export function BuilderWorkflowPageHeader({
   isBuiltin,
   builderPermissions,
   ProjectSelector,
+  projectDisplayName,
   dispatch,
   markDirty,
   handleToggleHistory,
@@ -314,6 +317,8 @@ export function BuilderWorkflowPageHeader({
   isStepEditorOpen,
   showCompassPageHeader = true,
   publishDialogControls,
+  onPendingDescriptionChange,
+  pendingDescriptionResetKey,
 }: BuilderWorkflowPageHeaderProps) {
   const builderDocLink = useDocLink('builder')
   const { openPublishDialog, publishWorkflowDialog } = publishDialogControls
@@ -399,9 +404,12 @@ export function BuilderWorkflowPageHeader({
             isBuiltin={isBuiltin}
             builderPermissions={builderPermissions}
             ProjectSelector={ProjectSelector}
+            projectDisplayName={projectDisplayName}
             dispatch={dispatch}
             markDirty={markDirty}
             builderDocLink={builderDocLink}
+            onPendingDescriptionChange={onPendingDescriptionChange}
+            pendingDescriptionResetKey={pendingDescriptionResetKey}
           />
         }
         toolbar={toolbar}

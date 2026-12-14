@@ -440,11 +440,34 @@ describe('useBuilderVersionPanel', () => {
     expect(dispatch).not.toHaveBeenCalledWith({ type: 'SET_VIEWING_VERSION', payload: 5 })
   })
 
+  it('onSelectVersion opens save-before-view dialog when a description draft is pending', () => {
+    mockIsDirty = false
+    const dispatch = vi.fn()
+    const { result } = renderHook(() =>
+      useBuilderVersionPanel(
+        createParams({
+          dispatch,
+          getPendingDescriptionDraft: () => 'Pending description',
+        })
+      )
+    )
+
+    act(() => {
+      result.current.versionSidePanel.onSelectVersion(5)
+    })
+
+    expect(result.current.versionSidePanel.saveBeforeViewDialog.isOpen).toBe(true)
+    expect(dispatch).not.toHaveBeenCalledWith({ type: 'SET_VIEWING_VERSION', payload: 5 })
+  })
+
   it('saveBeforeViewDialog.onViewWithoutSaving sets version without saving', () => {
     mockIsDirty = true
     const dispatch = vi.fn()
     const setSearchParams = vi.fn()
-    const { result } = renderHook(() => useBuilderVersionPanel(createParams({ dispatch, setSearchParams })))
+    const onDiscardPendingDescriptionDraft = vi.fn()
+    const { result } = renderHook(() =>
+      useBuilderVersionPanel(createParams({ dispatch, setSearchParams, onDiscardPendingDescriptionDraft }))
+    )
 
     act(() => {
       result.current.versionSidePanel.onSelectVersion(5)
@@ -454,6 +477,7 @@ describe('useBuilderVersionPanel', () => {
       result.current.versionSidePanel.saveBeforeViewDialog.onViewWithoutSaving()
     })
 
+    expect(onDiscardPendingDescriptionDraft).toHaveBeenCalled()
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_VIEWING_VERSION', payload: 5 })
     expect(result.current.versionSidePanel.saveBeforeViewDialog.isOpen).toBe(false)
   })
@@ -495,6 +519,35 @@ describe('useBuilderVersionPanel', () => {
     expect(handleSaveWorkflow).toHaveBeenCalled()
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET_VIEWING_VERSION', payload: 5 })
     expect(result.current.versionSidePanel.saveBeforeViewDialog.isOpen).toBe(false)
+  })
+
+  it('saveBeforeViewDialog.onSave commits a pending description draft before saving', async () => {
+    mockIsDirty = false
+    const dispatch = vi.fn()
+    const handleSaveWorkflow = vi.fn().mockResolvedValue(true)
+    const onCommitPendingDescriptionDraft = vi.fn()
+    const { result } = renderHook(() =>
+      useBuilderVersionPanel(
+        createParams({
+          dispatch,
+          handleSaveWorkflow,
+          getPendingDescriptionDraft: () => 'Pending description',
+          onCommitPendingDescriptionDraft,
+        })
+      )
+    )
+
+    act(() => {
+      result.current.versionSidePanel.onSelectVersion(5)
+    })
+
+    await act(async () => {
+      await result.current.versionSidePanel.saveBeforeViewDialog.onSave()
+    })
+
+    expect(onCommitPendingDescriptionDraft).toHaveBeenCalledWith('Pending description')
+    expect(handleSaveWorkflow).toHaveBeenCalledWith({ descriptionOverride: 'Pending description' })
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SET_VIEWING_VERSION', payload: 5 })
   })
 
   it('handleViewRunHistory exits version view when isViewingVersion is true', () => {
