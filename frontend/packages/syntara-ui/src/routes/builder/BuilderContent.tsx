@@ -80,6 +80,16 @@ export function BuilderContent(props: BuilderContentProps) {
   const { showAlert, showSuccess, showWarning, showError } = useAlerts()
   const [saveAttemptedWithoutProject, setSaveAttemptedWithoutProject] = useState(false)
   const [pendingDuplicateNavigation, setPendingDuplicateNavigation] = useState<string | null>(null)
+  const pendingDescriptionDraftRef = useRef<string | null>(null)
+  const [pendingDescriptionResetKey, setPendingDescriptionResetKey] = useState(0)
+  const handlePendingDescriptionChange = useCallback((pendingDescription: string | null) => {
+    pendingDescriptionDraftRef.current = pendingDescription
+  }, [])
+  const getPendingDescriptionDraft = useCallback(() => pendingDescriptionDraftRef.current, [])
+  const discardPendingDescriptionDraft = useCallback(() => {
+    pendingDescriptionDraftRef.current = null
+    setPendingDescriptionResetKey((key) => key + 1)
+  }, [])
   const { selectedProject, stableProjectId, selectedProjectDisplayName, ProjectSelector } = useProjectSelector({
     requireProject: isNew,
     initialProjectId: isNew ? undefined : (workflow?.project_id ?? undefined),
@@ -87,7 +97,7 @@ export function BuilderContent(props: BuilderContentProps) {
     onProjectSelect: () => setSaveAttemptedWithoutProject(false),
     isDisabled: !isNew,
     // QoL toolbar renders "Project:" as an external label beside the typeahead (new workflows).
-    hideTogglePrefixLabel: isWorkflowBuilderQolEnabled,
+    hideTogglePrefixLabel: isWorkflowBuilderQolEnabled && isNew,
     clearSelectionOnMount: isNew,
   })
 
@@ -104,7 +114,7 @@ export function BuilderContent(props: BuilderContentProps) {
     markDirty,
     duplicateActivity,
   } = useWorkflowStore()
-  const { registerSaveHandler, unregisterSaveHandler, requestNavigation } = useUnsavedChanges()
+  const { registerSaveHandler, unregisterSaveHandler, registerDirtyCheck, requestNavigation } = useUnsavedChanges()
   const handleExecutionNavigate = useCallback(
     (id: string) => requestNavigation(`/executions/${id}?history=open`),
     [requestNavigation]
@@ -124,6 +134,14 @@ export function BuilderContent(props: BuilderContentProps) {
     defaultSort: { field: 'created_at', direction: 'desc' as const },
   })
   const [state, dispatch] = useReducer(builderReducer, getInitialBuilderState())
+  const commitPendingDescriptionDraft = useCallback(
+    (description: string) => {
+      dispatch({ type: 'SET_WORKFLOW_DESCRIPTION', payload: description })
+      markDirty()
+      pendingDescriptionDraftRef.current = null
+    },
+    [markDirty]
+  )
   const autoSubmitRef = useStepEditorAutoSubmitRef()
   const {
     confirmDialogOpen,
@@ -295,6 +313,17 @@ export function BuilderContent(props: BuilderContentProps) {
     autoSubmitRef,
     dispatch,
   })
+  const saveWithPendingDescription = useCallback(
+    (options?: { expectedVersionOverride?: number; descriptionOverride?: string }): Promise<boolean> => {
+      const pendingDescription = pendingDescriptionDraftRef.current
+      if (pendingDescription !== null && options?.descriptionOverride === undefined) {
+        commitPendingDescriptionDraft(pendingDescription)
+        return guardedSaveWorkflow({ ...options, descriptionOverride: pendingDescription })
+      }
+      return guardedSaveWorkflow(options)
+    },
+    [guardedSaveWorkflow, commitPendingDescriptionDraft]
+  )
 
   const { publish: onPublish, isPublishing } = usePublishWorkflow({
     workflowId,
@@ -372,7 +401,7 @@ export function BuilderContent(props: BuilderContentProps) {
     showSuccess,
     showError,
     setLocation,
-    handleSaveWorkflow: guardedSaveWorkflow,
+    handleSaveWorkflow: saveWithPendingDescription,
     currentWorkflow,
     loadedVersion,
     loadedVersionName: workflow?.version?.name ?? null,
@@ -380,10 +409,19 @@ export function BuilderContent(props: BuilderContentProps) {
     onRunConflict: handleConflict('run'),
   })
   useEffect(() => {
-    registerSaveHandler(handleSaveWorkflow)
-    setActions({ handleSaveWorkflow, onPublish, handleRunWorkflow })
+    registerSaveHandler(saveWithPendingDescription)
+    setActions({ handleSaveWorkflow: saveWithPendingDescription, onPublish, handleRunWorkflow })
     return () => unregisterSaveHandler()
-  }, [handleSaveWorkflow, onPublish, handleRunWorkflow, registerSaveHandler, unregisterSaveHandler, setActions])
+  }, [saveWithPendingDescription, onPublish, handleRunWorkflow, registerSaveHandler, unregisterSaveHandler, setActions])
+
+  // Pending description popover drafts are not Applied yet, so they are absent from store
+  // isDirty — still block leave/sidebar navigation until save, discard, or cancel.
+  useEffect(() => {
+    return registerDirtyCheck({
+      check: () => pendingDescriptionDraftRef.current !== null,
+      exitWithoutSaving: discardPendingDescriptionDraft,
+    })
+  }, [registerDirtyCheck, discardPendingDescriptionDraft])
 
   const executionsByVersion = useMemo(() => {
     const map = new Map<number, string>()
@@ -522,7 +560,7 @@ export function BuilderContent(props: BuilderContentProps) {
 
   const handleSaveBeforeDuplicateNavigation = useCallback(async (): Promise<boolean> => {
     const destinationPath = pendingDuplicateNavigation
-    const saved = await guardedSaveWorkflow()
+    const saved = await saveWithPendingDescription()
     if (saved) {
       setPendingDuplicateNavigation(null)
       if (destinationPath) {
@@ -530,7 +568,7 @@ export function BuilderContent(props: BuilderContentProps) {
       }
     }
     return saved
-  }, [pendingDuplicateNavigation, guardedSaveWorkflow, setLocation])
+  }, [pendingDuplicateNavigation, saveWithPendingDescription, setLocation])
 
   const handleNavigateWithoutSaving = useCallback(() => {
     if (pendingDuplicateNavigation) {
@@ -561,6 +599,9 @@ export function BuilderContent(props: BuilderContentProps) {
     executedVersionNumbers: executionsByVersion,
     onDuplicateVersion: (v: WorkflowVersion) => detachPromise(handleDuplicateVersion(v)),
     onVersionUpdated,
+    getPendingDescriptionDraft,
+    onCommitPendingDescriptionDraft: commitPendingDescriptionDraft,
+    onDiscardPendingDescriptionDraft: discardPendingDescriptionDraft,
   })
 
   const {
@@ -660,11 +701,13 @@ export function BuilderContent(props: BuilderContentProps) {
     handleToggleHistory,
     handleToggleVersionHistory: versionPanel.handleToggleVersionHistory,
     handleToggleDetails,
-    handleSaveWorkflow: guardedSaveWorkflow,
+    handleSaveWorkflow: saveWithPendingDescription,
     onPublish,
     onUnpublish,
     onDuplicate: handleDuplicateWorkflow,
     onPendingImport: setPendingImport,
+    onPendingDescriptionChange: handlePendingDescriptionChange,
+    pendingDescriptionResetKey,
     isLiveRunActive,
     executionId: mostRecentExecutionId,
     executionStatus: mostRecentExecution?.status,

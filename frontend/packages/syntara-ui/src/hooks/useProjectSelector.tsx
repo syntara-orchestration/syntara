@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { accessClient } from '../routes/access/accessClient'
 import type { ProjectRead } from '../routes/access/types'
 import { useProjectStore } from '../stores/useProjectStore'
 
@@ -184,8 +185,11 @@ function useProjectSelectorSyncEffects({
   }, [clearSelectionOnMount, setSelectedProjectId])
 
   useEffect(() => {
-    if (initialProjectId) setSelectedProjectId(initialProjectId)
-  }, [initialProjectId, setSelectedProjectId])
+    if (!initialProjectId) return
+    // Already seeded: keep the persisted display name for this id.
+    if (selectedProjectId === initialProjectId) return
+    setSelectedProjectId(initialProjectId, null)
+  }, [initialProjectId, selectedProjectId, setSelectedProjectId])
 
   useEffect(() => {
     if (
@@ -206,6 +210,34 @@ function useProjectSelectorSyncEffects({
   }, [selectedProject, syncName])
 }
 /* eslint-enable reactYouMightNotNeedAnEffect/no-event-handler, reactYouMightNotNeedAnEffect/no-pass-data-to-parent */
+
+/**
+ * Resolve a project display name by id when it is missing from the current paginated list.
+ * Returns the fetched name for render-time display — does not write into the store (avoids
+ * effect-driven parent updates). Seed `initialProjectId` via the existing sync effect above.
+ */
+function useProjectNameByIdLookup({
+  projectId,
+  selectedProjectName,
+  selectedProjectId,
+  storedProjectName,
+}: {
+  projectId: string | null
+  selectedProjectName: string | undefined
+  selectedProjectId: string | null
+  storedProjectName: string | null
+}): string | undefined {
+  const needsLookup = !!projectId && !selectedProjectName && !(selectedProjectId === projectId && storedProjectName)
+
+  const projectByIdQuery = accessClient.useQuery(
+    'get',
+    '/projects/{project_id}',
+    { params: { path: { project_id: projectId ?? '' } } },
+    { enabled: needsLookup, retry: false }
+  )
+
+  return projectByIdQuery.data?.name
+}
 
 export function useProjectSelector(options?: UseProjectSelectorOptions): UseProjectSelectorResult {
   const {
@@ -266,7 +298,14 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     syncName,
   })
 
-  const name = resolveDisplayName(selectedProject?.name, selectedProjectId, storedProjectName)
+  const lookedUpProjectName = useProjectNameByIdLookup({
+    projectId: initialProjectId ?? null,
+    selectedProjectName: selectedProject?.name,
+    selectedProjectId,
+    storedProjectName,
+  })
+
+  const name = resolveDisplayName(selectedProject?.name ?? lookedUpProjectName, selectedProjectId, storedProjectName)
   const toggleLabel = resolveToggleLabel(name, requireProject)
   const isFilterFetching = !!debouncedFilter && projectsQuery.isFetching
   const noResults = projects.length === 0 && !!debouncedFilter && !projectsQuery.isPending

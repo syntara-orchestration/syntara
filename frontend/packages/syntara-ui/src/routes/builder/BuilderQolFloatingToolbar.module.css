@@ -25,24 +25,38 @@
 
 .toolbarGroup {
   pointer-events: auto;
-  /*
-   * max-content (not fit-content): fit-content can shrink under flex pressure, which
-   * hides overflow from the stack check and clips the right pill. Stack instead.
-   */
-  flex: 0 0 auto;
-  width: max-content;
-  max-width: none;
   display: flex;
   flex-direction: column;
 }
 
-.toolbarGroupLeft,
+/*
+ * Details pill hugs content; shrink under pressure (min-width: 0) so long names
+ * ellipsize instead of stretching an empty bar across spare canvas width.
+ */
+.toolbarGroupLeft {
+  flex: 0 1 auto;
+  width: max-content;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* Actions pill keeps its natural width; never grow past the canvas. */
 .toolbarGroupRight {
   flex: 0 0 auto;
   width: max-content;
-  max-width: none;
-  min-width: max-content;
+  min-width: 0;
+  max-width: 100%;
   overflow: visible;
+}
+
+.toolbarRowStacked .toolbarGroupLeft,
+.toolbarRowStacked .toolbarGroupRight {
+  max-width: 100%;
+}
+
+.toolbarRowStacked .toolbarGroupRight {
+  margin-inline-start: auto;
 }
 
 /* Fill stretched pill height so left and right SynPanels match visually. */
@@ -76,12 +90,12 @@
 .toolbarGroupBodyLeft {
   /*
    * Same inline inset on both sides so the gap before the workflow name matches
-   * the gap after the project chevron.
+   * the gap after the project chevron. Hug content; max-width lets long names shrink.
    */
   width: max-content;
-  max-width: none;
-  min-width: max-content;
-  overflow: visible;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding-inline-start: var(--pf-t--global--spacer--md);
   padding-inline-end: var(--pf-t--global--spacer--md);
 }

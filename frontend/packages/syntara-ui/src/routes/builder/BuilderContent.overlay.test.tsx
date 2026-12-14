@@ -50,6 +50,7 @@ vi.mock('../../app/useUnsavedChanges', () => ({
   useUnsavedChanges: () => ({
     registerSaveHandler: vi.fn(),
     unregisterSaveHandler: vi.fn(),
+    registerDirtyCheck: vi.fn(() => () => {}),
   }),
 }))
 
@@ -60,6 +61,7 @@ vi.mock('./useBuilderPermissions', () => ({
     canRun: true,
     canDelete: true,
     isLoading: false,
+    isCheckingProjectPermissions: false,
     tooltips: { edit: '', save: '', publish: '', unpublish: '', run: '', delete: '', create: '' },
   }),
 }))

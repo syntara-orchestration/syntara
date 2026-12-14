@@ -90,7 +90,12 @@ export function BuilderContentSynPage(props: BuilderContentSynPageProps) {
         </SynPageBody>
       </SynReactFlowViewportGuard>
 
-      <BuilderDialogs {...dialogProps} conflictDialogProps={conflictDialogProps} />
+      <BuilderDialogs
+        {...dialogProps}
+        canRun={builderPermissions.canRun}
+        runTooltip={builderPermissions.tooltips.run}
+        conflictDialogProps={conflictDialogProps}
+      />
       <UnsavedStepEditorDialog
         isOpen={unsavedStepEditorDialogOpen}
         onClose={() => dispatch({ type: 'SET_UNSAVED_STEP_EDITOR_DIALOG', payload: false })}
@@ -111,11 +116,17 @@ export function BuilderContentSynPage(props: BuilderContentSynPageProps) {
     return builderPage
   }
 
+  // Compass SynPageHeader (visible h1) returns for version view and live run; only add a
+  // screen-reader h1 when that header is hidden so the page keeps a single page-level heading.
+  const compassHeaderHidden = !builderPageHeaderProps.isViewingVersion && !builderPageHeaderProps.isLiveRunActive
+
   return (
     <div className={styles.qolBuilderShell} data-workflow-builder-qol>
-      <Title headingLevel="h1" className="pf-v6-u-screen-reader">
-        {workflowName}
-      </Title>
+      {compassHeaderHidden ? (
+        <Title headingLevel="h1" className="pf-v6-u-screen-reader">
+          {workflowName}
+        </Title>
+      ) : null}
       {builderPage}
     </div>
   )

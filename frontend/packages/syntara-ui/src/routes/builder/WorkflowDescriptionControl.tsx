@@ -45,6 +45,13 @@ export type WorkflowDescriptionControlProps = Readonly<{
   controlSize?: ButtonProps['size']
   builderDocLink?: string
   onSaveDescription: (description: string) => void
+  /**
+   * Reports an un-Applied popover draft so version-switch / save can treat it as
+   * unsaved work. `null` means there is no pending draft.
+   */
+  onPendingDescriptionChange?: (pendingDescription: string | null) => void
+  /** Increment to force-discard any in-progress draft (e.g. view version without saving). */
+  pendingDescriptionResetKey?: number
 }>
 
 function clampEditPopoverWidth(widthPx: number): number {
@@ -125,6 +132,7 @@ function DescriptionEditBody({
   onEscape,
   onApply,
   onCancel,
+  onDraftChange,
 }: Readonly<{
   control: Control<WorkflowDescriptionFormData>
   descriptionFieldId: string
@@ -134,6 +142,7 @@ function DescriptionEditBody({
   onEscape: () => void
   onApply: () => void
   onCancel: () => void
+  onDraftChange: (value: string) => void
 }>) {
   return (
     <Stack hasGutter className={styles.editBody}>
@@ -156,6 +165,10 @@ function DescriptionEditBody({
                 maxLength={WORKFLOW_DESCRIPTION_MAX_LENGTH}
                 aria-label="Description"
                 validated={descriptionError ? 'error' : 'default'}
+                onChange={(_event, value) => {
+                  field.onChange(value)
+                  onDraftChange(value)
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') {
                     event.preventDefault()
@@ -201,6 +214,8 @@ export function WorkflowDescriptionControl({
   controlSize,
   builderDocLink,
   onSaveDescription,
+  onPendingDescriptionChange,
+  pendingDescriptionResetKey = 0,
 }: WorkflowDescriptionControlProps) {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false)
   const [mode, setMode] = useState<PopoverMode>('view')
@@ -223,9 +238,26 @@ export function WorkflowDescriptionControl({
   }, [formState.isDirty])
 
   useEffect(() => {
-    if (formState.isDirty) return
-    reset({ description })
-  }, [description, formState.isDirty, reset])
+    if (pendingDescriptionResetKey === 0) return
+    // Defer local UI reset so we don't call setState synchronously inside the effect body.
+    const timeoutId = window.setTimeout(() => {
+      reset({ description })
+      setMode('view')
+      setIsPopoverOpen(false)
+      onPendingDescriptionChange?.(null)
+    }, 0)
+    return () => clearTimeout(timeoutId)
+  }, [pendingDescriptionResetKey, description, reset, onPendingDescriptionChange])
+
+  const reportDraftChange = (nextDescription: string) => {
+    onPendingDescriptionChange?.(nextDescription === description ? null : nextDescription)
+  }
+
+  useEffect(() => {
+    // Toolbar save updates `description` while the popover may still be dirty.
+    // Rebaseline defaults; keepDirtyValues preserves newer mid-request typing.
+    reset({ description }, { keepDirtyValues: true })
+  }, [description, reset])
 
   useEffect(() => {
     if (!isPopoverOpen || mode !== 'edit') return
@@ -303,6 +335,7 @@ export function WorkflowDescriptionControl({
       handleSubmit((data) => {
         onSaveDescription(data.description)
         reset({ description: data.description })
+        onPendingDescriptionChange?.(null)
         setMode('view')
         setIsPopoverOpen(false)
         focusTriggerSoon()
@@ -312,6 +345,7 @@ export function WorkflowDescriptionControl({
 
   const handleCancelEdit = () => {
     reset({ description })
+    onPendingDescriptionChange?.(null)
     setMode('view')
     window.setTimeout(() => {
       editLinkRef.current?.focus()
@@ -331,6 +365,7 @@ export function WorkflowDescriptionControl({
       onEscape={dismissPopover}
       onApply={handleApplyClick}
       onCancel={handleCancelEdit}
+      onDraftChange={reportDraftChange}
     />
   ) : (
     <DescriptionViewBody

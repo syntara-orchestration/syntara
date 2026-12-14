@@ -42,6 +42,7 @@ describe('useBuilderPermissions', () => {
     expect(result.current.canRun).toBe(false)
     expect(result.current.canDelete).toBe(false)
     expect(result.current.isLoading).toBe(true)
+    expect(result.current.isCheckingProjectPermissions).toBe(false)
   })
 
   it('returns all permissions when all granted (existing workflow)', () => {
@@ -120,5 +121,25 @@ describe('useBuilderPermissions', () => {
     expect(mockUseCanI).toHaveBeenCalledWith('update', 'workflow', undefined)
     expect(mockUseCanI).toHaveBeenCalledWith('delete', 'workflow', undefined)
     expect(mockUseCanI).toHaveBeenCalledWith('run', 'execution', undefined)
+  })
+
+  it('keeps prior grants while can_i refetches after projectId changes', () => {
+    mockUseCanI.mockReturnValue({ allowed: true, isChecking: false, isError: false })
+    const { result, rerender } = renderHook(
+      ({ projectId }: { projectId?: string | null }) => useBuilderPermissions(true, false, projectId),
+      { initialProps: { projectId: undefined as string | null | undefined } }
+    )
+
+    expect(result.current.canEdit).toBe(true)
+    expect(result.current.isLoading).toBe(false)
+
+    mockUseCanI.mockReturnValue({ allowed: false, isChecking: true, isError: false })
+    rerender({ projectId: 'proj-1' })
+
+    // Still editable — do not flash safe-false while the project-scoped checks load.
+    expect(result.current.canEdit).toBe(true)
+    expect(result.current.isLoading).toBe(false)
+    // Save should wait on the project-scoped refetch rather than stale grants.
+    expect(result.current.isCheckingProjectPermissions).toBe(true)
   })
 })

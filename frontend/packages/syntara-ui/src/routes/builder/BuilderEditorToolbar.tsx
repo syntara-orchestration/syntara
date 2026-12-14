@@ -286,8 +286,10 @@ export function BuilderEditorToolbar({
         onSave={handleSaveWorkflow}
         canEdit={builderPermissions.canEdit}
         editTooltip={builderPermissions.tooltips.save}
+        isCheckingProjectPermissions={builderPermissions.isCheckingProjectPermissions}
         isStepEditorOpen={isStepEditorOpen}
         controlSize={controlSize}
+        label="Save"
       />
 
       {showWorkflowActions && (

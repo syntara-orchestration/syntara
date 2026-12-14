@@ -13,6 +13,7 @@ describe('RunWorkflowSection', () => {
     canRun: true,
     canDelete: true,
     isLoading: false,
+    isCheckingProjectPermissions: false,
     tooltips: { edit: '', save: '', publish: '', unpublish: '', run: 'No run permission', delete: '', create: '' },
   }
 

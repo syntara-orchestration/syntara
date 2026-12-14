@@ -4,8 +4,13 @@ import type { BuilderAction } from '../builderReducer'
 
 type AutoSubmitFn = () => Promise<boolean>
 
+type SaveWorkflowOptions = {
+  expectedVersionOverride?: number
+  descriptionOverride?: string
+}
+
 type UseGuardedSaveWorkflowOptions = {
-  handleSaveWorkflow: (options?: { expectedVersionOverride?: number }) => Promise<boolean>
+  handleSaveWorkflow: (options?: SaveWorkflowOptions) => Promise<boolean>
   isStepEditorOpen: boolean
   stepEditorMode: 'add' | 'edit' | null
   autoSubmitRef: MutableRefObject<AutoSubmitFn | null>
@@ -20,7 +25,7 @@ export function useGuardedSaveWorkflow({
   dispatch,
 }: UseGuardedSaveWorkflowOptions) {
   return useCallback(
-    async (options?: { expectedVersionOverride?: number }): Promise<boolean> => {
+    async (options?: SaveWorkflowOptions): Promise<boolean> => {
       if (isStepEditorOpen) {
         if (stepEditorMode === 'edit' && autoSubmitRef.current) {
           const submitted = await autoSubmitRef.current()

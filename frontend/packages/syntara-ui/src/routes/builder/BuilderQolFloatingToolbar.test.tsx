@@ -92,6 +92,7 @@ function renderToolbar(overrides: Partial<BuilderWorkflowPageHeaderProps> = {}) 
       canRun: true,
       canDelete: true,
       isLoading: false,
+      isCheckingProjectPermissions: false,
       tooltips: {
         edit: '',
         create: '',
@@ -115,7 +116,7 @@ function renderToolbar(overrides: Partial<BuilderWorkflowPageHeaderProps> = {}) 
 }
 
 function getToolbar() {
-  return screen.getByRole('toolbar', { name: 'Workflow builder' })
+  return screen.getByTestId('builder-qol-floating-toolbar')
 }
 
 function getTitleSlotWithinToolbar(toolbar: HTMLElement) {
@@ -132,14 +133,14 @@ describe('BuilderQolFloatingToolbar', () => {
   it('shows add step when the canvas has steps', () => {
     renderToolbar({ hasNoWorkflowSteps: false })
     expect(screen.getByRole('button', { name: 'Add step' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save workflow' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 
   it('hides add step when blank canvas opens the add-step panel but keeps primary actions', () => {
     renderToolbar({ hasNoWorkflowSteps: true, isAddStepPanelOpen: true })
     expect(screen.queryByRole('button', { name: 'Add step' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Workflow name')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save workflow' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 
   it('keeps title slot controls on one row', () => {
@@ -154,8 +155,6 @@ describe('BuilderQolFloatingToolbar', () => {
     const toolbar = getToolbar()
     expect(toolbar).toHaveClass(styles.toolbarRow)
     expect(toolbar).not.toHaveClass(styles.toolbarRowStacked)
-    expect(toolbar).toHaveStyle({ flexWrap: 'nowrap' })
-    expect(toolbar).toHaveStyle({ justifyContent: 'space-between' })
   })
 
   it('stacks toolbar pills when both natural pill widths exceed available width', () => {
@@ -164,7 +163,7 @@ describe('BuilderQolFloatingToolbar', () => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
       configurable: true,
       get(this: HTMLElement): number {
-        if (this.getAttribute('role') === 'toolbar') return 320
+        if (this.getAttribute('data-testid') === 'builder-qol-floating-toolbar') return 320
         return Number(clientWidthDescriptor?.get?.call(this) ?? 0)
       },
     })
@@ -180,17 +179,8 @@ describe('BuilderQolFloatingToolbar', () => {
       renderToolbar()
       const toolbar = getToolbar()
       expect(toolbar).toHaveClass(styles.toolbarRowStacked)
-      expect(toolbar).toHaveStyle({ justifyContent: 'flex-start' })
-      expect(within(toolbar).getByTestId('builder-qol-toolbar-left-pill')).toHaveStyle({
-        flexGrow: '0',
-        flexShrink: '0',
-        width: 'max-content',
-      })
-      expect(within(toolbar).getByTestId('builder-qol-toolbar-right-pill')).toHaveStyle({
-        flexGrow: '0',
-        flexShrink: '0',
-        width: 'max-content',
-      })
+      expect(within(toolbar).getByRole('group', { name: 'Workflow details' })).toHaveClass(styles.toolbarGroupLeft)
+      expect(within(toolbar).getByRole('group', { name: 'Workflow actions' })).toHaveClass(styles.toolbarGroupRight)
     } finally {
       if (clientWidthDescriptor) {
         Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidthDescriptor)
@@ -201,22 +191,22 @@ describe('BuilderQolFloatingToolbar', () => {
     }
   })
 
-  it('does not shrink pills when space is tight', () => {
+  it('keeps the details pill content-sized so short names do not stretch', () => {
     renderToolbar()
     const toolbar = getToolbar()
-    expect(within(toolbar).getByTestId('builder-qol-toolbar-left-pill')).toHaveStyle({
-      flexShrink: '0',
-      width: 'max-content',
-      maxWidth: 'none',
-    })
-    expect(within(toolbar).getByTestId('builder-qol-toolbar-right-pill')).toHaveStyle({
-      flexShrink: '0',
-      width: 'max-content',
-      maxWidth: 'none',
-    })
+    const details = within(toolbar).getByRole('group', { name: 'Workflow details' })
+    expect(details).toHaveClass(styles.toolbarGroupLeft)
+    expect(within(toolbar).getByRole('group', { name: 'Workflow actions' })).toHaveClass(styles.toolbarGroupRight)
   })
 
-  it('shows an external Project label beside the project selector for saved workflows', () => {
+  it('exposes named Workflow details and Workflow actions groups', () => {
+    renderToolbar()
+    expect(screen.getByRole('group', { name: 'Workflow details' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Workflow actions' })).toBeInTheDocument()
+    expect(screen.queryByRole('toolbar', { name: 'Workflow builder' })).not.toBeInTheDocument()
+  })
+
+  it('shows Project as plain text for saved workflows', () => {
     renderToolbar({
       isNew: false,
       workflow: { id: 'wf-1' },
@@ -225,7 +215,8 @@ describe('BuilderQolFloatingToolbar', () => {
     })
     const toolbar = getToolbar()
     expect(within(toolbar).getByText('Project:')).toBeInTheDocument()
-    expect(within(toolbar).getByRole('textbox', { name: 'Project' })).toBeDisabled()
+    expect(within(toolbar).getByText('default')).toBeInTheDocument()
+    expect(within(toolbar).queryByRole('textbox', { name: 'Project' })).not.toBeInTheDocument()
     expect(getTitleSlotWithinToolbar(toolbar)).toHaveClass(headerStyles.titleSlot)
   })
 

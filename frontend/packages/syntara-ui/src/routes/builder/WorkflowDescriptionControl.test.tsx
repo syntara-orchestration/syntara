@@ -91,6 +91,33 @@ describe('WorkflowDescriptionControl', () => {
     expect(documentationLink).toHaveAttribute('target', '_blank')
   })
 
+  it('reports pending description drafts while the popover edit is dirty', async () => {
+    const user = userEvent.setup()
+    const onPendingDescriptionChange = vi.fn()
+    render(
+      <WorkflowDescriptionControl
+        description="Old"
+        canEdit
+        onSaveDescription={vi.fn()}
+        onPendingDescriptionChange={onPendingDescriptionChange}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'View workflow description' }))
+    const popover = getDescriptionPopoverSurface()
+    await user.click(within(popover).getByRole('button', { name: 'Edit description' }))
+    await user.type(within(popover).getByLabelText('Description'), ' draft')
+
+    await waitFor(() => {
+      expect(onPendingDescriptionChange).toHaveBeenCalledWith(expect.stringContaining('draft'))
+    })
+
+    await user.click(within(popover).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => {
+      expect(onPendingDescriptionChange).toHaveBeenCalledWith(null)
+    })
+  })
+
   it('edits description inside the popover and applies', async () => {
     const user = userEvent.setup()
     const onSaveDescription = vi.fn()
@@ -103,6 +130,26 @@ describe('WorkflowDescriptionControl', () => {
     await user.type(descriptionField, 'New description')
     await user.click(within(popover).getByRole('button', { name: 'Apply' }))
     expect(onSaveDescription).toHaveBeenCalledWith('New description')
+  })
+
+  it('rebaselines form defaults when the saved description prop updates', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<WorkflowDescriptionControl description="Old" canEdit onSaveDescription={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: 'View workflow description' }))
+    let popover = getDescriptionPopoverSurface()
+    await user.click(within(popover).getByRole('button', { name: 'Edit description' }))
+    await user.type(within(popover).getByLabelText('Description'), ' pending')
+
+    // Toolbar save committed the pending draft while the form was still dirty.
+    rerender(<WorkflowDescriptionControl description="Old pending" canEdit onSaveDescription={vi.fn()} />)
+
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'View workflow description' }))
+    popover = getDescriptionPopoverSurface()
+    expect(within(popover).getByText('Old pending')).toBeInTheDocument()
+    await user.click(within(popover).getByRole('button', { name: 'Edit description' }))
+    expect(within(popover).getByLabelText('Description')).toHaveValue('Old pending')
   })
 
   it('does not show edit link when user cannot edit', async () => {
