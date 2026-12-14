@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from 'react'
 
 import { SynPanel, type SynPanelProps } from '../../layout/SynPanel'
 import { SynUrlTabs } from '../../tabs/SynUrlTabs'
+import { SynPanelTabContextProvider } from '../SynPanelTabContextProvider'
 
 import styles from './SynDetailsPanel.module.css'
 
@@ -17,9 +18,11 @@ export function SynDetailsPanel({ children, className, ...panelProps }: SynDetai
   const mergedClassName = [styles.panel, className].filter(Boolean).join(' ')
 
   return (
-    <SynPanel isFullHeight className={mergedClassName} {...panelProps}>
-      {children}
-    </SynPanel>
+    <SynPanelTabContextProvider>
+      <SynPanel isFullHeight className={mergedClassName} {...panelProps}>
+        {children}
+      </SynPanel>
+    </SynPanelTabContextProvider>
   )
 }
 

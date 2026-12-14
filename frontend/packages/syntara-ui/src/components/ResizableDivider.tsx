@@ -16,7 +16,7 @@ const DIVIDER_STYLE: CSSProperties = {
   flexShrink: 0,
   position: 'relative',
   zIndex: 1,
-  marginBlock: 'var(--pf-t--global--spacer--xs)',
+  marginBlock: 0,
   width: '20%',
   marginInline: 'auto',
   borderRadius: 'var(--pf-t--global--border--radius--small)',

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { AppBreadcrumbItem } from '../../app/breadcrumbs/appBreadcrumbItem'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
-import { SynPanel } from '../../components/layout/SynPanel'
+import { SynDetailsPanel } from '../../components/panels/detail/SynDetailsPanel'
 import { SynPageTitle } from '../../components/SynPageTitle'
 
 type DetailPageShellProps = {
@@ -24,7 +24,7 @@ export function DetailPageShell({ title, children, breadcrumbs, docLink }: Reado
       <SynPageTitle segments={[title]} />
       <SynPageHeader title={title} breadcrumbs={breadcrumbs} docLink={docLink} />
       <SynPageBody>
-        <SynPanel isFullHeight>{children}</SynPanel>
+        <SynDetailsPanel>{children}</SynDetailsPanel>
       </SynPageBody>
     </SynPage>
   )

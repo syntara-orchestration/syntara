@@ -46,7 +46,10 @@ vi.mock('@tanstack/react-router', async () => {
     Outlet: ProjectDetailTestOutlet,
     useParams: () => mockUseParams(),
     useNavigate: () => routerTestState.navigate,
-    useRouterState: () => mockPathname,
+    useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
+      const state = { location: { pathname: mockPathname, searchStr: '' } }
+      return opts?.select ? opts.select(state) : state
+    },
   }
 })
 

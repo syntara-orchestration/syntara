@@ -25,7 +25,7 @@ import { IconLabel } from '../../../components/IconLabel'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
-import { SynPanel } from '../../../components/layout/SynPanel'
+import { SynDetailsPanel } from '../../../components/panels/detail/SynDetailsPanel'
 import { SynErrorState } from '../../../components/states/SynErrorState'
 import { useQueryState } from '../../../components/states/useQueryState'
 import { SynDetailEditLink } from '../../../components/SynDetailEditLink'
@@ -368,9 +368,9 @@ export function IntegrationDetail() {
         <SynPageTitle segments={['Integration', 'Integrations']} />
         <SynPageHeader title="Error" breadcrumbs={breadcrumbsIntegrationDetailEarlyShell()} />
         <SynPageBody>
-          <SynPanel isFullHeight>
+          <SynDetailsPanel>
             <SynErrorState title="Invalid integration" message="No integration ID provided" />
-          </SynPanel>
+          </SynDetailsPanel>
         </SynPageBody>
       </SynPage>
     )
@@ -382,7 +382,7 @@ export function IntegrationDetail() {
         <SynPageTitle segments={['Integration', 'Integrations']} />
         <SynPageHeader title="Integration" breadcrumbs={breadcrumbsIntegrationDetailEarlyShell()} />
         <SynPageBody>
-          <SynPanel isFullHeight>{queryState}</SynPanel>
+          <SynDetailsPanel>{queryState}</SynDetailsPanel>
         </SynPageBody>
       </SynPage>
     )
@@ -413,7 +413,7 @@ export function IntegrationDetail() {
       />
 
       <SynPageBody>
-        <SynPanel isFullHeight isScrollable footer={footer} className={styles.tabsFullHeight}>
+        <SynDetailsPanel isFullHeight isScrollable footer={footer} className={styles.tabsFullHeight}>
           <SynUrlTabs
             basePath={integrationBasePath}
             defaultTab="details"
@@ -459,7 +459,7 @@ export function IntegrationDetail() {
               </Tab>
             )}
           </SynUrlTabs>
-        </SynPanel>
+        </SynDetailsPanel>
       </SynPageBody>
 
       <IntegrationDialogs

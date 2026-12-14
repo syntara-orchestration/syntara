@@ -1,11 +1,12 @@
 import { Spinner, StackItem } from '@patternfly/react-core'
 import type { Approval } from '@syntara/contracts'
-import { useMemo, useReducer, useState } from 'react'
+import { type ReactNode, useMemo, useReducer, useState } from 'react'
 
 import { FilterBar } from '../../components/filters/FilterBar'
 import { SynPage, SynPageBody } from '../../components/layout/SynPage'
 import { SynPageHeader } from '../../components/layout/SynPageHeader'
 import { SynPanel } from '../../components/layout/SynPanel'
+import { SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS } from '../../components/layout/SynPanelCompactListBody'
 import { SynPanelContentStack } from '../../components/layout/SynPanelContentStack'
 import { SynEmptyStateAccessDenied } from '../../components/states/SynEmptyStateAccessDenied'
 import { useQueryState } from '../../components/states/useQueryState'
@@ -70,6 +71,28 @@ export default function Approvals() {
   }
 
   return <ApprovalsPage approvalsDocLink={approvalsDocLink} />
+}
+
+function ApprovalsQueryStatePage({
+  approvalsDocLink,
+  ProjectSelector,
+  queryState,
+}: Readonly<{
+  approvalsDocLink: string | null | undefined
+  ProjectSelector: ReactNode
+  queryState: ReactNode
+}>) {
+  return (
+    <SynPage>
+      <SynPageTitle segments={['Approvals']} />
+      <SynPageHeader title="Approvals" docLink={approvalsDocLink ?? undefined} projectSelector={ProjectSelector} />
+      <SynPageBody>
+        <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
+          {queryState}
+        </SynPanel>
+      </SynPageBody>
+    </SynPage>
+  )
 }
 
 function ApprovalsPage({ approvalsDocLink }: { approvalsDocLink: string | null | undefined }) {
@@ -199,13 +222,11 @@ function ApprovalsPage({ approvalsDocLink }: { approvalsDocLink: string | null |
   // Show query state (loading/error)
   if (queryState) {
     return (
-      <SynPage>
-        <SynPageTitle segments={['Approvals']} />
-        <SynPageHeader title="Approvals" docLink={approvalsDocLink ?? undefined} projectSelector={ProjectSelector} />
-        <SynPageBody>
-          <SynPanel isFullHeight>{queryState}</SynPanel>
-        </SynPageBody>
-      </SynPage>
+      <ApprovalsQueryStatePage
+        approvalsDocLink={approvalsDocLink}
+        ProjectSelector={ProjectSelector}
+        queryState={queryState}
+      />
     )
   }
 
@@ -250,7 +271,7 @@ function ApprovalsPage({ approvalsDocLink }: { approvalsDocLink: string | null |
       />
 
       <SynPageBody>
-        <SynPanel isFullHeight>
+        <SynPanel isFullHeight panelMainBodyProps={{ className: SYN_PANEL_COMPACT_LIST_PANEL_BODY_CLASS }}>
           <SynPanelContentStack variant="inset">
             {(!isEmpty || hasActiveFilters) && (
               <StackItem>

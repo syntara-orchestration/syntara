@@ -43,7 +43,6 @@ import { useCredentialDetailPermissions } from './useCredentialDetailPermissions
 import { useCredentialPermissions } from './useCredentialPermissions'
 import { useDeleteCredentialState } from './useDeleteCredentialState'
 import { useDisableCredentialState } from './useDisableCredentialState'
-
 type CredentialTab = 'details' | 'workflows' | 'integrations'
 const ALL_CREDENTIAL_TABS: CredentialTab[] = ['details', 'workflows', 'integrations']
 const CREDENTIAL_TAB_PANEL_LABELS: Readonly<Record<CredentialTab, string>> = {
@@ -195,11 +194,17 @@ function CredentialDetailToolbar({
         />
       </DisabledWithTooltip>
       <DisabledWithTooltip isDisabled={updateDisabled} content={tooltips.update}>
-        <Button variant="primary" icon={<RhUiEditIcon />} isAriaDisabled={updateDisabled} onClick={onEditClick}>
+        <Button
+          variant="primary"
+          size="sm"
+          icon={<RhUiEditIcon />}
+          isAriaDisabled={updateDisabled}
+          onClick={onEditClick}
+        >
           Edit credential
         </Button>
       </DisabledWithTooltip>
-      <SynKebabMenu actions={kebabActions} aria-label="Credential actions" />
+      <SynKebabMenu actions={kebabActions} aria-label="Credential actions" toggleSize="sm" />
     </>
   )
 }

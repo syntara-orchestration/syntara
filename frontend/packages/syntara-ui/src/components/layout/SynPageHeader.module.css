@@ -20,3 +20,18 @@
   flex: 0 0 auto;
   margin-inline-start: auto;
 }
+
+/*
+ * Default compact header: md (16px) on the header panel body; title scale xl unless `titleProps` overrides.
+ */
+.compactHeaderPanel :global(.pf-v6-c-panel__main-body),
+.compactHeader:global(.pf-v6-c-compass__main-header) :global(.pf-v6-c-panel__main-body) {
+  --pf-v6-c-panel__main-body--PaddingBlockStart: var(--pf-t--global--spacer--md);
+  --pf-v6-c-panel__main-body--PaddingBlockEnd: var(--pf-t--global--spacer--md);
+  --pf-v6-c-panel__main-body--PaddingInlineStart: var(--pf-t--global--spacer--md);
+  --pf-v6-c-panel__main-body--PaddingInlineEnd: var(--pf-t--global--spacer--md);
+}
+
+.compactBreadcrumbStack {
+  gap: var(--pf-t--global--spacer--sm);
+}

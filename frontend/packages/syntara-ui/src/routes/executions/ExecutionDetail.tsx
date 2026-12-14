@@ -1,4 +1,3 @@
-import { TitleSizes } from '@patternfly/react-core'
 import '@xyflow/react/dist/style.css'
 
 import { AppRoute } from '../../app/AppRoute'
@@ -53,40 +52,39 @@ export default function ExecutionDetail() {
   return (
     <SynPage>
       <SynPageTitle segments={[executionDetailPageHeading(execution, executionId), 'Workflow Runs']} />
+      <SynPageHeader
+        title={executionDetailPageHeading(execution, executionId)}
+        docLink={executionsDocLink}
+        titleAddons={
+          executionDetailHasTitleRowExtras(execution) ? (
+            <ExecutionDetailTitleRowAddons execution={execution} />
+          ) : undefined
+        }
+        toolbar={
+          <ExecutionDetailHeaderToolbar
+            showApprovalActionStrip={Boolean(page.currentApproval ?? page.isApprovalLoading)}
+            isApprovalLoading={page.isApprovalLoading}
+            isApprovalPanelOpen={page.approval.panelOpen}
+            onReviewClick={page.approval.open}
+            showFormPromptActionStrip={Boolean(
+              page.isFormPromptLoading || page.currentFormPrompt?.status === 'pending'
+            )}
+            isFormPromptLoading={page.isFormPromptLoading}
+            isFormPromptPanelOpen={page.formPromptPanel.panelOpen}
+            onRespondClick={page.formPromptPanel.open}
+            historyCardOpen={page.historyCardOpen}
+            onToggleHistory={page.toggleHistoryCard}
+            editorTo={getWorkflowEditorRoute(execution?.workflow_id)}
+            onCopyToEditor={() => page.copyToEditorDialog.open(undefined)}
+            isCancellable={page.isCancellable}
+            executionId={executionId}
+            execution={execution}
+            onRetryFromFailureClick={page.retryPanel.open}
+            isRetryMode={page.retryPanel.isOpen}
+          />
+        }
+      />
       <SynReactFlowViewportGuard returnTo={AppRoute.Executions.Root}>
-        <SynPageHeader
-          title={executionDetailPageHeading(execution, executionId)}
-          docLink={executionsDocLink}
-          titleProps={{ size: TitleSizes['2xl'] }}
-          titleAddons={
-            executionDetailHasTitleRowExtras(execution) ? (
-              <ExecutionDetailTitleRowAddons execution={execution} />
-            ) : undefined
-          }
-          toolbar={
-            <ExecutionDetailHeaderToolbar
-              showApprovalActionStrip={Boolean(page.currentApproval ?? page.isApprovalLoading)}
-              isApprovalLoading={page.isApprovalLoading}
-              isApprovalPanelOpen={page.approval.panelOpen}
-              onReviewClick={page.approval.open}
-              showFormPromptActionStrip={Boolean(
-                page.isFormPromptLoading || page.currentFormPrompt?.status === 'pending'
-              )}
-              isFormPromptLoading={page.isFormPromptLoading}
-              isFormPromptPanelOpen={page.formPromptPanel.panelOpen}
-              onRespondClick={page.formPromptPanel.open}
-              historyCardOpen={page.historyCardOpen}
-              onToggleHistory={page.toggleHistoryCard}
-              editorTo={getWorkflowEditorRoute(execution?.workflow_id)}
-              onCopyToEditor={() => page.copyToEditorDialog.open(undefined)}
-              isCancellable={page.isCancellable}
-              executionId={executionId}
-              execution={execution}
-              onRetryFromFailureClick={page.retryPanel.open}
-              isRetryMode={page.retryPanel.isOpen}
-            />
-          }
-        />
         <SynPageBody>
           <ExecutionDetailContent
             key={executionId}

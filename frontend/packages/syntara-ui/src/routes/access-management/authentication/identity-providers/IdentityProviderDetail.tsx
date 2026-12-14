@@ -1,15 +1,10 @@
 import {
   Badge,
   Button,
-  DescriptionList,
-  DescriptionListDescription,
-  DescriptionListGroup,
-  DescriptionListTerm,
   EmptyState,
   EmptyStateActions,
   EmptyStateBody,
   EmptyStateFooter,
-  Flex,
   FlexItem,
   Label,
   Switch,
@@ -39,8 +34,8 @@ import { DisabledWithTooltip } from '../../../../components/DisabledWithTooltip'
 import { IconLabel } from '../../../../components/IconLabel'
 import { SynPage, SynPageBody } from '../../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../../components/layout/SynPageHeader'
-import { SynPanel } from '../../../../components/layout/SynPanel'
-import { SynListPanel, SynListPanelTabs, SynListPanelView } from '../../../../components/panels/list/SynListPanel'
+import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../../components/panels/detail/SynDetailsPanel'
+import { SynListPanelView } from '../../../../components/panels/list/SynListPanel'
 import { ProviderIcon } from '../../../../components/ProviderIcon'
 import { useQueryState } from '../../../../components/states/useQueryState'
 import { SynDetailEditLink } from '../../../../components/SynDetailEditLink'
@@ -48,7 +43,6 @@ import type { KebabAction } from '../../../../components/SynKebabMenu'
 import { SynKebabMenu } from '../../../../components/SynKebabMenu'
 import { SynLink } from '../../../../components/SynLink'
 import { SynPageTitle } from '../../../../components/SynPageTitle'
-import { DateCell } from '../../../../components/table/DateCell'
 import { useDeleteAction } from '../../../../hooks/useDeleteAction'
 import { useDialogState } from '../../../../hooks/useDialogState'
 import { useMutationErrorHandler } from '../../../../hooks/useMutationErrorHandler'
@@ -65,7 +59,8 @@ import { GroupMappingTab } from './GroupMappingTab'
 import { buildGroupMappingConfig, type GroupMappingConfig } from './groupMappingUtils'
 import { IdentityProviderDeleteDialog } from './IdentityProviderDeleteDialog'
 import { identityProviderGroupMappingEditPath } from './identityProviderPaths'
-import { IdpTypeKey, IDP_TYPE_PRESETS } from './idpTypePresets'
+import { IdentityProviderProviderDetailsContent } from './IdentityProviderProviderDetailsContent'
+import { IDP_TYPE_PRESETS } from './idpTypePresets'
 
 type ProviderData = IdentityProvidersAPI.components['schemas']['IdentityProviderRead']
 type ProviderConfig = NonNullable<ProviderData['configuration']>
@@ -76,86 +71,6 @@ function identityProviderTypeDisplayLabel(idpType: string | null | undefined): s
 
 function identityProviderDetailMappingCount(groupMappingConfig: GroupMappingConfig | null): number {
   return groupMappingConfig?.group_mapping_entries?.length ?? 0
-}
-
-function DetailField({
-  label,
-  children,
-  'data-testid': testId,
-}: Readonly<{ label: string; children: React.ReactNode; 'data-testid'?: string }>) {
-  return (
-    <DescriptionListGroup data-testid={testId}>
-      <DescriptionListTerm>{label}</DescriptionListTerm>
-      <DescriptionListDescription>{children}</DescriptionListDescription>
-    </DescriptionListGroup>
-  )
-}
-
-function AapRoleMappingField({ config }: Readonly<{ config: ProviderConfig }>) {
-  if (config.idp_type !== IdpTypeKey.AAP) return null
-  const enabled = config.aap_role_mapping_enabled ?? false
-  return (
-    <DetailField label="AAP role mapping" data-testid="aap-role-mapping-field">
-      <Label color={enabled ? 'blue' : 'grey'} isCompact>
-        {enabled ? 'Enabled' : 'Disabled'}
-      </Label>
-    </DetailField>
-  )
-}
-
-function ProviderDetailsContent({ provider }: Readonly<{ provider: ProviderData }>) {
-  const config = provider.configuration
-  if (!config) return null
-
-  const allowAllAuthenticated = config.allow_all_authenticated ?? false
-
-  return (
-    <DescriptionList isHorizontal isCompact>
-      <DetailField label="Issuer URL">{config.issuer_url ?? '-'}</DetailField>
-      <DetailField label="Client ID">{config.client_id ?? '-'}</DetailField>
-      <DetailField label="Scopes">
-        <Flex gap={{ default: 'gapSm' }} flexWrap={{ default: 'wrap' }}>
-          {(config.scopes ?? '')
-            .split(/\s+/)
-            .filter(Boolean)
-            .map((scope) => (
-              <FlexItem key={scope}>
-                <Label variant="outline" isCompact>
-                  {scope}
-                </Label>
-              </FlexItem>
-            ))}
-        </Flex>
-      </DetailField>
-      <DetailField label="Auto-discovery">
-        <Label color={config.auto_discovery ? 'blue' : 'grey'} isCompact>
-          {config.auto_discovery ? 'Enabled' : 'Disabled'}
-        </Label>
-      </DetailField>
-      <DetailField label="Allow all authenticated" data-testid="allow-all-authenticated-field">
-        <Label color={allowAllAuthenticated ? 'blue' : 'grey'} isCompact>
-          {allowAllAuthenticated ? 'Enabled' : 'Disabled'}
-        </Label>
-      </DetailField>
-      <AapRoleMappingField config={config} />
-      {!config.auto_discovery && (
-        <>
-          {config.authorization_endpoint && (
-            <DetailField label="Authorization endpoint">{config.authorization_endpoint}</DetailField>
-          )}
-          {config.token_endpoint && <DetailField label="Token endpoint">{config.token_endpoint}</DetailField>}
-          {config.jwks_uri && <DetailField label="JWKS URI">{config.jwks_uri}</DetailField>}
-          {config.userinfo_endpoint && <DetailField label="Userinfo endpoint">{config.userinfo_endpoint}</DetailField>}
-        </>
-      )}
-      <DetailField label="Created">
-        <DateCell dateString={provider.created_at} />
-      </DetailField>
-      <DetailField label="Last updated">
-        <DateCell dateString={provider.updated_at} />
-      </DetailField>
-    </DescriptionList>
-  )
 }
 
 const GROUP_MAPPING_TAB = 'group-mapping' as const
@@ -191,7 +106,7 @@ export function IdentityProviderDetailsTabRoute() {
       hasActiveFilters={false}
       onRetry={noop}
       onClearAllFilters={noop}
-      body={<ProviderDetailsContent provider={provider} />}
+      body={<IdentityProviderProviderDetailsContent provider={provider} />}
     />
   )
 }
@@ -201,7 +116,7 @@ export function IdentityProviderGroupMappingTabRoute() {
   const body = providerConfig ? (
     <GroupMappingTab providerId={providerId} groupMapping={groupMappingConfig} readOnly={readOnly} />
   ) : (
-    <ProviderDetailsContent provider={provider} />
+    <IdentityProviderProviderDetailsContent provider={provider} />
   )
 
   return (
@@ -228,7 +143,7 @@ function IdentityProviderDetailEarlyLayout({ children }: Readonly<{ children: Re
     <SynPage>
       <SynPageHeader title="Identity Provider Details" breadcrumbs={breadcrumbsIdentityProviderDetailEarlyShell()} />
       <SynPageBody>
-        <SynPanel isFullHeight>{children}</SynPanel>
+        <SynDetailsPanel>{children}</SynDetailsPanel>
       </SynPageBody>
     </SynPage>
   )
@@ -237,23 +152,27 @@ function IdentityProviderDetailEarlyLayout({ children }: Readonly<{ children: Re
 function IdentityProviderDetailTabStrip({
   basePath,
   mappingCount,
+  renderPanel,
 }: Readonly<{
   basePath: string
   mappingCount: number
+  renderPanel: () => ReactNode
 }>) {
   return (
-    <SynListPanelTabs
+    <SynDetailsPanelTabs
       basePath={basePath}
       defaultTab="details"
       validTabs={['details', GROUP_MAPPING_TAB]}
       aria-label="Identity provider details"
+      routePanelLayout="detail"
+      renderPanel={renderPanel}
     >
       <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
       <Tab
         eventKey={GROUP_MAPPING_TAB}
         title={<TabTitleText>Group mapping {mappingCount > 0 && <Badge isRead>{mappingCount}</Badge>}</TabTitleText>}
       />
-    </SynListPanelTabs>
+    </SynDetailsPanelTabs>
   )
 }
 
@@ -502,12 +421,17 @@ export function IdentityProviderDetail() {
         }
       />
       <SynPageBody>
-        <SynListPanel>
-          <IdentityProviderDetailTabStrip basePath={idpDetailBasePath} mappingCount={mappingCount} />
-          <IdentityProviderDetailRouteContext.Provider value={detailRouteContextValue}>
-            <Outlet />
-          </IdentityProviderDetailRouteContext.Provider>
-        </SynListPanel>
+        <SynDetailsPanel>
+          <IdentityProviderDetailTabStrip
+            basePath={idpDetailBasePath}
+            mappingCount={mappingCount}
+            renderPanel={() => (
+              <IdentityProviderDetailRouteContext.Provider value={detailRouteContextValue}>
+                <Outlet />
+              </IdentityProviderDetailRouteContext.Provider>
+            )}
+          />
+        </SynDetailsPanel>
       </SynPageBody>
       <IdentityProviderDeleteDialog
         isOpen={deleteDialogOpen}

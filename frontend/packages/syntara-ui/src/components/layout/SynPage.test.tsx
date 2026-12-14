@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { axe } from 'vitest-axe'
 
-import { SynPage, SynPageBody } from './SynPage'
+import { SYN_COMPACT_PAGE_CHROME_CLASS, SynPage, SynPageBody } from './SynPage'
 
 describe('SynPage', () => {
   it('renders children', () => {
@@ -28,6 +28,32 @@ describe('SynPage', () => {
     expect(screen.getByTestId('child1')).toBeInTheDocument()
     expect(screen.getByTestId('child2')).toBeInTheDocument()
     expect(screen.getByTestId('child3')).toBeInTheDocument()
+  })
+
+  it('applies compact page chrome by default', () => {
+    render(
+      <SynPage>
+        <div data-testid="syn-page-child">Content</div>
+      </SynPage>
+    )
+
+    /* eslint-disable testing-library/no-node-access -- Stack root has no accessible role; class is the contract for AppShell `:has()`. */
+    const stack = screen.getByTestId('syn-page-child').parentElement
+    /* eslint-enable testing-library/no-node-access */
+    expect(stack).toHaveClass(SYN_COMPACT_PAGE_CHROME_CLASS)
+  })
+
+  it('omits compact chrome when spaciousPageChrome is set', () => {
+    render(
+      <SynPage spaciousPageChrome>
+        <div data-testid="syn-page-child">Content</div>
+      </SynPage>
+    )
+
+    /* eslint-disable testing-library/no-node-access -- Stack root has no accessible role; class is the contract for AppShell `:has()`. */
+    const stack = screen.getByTestId('syn-page-child').parentElement
+    /* eslint-enable testing-library/no-node-access */
+    expect(stack).not.toHaveClass(SYN_COMPACT_PAGE_CHROME_CLASS)
   })
 
   it('SynPageBody renders a filled stack item for main column content', () => {

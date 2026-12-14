@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
+import React, { type ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
@@ -54,6 +54,12 @@ vi.mock('@tanstack/react-router', async () => {
     useParams: vi.fn(() => ({ providerId: VALID_PROVIDER_ID })),
     useNavigate: () => routerTestState.navigate,
     useRouterState: (opts?: { select?: (s: { location: { pathname: string; searchStr: string } }) => unknown }) => {
+      const subscribe = React.useCallback((cb: () => void) => {
+        const listener = () => cb()
+        routerTestState.pathnameListeners.add(listener)
+        return () => routerTestState.pathnameListeners.delete(listener)
+      }, [])
+      React.useSyncExternalStore(subscribe, () => routerTestState.pathname + '\0' + routerTestState.searchStr)
       const state = { location: { pathname: routerTestState.pathname, searchStr: routerTestState.searchStr } }
       return opts?.select ? opts.select(state) : state
     },
@@ -797,14 +803,15 @@ describe('IdentityProviderDetail', () => {
     expect(screen.getByText('Client ID')).toBeInTheDocument()
   })
 
-  it('defaults to details tab when tab param is invalid', () => {
+  it('defaults to details tab when tab param is invalid', async () => {
     routerTestState.pathname = `/system-administration/authentication/identity-providers/${VALID_PROVIDER_ID}/invalid-tab`
     vi.mocked(identityProvidersClient.useQuery).mockReturnValue(mockQueryReturn())
 
     render(<IdentityProviderDetail />, { wrapper: createWrapper() })
 
-    // Should show details content (the default)
-    expect(screen.getByText('Issuer URL')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByText('Issuer URL')).toBeInTheDocument()
+    })
     expect(screen.queryByText('Group Mapping Content')).not.toBeInTheDocument()
   })
 

@@ -140,6 +140,7 @@ function ExecutionDetailContentLayout({
       }}
     >
       <FlexItem
+        className={styles.mainPanelColumn}
         style={{
           position: 'relative',
           minWidth: 0,
@@ -166,7 +167,7 @@ function ExecutionDetailContentLayout({
             </FlexItem>
           </Flex>
         )}
-        <SynPanelStack>
+        <SynPanelStack itemGap="sm">
           {!isPanelExpanded && (
             <SynPanelStackItem isFilled>
               <ExecutionViewContent

@@ -16,7 +16,8 @@ import { IconLabel } from '../../../components/IconLabel'
 import { SynLabel } from '../../../components/labels/SynLabel'
 import { SynPage, SynPageBody } from '../../../components/layout/SynPage'
 import { SynPageHeader } from '../../../components/layout/SynPageHeader'
-import { SynListPanel, SynListPanelTabs, SynListPanelView } from '../../../components/panels/list/SynListPanel'
+import { SynDetailsPanel, SynDetailsPanelTabs } from '../../../components/panels/detail/SynDetailsPanel'
+import { SynListPanelView } from '../../../components/panels/list/SynListPanel'
 import { useQueryState } from '../../../components/states/useQueryState'
 import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
@@ -341,21 +342,24 @@ export function ServiceAccountDetail() {
         }
       />
       <SynPageBody>
-        <SynListPanel>
-          <SynListPanelTabs
+        <SynDetailsPanel>
+          <SynDetailsPanelTabs
             basePath={basePath}
             defaultTab="details"
             validTabs={VALID_TABS}
             aria-label="Service account details"
+            routePanelLayout="detail"
+            renderPanel={() => (
+              <ServiceAccountDetailRouteContext.Provider value={serviceAccountDetailRouteContextValue}>
+                <Outlet />
+              </ServiceAccountDetailRouteContext.Provider>
+            )}
           >
             <Tab eventKey="details" title={<TabTitleText>Details</TabTitleText>} />
             <Tab eventKey="credentials" title={<TabTitleText>Credentials</TabTitleText>} />
             <Tab eventKey="assignments" title={<TabTitleText>Assignments</TabTitleText>} />
-          </SynListPanelTabs>
-          <ServiceAccountDetailRouteContext.Provider value={serviceAccountDetailRouteContextValue}>
-            <Outlet />
-          </ServiceAccountDetailRouteContext.Provider>
-        </SynListPanel>
+          </SynDetailsPanelTabs>
+        </SynDetailsPanel>
       </SynPageBody>
 
       <EditServiceAccountModal

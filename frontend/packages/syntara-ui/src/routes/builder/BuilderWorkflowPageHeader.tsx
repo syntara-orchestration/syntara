@@ -1,4 +1,4 @@
-import { Button, Flex, FlexItem, Icon, TextInput, TitleSizes, Tooltip } from '@patternfly/react-core'
+import { Button, Flex, FlexItem, Icon, TextInput, Tooltip } from '@patternfly/react-core'
 import { RhUiClockIcon, RhUiUndoIcon } from '@patternfly/react-icons'
 import type { ExecutionStatus } from '@syntara/contracts'
 import { type Dispatch, type ReactNode } from 'react'
@@ -442,7 +442,6 @@ export function BuilderWorkflowPageHeader({
         <SynPageHeader
           title={workflowName}
           docLink={builderDocLink}
-          titleProps={{ size: TitleSizes['2xl'] }}
           titleAddons={
             builderVersionViewHasTitleRowExtras(viewedVersionDate, viewedVersionStatus) ? (
               <BuilderVersionViewTitleRowAddons

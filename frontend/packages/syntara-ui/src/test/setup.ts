@@ -19,6 +19,10 @@ function notifyListeners() {
   listeners.forEach((l) => l())
 }
 
+function notifyPathnameListeners() {
+  routerTestState.pathnameListeners.forEach((l) => l())
+}
+
 function applyUrlUpdate(url: string) {
   const qIndex = url.indexOf('?')
   const newPathname = qIndex >= 0 ? url.slice(0, qIndex) : url
@@ -27,6 +31,7 @@ function applyUrlUpdate(url: string) {
   routerTestState.pathname = newPathname
   routerTestState.searchStr = newSearchStr
   notifyListeners()
+  notifyPathnameListeners()
 }
 
 export const mockUseSearch = vi.fn(() => ({}))
@@ -65,6 +70,7 @@ export function mockCreateLink(Host: React.ComponentType<Record<string, unknown>
 export const routerTestState = {
   pathname: '/',
   searchStr: '',
+  pathnameListeners: new Set<() => void>(),
   navigate: vi.fn((...args: unknown[]) => {
     const arg = args[0]
     if (arg && typeof arg === 'object' && 'to' in arg) {
