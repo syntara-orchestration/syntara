@@ -1,10 +1,11 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { FeatureFlagsProvider } from '../../../providers/feature-flags-provider'
+import { toFeatureFlagKey } from '../../../utils/feature-flags'
 import type { VersionSidePanelState } from '../hooks/useBuilderVersionPanel'
 
 import { VersionHistorySidePanel } from './VersionHistorySidePanel'
@@ -14,14 +15,17 @@ function renderVersionHistorySidePanel(ui: ReactNode) {
 }
 
 vi.mock('../VersionHistoryPanel', () => ({
-  VersionHistoryPanel: (props: { paginationFooterProps?: { page: number; perPage: number } }) => (
+  VersionHistoryPanel: (props: { paginationFooterProps?: { page: number; perPage: number }; qolLayout?: boolean }) => (
     <div
       data-testid="version-history-panel"
       data-page={props.paginationFooterProps?.page}
       data-per-page={props.paginationFooterProps?.perPage}
+      data-qol-layout={props.qolLayout ? 'true' : 'false'}
     />
   ),
 }))
+
+const workflowBuilderQolStorageKey = toFeatureFlagKey('workflow_builder_qol')
 
 vi.mock('../PublishWorkflowDialog', () => ({
   PublishWorkflowDialog: ({ isOpen }: { isOpen: boolean }) =>
@@ -87,6 +91,19 @@ function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): V
 }
 
 describe('VersionHistorySidePanel', () => {
+  beforeEach(() => {
+    globalThis.localStorage.removeItem(workflowBuilderQolStorageKey)
+  })
+
+  it('forwards qolLayout when workflow_builder_qol flag is enabled', () => {
+    globalThis.localStorage.setItem(workflowBuilderQolStorageKey, 'true')
+    renderVersionHistorySidePanel(
+      <VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={false} />
+    )
+
+    expect(screen.getByTestId('version-history-panel')).toHaveAttribute('data-qol-layout', 'true')
+  })
+
   it('renders VersionHistoryPanel when show is true and step editor is closed', () => {
     renderVersionHistorySidePanel(
       <VersionHistorySidePanel sidePanel={createSidePanelState()} isStepEditorOpen={false} />

@@ -391,6 +391,20 @@ describe('ExecutionHistoryRow', () => {
     expect(screen.getByText('Elapsed time: 90000ms')).toBeInTheDocument()
   })
 
+  it('renders retried-from on its own line when qolLayout is enabled', () => {
+    renderRow(
+      {
+        ...baseExecution,
+        status: 'completed',
+        retried_from_execution_id: 'abcdef12-3456-7890-abcd-ef1234567890',
+      },
+      false,
+      true
+    )
+
+    expect(screen.getByText('Retried from: abcdef12')).toBeInTheDocument()
+  })
+
   it('renders compact metadata on one line when qolLayout is enabled', () => {
     const execution: Execution = {
       ...baseExecution,
