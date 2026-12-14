@@ -3,13 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { NodeType } from '../workflows/canvas/nodes/NodeType'
 
-import {
-  builderReducer,
-  countBlockingValidationErrors,
-  getInitialBuilderState,
-  type BuilderAction,
-  type BuilderState,
-} from './builderReducer'
+import { builderReducer, getInitialBuilderState, type BuilderAction, type BuilderState } from './builderReducer'
+import { countBlockingValidationErrors } from './validationPolicy'
 
 describe('countBlockingValidationErrors', () => {
   it('keeps warnings blocking unless they are explicitly advisory', () => {

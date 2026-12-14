@@ -20,11 +20,6 @@ export type ValidationError = {
   blocksPublish?: boolean
 }
 
-/** Count findings that block publish; warnings block unless classified as advisory. */
-export function countBlockingValidationErrors(findings: readonly ValidationError[]): number {
-  return findings.filter((finding) => finding.blocksPublish !== false).length
-}
-
 // Builder state interface
 export type BuilderState = {
   confirmDialogOpen: boolean
