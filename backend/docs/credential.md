@@ -47,13 +47,26 @@ Credential types define the field schema and injector templates for credentials.
 
 | Type | Fields | Auth Type | Purpose |
 |------|--------|-----------|---------|
-| Kafka | username, password(secret) | kafka_connection | SASL username and password for connector validation and listener runtime |
+| Kafka | username, password(secret) | kafka_connection | SASL username and password. Required for SASL_SSL; optional for SSL and PLAINTEXT. |
+| mTLS Client Identity | client_certificate, client_private_key(secret), client_key_passphrase(secret) | — | Client certificate identity for Kafka SSL connections. |
 | HTTP Bearer Token | token(secret) | bearer | Bearer token API authentication |
 | HTTP Basic Auth | username, password(secret) | basic | Username/password API authentication |
 | Ansible Automation Platform | username, password(secret), oauth_token(secret) | aap | AAP Controller connectivity |
 | LLM Provider | api_key(secret) | api_key | LLM service authentication |
 | SSH Key | username, ssh_private_key(secret, multiline) | ssh | SSH key authentication (non-passphrase-protected) |
 | Secret URL | url(secret) | url | URL stored as an encrypted secret |
+
+### mTLS Client Identity
+
+The `mTLS Client Identity` type lets a service prove its identity to a Kafka broker over TLS. It stores no `auth_type`; the certificate and key are injected directly.
+
+| Field | Required | Secret | Notes |
+| --- | --- | --- | --- |
+| `client_certificate` | Yes | No | PEM client certificate, including the BEGIN and END markers. |
+| `client_private_key` | Yes | Yes | PEM private key. It must match the certificate. |
+| `client_key_passphrase` | No | Yes | Required only for an encrypted private key. Minimum 4 characters. |
+
+Kafka accepts this type only when the Integration uses `security_protocol: SSL` and TLS certificate verification is on. It is rejected for `SASL_SSL` and `PLAINTEXT`, and when `insecure_skip_tls_verify` is `true`. CA trust still comes from the Integration. See [Kafka adapter](kafka.md#integration-and-credential).
 
 ### Schema Structure
 
@@ -185,11 +198,11 @@ Credentials are consumed by workflow nodes through the injector resolution syste
 2. At execution time, the workflow engine resolves the credential by decrypting its stored fields
 3. The `InjectorResolver` applies the credential type's injector template, replacing `{{field_id}}` placeholders with decrypted values
 4. Resolved values are injected as `extra_vars`, `env` variables, or temporary file contents into the node's execution context
-5. The `CredentialScrubber` sanitizes execution logs to prevent accidental secret leakage in activity output
+5. The `CredentialScrubber` sanitizes execution logs to prevent accidental secret leakage in node output
 
 ### Credential Scrubbing
 
-The `scrub_credentials()` function (`src/syntara/workflow_core/utils/credential_scrubber.py`) replaces values at known credential field names in workflow execution output with `[REDACTED]`. This key-based scrubbing prevents secrets from appearing in activity logs, WebSocket streams, or API responses.
+The `scrub_credentials()` function (`src/syntara/workflow_core/utils/credential_scrubber.py`) replaces values at known credential field names in workflow execution output with `[REDACTED]`. This key-based scrubbing prevents secrets from appearing in execution output, WebSocket streams, or API responses.
 
 ## Key Rotation
 
