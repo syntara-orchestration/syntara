@@ -1,4 +1,4 @@
-import { ExecutorTypeEnum, type MissedSchedulePolicy, type NodeSettings } from '@syntara/contracts'
+import { ExecutorTypeEnum, type FormDefinition, type MissedSchedulePolicy, type NodeSettings } from '@syntara/contracts'
 
 import type { ScriptAffinity } from './utils/scriptExecutionProfile'
 
@@ -15,6 +15,10 @@ export type TriggerFormData = {
   webhookPath?: string
   inputSchema?: string
   authorizedServiceAccountIds?: string[]
+  form_definition?: FormDefinition
+  message?: string
+  submit_label?: string
+  success_message?: string
 }
 
 export type ActionFormData = {

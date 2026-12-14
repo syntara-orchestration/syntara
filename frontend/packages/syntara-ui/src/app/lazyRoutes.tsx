@@ -23,6 +23,7 @@ export const FeatureFlagDemo = lazy(() =>
   import('../routes/feature-flags/feature-flag-demo-page').then((m) => ({ default: m.FeatureFlagDemo }))
 )
 export const Approvals = lazy(() => import('../routes/approvals/Approvals'))
+export const TasksAccessGate = lazy(() => import('../routes/tasks/TasksAccessGate'))
 export const ExecutionPlane = lazy(() => import('../routes/execution-plane/ExecutionPlane'))
 export const CreateExecutionTarget = lazy(() =>
   import('../routes/execution-plane/CreateExecutionTarget').then((m) => ({
