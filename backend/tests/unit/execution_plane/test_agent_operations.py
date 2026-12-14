@@ -321,10 +321,11 @@ async def test_model_turn_without_selected_tools_does_not_bind_empty_list(monkey
 
 
 @pytest.mark.asyncio
-async def test_model_turn_bounds_text_returned_by_provider_callback(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_model_turn_preserves_long_text_returned_by_provider_callback(monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _context()
     invocation = _invocation(ctx)
-    llm = MagicMock(ainvoke=AsyncMock(return_value=AIMessage(content="x" * (operations._MAX_CALLBACK_TEXT + 1))))
+    long_answer = "x" * 10_001
+    llm = MagicMock(ainvoke=AsyncMock(return_value=AIMessage(content=long_answer)))
     monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
     monkeypatch.setattr(operations, "get_metrics_recorder", MagicMock(return_value=object()))
     monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
@@ -338,19 +339,17 @@ async def test_model_turn_bounds_text_returned_by_provider_callback(monkeypatch:
         {"turn_index": 1, "messages": [{"role": "user", "content": "Return a long answer"}]},
     )
 
-    assert len(result["content"]) == operations._MAX_CALLBACK_TEXT
-    assert len(result["assistant_message"]["content"]) == operations._MAX_CALLBACK_TEXT
+    assert result["content"] == long_answer
+    assert result["assistant_message"]["content"] == long_answer
 
 
 @pytest.mark.asyncio
-async def test_model_turn_rejects_oversized_structured_callback_output(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_model_turn_preserves_large_structured_callback_output(monkeypatch: pytest.MonkeyPatch) -> None:
     schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
     ctx = _context(response_schema=schema)
     invocation = _invocation(ctx)
     structured = SimpleNamespace(
-        ainvoke=AsyncMock(
-            return_value={"raw": AIMessage(content="{}"), "parsed": {"answer": "x" * operations._MAX_CALLBACK_TEXT}}
-        )
+        ainvoke=AsyncMock(return_value={"raw": AIMessage(content="{}"), "parsed": {"answer": "x" * 10_001}})
     )
     llm = MagicMock(with_structured_output=MagicMock(return_value=structured))
     monkeypatch.setattr(operations, "annotate_tools_with_relevance", lambda _prompt, selected: selected)
@@ -358,14 +357,14 @@ async def test_model_turn_rejects_oversized_structured_callback_output(monkeypat
     monkeypatch.setattr(operations, "record_llm_call", _run_recorded_call)
     monkeypatch.setattr(AuditEventDispatcher, "dispatch", MagicMock())
 
-    with pytest.raises(CommandResourceStateError):
-        await operations.AgentOperationCommandHandler._model_turn(
-            cast("ChatOpenAI", llm),
-            [],
-            ctx,
-            invocation,
-            {"turn_index": 1, "mode": "structured_direct", "messages": [{"role": "user", "content": "answer"}]},
-        )
+    result = await operations.AgentOperationCommandHandler._model_turn(
+        cast("ChatOpenAI", llm),
+        [],
+        ctx,
+        invocation,
+        {"turn_index": 1, "mode": "structured_direct", "messages": [{"role": "user", "content": "answer"}]},
+    )
+    assert len(result["parsed_output"]["answer"]) == 10_001
 
 
 @pytest.mark.asyncio
@@ -412,7 +411,7 @@ async def test_model_turn_handles_structured_success_and_parse_failure(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_model_turn_rejects_bad_payload_empty_answer_and_oversized_tool_call(
+async def test_model_turn_validates_payload_and_accepts_many_tool_calls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ctx = _context()
@@ -420,6 +419,7 @@ async def test_model_turn_rejects_bad_payload_empty_answer_and_oversized_tool_ca
     handler = operations.AgentOperationCommandHandler()
     for payload in (
         {"turn_index": True, "messages": [{"role": "user"}]},
+        {"turn_index": 0, "messages": [{"role": "user"}]},
         {"turn_index": 1, "mode": "invalid", "messages": [{"role": "user"}]},
         {"turn_index": 1, "messages": []},
         {"turn_index": 1, "messages": [{"role": "user"}], "tools": [None]},
@@ -442,19 +442,23 @@ async def test_model_turn_rejects_bad_payload_empty_answer_and_oversized_tool_ca
             cast("ChatOpenAI", llm), [], ctx, invocation, {"turn_index": 1, "messages": [{"role": "user"}]}
         )
 
-    too_many = AIMessage(
+    many_tool_calls = AIMessage(
         content="",
-        tool_calls=[{"name": "lookup", "args": {}, "id": str(i), "type": "tool_call"} for i in range(17)],
+        tool_calls=[{"name": "lookup", "args": {}, "id": str(i), "type": "tool_call"} for i in range(33)],
     )
-    llm.bind_tools.return_value.ainvoke.return_value = too_many
-    with pytest.raises(CommandResourceStateError):
-        await handler._model_turn(
-            cast("ChatOpenAI", llm),
-            [_tool()],
-            ctx,
-            invocation,
-            {"turn_index": 1, "messages": [{"role": "user"}], "tools": [{"handle": "tool-1"}]},
-        )
+    llm.bind_tools.return_value.ainvoke.return_value = many_tool_calls
+    result = await handler._model_turn(
+        cast("ChatOpenAI", llm),
+        [_tool()],
+        ctx,
+        invocation,
+        {
+            "turn_index": 12,
+            "messages": [{"role": "user", "content": "question"}] * 257,
+            "tools": [{"handle": "tool-1"}],
+        },
+    )
+    assert len(result["tool_calls"]) == 33
 
 
 def test_messages_converts_supported_roles_and_rejects_malformed_messages() -> None:
@@ -482,7 +486,7 @@ def test_messages_converts_supported_roles_and_rejects_malformed_messages() -> N
 
 
 @pytest.mark.asyncio
-async def test_mcp_call_runs_selected_tool_and_limits_result_text() -> None:
+async def test_mcp_call_runs_selected_tool_and_preserves_result_text() -> None:
     handler = operations.AgentOperationCommandHandler()
     ctx = _context()
     invocation = _invocation(ctx)
@@ -504,7 +508,7 @@ async def test_mcp_call_runs_selected_tool_and_limits_result_text() -> None:
         {"handle": "tool-1", "arguments": {"term": "AO"}, "tool_call_id": "call-1", "turn_index": 1},
     )
 
-    assert len(result["content"]) == 10_000
+    assert len(result["content"]) == 10_500
     assert result["is_error"] is True
     orchestration._create_tool_node.assert_called_once_with(
         [tool],
@@ -523,20 +527,26 @@ async def test_mcp_call_validates_handles_and_tool_result() -> None:
     ctx = _context()
     invocation = _invocation(ctx)
     orchestration = SimpleNamespace(
-        _create_tool_node=MagicMock(return_value=SimpleNamespace(ainvoke=AsyncMock(return_value={"messages": []})))
+        _create_tool_node=MagicMock(
+            return_value=SimpleNamespace(
+                ainvoke=AsyncMock(
+                    return_value={"messages": [ToolMessage(content="done", tool_call_id="call-1", name="lookup")]}
+                )
+            )
+        )
     )
-    good = {"handle": "tool-1", "arguments": {}, "tool_call_id": "call-1", "turn_index": 1}
+    good = {"handle": "tool-1", "arguments": {}, "tool_call_id": "call-1", "turn_index": 12}
     for invalid in (
         {},
         {**good, "turn_index": True},
-        {**good, "turn_index": 33},
+        {**good, "turn_index": 0},
         {**good, "handle": "missing"},
         {**good, "tool_call_id": ""},
     ):
         with pytest.raises(CommandResourceStateError):
             await handler._mcp_call(cast("OrchestrationService", orchestration), [_tool()], invocation, ctx, invalid)
-    with pytest.raises(CommandResourceStateError):
-        await handler._mcp_call(cast("OrchestrationService", orchestration), [_tool()], invocation, ctx, good)
+    result = await handler._mcp_call(cast("OrchestrationService", orchestration), [_tool()], invocation, ctx, good)
+    assert result["content"] == "done"
 
 
 async def _run_recorded_call(

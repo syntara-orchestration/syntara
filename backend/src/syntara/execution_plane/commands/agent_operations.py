@@ -40,11 +40,6 @@ from syntara.workflow_core.models import NodeType
 from syntara.workflows.models.activity_execution import TERMINAL_ACTIVITY_STATUSES, ActivityExecution
 
 logger = structlog.stdlib.get_logger(__name__)
-_MAX_AGENT_TURNS = 32
-_MAX_CALLBACK_TEXT = 10_000
-_MAX_AGENT_PAYLOAD_ITEMS = 256
-_MAX_TOOL_CALLS_PER_TURN = 16
-_MAX_TOOL_ARGUMENT_BYTES = 8_192
 
 if TYPE_CHECKING:
     from execution_plane_client.commands.base import CommandPayload
@@ -187,11 +182,11 @@ class AgentOperationCommandHandler:
         turn_index = payload.get("turn_index")
         mode = payload.get("mode", "standard")
         raw_messages = payload.get("messages")
-        if type(turn_index) is not int or not 1 <= turn_index <= _MAX_AGENT_TURNS:
+        if type(turn_index) is not int or turn_index < 1:
             raise CommandResourceStateError
         if not isinstance(mode, str) or mode not in {"standard", "structured_direct", "structured_extract"}:
             raise CommandResourceStateError
-        if not isinstance(raw_messages, list) or not raw_messages or len(raw_messages) > _MAX_AGENT_PAYLOAD_ITEMS:
+        if not isinstance(raw_messages, list) or not raw_messages:
             raise CommandResourceStateError
         response_schema = (
             ctx.metadata.response_schema.get_data() if ctx.metadata and ctx.metadata.response_schema else None
@@ -207,7 +202,7 @@ class AgentOperationCommandHandler:
             )
             messages.insert(0, SystemMessage(content=schema_prompt))
         supplied_tools = payload.get("tools", [])
-        if not isinstance(supplied_tools, list) or len(supplied_tools) > _MAX_AGENT_PAYLOAD_ITEMS:
+        if not isinstance(supplied_tools, list):
             raise CommandResourceStateError
         requested_handles: set[str] = set()
         for item in supplied_tools:
@@ -235,8 +230,6 @@ class AgentOperationCommandHandler:
                     lambda: model.ainvoke(messages),
                     model=getattr(llm, "model_name", None),
                 )
-                if len(getattr(raw_result, "tool_calls", []) or []) > _MAX_TOOL_CALLS_PER_TURN:
-                    raise CommandResourceStateError  # noqa: TRY301 -- reject oversized provider tool batches.
             else:
                 structured_llm = llm.with_structured_output(response_schema, method="json_mode", include_raw=True)
                 structured_response = await record_llm_call(
@@ -327,19 +320,9 @@ class AgentOperationCommandHandler:
             handle = handle_by_name.get(name) if isinstance(name, str) else None
             if not isinstance(call_id, str) or not handle or not isinstance(arguments, dict):
                 raise CommandResourceStateError
-            if len(json.dumps(arguments, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > (
-                _MAX_TOOL_ARGUMENT_BYTES
-            ):
-                raise CommandResourceStateError
             wire_tool_calls.append({"tool_call_id": call_id, "handle": handle, "name": name, "arguments": arguments})
             tool_calls.append({"id": call_id, "name": name, "args": arguments, "type": "tool_call"})
-        content = str(getattr(raw_result, "text", "") or "")[:_MAX_CALLBACK_TEXT]
-        if (
-            parsed_output is not None
-            and len(json.dumps(parsed_output, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-            > _MAX_CALLBACK_TEXT
-        ):
-            raise CommandResourceStateError
+        content = str(getattr(raw_result, "text", "") or "")
         assistant_message = {"role": "assistant", "content": content, "tool_calls": tool_calls}
         token_entry = (
             GenericAgent._build_token_usage_entry(raw_result)  # noqa: SLF001 -- reuse AO's token usage normalization.
@@ -418,7 +401,7 @@ class AgentOperationCommandHandler:
             or not isinstance(call_id, str)
             or not call_id
             or type(turn_index) is not int
-            or not 1 <= turn_index <= _MAX_AGENT_TURNS
+            or turn_index < 1
         ):
             raise CommandResourceStateError
         _definitions, by_id, _handle_by_name = self._tool_definitions(tools)
@@ -458,4 +441,4 @@ class AgentOperationCommandHandler:
             if isinstance(tool_message.content, str)
             else json.dumps(tool_message.content, ensure_ascii=False, default=str)
         )
-        return {"content": content[:_MAX_CALLBACK_TEXT], "is_error": tool_message.status == "error"}
+        return {"content": content, "is_error": tool_message.status == "error"}

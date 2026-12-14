@@ -35,11 +35,6 @@ spec:
             additionalProperties: true
         response_schema:
           type: [object, 'null']
-        max_model_calls:
-          type: integer
-          default: 8
-          minimum: 1
-          maximum: 32
   output:
     kind: inline
     value:

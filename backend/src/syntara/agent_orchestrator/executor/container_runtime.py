@@ -49,7 +49,6 @@ from syntara.workflows.models.execution import Execution
 logger = structlog.stdlib.get_logger(__name__)
 _PLUGIN_NAME = "ao-task-agent"
 _STEP_IDENTITY = "syntara.ao-task-agent.ao-task-agent"
-_MAX_MODEL_CALLS = 8
 
 
 def _work_item_error(status: str, result: object) -> ApplicationError | None:
@@ -154,7 +153,6 @@ async def execute_container_agent(  # noqa: C901, PLR0912, PLR0915 -- preserves 
         ],
         "tools": tool_inputs,
         "response_schema": response_schema,
-        "max_model_calls": _MAX_MODEL_CALLS,
     }
     agent_started = asyncio.get_running_loop().time()
     AuditEventDispatcher.dispatch(
