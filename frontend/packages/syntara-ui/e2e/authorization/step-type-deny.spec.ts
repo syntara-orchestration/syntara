@@ -350,7 +350,7 @@ test.describe('Step type deny with a real project role', () => {
       await category.hover()
       await expect(page.getByRole('tooltip')).toHaveText(PROJECT_DENIAL_MESSAGE)
 
-      const aapList = page.getByRole('region', { name: 'Select an AAP execution step', exact: true })
+      const aapList = page.getByRole('region', { name: 'Select an AAP execution step type', exact: true })
       await category.click()
       for (const name of ['Launch AAP job template', 'Launch AAP workflow template']) {
         const template = aapList.getByRole('button', { name, exact: true })
