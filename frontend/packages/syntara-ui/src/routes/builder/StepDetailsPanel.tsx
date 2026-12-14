@@ -205,6 +205,7 @@ function renderEditModeContent(params: {
           triggerIndex={triggerIdx}
           onClose={onClose}
           onHeaderContentChange={onHeaderContentChange}
+          projectId={projectId}
         />
       )
     }

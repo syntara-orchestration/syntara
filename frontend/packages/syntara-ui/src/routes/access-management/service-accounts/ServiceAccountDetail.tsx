@@ -1,7 +1,8 @@
-import { Button, DescriptionList, Switch, Tab, TabTitleText } from '@patternfly/react-core'
+import { Button, DescriptionList, Switch, Tab, TabTitleText, Truncate } from '@patternfly/react-core'
 import { RhUiCheckCircleIcon, RhUiEditIcon, RhUiMinusCircleIcon, RhUiTrashIcon } from '@patternfly/react-icons'
 import { Outlet, useNavigate, useParams } from '@tanstack/react-router'
 import { createContext, use, useCallback, useMemo } from 'react'
+import type { ReactNode } from 'react'
 
 import { AppRoute } from '../../../app/AppRoute'
 import {
@@ -21,6 +22,7 @@ import { SynKebabMenu } from '../../../components/SynKebabMenu'
 import { SynLink } from '../../../components/SynLink'
 import { SynPageTitle } from '../../../components/SynPageTitle'
 import { DateCell } from '../../../components/table/DateCell'
+import { permissionTooltip } from '../../../hooks/permissionUtils'
 import { useDeleteAction } from '../../../hooks/useDeleteAction'
 import { useDialogState } from '../../../hooks/useDialogState'
 import { useMutationErrorHandler } from '../../../hooks/useMutationErrorHandler'
@@ -38,17 +40,22 @@ import { ServiceAccountNotFoundState } from './ServiceAccountNotFoundState'
 import type { ServiceAccountRead } from './serviceAccountTypes'
 import { useServiceAccountPermissions } from './useServiceAccountPermissions'
 
+/** Renders the owning-project detail: project link when the name is known, the raw ID when it is not, or Global. */
+function renderOwningProject(serviceAccount: ServiceAccountRead): ReactNode {
+  if (serviceAccount.project_id && serviceAccount.project_name) {
+    return <SynLink to={getProjectDetailPath(serviceAccount.project_id)}>{serviceAccount.project_name}</SynLink>
+  }
+  if (serviceAccount.project_id) {
+    return <Truncate content={serviceAccount.project_id} />
+  }
+  return 'Global'
+}
+
 function DetailsTab({ serviceAccount }: Readonly<{ serviceAccount: ServiceAccountRead }>) {
   return (
     <DescriptionList isHorizontal>
       <SynDetail label="Name">{serviceAccount.name}</SynDetail>
-      <SynDetail label="Owning project">
-        {serviceAccount.project_name ? (
-          <SynLink to={getProjectDetailPath(serviceAccount.project_id)}>{serviceAccount.project_name}</SynLink>
-        ) : (
-          serviceAccount.project_id
-        )}
-      </SynDetail>
+      <SynDetail label="Owning project">{renderOwningProject(serviceAccount)}</SynDetail>
       <SynDetail label="Description">{serviceAccount.description}</SynDetail>
       <SynDetail label="State">
         {serviceAccount.status === 'active' ? (
@@ -88,16 +95,23 @@ function ServiceAccountToolbar({
   onEdit: () => void
   onDelete: () => void
 }>) {
+  const canToggle = isEnabled ? permissions.canDisable : permissions.canEnable
   return (
     <>
-      <DisabledWithTooltip isDisabled={!permissions.canUpdate} content={permissions.tooltips.update}>
+      <DisabledWithTooltip
+        isDisabled={!canToggle}
+        content={permissionTooltip(
+          'change the account state',
+          isEnabled ? 'service_account:disable' : 'service_account:enable'
+        )}
+      >
         <Switch
           id="sa-status-toggle"
           label={isEnabled ? 'Enabled' : 'Disabled'}
           isChecked={isEnabled}
           // Gate with isDisabled (not a missing onChange) so useCanI's safe-false
           // window can't swallow clicks before permission resolves.
-          isDisabled={!permissions.canUpdate}
+          isDisabled={!canToggle}
           onChange={onToggleStatus}
           aria-label="Toggle service account status"
         />
@@ -171,7 +185,7 @@ export function ServiceAccountDetailCredentialsTabRoute() {
     <CredentialsTab
       serviceAccountId={serviceAccount.id}
       serviceAccountName={serviceAccount.name}
-      resourceProject={serviceAccount.project_id ?? serviceAccount.project_name ?? undefined}
+      resourceProject={serviceAccount.project_id}
     />
   )
 }
@@ -183,7 +197,6 @@ export function ServiceAccountDetailAssignmentsTabRoute() {
     <RoleAssignmentsPanel
       principalType={RolePrincipalType.SERVICE_ACCOUNT}
       principalId={serviceAccount.id}
-      hiddenColumns={['scope']}
       tabKey="assignments"
       tabLabel="Assignments"
     />
@@ -212,7 +225,7 @@ export function ServiceAccountDetail() {
 
   const serviceAccount = saQuery.data
   const permissions = useServiceAccountPermissions({
-    resourceProject: serviceAccount?.project_id ?? serviceAccount?.project_name ?? undefined,
+    resourceProject: serviceAccount?.project_id,
   })
   const refetchSa = saQuery.refetch
 
@@ -225,7 +238,9 @@ export function ServiceAccountDetail() {
 
   const handleDelete = useDeleteAction({
     deleteFn: deleteServiceAccount,
-    buildParams: () => ({ params: { path: { service_account_id: serviceAccountId ?? '' } } }),
+    buildParams: () => ({
+      params: { path: { service_account_id: serviceAccountId ?? '' } },
+    }),
     entityLabel: 'service account',
     getItemName: () => serviceAccount?.name ?? '',
     onSuccess: navigateBack,

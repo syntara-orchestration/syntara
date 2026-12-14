@@ -569,13 +569,13 @@ export const mockUserRoleAssignments: MockUserRoleAssignment[] = [
   },
 ]
 
-// ── Service Account Role Assignments (SA → role in project) ─────────────
+// ── Service Account Role Assignments ─────────────
 
 export interface MockServiceAccountRoleAssignment {
   id: string
   service_account_id: string
   service_account_name: string
-  project_id: string
+  project_id: string | null
   role_id: string
   role_name: string
   created_at: string
@@ -602,7 +602,7 @@ export interface MockServiceAccount {
   name: string
   description: string | null
   status: ServiceAccountStatus
-  project_id: string
+  project_id: string | null
   project_name: string | null
   last_authenticated_at: string | null
   created_by: { id: string; name: string; type: 'user' | 'service_account' | 'service' | 'system' | 'deleted_user' }

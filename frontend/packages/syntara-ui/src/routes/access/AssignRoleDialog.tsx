@@ -5,11 +5,12 @@ import { AssignRoleFormBody } from './AssignRoleFormBody'
 import { useAssignRoleDialog } from './useAssignRoleDialog'
 
 type AssignRoleDialogProps = {
+  canAssignSystem: boolean
   onClose: () => void
   onSuccess: () => void
 }
 
-export function AssignRoleDialog({ onClose, onSuccess }: Readonly<AssignRoleDialogProps>) {
+export function AssignRoleDialog({ canAssignSystem, onClose, onSuccess }: Readonly<AssignRoleDialogProps>) {
   const { handleSubmit, onSubmit, handleClose, isPending, formBodyProps } = useAssignRoleDialog({
     onClose,
     onSuccess,
@@ -20,7 +21,7 @@ export function AssignRoleDialog({ onClose, onSuccess }: Readonly<AssignRoleDial
       <ModalHeader title="Add Assignment" />
       <ModalBody>
         <Form id="assign-role-form" onSubmit={handleSubmit(onSubmit)}>
-          <AssignRoleFormBody {...formBodyProps} />
+          <AssignRoleFormBody {...formBodyProps} canAssignSystem={canAssignSystem} />
         </Form>
       </ModalBody>
       <ModalFooter>
