@@ -172,6 +172,29 @@ async def test_seed_preserves_legacy_password_without_fingerprint() -> None:
 
 
 @pytest.mark.asyncio
+async def test_seed_leaves_stale_pre_marker_argon2_hash_without_realign_flag() -> None:
+    """Valid Argon2 hash of an old deployment secret must not change without opt-in."""
+    old_secret = "BootstrapOldSec1!"  # noqa: S105
+    stored_hash = hash_password(old_secret)
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+    )
+    session = _mock_seed_session(admin=admin)
+
+    with patch("syntara.authz.seed._read_admin_password_plain", return_value=_BOOTSTRAP_TEST_PASSWORD):
+        await _run_seed(session)
+
+    assert verify_password(old_secret, admin.password_hash)
+    assert "bootstrap_admin_secret_fingerprint" not in admin.preferences
+
+
+@pytest.mark.asyncio
 async def test_seed_adopts_mounted_secret_when_admin_password_hash_is_null() -> None:
     """Admin rows created without a password file must adopt the secret when it appears."""
     admin = User(

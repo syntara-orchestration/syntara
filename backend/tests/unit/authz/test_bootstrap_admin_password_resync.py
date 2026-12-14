@@ -100,15 +100,20 @@ async def test_record_bootstrap_password_resync_flush_runs_under_seed_actor() ->
     assert seen_actor.actor_username == "bootstrap-seed"
 
 
-def test_bootstrap_secret_marker_is_keyed_fingerprint_not_argon2() -> None:
+def test_bootstrap_secret_marker_is_argon2_not_keyed_fingerprint() -> None:
     marker = _bootstrap_secret_marker(_TEST_PASSWORD)
-    assert not marker.startswith(_ARGON2_MARKER_PREFIX)
-    assert len(marker) == 64
+    assert marker.startswith(_ARGON2_MARKER_PREFIX)
     assert _bootstrap_secret_marker_matches(_TEST_PASSWORD, marker)
 
 
 def test_bootstrap_admin_password_verifies_rejects_invalid_hash() -> None:
     assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, "not-an-argon2-hash") is False
+
+
+def test_bootstrap_admin_password_verifies_rejects_structurally_invalid_argon2() -> None:
+    """VerificationError from argon2 must not abort seeding."""
+    invalid = "$argon2id$v=19$m=65536,t=3,p=4$invalidparams$invalidhash"
+    assert _bootstrap_admin_password_verifies(_TEST_PASSWORD, invalid) is False
 
 
 @pytest.mark.asyncio
@@ -273,6 +278,110 @@ async def test_maybe_resync_skips_when_mounted_secret_fails_complexity() -> None
 
 
 @pytest.mark.asyncio
+async def test_maybe_resync_preserves_operator_password_when_marker_matches_mounted_file() -> None:
+    """Encryption-key rotation must not reset an admin password changed via the API."""
+    from syntara.auth.passwords import hash_password
+
+    deployment_secret = _TEST_PASSWORD
+    operator_password = "OperatorChanged1!"  # noqa: S105
+    stored_hash = hash_password(operator_password)
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+        preferences={
+            "bootstrap_admin_secret_fingerprint": _bootstrap_secret_marker(deployment_secret),
+        },
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=deployment_secret),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+        patch(
+            "syntara.core.config.base.get_encryption_key",
+            return_value=SecretStr("feedbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"),
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
+    assert verify_password(operator_password, admin.password_hash)
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_realigns_pre_marker_row_when_flag_enabled() -> None:
+    from syntara.auth.passwords import hash_password
+
+    old_secret = "BootstrapOldSec1!"  # noqa: S105
+    new_secret = "BootstrapNewSec1!"  # noqa: S105
+    stored_hash = hash_password(old_secret)
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+    )
+    session = AsyncMock()
+    mock_settings = MagicMock()
+    mock_settings.bootstrap_admin_auto_resync = True
+    mock_settings.bootstrap_admin_realign_from_mounted_secret = True
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed.get_settings", return_value=mock_settings),
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_maybe_resync_leaves_stale_pre_marker_hash_when_realign_disabled() -> None:
+    from syntara.auth.passwords import hash_password
+
+    old_secret = "BootstrapOldSec1!"  # noqa: S105
+    new_secret = "BootstrapNewSec1!"  # noqa: S105
+    stored_hash = hash_password(old_secret)
+    admin = User(
+        id=uuid4(),
+        username=BOOTSTRAP_ADMIN_USERNAME,
+        first_name=BOOTSTRAP_ADMIN_FIRST_NAME,
+        email="admin@example.com",
+        is_enabled=True,
+        is_builtin=True,
+        password_hash=stored_hash,
+    )
+    session = AsyncMock()
+    mock_effects = AsyncMock()
+    with (
+        patch("syntara.authz.seed._read_admin_password_plain", return_value=new_secret),
+        patch(
+            "syntara.authz.seed._record_bootstrap_password_resync_security_effects",
+            mock_effects,
+        ),
+    ):
+        await _maybe_resync_bootstrap_admin_password_from_secret(session, admin)
+
+    mock_effects.assert_not_awaited()
+    assert verify_password(old_secret, admin.password_hash)
+
+
+@pytest.mark.asyncio
 async def test_maybe_resync_refreshes_marker_when_hash_verifies_after_legacy_hmac() -> None:
     """Encryption-key rotation can invalidate HMAC markers without changing the secret."""
     from syntara.auth.passwords import hash_password
@@ -347,16 +456,23 @@ async def test_maybe_resync_leaves_matching_keyed_marker_unchanged() -> None:
 
     mock_effects.assert_not_awaited()
     assert admin.password_hash == stored_hash
-    assert admin.preferences["bootstrap_admin_secret_fingerprint"] == legacy_marker
+    upgraded = admin.preferences["bootstrap_admin_secret_fingerprint"]
+    assert upgraded.startswith(_ARGON2_MARKER_PREFIX)
+    assert _bootstrap_secret_marker_matches(_TEST_PASSWORD, upgraded)
 
 
 @pytest.mark.asyncio
-async def test_maybe_resync_upgrades_argon2_marker_to_keyed_fingerprint() -> None:
-    """Argon2 preference markers from earlier releases upgrade to keyed fingerprints."""
+async def test_maybe_resync_upgrades_legacy_keyed_marker_to_argon2() -> None:
+    """Keyed HMAC preference markers from earlier releases upgrade to Argon2id."""
     from syntara.auth.passwords import hash_password
 
     stored_hash = hash_password(_TEST_PASSWORD)
-    argon2_marker = hash_password(_TEST_PASSWORD)
+    with patch(
+        "syntara.core.config.base.get_encryption_key",
+        return_value=SecretStr(_TEST_ENCRYPTION_KEY),
+    ):
+        legacy_marker = _legacy_bootstrap_secret_fingerprint(_TEST_PASSWORD)
+
     admin = User(
         id=uuid4(),
         username=BOOTSTRAP_ADMIN_USERNAME,
@@ -365,7 +481,7 @@ async def test_maybe_resync_upgrades_argon2_marker_to_keyed_fingerprint() -> Non
         is_enabled=True,
         is_builtin=True,
         password_hash=stored_hash,
-        preferences={"bootstrap_admin_secret_fingerprint": argon2_marker},
+        preferences={"bootstrap_admin_secret_fingerprint": legacy_marker},
     )
     session = AsyncMock()
     mock_effects = AsyncMock()
@@ -380,8 +496,21 @@ async def test_maybe_resync_upgrades_argon2_marker_to_keyed_fingerprint() -> Non
 
     mock_effects.assert_not_awaited()
     upgraded = admin.preferences["bootstrap_admin_secret_fingerprint"]
-    assert not upgraded.startswith(_ARGON2_MARKER_PREFIX)
+    assert upgraded.startswith(_ARGON2_MARKER_PREFIX)
     assert _bootstrap_secret_marker_matches(_TEST_PASSWORD, upgraded)
+
+
+def test_read_admin_password_plain_reads_in_mount_symlink_without_data_dir(tmp_path) -> None:
+    """Symlinks that stay inside the mount directory are accepted without a ..data sibling."""
+    target = tmp_path / "actual-password"
+    target.write_text(_TEST_PASSWORD, encoding="utf-8")
+    symlink_path = tmp_path / "admin-password"
+    symlink_path.symlink_to(target.name)
+
+    mock_settings = MagicMock()
+    mock_settings.admin_password_path = str(symlink_path)
+    with patch("syntara.authz.seed.get_settings", return_value=mock_settings):
+        assert _read_admin_password_plain() == _TEST_PASSWORD
 
 
 def test_read_admin_password_plain_reads_kubernetes_style_symlink(tmp_path) -> None:
@@ -402,8 +531,8 @@ def test_read_admin_password_plain_reads_kubernetes_style_symlink(tmp_path) -> N
 
 
 def test_read_admin_password_plain_rejects_symlink_outside_mount(tmp_path) -> None:
-    outside = tmp_path / "outside"
-    outside.mkdir()
+    outside = tmp_path.parent / f"{tmp_path.name}-outside-mount"
+    outside.mkdir(exist_ok=True)
     escaped = outside / "leaked-password"
     escaped.write_text(_TEST_PASSWORD, encoding="utf-8")
     symlink_path = tmp_path / "admin-password"

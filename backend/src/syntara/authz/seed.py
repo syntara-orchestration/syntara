@@ -380,7 +380,7 @@ def _bootstrap_password_resync_enabled() -> bool:
     return "authz" in explicit
 
 
-async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR0911
+async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR0911, PLR0912
     session: AsyncSession,
     admin_user: User,
 ) -> None:
@@ -416,16 +416,26 @@ async def _maybe_resync_bootstrap_admin_password_from_secret(  # noqa: C901, PLR
                     reason="malformed_password_hash",
                 )
             return
+        settings = get_settings()
+        if password_writes_enabled and settings.bootstrap_admin_realign_from_mounted_secret:
+            await _install_bootstrap_password_from_mounted_secret(
+                session,
+                admin_user,
+                secret_password,
+                reason="pre_marker_realign",
+            )
+            return
         logger.warning(
             "Bootstrap admin password does not match the mounted secret and no deployment "
-            "fingerprint is stored; leaving the password unchanged. Sync with "
+            "marker is stored; leaving the password unchanged. For one-time realignment after "
+            "upgrade set APP_BOOTSTRAP_ADMIN_REALIGN_FROM_MOUNTED_SECRET=true, or run "
             "tools/set_admin_password.py or automation-orchestrator-admin reset-password.",
             user_id=str(admin_user.id),
         )
         return
 
     if _bootstrap_secret_marker_matches(secret_password, stored_marker):
-        if not _is_keyed_bootstrap_secret_fingerprint(stored_marker):
+        if not stored_marker.startswith(_ARGON2_MARKER_PREFIX):
             await _persist_bootstrap_secret_marker(session, admin_user, secret_password)
         return
 
@@ -533,8 +543,10 @@ def _is_stored_deployment_marker(entry: str) -> bool:
 
 
 def _bootstrap_secret_marker(plain: str) -> str:
-    """Return the canonical keyed fingerprint for the mounted bootstrap secret."""
-    return _keyed_bootstrap_secret_fingerprint(plain)
+    """Return the canonical Argon2id marker for the mounted bootstrap secret."""
+    from syntara.auth.passwords import hash_password  # noqa: PLC0415
+
+    return hash_password(plain)
 
 
 def _bootstrap_secret_marker_matches(plain: str, stored: str) -> bool:
@@ -625,13 +637,13 @@ def _bootstrap_admin_password_verifies(plain: str, stored_hash: str | None) -> b
     """Return whether *stored_hash* matches the bootstrap secret plaintext."""
     if stored_hash is None:
         return False
-    from argon2.exceptions import InvalidHashError  # noqa: PLC0415
+    from argon2.exceptions import InvalidHashError, VerificationError  # noqa: PLC0415
 
     from syntara.auth.passwords import verify_password  # noqa: PLC0415
 
     try:
         return verify_password(plain, stored_hash)
-    except InvalidHashError:
+    except (InvalidHashError, VerificationError):
         return False
 
 
@@ -649,7 +661,7 @@ def _bootstrap_admin_password_hash_is_usable(stored_hash: str | None) -> bool:
     return True
 
 
-def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | None:  # noqa: C901, PLR0911
+def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | None:  # noqa: PLR0911
     """Return the regular file to read for the configured admin password path.
 
     Kubernetes and similar secret mounts expose each key as a symlink into a
@@ -673,23 +685,9 @@ def _admin_password_file_for_read(path: Path, configured_path: str) -> Path | No
             logger.warning("Admin password symlink target is not readable", path=configured_path)
             return None
         anchor = path.parent.resolve()
-        try:
-            data_root = (anchor / "..data").resolve(strict=True)
-        except OSError:
-            logger.warning(
-                "Admin password mount is missing the ..data directory",
-                path=configured_path,
-            )
-            return None
         if not read_path.is_relative_to(anchor):
             logger.warning(
                 "Admin password symlink resolves outside the mount directory",
-                path=configured_path,
-            )
-            return None
-        if not read_path.is_relative_to(data_root):
-            logger.warning(
-                "Admin password symlink must resolve under the ..data directory",
                 path=configured_path,
             )
             return None

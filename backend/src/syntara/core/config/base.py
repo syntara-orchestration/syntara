@@ -1650,6 +1650,15 @@ class JWTSettings(BaseSettings):
             "that realign only via automation-orchestrator-admin reset-password."
         ),
     )
+    bootstrap_admin_realign_from_mounted_secret: bool = Field(
+        default=False,
+        description=(
+            "When true, seeding may adopt the mounted admin secret for an existing bootstrap "
+            "admin row that has no deployment marker and a password_hash that does not verify "
+            "against that secret. Use once after upgrading installs that hit the stale-password "
+            "bug, then leave false so operator-changed passwords are not overwritten."
+        ),
+    )
 
 
 class ToolManagerSettings(BaseSettings):
