@@ -58,11 +58,48 @@ describe('useResponderEligibility', () => {
     })
   })
 
-  it('reports loading until every enabled query settles', () => {
+  it('reports loading when neither source has returned data yet', () => {
+    fetchSubmitUsers.mockReturnValue(new Promise(() => {}))
     fetchKnownGroups.mockReturnValue(new Promise(() => {}))
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 
     expect(result.current).toEqual({ status: 'loading', eligibility: undefined })
+  })
+
+  it('keeps confirmed groups when the user eligibility lookup is still pending', async () => {
+    fetchSubmitUsers.mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    expect(result.current.eligibility).toEqual({
+      eligibleUsernames: new Set(),
+      knownGroupNames: new Set(['responders']),
+      completeness: { eligibleUsernames: false, knownGroupNames: true },
+    })
+  })
+
+  it('keeps confirmed groups when the user eligibility lookup fails', async () => {
+    fetchSubmitUsers.mockRejectedValue(new Error('Permission lookup unavailable'))
+    const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    expect(result.current.eligibility).toEqual({
+      eligibleUsernames: new Set(),
+      knownGroupNames: new Set(['responders']),
+      completeness: { eligibleUsernames: false, knownGroupNames: true },
+    })
+  })
+
+  it('keeps confirmed users when the group directory lookup fails', async () => {
+    fetchKnownGroups.mockRejectedValue(new Error('Group directory unavailable'))
+    const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    expect(result.current.eligibility).toEqual({
+      eligibleUsernames: new Set(['eligible-user']),
+      knownGroupNames: new Set(),
+      completeness: { eligibleUsernames: true, knownGroupNames: false },
+    })
   })
 
   it('keeps cached eligibility ready while shared queries refetch on mount', async () => {
@@ -103,7 +140,8 @@ describe('useResponderEligibility', () => {
     expect(fetchKnownGroups).not.toHaveBeenCalled()
   })
 
-  it('reports unavailable when a source query fails', async () => {
+  it('reports unavailable when both sources fail before returning data', async () => {
+    fetchSubmitUsers.mockRejectedValue(new Error('Permission lookup unavailable'))
     fetchKnownGroups.mockRejectedValue(new Error('Directory unavailable'))
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 

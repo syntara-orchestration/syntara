@@ -21,30 +21,21 @@ export function useResponderEligibility(projectId?: string | null): UseResponder
   const knownGroupsQuery = useQuery(groupDirectoryQueryOptions(Boolean(projectId)))
 
   const hasError = Boolean(submitUsersQuery.error ?? knownGroupsQuery.error ?? false)
-  const hasEligibilityData =
-    submitUsersQuery.data !== undefined && knownGroupsQuery.data !== undefined
+  const hasAnyData = submitUsersQuery.data !== undefined || knownGroupsQuery.data !== undefined
   let status: ResponderEligibilityStatus
-  if (!projectId) {
-    status = 'unavailable'
-  } else if (hasEligibilityData) {
+  if (hasAnyData) {
     status = 'ready'
-  } else if (hasError) {
+  } else if (!projectId || hasError) {
     status = 'unavailable'
   } else {
     status = 'loading'
   }
 
   const eligibility = useMemo<ResponderEligibility | undefined>(() => {
-    if (
-      status !== 'ready' ||
-      submitUsersQuery.data === undefined ||
-      knownGroupsQuery.data === undefined
-    ) {
-      return undefined
-    }
+    if (status !== 'ready') return undefined
     return projectResponderEligibility(
-      submitUsersQuery.data,
-      knownGroupsQuery.data
+      submitUsersQuery.data ?? { items: [], isComplete: false },
+      knownGroupsQuery.data ?? { items: [], isComplete: false }
     )
   }, [status, submitUsersQuery.data, knownGroupsQuery.data])
 
