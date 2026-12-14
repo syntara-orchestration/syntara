@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- version history panel bundles list, row, and actions */
 import {
   Button,
   Content,
@@ -227,6 +228,7 @@ type VersionRowProps = Readonly<{
   canEdit?: boolean
   editTooltip?: string
   scrollRef?: Ref<HTMLSpanElement>
+  qolLayout?: boolean
 }>
 
 /** Links a version's creator to their user page. Render only when both id and name are known. */
@@ -288,6 +290,7 @@ function VersionRow({
   canEdit = true,
   editTooltip,
   scrollRef,
+  qolLayout = false,
 }: VersionRowProps) {
   const badgeStatus = resolveVersionStatusForBadge(version.status)
   const showSecondaryDatetime = shouldShowSecondaryVersionDatetime(version.name, version.created_at)
@@ -311,7 +314,7 @@ function VersionRow({
         />
       </Tooltip>
       <span ref={scrollRef} />
-      <Stack className={styles.versionRowStack}>
+      <Stack className={qolLayout ? `${styles.versionRowStack} ${styles.versionRowStackQol}` : styles.versionRowStack}>
         <FlexItem style={{ minWidth: 0 }}>
           <Content component={ContentVariants.p} className={styles.versionTimestamp}>
             {version.name || <ExecutionTimestamp dateString={version.created_at} />}
@@ -323,12 +326,12 @@ function VersionRow({
           showDatetime={showSecondaryDatetime}
         />
         {badgeStatus ? (
-          <div className={styles.labelsRow}>
+          <div className={qolLayout ? `${styles.labelsRow} ${styles.labelsRowQol}` : styles.labelsRow}>
             <VersionStatusBadge status={badgeStatus} />
           </div>
         ) : null}
       </Stack>
-      <div className={styles.kebabFlexItem}>
+      <div className={qolLayout ? `${styles.kebabFlexItem} ${styles.kebabFlexItemQol}` : styles.kebabFlexItem}>
         <VersionKebabMenu
           version={version}
           isOpen={isKebabOpen}
@@ -369,6 +372,7 @@ type VersionHistoryPanelProps = Readonly<{
   editTooltip?: string
   publishedVersionName?: string | null
   paginationFooterProps?: PaginationFooterProps
+  qolLayout?: boolean
 }>
 
 const STATUS_FILTER_OPTIONS: { label: string; value: string }[] = [
@@ -396,6 +400,7 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
     editTooltip,
     publishedVersionName,
     paginationFooterProps,
+    qolLayout = false,
   } = props
 
   const groups = useMemo(() => groupVersionsByDate(versions), [versions])
@@ -419,7 +424,11 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
     )
   } else {
     listBody = (
-      <SimpleList isControlled={false} aria-label="Version history list" className={styles.simpleList}>
+      <SimpleList
+        isControlled={false}
+        aria-label="Version history list"
+        className={qolLayout ? `${styles.simpleList} ${styles.simpleListQol}` : styles.simpleList}
+      >
         {groups.map(({ label, items }) => (
           <SimpleListGroup
             key={label}
@@ -451,6 +460,7 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
                   canEdit={canEdit}
                   editTooltip={editTooltip}
                   scrollRef={isActive ? selectedRef : undefined}
+                  qolLayout={qolLayout}
                 />,
                 <Divider key={`${version.id}-divider`} component="li" />,
               ]
@@ -462,7 +472,12 @@ export function VersionHistoryPanel(props: VersionHistoryPanelProps) {
   }
 
   return (
-    <SynPanel hasNoPadding isFullHeight className={styles.panelRoot}>
+    <SynPanel
+      hasNoPadding
+      isFullHeight
+      className={styles.panelRoot}
+      {...(qolLayout ? { role: 'region', 'aria-label': 'Version history' } : {})}
+    >
       <div className={styles.panelInner}>
         <Stack className={styles.panelStack}>
           <StackItem className={styles.panelHeader}>

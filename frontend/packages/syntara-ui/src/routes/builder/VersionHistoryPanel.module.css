@@ -8,6 +8,13 @@
   padding-right: calc(var(--pf-t--global--spacer--md) + 2.5rem);
 }
 
+.versionRowStackQol {
+  gap: var(--pf-t--global--spacer--xs);
+  padding-block: var(--pf-t--global--spacer--sm);
+  padding-inline: var(--pf-t--global--spacer--md);
+  padding-right: calc(var(--pf-t--global--spacer--md) + 2.5rem);
+}
+
 /* Overlay click target for the whole row, a sibling of the content (see VersionRow). */
 .versionRowSelect {
   position: absolute;
@@ -43,6 +50,21 @@
   right: var(--pf-t--global--spacer--md);
   z-index: 2;
   pointer-events: auto;
+}
+
+.kebabFlexItemQol {
+  top: var(--pf-t--global--spacer--sm);
+}
+
+.simpleListQol {
+  --pf-v6-c-simple-list__item-link--PaddingBlockStart: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-simple-list__item-link--PaddingBlockEnd: var(--pf-t--global--spacer--sm);
+  --pf-v6-c-simple-list__item-link--PaddingInlineStart: var(--pf-t--global--spacer--md);
+  --pf-v6-c-simple-list__item-link--PaddingInlineEnd: var(--pf-t--global--spacer--md);
+}
+
+.labelsRowQol {
+  gap: var(--pf-t--global--spacer--xs);
 }
 
 .labelsRow {

@@ -3,6 +3,7 @@ import type { ExecutionsAPI, WorkflowAPI } from '@syntara/contracts'
 import { memo } from 'react'
 
 import type { PaginationFooterProps } from '../../../components/table/PaginationFooter'
+import { useFeatureFlag } from '../../../providers/use-feature-flag'
 import type { FilterConfig } from '../../../types/filters'
 import { AddStepPanel } from '../AddStepPanel'
 import type { BuilderAction } from '../builderReducer'
@@ -55,6 +56,8 @@ export const BuilderSidePanels = memo(function BuilderSidePanels({
   workflowDescription,
   markDirty,
 }: Readonly<BuilderSidePanelsProps>) {
+  const qolLayout = useFeatureFlag('workflow_builder_qol')
+
   return (
     <>
       {isAddStepPanelOpen && !isStepEditorOpen && canEdit && (
@@ -83,6 +86,7 @@ export const BuilderSidePanels = memo(function BuilderSidePanels({
             filters={executionFilters}
             onFilterChange={onFilterChange}
             paginationFooterProps={executionPaginationFooterProps}
+            qolLayout={qolLayout}
           />
         </FlexItem>
       )}
