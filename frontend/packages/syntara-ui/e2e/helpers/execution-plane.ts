@@ -27,6 +27,31 @@ type OpenShiftIntegrationList = {
   total?: number
 }
 
+type ExecutionTargetList = {
+  resources?: Array<{
+    id?: string | null
+    name?: string | null
+    is_default?: boolean
+  }>
+}
+
+/** Returns the configured default target without changing global routing state. */
+export async function getDefaultExecutionTargetViaApi(app: Page): Promise<{ name: string } | null> {
+  const token = await getAuthToken(app)
+  if (!token) return null
+
+  try {
+    const url = new URL('/api/execution_plane/v1/execution_targets?limit=100', appBaseUrl).toString()
+    const response = await app.request.get(url, { headers: { Authorization: `Bearer ${token}` } })
+    if (!response.ok()) return null
+    const body = (await response.json()) as ExecutionTargetList
+    const target = body.resources?.find((resource) => resource.is_default && resource.name)
+    return target?.name ? { name: target.name } : null
+  } catch {
+    return null
+  }
+}
+
 /** Sole OpenShift integration name when exactly one is installed; otherwise null. */
 export async function getSoleOpenShiftIntegrationName(app: Page): Promise<string | null> {
   const token = await getAuthToken(app)

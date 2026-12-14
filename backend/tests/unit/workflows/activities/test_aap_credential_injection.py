@@ -1,7 +1,6 @@
-"""Tests for AAP activity credential injection (T068).
+"""Tests for shared AAP credential resolution helpers.
 
-These tests verify the credential override logic in execute_aap_job_template_activity.
-Full execution requires an AAP instance, so we test the auth setup path only.
+Full execution requires an AAP instance, so these tests cover the auth setup path only.
 """
 
 from collections.abc import Callable

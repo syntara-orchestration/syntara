@@ -138,6 +138,7 @@ constraint-dependencies = [
 ]
 
 [tool.uv.sources]
+execution-plane-client = { git = "https://github.com/syntara-orchestration/syntara-execution-plane.git", rev = "97b73ec22411886009e12d5309628d614e6768ff", subdirectory = "src/execution_plane_client" }
 syntara-api-client = { path = "src/api_client", editable = true }
 orchestrator-cli = { path = "src/cli", editable = true }
 orchestrator-test-sdk = { path = "test-sdk", editable = true }
@@ -155,7 +156,7 @@ Issues = "https://github.com/syntara-orchestration/syntara/issues"
 # Hatchling configuration for multiple modules
 [tool.hatch.build.targets.wheel]
 packages = ["src/syntara"]
-include = ["src/syntara/execution_plane/registry/manifests/*.yaml"]
+include = ["src/syntara/execution_plane/registry/manifests/*.yaml", "src/syntara/execution_plane/registry/manifests/*.json"]
 
 [tool.hatch.build.targets.sdist]
 only-include = [

@@ -33,21 +33,6 @@
   min-width: 8rem;
 }
 
-.viewToggleWrap {
-  flex: 0 0 auto;
-}
-
-.dataPaneControlsStack {
-  width: 100%;
-}
-
-.dataPaneControlsStack .searchWrap,
-.dataPaneControlsStack .viewToggleWrap {
-  flex: 0 0 auto;
-  width: 100%;
-  min-width: 0;
-}
-
 .tabBar {
   flex-shrink: 0;
   padding-bottom: var(--pf-t--global--spacer--sm);

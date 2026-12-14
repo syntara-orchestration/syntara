@@ -20,6 +20,13 @@
 services:
   syntara:
     # The API validates the Kubernetes endpoint during Integration creation.
+    environment:
+      # Local e2e: the aap-wf step image loaded into the kind cluster.
+      - RELATED_IMAGE_AAP_WF=${RELATED_IMAGE_AAP_WF:-localhost/syntara/workloads/aap-wf:e2e}
+      # Allow the fake AAP gateway (e2enet subnet, reachable from the kind
+      # cluster and not blocked by the workload egress policy) as an
+      # integration endpoint.
+      - APP_INTEGRATION_URL_ALLOWED_HOSTS=${APP_INTEGRATION_URL_ALLOWED_HOSTS:-["mcp-server","192.168.50.2"]}
     networks:
       - default
       - kind
@@ -27,12 +34,16 @@ services:
   temporal-background-worker:
     # Scheduled Integration health checks run here and must resolve the kind
     # API hostname for the SSRF revalidation before calling OpenShift.
+    environment:
+      - APP_INTEGRATION_URL_ALLOWED_HOSTS=${APP_INTEGRATION_URL_ALLOWED_HOSTS:-["mcp-server","192.168.50.2"]}
     networks:
       - default
       - kind
 
   temporal-worker:
     # Workflow-triggered Integration validation also performs SSRF DNS checks.
+    environment:
+      - APP_INTEGRATION_URL_ALLOWED_HOSTS=${APP_INTEGRATION_URL_ALLOWED_HOSTS:-["mcp-server","192.168.50.2"]}
     networks:
       - default
       - kind

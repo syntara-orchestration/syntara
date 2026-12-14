@@ -11,6 +11,7 @@ import syntara.integrations.adapters.aap  # register AAP adapter
 import syntara.integrations.adapters.llm_provider  # register LLM provider adapter
 import syntara.integrations.adapters.mcp_server
 import syntara.integrations.adapters.openshift  # noqa: F401 — register OpenShift adapter
+from syntara.api.responses import UPSTREAM_PROVIDER_ERROR_RESPONSES
 from syntara.audit.decorators import audit
 from syntara.audit.models.audit_event import EventCategory
 from syntara.auth import get_current_user
@@ -244,38 +245,7 @@ async def update_integration(
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(_perm_delete)],
     operation_id="delete_integration",
-    responses={
-        502: {
-            "description": "Bad Gateway",
-            "content": {
-                "application/problem+json": {
-                    "schema": {"$ref": "#/components/schemas/ErrorData"},
-                    "example": {
-                        "type": "https://api.example.com/errors/provider-error",
-                        "title": "Provider Error",
-                        "detail": "An upstream provider rejected the request or returned an invalid response",
-                        "code": "PROVIDER_ERROR",
-                        "retryable": False,
-                    },
-                }
-            },
-        },
-        503: {
-            "description": "Service Unavailable",
-            "content": {
-                "application/problem+json": {
-                    "schema": {"$ref": "#/components/schemas/ErrorData"},
-                    "example": {
-                        "type": "https://api.example.com/errors/service-unavailable",
-                        "title": "Service Unavailable",
-                        "detail": "The service is temporarily unavailable. Try again later",
-                        "code": "SERVICE_UNAVAILABLE",
-                        "retryable": True,
-                    },
-                }
-            },
-        },
-    },
+    responses=UPSTREAM_PROVIDER_ERROR_RESPONSES,
 )
 @audit(EventCategory.USER_ACTION, event_action="integration_delete", capture_args={"integration_id"})
 async def delete_integration(

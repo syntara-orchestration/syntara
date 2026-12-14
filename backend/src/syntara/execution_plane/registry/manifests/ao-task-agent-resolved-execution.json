@@ -1,0 +1,16 @@
+{
+  "bindings": [
+    {
+      "abi": "syntara.container/v1alpha2",
+      "entry_point": "syntara_node_ao_task_agent:AOTaskAgentStep",
+      "runtime_kind": "custom-runner",
+      "schema_digests": {
+        "error": "sha256:54e5431ce455b8c4ec940d12700ed1be5be44d3cdd576f093f0ba301d5dbf423",
+        "input": "sha256:bfc227c023a89f75341772d20db825f667933551ae561348c2214c8e211ff10c",
+        "output": "sha256:fed2ace7f9e7f76894bfa70fd845ae8e19917aaf89f7232084b614fd935e67ff"
+      },
+      "step_identity": "syntara.ao-task-agent.ao-task-agent",
+      "step_revision_id": "sha256:efd7918a1aac3e2202e3866e706d99973e32d6a9e25def64ea641f270599abdf"
+    }
+  ]
+}
