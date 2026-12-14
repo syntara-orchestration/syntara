@@ -11,11 +11,12 @@ import { FORM_PREVIEW_INCOMPLETE_TOOLTIP } from '../../../forms/isFormDefinition
 import { FormPromptNodeForm } from './FormPromptNodeForm'
 import { projectResponderEligibility } from './responderEligibilityQueries'
 import { FORM_PROMPT_FALLBACK_ENABLE_LINK, FORM_PROMPT_FALLBACK_ENABLED_HELPER } from './shared/stepFieldHelpText'
+import { renderWithHeader } from './test-utils/renderWithHeader'
+import type { UseResponderEligibilityResult } from './useResponderEligibility'
 /** PatternFly 6 Tabs: `aria-controls` panel ids are not resolvable in happy-dom (see TriggerStepForm.test.tsx). */
 const axeOptionsPatternFlyTabs = {
   rules: { 'aria-valid-attr-value': { enabled: false } },
 } as const
-import { renderWithHeader } from './test-utils/renderWithHeader'
 
 const FORM_PROMPT_FORM_ID = 'form-prompt-step-form'
 const defaultFormDefinition = createEmptyFormDefinition()
@@ -44,7 +45,7 @@ const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups, mockUseRespon
     isLoading: false,
     error: null,
   })),
-  mockUseResponderEligibility: vi.fn(() => ({
+  mockUseResponderEligibility: vi.fn<() => UseResponderEligibilityResult>(() => ({
     status: 'ready',
     eligibility: {
       eligibleUsernames: new Set(['responder1', 'responder2']),
