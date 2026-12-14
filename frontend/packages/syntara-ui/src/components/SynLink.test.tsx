@@ -31,6 +31,17 @@ describe('SynLink', () => {
     expect(link).not.toHaveClass('pf-m-inline')
   })
 
+  it('renders without inline styling when isInline is false', () => {
+    render(
+      <SynLink to="/path" isInline={false}>
+        Link
+      </SynLink>
+    )
+    const link = screen.getByRole('link', { name: 'Link' })
+    expect(link).toHaveClass('pf-v6-c-button', 'pf-m-link')
+    expect(link).not.toHaveClass('pf-m-inline')
+  })
+
   it('merges custom className with PatternFly classes', () => {
     render(
       <SynLink to="/path" className="my-class">

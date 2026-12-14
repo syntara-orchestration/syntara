@@ -7,7 +7,11 @@ import { axe } from 'vitest-axe'
 import { SynFormCancelButton } from './SynFormCancelButton'
 
 vi.mock('../SynLink', () => ({
-  SynLink: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
+  SynLink: ({ to, isInline, children }: { to: string; isInline?: boolean; children: ReactNode }) => (
+    <a href={to} data-testid="cancel-link" data-inline={String(isInline)}>
+      {children}
+    </a>
+  ),
 }))
 
 describe('SynFormCancelButton', () => {
@@ -27,11 +31,12 @@ describe('SynFormCancelButton', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 
-  it('renders SynLink when to is provided', () => {
+  it('renders SynLink without inline styling when to is provided', () => {
     render(<SynFormCancelButton to="/users" />)
 
     const link = screen.getByRole('link', { name: 'Cancel' })
     expect(link).toHaveAttribute('href', '/users')
+    expect(link).toHaveAttribute('data-inline', 'false')
   })
 
   it('renders a disabled link button when to is set and isDisabled is true', () => {
