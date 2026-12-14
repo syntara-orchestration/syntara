@@ -12,22 +12,18 @@ import { accessFetchClient } from '../../access/accessClient'
 import type { ResponderEligibility } from './formPromptResponderStatus'
 
 type WhoCanUser = AuthzAPI.components['schemas']['WhoCanUser']
-type UserDirectoryEntry = UsersAPI.components['schemas']['UserDirectoryEntry']
 type GroupDirectoryEntry = UsersAPI.components['schemas']['GroupDirectoryEntry']
 
 export function projectResponderEligibility(
   eligibleUsers: FetchAllPagesResult<WhoCanUser>,
-  knownUsers: FetchAllPagesResult<UserDirectoryEntry>,
   knownGroups: FetchAllPagesResult<GroupDirectoryEntry>
 ): ResponderEligibility {
   const eligibility = {
     eligibleUsernames: new Set(eligibleUsers.items.map((user) => user.username)),
-    knownUsernames: new Set(knownUsers.items.map((user) => user.username)),
     knownGroupNames: new Set(knownGroups.items.map((group) => group.name)),
   }
   const completeness = {
     eligibleUsernames: eligibleUsers.isComplete,
-    knownUsernames: knownUsers.isComplete,
     knownGroupNames: knownGroups.isComplete,
   }
 
@@ -100,31 +96,12 @@ export function formPromptSubmitUsersQueryOptions(projectId?: string | null) {
   })
 }
 
-async function fetchAllUserDirectory() {
-  return fetchAllPagesWithCompleteness<UserDirectoryEntry>((cursor) =>
-    usersFetchClient.GET('/users/directory', {
-      params: { query: { sort: 'username', limit: MAX_PAGE_SIZE, cursor } },
-    })
-  )
-}
-
 async function fetchAllGroupDirectory() {
   return fetchAllPagesWithCompleteness<GroupDirectoryEntry>((cursor) =>
     usersFetchClient.GET('/groups/directory', {
       params: { query: { sort: 'name', limit: MAX_PAGE_SIZE, cursor } },
     })
   )
-}
-
-export function userDirectoryQueryOptions(enabled = true) {
-  return queryOptions({
-    queryKey: ['user-directory'],
-    queryFn: fetchAllUserDirectory,
-    enabled,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: false,
-    retry: 3,
-  })
 }
 
 export function groupDirectoryQueryOptions(enabled = true) {

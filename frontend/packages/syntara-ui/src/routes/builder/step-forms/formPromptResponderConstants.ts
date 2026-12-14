@@ -1,4 +1,4 @@
-import type { ResponderIssue, ResponderIssueCounts } from './formPromptResponderStatus'
+import type { ResponderIssue } from './formPromptResponderStatus'
 
 export const FORM_PROMPT_STEP_INTRO_DESCRIPTION =
   'Pause the workflow and collect structured input from a user. Submitted values are available to downstream steps.'
@@ -22,14 +22,9 @@ const RESPONDER_CANNOT_RESPOND_SUFFIX = "(can't respond)"
 const RESPONDER_REMOVED_TOOLTIP = 'This responder is no longer in the directory.'
 const RESPONDER_CANNOT_RESPOND_TOOLTIP = 'This responder can no longer respond to this form.'
 export const RESPONDER_ALERT_TITLE = 'No eligible responders'
-export const RESPONDER_STATUS_UNVERIFIED_TITLE = 'Responder status not fully verified'
-export const RESPONDER_STATUS_UNVERIFIED_BODY = "We couldn't verify all configured responders."
-const RESPONDER_ALERT_ALL_REMOVED = 'All configured responders were removed. Add an existing user or group.'
-const RESPONDER_ALERT_CANNOT_RESPOND =
-  'None of the assigned users can respond. Choose another user or add an existing group.'
-const RESPONDER_ALERT_MIXED =
-  'Some configured responders were removed or can no longer respond. Add at least one eligible responder.'
-const RESPONDER_ALERT_UNKNOWN = "We couldn't confirm that any configured responder can respond to this form."
+export const RESPONDER_STATUS_UNVERIFIED_TITLE = "Responder status couldn't be verified"
+export const RESPONDER_STATUS_UNVERIFIED_BODY = 'Unconfirmed responders are left unmarked.'
+const RESPONDER_ALERT_NO_ELIGIBLE = 'None of the configured responders can submit.'
 
 export function getResponderIssueSuffix(issue: ResponderIssue): string {
   return issue === 'removed' ? RESPONDER_REMOVED_SUFFIX : RESPONDER_CANNOT_RESPOND_SUFFIX
@@ -43,17 +38,9 @@ function pluralizeCount(count: number, singular: string, plural: string): string
   return `${count} ${count === 1 ? singular : plural}`
 }
 
-export function getResponderUsersSummary(counts: ResponderIssueCounts): string | undefined {
-  const sentences: string[] = []
-  if (counts.removed > 0) {
-    sentences.push(`${pluralizeCount(counts.removed, 'assigned user was', 'assigned users were')} removed.`)
-  }
-  if (counts.cannotRespond > 0) {
-    sentences.push(
-      `${pluralizeCount(counts.cannotRespond, 'assigned user can', 'assigned users can')} no longer respond to this form.`
-    )
-  }
-  return sentences.length > 0 ? sentences.join(' ') : undefined
+export function getResponderUsersSummary(cannotRespond: number): string | undefined {
+  if (cannotRespond === 0) return undefined
+  return `${pluralizeCount(cannotRespond, 'assigned user can', 'assigned users can')} no longer respond to this form.`
 }
 
 export function getResponderGroupsSummary(removed: number): string | undefined {
@@ -61,11 +48,8 @@ export function getResponderGroupsSummary(removed: number): string | undefined {
   return `${pluralizeCount(removed, 'assigned group was', 'assigned groups were')} removed.`
 }
 
-export function getResponderAlertBody(counts: ResponderIssueCounts): string {
-  if (counts.removed > 0 && counts.cannotRespond > 0) return RESPONDER_ALERT_MIXED
-  if (counts.cannotRespond > 0) return RESPONDER_ALERT_CANNOT_RESPOND
-  if (counts.removed > 0) return RESPONDER_ALERT_ALL_REMOVED
-  return RESPONDER_ALERT_UNKNOWN
+export function getResponderAlertBody(): string {
+  return RESPONDER_ALERT_NO_ELIGIBLE
 }
 
 export function getResponderRemoveAriaLabel(name: string): string {

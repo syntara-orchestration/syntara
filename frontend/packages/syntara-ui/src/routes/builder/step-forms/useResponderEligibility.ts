@@ -6,7 +6,6 @@ import {
   formPromptSubmitUsersQueryOptions,
   groupDirectoryQueryOptions,
   projectResponderEligibility,
-  userDirectoryQueryOptions,
 } from './responderEligibilityQueries'
 
 export type ResponderEligibilityStatus = 'ready' | 'loading' | 'unavailable'
@@ -19,12 +18,11 @@ export type UseResponderEligibilityResult = Readonly<{
 /** Shares the same query cache entries as the responder dropdowns. */
 export function useResponderEligibility(projectId?: string | null): UseResponderEligibilityResult {
   const submitUsersQuery = useQuery(formPromptSubmitUsersQueryOptions(projectId))
-  const knownUsersQuery = useQuery(userDirectoryQueryOptions(Boolean(projectId)))
   const knownGroupsQuery = useQuery(groupDirectoryQueryOptions(Boolean(projectId)))
 
-  const hasError = Boolean(submitUsersQuery.error ?? knownUsersQuery.error ?? knownGroupsQuery.error ?? false)
+  const hasError = Boolean(submitUsersQuery.error ?? knownGroupsQuery.error ?? false)
   const hasEligibilityData =
-    submitUsersQuery.data !== undefined && knownUsersQuery.data !== undefined && knownGroupsQuery.data !== undefined
+    submitUsersQuery.data !== undefined && knownGroupsQuery.data !== undefined
   let status: ResponderEligibilityStatus
   if (!projectId) {
     status = 'unavailable'
@@ -40,17 +38,15 @@ export function useResponderEligibility(projectId?: string | null): UseResponder
     if (
       status !== 'ready' ||
       submitUsersQuery.data === undefined ||
-      knownUsersQuery.data === undefined ||
       knownGroupsQuery.data === undefined
     ) {
       return undefined
     }
     return projectResponderEligibility(
       submitUsersQuery.data,
-      knownUsersQuery.data,
       knownGroupsQuery.data
     )
-  }, [status, submitUsersQuery.data, knownUsersQuery.data, knownGroupsQuery.data])
+  }, [status, submitUsersQuery.data, knownGroupsQuery.data])
 
   return { status, eligibility }
 }

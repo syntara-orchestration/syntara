@@ -53,15 +53,11 @@ export function getResponderPanelStatus(
   const userIssueCounts = summarizeResponderIssues(users, getUserValueIssue)
   const groupIssueCounts = summarizeResponderIssues(groups, getGroupValueIssue)
   const hasIncompleteSource =
-    (hasLiteralUsers &&
-      (eligibility.completeness?.eligibleUsernames === false || eligibility.completeness?.knownUsernames === false)) ||
+    (hasLiteralUsers && eligibility.completeness?.eligibleUsernames === false) ||
     (hasLiteralGroups && eligibility.completeness?.knownGroupNames === false)
   const alertBody =
     hasConfiguredResponders && !hasAnyEligibleResponder(users, groups, eligibility)
-      ? getResponderAlertBody({
-          removed: userIssueCounts.removed + groupIssueCounts.removed,
-          cannotRespond: userIssueCounts.cannotRespond + groupIssueCounts.cannotRespond,
-        })
+      ? getResponderAlertBody()
       : undefined
 
   return {
@@ -69,7 +65,7 @@ export function getResponderPanelStatus(
     groupIssueCounts,
     getUserValueIssue,
     getGroupValueIssue,
-    userStatusHelperText: getResponderUsersSummary(userIssueCounts),
+    userStatusHelperText: getResponderUsersSummary(userIssueCounts.cannotRespond),
     groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts.removed),
     alertBody,
     verificationNote: hasLiteralConfiguredResponders && hasIncompleteSource ? RESPONDER_STATUS_UNVERIFIED_BODY : undefined,

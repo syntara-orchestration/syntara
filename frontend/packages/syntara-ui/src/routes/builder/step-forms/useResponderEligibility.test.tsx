@@ -3,9 +3,8 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { fetchSubmitUsers, fetchKnownUsers, fetchKnownGroups } = vi.hoisted(() => ({
+const { fetchSubmitUsers, fetchKnownGroups } = vi.hoisted(() => ({
   fetchSubmitUsers: vi.fn(),
-  fetchKnownUsers: vi.fn(),
   fetchKnownGroups: vi.fn(),
 }))
 
@@ -17,13 +16,6 @@ vi.mock('./responderEligibilityQueries', async (importOriginal) => {
       queryKey: ['form-prompt-submit-users', projectId, 'submit', 'form_prompt'],
       queryFn: fetchSubmitUsers,
       enabled: Boolean(projectId),
-      staleTime: 0,
-      refetchOnMount: 'always',
-    }),
-    userDirectoryQueryOptions: (enabled = true) => ({
-      queryKey: ['user-directory'],
-      queryFn: fetchKnownUsers,
-      enabled,
       staleTime: 0,
       refetchOnMount: 'always',
     }),
@@ -53,7 +45,6 @@ describe('useResponderEligibility', () => {
       items: [{ id: 'submit-user', username: 'eligible-user' }],
       isComplete: true,
     })
-    fetchKnownUsers.mockResolvedValue({ items: [{ id: 'known-user', username: 'known-user' }], isComplete: true })
     fetchKnownGroups.mockResolvedValue({ items: [{ id: 'known-group', name: 'responders' }], isComplete: true })
   })
 
@@ -63,7 +54,6 @@ describe('useResponderEligibility', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'))
     expect(result.current.eligibility).toEqual({
       eligibleUsernames: new Set(['eligible-user']),
-      knownUsernames: new Set(['known-user']),
       knownGroupNames: new Set(['responders']),
     })
   })
@@ -81,16 +71,11 @@ describe('useResponderEligibility', () => {
       items: [{ id: 'submit-user', username: 'eligible-user' }],
       isComplete: true,
     })
-    queryClient.setQueryData(['user-directory'], {
-      items: [{ id: 'known-user', username: 'known-user' }],
-      isComplete: true,
-    })
     queryClient.setQueryData(['approval-decide-groups'], {
       items: [{ id: 'known-group', name: 'responders' }],
       isComplete: true,
     })
     fetchSubmitUsers.mockReturnValue(new Promise(() => {}))
-    fetchKnownUsers.mockReturnValue(new Promise(() => {}))
     fetchKnownGroups.mockReturnValue(new Promise(() => {}))
 
     const { result } = renderHook(() => useResponderEligibility('project-1'), {
@@ -99,14 +84,12 @@ describe('useResponderEligibility', () => {
 
     await waitFor(() => {
       expect(fetchSubmitUsers).toHaveBeenCalledOnce()
-      expect(fetchKnownUsers).toHaveBeenCalledOnce()
       expect(fetchKnownGroups).toHaveBeenCalledOnce()
     })
     expect(result.current).toEqual({
       status: 'ready',
       eligibility: {
         eligibleUsernames: new Set(['eligible-user']),
-        knownUsernames: new Set(['known-user']),
         knownGroupNames: new Set(['responders']),
       },
     })
@@ -117,12 +100,11 @@ describe('useResponderEligibility', () => {
 
     expect(result.current).toEqual({ status: 'unavailable', eligibility: undefined })
     expect(fetchSubmitUsers).not.toHaveBeenCalled()
-    expect(fetchKnownUsers).not.toHaveBeenCalled()
     expect(fetchKnownGroups).not.toHaveBeenCalled()
   })
 
   it('reports unavailable when a source query fails', async () => {
-    fetchKnownUsers.mockRejectedValue(new Error('Directory unavailable'))
+    fetchKnownGroups.mockRejectedValue(new Error('Directory unavailable'))
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 
     await waitFor(() => expect(result.current.status).toBe('unavailable'))

@@ -48,7 +48,6 @@ const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups, mockUseRespon
     status: 'ready',
     eligibility: {
       eligibleUsernames: new Set(['responder1', 'responder2']),
-      knownUsernames: new Set(['responder1', 'responder2']),
       knownGroupNames: new Set(['operators', 'admins']),
     },
   })),
@@ -112,7 +111,6 @@ describe('FormPromptNodeForm', () => {
       status: 'ready',
       eligibility: {
         eligibleUsernames: new Set(['responder1', 'responder2']),
-        knownUsernames: new Set(['responder1', 'responder2']),
         knownGroupNames: new Set(['operators', 'admins']),
       },
     })
@@ -242,7 +240,6 @@ describe('FormPromptNodeForm', () => {
         status: 'ready',
         eligibility: {
           eligibleUsernames: new Set(),
-          knownUsernames: new Set(['inactive-user']),
           knownGroupNames: new Set(),
         },
       })
@@ -263,20 +260,17 @@ describe('FormPromptNodeForm', () => {
       expect(screen.getByText('No eligible responders')).toBeInTheDocument()
       expect(
         screen.getByText(
-          'Some configured responders were removed or can no longer respond. Add at least one eligible responder.'
+          'None of the configured responders can submit.'
         )
       ).toBeInTheDocument()
-      expect(
-        screen.getByText('1 assigned user was removed. 1 assigned user can no longer respond to this form.')
-      ).toBeInTheDocument()
+      expect(screen.getByText('2 assigned users can no longer respond to this form.')).toBeInTheDocument()
       expect(screen.getByText('1 assigned group was removed.')).toBeInTheDocument()
       expect(screen.getByText("inactive-user (can't respond)")).toBeInTheDocument()
-      expect(screen.getByText('missing-user (removed)')).toBeInTheDocument()
+      expect(screen.getByText("missing-user (can't respond)")).toBeInTheDocument()
     })
 
-    it('shows unverified status without marking a responder removed when directory results are incomplete', () => {
+    it('shows unverified status and leaves users unmarked when who_can results are incomplete', () => {
       const eligibility = projectResponderEligibility(
-        { items: [], isComplete: true },
         { items: [], isComplete: false },
         { items: [], isComplete: true }
       )
@@ -294,9 +288,11 @@ describe('FormPromptNodeForm', () => {
         />
       )
 
-      expect(screen.getByText("We couldn't verify all configured responders.")).toBeInTheDocument()
+      expect(screen.getByText("Responder status couldn't be verified")).toBeInTheDocument()
+      expect(screen.getByText('Unconfirmed responders are left unmarked.')).toBeInTheDocument()
       expect(screen.getByText('unknown-user')).toBeInTheDocument()
       expect(screen.queryByText('unknown-user (removed)')).not.toBeInTheDocument()
+      expect(screen.queryByText("unknown-user (can't respond)")).not.toBeInTheDocument()
     })
 
     it('does not show the alert when an existing group remains eligible', () => {
@@ -452,7 +448,6 @@ describe('FormPromptNodeForm', () => {
         status: 'ready',
         eligibility: {
           eligibleUsernames: new Set(),
-          knownUsernames: new Set(),
           knownGroupNames: new Set(),
         },
       })

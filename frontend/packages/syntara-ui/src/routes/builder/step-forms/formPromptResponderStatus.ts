@@ -2,12 +2,10 @@ export type ResponderIssue = 'removed' | 'cannot-respond'
 
 export type ResponderEligibility = Readonly<{
   eligibleUsernames: ReadonlySet<string>
-  knownUsernames: ReadonlySet<string>
   knownGroupNames: ReadonlySet<string>
   /** A false flag means the corresponding source stopped at a pagination safety cap. */
   completeness?: Readonly<{
     eligibleUsernames: boolean
-    knownUsernames: boolean
     knownGroupNames: boolean
   }>
 }>
@@ -25,11 +23,7 @@ export function hasResponderTemplateExpression(names: readonly string[]): boolea
 
 export function classifyResponderUser(name: string, eligibility: ResponderEligibility): ResponderIssue | undefined {
   if (TEMPLATE_EXPRESSION_PATTERN.test(name) || eligibility.eligibleUsernames.has(name)) return undefined
-  if (eligibility.completeness?.knownUsernames !== false && !eligibility.knownUsernames.has(name)) return 'removed'
-  if (eligibility.completeness?.eligibleUsernames !== false && eligibility.knownUsernames.has(name)) {
-    return 'cannot-respond'
-  }
-  return undefined
+  return eligibility.completeness?.eligibleUsernames === false ? undefined : 'cannot-respond'
 }
 
 export function classifyResponderGroup(name: string, eligibility: ResponderEligibility): ResponderIssue | undefined {
@@ -58,10 +52,7 @@ export function hasAnyEligibleResponder(
 ): boolean {
   if (hasResponderTemplateExpression(users) || hasResponderTemplateExpression(groups)) return true
   const hasEligibleOrPossiblyEligibleUser = users.some(
-    (user) =>
-      eligibility.eligibleUsernames.has(user) ||
-      (eligibility.completeness?.eligibleUsernames === false &&
-        (eligibility.knownUsernames.has(user) || eligibility.completeness.knownUsernames === false))
+    (user) => eligibility.eligibleUsernames.has(user) || eligibility.completeness?.eligibleUsernames === false
   )
   const hasEligibleOrPossiblyEligibleGroup = groups.some(
     (group) => eligibility.knownGroupNames.has(group) || eligibility.completeness?.knownGroupNames === false
