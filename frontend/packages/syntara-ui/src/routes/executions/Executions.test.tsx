@@ -65,11 +65,17 @@ vi.mock('@tanstack/react-router', async () => {
   }
 })
 
-const mockSetSearchParams = vi.fn()
+const { mockSearchState, mockSetSearchParams } = vi.hoisted(() => {
+  const mockSearchState = { current: '' }
+  const mockSetSearchParams = vi.fn((params: URLSearchParams) => {
+    mockSearchState.current = params.toString()
+  })
+  return { mockSearchState, mockSetSearchParams }
+})
 
 // useCursorPagination → useFilterState / useSortState still uses the bridge useSearchParams internally
 vi.mock('../../hooks/routing/useSearchParams', () => ({
-  useSearchParams: vi.fn(() => [new URLSearchParams(''), mockSetSearchParams]),
+  useSearchParams: vi.fn(() => [new URLSearchParams(mockSearchState.current), mockSetSearchParams] as const),
 }))
 
 describe('Executions Component', () => {
@@ -126,8 +132,11 @@ describe('Executions Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockSearchState.current = ''
     vi.mocked(useSearch).mockReturnValue({})
-    vi.mocked(useSearchParams).mockReturnValue([new URLSearchParams(''), mockSetSearchParams])
+    vi.mocked(useSearchParams).mockImplementation(
+      () => [new URLSearchParams(mockSearchState.current), mockSetSearchParams] as const
+    )
 
     vi.mocked(executionsClient.useMutation).mockReturnValue({
       mutate: vi.fn(),
@@ -592,7 +601,7 @@ describe('Executions Component', () => {
   describe('API Filter Contract', () => {
     it.todo('passes workflow_id filter to API query params when workflow is selected')
 
-    it('maps Waiting for input status filter to input_pending query param', async () => {
+    it('stores Waiting for input as a status sentinel in the URL', async () => {
       const user = userEvent.setup()
       mockExecutionsQuery(mockExecutions)
 
@@ -613,9 +622,41 @@ describe('Executions Component', () => {
       await user.click(inputPendingOption)
 
       await waitFor(() => {
-        assertUrlParam(mockSetSearchParams, 'input_pending', 'true')
+        assertUrlParam(mockSetSearchParams, 'status', 'input_pending')
       })
     }, 10000)
+
+    it('restores the waiting status from the URL and replaces it when another status is selected', async () => {
+      const user = userEvent.setup()
+      mockSearchState.current = 'status=input_pending'
+      mockExecutionsQuery(mockExecutions)
+
+      const { rerender } = render(<Executions />, { wrapper: TestWrapper })
+      const filters = screen.getByRole('search', { name: 'Filters' })
+      const statusChips = within(filters).getByRole('list', { name: 'Status' })
+
+      expect(within(filters).getByRole('button', { name: 'Status' })).toBeInTheDocument()
+      expect(within(filters).getByRole('button', { name: 'Waiting for input' })).toBeInTheDocument()
+      expect(within(statusChips).getByRole('button', { name: 'Close Waiting for input' })).toBeInTheDocument()
+
+      await user.click(within(filters).getByRole('button', { name: 'Waiting for input' }))
+      await user.click(screen.getByRole('option', { name: 'Completed' }))
+
+      await waitFor(() => {
+        assertUrlParam(mockSetSearchParams, 'status', 'completed')
+        expect(new URLSearchParams(mockSearchState.current).has('input_pending')).toBe(false)
+      })
+
+      rerender(<Executions />)
+
+      const updatedFilters = screen.getByRole('search', { name: 'Filters' })
+      const updatedStatusChips = within(updatedFilters).getByRole('list', { name: 'Status' })
+      expect(within(updatedFilters).getByRole('button', { name: 'Completed' })).toBeInTheDocument()
+      expect(within(updatedStatusChips).getByRole('button', { name: 'Close Completed' })).toBeInTheDocument()
+      expect(
+        within(updatedStatusChips).queryByRole('button', { name: 'Close Waiting for input' })
+      ).not.toBeInTheDocument()
+    })
 
     it('passes status filter with correct API shape', async () => {
       const user = userEvent.setup()

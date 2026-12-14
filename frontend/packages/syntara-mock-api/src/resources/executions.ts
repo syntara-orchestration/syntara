@@ -184,7 +184,7 @@ export const executions: ExecutionMockSeed[] = [
     started_by: 'user-2',
     input_data: {},
   },
-  // Execution for deployment-approval — waiting at approval gate
+  // Paused form-prompt executions waiting for a response
   {
     id: 'exec-form-prompt',
     created_at: mockDate.minutesAgo10,
@@ -192,6 +192,8 @@ export const executions: ExecutionMockSeed[] = [
     workflow_id: HELLO_WORLD,
     workflow_name: workflowNames[HELLO_WORLD],
     status: 'paused',
+    approval_pending: false,
+    input_pending: true,
     started_at: mockDate.minutesAgo10,
     completed_at: null,
     started_by: 'user-1',
@@ -211,6 +213,8 @@ export const executions: ExecutionMockSeed[] = [
     workflow_id: HELLO_WORLD,
     workflow_name: workflowNames[HELLO_WORLD],
     status: 'paused',
+    approval_pending: false,
+    input_pending: true,
     started_at: mockDate.minutesAgo10,
     completed_at: null,
     started_by: 'user-1',
@@ -254,6 +258,8 @@ export const executions: ExecutionMockSeed[] = [
     workflow_id: HELLO_WORLD,
     workflow_name: workflowNames[HELLO_WORLD],
     status: 'paused',
+    approval_pending: false,
+    input_pending: true,
     started_at: mockDate.minutesAgo10,
     completed_at: null,
     started_by: 'user-1',

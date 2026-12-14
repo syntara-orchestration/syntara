@@ -2645,6 +2645,8 @@ export interface operations {
         sort?: components['parameters']['sortParam']
         /** @description Include total count in response (expensive) */
         include_total?: components['parameters']['includeTotalParam']
+        /** @description Filter to executions waiting on an approval or form prompt response */
+        input_pending?: boolean | null
       }
       header?: never
       path?: never

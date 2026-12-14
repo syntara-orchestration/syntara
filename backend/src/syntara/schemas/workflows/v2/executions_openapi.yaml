@@ -53,6 +53,15 @@ paths:
         - $ref: ../../base/shared-resources.openapi.yaml#/components/parameters/cursorParam
         - $ref: ../../base/shared-resources.openapi.yaml#/components/parameters/sortParam
         - $ref: ../../base/shared-resources.openapi.yaml#/components/parameters/includeTotalParam
+        - name: input_pending
+          in: query
+          required: false
+          schema:
+            anyOf:
+              - type: boolean
+              - type: 'null'
+            title: Input Pending
+          description: Filter to executions waiting on an approval or form prompt response
       responses:
         '200':
           description: Successful Response

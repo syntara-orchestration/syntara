@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
-import { createFilterChangeHandler } from '../../hooks/useFilterChangeHandler'
 import { FilterTypeEnum } from '../../types/filters'
 
 import {
@@ -293,23 +292,6 @@ describe('executionFilters', () => {
 
     it('returns empty array for empty input', () => {
       expect(transformExecutionStatusFilter([])).toEqual([])
-    })
-  })
-
-  describe('createFilterChangeHandler integration', () => {
-    it('applies transformExecutionStatusFilter when filters change', () => {
-      const setAllFilters = vi.fn()
-      const handler = createFilterChangeHandler({
-        cursor: null,
-        resetCursor: vi.fn(),
-        clearAllFilters: vi.fn(),
-        setAllFilters,
-        transformFilters: transformExecutionStatusFilter,
-      })
-
-      handler([{ key: 'status', value: EXECUTION_STATUS_INPUT_PENDING }])
-
-      expect(setAllFilters).toHaveBeenCalledWith([{ key: 'input_pending', value: true }])
     })
   })
 

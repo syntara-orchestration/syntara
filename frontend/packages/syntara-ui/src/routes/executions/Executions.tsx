@@ -133,7 +133,7 @@ export default function Executions() {
     extraParams: projectExtraParams,
     defaultSort: executionDefaultSort,
     columns: executionTableColumns,
-    transformFilters: transformExecutionStatusFilter,
+    transformQueryFilters: transformExecutionStatusFilter,
   })
 
   const executionsQuery = executionsClient.useQuery('get', '/executions', {

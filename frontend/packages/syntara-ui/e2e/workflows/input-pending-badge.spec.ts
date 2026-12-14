@@ -122,7 +122,7 @@ test.describe('Input Pending Badge', () => {
       // VERIFICATION: Filter by "Waiting for input" via Status filter
       // ===================================================================
       await applyPendingApprovalStatusFilter(app)
-      await expect(app).toHaveURL(/input_pending=true/)
+      await expect(app).toHaveURL(/status=input_pending/)
       await expect(badgeInList).toBeVisible()
     } finally {
       // Cleanup: Delete the workflow

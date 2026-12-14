@@ -119,6 +119,7 @@ async def list_executions(
     - created_by: Filter by creator user ID (created_by=uuid)
     - status: Filter by execution status (status=pending|running|completed|failed|cancelled)
     - mode: Filter by execution mode (mode=standard|test|debug)
+    - input_pending: Filter by whether an execution is waiting on an approval or form prompt response
     - labels: Filter by labels using bracket notation (labels[environment]=production)
 
     Uses cursor-based pagination for scalability and consistency.

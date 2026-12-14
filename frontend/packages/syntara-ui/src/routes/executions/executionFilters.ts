@@ -76,7 +76,8 @@ export const getExecutionWorkflowFilterDefinition = (projectId?: string | null):
 
 /**
  * Returns filter definition for filtering executions by status.
- * Includes a synthetic "Waiting for input" option that maps to input_pending=true.
+ * Includes a synthetic "Waiting for input" option. The request transform maps it
+ * to input_pending=true while the UI and URL retain the status sentinel.
  *
  * @returns FilterFieldDefinition configured for status filtering with SELECT type
  *
@@ -93,7 +94,7 @@ export const getExecutionWorkflowFilterDefinition = (projectId?: string | null):
  * // "Waiting for input" → transformExecutionStatusFilter → input_pending=true
  * ```
  */
-/** Sentinel status value for runs waiting on an approval or form prompt (maps to input_pending=true, not status=). */
+/** Sentinel status value for runs waiting on an approval or form prompt. */
 export const EXECUTION_STATUS_INPUT_PENDING = 'input_pending'
 
 const EXECUTION_STATUS_OPTIONS = [
@@ -115,8 +116,9 @@ export const getExecutionStatusFilterDefinition = (): FilterFieldDefinition => (
 })
 
 /**
- * Maps the synthetic "Waiting for input" status selection to input_pending=true.
- * Other status filters pass through unchanged.
+ * Maps the synthetic status sentinel to input_pending=true at request-build time.
+ * Keep the status key in filter state and the URL so the UI can restore its selection and label.
+ * Other filters pass through unchanged.
  */
 export const transformExecutionStatusFilter = (filters: FilterConfig[]): FilterConfig[] =>
   filters.flatMap((filter) =>

@@ -62,7 +62,7 @@ describe('useExecutionRunHistory', () => {
 
     expect(useCursorPaginationMock).toHaveBeenCalledWith({
       limit: 20,
-      transformFilters: transformExecutionStatusFilter,
+      transformQueryFilters: transformExecutionStatusFilter,
       extraParams: { workflow_id: 'wf-1' },
       defaultSort: runHistoryDefaultSort,
     })

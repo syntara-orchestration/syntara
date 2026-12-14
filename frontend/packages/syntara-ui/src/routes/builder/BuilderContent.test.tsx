@@ -346,7 +346,7 @@ describe('BuilderContent', () => {
 
       expect(useCursorPaginationSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          transformFilters: transformExecutionStatusFilter,
+          transformQueryFilters: transformExecutionStatusFilter,
           extraParams: { workflow_id: 'workflow-1' },
         })
       )

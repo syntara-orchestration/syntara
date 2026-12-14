@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { transformExecutionStatusFilter } from '../routes/executions/executionFilters'
+import { EXECUTION_STATUS_INPUT_PENDING, transformExecutionStatusFilter } from '../routes/executions/executionFilters'
 import type { FilterConfig } from '../types/filters'
 import type { SortableColumn, SortConfig } from '../types/sorting'
 
@@ -170,37 +170,38 @@ describe('useCursorPagination', () => {
       expect(typeof args?.resetCursor).toBe('function')
     })
 
-    it('passes transformExecutionStatusFilter to createFilterChangeHandler', () => {
-      renderHook(() => useCursorPagination({ transformFilters: transformExecutionStatusFilter }))
+    it('does not pass query-only transforms to the filter change handler', () => {
+      renderHook(() => useCursorPagination({ transformQueryFilters: transformExecutionStatusFilter }))
 
       const [args] = mockCreateFilterChangeHandler.mock.calls[0] ?? []
       expect(args).toMatchObject({
         cursor: null,
         clearAllFilters: mockClearAllFilters,
         setAllFilters: mockSetAllFilters,
-        transformFilters: transformExecutionStatusFilter,
       })
+      expect(args?.transformFilters).toBeUndefined()
       expect(typeof args?.resetCursor).toBe('function')
     })
 
-    it('includes approval_pending in queryParams when that filter is active', () => {
+    it('keeps the status sentinel in filter state and transforms only the API query params', () => {
+      const statusFilter: FilterConfig = { key: 'status', value: EXECUTION_STATUS_INPUT_PENDING }
       mockUseFilterState.mockReturnValue({
-        filters: [{ key: 'approval_pending', value: true }],
+        filters: [statusFilter],
         setFilter: vi.fn(),
         removeFilter: vi.fn(),
         clearAllFilters: mockClearAllFilters,
         setAllFilters: mockSetAllFilters,
       })
 
-      const { result } = renderHook(() => useCursorPagination({ transformFilters: transformExecutionStatusFilter }))
-
-      expect(result.current.queryParams).toEqual(
-        expect.objectContaining({
-          approval_pending: true,
-          limit: 20,
-          include_total: true,
-        })
+      const { result } = renderHook(() =>
+        useCursorPagination({ transformQueryFilters: transformExecutionStatusFilter })
       )
+
+      expect(result.current.filters).toEqual([statusFilter])
+      expect(result.current.queryParams).toEqual(
+        expect.objectContaining({ input_pending: true, limit: 20, include_total: true })
+      )
+      expect(result.current.queryParams).not.toHaveProperty('status')
     })
   })
 

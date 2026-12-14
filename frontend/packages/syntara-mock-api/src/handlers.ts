@@ -31,6 +31,7 @@ import { getExecutionDetail } from './resources/executionDetails'
 import { activityExecutions } from './resources/activityExecutions'
 import { approvals } from './resources/approvals'
 import { applyMockApprovalDecisionEffects } from './resources/approvalDecisionEffects'
+import { applyMockFormPromptSubmissionEffects } from './resources/formPromptSubmissionEffects'
 import {
   buildValidationResultFromFindings,
   collectFormTriggerDefinitionFindings,
@@ -3374,6 +3375,7 @@ export const handlers = [
     prompt.responded_at = mockDate.now
     prompt.responded_by = { id: 'user-admin', name: 'admin', type: 'user' }
     prompt.updated_at = mockDate.now
+    applyMockFormPromptSubmissionEffects(prompt)
     return HttpResponse.json(prompt)
   }),
 
