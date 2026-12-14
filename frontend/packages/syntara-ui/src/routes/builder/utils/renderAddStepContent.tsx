@@ -155,9 +155,9 @@ export function renderAddStepContent(params: RenderAddStepContentParams): ReactN
 
   if (!selectedStepType) return null
 
-  const initialData = {
-    ...(selectedStepSubtype?.initialData ?? {}),
-  } as Record<string, unknown>
+  const initialData: Record<string, unknown> = selectedStepSubtype?.initialData
+    ? { ...selectedStepSubtype.initialData }
+    : {}
 
   initialData.name ??= getStepDisplayName(
     getDefaultStepBaseName({
