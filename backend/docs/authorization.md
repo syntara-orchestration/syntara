@@ -188,8 +188,8 @@ still apply independently.
 
 For selective restrictions, compose built-in deny policies into custom roles:
 
-- `step_type:write:any:deny:script` denies Script steps across all projects when attached to a system role.
-- `step_type:write:project:deny:script` denies Script steps only in projects where its project role is assigned.
+- `step_type:write:any:deny:script_bash` denies Bash Script steps across all projects when attached to a system role.
+- `step_type:write:project:deny:script_bash` denies Bash Script steps only in projects where its project role is assigned.
 
 Both variants exist for every grantable step kind, including triggers and
 control-flow steps. System-only `internal_activity` is excluded. These policies

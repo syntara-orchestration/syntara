@@ -90,7 +90,7 @@ class PolicyService(BaseService):
 
     @staticmethod
     def _validate_deny_effect(statements: list[dict[str, Any]]) -> None:
-        """Allow step-type denies while preserving recovery permissions (AAP-74620)."""
+        """Allow step-type denies while preserving recovery permissions."""
         error = validate_deny_statements(statements)
         if error:
             raise DenyEffectNotAllowedError(error)

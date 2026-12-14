@@ -428,7 +428,7 @@ describe('ProjectsTab', () => {
             code: 'NODE_KIND_WRITE_DENIED',
             title: 'Step types not allowed',
             detail: "You can't delete project: Script (write denied).",
-            blocked_step_types: [{ kind: 'script', label: 'Script', reason: 'explicit_deny' }],
+            blocked_step_types: [{ kind: 'script_bash', label: 'Script', reason: 'explicit_deny' }],
           },
         },
         title: 'Cannot delete project "Alpha"',

@@ -15,7 +15,7 @@ const STEP_TYPE_DENIAL_MESSAGE =
 
 function waitWorkflowDefinition(name: string, duration = 1) {
   return {
-    schema_version: '2.0.0',
+    schema_version: '2.1.0',
     name,
     triggers: [{ id: 'trigger', type: 'manual_trigger', name: 'Manual trigger', parameters: {} }],
     nodes: [{ id: 'wait', type: 'wait', name: 'Wait', parameters: { duration } }],
@@ -184,11 +184,12 @@ test.describe('Step-type read-only workflow actions', { tag: '@pr-check' }, () =
 
       await app.getByRole('button', { name: 'View Wait', exact: true }).click()
       await expectWaitFormIsViewOnly(app)
-      await expect(
-        app.getByText(
-          /This step is read-only\. This workflow contains step types that your assigned policies don't allow you to edit in this project\./
-        )
-      ).toBeVisible()
+      const readOnlyReason = app.getByRole('heading', { name: /This step is read-only/ })
+      await expect(readOnlyReason).toContainText(STEP_TYPE_DENIAL_MESSAGE)
+      await expect(readOnlyReason.getByRole('link', { name: 'permissions' })).toHaveAttribute(
+        'href',
+        '/my-profile/permissions'
+      )
       await expect(app.getByText('You are viewing this workflow in read-only mode.')).toHaveCount(0)
       await expect(app.getByRole('button', { name: 'Save workflow' })).toHaveAttribute('aria-disabled', 'true')
 
