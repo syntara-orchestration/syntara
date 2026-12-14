@@ -1,7 +1,8 @@
 """Integration tests for the executions.input_pending backfill.
 
-Tests the custom SQL from migration 2a78b3c49c72, which sets the new flag for
-executions that already have an approval or form prompt step waiting.
+Tests the custom SQL from migration 2a78b3c49c72, which copies the existing
+approval_pending flag into the new input_pending column. No form prompt can be
+waiting before that migration, so approval_pending covers every waiting run.
 
 ``make check-migrations`` only round-trips migrations against an *empty*
 database, so the backfill statement is never exercised there. This is the only
@@ -12,41 +13,21 @@ run against the live schema, following the pattern of
 ``test_invocation_agent_execution_backfill.py``.
 """
 
-import uuid
-
 import pytest
 from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from syntara.workflow_core.models import NodeType
-from syntara.workflows.models.activity_execution import ActivityExecution, ActivityStatus
 from syntara.workflows.models.execution import Execution
 
 # The exact SQL from the alembic migration upgrade()
-_BACKFILL_SQL = """
-UPDATE executions AS e
-SET input_pending = true
-WHERE EXISTS (
-    SELECT 1
-    FROM activity_execution AS a
-    WHERE a.execution_id = e.id
-      AND a.node_type::text IN ('approval', 'form_prompt')
-      AND a.status::text = 'waiting'
-)
-"""
+_BACKFILL_SQL = "UPDATE executions SET input_pending = true WHERE approval_pending"
 
 
-async def _add_activity(
-    session: AsyncSession, execution: Execution, node_type: NodeType, status: ActivityStatus
-) -> None:
-    session.add(
-        ActivityExecution(
-            execution_id=execution.id,
-            activity_name=f"{node_type.value}-{uuid.uuid4().hex[:8]}",
-            node_type=node_type,
-            temporal_activity_id=f"temporal-activity-{uuid.uuid4()}",
-            status=status,
-        )
+async def _set_flags(session: AsyncSession, execution: Execution, *, approval_pending: bool) -> None:
+    await session.exec(
+        text(  # type: ignore[call-overload]
+            "UPDATE executions SET approval_pending = :approval_pending, input_pending = false WHERE id = :eid"
+        ).bindparams(approval_pending=approval_pending, eid=execution.id)
     )
     await session.flush()
 
@@ -66,35 +47,23 @@ async def _input_pending(session: AsyncSession, execution: Execution) -> bool:
 
 @pytest.mark.asyncio
 class TestExecutionInputPendingBackfill:
-    """The backfill derives input_pending from waiting human-input activities."""
+    """The backfill carries approval_pending over to input_pending."""
 
-    @pytest.mark.parametrize("node_type", [NodeType.APPROVAL, NodeType.FORM_PROMPT])
-    async def test_sets_flag_for_waiting_human_input_step(
-        self, test_db_session: AsyncSession, test_execution: Execution, node_type: NodeType
+    async def test_sets_flag_for_execution_waiting_on_approval(
+        self, test_db_session: AsyncSession, test_execution: Execution
     ) -> None:
-        """An execution with a waiting approval or form prompt gets the flag."""
-        await _add_activity(test_db_session, test_execution, node_type, ActivityStatus.WAITING)
+        """A run already waiting on an approval keeps its badge after the upgrade."""
+        await _set_flags(test_db_session, test_execution, approval_pending=True)
 
         await _run_backfill(test_db_session)
 
         assert await _input_pending(test_db_session, test_execution) is True
 
-    async def test_ignores_waiting_timed_wait_step(
+    async def test_leaves_flag_unset_without_pending_approval(
         self, test_db_session: AsyncSession, test_execution: Execution
     ) -> None:
-        """A timed wait pauses the run but does not need a person."""
-        await _add_activity(test_db_session, test_execution, NodeType.WAIT, ActivityStatus.WAITING)
-
-        await _run_backfill(test_db_session)
-
-        assert await _input_pending(test_db_session, test_execution) is False
-
-    @pytest.mark.parametrize("node_type", [NodeType.APPROVAL, NodeType.FORM_PROMPT])
-    async def test_ignores_finished_human_input_step(
-        self, test_db_session: AsyncSession, test_execution: Execution, node_type: NodeType
-    ) -> None:
-        """A completed approval or form prompt no longer needs input."""
-        await _add_activity(test_db_session, test_execution, node_type, ActivityStatus.COMPLETED)
+        """A run with no pending approval stays not waiting for input."""
+        await _set_flags(test_db_session, test_execution, approval_pending=False)
 
         await _run_backfill(test_db_session)
 
@@ -102,7 +71,7 @@ class TestExecutionInputPendingBackfill:
 
     async def test_is_idempotent(self, test_db_session: AsyncSession, test_execution: Execution) -> None:
         """Re-running leaves the flag set."""
-        await _add_activity(test_db_session, test_execution, NodeType.FORM_PROMPT, ActivityStatus.WAITING)
+        await _set_flags(test_db_session, test_execution, approval_pending=True)
 
         await _run_backfill(test_db_session)
         await _run_backfill(test_db_session)

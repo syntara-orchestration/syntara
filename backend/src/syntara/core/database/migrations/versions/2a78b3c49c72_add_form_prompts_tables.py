@@ -2,8 +2,8 @@
 
 Also adds executions.input_pending, which is true while an execution has an
 approval or form prompt step waiting for a person to respond. Existing rows are
-backfilled from activity_execution with custom SQL, because the flag is derived
-from activity state.
+backfilled from executions.approval_pending with custom SQL, since no form prompt
+can be waiting before this migration.
 
 Revision ID: 2a78b3c49c72
 Revises: a3d4f6b8c9e0
@@ -114,23 +114,10 @@ def upgrade() -> None:
     op.create_index(op.f("ix_executions_input_pending"), "executions", ["input_pending"], unique=False)
     # ### end Alembic commands ###
 
-    # CUSTOM: Backfill input_pending for executions that are already waiting on an
-    # approval or form prompt step. Node type is compared as text because the
-    # form_prompt enum value added above cannot be used as an enum literal in the
-    # same transaction.
-    op.execute(
-        """
-        UPDATE executions AS e
-        SET input_pending = true
-        WHERE EXISTS (
-            SELECT 1
-            FROM activity_execution AS a
-            WHERE a.execution_id = e.id
-              AND a.node_type::text IN ('approval', 'form_prompt')
-              AND a.status::text = 'waiting'
-        )
-        """
-    )
+    # CUSTOM: Carry over executions already waiting on an approval. No form prompt
+    # can be waiting yet because form_prompt is added by this migration, so the
+    # existing approval flag covers every run that is waiting for input.
+    op.execute("UPDATE executions SET input_pending = true WHERE approval_pending")
     # END CUSTOM
 
 
