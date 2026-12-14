@@ -24,7 +24,7 @@ from uuid import UUID, uuid4, uuid5
 
 import pytest
 from sqlmodel import select
-from syntara.workflow_runtime.engines.temporal.activities.script_activity import execute_script_activity
+from syntara.workflow_runtime.engines.temporal.activities.ep.ep_dispatch_activity import execute_bash_script_activity
 from temporalio import activity
 from temporalio.api.enums.v1 import EventType
 from temporalio.exceptions import ApplicationError
@@ -63,9 +63,10 @@ _TASK_QUEUE = "sub-wf-version-resolution"
 def _child_def(code: str) -> dict[str, Any]:
     """A minimal published-child definition whose script code identifies the version."""
     return {
-        "schema_version": "2.0.0",
+        "schema_version": "2.1.0",
+        "name": "child",
         "triggers": [{"id": "child_trigger", "type": "subworkflow_trigger", "parameters": {}}],
-        "nodes": [{"id": "child_script", "type": "script", "parameters": {"language": "bash", "code": code}}],
+        "nodes": [{"id": "child_script", "type": "script_bash", "parameters": {"code": code}}],
         "edges": [{"from": "child_trigger", "to": "child_script"}],
     }
 
@@ -105,7 +106,7 @@ async def _create_child_workflow(
             id=uuid4(),
             workflow_id=workflow_id,
             version=num,
-            schema_version="2.0.0",
+            schema_version="2.1.0",
             workflow_definition=_child_def(code),
             created_by=created_by,
         )
@@ -199,6 +200,7 @@ def _parent_workflow_for_child(child_workflow_id: UUID) -> dict[str, Any]:
     """Build a minimal parent that consumes the child's declared version output."""
     return {
         "schema_version": "2.0.0",
+        "name": "parent",
         "triggers": [{"id": "parent_trigger", "type": "manual_trigger", "parameters": {}}],
         "nodes": [
             {
@@ -246,7 +248,7 @@ async def _run_parent_with_setup_activity_retry(
     activities: list[Callable[..., Any]] = [
         manual_trigger,
         subworkflow_trigger,
-        execute_script_activity,
+        execute_bash_script_activity,
         fetch_workflow_runtime_settings,
         converge,
         setup_activity,
