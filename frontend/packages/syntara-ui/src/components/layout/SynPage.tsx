@@ -40,7 +40,12 @@ export function SynPage({ children, className, spaciousPageChrome }: SynPageProp
 
   return (
     <SynPageCompactContext.Provider value={compact}>
-      <Stack hasGutter={!compact} className={mergedClass || undefined} style={{ flex: 1, minHeight: 0 }}>
+      <Stack
+        data-testid="syn-page-root"
+        hasGutter={!compact}
+        className={mergedClass || undefined}
+        style={{ flex: 1, minHeight: 0 }}
+      >
         {children}
       </Stack>
     </SynPageCompactContext.Provider>

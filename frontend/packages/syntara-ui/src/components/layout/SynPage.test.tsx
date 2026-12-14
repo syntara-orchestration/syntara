@@ -33,27 +33,21 @@ describe('SynPage', () => {
   it('applies compact page chrome by default', () => {
     render(
       <SynPage>
-        <div data-testid="syn-page-child">Content</div>
+        <div>Content</div>
       </SynPage>
     )
 
-    /* eslint-disable testing-library/no-node-access -- Stack root has no accessible role; class is the contract for AppShell `:has()`. */
-    const stack = screen.getByTestId('syn-page-child').parentElement
-    /* eslint-enable testing-library/no-node-access */
-    expect(stack).toHaveClass(SYN_COMPACT_PAGE_CHROME_CLASS)
+    expect(screen.getByTestId('syn-page-root')).toHaveClass(SYN_COMPACT_PAGE_CHROME_CLASS)
   })
 
   it('omits compact chrome when spaciousPageChrome is set', () => {
     render(
       <SynPage spaciousPageChrome>
-        <div data-testid="syn-page-child">Content</div>
+        <div>Content</div>
       </SynPage>
     )
 
-    /* eslint-disable testing-library/no-node-access -- Stack root has no accessible role; class is the contract for AppShell `:has()`. */
-    const stack = screen.getByTestId('syn-page-child').parentElement
-    /* eslint-enable testing-library/no-node-access */
-    expect(stack).not.toHaveClass(SYN_COMPACT_PAGE_CHROME_CLASS)
+    expect(screen.getByTestId('syn-page-root')).not.toHaveClass(SYN_COMPACT_PAGE_CHROME_CLASS)
   })
 
   it('SynPageBody renders a filled stack item for main column content', () => {
