@@ -13,7 +13,7 @@ name: OpenAPI Breaking Changes
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
-    branches: [devel, early-access, 'fix/week-of-*']
+    branches: [devel, early-access, 'fix/week-of-*', foundations]
     paths:
       - 'backend/src/syntara/schemas/openapi.yaml'
       - '.github/workflows/openapi-breaking-changes*.yml'
