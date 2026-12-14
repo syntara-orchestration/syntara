@@ -16,12 +16,12 @@ import asyncio
 import contextlib
 from datetime import timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4, uuid5
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable, Sequence
+    from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 
     from sqlalchemy.ext.asyncio import async_sessionmaker
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -83,7 +83,7 @@ _CHILD_CREATED_BY = uuid4()
 _PARENT_EXECUTION_ID = str(uuid4())
 _PARENT_USER_ID = str(uuid4())
 
-# Feature-local EP real-DB bridge identifiers (ANSTRAT-2347).
+# Feature-local EP real-DB bridge identifiers for the sub-workflow suite.
 _BRIDGE_USER_ID = uuid4()
 _BRIDGE_WF_ID = uuid4()
 _BRIDGE_VER_ID = uuid4()
@@ -106,7 +106,7 @@ def _script_code_from_payload(payload: dict[str, Any]) -> str:
 
 
 class _ScriptObserver:
-    """Feature-local fake-EP interceptor (ANSTRAT-2347).
+    """Feature-local fake-EP interceptor for the sub-workflow suite.
 
     Records every *raw* EP script submission attempt and, for selected codes,
     holds the EP work genuinely in flight (before the script runs) so a
@@ -154,7 +154,7 @@ def script_observer(monkeypatch: pytest.MonkeyPatch) -> _ScriptObserver:
 
 @pytest.fixture
 def _ep_cancellation_acknowledged(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Acknowledge EP bulk-cancellation in-process (ANSTRAT-2347, feature-local).
+    """Acknowledge EP bulk-cancellation in-process (feature-local).
 
     The in-process harness runs no EP service, so the production cancellation
     cleanup activity's HTTP client is replaced with an async no-op. The genuine
@@ -467,7 +467,7 @@ class _MockExecResult:
 _CAPTURED_ADDS: list[Any] = []
 
 
-# --- ANSTRAT-2347 feature-local EP real-DB bridge ---------------------------
+# --- Feature-local EP real-DB bridge -----------------------------------------
 # The EP script dispatch activity resolves Execution.project_id/workflow_id from
 # the real test DB (temporal_env repoints AsyncSessionLocal at test_db_session_factory).
 # This module drives the sub-workflow setup through in-memory mock sessions, so the
@@ -562,7 +562,7 @@ async def _bridge_ensure_execution(
     await session.flush()
 
 
-async def _bridge_persist_execution(execution: object, wf_map: dict[str, Any], ver_map: dict[str, Any]) -> None:
+async def _bridge_persist_execution(execution: Execution, wf_map: dict[str, Any], ver_map: dict[str, Any]) -> None:
     """Mirror one child Execution (+ FK parents + parent Execution) into the real DB."""
     if _REAL_DB["factory"] is None:
         return
@@ -677,9 +677,9 @@ async def _ep_real_db_bridge(
     ) -> object:
         workflow_def = kwargs.get("workflow_def") if "workflow_def" in kwargs else (args[0] if args else None)
         execution_id = kwargs.get("execution_id")
-        if workflow_def is not None and execution_id is not None:
+        if isinstance(workflow_def, dict) and isinstance(execution_id, str):
             await _bridge_seed_parent_execution(execution_id, workflow_def, kwargs.get("workflow_metadata"))
-        return await original_start(self, *args, **kwargs)
+        return await cast("Callable[..., Awaitable[object]]", original_start)(self, *args, **kwargs)
 
     monkeypatch.setattr(TemporalExecutionService, "start_workflow", _start_workflow_with_parent_seed)
     try:
@@ -718,8 +718,12 @@ class _MockSession:
         self._child_version = child_version
         self._workflow_resolution_started = False
         self._pending_execs: list[Any] = []
-        self._wf_map: dict[str, Any] = {str(child_workflow.id): child_workflow} if child_workflow is not None else {}
-        self._ver_map: dict[str, Any] = {str(child_version.id): child_version} if child_version is not None else {}
+        self._wf_map: dict[str, Any] = (
+            {str(getattr(child_workflow, "id", "")): child_workflow} if child_workflow is not None else {}
+        )
+        self._ver_map: dict[str, Any] = (
+            {str(getattr(child_version, "id", "")): child_version} if child_version is not None else {}
+        )
 
     async def exec(self, _query: object) -> _MockExecResult:
         """Return next pre-configured result."""
