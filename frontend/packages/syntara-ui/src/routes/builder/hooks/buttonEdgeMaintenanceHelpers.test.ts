@@ -102,17 +102,33 @@ describe('processMultiHandleNode', () => {
     expect(opts.placeholderNodesToAdd).toHaveLength(0)
   })
 
-  it('uses custom xOffset when provided', () => {
+  it("places the placeholder past a measured node's right edge, not at a fixed 200px", () => {
+    const measured = { ...makeNode('approval-1', 50, 60), measured: { width: 300, height: 210 } } as NodeType
     const opts: ProcessMultiHandleNodeOptions = {
       ...baseOptions(),
-      node: makeNode('n1', 50, 60),
-      handles: ['done'],
-      handlePositions: { done: { yOffset: -30, xOffset: 150 } },
+      node: measured,
+      handles: ['rejected'],
+      handlePositions: { rejected: { yOffset: 30 } },
     }
 
     processMultiHandleNode(opts)
 
-    expect(opts.placeholderNodesToAdd[0].position).toEqual({ x: 200, y: 30 })
+    // 50 (node left edge) + 300 (measured width) keeps the placeholder outside the node;
+    // the historical +200 would land inside a 300px-wide node, over its header controls.
+    expect(opts.placeholderNodesToAdd[0].position).toEqual({ x: 350, y: 90 })
+  })
+
+  it('falls back to 200px while the node is unmeasured', () => {
+    const opts: ProcessMultiHandleNodeOptions = {
+      ...baseOptions(),
+      node: makeNode('n1', 50, 60),
+      handles: ['done'],
+      handlePositions: { done: { yOffset: -30 } },
+    }
+
+    processMultiHandleNode(opts)
+
+    expect(opts.placeholderNodesToAdd[0].position).toEqual({ x: 250, y: 30 })
   })
 })
 

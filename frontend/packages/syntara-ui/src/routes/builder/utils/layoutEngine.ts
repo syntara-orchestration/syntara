@@ -2,6 +2,11 @@ import Dagre, { type Graph } from '@dagrejs/dagre'
 import { ActivityTypeEnum, EdgeHandleEnum } from '@syntara/contracts'
 
 import type { NodeType } from '../../workflows/canvas/nodes/NodeType'
+import {
+  buttonEdgePlaceholderPosition,
+  placeholderHandleId,
+  placeholderSourceNode,
+} from '../hooks/buttonEdgeMaintenanceHelpers'
 
 import { filterRealEdges, filterRealNodes } from './filterHelpers'
 import { LOOP_BODY_SPACING } from './layoutConstants'
@@ -344,34 +349,62 @@ export function getLayoutedElements(nodes: NodeType[], edges: EdgeType[], option
   // Build map of branch nodes and their desired target ordering
   const branchNodeOrdering = buildBranchNodeOrdering(realEdges, realNodes)
 
+  // Two passes: real nodes first (Dagre positions), then placeholders re-anchored to their
+  // source node's new position. Placeholders used to keep their pre-layout position, so a
+  // relayout could leave one floating over another node (approval nodes are ~300px wide and
+  // their stale placeholder covered the node's own header Edit control, blocking clicks).
+  const newPositions = new Map<string, { x: number; y: number }>()
+  const relaidRealNodes = nodes.map((node) => {
+    if (node.id.startsWith('placeholder-')) {
+      return null
+    }
+    const position = getNodeLabel(g, node.id)
+    const nodeWidth = node.measured?.width ?? 0
+    const nodeHeight = node.measured?.height ?? 0
+    let x = position.x - nodeWidth / 2
+    let y = position.y - nodeHeight / 2
+
+    // Use pre-calculated positions for loop body nodes
+    if (loopBodyNodes.has(node.id)) {
+      const centeredPos = loopBodyPositions.get(node.id)
+      if (centeredPos) {
+        x = centeredPos.x
+        y = centeredPos.y
+      }
+    } else {
+      // Adjust Y position for branch target nodes to maintain visual order
+      // Skip loop body nodes since they're already positioned by calculateLoopBodyPositions
+      y = correctBranchNodePosition({ nodeId: node.id, baseY: y, nodeHeight, branchNodeOrdering, g })
+    }
+
+    newPositions.set(node.id, { x, y })
+
+    // Add className for loop body nodes to match loop node width
+    const isLoopBodyNode = loopBodyNodes.has(node.id)
+    return {
+      ...node,
+      position: { x, y },
+      className: isLoopBodyNode ? 'min-w-[300px]' : node.className,
+    }
+  })
+
   return {
-    nodes: nodes.map((node) => {
-      if (!node.id.startsWith('placeholder-')) {
-        const position = getNodeLabel(g, node.id)
-        const nodeWidth = node.measured?.width ?? 0
-        const nodeHeight = node.measured?.height ?? 0
-        let x = position.x - nodeWidth / 2
-        let y = position.y - nodeHeight / 2
-
-        // Use pre-calculated positions for loop body nodes
-        if (loopBodyNodes.has(node.id)) {
-          const centeredPos = loopBodyPositions.get(node.id)
-          if (centeredPos) {
-            x = centeredPos.x
-            y = centeredPos.y
-          }
-        } else {
-          // Adjust Y position for branch target nodes to maintain visual order
-          // Skip loop body nodes since they're already positioned by calculateLoopBodyPositions
-          y = correctBranchNodePosition({ nodeId: node.id, baseY: y, nodeHeight, branchNodeOrdering, g })
-        }
-
-        // Add className for loop body nodes to match loop node width
-        const isLoopBodyNode = loopBodyNodes.has(node.id)
-        return {
-          ...node,
-          position: { x, y },
-          className: isLoopBodyNode ? 'min-w-[300px]' : node.className,
+    nodes: relaidRealNodes.map((relaid, index) => {
+      if (relaid !== null) {
+        return relaid
+      }
+      const node = nodes[index]
+      // A placeholder keeps its source node's anchor when that node was relaid out above;
+      // one whose source node did not move keeps its position.
+      const source = placeholderSourceNode(node, realNodes)
+      const newPosition = source ? newPositions.get(source.id) : undefined
+      if (source && newPosition) {
+        const anchor = buttonEdgePlaceholderPosition(
+          { ...source, position: newPosition },
+          placeholderHandleId(node.id, source.id)
+        )
+        if (anchor) {
+          return { ...node, position: anchor }
         }
       }
       return node

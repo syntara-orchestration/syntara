@@ -10,6 +10,14 @@
   outline-offset: 2px;
 }
 
+/* Placeholder nodes are invisible anchors for "Add connected step" button edges. Their
+   React Flow wrapper must never intercept pointer events: a placeholder that lands over a
+   node (a wide node before measurement, or while a layout is settling) would otherwise
+   block clicks on the node's own controls, such as its header Edit button. */
+.canvasContainer :global(.react-flow__node-placeholder) {
+  pointer-events: none;
+}
+
 .executionSpinner {
   position: absolute;
   top: var(--pf-t--global--spacer--md);

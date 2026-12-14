@@ -6,7 +6,75 @@ import { isSwitchCasePort } from '../utils/switchCaseHelpers'
 
 export type HandlePositionConfig = {
   yOffset: number
-  xOffset?: number
+}
+
+/**
+ * Placeholder x offset used until React Flow has measured the source node. Historically this
+ * was the only value, which placed placeholders inside nodes wider than 200px.
+ */
+const UNGAUGED_PLACEHOLDER_X_OFFSET = 200
+
+/**
+ * Vertical offsets of the branch handles that button edges hang from, per node type.
+ * Shared with the layout engine so a relayout can re-anchor placeholder nodes to their
+ * source node's new position with the same offsets.
+ */
+export const MULTI_HANDLE_Y_OFFSETS: Record<string, Record<string, number>> = {
+  [FlowNodeType.CONDITION]: {
+    [EdgeHandleEnum.TRUE]: -30,
+    [EdgeHandleEnum.FALSE]: 30,
+  },
+  [FlowNodeType.APPROVAL]: {
+    [EdgeHandleEnum.APPROVED]: -30,
+    [EdgeHandleEnum.REJECTED]: 30,
+  },
+  [FlowNodeType.LOOP]: {
+    [EdgeHandleEnum.DONE]: -30,
+    [EdgeHandleEnum.LOOP]: 30,
+  },
+}
+
+/**
+ * Where a button-edge placeholder sits, relative to its source node: just past the node's
+ * right edge (React Flow's measured width), at the branch handle's height. Falls back to
+ * the historical 200px while the node is unmeasured. Keeping the placeholder outside the
+ * node matters because its React Flow wrapper is a pointer-events target: an approval node
+ * is ~300px wide, and a placeholder placed at +200px covered the node's own header Edit
+ * control, blocking clicks on it.
+ *
+ * Returns null for a handle that is not a known branch handle (switch case ports), whose
+ * offsets are computed per node elsewhere.
+ */
+export function buttonEdgePlaceholderPosition(node: NodeType, handleId?: string): { x: number; y: number } | null {
+  const xOffset = node.measured?.width ?? UNGAUGED_PLACEHOLDER_X_OFFSET
+  if (handleId === undefined) {
+    return { x: node.position.x + xOffset, y: node.position.y }
+  }
+  const yOffset = node.type ? MULTI_HANDLE_Y_OFFSETS[node.type]?.[handleId] : undefined
+  if (yOffset === undefined) {
+    return null
+  }
+  return { x: node.position.x + xOffset, y: node.position.y + yOffset }
+}
+
+/**
+ * The real node a button-edge placeholder belongs to: its id is `placeholder-<nodeId>` or
+ * `placeholder-<nodeId>-<branchHandle>`. Node ids may themselves contain dashes, so match
+ * by exact prefix against the real nodes rather than parsing the id.
+ */
+export function placeholderSourceNode(placeholder: NodeType, realNodes: NodeType[]): NodeType | undefined {
+  if (!placeholder.id.startsWith('placeholder-')) {
+    return undefined
+  }
+  return realNodes.find(
+    (n) => placeholder.id === `placeholder-${n.id}` || placeholder.id.startsWith(`placeholder-${n.id}-`)
+  )
+}
+
+/** The branch handle a `placeholder-<nodeId>-<handle>` id carries, if any. */
+export function placeholderHandleId(placeholderId: string, sourceNodeId: string): string | undefined {
+  const rest = placeholderId.slice(`placeholder-${sourceNodeId}`.length)
+  return rest.startsWith('-') ? rest.slice(1) : undefined
 }
 
 export function createButtonEdgePlaceholderNode(params: {
@@ -56,13 +124,16 @@ export function processMultiHandleNode(options: ProcessMultiHandleNodeOptions) {
       const placeholderExists = nodes.some((n) => n.id === placeholderId)
 
       if (!placeholderExists) {
-        const positionConfig = handlePositions[handleId]
-        const yOffset = positionConfig.yOffset
-        const xOffset = positionConfig.xOffset ?? 200
+        const position = buttonEdgePlaceholderPosition(node, handleId) ??
+          // A switch case port has no static offset; fall back to its dynamic handle position.
+          {
+            x: node.position.x + (node.measured?.width ?? 200),
+            y: node.position.y + (handlePositions[handleId]?.yOffset ?? 0),
+          }
         placeholderNodesToAdd.push(
           createButtonEdgePlaceholderNode({
             id: placeholderId,
-            position: { x: node.position.x + xOffset, y: node.position.y + yOffset },
+            position,
           })
         )
       }

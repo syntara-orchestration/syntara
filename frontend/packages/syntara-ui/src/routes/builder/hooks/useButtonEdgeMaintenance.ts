@@ -9,8 +9,10 @@ import { filterButtonEdges, filterRealNodes, isPlaceholderNode, isRealEdge } fro
 import type { EdgeType } from '../utils/workflowToGraph'
 
 import {
+  buttonEdgePlaceholderPosition,
   createButtonEdgePlaceholderNode,
   mergeNewPlaceholderNodes,
+  MULTI_HANDLE_Y_OFFSETS,
   processMultiHandleNode,
 } from './buttonEdgeMaintenanceHelpers'
 import { computeNextButtonEdges, updateNodesForButtonEdgeClasses } from './computeButtonEdgesUpdate'
@@ -53,29 +55,29 @@ function buildConnectedHandlesMap(edges: EdgeType[]): Map<string, Set<string>> {
 
 type MultiHandleConfig = {
   handles: readonly string[]
-  handlePositions: Record<string, { yOffset: number; xOffset?: number }>
+  handlePositions: Record<string, { yOffset: number }>
 }
 
 const MULTI_HANDLE_CONFIGS: Record<string, MultiHandleConfig> = {
   [FlowNodeType.CONDITION]: {
     handles: [EdgeHandleEnum.TRUE, EdgeHandleEnum.FALSE],
     handlePositions: {
-      [EdgeHandleEnum.TRUE]: { yOffset: -30 },
-      [EdgeHandleEnum.FALSE]: { yOffset: 30 },
+      [EdgeHandleEnum.TRUE]: { yOffset: MULTI_HANDLE_Y_OFFSETS[FlowNodeType.CONDITION][EdgeHandleEnum.TRUE] },
+      [EdgeHandleEnum.FALSE]: { yOffset: MULTI_HANDLE_Y_OFFSETS[FlowNodeType.CONDITION][EdgeHandleEnum.FALSE] },
     },
   },
   [FlowNodeType.APPROVAL]: {
     handles: [EdgeHandleEnum.APPROVED, EdgeHandleEnum.REJECTED],
     handlePositions: {
-      [EdgeHandleEnum.APPROVED]: { yOffset: -30 },
-      [EdgeHandleEnum.REJECTED]: { yOffset: 30 },
+      [EdgeHandleEnum.APPROVED]: { yOffset: MULTI_HANDLE_Y_OFFSETS[FlowNodeType.APPROVAL][EdgeHandleEnum.APPROVED] },
+      [EdgeHandleEnum.REJECTED]: { yOffset: MULTI_HANDLE_Y_OFFSETS[FlowNodeType.APPROVAL][EdgeHandleEnum.REJECTED] },
     },
   },
   [FlowNodeType.LOOP]: {
     handles: [EdgeHandleEnum.DONE, EdgeHandleEnum.LOOP],
     handlePositions: {
-      [EdgeHandleEnum.DONE]: { yOffset: -30 },
-      [EdgeHandleEnum.LOOP]: { yOffset: 30 },
+      [EdgeHandleEnum.DONE]: { yOffset: MULTI_HANDLE_Y_OFFSETS[FlowNodeType.LOOP][EdgeHandleEnum.DONE] },
+      [EdgeHandleEnum.LOOP]: { yOffset: MULTI_HANDLE_Y_OFFSETS[FlowNodeType.LOOP][EdgeHandleEnum.LOOP] },
     },
   },
 }
@@ -203,7 +205,7 @@ function runButtonEdgeMaintenanceWork({
     placeholderNodesToAdd.push(
       createButtonEdgePlaceholderNode({
         id: placeholderId,
-        position: { x: node.position.x + 200, y: node.position.y },
+        position: buttonEdgePlaceholderPosition(node) ?? { x: node.position.x + 200, y: node.position.y },
       })
     )
   }
