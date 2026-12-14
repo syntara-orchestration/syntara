@@ -50,15 +50,18 @@ def node_labels(node: dict[str, Any]) -> dict[str, str]:
 
 def step_types_in_definitions(definitions: list[Mapping[str, Any]]) -> list[str]:
     """Return sorted distinct step type identifiers from workflow definitions."""
-    return sorted(
-        {
-            labels[NODE_KIND_LABEL]
-            for definition in definitions
-            for collection in ("nodes", "triggers")
-            for node in (definition.get(collection) or [])
-            if isinstance(node, dict) and (labels := node_labels(node))
-        }
-    )
+    kinds: set[str] = set()
+    for definition in definitions:
+        for collection in ("nodes", "triggers"):
+            # Raw-dict fallback definitions may carry any JSON value here; only
+            # a list is iterable safely, anything else skips the collection.
+            entries = definition.get(collection)
+            if not isinstance(entries, list):
+                continue
+            for node in entries:
+                if isinstance(node, dict) and (labels := node_labels(node)):
+                    kinds.add(labels[NODE_KIND_LABEL])
+    return sorted(kinds)
 
 
 def _validate_kind_labels(labels: object, condition: str) -> str | None:
@@ -87,6 +90,12 @@ def validate_node_kind_statements(statements: list[dict[str, Any]]) -> str | Non
             continue
         if not isinstance(conditions, dict):
             return "Step type conditions must be an object"
+        if conditions.get("resource_metadata"):
+            return (
+                "Step type statements cannot use 'resource_metadata' conditions; "
+                "step-type evaluation never supplies resource metadata, so the "
+                "condition could never match. Use 'resource_labels' with a 'kind' selector."
+            )
         for condition in ("resource_labels", "resource_labels_not"):
             error = _validate_kind_labels(conditions.get(condition), condition)
             if error:

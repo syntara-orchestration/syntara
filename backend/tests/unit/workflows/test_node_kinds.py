@@ -98,6 +98,48 @@ def test_other_resource_conditions_unchanged() -> None:
     )
 
 
+@pytest.mark.parametrize("effect", ["allow", "deny"])
+@pytest.mark.parametrize("metadata", [{"kind": "script_bash"}, {"team": "ops"}])
+def test_resource_metadata_condition_on_step_type_rejected(effect: str, metadata: dict[str, Any]) -> None:
+    """Step-type evaluation never supplies resource metadata, so such a deny could never fire."""
+    error = validate_node_kind_statements(
+        [{"actions": ["step_type:write"], "effect": effect, "conditions": {"resource_metadata": metadata}}]
+    )
+    assert error is not None
+    assert "resource_metadata" in error
+
+
+def test_empty_resource_metadata_condition_on_step_type_allowed() -> None:
+    """An empty metadata object matches every step type and is harmless."""
+    assert (
+        validate_node_kind_statements([{"actions": ["step_type:write"], "conditions": {"resource_metadata": {}}}])
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "conditions",
+    [
+        {"user_labels": {"team": "ops"}},
+        {"user_labels_not": {"team": "ops"}},
+        {"user_metadata": {"department": "finance"}},
+    ],
+)
+def test_user_attribute_conditions_on_step_type_still_valid(conditions: dict[str, Any]) -> None:
+    """User labels and metadata are populated on the step-type path and stay supported."""
+    assert validate_node_kind_statements([{"actions": ["step_type:write"], "conditions": conditions}]) is None
+
+
+def test_resource_metadata_on_other_resources_unchanged() -> None:
+    """Only step-type statements restrict condition keys."""
+    assert (
+        validate_node_kind_statements(
+            [{"actions": ["workflow:read"], "conditions": {"resource_metadata": {"kind": "custom"}}}]
+        )
+        is None
+    )
+
+
 @pytest.mark.parametrize("node", [{}, {"type": None}, {"type": ""}, {"type": []}])
 def test_node_labels_without_a_type(node: dict[str, Any]) -> None:
     """Incomplete steps have no policy labels."""
@@ -116,3 +158,15 @@ def test_step_types_in_definitions_are_sorted_distinct_and_include_triggers() ->
             {"triggers": [{"type": "manual_trigger"}], "nodes": [{"type": "script_bash"}]},
         ]
     ) == ["manual_trigger", "script_bash", "wait"]
+
+
+@pytest.mark.parametrize("value", [5, 2.5, True, "manual_trigger", {"type": "script_bash"}, None])
+def test_step_types_in_definitions_skips_non_list_collections(value: object) -> None:
+    """Malformed raw-dict definitions must not turn saves or reads into a 500."""
+    assert step_types_in_definitions([{"nodes": value, "triggers": value}]) == []
+
+
+def test_step_types_in_definitions_collects_from_healthy_collection_alongside_malformed_one() -> None:
+    """A malformed nodes collection does not hide the triggers' step types."""
+    definition = {"nodes": 5, "triggers": [{"type": "manual_trigger"}]}
+    assert step_types_in_definitions([definition]) == ["manual_trigger"]

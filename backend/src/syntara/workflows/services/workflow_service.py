@@ -176,8 +176,10 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             definitions,
             project_id=workflow.project_id,
             operation=operation,
+            resource_type="workflow",
             resource_id=str(workflow.id),
             resource_name=workflow.name,
+            workflow_id=workflow.id,
         )
 
     @staticmethod
@@ -717,6 +719,7 @@ class WorkflowService(UserReferenceResolverMixin, BaseService):
             [workflow_definition],
             project_id=project_id,
             operation="import workflow" if is_import else "create workflow",
+            resource_type="workflow",
             resource_name=name,
         )
         await self._validate_credential_project_scope(workflow_definition, project_id)

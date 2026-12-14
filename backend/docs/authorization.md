@@ -384,6 +384,10 @@ Step-type `kind` selectors in both allow and deny policies accept any
 non-empty string, including kinds that are not registered yet. This lets policies be prepared before a
 new step type ships; they match when a resource emits that exact kind. Only
 the `kind` label is supported. Omitting the selector covers every step kind.
+`resource_metadata` conditions are rejected on step-type statements with HTTP
+422: step-type evaluation never supplies resource metadata, so such a
+condition could never match and the statement would silently fail open.
+User label and metadata conditions remain supported on step-type statements.
 
 A globally assigned `any` deny applies in every project. Project role
 assignments narrow a statement to that project, even if its original scope
@@ -406,8 +410,9 @@ nothing.
 its existing query authorization gate.
 
 Workflow creation (including import and duplication), saves, metadata edits,
-version metadata edits, restores, and deletion require `step_type:write` on
-every type in the latest saved draft and the submitted or selected definition.
+version metadata edits, and restores require `step_type:write` on every type
+in the latest saved draft and the submitted or selected definition. Deleting a
+workflow checks the latest draft and the published version.
 Removing a blocked type or submitting an unchanged definition still requires
 that permission. Triggers and control-flow types follow the same rule. Project
 deletion checks the latest and published definitions of its workflows before
@@ -426,10 +431,13 @@ operation. An explicit deny uses `reason: "explicit_deny"`. A missing grant uses
 
 The `GET /step_types` response includes `blocked_by.is_project_scoped` for each
 blocked type. The flag is `true` when at least one policy statement denies the
-type and every denying statement applies only in the requested project. A
-step-type denial when importing as a new workflow includes a top-level
-`is_project_scoped` flag in the 403 response. That flag is `true` only when every
-blocked type meets the same condition. Denial audit events record individual
+type and every denying statement applies only in the requested project. Every
+step-type 403 response includes a top-level `is_project_scoped` flag that is
+`true` only when every blocked type meets the same condition, and the detail
+adds an "in this project" qualifier when it is set. `can_i` exposes the same
+flag for step-type checks. Exposing the project-scope qualifier is
+intentional: it lets the designer explain the restriction without revealing
+policy names. Denial audit events record individual
 policy names and scopes along with the caller, kind, operation, and evaluated
 project.
 

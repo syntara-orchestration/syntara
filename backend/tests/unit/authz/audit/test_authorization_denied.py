@@ -81,3 +81,38 @@ class TestAuthorizationDeniedHandler:
         assert result.structured_data.denied_by is None  # type: ignore[attr-defined]
         assert result.resource_urn == "urn:syntara:project:123"
         assert result.resource_name == "my-project"
+
+    def test_workflow_id_populated_on_audit_event(self) -> None:
+        """Workflow-scoped denials carry the workflow id for history queries."""
+        user_id = uuid4()
+        workflow_id = uuid4()
+        event = AuthorizationDeniedEvent(
+            user_id=user_id,
+            username="alice",
+            resource_id=str(workflow_id),
+            resource_type="workflow",
+            resource_name="my-workflow",
+            action="save workflow",
+            workflow_id=workflow_id,
+        )
+        handler = AuthorizationDeniedHandler()
+        result = handler.handle(event)
+
+        assert result.workflow_id == workflow_id
+        assert result.resource_urn == f"urn:syntara:workflow:{workflow_id}"
+
+    def test_empty_resource_id_omits_urn(self) -> None:
+        """Create-time denials store no URN instead of an invalid one."""
+        event = AuthorizationDeniedEvent(
+            user_id=uuid4(),
+            username="alice",
+            resource_id="",
+            resource_type="workflow",
+            resource_name="new-workflow",
+            action="create workflow",
+        )
+        handler = AuthorizationDeniedHandler()
+        result = handler.handle(event)
+
+        assert result.resource_urn is None
+        assert result.workflow_id is None
