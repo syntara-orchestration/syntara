@@ -149,19 +149,34 @@ describe('ApproverMultiSelect', () => {
       expect(updatedRemoveButton).toHaveFocus()
     })
 
-    it('associates status summaries with the picker and announces them politely', () => {
-      render(
+    it('announces the completed lookup through an initially empty polite live region', async () => {
+      const statusHelperText = '1 assigned user can no longer respond to this form.'
+      const { rerender } = render(
         <ApproverMultiSelect<TestItem>
           {...defaultProps}
           value={['Bob']}
-          statusHelperText="1 assigned user can no longer respond to this form."
+          statusHelperText={statusHelperText}
+          isStatusChecking
+        />
+      )
+      const liveRegion = screen.getByRole('status')
+      expect(liveRegion).toBeEmptyDOMElement()
+
+      rerender(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          statusHelperText={statusHelperText}
+          isStatusChecking={false}
         />
       )
 
       const input = screen.getByRole('textbox')
-      const statusSummary = screen.getByRole('status')
+      const statusSummary = screen.getByRole('note')
       expect(input).toHaveAttribute('aria-describedby', statusSummary.id)
-      expect(statusSummary).toHaveAttribute('aria-live', 'polite')
+      expect(screen.getByRole('status')).toBe(liveRegion)
+      expect(liveRegion).toHaveAttribute('aria-live', 'polite')
+      await waitFor(() => expect(liveRegion).toHaveTextContent(`Responder status checked. ${statusHelperText}`))
     })
 
     it('allows removing custom value chips', async () => {

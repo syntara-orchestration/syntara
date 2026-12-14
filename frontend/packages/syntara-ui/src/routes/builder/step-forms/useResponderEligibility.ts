@@ -8,11 +8,14 @@ import {
   projectResponderEligibility,
 } from './responderEligibilityQueries'
 
-export type ResponderEligibilityStatus = 'ready' | 'loading' | 'unavailable'
+export type ResponderLookupStatus = 'ready' | 'loading' | 'incomplete' | 'unavailable'
 
 export type UseResponderEligibilityResult = Readonly<{
-  status: ResponderEligibilityStatus
-  eligibility?: ResponderEligibility
+  userLookupStatus: ResponderLookupStatus
+  groupLookupStatus: ResponderLookupStatus
+  userIsFetching: boolean
+  groupIsFetching: boolean
+  eligibility: ResponderEligibility
 }>
 
 /** Shares the same query cache entries as the responder dropdowns. */
@@ -20,24 +23,40 @@ export function useResponderEligibility(projectId?: string | null): UseResponder
   const submitUsersQuery = useQuery(formPromptSubmitUsersQueryOptions(projectId))
   const knownGroupsQuery = useQuery(groupDirectoryQueryOptions(Boolean(projectId)))
 
-  const hasError = Boolean(submitUsersQuery.error ?? knownGroupsQuery.error ?? false)
-  const hasAnyData = submitUsersQuery.data !== undefined || knownGroupsQuery.data !== undefined
-  let status: ResponderEligibilityStatus
-  if (hasAnyData) {
-    status = 'ready'
-  } else if (!projectId || hasError) {
-    status = 'unavailable'
-  } else {
-    status = 'loading'
+  let userLookupStatus: ResponderLookupStatus = 'ready'
+  if (!projectId || submitUsersQuery.error) {
+    userLookupStatus = 'unavailable'
+  } else if (!submitUsersQuery.data) {
+    userLookupStatus = 'loading'
+  } else if (!submitUsersQuery.data.isComplete) {
+    userLookupStatus = 'incomplete'
   }
 
-  const eligibility = useMemo<ResponderEligibility | undefined>(() => {
-    if (status !== 'ready') return undefined
-    return projectResponderEligibility(
-      submitUsersQuery.data ?? { items: [], isComplete: false },
-      knownGroupsQuery.data ?? { items: [], isComplete: false }
-    )
-  }, [status, submitUsersQuery.data, knownGroupsQuery.data])
+  let groupLookupStatus: ResponderLookupStatus = 'ready'
+  if (knownGroupsQuery.error) {
+    groupLookupStatus = 'unavailable'
+  } else if (!knownGroupsQuery.data) {
+    groupLookupStatus = 'loading'
+  } else if (!knownGroupsQuery.data.isComplete) {
+    groupLookupStatus = 'incomplete'
+  }
 
-  return { status, eligibility }
+  const eligibility = useMemo<ResponderEligibility>(() => {
+    return projectResponderEligibility(
+      userLookupStatus === 'unavailable'
+        ? { items: [], isComplete: false }
+        : (submitUsersQuery.data ?? { items: [], isComplete: false }),
+      groupLookupStatus === 'unavailable'
+        ? { items: [], isComplete: false }
+        : (knownGroupsQuery.data ?? { items: [], isComplete: false })
+    )
+  }, [userLookupStatus, groupLookupStatus, submitUsersQuery.data, knownGroupsQuery.data])
+
+  return {
+    userLookupStatus,
+    groupLookupStatus,
+    userIsFetching: submitUsersQuery.isFetching,
+    groupIsFetching: knownGroupsQuery.isFetching,
+    eligibility,
+  }
 }

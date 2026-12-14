@@ -96,6 +96,7 @@ function ResponderUsersSelect({
   hasProjectContext,
   getValueIssue,
   statusHelperText,
+  isStatusChecking,
 }: Readonly<{
   value: readonly string[]
   onChange: (value: string[]) => void
@@ -106,6 +107,7 @@ function ResponderUsersSelect({
   hasProjectContext?: boolean
   getValueIssue?: (value: string) => ResponderIssue | undefined
   statusHelperText?: string
+  isStatusChecking: boolean
 }>) {
   const showFallback = !hasProjectContext || isPermissionDenied
 
@@ -135,6 +137,7 @@ function ResponderUsersSelect({
           allowCustomValue={showFallback}
           getValueIssue={getValueIssue}
           statusHelperText={statusHelperText}
+          isStatusChecking={isStatusChecking}
         />
       </StackItem>
       {!hasProjectContext && (
@@ -163,6 +166,7 @@ function ResponderGroupsSelect({
   validationError,
   getValueIssue,
   statusHelperText,
+  isStatusChecking,
 }: Readonly<{
   value: readonly string[]
   onChange: (value: string[]) => void
@@ -171,6 +175,7 @@ function ResponderGroupsSelect({
   validationError?: Readonly<{ message?: string }>
   getValueIssue?: (value: string) => ResponderIssue | undefined
   statusHelperText?: string
+  isStatusChecking: boolean
 }>) {
   return (
     <ApproverMultiSelect<ResponderGroup>
@@ -188,6 +193,7 @@ function ResponderGroupsSelect({
       helperText={RESPONDER_GROUPS_HELPER_TEXT}
       getValueIssue={getValueIssue}
       statusHelperText={statusHelperText}
+      isStatusChecking={isStatusChecking}
     />
   )
 }
@@ -219,16 +225,13 @@ function FormPromptFormFields({
   } = useFormPromptSubmitUsers(effectiveProjectId)
   const { groups, isLoading: isLoadingGroups } = useApprovalDecideGroups()
   const responderEligibilityResult = useResponderEligibility(effectiveProjectId)
-  const responderPanelStatus = useMemo(
-    () =>
-      getResponderPanelStatus(
-        responderEligibilityResult.status,
-        responderEligibilityResult.eligibility,
-        responderUsers,
-        responderGroups
-      ),
-    [responderEligibilityResult.status, responderEligibilityResult.eligibility, responderUsers, responderGroups]
-  )
+  const responderPanelStatus = getResponderPanelStatus({
+    userLookupStatus: responderEligibilityResult.userLookupStatus,
+    groupLookupStatus: responderEligibilityResult.groupLookupStatus,
+    eligibility: responderEligibilityResult.eligibility,
+    users: responderUsers,
+    groups: responderGroups,
+  })
 
   const nameField = useMemo(
     () => <ActivityNameField control={control} fieldId="form-prompt-name" ariaLabel="Name" />,
@@ -297,6 +300,7 @@ function FormPromptFormFields({
                   hasProjectContext={Boolean(effectiveProjectId)}
                   getValueIssue={responderPanelStatus.getUserValueIssue}
                   statusHelperText={responderPanelStatus.userStatusHelperText}
+                  isStatusChecking={responderEligibilityResult.userIsFetching}
                 />
               )}
             />
@@ -322,6 +326,7 @@ function FormPromptFormFields({
                   validationError={fieldState.error}
                   getValueIssue={responderPanelStatus.getGroupValueIssue}
                   statusHelperText={responderPanelStatus.groupStatusHelperText}
+                  isStatusChecking={responderEligibilityResult.groupIsFetching}
                 />
               )}
             />

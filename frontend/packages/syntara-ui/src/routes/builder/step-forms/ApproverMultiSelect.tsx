@@ -87,17 +87,28 @@ type ApproverMultiSelectProps<T extends SelectableItem> = Readonly<{
   allowCustomValue?: boolean
   getValueIssue?: (value: string) => ResponderIssue | undefined
   statusHelperText?: string
+  isStatusChecking?: boolean
 }>
 
 function StatusHelperText({ id, text }: Readonly<{ id: string; text: string }>) {
   return (
     <FormHelperText>
       <HelperText>
-        <HelperTextItem id={id} role="status" aria-live="polite">
+        <HelperTextItem id={id} role="note">
           {text}
         </HelperTextItem>
       </HelperText>
     </FormHelperText>
+  )
+}
+
+function StatusAnnouncement({ text, isChecking }: Readonly<{ text?: string; isChecking: boolean }>) {
+  const announcement = !isChecking && text ? `Responder status checked. ${text}` : ''
+
+  return (
+    <span className="pf-v6-u-screen-reader" role="status" aria-live="polite" aria-atomic="true">
+      {announcement}
+    </span>
   )
 }
 
@@ -117,6 +128,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
   allowCustomValue,
   getValueIssue,
   statusHelperText,
+  isStatusChecking = false,
 }: ApproverMultiSelectProps<T>) {
   const [isOpen, setIsOpen] = useState(false)
   const [filterValue, setFilterValue] = useState('')
@@ -309,6 +321,7 @@ export function ApproverMultiSelect<T extends SelectableItem>({
         </HelperText>
       </FormHelperText>
       {statusHelperText && <StatusHelperText id={statusHelperTextId} text={statusHelperText} />}
+      <StatusAnnouncement text={statusHelperText} isChecking={isStatusChecking} />
     </>
   )
 }

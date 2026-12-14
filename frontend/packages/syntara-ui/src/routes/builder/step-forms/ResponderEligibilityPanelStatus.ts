@@ -14,9 +14,7 @@ import {
   type ResponderIssue,
   type ResponderIssueCounts,
 } from './formPromptResponderStatus'
-import type { ResponderEligibilityStatus } from './useResponderEligibility'
-
-const EMPTY_RESPONDER_ISSUES: ResponderIssueCounts = { removed: 0, cannotRespond: 0 }
+import type { ResponderLookupStatus } from './useResponderEligibility'
 
 export type ResponderPanelStatus = Readonly<{
   userIssueCounts: ResponderIssueCounts
@@ -29,24 +27,25 @@ export type ResponderPanelStatus = Readonly<{
   verificationNote?: string
 }>
 
-export function getResponderPanelStatus(
-  status: ResponderEligibilityStatus,
-  eligibility: ResponderEligibility | undefined,
-  users: readonly string[],
+type GetResponderPanelStatusOptions = Readonly<{
+  userLookupStatus: ResponderLookupStatus
+  groupLookupStatus: ResponderLookupStatus
+  eligibility: ResponderEligibility
+  users: readonly string[]
   groups: readonly string[]
-): ResponderPanelStatus {
+}>
+
+export function getResponderPanelStatus({
+  userLookupStatus,
+  groupLookupStatus,
+  eligibility,
+  users,
+  groups,
+}: GetResponderPanelStatusOptions): ResponderPanelStatus {
   const hasLiteralUsers = users.some((name) => name.length > 0 && !hasResponderTemplateExpression([name]))
   const hasLiteralGroups = groups.some((name) => name.length > 0 && !hasResponderTemplateExpression([name]))
   const hasConfiguredResponders = users.length + groups.length > 0
   const hasLiteralConfiguredResponders = hasLiteralUsers || hasLiteralGroups
-  if (status !== 'ready' || !eligibility) {
-    return {
-      userIssueCounts: EMPTY_RESPONDER_ISSUES,
-      groupIssueCounts: EMPTY_RESPONDER_ISSUES,
-      verificationNote:
-        hasLiteralConfiguredResponders && status === 'unavailable' ? RESPONDER_STATUS_UNVERIFIED_BODY : undefined,
-    }
-  }
 
   const getUserValueIssue = (name: string) => classifyResponderUser(name, eligibility)
   const getGroupValueIssue = (name: string) => classifyResponderGroup(name, eligibility)
@@ -55,9 +54,9 @@ export function getResponderPanelStatus(
   const unverifiedGroupCount = groups.filter(
     (group) => !hasResponderTemplateExpression([group]) && eligibility.knownGroupNames.has(group)
   ).length
-  const hasIncompleteSource =
-    (hasLiteralUsers && eligibility.completeness?.eligibleUsernames === false) ||
-    (hasLiteralGroups && eligibility.completeness?.knownGroupNames === false)
+  const hasUnverifiedSource =
+    (hasLiteralUsers && (userLookupStatus === 'incomplete' || userLookupStatus === 'unavailable')) ||
+    (hasLiteralGroups && (groupLookupStatus === 'incomplete' || groupLookupStatus === 'unavailable'))
   const alertBody =
     hasConfiguredResponders && !hasAnyPotentialResponder(users, groups, eligibility)
       ? getResponderAlertBody()
@@ -72,6 +71,6 @@ export function getResponderPanelStatus(
     groupStatusHelperText: getResponderGroupsSummary(groupIssueCounts.removed, unverifiedGroupCount),
     alertBody,
     verificationNote:
-      hasLiteralConfiguredResponders && hasIncompleteSource ? RESPONDER_STATUS_UNVERIFIED_BODY : undefined,
+      hasLiteralConfiguredResponders && hasUnverifiedSource ? RESPONDER_STATUS_UNVERIFIED_BODY : undefined,
   }
 }

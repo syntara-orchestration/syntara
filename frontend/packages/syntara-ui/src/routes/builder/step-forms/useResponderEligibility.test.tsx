@@ -51,10 +51,16 @@ describe('useResponderEligibility', () => {
   it('returns eligibility sets when all queries resolve', async () => {
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 
-    await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(result.current.eligibility).toEqual({
-      eligibleUsernames: new Set(['eligible-user']),
-      knownGroupNames: new Set(['responders']),
+    await waitFor(() => expect(result.current.userLookupStatus).toBe('ready'))
+    expect(result.current).toEqual({
+      userLookupStatus: 'ready',
+      groupLookupStatus: 'ready',
+      userIsFetching: false,
+      groupIsFetching: false,
+      eligibility: {
+        eligibleUsernames: new Set(['eligible-user']),
+        knownGroupNames: new Set(['responders']),
+      },
     })
   })
 
@@ -63,14 +69,25 @@ describe('useResponderEligibility', () => {
     fetchKnownGroups.mockReturnValue(new Promise(() => {}))
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 
-    expect(result.current).toEqual({ status: 'loading', eligibility: undefined })
+    expect(result.current).toEqual({
+      userLookupStatus: 'loading',
+      groupLookupStatus: 'loading',
+      userIsFetching: true,
+      groupIsFetching: true,
+      eligibility: {
+        eligibleUsernames: new Set(),
+        knownGroupNames: new Set(),
+        completeness: { eligibleUsernames: false, knownGroupNames: false },
+      },
+    })
   })
 
   it('keeps confirmed groups when the user eligibility lookup is still pending', async () => {
     fetchSubmitUsers.mockReturnValue(new Promise(() => {}))
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 
-    await waitFor(() => expect(result.current.status).toBe('ready'))
+    await waitFor(() => expect(result.current.groupLookupStatus).toBe('ready'))
+    expect(result.current.userLookupStatus).toBe('loading')
     expect(result.current.eligibility).toEqual({
       eligibleUsernames: new Set(),
       knownGroupNames: new Set(['responders']),
@@ -82,7 +99,7 @@ describe('useResponderEligibility', () => {
     fetchSubmitUsers.mockRejectedValue(new Error('Permission lookup unavailable'))
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 
-    await waitFor(() => expect(result.current.status).toBe('ready'))
+    await waitFor(() => expect(result.current.userLookupStatus).toBe('unavailable'))
     expect(result.current.eligibility).toEqual({
       eligibleUsernames: new Set(),
       knownGroupNames: new Set(['responders']),
@@ -94,7 +111,8 @@ describe('useResponderEligibility', () => {
     fetchKnownGroups.mockRejectedValue(new Error('Group directory unavailable'))
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 
-    await waitFor(() => expect(result.current.status).toBe('ready'))
+    await waitFor(() => expect(result.current.groupLookupStatus).toBe('unavailable'))
+    expect(result.current.userLookupStatus).toBe('ready')
     expect(result.current.eligibility).toEqual({
       eligibleUsernames: new Set(['eligible-user']),
       knownGroupNames: new Set(),
@@ -124,7 +142,10 @@ describe('useResponderEligibility', () => {
       expect(fetchKnownGroups).toHaveBeenCalledOnce()
     })
     expect(result.current).toEqual({
-      status: 'ready',
+      userLookupStatus: 'ready',
+      groupLookupStatus: 'ready',
+      userIsFetching: true,
+      groupIsFetching: true,
       eligibility: {
         eligibleUsernames: new Set(['eligible-user']),
         knownGroupNames: new Set(['responders']),
@@ -135,7 +156,17 @@ describe('useResponderEligibility', () => {
   it('reports unavailable without a project', () => {
     const { result } = renderHook(() => useResponderEligibility(undefined), { wrapper: createWrapper() })
 
-    expect(result.current).toEqual({ status: 'unavailable', eligibility: undefined })
+    expect(result.current).toEqual({
+      userLookupStatus: 'unavailable',
+      groupLookupStatus: 'loading',
+      userIsFetching: false,
+      groupIsFetching: false,
+      eligibility: {
+        eligibleUsernames: new Set(),
+        knownGroupNames: new Set(),
+        completeness: { eligibleUsernames: false, knownGroupNames: false },
+      },
+    })
     expect(fetchSubmitUsers).not.toHaveBeenCalled()
     expect(fetchKnownGroups).not.toHaveBeenCalled()
   })
@@ -145,7 +176,40 @@ describe('useResponderEligibility', () => {
     fetchKnownGroups.mockRejectedValue(new Error('Directory unavailable'))
     const { result } = renderHook(() => useResponderEligibility('project-1'), { wrapper: createWrapper() })
 
-    await waitFor(() => expect(result.current.status).toBe('unavailable'))
-    expect(result.current.eligibility).toBeUndefined()
+    await waitFor(() => expect(result.current.userLookupStatus).toBe('unavailable'))
+    expect(result.current.groupLookupStatus).toBe('unavailable')
+    expect(result.current.eligibility).toEqual({
+      eligibleUsernames: new Set(),
+      knownGroupNames: new Set(),
+      completeness: { eligibleUsernames: false, knownGroupNames: false },
+    })
+  })
+
+  it('drops stale cached statuses for a source after its background refetch fails', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })
+    queryClient.setQueryData(['form-prompt-submit-users', 'project-1', 'submit', 'form_prompt'], {
+      items: [{ id: 'submit-user', username: 'eligible-user' }],
+      isComplete: true,
+    })
+    queryClient.setQueryData(['approval-decide-groups'], {
+      items: [{ id: 'known-group', name: 'responders' }],
+      isComplete: true,
+    })
+    fetchSubmitUsers.mockRejectedValue(new Error('Permission lookup unavailable'))
+    fetchKnownGroups.mockRejectedValue(new Error('Group directory unavailable'))
+
+    const { result } = renderHook(() => useResponderEligibility('project-1'), {
+      wrapper: createWrapper(queryClient),
+    })
+
+    await waitFor(() => {
+      expect(result.current.userLookupStatus).toBe('unavailable')
+      expect(result.current.groupLookupStatus).toBe('unavailable')
+    })
+    expect(result.current.eligibility).toEqual({
+      eligibleUsernames: new Set(),
+      knownGroupNames: new Set(),
+      completeness: { eligibleUsernames: false, knownGroupNames: false },
+    })
   })
 })

@@ -46,7 +46,10 @@ const { mockUseFormPromptSubmitUsers, mockUseApprovalDecideGroups, mockUseRespon
     error: null,
   })),
   mockUseResponderEligibility: vi.fn<() => UseResponderEligibilityResult>(() => ({
-    status: 'ready',
+    userLookupStatus: 'ready',
+    groupLookupStatus: 'ready',
+    userIsFetching: false,
+    groupIsFetching: false,
     eligibility: {
       eligibleUsernames: new Set(['responder1', 'responder2']),
       knownGroupNames: new Set(['operators', 'admins']),
@@ -109,7 +112,10 @@ describe('FormPromptNodeForm', () => {
       refetch: vi.fn(),
     })
     mockUseResponderEligibility.mockReturnValue({
-      status: 'ready',
+      userLookupStatus: 'ready',
+      groupLookupStatus: 'ready',
+      userIsFetching: false,
+      groupIsFetching: false,
       eligibility: {
         eligibleUsernames: new Set(['responder1', 'responder2']),
         knownGroupNames: new Set(['operators', 'admins']),
@@ -238,7 +244,10 @@ describe('FormPromptNodeForm', () => {
 
     it('shows summaries and an alert when every assigned responder is invalid', () => {
       mockUseResponderEligibility.mockReturnValue({
-        status: 'ready',
+        userLookupStatus: 'ready',
+        groupLookupStatus: 'ready',
+        userIsFetching: false,
+        groupIsFetching: false,
         eligibility: {
           eligibleUsernames: new Set(),
           knownGroupNames: new Set(),
@@ -268,7 +277,13 @@ describe('FormPromptNodeForm', () => {
 
     it('shows unverified status and leaves users unmarked when who_can results are incomplete', () => {
       const eligibility = projectResponderEligibility({ items: [], isComplete: false }, { items: [], isComplete: true })
-      mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
+      mockUseResponderEligibility.mockReturnValue({
+        userLookupStatus: 'incomplete',
+        groupLookupStatus: 'ready',
+        userIsFetching: false,
+        groupIsFetching: false,
+        eligibility,
+      })
 
       renderFormPrompt(
         <FormPromptNodeForm
@@ -291,7 +306,13 @@ describe('FormPromptNodeForm', () => {
 
     it('shows a confirmed removed group when the user eligibility lookup is incomplete', () => {
       const eligibility = projectResponderEligibility({ items: [], isComplete: false }, { items: [], isComplete: true })
-      mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
+      mockUseResponderEligibility.mockReturnValue({
+        userLookupStatus: 'incomplete',
+        groupLookupStatus: 'ready',
+        userIsFetching: false,
+        groupIsFetching: false,
+        eligibility,
+      })
 
       renderFormPrompt(
         <FormPromptNodeForm
@@ -312,7 +333,13 @@ describe('FormPromptNodeForm', () => {
 
     it('shows a confirmed ineligible user when the group directory lookup is incomplete', () => {
       const eligibility = projectResponderEligibility({ items: [], isComplete: true }, { items: [], isComplete: false })
-      mockUseResponderEligibility.mockReturnValue({ status: 'ready', eligibility })
+      mockUseResponderEligibility.mockReturnValue({
+        userLookupStatus: 'ready',
+        groupLookupStatus: 'incomplete',
+        userIsFetching: false,
+        groupIsFetching: false,
+        eligibility,
+      })
 
       renderFormPrompt(
         <FormPromptNodeForm
@@ -484,7 +511,10 @@ describe('FormPromptNodeForm', () => {
 
     it('has no accessibility violations in the no-eligible-responders state', async () => {
       mockUseResponderEligibility.mockReturnValue({
-        status: 'ready',
+        userLookupStatus: 'ready',
+        groupLookupStatus: 'ready',
+        userIsFetching: false,
+        groupIsFetching: false,
         eligibility: {
           eligibleUsernames: new Set(),
           knownGroupNames: new Set(),
