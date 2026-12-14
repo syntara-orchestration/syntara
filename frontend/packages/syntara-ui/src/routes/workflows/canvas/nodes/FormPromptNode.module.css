@@ -1,0 +1,7 @@
+.summaryGrow {
+  min-width: 0;
+}
+
+.branchHandles {
+  padding-bottom: var(--pf-t--global--spacer--md);
+}

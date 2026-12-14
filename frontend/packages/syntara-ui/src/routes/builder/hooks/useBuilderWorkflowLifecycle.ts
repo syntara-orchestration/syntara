@@ -56,7 +56,8 @@ export function useBuilderWorkflowLifecycle(options: {
 
   const hasLoadedRef = useRef(false)
   const loadGenerationRef = useRef(0)
-  const prevWorkflowIdRef = useRef(workflowId)
+  /** Start null so the first mount after leaving the builder always clears stale store data. */
+  const prevWorkflowIdRef = useRef<string | null>(null)
   const hasInitedNewWorkflowRef = useRef(false)
   const hasAppliedDefaultNameRef = useRef(false)
   const hasRefetchedWorkflowsOnceRef = useRef(false)

@@ -110,6 +110,75 @@ describe('ApproverMultiSelect', () => {
       expect(screen.getByText('manual-entry')).toBeInTheDocument()
     })
 
+    it('marks an invalid chip and keeps its remove button working', async () => {
+      const onChange = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          onChange={onChange}
+          getValueIssue={(value) => (value === 'Bob' ? 'removed' : undefined)}
+        />
+      )
+
+      const invalidChip = screen.getByText('Bob (removed)')
+      expect(invalidChip).toBeInTheDocument()
+      await user.hover(screen.getByRole('button', { name: 'Remove responder Bob' }))
+      expect(await screen.findByText('This responder is no longer in the directory.')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Remove responder Bob' }))
+      expect(onChange).toHaveBeenCalledWith([])
+    })
+
+    it('preserves focus on the remove button when responder status changes', () => {
+      const { rerender } = render(<ApproverMultiSelect<TestItem> {...defaultProps} value={['Bob']} />)
+      const removeButton = screen.getByRole('button', { name: 'Close Bob' })
+      removeButton.focus()
+
+      rerender(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          getValueIssue={(value) => (value === 'Bob' ? 'cannot-respond' : undefined)}
+        />
+      )
+
+      const updatedRemoveButton = screen.getByRole('button', { name: 'Remove responder Bob' })
+      expect(updatedRemoveButton).toBe(removeButton)
+      expect(updatedRemoveButton).toHaveFocus()
+    })
+
+    it('announces the completed lookup through an initially empty polite live region', async () => {
+      const statusHelperText = '1 assigned user can no longer respond to this form.'
+      const { rerender } = render(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          statusHelperText={statusHelperText}
+          isStatusChecking
+        />
+      )
+      const liveRegion = screen.getByRole('status')
+      expect(liveRegion).toBeEmptyDOMElement()
+
+      rerender(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          statusHelperText={statusHelperText}
+          isStatusChecking={false}
+        />
+      )
+
+      const input = screen.getByRole('textbox')
+      const statusSummary = screen.getByRole('note')
+      expect(input).toHaveAttribute('aria-describedby', statusSummary.id)
+      expect(screen.getByRole('status')).toBe(liveRegion)
+      expect(liveRegion).toHaveAttribute('aria-live', 'polite')
+      await waitFor(() => expect(liveRegion).toHaveTextContent(`Responder status checked. ${statusHelperText}`))
+    })
+
     it('allows removing custom value chips', async () => {
       const onChange = vi.fn()
       const user = userEvent.setup()
@@ -150,6 +219,21 @@ describe('ApproverMultiSelect', () => {
       const { container } = render(
         <ApproverMultiSelect<TestItem> {...defaultProps} validationError={{ message: 'Required field' }} />
       )
+      const results = await axe(container)
+      expect(results).toHaveNoViolations()
+    })
+
+    it('has no accessibility violations with an invalid responder chip', async () => {
+      const user = userEvent.setup()
+      const { container } = render(
+        <ApproverMultiSelect<TestItem>
+          {...defaultProps}
+          value={['Bob']}
+          getValueIssue={(value) => (value === 'Bob' ? 'cannot-respond' : undefined)}
+        />
+      )
+      await user.hover(screen.getByRole('button', { name: 'Remove responder Bob' }))
+
       const results = await axe(container)
       expect(results).toHaveNoViolations()
     })
