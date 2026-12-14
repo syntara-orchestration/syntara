@@ -29,7 +29,12 @@ import { getErrorMessage } from '../../../../utils/apiErrors'
 import { detachPromise } from '../../../../utils/detachPromise'
 import { useDocLink } from '../../../../utils/docs/useDocLink'
 import { CA_CERTIFICATE_REQUIRED_MESSAGE } from '../caCertificate'
-import { CREDENTIAL_REQUIRED_TYPES } from '../integrationFilters'
+import {
+  getKafkaCredentialCompatibilityError,
+  getKafkaTlsMode,
+  isIntegrationCredentialRequired,
+} from '../integrationFilters'
+import { useKafkaCredentialType } from '../useKafkaCredentialType'
 
 import { CredentialStep } from './CredentialStep'
 import { EnableModelsWrapper } from './EnableModelsStep'
@@ -39,6 +44,7 @@ import {
   integrationFormSchema,
   getStep1Fields,
   getDefaultConfiguration,
+  toApiConfiguration,
   type IntegrationFormData,
 } from './integrationFormSchema'
 import { useCreateIntegration } from './useCreateIntegration'
@@ -61,8 +67,15 @@ type WizardNavFooterProps = Readonly<{
   integrationTypeValue: string
   scopeValue: string
   isCredentialRequired: boolean
+  hasCredentialError: boolean
   onDetailsStepValidated: () => void
 }>
+
+function getCredentialStepName(isOpenShift: boolean, integrationTypeValue: string): string {
+  if (isOpenShift) return 'Authentication'
+  if (integrationTypeValue === IntegrationTypeEnum.KAFKA) return 'Health check credential'
+  return 'Connection credential'
+}
 
 function WizardNavFooter({
   trigger,
@@ -71,6 +84,7 @@ function WizardNavFooter({
   integrationTypeValue,
   scopeValue,
   isCredentialRequired,
+  hasCredentialError,
   onDetailsStepValidated,
 }: WizardNavFooterProps) {
   const { goToNextStep, goToPrevStep, activeStep } = useWizardContext()
@@ -97,7 +111,7 @@ function WizardNavFooter({
   }, [trigger, isFirst, goToNextStep, integrationTypeValue, scopeValue, onDetailsStepValidated])
 
   const isNextDisabled = isSecond && isCredentialRequired && !credentialId
-  const isSaveDisabled = isSecond && isCredentialRequired && !credentialId
+  const isSaveDisabled = isSecond && ((isCredentialRequired && !credentialId) || hasCredentialError)
 
   return (
     <WizardFooterWrapper>
@@ -136,14 +150,14 @@ function WizardNavFooter({
   )
 }
 
-function useDiscoverConnection(getValues: () => IntegrationFormData) {
+function useDiscoverConnection(getValues: () => IntegrationFormData, integrationType: string) {
   const [testResult, setTestResult] = useState<DiscoverResult | null>(null)
   const [selectedToolNames, setSelectedToolNames] = useState<Set<string>>(new Set())
   const [selectedModels, setSelectedModels] = useState<Map<string, InitialModelSelection>>(new Map())
 
   const { mutate: testConnection, isPending: isTesting } = integrationsClient.useMutation(
     'post',
-    '/integrations/discover'
+    integrationType === IntegrationTypeEnum.KAFKA ? '/kafka_integrations/discover' : '/integrations/discover'
   )
   const { showAlert } = useAlerts()
 
@@ -201,7 +215,14 @@ function useDiscoverConnection(getValues: () => IntegrationFormData) {
   const handleTestConnection = useCallback(() => {
     const values = getValues()
     const credId = values.management_credential_id
-    if (!credId && CREDENTIAL_REQUIRED_TYPES.has(values.integration_type)) return
+    if (
+      !credId &&
+      isIntegrationCredentialRequired(
+        values.integration_type,
+        'security_protocol' in values.configuration ? values.configuration.security_protocol : undefined
+      )
+    )
+      return
 
     resetTestState()
 
@@ -209,15 +230,13 @@ function useDiscoverConnection(getValues: () => IntegrationFormData) {
     const configuration =
       values.integration_type === IntegrationTypeEnum.OPENSHIFT
         ? { ...values.configuration, ca_certificate: values.configuration.ca_certificate ?? '' }
-        : values.configuration
+        : toApiConfiguration(values.configuration)
+    const body =
+      configuration.integration_type === IntegrationTypeEnum.KAFKA
+        ? { integration_type: IntegrationTypeEnum.KAFKA, configuration, credential_id: credId ?? undefined }
+        : { integration_type: configuration.integration_type, configuration, credential_id: credId ?? undefined }
     testConnection(
-      {
-        body: {
-          integration_type: values.integration_type,
-          configuration,
-          credential_id: credId ?? undefined,
-        },
-      },
+      { body },
       {
         onSuccess: (result) => handleDiscoverSuccess(result, isLLMType),
         onError: (error: unknown) => {
@@ -264,6 +283,7 @@ export function IntegrationForm() {
   const docLink = useDocLink('configureIntegration')
   const form = useSynForm({
     schema: integrationFormSchema,
+    mode: 'onChange',
     defaultValues: integrationFormDefaultValues,
   })
   const {
@@ -297,13 +317,24 @@ export function IntegrationForm() {
     isTesting,
     resetTestState,
     handleTestConnection,
-  } = useDiscoverConnection(getValues)
+  } = useDiscoverConnection(getValues, integrationTypeValue)
 
   const [isDetailsStepValid, setIsDetailsStepValid] = useState(false)
   const { showAlert } = useAlerts()
   const isLLM = integrationTypeValue === IntegrationTypeEnum.LLM_PROVIDER
+  const protocol = useWatch({ control, name: 'configuration.security_protocol' })
+  const skipTlsVerification = useWatch({ control, name: 'configuration.insecure_skip_tls_verify' })
+  const isKafka = integrationTypeValue === IntegrationTypeEnum.KAFKA
+  const credentialType = useKafkaCredentialType(isKafka ? credentialId : undefined)
+  const credentialError = getKafkaCredentialCompatibilityError(
+    credentialType,
+    protocol,
+    skipTlsVerification,
+    'Go back to Integration details, open Security, and clear Disable TLS certificate verification to use an mTLS Client Identity.'
+  )
+  const tlsMode = isKafka && (!credentialId || credentialType) ? getKafkaTlsMode(protocol, credentialType) : undefined
+  const isCredentialRequired = isIntegrationCredentialRequired(integrationTypeValue, protocol)
   const isOpenShift = integrationTypeValue === IntegrationTypeEnum.OPENSHIFT
-  const isCredentialRequired = CREDENTIAL_REQUIRED_TYPES.has(integrationTypeValue)
   const { exists: openShiftExists, isUnavailable: isOpenShiftUnavailable } = useOpenShiftIntegrationExists()
 
   const onTypeChange = useCallback(
@@ -330,6 +361,7 @@ export function IntegrationForm() {
 
   const onSubmit = handleSubmit(
     (formData) => {
+      if (credentialError) return
       if (formData.integration_type === IntegrationTypeEnum.LLM_PROVIDER) {
         const discoveredModels = Array.from(selectedModels.values())
         createIntegration(formData, undefined, discoveredModels)
@@ -349,6 +381,13 @@ export function IntegrationForm() {
       if (errors.name) messages.push(errors.name.message ?? 'Name is invalid')
       if (errors.configuration && 'base_url' in errors.configuration && errors.configuration.base_url) {
         messages.push(errors.configuration.base_url.message ?? 'Base URL is invalid')
+      }
+      if (
+        errors.configuration &&
+        'bootstrap_servers' in errors.configuration &&
+        errors.configuration.bootstrap_servers
+      ) {
+        messages.push(errors.configuration.bootstrap_servers.message ?? 'Bootstrap servers are invalid')
       }
       if (errors.configuration && 'ca_certificate' in errors.configuration && errors.configuration.ca_certificate) {
         messages.push(errors.configuration.ca_certificate.message ?? CA_CERTIFICATE_REQUIRED_MESSAGE)
@@ -381,6 +420,7 @@ export function IntegrationForm() {
                   integrationTypeValue={integrationTypeValue}
                   scopeValue={scopeValue}
                   isCredentialRequired={isCredentialRequired}
+                  hasCredentialError={Boolean(credentialError)}
                   onDetailsStepValidated={() => setIsDetailsStepValid(true)}
                 />
               }
@@ -395,7 +435,7 @@ export function IntegrationForm() {
               </WizardStep>
 
               <WizardStep
-                name={isOpenShift ? 'Authentication' : 'Connection credential'}
+                name={getCredentialStepName(isOpenShift, integrationTypeValue)}
                 id="credential"
                 navItem={{ isDisabled: !isDetailsStepValid }}
               >
@@ -404,6 +444,8 @@ export function IntegrationForm() {
                   credentialId={credentialId}
                   integrationTypeValue={integrationTypeValue}
                   isTesting={isTesting}
+                  credentialError={credentialError}
+                  tlsMode={tlsMode}
                   onTestConnection={handleTestConnection}
                   onCredentialChange={resetTestState}
                 />

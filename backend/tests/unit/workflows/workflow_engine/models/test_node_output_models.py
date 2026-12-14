@@ -435,6 +435,7 @@ class TestNodeOutputModelsRegistry:
             NodeType.SCRIPT_PYTHON,
             NodeType.SCRIPT_BASH,
             NodeType.HTTP_REQUEST,
+            NodeType.KAFKA_PUBLISH,
             NodeType.AAP_JOB_TEMPLATE,
             NodeType.AAP_WORKFLOW_JOB_TEMPLATE,
             NodeType.AGENTIC,

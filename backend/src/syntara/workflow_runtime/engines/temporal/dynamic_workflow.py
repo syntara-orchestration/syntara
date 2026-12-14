@@ -8,7 +8,8 @@ import asyncio
 import collections
 import copy
 import json
-from datetime import timedelta
+import sys
+from datetime import datetime, timedelta
 from typing import Any, ClassVar, cast
 from uuid import UUID, uuid5
 
@@ -22,10 +23,17 @@ with workflow.unsafe.imports_passed_through():
 
     from syntara.core.exceptions import SafeValueError
     from syntara.execution_plane.utils import execution_plane_supported_node_types
+    from syntara.metrics.kafka import kafka_size_bucket
+    from syntara.metrics.kafka_publish import record_publish_invocation
     from syntara.workflow_core.models import ActivityName
     from syntara.workflow_core.utils.credential_scrubber import (
         scrub_credential_values,
         scrub_credentials,
+    )
+    from syntara.workflow_runtime.engines.models.kafka_publish import (
+        KAFKA_PUBLISH_BUDGET_SECONDS,
+        KAFKA_PUBLISH_HEARTBEAT_TIMEOUT_SECONDS,
+        KafkaPublishParameters,
     )
     from syntara.workflow_runtime.engines.temporal.activities.credential_resolution_activity import (
         resolve_workflow_credentials,
@@ -37,12 +45,15 @@ with workflow.unsafe.imports_passed_through():
         resolve_workflow_integration,
     )
     from syntara.workflow_runtime.engines.temporal.activities.integration_scope_activity import validate_node_references
+    from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_connection import prepare_kafka_publish
+    from syntara.workflow_runtime.engines.temporal.activities.kafka_publish_errors import fail_publish
     from syntara.workflow_runtime.engines.temporal.activities.wait_activity import complete_wait
     from syntara.workflow_runtime.engines.temporal.constants import (
         DEFAULT_ACTIVITY_TIMEOUT_SECONDS,
         ENGINE_MAX_OUTPUT_BYTES_KEY,
         ENGINE_TIMEOUT_SECONDS_KEY,
         INTERNAL_ACTIVITY_HEARTBEAT_TIMEOUT_SECONDS,
+        TEMPORAL_PAYLOAD_MAX_BYTES,
         is_converge_timeout_reason,
     )
     from syntara.workflow_runtime.engines.temporal.node_settings_resolver import (
@@ -52,6 +63,8 @@ with workflow.unsafe.imports_passed_through():
         resolve_retry_policy,
         resolve_timeout,
     )
+    from syntara.workflow_runtime.engines.temporal.services.kafka_publish_message import compile_publish_message
+    from syntara.workflow_runtime.engines.temporal.utils.temporal_argument_size import temporal_argument_size
     from syntara.workflow_runtime.engines.utils.timeout_messages import build_timeout_error_message
     from syntara.workflows.models.activity_execution import ActivityStatus
     from syntara.workflows.models.workflow_definition import WorkflowDefinition
@@ -84,6 +97,7 @@ from syntara.workflows.utils.loop_iteration_names import strip_iteration_suffix
 # Each entry must have a corresponding @activity.defn with a matching name.
 ALLOWED_TRIGGER_TYPES: set[str] = {
     ActivityName.EDA_TRIGGER,
+    ActivityName.EVENT_SUBSCRIBE_TRIGGER,
     ActivityName.MANUAL_TRIGGER,
     ActivityName.SCHEDULED_TRIGGER,
     ActivityName.WEBHOOK_TRIGGER,
@@ -148,6 +162,13 @@ def _ep_supported_node_type(node_type: str) -> bool:
 # Older histories scheduled agentic activities with unredacted prompts; replay must
 # keep matching those recorded activity inputs.
 AGENT_PROMPT_CREDENTIAL_SCRUB_PATCH = "agent-prompt-credential-scrub"
+
+
+def _publish_remaining_budget(deadline: datetime) -> float:
+    remaining = (deadline - workflow.now()).total_seconds()
+    if remaining <= 0:
+        fail_publish("kafka_timeout")
+    return remaining
 
 
 def _parse_items(items: Any) -> Any:  # noqa: ANN401
@@ -2221,15 +2242,7 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
         if restored is not None:
             return self._process_supplied_result(node, restored)
 
-        # Refresh workflow_context.now and workflow_context.today so each node
-        # sees the current wall-clock time, not the execution start time.
-        # Uses workflow.now() which is Temporal-safe (deterministic on replay).
-        if self.resolver.has_namespace("workflow_context"):
-            wf_ctx = self.resolver.get_namespace("workflow_context")
-            if isinstance(wf_ctx, dict):
-                current_time = workflow.now()
-                wf_ctx["now"] = current_time.isoformat()
-                wf_ctx["today"] = current_time.strftime("%Y-%m-%d")
+        self._refresh_workflow_context_time()
 
         # Special handling for condition nodes (Tier 2)
         if retry_loop_inputs is not None:
@@ -2253,6 +2266,9 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
                 "default_port": node.parameters.get("default_port", "default"),
                 "namespace": self.resolver.get_complete_namespace(),
             }
+        elif node_type == NodeType.KAFKA_PUBLISH:
+            result = await self._dispatch_kafka_publish(node, None, resolve_timeout(node, self._runtime_settings))
+            return self._process_node_result(node, result)
         else:
             # For all other nodes: standard resolution (Tier 1)
             resolved_parameters = self._resolve_node_parameters(node)
@@ -2269,6 +2285,15 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         result = await self._dispatch_node(node, resolved_parameters, graph, timeout_seconds)
         return self._process_node_result(node, result)
+
+    def _refresh_workflow_context_time(self) -> None:
+        """Update the node's clock with Temporal's deterministic time."""
+        if self.resolver.has_namespace("workflow_context"):
+            context = self.resolver.get_namespace("workflow_context")
+            if isinstance(context, dict):
+                current_time = workflow.now()
+                context["now"] = current_time.isoformat()
+                context["today"] = current_time.strftime("%Y-%m-%d")
 
     def _resolve_node_parameters(self, node: ActivityNode) -> dict[str, Any]:
         """Resolve template expressions in a node's parameters.
@@ -2401,6 +2426,8 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
 
         Validates references, resolves credentials, and scrubs them after execution.
         """
+        if node.type == NodeType.KAFKA_PUBLISH:
+            return await self._dispatch_kafka_publish(node, resolved_parameters, timeout_seconds)
         await self._validate_node_references(node, resolved_parameters)
         await self._resolve_and_inject_credentials(node, resolved_parameters)
         await self._resolve_and_inject_integration(node, resolved_parameters)
@@ -2415,6 +2442,99 @@ class OrchestratorWorkflow(WorkflowRetryMixin, WorkflowConvergeMixin, WorkflowAp
             return await self._dispatch_node_to_executor(node, resolved_parameters, graph, timeout_seconds)
         finally:
             self._scrub_activity_credentials(resolved_parameters)
+
+    def _resolve_kafka_publish_parameters(
+        self, node: ActivityNode, parameters: dict[str, Any] | None
+    ) -> tuple[dict[str, Any], KafkaPublishParameters]:
+        """Resolve message fields while enforcing the saved Kafka destination."""
+        saved = KafkaPublishParameters.model_validate(node.parameters)
+        if parameters is None:
+            parameters = self._resolve_node_parameters(node)
+            if self.retry_context:
+                self._apply_input_overrides(node, parameters)
+            self._record_input_history(node, parameters)
+        resolved = KafkaPublishParameters.model_validate(parameters)
+        if (
+            resolved.integration_id != saved.integration_id
+            or resolved.credential_id != saved.credential_id
+            or resolved.topic != saved.topic
+        ):
+            fail_publish("kafka_invalid_message")
+        return parameters, resolved
+
+    async def _dispatch_kafka_publish(
+        self, node: ActivityNode, parameters: dict[str, Any] | None, timeout_seconds: int
+    ) -> dict[str, Any]:
+        """Keep preparation, queueing and all Temporal attempts under one deadline."""
+        deadline = workflow.now() + timedelta(seconds=KAFKA_PUBLISH_BUDGET_SECONDS)
+        sending = False
+        prepared: dict[str, Any] = {}
+        succeeded = False
+        size_bucket = "unknown"
+        sizes: dict[str, int] = {}
+        try:
+            parameters, resolved = self._resolve_kafka_publish_parameters(node, parameters)
+            cloudevents = (
+                {"id": str(workflow.uuid4()), "time": workflow.now().isoformat().replace("+00:00", "Z")}
+                if resolved.cloudevents_mode
+                else None
+            )
+            _, _, _, record_size = compile_publish_message(resolved, cloudevents=cloudevents)
+            size_bucket = kafka_size_bucket(record_size)
+            remaining = _publish_remaining_budget(deadline)
+            prepare_args = [parameters, self._project_id, min(timeout_seconds, remaining), deadline.isoformat()]
+            prepare_args.extend([cloudevents] if cloudevents is not None else [])
+            sizes["prepare"] = temporal_argument_size(prepare_args)
+            if sizes["prepare"] > TEMPORAL_PAYLOAD_MAX_BYTES:
+                fail_publish("kafka_arguments_too_large")
+            async with asyncio.timeout(remaining):
+                prepared = await workflow.execute_activity(
+                    prepare_kafka_publish,
+                    args=prepare_args,
+                    activity_id=f"__internal__prepare_kafka_publish_{node.id}",
+                    start_to_close_timeout=timedelta(seconds=min(timeout_seconds + self._TEMPORAL_MARGIN, remaining)),
+                    schedule_to_close_timeout=timedelta(seconds=remaining),
+                    heartbeat_timeout=timedelta(seconds=KAFKA_PUBLISH_HEARTBEAT_TIMEOUT_SECONDS),
+                    retry_policy=resolve_retry_policy(node, self._runtime_settings),
+                )
+                for secret in prepared.get("_resolved_credentials", {}).get("_secret_values", []):
+                    if isinstance(secret, str):
+                        self._secret_values.add(secret)
+                prepared["_kafka_publish_deadline"] = deadline.isoformat()
+                prepared[ENGINE_TIMEOUT_SECONDS_KEY] = timeout_seconds
+                args = [prepared, node.outputs, self._project_id]
+                sizes["send"] = temporal_argument_size(args)
+                if sizes["send"] > TEMPORAL_PAYLOAD_MAX_BYTES:
+                    fail_publish("kafka_arguments_too_large")
+                remaining = _publish_remaining_budget(deadline)
+                sending = True
+                outcome = cast(
+                    "dict[str, Any]",
+                    await workflow.execute_activity(
+                        ActivityName.KAFKA_PUBLISH,
+                        args=args,
+                        activity_id=node.id,
+                        start_to_close_timeout=timedelta(
+                            seconds=min(timeout_seconds + self._TEMPORAL_MARGIN, remaining)
+                        ),
+                        schedule_to_close_timeout=timedelta(seconds=remaining),
+                        heartbeat_timeout=timedelta(seconds=KAFKA_PUBLISH_HEARTBEAT_TIMEOUT_SECONDS),
+                        retry_policy=resolve_retry_policy(node, self._runtime_settings),
+                    ),
+                )
+                succeeded = True
+                return outcome
+        except (TimeoutError, TemporalTimeoutError):
+            fail_publish("kafka_timeout", uncertain=sending)
+        except ActivityError as exc:
+            if isinstance(exc.cause, TemporalTimeoutError):
+                fail_publish("kafka_timeout", uncertain=sending)
+            raise
+        except (KeyError, ValueError, TypeError, RecursionError):
+            fail_publish("kafka_invalid_message")
+        finally:
+            record_publish_invocation(prepared, sizes, size_bucket, sys.exception() if not succeeded else None)
+            self._scrub_activity_credentials(prepared)
 
     def _resolve_executor_activity_name(self, node_type: str) -> str | None:
         """Return an activity-name override, or None to use the executor map.

@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
 
 import { credentialsClient } from '../../../client'
 import { FieldHelpPopover } from '../../../components/FieldHelpPopover'
 import type { Credential } from '../../configuration/credentials/credentialConstants'
+import { KafkaCredentialConnection } from '../step-forms/KafkaCredentialConnection'
 
 import { CredentialSelector, type CredentialSelectorProps } from './CredentialSelector'
 import { useAllCredentials } from './useAllCredentials'
@@ -192,7 +193,42 @@ function renderSelector(props: Partial<CredentialSelectorProps> = {}) {
   return render(<CredentialSelector {...defaultProps} />, { wrapper })
 }
 
+function RequiredCredentialSelector() {
+  const [value, setValue] = useState<string>()
+  return (
+    <KafkaCredentialConnection
+      credentialName={value ? 'Production API Key' : undefined}
+      isPending={false}
+      isDisabled={false}
+    >
+      {(onSelected) => (
+        <CredentialSelector
+          value={value}
+          isSearchable
+          isRequired
+          allowCreate={false}
+          onChange={(id) => {
+            setValue(id)
+            if (id) onSelected()
+          }}
+        />
+      )}
+    </KafkaCredentialConnection>
+  )
+}
+
 describe('CredentialSelector', () => {
+  it('does not offer unrelated credentials before compatible credential types are known', async () => {
+    mockUseQuery({ credentialTypes: { data: undefined, isPending: true } })
+    const user = userEvent.setup()
+    render(<CredentialSelector onChange={vi.fn()} compatibleTypeNames={['Kafka']} allowCreate={false} />, { wrapper })
+    await user.click(screen.getByRole('button', { name: 'Credential' }))
+    expect(screen.queryByRole('option', { name: 'Production API Key' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Staging Token' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Credential' })).toBeDisabled()
+    expect(screen.queryByText('No credentials available')).not.toBeInTheDocument()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -218,11 +254,52 @@ describe('CredentialSelector', () => {
     expect(screen.getByRole('button', { name: 'Credential' })).toHaveTextContent('Production API Key')
   })
 
+  it('restores input focus after selecting a searchable credential with Enter', async () => {
+    mockUseQuery()
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    renderSelector({ isSearchable: true, isRequired: true, allowCreate: false, onChange })
+    const input = screen.getByRole('textbox', { name: 'Credential' })
+    await user.click(input)
+    await user.type(input, 'Production')
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(onChange).toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+    expect(input).toHaveFocus()
+  })
+
+  it('collapses required Kafka setup and focuses Change after keyboard selection', async () => {
+    mockUseQuery()
+    const user = userEvent.setup()
+    render(<RequiredCredentialSelector />, { wrapper })
+    expect(screen.queryByRole('textbox', { name: 'Credential' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Set up connection' }))
+    const input = screen.getByRole('textbox', { name: 'Credential' })
+    await user.click(input)
+    await user.type(input, 'Production')
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(screen.queryByRole('textbox', { name: 'Credential' })).not.toBeInTheDocument()
+    expect(screen.getByText('Production API Key')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus()
+  })
+
   it('renders the form group label', () => {
     mockUseQueryLegacy()
     renderSelector({ label: 'API Credential' })
 
     expect(screen.getByText('API Credential')).toBeInTheDocument()
+  })
+
+  it('keeps the picker accessible when its visual label is hidden', async () => {
+    mockUseQueryLegacy()
+    const user = userEvent.setup()
+    const { container } = renderSelector({ label: 'Runtime credential', hideLabel: true })
+
+    expect(screen.queryByText('Runtime credential')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Runtime credential' }))
+    expect(screen.getByRole('listbox', { name: 'Runtime credential options' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Staging Token' })).toBeInTheDocument()
+    expect(await axe(container)).toHaveNoViolations()
   })
 
   it('shows dropdown with credential list when clicked', async () => {
@@ -335,6 +412,16 @@ describe('CredentialSelector', () => {
     expect(screen.getByText('Production API Key')).toBeInTheDocument()
     expect(screen.getByText('Staging Token')).toBeInTheDocument()
     expect(screen.getByText('Dev Bearer Token')).toBeInTheDocument()
+  })
+
+  it('does not offer incompatible credentials while credential types are unavailable', async () => {
+    const user = userEvent.setup()
+    mockUseQuery({ credentialTypes: { data: undefined, isPending: true } })
+    renderSelector({ compatibleTypeNames: ['Kafka'] })
+    await user.click(screen.getByRole('button', { name: 'Credential' }))
+    expect(screen.queryByRole('option', { name: 'Production API Key' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Staging Token' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Dev Bearer Token' })).not.toBeInTheDocument()
   })
 
   it('shows selected credential name on toggle after selection', async () => {
@@ -669,6 +756,38 @@ describe('CredentialSelector', () => {
     })
   })
 
+  it('associates validation errors with the credential toggle', () => {
+    mockUseQuery()
+    renderSelector({ errorMessage: 'Select a compatible credential' })
+    const toggle = screen.getByRole('button', { name: 'Credential' })
+    expect(toggle).toHaveAttribute('aria-invalid', 'true')
+    expect(toggle).toHaveAccessibleDescription(/Select a compatible credential/)
+  })
+
+  it('updates the dropdown description in a polite live region and gives validation errors precedence', () => {
+    mockUseQuery()
+    const props = { onChange: vi.fn(), label: 'Health check credential' }
+    const { rerender } = render(<CredentialSelector {...props} />, { wrapper })
+    const toggle = screen.getByRole('button', { name: props.label })
+    const liveRegion = screen.getByRole('status')
+    expect(liveRegion).toHaveAttribute('aria-live', 'polite')
+    expect(liveRegion).toBeEmptyDOMElement()
+    expect(toggle).not.toHaveAttribute('aria-describedby')
+
+    rerender(<CredentialSelector {...props} hint="TLS mode: Server-only TLS" />)
+    expect(liveRegion).toHaveTextContent('TLS mode: Server-only TLS')
+    expect(toggle).toHaveAccessibleDescription('TLS mode: Server-only TLS')
+
+    rerender(<CredentialSelector {...props} hint="TLS mode: Mutual TLS" />)
+    expect(liveRegion).toHaveTextContent('TLS mode: Mutual TLS')
+    expect(toggle).toHaveAccessibleDescription('TLS mode: Mutual TLS')
+
+    rerender(<CredentialSelector {...props} hint="TLS mode: Mutual TLS" errorMessage="Turn on TLS verification." />)
+    expect(liveRegion).toBeEmptyDOMElement()
+    expect(screen.queryByText('TLS mode: Mutual TLS')).not.toBeInTheDocument()
+    expect(toggle).toHaveAccessibleDescription(/Turn on TLS verification\./)
+  })
+
   describe('read-only credential (credential:use denied)', () => {
     const readOnlyCred = {
       id: 'cred-readonly',
@@ -701,7 +820,24 @@ describe('CredentialSelector', () => {
 
       expect(screen.getByRole('button', { name: 'Credential' })).toHaveAttribute(
         'aria-describedby',
-        'credential-readonly-warning'
+        'credential-selector-readonly-warning'
+      )
+    })
+
+    it('preserves the warning association when a validation error is also present', () => {
+      mockReadOnlyState()
+      renderSelector({ value: 'cred-readonly', errorMessage: 'Credential unavailable' })
+      expect(screen.getByRole('button', { name: 'Credential' })).toHaveAttribute(
+        'aria-describedby',
+        'credential-selector-error credential-selector-readonly-warning'
+      )
+    })
+
+    it('preserves the saved credential label in a searchable read-only selector', () => {
+      mockReadOnlyState()
+      renderSelector({ value: 'cred-readonly', isSearchable: true })
+      expect(screen.getByRole('textbox', { name: 'Credential' })).toHaveValue(
+        'Restricted Prod Cred (no permission to use)'
       )
     })
 

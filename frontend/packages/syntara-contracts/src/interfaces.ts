@@ -24,6 +24,7 @@ export const ActivityTypeEnum = {
   SCRIPT_PYTHON: 'script_python',
   SCRIPT_BASH: 'script_bash',
   HTTP_REQUEST: 'http_request',
+  KAFKA_PUBLISH: 'kafka_publish',
   AGENTIC: 'agentic',
   AAP_JOB_TEMPLATE: 'aap_job_template',
   AAP_WORKFLOW_JOB_TEMPLATE: 'aap_workflow_job_template',
@@ -45,9 +46,22 @@ export const TriggerTypeEnum = {
   EVENT: 'event',
   WEBHOOK_TRIGGER: 'webhook_trigger',
   EDA_TRIGGER: 'eda_trigger',
+  EVENT_SUBSCRIBE: 'event_subscribe_trigger',
 } as const
 
 export type TriggerType = (typeof TriggerTypeEnum)[keyof typeof TriggerTypeEnum]
+
+/** Approved Kafka consumption policies from the workflow API. */
+export const KafkaStartPositionEnum = {
+  LATEST: 'latest',
+  EARLIEST: 'earliest',
+} as const satisfies Record<string, WorkflowAPI.components['schemas']['KafkaStartPosition']>
+
+export const KafkaOffsetGapPolicyEnum = {
+  FAIL: 'fail',
+  EARLIEST: 'earliest',
+  LATEST: 'latest',
+} as const satisfies Record<string, WorkflowAPI.components['schemas']['KafkaOffsetGapPolicy']>
 
 /**
  * Constants for schedule type discriminators.
@@ -90,6 +104,7 @@ export const ExecutorTypeEnum = {
   SCRIPT_PYTHON: 'script_python',
   SCRIPT_BASH: 'script_bash',
   HTTP_REQUEST: 'http_request',
+  KAFKA_PUBLISH: 'kafka_publish',
   AGENTIC: 'agentic',
   AAP_JOB_TEMPLATE: 'aap_job_template',
   AAP_WORKFLOW_JOB_TEMPLATE: 'aap_workflow_job_template',
@@ -162,6 +177,7 @@ export const IntegrationTypeEnum = {
   MCP_SERVER: 'mcp_server',
   LLM_PROVIDER: 'llm_provider',
   ANSIBLE_AUTOMATION_PLATFORM: 'ansible_automation_platform',
+  KAFKA: 'kafka',
   OPENSHIFT: 'openshift',
 } as const
 
@@ -226,6 +242,8 @@ export interface NodeSettings {
   continue_on_failure?: boolean
   /** Timeout in seconds. Meaning varies by node type. Falls back to the global catalog default when absent. */
   timeout?: number
+  /** Advisory duration in seconds before showing Running long. Does not stop execution. */
+  expected_duration?: number
   /** Per-node retry policy. Absent = use all global catalog defaults. */
   retry_policy?: RetryPolicyConfig
 }
@@ -289,6 +307,12 @@ export interface BashScriptActivity extends ActivityBase {
 export interface HttpRequestActivity extends ActivityBase {
   type: 'http_request'
   parameters: HttpRequestConfig & { [key: string]: unknown }
+}
+
+/** One acknowledged JSON record sent to a fixed Kafka topic. */
+export interface KafkaPublishActivity extends ActivityBase {
+  type: 'kafka_publish'
+  parameters: WorkflowAPI.components['schemas']['KafkaPublishParameters'] & { [key: string]: unknown }
 }
 
 /** AI agent node */
@@ -379,6 +403,7 @@ export type TypedActivity =
   | PythonScriptActivity
   | BashScriptActivity
   | HttpRequestActivity
+  | KafkaPublishActivity
   | AgenticActivity
   | AAPJobTemplateActivity
   | AAPWorkflowJobTemplateActivity
@@ -420,6 +445,7 @@ export type TaskActivity =
   | PythonScriptActivity
   | BashScriptActivity
   | HttpRequestActivity
+  | KafkaPublishActivity
   | AgenticActivity
   | AAPJobTemplateActivity
   | AAPWorkflowJobTemplateActivity

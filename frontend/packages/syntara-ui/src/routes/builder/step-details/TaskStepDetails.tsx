@@ -38,6 +38,7 @@ import {
 } from '../utils/aapHelpers'
 
 import { AIAgentStepDetails } from './AIAgentStepDetails'
+import { KafkaPublishStepDetails } from './KafkaPublishStepDetails'
 import { buildRegistryActionInitialData, buildRegistryActivityUpdate } from './taskStepSubmitHelpers'
 
 /**
@@ -362,6 +363,17 @@ export function TaskStepDetails({
       <AIAgentStepDetails
         taskData={taskData}
         nodeId={nodeId}
+        onClose={onClose}
+        onHeaderContentChange={onHeaderContentChange}
+        projectId={projectId}
+      />
+    )
+  }
+
+  if (taskData.type === ActivityTypeEnum.KAFKA_PUBLISH) {
+    return (
+      <KafkaPublishStepDetails
+        taskData={taskData}
         onClose={onClose}
         onHeaderContentChange={onHeaderContentChange}
         projectId={projectId}

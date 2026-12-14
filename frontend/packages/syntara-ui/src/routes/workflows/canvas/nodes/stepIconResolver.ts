@@ -1,4 +1,4 @@
-import { ExecutorTypeEnum, TriggerTypeEnum, type TaskActivity } from '@syntara/contracts'
+import { ActivityTypeEnum, ExecutorTypeEnum, TriggerTypeEnum, type TaskActivity } from '@syntara/contracts'
 import type { Node } from '@xyflow/react'
 import type { ComponentType } from 'react'
 
@@ -32,10 +32,28 @@ export function getTaskIconDescriptor(taskData: TaskActivity): IconDescriptor {
     iconId = RegistryStepId.AGENT
   } else if (actualExecutor === ExecutorTypeEnum.HTTP_REQUEST) {
     iconId = RegistryStepId.ACTION_API
+  } else if (actualExecutor === ActivityTypeEnum.KAFKA_PUBLISH) {
+    iconId = RegistryStepId.ACTION_KAFKA
   } else if (actualExecutor === ExecutorTypeEnum.SCRIPT_BASH) {
     iconId = RegistryStepId.ACTION_SCRIPT_BASH
   }
   return { icon: executorMeta?.icon, id: iconId }
+}
+
+function getTriggerIconDescriptor(triggerType: string | undefined): IconDescriptor {
+  if (triggerType === TriggerTypeEnum.SCHEDULED) {
+    return { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED }
+  }
+  if (triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER) {
+    return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
+  }
+  if (triggerType === TriggerTypeEnum.EDA_TRIGGER) {
+    return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
+  }
+  if (triggerType === TriggerTypeEnum.EVENT_SUBSCRIBE) {
+    return { icon: stepMetadata.kafkaTrigger.icon, id: RegistryStepId.TRIGGER_KAFKA }
+  }
+  return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
 }
 
 export function getCanvasStepIconDescriptor(
@@ -46,16 +64,7 @@ export function getCanvasStepIconDescriptor(
     const triggerIndex = parseTriggerIndex(node.id) ?? 0
     const triggerType =
       currentWorkflow?.triggers?.[triggerIndex]?.type ?? (node.data as { triggerType?: string }).triggerType
-    if (triggerType === TriggerTypeEnum.SCHEDULED) {
-      return { icon: stepMetadata.scheduledTrigger.icon, id: RegistryStepId.TRIGGER_SCHEDULED }
-    }
-    if (triggerType === TriggerTypeEnum.WEBHOOK_TRIGGER) {
-      return { icon: stepMetadata.webhookTrigger.icon, id: RegistryStepId.TRIGGER_WEBHOOK }
-    }
-    if (triggerType === TriggerTypeEnum.EDA_TRIGGER) {
-      return { icon: stepMetadata.edaTrigger.icon, id: RegistryStepId.TRIGGER_EDA }
-    }
-    return { icon: stepMetadata.trigger.icon, id: RegistryStepId.TRIGGER_MANUAL }
+    return getTriggerIconDescriptor(triggerType)
   }
 
   if (node.type === 'condition') {

@@ -15,15 +15,18 @@ import {
 } from '@patternfly/react-core'
 import { IntegrationTypeEnum } from '@syntara/contracts'
 import { type ReactElement, type ReactNode, type Ref, useCallback, useState } from 'react'
-import { useWatch, type UseFormSetValue } from 'react-hook-form'
+import { useFormContext, useWatch, type UseFormSetValue } from 'react-hook-form'
 
 import { SynFormField } from '../../../../components/forms/SynFormField'
+import { SynTextAreaField } from '../../../../components/forms/SynTextAreaField'
 import { SynTextField } from '../../../../components/forms/SynTextField'
 import { SynSelect } from '../../../../components/SynSelect'
 import { CaCertificateField } from '../CaCertificateField'
 import { integrationHelp } from '../integrationFieldHelp'
 import { EXECUTION_PLANE_SINGLETON_HELP } from '../integrationFieldHelpText'
 import { PROVIDERS_HIDING_BASE_URL, PROVIDERS_REQUIRING_BASE_URL } from '../integrationFilters'
+import { KafkaSaslMechanismField } from '../kafkaSaslField'
+import { KafkaTransportFields } from '../KafkaTransportFields'
 
 import { ExecutionPlaneScopeField } from './ExecutionPlaneScopeField'
 import { INTEGRATION_TYPE_OPTIONS, PROVIDER_HINT_OPTIONS, type IntegrationFormData } from './integrationFormSchema'
@@ -153,7 +156,10 @@ function IntegrationTypeSelect({
   )
 }
 
-function SecurityFields() {
+function SecurityFields({
+  allowHttpDescription = 'Permits unencrypted HTTP URLs for this integration',
+  showAllowHttp = true,
+}: Readonly<{ allowHttpDescription?: string; showAllowHttp?: boolean }>) {
   const [isExpanded, setIsExpanded] = useState(false)
   const skipTlsVerify = useWatch<IntegrationFormData, 'configuration.insecure_skip_tls_verify'>({
     name: 'configuration.insecure_skip_tls_verify',
@@ -167,23 +173,25 @@ function SecurityFields() {
       isIndented
     >
       <div className={styles.securityFields}>
-        <SynFormField<IntegrationFormData, 'configuration.allow_http'>
-          name="configuration.allow_http"
-          label="Allow HTTP connections"
-          fieldId="allow-http"
-          hideFormGroupLabel
-          hideFooter
-        >
-          {({ field }) => (
-            <Checkbox
-              id="allow-http"
-              label="Allow HTTP connections"
-              description="Permits unencrypted HTTP URLs for this integration"
-              isChecked={field.value}
-              onChange={(_event, checked) => field.onChange(checked)}
-            />
-          )}
-        </SynFormField>
+        {showAllowHttp && (
+          <SynFormField<IntegrationFormData, 'configuration.allow_http'>
+            name="configuration.allow_http"
+            label="Allow HTTP connections"
+            fieldId="allow-http"
+            hideFormGroupLabel
+            hideFooter
+          >
+            {({ field }) => (
+              <Checkbox
+                id="allow-http"
+                label="Allow HTTP connections"
+                description={allowHttpDescription}
+                isChecked={field.value}
+                onChange={(_event, checked) => field.onChange(checked)}
+              />
+            )}
+          </SynFormField>
+        )}
         <SynFormField<IntegrationFormData, 'configuration.insecure_skip_tls_verify'>
           name="configuration.insecure_skip_tls_verify"
           label="Disable TLS certificate verification"
@@ -239,6 +247,7 @@ function getTypeConfig(
   nameLabelHelp: ReactElement
   showProviderHint: boolean
   hideBaseUrl: boolean
+  showBootstrapServers: boolean
   requireBaseUrl: boolean
   baseUrlLabel: string
   baseUrlPlaceholder: string
@@ -255,9 +264,25 @@ function getTypeConfig(
       nameLabelHelp: integrationHelp.name,
       showProviderHint: true,
       hideBaseUrl: typeof providerHint === 'string' && PROVIDERS_HIDING_BASE_URL.has(providerHint),
+      showBootstrapServers: false,
       requireBaseUrl: typeof providerHint === 'string' && PROVIDERS_REQUIRING_BASE_URL.has(providerHint),
       baseUrlLabel: 'API URL',
       baseUrlPlaceholder: 'https://api.example.com/v1',
+      baseUrlLabelHelp: integrationHelp.apiUrl,
+    }
+  }
+
+  if (integrationType === IntegrationTypeEnum.KAFKA) {
+    return {
+      nameLabel: 'Name',
+      namePlaceholder: 'Enter cluster name',
+      nameLabelHelp: integrationHelp.name,
+      showProviderHint: false,
+      hideBaseUrl: true,
+      showBootstrapServers: true,
+      requireBaseUrl: false,
+      baseUrlLabel: '',
+      baseUrlPlaceholder: '',
       baseUrlLabelHelp: integrationHelp.apiUrl,
     }
   }
@@ -269,6 +294,7 @@ function getTypeConfig(
       nameLabelHelp: integrationHelp.executionPlaneConnectionName,
       showProviderHint: false,
       hideBaseUrl: false,
+      showBootstrapServers: false,
       requireBaseUrl: true,
       baseUrlLabel: 'API endpoint',
       baseUrlPlaceholder: 'https://api.your-cluster.example.com:6443',
@@ -282,6 +308,7 @@ function getTypeConfig(
     nameLabelHelp: integrationHelp.serverName,
     showProviderHint: false,
     hideBaseUrl: false,
+    showBootstrapServers: false,
     requireBaseUrl: true,
     baseUrlLabel: 'API URL',
     baseUrlPlaceholder: isAAP ? 'e.g. https://aap.example.com' : 'https://mcp-server.example.com/mcp',
@@ -300,10 +327,15 @@ export function IntegrationDetailsStep({
   const providerHint = useWatch<IntegrationFormData, 'configuration.provider_hint'>({
     name: 'configuration.provider_hint',
   })
+  const { control } = useFormContext<IntegrationFormData>()
   const [isTypeOpen, setIsTypeOpen] = useState(false)
   const [isProviderOpen, setIsProviderOpen] = useState(false)
 
   const isOpenShift = integrationType === IntegrationTypeEnum.OPENSHIFT
+  const kafkaProtocol =
+    useWatch<IntegrationFormData, 'configuration.security_protocol'>({ name: 'configuration.security_protocol' }) ??
+    'SASL_SSL'
+  const isKafka = integrationType === IntegrationTypeEnum.KAFKA
   const typeConfig = getTypeConfig(integrationType, providerHint)
 
   const renderTypeToggle = useCallback(
@@ -423,6 +455,32 @@ export function IntegrationDetailsStep({
             labelHelp={typeConfig.baseUrlLabelHelp}
           />
         )}
+        {typeConfig.showBootstrapServers && (
+          <SynTextAreaField<IntegrationFormData, 'configuration.bootstrap_servers'>
+            name="configuration.bootstrap_servers"
+            label="Bootstrap servers"
+            fieldId="bootstrap-servers"
+            isRequired
+            labelHelp={integrationHelp.kafkaBootstrapServers}
+            placeholder={'broker.example.com:9093\nother.example.com:9092'}
+            ariaLabel="Bootstrap servers"
+            resizeOrientation="vertical"
+            rows={4}
+          />
+        )}
+        {typeConfig.showBootstrapServers && (
+          <>
+            <KafkaTransportFields
+              control={control}
+              protocolName="configuration.security_protocol"
+              plaintextName="configuration.allow_plaintext"
+              fieldId="security-protocol"
+            />
+            {kafkaProtocol === 'SASL_SSL' && (
+              <KafkaSaslMechanismField control={control} name="configuration.sasl_mechanism" fieldId="sasl-mechanism" />
+            )}
+          </>
+        )}
 
         {isOpenShift ? (
           <CaCertificateField<IntegrationFormData, 'configuration.ca_certificate'>
@@ -431,7 +489,7 @@ export function IntegrationDetailsStep({
             isRequired
           />
         ) : (
-          <SecurityFields />
+          (!isKafka || kafkaProtocol !== 'PLAINTEXT') && <SecurityFields showAllowHttp={!isKafka} />
         )}
 
         {isOpenShift ? (

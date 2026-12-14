@@ -1,4 +1,3 @@
-import type { IntegrationsAPI } from '@syntara/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, act } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -9,6 +8,7 @@ import { AlertProvider } from '../../../providers/alerts/AlertProvider'
 import { routerTestState } from '../../../test/setup'
 
 import { OPENSHIFT_INTEGRATION_EXISTS_QUERY_KEY } from './form/useOpenShiftIntegrationExists'
+import type { IntegrationRead } from './integrationTypes'
 import { useIntegrationActions } from './useIntegrationActions'
 
 vi.mock('../../../client', () => ({
@@ -16,8 +16,6 @@ vi.mock('../../../client', () => ({
     useMutation: vi.fn(),
   },
 }))
-
-type IntegrationRead = IntegrationsAPI.components['schemas']['IntegrationRead']
 
 const OPENSHIFT_CA_CERTIFICATE = '-----BEGIN CERTIFICATE-----\n...'
 

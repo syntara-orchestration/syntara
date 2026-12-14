@@ -20,6 +20,7 @@ from syntara.audit.registration import discover_and_register_all_handlers
 from syntara.core.config.base import get_settings
 from syntara.core.database.session import AsyncSessionLocal
 from syntara.core.logging.logging import apply_runtime_log_level
+from syntara.metrics.kafka_observations import kafka_observation_writer
 from syntara.settings.cache.settings_cache import SettingsCache, get_runtime_settings, set_runtime_settings
 from syntara.workflow_runtime.engines.temporal.services.temporal_worker import (
     TemporalWorkerService,
@@ -75,11 +76,12 @@ async def run_worker(start_fn: StartFn, *, worker_name: str) -> None:
     discover_and_register_all_handlers()
 
     try:
-        logger.info("Starting Temporal worker", worker=worker_name)
-        worker_service = await start_fn()
-        logger.info("Temporal worker started successfully", worker=worker_name)
+        async with kafka_observation_writer():
+            logger.info("Starting Temporal worker", worker=worker_name)
+            worker_service = await start_fn()
+            logger.info("Temporal worker started successfully", worker=worker_name)
 
-        await shutdown_event.wait()
+            await shutdown_event.wait()
 
     except Exception:
         logger.exception("Failed to start Temporal worker", worker=worker_name)

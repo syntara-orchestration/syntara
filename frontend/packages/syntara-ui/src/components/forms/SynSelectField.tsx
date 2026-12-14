@@ -14,9 +14,12 @@ type SynSelectFieldControlProps<TFieldValues extends FieldValues, TName extends 
   fieldState: ControllerFieldState
   resolvedFieldId: string
   label: string
+  ariaLabel?: string
   options: SynSelectFieldOption[]
   placeholder: string
+  fallbackValue?: string
   isDisabled?: boolean
+  describedBy?: string
 }
 
 function SynSelectFieldControl<TFieldValues extends FieldValues, TName extends FieldPath<TFieldValues>>({
@@ -24,13 +27,16 @@ function SynSelectFieldControl<TFieldValues extends FieldValues, TName extends F
   fieldState,
   resolvedFieldId,
   label,
+  ariaLabel,
   options,
   placeholder,
+  fallbackValue,
   isDisabled,
+  describedBy,
 }: Readonly<SynSelectFieldControlProps<TFieldValues, TName>>) {
   const optionLabelByValue = useMemo(() => new Map(options.map((option) => [option.value, option.label])), [options])
 
-  const selectedValue = field.value == null ? '' : String(field.value)
+  const selectedValue = field.value == null ? (fallbackValue ?? '') : String(field.value)
   const displayLabel = optionLabelByValue.get(selectedValue) ?? placeholder
 
   const handleSelect = useCallback(
@@ -46,12 +52,14 @@ function SynSelectFieldControl<TFieldValues extends FieldValues, TName extends F
       field={field}
       fieldState={fieldState}
       resolvedFieldId={resolvedFieldId}
-      label={label}
+      label={ariaLabel ?? label}
+      ariaLabel={ariaLabel}
       options={options}
       displayLabel={displayLabel}
       selected={selectedValue}
       onSelect={handleSelect}
       isDisabled={isDisabled}
+      describedBy={describedBy}
       closeOnSelect
       shouldFocusToggleOnSelect
       renderOption={(option, isSelected) => (
@@ -76,6 +84,8 @@ export type SynSelectFieldProps<
   control?: Control<TFieldValues>
   /** Label text rendered above the select. */
   label: string
+  /** Accessible name when repeated fields need more context than their visual labels. */
+  ariaLabel?: string
   /**
    * HTML `id` used as `FormGroup.fieldId` and on the select toggle.
    * Defaults to the `name` prop.
@@ -97,6 +107,8 @@ export type SynSelectFieldProps<
   options: SynSelectFieldOption[]
   /** Toggle text when no option is selected. Defaults to "Select an option". */
   placeholder?: string
+  /** Selection displayed for an omitted optional value; written to the form only when the user selects an option. */
+  fallbackValue?: string
   /** Disables the select. */
   isDisabled?: boolean
 }
@@ -126,12 +138,14 @@ export function SynSelectField<
   name,
   control,
   label,
+  ariaLabel,
   fieldId,
   isRequired,
   labelHelp,
   hint,
   options,
   placeholder = 'Select an option',
+  fallbackValue,
   isDisabled,
 }: Readonly<SynSelectFieldProps<TFieldValues, TName>>) {
   const resolvedFieldId = fieldId ?? name
@@ -146,15 +160,18 @@ export function SynSelectField<
       labelHelp={labelHelp}
       hint={hint}
     >
-      {({ field, fieldState }) => (
+      {({ field, fieldState, describedBy }) => (
         <SynSelectFieldControl<TFieldValues, TName>
           field={field}
           fieldState={fieldState}
           resolvedFieldId={resolvedFieldId}
           label={label}
+          ariaLabel={ariaLabel}
           options={options}
           placeholder={placeholder}
+          fallbackValue={fallbackValue}
           isDisabled={isDisabled}
+          describedBy={describedBy}
         />
       )}
     </SynFormField>

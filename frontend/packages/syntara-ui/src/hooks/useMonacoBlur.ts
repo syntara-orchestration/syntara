@@ -17,6 +17,7 @@ export type MonacoEditor = {
   getSelection(): MonacoRange | null
   executeEdits(source: string, edits: Array<{ range: MonacoRange; text: string; forceMoveMarkers?: boolean }>): void
   onDidBlurEditorText(listener: () => void): MonacoDisposable
+  getDomNode(): HTMLElement | null
 }
 
 /**

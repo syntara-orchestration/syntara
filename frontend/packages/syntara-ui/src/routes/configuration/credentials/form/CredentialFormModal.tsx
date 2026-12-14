@@ -1,7 +1,10 @@
 import { Button, Form, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core'
-import { RhUiAddIcon } from '@patternfly/react-icons'
-import { useCallback } from 'react'
+import { RhUiAddIcon, RhUiEditIcon } from '@patternfly/react-icons'
+import { useCallback, useId } from 'react'
 
+import { credentialsClient } from '../../../../client'
+import { SynErrorState } from '../../../../components/states/SynErrorState'
+import { SynLoadingState } from '../../../../components/states/SynLoadingState'
 import { useSynForm } from '../../../../hooks/useSynForm'
 import { detachPromise } from '../../../../utils/detachPromise'
 import type { Credential } from '../credentialConstants'
@@ -39,6 +42,7 @@ export function CredentialFormModal({
 }: Readonly<CredentialFormModalProps>) {
   const isEditMode = Boolean(credentialToEdit)
   const title = isEditMode && credentialToEdit ? `Edit ${credentialToEdit.name}` : 'Create credential'
+  const titleId = useId()
 
   const form = useSynForm({
     schema: credentialFormSchema,
@@ -54,10 +58,10 @@ export function CredentialFormModal({
   const { handleClose } = form
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} variant="medium">
-      <ModalHeader title={title} />
+    <Modal isOpen={isOpen} onClose={handleClose} variant="medium" aria-labelledby={titleId}>
       {isOpen && (
-        <CredentialFormModalContent
+        <CredentialFormModalLoader
+          key={credentialToEdit?.id ?? 'create'}
           form={form}
           isOpen={isOpen}
           credentialToEdit={credentialToEdit}
@@ -67,6 +71,8 @@ export function CredentialFormModal({
           defaultProjectId={defaultProjectId}
           compatibleTypeNames={compatibleTypeNames}
           onSuccess={onSuccess}
+          title={title}
+          titleId={titleId}
         />
       )}
     </Modal>
@@ -83,6 +89,48 @@ type CredentialFormModalContentProps = {
   defaultProjectId?: string
   compatibleTypeNames?: string[]
   onSuccess?: () => void
+  title: string
+  titleId: string
+}
+
+function CredentialFormModalLoader(props: Readonly<CredentialFormModalContentProps>) {
+  if (!props.credentialToEdit) return <CredentialFormModalContent {...props} />
+  return <CredentialEditFormLoader {...props} credentialToEdit={props.credentialToEdit} />
+}
+
+function CredentialEditFormLoader(props: Readonly<CredentialFormModalContentProps & { credentialToEdit: Credential }>) {
+  const query = credentialsClient.useQuery('get', '/credentials/{credential_id}', {
+    params: { path: { credential_id: props.credentialToEdit.id ?? '' } },
+  })
+
+  // Once mounted, the editor owns its draft. Background refetches must not
+  // unmount it or replace the values it initialized from the first response.
+  if (query.data) return <CredentialFormModalContent {...props} credentialToEdit={query.data} />
+
+  return (
+    <>
+      <ModalHeader title={props.title} labelId={props.titleId} />
+      <ModalBody>
+        {query.isError ? (
+          <SynErrorState
+            title="Unable to load credential"
+            message={query.error}
+            onRetry={() => detachPromise(query.refetch())}
+          />
+        ) : (
+          <SynLoadingState />
+        )}
+      </ModalBody>
+      <ModalFooter>
+        <Button variant="primary" isDisabled>
+          Save credential
+        </Button>
+        <Button variant="link" onClick={props.form.handleClose}>
+          Cancel
+        </Button>
+      </ModalFooter>
+    </>
+  )
 }
 
 function CredentialFormModalContent({
@@ -95,6 +143,8 @@ function CredentialFormModalContent({
   defaultProjectId,
   compatibleTypeNames,
   onSuccess,
+  title,
+  titleId,
 }: Readonly<CredentialFormModalContentProps>) {
   const modalState = useCredentialFormModal({
     form,
@@ -108,18 +158,22 @@ function CredentialFormModalContent({
     onSuccess,
   })
 
-  const { handleSubmit, handleClose, onSubmit, isSubmitting } = modalState
+  const { handleSubmit, handleClose, onSubmit, onInvalidSubmit, isSubmitting, isMtlsIdentity } = modalState
+  const isMtlsEdit = isEditMode && isMtlsIdentity
+  const saveLabel = isMtlsEdit ? 'Save changes' : 'Save credential'
+  const editIcon = isMtlsEdit ? <RhUiEditIcon /> : undefined
 
   // Explicit click submit (not form= association) so create works inside the builder
   // action-node-form without the outer form swallowing the footer submit.
   const handlePrimaryClick = useCallback(() => {
-    detachPromise(handleSubmit(onSubmit)())
-  }, [handleSubmit, onSubmit])
+    detachPromise(handleSubmit(onSubmit, onInvalidSubmit)())
+  }, [handleSubmit, onSubmit, onInvalidSubmit])
 
   return (
     <>
+      <ModalHeader title={isMtlsEdit ? 'Edit credential' : title} labelId={titleId} />
       <ModalBody>
-        <Form id={CREDENTIAL_FORM_ID} onSubmit={handleSubmit(onSubmit)}>
+        <Form id={CREDENTIAL_FORM_ID} onSubmit={handleSubmit(onSubmit, onInvalidSubmit)}>
           <CredentialFormModalFields form={form} state={modalState} />
         </Form>
       </ModalBody>
@@ -130,9 +184,9 @@ function CredentialFormModalContent({
           onClick={handlePrimaryClick}
           isDisabled={isSubmitting}
           isLoading={isSubmitting}
-          icon={isEditMode ? undefined : <RhUiAddIcon />}
+          icon={isEditMode ? editIcon : <RhUiAddIcon />}
         >
-          {isEditMode ? 'Save credential' : 'Create credential'}
+          {isEditMode ? saveLabel : 'Create credential'}
         </Button>
         <Button variant="link" onClick={handleClose} isDisabled={isSubmitting}>
           Cancel

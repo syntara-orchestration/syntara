@@ -50,6 +50,8 @@ COMPOSE_FINAL_CMD := $(COMPOSE_CMD) $(COMPOSE_ARGS)
 # UI, which `make dev` runs locally). The list is read from the compose file when
 # the target runs, so adding a service there needs no change here. The same list
 # is passed to tools/wait_for_services.py, which waits until each one is healthy.
+# The Kafka eventstream consumer is started with the eventstream profile but is
+# excluded from the readiness wait because it exits normally when disabled.
 SERVICES_RUN_PROFILES := mcp-scenarios execution-plane
 SERVICES_RUN_EXCLUDE := syntara syntara-ui execution-plane-db-init execution-plane-migrate
 SERVICES_WAIT_TIMEOUT ?= 300
@@ -372,6 +374,17 @@ background-worker-run: check-deps _ensure-secrets _ensure-certs ## Run Temporal 
 	APP_TOOL_MANAGER_BASE_URL=$(WORKER_BASE_URL) \
 	uv run python -m syntara.workflow_runtime.workers.background_worker
 
+.PHONY: eventstream-consumer-run
+eventstream-consumer-run: check-deps _ensure-secrets _ensure-certs ## Run the event-stream (Kafka) consumer
+	@echo "🔄 Starting event-stream consumer..."
+	@echo "📍 Set APP_EVENTSTREAM_ENABLED=true first; configure Kafka through Integration and runtime Credential resources"
+	APP_JWT_PRIVATE_KEY_PATH=.secrets/jwt-primary.pem \
+	APP_SECRET_ENCRYPTION_KEY_PATH=.secrets/encryption-key \
+	$(S2S_TLS_VARS) \
+	APP_S2S_TLS_CERT_PATH=.secrets/certs/worker.crt \
+	APP_S2S_TLS_KEY_PATH=.secrets/certs/worker.key \
+	uv run python -m syntara.eventstreams.consumer_entrypoint
+
 # Execution Plane worker
 # ========================================================
 
@@ -584,11 +597,14 @@ services-run: _ensure-secrets _ensure-certs ## Start supporting services and the
 	@echo "📍 Temporal UI: http://localhost:$${APP_TEMPORAL_UI_PORT:-8081}"
 	@echo "📍 MCP Server: http://localhost:$${MCP_PORT:-8765}/mcp"
 
-	@services="$$($(WAIT_FOR_SERVICES) --print-services --compose-file ../podman-compose.yml \
-		$(addprefix --profile ,$(SERVICES_RUN_PROFILES)) $(addprefix --exclude ,$(SERVICES_RUN_EXCLUDE)))" || exit 1; \
+	@profiles="$(addprefix --profile ,$(SERVICES_RUN_PROFILES) eventstream)"; \
+	services="$$($(WAIT_FOR_SERVICES) --print-services --compose-file ../podman-compose.yml \
+		$$profiles $(addprefix --exclude ,$(SERVICES_RUN_EXCLUDE)))" || exit 1; \
+	wait_services="$$($(WAIT_FOR_SERVICES) --print-services --compose-file ../podman-compose.yml \
+		$$profiles $(addprefix --exclude ,$(SERVICES_RUN_EXCLUDE) eventstream-consumer))" || exit 1; \
 	echo "📦 Services: $$services"; \
-	$(COMPOSE_FINAL_CMD) $(addprefix --profile ,$(SERVICES_RUN_PROFILES)) up --build --force-recreate -d $$services && \
-	$(WAIT_FOR_SERVICES) --project $(PODMAN_PROJECT) --timeout $(SERVICES_WAIT_TIMEOUT) $$services
+	$(COMPOSE_FINAL_CMD) $$profiles up --build --force-recreate -d $$services && \
+	$(WAIT_FOR_SERVICES) --project $(PODMAN_PROJECT) --timeout $(SERVICES_WAIT_TIMEOUT) $$wait_services
 	@echo "✅ All services started in background and healthy"
 	@echo "   Use 'make services-logs' to view logs"
 	@echo "   Use 'make services-stop' to stop services"

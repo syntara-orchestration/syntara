@@ -39,12 +39,19 @@ function buildPublishDialogProps(options: {
   canPublish: boolean
   publishPermissions: VersionDefinitionPermissions
   versionPublishDialog: ResourceDialog<number>
-  publishVersion: (version: number, publishName?: string, description?: string) => void
+  publishVersion: (version: number, publishName?: string, description?: string, onSettled?: () => void) => void
+  publication: ReturnType<typeof useBuilderVersionHistory>['publication']
+  isPublishing: boolean
 }) {
-  const { canEdit, canPublish, publishPermissions, versionPublishDialog, publishVersion } = options
+  const { canEdit, canPublish, publishPermissions, versionPublishDialog, publishVersion, publication, isPublishing } =
+    options
   return {
     isOpen: versionPublishDialog.isOpen,
-    onClose: versionPublishDialog.close,
+    isPublishing,
+    onClose: () => {
+      publication.cancelGroups()
+      versionPublishDialog.close()
+    },
     canPublish,
     permissionCheckError: publishPermissions.isError,
     permissionCheckLoading: publishPermissions.isChecking,
@@ -54,8 +61,7 @@ function buildPublishDialogProps(options: {
     onRetryPermissionCheck: publishPermissions.retry,
     onPublish: (publishName?: string, description?: string) => {
       if (canPublish && versionPublishDialog.item != null) {
-        publishVersion(versionPublishDialog.item, publishName, description)
-        versionPublishDialog.close()
+        publishVersion(versionPublishDialog.item, publishName, description, versionPublishDialog.close)
       }
     },
   }
@@ -186,6 +192,8 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     exportVersion,
     openInNewWindow,
     publishVersion,
+    publication,
+    isPublishing,
     isViewingVersion,
     viewedVersionDate,
     viewedVersionStatus,
@@ -316,12 +324,15 @@ export function useBuilderVersionPanel(params: UseBuilderVersionPanelParams) {
     onDuplicateVersion: (version: WorkflowVersion) => {
       if (canCreate) onDuplicateVersion(version)
     },
+    publication,
     publishDialog: buildPublishDialogProps({
       canEdit,
       canPublish: canEdit && publishPermissions.canAuthor,
       publishPermissions,
       versionPublishDialog,
       publishVersion,
+      publication,
+      isPublishing,
     }),
     saveBeforeViewDialog: { ...versionNavigation.saveBeforeViewDialog, canSave: canEdit, saveTooltip },
     restoreDialog: buildRestoreDialogProps({

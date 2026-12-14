@@ -2,19 +2,25 @@ import { IntegrationStatusEnum, IntegrationTypeEnum, LLMProviderHintEnum } from 
 
 import type { FilterFieldDefinition } from '../../../types/filters'
 import { FilterOperatorEnum, FilterTypeEnum } from '../../../types/filters'
+import { MTLS_CLIENT_IDENTITY_TYPE_NAME } from '../credentials/credentialConstants'
+
+const KAFKA_LOGIN_TYPES = ['Kafka']
+const KAFKA_CREDENTIAL_TYPES = [...KAFKA_LOGIN_TYPES, MTLS_CLIENT_IDENTITY_TYPE_NAME]
 
 /** Credential type names allowed per integration type. Maps to the backend's ALLOWED_CREDENTIAL_TYPES. */
 export const CREDENTIAL_TYPES_BY_INTEGRATION: Record<string, string[]> = {
   [IntegrationTypeEnum.MCP_SERVER]: ['HTTP Bearer Token'],
   [IntegrationTypeEnum.LLM_PROVIDER]: ['LLM Provider'],
   [IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]: ['Ansible Automation Platform'],
+  [IntegrationTypeEnum.KAFKA]: KAFKA_CREDENTIAL_TYPES,
   [IntegrationTypeEnum.OPENSHIFT]: ['HTTP Bearer Token'],
 }
 
 /** Integration types that require a management credential for discovery and validation. */
-export const CREDENTIAL_REQUIRED_TYPES: ReadonlySet<string> = new Set([
+const CREDENTIAL_REQUIRED_TYPES: ReadonlySet<string> = new Set([
   IntegrationTypeEnum.LLM_PROVIDER,
   IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM,
+  IntegrationTypeEnum.KAFKA,
   IntegrationTypeEnum.OPENSHIFT,
 ])
 
@@ -22,6 +28,7 @@ export const INTEGRATION_TYPE_LABELS: Record<string, string> = {
   [IntegrationTypeEnum.MCP_SERVER]: 'MCP Server',
   [IntegrationTypeEnum.LLM_PROVIDER]: 'LLM Provider',
   [IntegrationTypeEnum.ANSIBLE_AUTOMATION_PLATFORM]: 'Ansible Automation Platform',
+  [IntegrationTypeEnum.KAFKA]: 'Kafka',
   [IntegrationTypeEnum.OPENSHIFT]: 'Execution plane infrastructure',
 }
 
@@ -73,3 +80,32 @@ export const getIntegrationTypeFilterDefinition = (): FilterFieldDefinition => (
   options: Object.entries(INTEGRATION_TYPE_LABELS).map(([value, label]) => ({ value, label })),
   placeholder: 'Filter by integration type',
 })
+
+export function isIntegrationCredentialRequired(type: string, protocol = 'SASL_SSL'): boolean {
+  return type === IntegrationTypeEnum.KAFKA ? protocol === 'SASL_SSL' : CREDENTIAL_REQUIRED_TYPES.has(type)
+}
+
+export function getIntegrationCredentialLabel(type: string | undefined): string {
+  return type === IntegrationTypeEnum.KAFKA ? 'Health check credential' : 'Connection credential'
+}
+
+export function getKafkaCredentialTypes(protocol?: string): string[] {
+  return protocol === 'SSL' ? KAFKA_CREDENTIAL_TYPES : KAFKA_LOGIN_TYPES
+}
+
+export function getKafkaCredentialCompatibilityError(
+  credentialType: string | undefined,
+  protocol: string | undefined,
+  skipTlsVerification = false,
+  tlsVerificationMessage = 'Turn on TLS certificate verification to use an mTLS Client Identity.'
+): string | undefined {
+  if (credentialType !== MTLS_CLIENT_IDENTITY_TYPE_NAME || protocol == null) return undefined
+  if (protocol !== 'SSL') return 'Select SSL to use an mTLS Client Identity.'
+  if (skipTlsVerification) return tlsVerificationMessage
+  return undefined
+}
+
+export function getKafkaTlsMode(protocol: string | undefined, credentialType: string | undefined) {
+  if (protocol !== 'SSL') return undefined
+  return credentialType === MTLS_CLIENT_IDENTITY_TYPE_NAME ? 'Mutual TLS' : 'Server-only TLS'
+}
