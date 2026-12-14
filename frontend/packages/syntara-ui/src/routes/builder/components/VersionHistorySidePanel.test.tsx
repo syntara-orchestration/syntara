@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 
+import { createTestRouter } from '../../../test/createTestRouter'
 import type { VersionSidePanelState } from '../hooks/useBuilderVersionPanel'
 
 import { VersionHistorySidePanel } from './VersionHistorySidePanel'
@@ -54,9 +55,22 @@ function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): V
     executedVersionNumbers: new Map(),
     onEditVersion: vi.fn(),
     onDuplicateVersion: vi.fn(),
-    publishDialog: { isOpen: false, onClose: vi.fn(), onPublish: vi.fn() },
+    publishDialog: {
+      isOpen: false,
+      canPublish: true,
+      permissionCheckError: false,
+      permissionCheckLoading: false,
+      blockedStepTypes: [],
+      isProjectScoped: false,
+      editTooltip: '',
+      onRetryPermissionCheck: vi.fn(),
+      onClose: vi.fn(),
+      onPublish: vi.fn(),
+    },
     saveBeforeViewDialog: {
       isOpen: false,
+      canSave: true,
+      saveTooltip: '',
       onSave: vi.fn().mockResolvedValue(true),
       onViewWithoutSaving: vi.fn(),
       onCancel: vi.fn(),
@@ -65,12 +79,22 @@ function createSidePanelState(overrides: Partial<VersionSidePanelState> = {}): V
       isOpen: false,
       title: '',
       isLoading: false,
+      canConfirm: true,
+      permissionCheckError: false,
+      permissionCheckLoading: false,
+      blockedStepTypes: [],
+      isProjectScoped: false,
+      onRetryPermissionCheck: vi.fn(),
       onClose: vi.fn(),
       onConfirm: vi.fn(),
     },
     editDialog: {
       isOpen: false,
       isSaving: false,
+      canEdit: true,
+      editTooltip: undefined,
+      permissionCheckError: false,
+      onRetryPermissionCheck: vi.fn(),
       onClose: vi.fn(),
       onSave: vi.fn(),
       initialName: null,
@@ -120,7 +144,18 @@ describe('VersionHistorySidePanel', () => {
 
   it('renders PublishWorkflowDialog when publishDialog is open', () => {
     const sidePanel = createSidePanelState({
-      publishDialog: { isOpen: true, onClose: vi.fn(), onPublish: vi.fn() },
+      publishDialog: {
+        isOpen: true,
+        canPublish: true,
+        permissionCheckError: false,
+        permissionCheckLoading: false,
+        blockedStepTypes: [],
+        isProjectScoped: false,
+        editTooltip: '',
+        onRetryPermissionCheck: vi.fn(),
+        onClose: vi.fn(),
+        onPublish: vi.fn(),
+      },
     })
     render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />)
 
@@ -131,6 +166,8 @@ describe('VersionHistorySidePanel', () => {
     const sidePanel = createSidePanelState({
       saveBeforeViewDialog: {
         isOpen: true,
+        canSave: true,
+        saveTooltip: '',
         onSave: vi.fn().mockResolvedValue(true),
         onViewWithoutSaving: vi.fn(),
         onCancel: vi.fn(),
@@ -147,6 +184,12 @@ describe('VersionHistorySidePanel', () => {
         isOpen: true,
         title: 'Restore version from May 19, 2026?',
         isLoading: false,
+        canConfirm: true,
+        permissionCheckError: false,
+        permissionCheckLoading: false,
+        blockedStepTypes: [],
+        isProjectScoped: false,
+        onRetryPermissionCheck: vi.fn(),
         onClose: vi.fn(),
         onConfirm: vi.fn(),
       },
@@ -157,6 +200,28 @@ describe('VersionHistorySidePanel', () => {
     expect(screen.getByRole('button', { name: 'Restore version' })).toBeInTheDocument()
   })
 
+  it('links to permissions when restoring a version is denied', async () => {
+    const sidePanel = createSidePanelState()
+    sidePanel.restoreDialog = {
+      ...sidePanel.restoreDialog,
+      isOpen: true,
+      canConfirm: false,
+      blockedStepTypes: ['Script'],
+      isProjectScoped: true,
+    }
+
+    render(<VersionHistorySidePanel sidePanel={sidePanel} isStepEditorOpen={false} />, {
+      wrapper: createTestRouter(),
+    })
+
+    expect(await screen.findByRole('heading', { name: /Cannot restore this version/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    expect(screen.getByRole('button', { name: 'Restore version' })).toBeDisabled()
+  })
+
   it('calls onConfirm when Restore button is clicked', async () => {
     const user = userEvent.setup()
     const onConfirm = vi.fn()
@@ -165,6 +230,12 @@ describe('VersionHistorySidePanel', () => {
         isOpen: true,
         title: 'Restore version?',
         isLoading: false,
+        canConfirm: true,
+        permissionCheckError: false,
+        permissionCheckLoading: false,
+        blockedStepTypes: [],
+        isProjectScoped: false,
+        onRetryPermissionCheck: vi.fn(),
         onClose: vi.fn(),
         onConfirm,
       },
@@ -181,6 +252,10 @@ describe('VersionHistorySidePanel', () => {
       editDialog: {
         isOpen: true,
         isSaving: false,
+        canEdit: true,
+        editTooltip: undefined,
+        permissionCheckError: false,
+        onRetryPermissionCheck: vi.fn(),
         onClose: vi.fn(),
         onSave: vi.fn(),
         initialName: 'Release 1.0',
@@ -205,6 +280,12 @@ describe('VersionHistorySidePanel', () => {
           isOpen: true,
           title: 'Restore version?',
           isLoading: false,
+          canConfirm: true,
+          permissionCheckError: false,
+          permissionCheckLoading: false,
+          blockedStepTypes: [],
+          isProjectScoped: false,
+          onRetryPermissionCheck: vi.fn(),
           onClose: vi.fn(),
           onConfirm: vi.fn(),
         },

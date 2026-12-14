@@ -84,12 +84,20 @@ type UseProjectSelectorOptions = {
    */
   hasValidationError?: boolean
   /**
-   * Called when the user explicitly selects a project from the dropdown. Use this to clear
+   * Called when the user explicitly selects or creates a project. Use this to clear
    * any validation error state set by the caller (e.g. reset `saveAttemptedWithoutProject`).
    */
   onProjectSelect?: (project: ProjectRead | null) => void
   /** When true, the selector is disabled (greyed out, not interactive). Use for edit mode where project_id is immutable. */
   isDisabled?: boolean
+  /** When false, hides the "Project:" prefix inside the selector (e.g. inside a labelled form field). */
+  showTogglePrefix?: boolean
+  /**
+   * Where the menu is attached instead of `document.body`. Use inside a modal, which hides
+   * everything outside it from assistive technology: return the element with the modal's
+   * `focusTrapId`, so the menu can extend past the modal box and stay reachable.
+   */
+  menuAppendTo?: () => HTMLElement
   /** When true, clears the persisted project selection on first mount. Use for pages that must always start with no project (e.g., new workflow builder). */
   clearSelectionOnMount?: boolean
 }
@@ -112,7 +120,13 @@ type UseProjectSelectorResult = {
   stableProjectId: string | undefined
   isAllProjects: boolean
   projects: ProjectRead[]
+  /** Name of the selected project, falling back to the persisted name while it is absent from `projects`. */
+  selectedProjectName: string | undefined
   ProjectSelector: ReactNode
+  /** Whether the selector's menu is open. */
+  isMenuOpen: boolean
+  /** Close the menu and return focus to the selector's input (e.g. on Escape inside a modal). */
+  closeMenu: () => void
   /** Refetch the projects list (e.g., after creating, editing, or deleting a project) */
   refetchProjects: () => Promise<unknown>
 }
@@ -204,6 +218,8 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     hasValidationError = false,
     onProjectSelect: onUserProjectSelect,
     isDisabled = false,
+    showTogglePrefix = true,
+    menuAppendTo,
     clearSelectionOnMount = false,
   } = options ?? {}
   const {
@@ -218,6 +234,8 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
   const [isOpen, setIsOpen] = useState(false)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [isToggleHovered, setIsToggleHovered] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const suppressFilterUpdateOnCloseRef = useRef(false)
 
   const {
     projects,
@@ -299,6 +317,13 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     ]
   )
 
+  const closeMenu = useCallback(() => {
+    suppressFilterUpdateOnCloseRef.current = true
+    setIsOpen(false)
+    clearTypeaheadOnly()
+    inputRef.current?.focus()
+  }, [clearTypeaheadOnly])
+
   const favoriteProjectIdSet = useMemo(() => new Set(favoriteProjectIds), [favoriteProjectIds])
 
   const handleFavoriteAction = useCallback(
@@ -337,6 +362,11 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
       loadMore={loadMore}
       projectsQueryRefetch={projectsQuery.refetch}
       setSelectedProjectId={setSelectedProjectId}
+      onProjectSelect={onUserProjectSelect}
+      showTogglePrefix={showTogglePrefix}
+      menuAppendTo={menuAppendTo}
+      inputRef={inputRef}
+      suppressFilterUpdateOnCloseRef={suppressFilterUpdateOnCloseRef}
     />
   )
 
@@ -349,7 +379,10 @@ export function useProjectSelector(options?: UseProjectSelectorOptions): UseProj
     stableProjectId,
     isAllProjects,
     projects,
+    selectedProjectName: name,
     ProjectSelector,
+    isMenuOpen: isOpen,
+    closeMenu,
     refetchProjects: projectsQuery.refetch,
   }
 }

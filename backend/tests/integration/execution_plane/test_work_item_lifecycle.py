@@ -65,6 +65,7 @@ async def test_owner_deletion_requires_ep_ack_before_commit(
     test_db_session,
     test_execution,
     test_user,
+    allow_all_evaluator,
     monkeypatch,
     scope,
 ):
@@ -92,12 +93,12 @@ async def test_owner_deletion_requires_ep_ack_before_commit(
     )
     monkeypatch.setattr(f"{schedule_module}.delete_execution_plane_work_items", scheduled)
     if scope == "project":
-        service = ProjectService(test_db_session, test_user)
+        service = ProjectService(test_db_session, test_user, opa_client=allow_all_evaluator)
         monkeypatch.setattr(service, "_cleanup_temporal_schedules", AsyncMock())
         monkeypatch.setattr(service, "_cleanup_file_storage", AsyncMock())
         await service.delete_project(test_execution.project_id)
     else:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         monkeypatch.setattr(service, "_schedule_trigger_deletion", Mock())
         await service.delete_workflow(test_execution.workflow_id)
     scheduled.assert_awaited_once_with(owner_field=f"{scope}_id", owner_id=owner_id)
@@ -109,7 +110,7 @@ async def test_owner_deletion_requires_ep_ack_before_commit(
 
 @pytest.mark.parametrize("scope", ["project", "workflow"])
 async def test_failed_commit_can_follow_acknowledged_ep_deletion(
-    test_db_session, test_execution, test_user, monkeypatch, scope
+    test_db_session, test_execution, test_user, allow_all_evaluator, monkeypatch, scope
 ):
     await _seed_activities(test_db_session, test_execution)
     test_execution.status = ExecutionStatus.CANCELLED
@@ -119,21 +120,19 @@ async def test_failed_commit_can_follow_acknowledged_ep_deletion(
         "syntara.projects.service" if scope == "project" else "syntara.workflows.services.workflow_service"
     )
     monkeypatch.setattr(f"{schedule_module}.delete_execution_plane_work_items", scheduled)
-    monkeypatch.setattr(test_db_session, "commit", AsyncMock(side_effect=RuntimeError("commit failed")))
     if scope == "project":
-        service = ProjectService(test_db_session, test_user)
+        service = ProjectService(test_db_session, test_user, opa_client=allow_all_evaluator)
         monkeypatch.setattr(service, "_cleanup_temporal_schedules", AsyncMock())
         monkeypatch.setattr(service, "_cleanup_file_storage", AsyncMock())
         operation = service.delete_project(test_execution.project_id)
     else:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         operation = service.delete_workflow(test_execution.workflow_id)
-    with pytest.raises(RuntimeError, match="commit failed"):
+    with monkeypatch.context() as commit_patch, pytest.raises(RuntimeError, match="commit failed"):
+        commit_patch.setattr(test_db_session, "commit", AsyncMock(side_effect=RuntimeError("commit failed")))
         await operation
     scheduled.assert_awaited_once()
     await test_db_session.rollback()
-    # The fixture's teardown may commit after the test; restore its original method.
-    monkeypatch.undo()
 
 
 @pytest.mark.parametrize(
@@ -146,7 +145,7 @@ async def test_failed_commit_can_follow_acknowledged_ep_deletion(
     ],
 )
 async def test_ep_deletion_failure_retains_owner_and_executions(
-    test_db_session, test_execution, test_user, monkeypatch, scope, failure
+    test_db_session, test_execution, test_user, allow_all_evaluator, monkeypatch, scope, failure
 ):
     from syntara.authz.models.project import Project
     from syntara.workflows.models.workflow import Workflow
@@ -170,10 +169,10 @@ async def test_ep_deletion_failure_retains_owner_and_executions(
     commit = AsyncMock(wraps=test_db_session.commit)
     monkeypatch.setattr(test_db_session, "commit", commit)
     if scope == "project":
-        service = ProjectService(test_db_session, test_user)
+        service = ProjectService(test_db_session, test_user, opa_client=allow_all_evaluator)
         operation = service.delete_project(owner_id)
     else:
-        service = WorkflowService(test_db_session, test_user)
+        service = WorkflowService(test_db_session, test_user, opa_client=allow_all_evaluator)
         operation = service.delete_workflow(owner_id)
     with pytest.raises(type(error)):
         await operation

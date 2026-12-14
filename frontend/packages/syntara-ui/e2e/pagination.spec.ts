@@ -312,7 +312,7 @@ test.describe('Project Selector — Workflows', () => {
     const requestPromise = app.waitForRequest((req) => isGlobalWorkflowsListUrl(req.url()))
 
     // After selecting a project the textbox has aria-label="Project" (set in useProjectSelector)
-    await app.getByRole('textbox', { name: 'Project' }).click()
+    await app.getByRole('combobox', { name: 'Project' }).click()
     await app.getByRole('option', { name: 'All projects' }).waitFor({ state: 'visible', timeout: 10_000 })
     await app.getByRole('option', { name: 'All projects' }).click()
 

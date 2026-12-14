@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -7,6 +7,7 @@ import { axe } from 'vitest-axe'
 import { approvalsClient } from '../../../client'
 import { ColorSchemeProvider } from '../../../providers/theme/ColorSchemeProvider'
 import { useWorkflowStore } from '../../../stores/useWorkflowStore'
+import type { UseBuilderSaveWorkflowParams } from '../hooks/useBuilderSaveWorkflow'
 
 import { BuilderDialogs } from './BuilderDialogs'
 
@@ -86,6 +87,62 @@ describe('BuilderDialogs', () => {
     expect(screen.queryByText('Set mock output data for Manual Trigger')).not.toBeInTheDocument()
     expect(screen.queryByText('Delete workflow?')).not.toBeInTheDocument()
     expect(screen.queryByText('Review approval')).not.toBeInTheDocument()
+  })
+
+  it('clears the denial toast on destination changes and ignores a late denial for an old destination', async () => {
+    const user = userEvent.setup()
+    const createWorkflow = vi.fn<UseBuilderSaveWorkflowParams['createWorkflow']>()
+    renderDialogs({
+      pendingImport: {
+        workflowDef: {
+          name: 'Imported workflow',
+          schema_version: '2.0.0',
+          workflow: { activities: [] },
+          triggers: [],
+        },
+        name: 'Imported workflow',
+        description: '',
+        edges: [],
+        nodePositions: {},
+      },
+      importDeps: {
+        selectedProject: { id: 'project-1' },
+        createWorkflow,
+        setLocation: vi.fn(),
+        getImportRefusal: () => ({ description: 'This workflow includes a restricted step.', isWriteDenied: true }),
+      },
+    })
+
+    const dialog = within(screen.getByRole('dialog', { name: 'Import workflow?' }))
+    const importCurrent = dialog.getByRole('radio', { name: 'Import into current workflow' })
+    const importNew = dialog.getByRole('radio', { name: 'Import as new workflow' })
+    const submit = dialog.getByRole('button', { name: 'Import workflow' })
+    const currentDenial = /Cannot import into this workflow/
+    const newDenial = /Cannot import as a new workflow/
+
+    await user.click(importCurrent)
+    await user.click(submit)
+    expect(dialog.getByRole('heading', { name: currentDenial })).toBeVisible()
+
+    await user.click(importNew)
+    expect(dialog.queryByRole('heading', { name: currentDenial })).not.toBeInTheDocument()
+    await user.click(submit)
+    expect(createWorkflow).toHaveBeenCalledOnce()
+
+    await user.click(importCurrent)
+    expect(dialog.queryByRole('heading', { name: currentDenial })).not.toBeInTheDocument()
+    const denied = { data: { code: 'NODE_KIND_WRITE_DENIED' } }
+    act(() => createWorkflow.mock.lastCall?.[1]?.onError?.(denied))
+    expect(dialog.queryByRole('heading', { name: newDenial })).not.toBeInTheDocument()
+
+    await user.click(importNew)
+    await user.click(submit)
+    expect(createWorkflow).toHaveBeenCalledTimes(2)
+    act(() => createWorkflow.mock.lastCall?.[1]?.onError?.(denied))
+    expect(dialog.getByRole('heading', { name: newDenial })).toBeVisible()
+
+    await user.click(importCurrent)
+    expect(dialog.queryByRole('heading', { name: newDenial })).not.toBeInTheDocument()
   })
 
   it('shows the run confirmation dialog when confirmDialogOpen is true', () => {

@@ -7,6 +7,8 @@ makes LLM calls through the retry decorator.
 # ruff: noqa: ANN401, TRY003, EM101
 
 import asyncio
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import uuid4
@@ -18,6 +20,15 @@ from langchain_core.messages import HumanMessage
 from syntara.agent_orchestrator.agents.generic_agent import GenericAgent
 from syntara.agent_orchestrator.models.agent_state import AgentState
 from syntara.audit.emitter import AuditActorContext
+
+
+@pytest.fixture(autouse=True)
+def _mock_runtime_settings(
+    override_runtime_settings: Callable[..., AbstractContextManager[object]],
+) -> Generator[None, None, None]:
+    """Supply the runtime settings read when constructing the system prompt."""
+    with override_runtime_settings():
+        yield
 
 
 @pytest.fixture

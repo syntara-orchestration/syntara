@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { render, screen, waitFor, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { axe } from 'vitest-axe'
@@ -27,7 +27,8 @@ vi.mock('../../hooks/routing/useLocation', () => ({
 }))
 vi.mock('@tanstack/react-router', async () => {
   const actual = await vi.importActual('@tanstack/react-router')
-  return { ...actual, useNavigate: () => mockNavigate }
+  const { MockLink } = await import('../../test/setup')
+  return { ...actual, Link: MockLink, useNavigate: () => mockNavigate }
 })
 
 vi.mock('../../client', () => ({
@@ -300,6 +301,67 @@ describe('ImportWorkflowDialog', () => {
         description: IMPORT_DEFAULT_ERROR_MESSAGE,
       })
     })
+  })
+
+  it('clears the denial toast when a same-named replacement file is selected and shows a fresh denial on retry', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValue({ error: { code: 'NODE_KIND_WRITE_DENIED', is_project_scoped: true } })
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const validContent = JSON.stringify({ triggers: [], nodes: [{ id: 'n1', type: 'action' }], edges: [] })
+    const file = new File([validContent], 'wf.json', { type: 'application/json' })
+    await user.upload(getFileUploadInput(), file)
+    await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
+    await user.click(screen.getByRole('button', { name: /^Import workflow$/i }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Import workflow' })
+    expect(await within(dialog).findByRole('heading', { name: /Cannot import as a new workflow/ })).toBeVisible()
+    expect(
+      within(dialog).getByText(
+        "This workflow includes one or more steps that your assigned policies don't allow you to write in this project."
+      )
+    ).toBeVisible()
+    expect(within(dialog).getByRole('link', { name: 'Check your permissions' })).toHaveAttribute(
+      'href',
+      '/my-profile/permissions'
+    )
+    expect(await axe(dialog)).toHaveNoViolations()
+
+    const replacement = new File([validContent.replace('n1', 'n2')], file.name, { type: file.type })
+    await user.upload(getFileUploadInput(), replacement)
+    expect(within(dialog).queryByRole('heading', { name: /Cannot import as a new workflow/ })).not.toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Import workflow' }))
+    expect(await within(dialog).findByRole('heading', { name: /Cannot import as a new workflow/ })).toBeVisible()
+    await user.click(within(dialog).getByRole('button', { name: 'Clear' }))
+    expect(within(dialog).queryByRole('heading', { name: /Cannot import as a new workflow/ })).not.toBeInTheDocument()
+  })
+
+  it('ignores a denial that arrives after the submitted file has been replaced', async () => {
+    const user = userEvent.setup()
+    const response = { error: { code: 'NODE_KIND_WRITE_DENIED' } }
+    let resolveImport: (value: typeof response) => void = () => undefined
+    const pendingImport = new Promise<typeof response>((resolve) => {
+      resolveImport = resolve
+    })
+    mockPost.mockReturnValueOnce(pendingImport)
+    render(<ImportWorkflowDialog {...defaultProps} />)
+
+    const validContent = JSON.stringify({ triggers: [], nodes: [{ id: 'n1', type: 'action' }], edges: [] })
+    await user.upload(getFileUploadInput(), new File([validContent], 'first.json', { type: 'application/json' }))
+    await user.type(screen.getByLabelText(/Workflow name/i), 'Test')
+    const submit = screen.getByRole('button', { name: 'Import workflow' })
+    await user.click(submit)
+    await waitFor(() => expect(mockPost).toHaveBeenCalledOnce())
+
+    await user.upload(getFileUploadInput(), new File([validContent], 'second.json', { type: 'application/json' }))
+    await act(async () => {
+      resolveImport(response)
+      await pendingImport
+    })
+
+    expect(submit).toBeEnabled()
+    expect(screen.queryByRole('heading', { name: /Cannot import as a new workflow/ })).not.toBeInTheDocument()
   })
 
   it('shows friendly message when API returns a name conflict', async () => {

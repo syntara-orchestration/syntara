@@ -83,6 +83,9 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   </QueryClientProvider>
 )
 
+const mockInvalidateAuthzCaches = vi.hoisted(() => vi.fn())
+vi.mock('../../hooks/invalidateAuthzCaches', () => ({ invalidateAuthzCaches: mockInvalidateAuthzCaches }))
+
 const mockRefetch = vi.fn().mockResolvedValue({})
 const mockDeleteMutate = vi.fn()
 
@@ -196,6 +199,48 @@ describe('AssignmentsTab', () => {
     })
 
     vi.mocked(accessFetchClient.GET).mockResolvedValue({ data: { resources: [] } } as never)
+  })
+
+  it('protects the global built-in step-author assignment on authenticated', async () => {
+    setupAssignmentsQuery([
+      {
+        ...sampleAssignments[1],
+        id: 'builtin-step-author',
+        principal_name: 'authenticated',
+        role_name: 'step-author',
+        role_policies: ['step_type:write:any'],
+        project_id: null,
+        project_name: null,
+        is_builtin: true,
+      },
+    ])
+
+    const { container } = render(<AssignmentsTab />, { wrapper })
+
+    const row = screen.getByRole('row', { name: /authenticated.*step-author/ })
+    expect(within(row).getByText('System')).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: 'Kebab toggle' })).not.toBeInTheDocument()
+    expect(mockDeleteMutate).not.toHaveBeenCalled()
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('refreshes authz caches after deleting an assignment', async () => {
+    const user = userEvent.setup()
+    setupAssignmentsQuery(sampleAssignments)
+    render(<AssignmentsTab />, { wrapper })
+
+    const row = screen.getByRole('row', { name: /alice/ })
+    await user.click(within(row).getByRole('button', { name: 'Kebab toggle' }))
+    await user.click(await screen.findByRole('menuitem', { name: /Delete assignment/ }))
+    await user.click(await screen.findByRole('button', { name: 'Delete assignment' }))
+
+    expect(mockDeleteMutate).toHaveBeenCalledTimes(1)
+    const callbacks = mockDeleteMutate.mock.calls[0][1] as { onSuccess: () => void }
+    act(() => callbacks.onSuccess())
+
+    // Removing a role can revoke step-type grants: the add-step panel verdicts
+    // and can_i results must refetch, not wait for staleness.
+    expect(mockInvalidateAuthzCaches).toHaveBeenCalledTimes(1)
   })
 
   describe('Empty State', () => {

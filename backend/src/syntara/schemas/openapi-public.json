@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Syntara API",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "description": "A distributed multi-agent workflow orchestration system"
   },
   "servers": [
@@ -103,6 +103,10 @@
     {
       "name": "Webhooks",
       "description": "Inbound webhook event receivers"
+    },
+    {
+      "name": "Step Types",
+      "description": "Step-type registry with the caller's per-project write verdicts"
     }
   ],
   "paths": {
@@ -6597,7 +6601,7 @@
     "/authz/resource_actions": {
       "get": {
         "summary": "List available resource types and actions",
-        "description": "Returns the catalog of all resource types and the actions that can be performed on each.",
+        "description": "Returns the catalog of all resource types and the actions that can be performed on each. Built from route dependency introspection, built-in policies, and explicit non-routed pairs such as step_type:write.",
         "operationId": "get_resource_actions",
         "x-app-permission": {
           "resource": null,
@@ -19248,14 +19252,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                },
-                "example": {
-                  "type": "https://api.example.com/errors/forbidden",
-                  "title": "Forbidden",
-                  "detail": "You do not have permission to access this resource",
-                  "code": "FORBIDDEN",
-                  "retryable": false
+                  "$ref": "#/components/schemas/WorkflowWriteForbiddenProblemDetail"
                 }
               }
             }
@@ -36483,14 +36480,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                },
-                "example": {
-                  "type": "https://api.example.com/errors/forbidden",
-                  "title": "Forbidden",
-                  "detail": "You do not have permission to access this resource",
-                  "code": "FORBIDDEN",
-                  "retryable": false
+                  "$ref": "#/components/schemas/WorkflowCreateForbiddenProblemDetail"
                 }
               }
             }
@@ -37024,14 +37014,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                },
-                "example": {
-                  "type": "https://api.example.com/errors/forbidden",
-                  "title": "Forbidden",
-                  "detail": "You do not have permission to access this resource",
-                  "code": "FORBIDDEN",
-                  "retryable": false
+                  "$ref": "#/components/schemas/WorkflowWriteForbiddenProblemDetail"
                 }
               }
             }
@@ -37196,14 +37179,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                },
-                "example": {
-                  "type": "https://api.example.com/errors/forbidden",
-                  "title": "Forbidden",
-                  "detail": "You do not have permission to access this resource",
-                  "code": "FORBIDDEN",
-                  "retryable": false
+                  "$ref": "#/components/schemas/WorkflowWriteForbiddenProblemDetail"
                 }
               }
             }
@@ -38042,14 +38018,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                },
-                "example": {
-                  "type": "https://api.example.com/errors/forbidden",
-                  "title": "Forbidden",
-                  "detail": "You do not have permission to access this resource",
-                  "code": "FORBIDDEN",
-                  "retryable": false
+                  "$ref": "#/components/schemas/WorkflowWriteForbiddenProblemDetail"
                 }
               }
             }
@@ -38228,14 +38197,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                },
-                "example": {
-                  "type": "https://api.example.com/errors/forbidden",
-                  "title": "Forbidden",
-                  "detail": "You do not have permission to access this resource",
-                  "code": "FORBIDDEN",
-                  "retryable": false
+                  "$ref": "#/components/schemas/WorkflowWriteForbiddenProblemDetail"
                 }
               }
             }
@@ -38409,14 +38371,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                },
-                "example": {
-                  "type": "https://api.example.com/errors/forbidden",
-                  "title": "Forbidden",
-                  "detail": "You do not have permission to access this resource",
-                  "code": "FORBIDDEN",
-                  "retryable": false
+                  "$ref": "#/components/schemas/WorkflowWriteForbiddenProblemDetail"
                 }
               }
             }
@@ -38600,14 +38555,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorData"
-                },
-                "example": {
-                  "type": "https://api.example.com/errors/forbidden",
-                  "title": "Forbidden",
-                  "detail": "You do not have permission to access this resource",
-                  "code": "FORBIDDEN",
-                  "retryable": false
+                  "$ref": "#/components/schemas/WorkflowWriteForbiddenProblemDetail"
                 }
               }
             }
@@ -39243,6 +39191,193 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/step_types": {
+      "get": {
+        "summary": "List step types with the caller's write verdicts",
+        "description": "List every registered step type with the caller's own write verdicts.\n\nRequires authentication but no specific permission: the response is scoped\nto the caller and describes reference data plus the caller's own verdicts\nin the requested project. One request evaluates every step type, so the\nadd-step panel never needs per-kind ``can_i`` calls.\n",
+        "operationId": "list_step_types",
+        "tags": [
+          "Step Types"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-app-permission": {
+          "resource": null,
+          "action": null
+        },
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "description": "Project the verdicts are evaluated in",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Project the verdicts are evaluated in",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Step type registry with the caller's write verdicts in the project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "title": "Response List Step Types",
+                  "items": {
+                    "$ref": "#/components/schemas/StepTypePermissionRead"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/bad-request",
+                  "title": "Bad Request",
+                  "detail": "The request was malformed or contained invalid parameters",
+                  "code": "BAD_REQUEST",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/unauthorized",
+                  "title": "Unauthorized",
+                  "detail": "Authentication is required to access this resource",
+                  "code": "UNAUTHORIZED",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/forbidden",
+                  "title": "Forbidden",
+                  "detail": "You do not have permission to access this resource",
+                  "code": "FORBIDDEN",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/not-found",
+                  "title": "Resource Not Found",
+                  "detail": "No resource exists with the provided identifier",
+                  "code": "NOT_FOUND",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/conflict",
+                  "title": "Conflict",
+                  "detail": "The request conflicts with the current state of the resource",
+                  "code": "CONFLICT",
+                  "retryable": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/validation-error",
+                  "title": "Validation Error",
+                  "detail": "Field 'name' must be between 1 and 255 characters",
+                  "code": "VALIDATION_ERROR",
+                  "retryable": false,
+                  "instance": "/api/v1/workflows"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/rate-limited",
+                  "title": "Too Many Requests",
+                  "detail": "Rate limit exceeded. Try again in 60 seconds.",
+                  "code": "RATE_LIMITED",
+                  "retryable": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorData"
+                },
+                "example": {
+                  "type": "https://api.example.com/errors/internal-error",
+                  "title": "Internal Server Error",
+                  "detail": "An unexpected error occurred",
+                  "code": "INTERNAL_ERROR",
+                  "retryable": true
                 }
               }
             }
@@ -41434,6 +41569,30 @@
             "type": "string",
             "title": "Denied By",
             "description": "Name of the deny policy (empty if allowed)"
+          },
+          "denied_scope": {
+            "type": "string",
+            "title": "Denied Scope",
+            "description": "Scope of the denying policy statement",
+            "default": ""
+          },
+          "denied_project": {
+            "type": "string",
+            "title": "Denied Project",
+            "description": "Project of the denying statement or missing grant",
+            "default": ""
+          },
+          "is_project_scoped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Project Scoped",
+            "description": "Whether every matching step-type write deny is scoped to the evaluated project."
           }
         }
       },
@@ -46933,6 +47092,161 @@
           "updated_at"
         ]
       },
+      "BlockedStepType": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "explicit_deny",
+              "no_matching_allow"
+            ],
+            "title": "Reason"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "reason",
+          "project"
+        ],
+        "title": "BlockedStepType",
+        "description": "A step type the caller cannot author."
+      },
+      "WorkflowWriteForbiddenProblemDetail": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Type",
+            "description": "URI reference identifying the problem type",
+            "examples": [
+              "https://api.example.com/errors/llm-error"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "description": "Short, human-readable summary of the problem",
+            "examples": [
+              "LLM Service Unavailable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Detail",
+            "description": "Human-readable explanation specific to this occurrence",
+            "examples": [
+              "OpenRouter API returned error: rate limit exceeded. Please try again in a few moments."
+            ]
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "description": "Machine-readable error code for programmatic handling",
+            "examples": [
+              "RATE_LIMIT_EXCEEDED"
+            ]
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "description": "Whether this error can be retried by creating a new invocation",
+            "examples": [
+              true
+            ]
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance",
+            "description": "Optional URI reference identifying the specific occurrence",
+            "examples": [
+              "/invocations/550e8400-e29b-41d4-a716-446655440000"
+            ]
+          },
+          "blocked_step_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BlockedStepType"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Step Types"
+          },
+          "is_project_scoped": {
+            "type": "boolean",
+            "title": "Is Project Scoped",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "code",
+          "retryable"
+        ],
+        "title": "WorkflowWriteForbiddenProblemDetail",
+        "description": "Standard forbidden response with optional step-type denial details.",
+        "examples": [
+          {
+            "code": "RATE_LIMIT_EXCEEDED",
+            "detail": "OpenRouter API rate limit exceeded. Please try again in a few moments.",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "LLM Rate Limit Exceeded",
+            "type": "https://api.example.com/errors/llm-error"
+          },
+          {
+            "code": "STREAM_TIMEOUT",
+            "detail": "LLM streaming timed out after 30 seconds",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "Streaming Timeout",
+            "type": "https://api.example.com/errors/timeout-error"
+          }
+        ]
+      },
       "ProjectCreate": {
         "type": "object",
         "title": "ProjectCreate",
@@ -50912,6 +51226,121 @@
           }
         }
       },
+      "WorkflowCreateForbiddenProblemDetail": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Type",
+            "description": "URI reference identifying the problem type",
+            "examples": [
+              "https://api.example.com/errors/llm-error"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "description": "Short, human-readable summary of the problem",
+            "examples": [
+              "LLM Service Unavailable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Detail",
+            "description": "Human-readable explanation specific to this occurrence",
+            "examples": [
+              "OpenRouter API returned error: rate limit exceeded. Please try again in a few moments."
+            ]
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Code",
+            "description": "Machine-readable error code for programmatic handling",
+            "examples": [
+              "RATE_LIMIT_EXCEEDED"
+            ]
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "description": "Whether this error can be retried by creating a new invocation",
+            "examples": [
+              true
+            ]
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance",
+            "description": "Optional URI reference identifying the specific occurrence",
+            "examples": [
+              "/invocations/550e8400-e29b-41d4-a716-446655440000"
+            ]
+          },
+          "blocked_step_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BlockedStepType"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Step Types"
+          },
+          "is_project_scoped": {
+            "type": "boolean",
+            "title": "Is Project Scoped",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "detail",
+          "code",
+          "retryable"
+        ],
+        "title": "WorkflowCreateForbiddenProblemDetail",
+        "description": "Forbidden response for workflow creation and import.",
+        "examples": [
+          {
+            "code": "RATE_LIMIT_EXCEEDED",
+            "detail": "OpenRouter API rate limit exceeded. Please try again in a few moments.",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "LLM Rate Limit Exceeded",
+            "type": "https://api.example.com/errors/llm-error"
+          },
+          {
+            "code": "STREAM_TIMEOUT",
+            "detail": "LLM streaming timed out after 30 seconds",
+            "instance": "/invocations/550e8400-e29b-41d4-a716-446655440000",
+            "retryable": true,
+            "title": "Streaming Timeout",
+            "type": "https://api.example.com/errors/timeout-error"
+          }
+        ]
+      },
       "WorkflowRead": {
         "type": "object",
         "title": "WorkflowRead",
@@ -51030,6 +51459,21 @@
               }
             ],
             "title": "Published Version Number"
+          },
+          "step_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Types",
+            "description": "Sorted distinct step types in the latest draft and published definition; null when version data is unavailable."
           },
           "created_at": {
             "type": "string",
@@ -51173,6 +51617,21 @@
               }
             ],
             "title": "Published Version Number"
+          },
+          "step_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Types",
+            "description": "Sorted distinct step types in the latest draft and published definition; null when version data is unavailable."
           },
           "created_at": {
             "type": "string",
@@ -51320,6 +51779,21 @@
               }
             ],
             "title": "Published Version Number"
+          },
+          "step_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Types",
+            "description": "Sorted distinct step types in the latest draft and published definition; null when version data is unavailable."
           },
           "created_at": {
             "type": "string",
@@ -54647,6 +55121,64 @@
             "$ref": "#/components/schemas/ValidationResult"
           }
         }
+      },
+      "StepTypeBlockedBy": {
+        "type": "object",
+        "title": "StepTypeBlockedBy",
+        "description": "A step type the caller cannot author in the requested project.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "is_project_scoped": {
+            "type": "boolean",
+            "title": "Is Project Scoped",
+            "default": false
+          }
+        },
+        "required": [
+          "kind",
+          "label"
+        ]
+      },
+      "StepTypePermissionRead": {
+        "type": "object",
+        "title": "StepTypePermissionRead",
+        "description": "One step type as the calling principal sees it in one project.\n\nAttributes:\n    kind: The step type identifier (a ``NodeType`` value).\n    category: Registry grouping (trigger, flow_control or action).\n    can_write: The caller's own ``step_type:write`` verdict for this kind\n        in the requested project.\n    blocked_by: Why the kind is blocked, or ``None`` when it is not.\n",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "can_write": {
+            "type": "boolean",
+            "title": "Can Write"
+          },
+          "blocked_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepTypeBlockedBy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "category",
+          "can_write"
+        ]
       }
     },
     "securitySchemes": {

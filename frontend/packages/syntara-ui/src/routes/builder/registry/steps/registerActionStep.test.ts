@@ -1,4 +1,4 @@
-import { ExecutorTypeEnum, type Activity } from '@syntara/contracts'
+import { ActivityTypeEnum, ExecutorTypeEnum, type Activity } from '@syntara/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RegistryStepId } from '../../../../constants/registryStepIds'
@@ -145,7 +145,7 @@ describe('registerActionStep', () => {
       onError
     )
 
-    expect(mockAddActivity).toHaveBeenCalled()
+    expect(mockAddActivity).toHaveBeenCalledWith(expect.objectContaining({ type: ActivityTypeEnum.HTTP_REQUEST }))
     expect(onSuccess).toHaveBeenCalledWith(expect.any(String))
     expect(onError).not.toHaveBeenCalled()
   })

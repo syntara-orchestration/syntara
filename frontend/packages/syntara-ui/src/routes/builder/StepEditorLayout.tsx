@@ -10,6 +10,7 @@ import { useStepExecutionData } from './panels/hooks/useStepExecutionData'
 import { StepEditorPanelBody } from './panels/StepEditorPanelBody'
 import { StepFormTabBarProvider } from './step-forms/shared/StepFormTabBarContext'
 import type { WorkflowMetadata } from './types/workflowMetadata'
+import { useStepFormReadOnlyReason } from './VersionViewContext'
 
 function DocumentationButton({ href }: Readonly<{ href: string }>) {
   return (
@@ -138,7 +139,6 @@ type StepEditorLayoutProps = {
   workflowMetadata?: WorkflowMetadata
   tabBarAction?: ReactNode
   readOnly?: boolean
-  readOnlyReason?: 'version' | 'permission'
   mode?: 'add' | 'edit'
   panelHeadingText?: string
 }
@@ -164,10 +164,10 @@ export function StepEditorLayout({
   workflowMetadata,
   tabBarAction,
   readOnly,
-  readOnlyReason,
   mode = 'edit',
   panelHeadingText,
 }: StepEditorLayoutProps) {
+  const readOnlyReason = useStepFormReadOnlyReason(readOnly)
   const { inputData, outputData } = useStepExecutionData(nodeId ?? '', executionId, workflowId)
   const headingId = useId()
   const closeAriaLabel = resolveCloseAriaLabel(mode, readOnly)
@@ -246,13 +246,9 @@ export function StepEditorLayout({
             </FlexItem>
           </Flex>
         </StackItem>
-        {readOnly && readOnlyReason === 'version' && (
+        {readOnlyReason && (
           <StackItem style={{ padding: '0 var(--pf-t--global--spacer--sm)' }}>
-            <Alert
-              variant="info"
-              isInline
-              title="You are viewing a previous version. Return to the editor to make changes."
-            />
+            <Alert variant="info" isInline title={readOnlyReason} />
           </StackItem>
         )}
         <StackItem

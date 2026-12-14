@@ -1,0 +1,11 @@
+.projectField {
+  --pf-v6-c-form__label-required--Color: var(--pf-t--global--color--status--danger--default);
+}
+
+/*
+ * The project menu is attached to the dialog box and is taller than it. The box would
+ * otherwise clip the menu at its edge. Its body still scrolls when the window is short.
+ */
+.projectModal {
+  overflow: visible;
+}
