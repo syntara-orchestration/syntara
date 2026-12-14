@@ -5,7 +5,7 @@ Revises: a3d4f6b8c9e0, c7f2a1b9e3d4
 Create Date: 2026-12-11
 
 Merges the two independent migration branches created during the
-ANSTRAT-2347 sub-workflow feature integration:
+Sub-workflow feature integration:
 
   devel:   d5b8c2f04e71 -> e7f4a1b2c3d4 -> a3d4f6b8c9e0
   feature: d5b8c2f04e71 -> a536880d7fa9 -> c7f2a1b9e3d4
